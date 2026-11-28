@@ -10,14 +10,19 @@ Progress, notes and bookmarks are stored in the learner's browser.
 
 ## Run it
 
+**Windows:** no installation needed. Double-click `dist\mitre-prep-tool-windows-x86_64.exe`; it opens the course in
+your browser. **Linux:** run `dist/Mitre_Prep_Tool-x86_64.AppImage` (details below).
+
+**From source with Python** (any operating system, for development):
+
 ```bash
-git clone <this repository> && cd Embeded_Learning
 python3 -m http.server 8080
 ```
 
-Then open <http://localhost:8080>. Any static file server works; opening `index.html` from the file system
-does not, because browsers refuse to load ES modules from `file://`. The cryptography tools need `localhost`
-or https (WebCrypto is unavailable on plain http from another host).
+On Windows the Python command is usually `py -m http.server 8080` or `python -m http.server 8080`; the message
+"Python was not found … Microsoft Store" means Python is not installed. Then open <http://localhost:8080>. Any
+static file server works; opening `index.html` directly from the file system does not, because browsers refuse to
+load ES modules from `file://`. The cryptography tools need `localhost` or https.
 
 ### Standalone executables
 

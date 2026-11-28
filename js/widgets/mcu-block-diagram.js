@@ -151,7 +151,7 @@ export default function mount(el, props = {}, ctx) {
       if (fact.v == null || 'reach' in fact) row('How the CPU reaches it', fact.v == null || fact.reach == null ? 'Base address ' + UNVERIFIED + ' (or the device header file).' : 'Memory-mapped at ' + fact.reach);
       if (fact.src) row('Source', h('a', { href: fact.src, target: '_blank', rel: 'noopener' }, p.illustrative ? 'Arm CMSIS (architecture; values illustrative)' : fact.src.replace('https://github.com/', '')));
     }
-    root.append(h('div', { class: 'mcu-block-diagram-detail', 'aria-live': 'polite' }, h('h4', {}, b.label === 'Int. ctrl' ? 'Interrupt controller' : b.label), dl));
+    root.append(h('div', { class: 'mcu-block-diagram-detail', 'aria-live': 'polite' }, h('h3', {}, b.label === 'Int. ctrl' ? 'Interrupt controller' : b.label), dl));
     root.append(h('p', { class: 'w-note' }, 'Model: a functional block diagram. Real chips have several buses with bridges between them, DMA paths that bypass the CPU, and a clock tree to every block; none of that is drawn. Trace steps describe the general mechanism, not one vendor\'s register names.'));
   }
   draw();

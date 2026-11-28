@@ -7,12 +7,12 @@ export default function mount(el, props = {}, ctx = {}) {
   const secret = Array.from({ length: 6 }, () => Math.floor(Math.random() * 10));
   let defence = props.defence || 'none', known = [], noise = 6, samples = 20, total = 0;
   const done = { recovered: false, flat: false };
-  const chart = s('svg', { class: 'w-svg', viewBox: '0 0 420 170', role: 'img', 'aria-label': 'Mean response time per candidate digit' });
-  const msg = h('div', { class: 'w-msg' }), pinView = h('div', { class: 'w-mono', style: { fontSize: '1.3rem', letterSpacing: '.3em' } }), stat = h('p', { class: 'w-note' });
+  const chart = s('svg', { class: 'w-svg', viewBox: '0 0 420 170', role: 'group', 'aria-label': 'Mean response time per candidate digit. Each bar is a button that accepts that digit.' });
+  const msg = h('div', { class: 'w-msg', 'aria-live': 'polite' }), pinView = h('div', { class: 'w-mono timing-attack-pin', 'aria-live': 'polite', 'aria-label': 'Recovered PIN digits' }), stat = h('p', { class: 'w-note' });
   const defSel = h('select', { 'aria-label': 'Comparison', onchange: () => { defence = defSel.value; known = []; msg.textContent = ''; msg.className = 'w-msg'; draw([]); } },
     [['none', 'Early-exit comparison'], ['constant-time', 'Constant-time comparison']].map(([v, t]) => h('option', { value: v, selected: v === defence }, t)));
-  const noiseIn = h('input', { type: 'range', min: 0, max: 30, value: noise, oninput: () => { noise = +noiseIn.value; } });
-  const sampIn = h('input', { type: 'range', min: 1, max: 200, value: samples, oninput: () => { samples = +sampIn.value; sampOut.textContent = samples; } });
+  const noiseIn = h('input', { type: 'range', min: 0, max: 30, value: noise, 'aria-label': 'Measurement noise', oninput: () => { noise = +noiseIn.value; } });
+  const sampIn = h('input', { type: 'range', min: 1, max: 200, value: samples, 'aria-label': 'Samples per digit', oninput: () => { samples = +sampIn.value; sampOut.textContent = samples; } });
   const sampOut = h('output', {}, samples);
 
   function measure() {
@@ -57,7 +57,7 @@ export default function mount(el, props = {}, ctx = {}) {
     const y = (v) => 140 - ((v - lo) / (hi - lo)) * 120;
     rows.forEach((r, i) => {
       const x = 20 + i * 40;
-      const g = s('g', { tabindex: 0, role: 'button', 'aria-label': `digit ${r.d}, mean ${r.mean.toFixed(1)}`, style: 'cursor:pointer', onclick: () => pick(r.d), onkeydown: (e) => (e.key === 'Enter' || e.key === ' ') && pick(r.d) },
+      const g = s('g', { tabindex: 0, role: 'button', class: 'timing-attack-bar', 'aria-label': `Accept digit ${r.d} (mean ${r.mean.toFixed(1)})`, onclick: () => pick(r.d), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(r.d); } } },
         s('rect', { x, y: y(r.mean), width: 26, height: 140 - y(r.mean), fill: 'var(--sig1)' }),
         s('line', { x1: x + 13, x2: x + 13, y1: y(r.mean + 2 * r.se), y2: y(r.mean - 2 * r.se), stroke: 'var(--ink)', 'stroke-width': 1.5 }),
         s('text', { x: x + 13, y: 158, 'text-anchor': 'middle', 'font-size': 12 }, r.d));
@@ -72,7 +72,7 @@ export default function mount(el, props = {}, ctx = {}) {
         h('button', { type: 'button', class: 'btn small', onclick: measure }, 'Measure this position'), pinView, stat),
       h('div', {}, chart)),
     msg,
-    h('pre', { class: 'code' }, '/* leaks: returns at the first mismatch */         /* constant time: always scans everything */\nfor (i = 0; i < n; i++)                             uint8_t diff = 0;\n    if (a[i] != b[i]) return false;                 for (i = 0; i < n; i++) diff |= a[i] ^ b[i];\nreturn true;                                        return diff == 0;'),
+    h('pre', { tabindex: 0, class: 'code' }, '/* leaks: returns at the first mismatch */         /* constant time: always scans everything */\nfor (i = 0; i < n; i++)                             uint8_t diff = 0;\n    if (a[i] != b[i]) return false;                 for (i = 0; i < n; i++) diff |= a[i] ^ b[i];\nreturn true;                                        return diff == 0;'),
     h('p', { class: 'w-note' }, 'Model: time = base + cost × matching leading digits + random noise; real measurements are noisier and need many more samples. Defences that belong together: constant-time comparison, a retry limit with lockout, and comparing MACs rather than secrets. Verify by inspecting the compiled assembly for data-dependent branches and by a statistical timing test on the real device (fixed input versus random input).'));
   draw([]);
 }

@@ -221,7 +221,7 @@ export default function mount(el, props = {}, ctx) {
     root.append(h('div', { class: 'w-tabs', role: 'group', 'aria-label': 'Program' }, Object.entries(PROGRAMS).map(([id, p]) =>
       h('button', { type: 'button', class: 'w-tab' + (id === pid ? ' on' : ''), 'aria-pressed': String(id === pid), onclick: () => { pid = id; snaps = runProgram(id); i = 0; draw(); } }, p.title))));
 
-    const src = h('pre', { class: 'stack-heap-src w-mono', 'aria-label': 'C source' }, prog.source.split('\n').map((ln, k) =>
+    const src = h('pre', { tabindex: 0, class: 'stack-heap-src w-mono', 'aria-label': 'C source' }, prog.source.split('\n').map((ln, k) =>
       h('div', { class: 'stack-heap-ln' + (k + 1 === sn.line ? ' cur' : '') }, h('span', { class: 'n' }, String(k + 1).padStart(2, ' ')), ' ' + ln)));
 
     const mem = h('div', { class: 'stack-heap-mem' });

@@ -440,7 +440,7 @@ export default function mount(el, props = {}, ctx = {}) {
     ganttBox = h('div', { class: 'rtos-scheduler-gantt' });
     root.append(ganttBox, legend());
 
-    stateBox = h('div', { class: 'table-wrap' });
+    stateBox = h('div', { class: 'table-wrap', tabindex: 0 });
     logBox = h('ol', { class: 'rtos-scheduler-log', tabindex: '0', 'aria-label': 'Events so far' });
     root.append(h('div', { class: 'w-grid rtos-scheduler-panels' },
       h('div', {}, h('div', { class: 'tag' }, 'Task states'), stateBox),
@@ -451,7 +451,7 @@ export default function mount(el, props = {}, ctx = {}) {
     msgBox = h('div', {});
     statsBox = h('div', {});
     root.append(msgBox, statsBox);
-    root.append(h('details', { class: 'rtos-scheduler-code' }, h('summary', {}, 'What this looks like in FreeRTOS code'), h('pre', { class: 'code' }, h('code', {}, sc.code))));
+    root.append(h('details', { class: 'rtos-scheduler-code' }, h('summary', {}, 'What this looks like in FreeRTOS code'), h('pre', { tabindex: 0, class: 'code' }, h('code', {}, sc.code))));
     root.append(h('p', { class: 'w-note' }, 'Model, not a kernel: time moves in whole ticks, API calls and context switches take no time, blocking calls wait for ever, and there is one core. Real ISRs last microseconds, not ticks; they are drawn a tick wide so that you can see them. ESP-IDF FreeRTOS is SMP on dual-core ESP32 chips: two tasks really do run at once there, so "the highest-priority Ready task runs" becomes "the two highest", and a lower-priority task can run alongside a higher one.'));
     update();
   }
@@ -635,7 +635,7 @@ export default function mount(el, props = {}, ctx = {}) {
     if (r.ok && !solved) { solved = true; ctx.complete?.(); }
     const st = res.stats;
     const pct = (u) => `${Math.round(u * 100)} %`;
-    statsBox.append(h('div', { class: 'table-wrap' }, h('table', { class: 'rtos-scheduler-table' },
+    statsBox.append(h('div', { class: 'table-wrap', tabindex: 0 }, h('table', { class: 'rtos-scheduler-table' },
       h('caption', {}, `Whole run: ${res.duration} ticks, ${st.switches} context switches`),
       h('thead', {}, h('tr', {}, ['Task', 'CPU share', 'Jobs finished', 'Worst response', 'Deadlines missed'].map((c) => h('th', { scope: 'col' }, c)))),
       h('tbody', {},

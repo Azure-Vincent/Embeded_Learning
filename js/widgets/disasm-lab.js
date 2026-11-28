@@ -163,7 +163,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
         ? 'Each Thumb instruction here is 16 bits (bl is 32), shown as one hexadecimal word. ".word" lines are data in the literal pool, shown byte by byte in memory order.'
         : 'Every instruction is 32 bits, shown byte by byte in memory order (little-endian). Names such as li, mv, beqz, j and ret are shorthands the disassembler prints for common forms of real instructions.'));
     const left = h('div', { class: 'dis-left' },
-      revealed ? h('div', {}, h('h4', {}, 'Original C'), h('pre', { class: 'w-mono dis-c' }, fn.c)) :
+      revealed ? h('div', {}, h('h3', {}, 'Original C'), h('pre', { tabindex: 0, class: 'w-mono dis-c' }, fn.c)) :
         h('p', { class: 'w-note' }, 'The C source is hidden until you answer the first question. ', h('button', { class: 'btn small ghost', type: 'button', disabled: !c.tries[0], title: c.tries[0] ? '' : 'Attempt the first question first', onclick: () => { c.shown = true; render(); } }, 'Show it anyway')),
       h('details', { class: 'dis-cheat', open: true }, h('summary', {}, `Calling convention: ${st.arch === 'thumb' ? 'Arm AAPCS' : 'RISC-V ILP32'}`),
         h('dl', { class: 'w-kv' }, CHEATS[st.arch].flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))));

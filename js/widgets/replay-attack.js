@@ -10,7 +10,7 @@ async function mac(text) { const k = await crypto.subtle.importKey('raw', KEY, {
 export default function mount(el, props = {}, ctx = {}) {
   let defence = props.defence || 'none', lock = makeLock(defence), fobCounter = 0, recorded = [];
   const done = { replayed: false, blocked: false };
-  const air = h('div', { class: 'w-term', style: { minHeight: '7em' } }), msg = h('div', { class: 'w-msg' }), rec = h('div', { class: 'row' });
+  const air = h('div', { class: 'w-term replay-attack-air', tabindex: 0, 'aria-live': 'polite' }), msg = h('div', { class: 'w-msg' }), rec = h('div', { class: 'row' });
   const say = (t) => { air.textContent += t + '\n'; air.scrollTop = 1e6; };
   const defSel = h('select', { 'aria-label': 'Protocol', onchange: () => { defence = defSel.value; lock = makeLock(defence); fobCounter = 0; recorded = []; air.textContent = ''; msg.textContent = ''; msg.className = 'w-msg'; drawRec(); } },
     [['none', 'v1: MAC over the command'], ['counter', 'v2: MAC over command + counter'], ['nonce', 'v3: challenge–response']].map(([v, t]) => h('option', { value: v, selected: v === defence }, t)));

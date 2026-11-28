@@ -1,6 +1,32 @@
 /* Styles specific to the electronics tools. Shared widget primitives live in app.css. */
+/* ---- cross-tool helpers: apply to every interactive tool (this file loads first) ---- */
+/* Code, terminal and editor surfaces sit on --code-bg, which is dark in both themes, so their status colours are a
+   fixed dark-surface palette rather than theme tokens. */
+.widget { --term-dim: #8fa3ae; --term-str: #e6b673; --term-err: #ff9e8a; --term-warn: #e6bd4f; --term-hl: #ffd580; --term-sel: #78aaff;
+  --term-gutter: #0c161d; --term-lnum: #7d919c; --term-bp: #7a2a24; }
+/* clickable SVG parts and other non-button targets made focusable with tabindex get the shared focus ring */
+.widget-body svg [tabindex]:focus-visible, .widget-body [role=button]:focus-visible, .widget-body [tabindex="0"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.widget-body svg [tabindex]:focus:not(:focus-visible) { outline: none; }
+/* group headings inside tools: one style, sentence case */
+:where(.widget-body) :is(h3, h4) { font-size: var(--fs-base); }
+.w-sub, .el-sub { font: 600 var(--fs-sm) var(--cond); color: var(--muted); margin: var(--space-1) 0 0; }
+/* disabled controls read as disabled everywhere */
+.widget-body button:disabled, .widget-body select:disabled, .widget-body input:disabled, .widget-body textarea:disabled { cursor: not-allowed; }
+.widget-body select:disabled, .widget-body input:disabled:not([type=checkbox]):not([type=radio]), .widget-body textarea:disabled { opacity: .6; background: var(--sunk); }
+/* long button labels wrap inside narrow tools instead of pushing the page sideways */
+.widget-body .btn { max-width: 100%; white-space: normal; padding-block: var(--space-1); }
+/* a checkbox and its long label stay on one line and wrap as text */
+.widget-body label.row:has(> input[type=checkbox]:first-child), .widget-body label.row:has(> input[type=radio]:first-child) { flex-wrap: nowrap; align-items: flex-start; }
+.widget-body label.row > input[type=checkbox]:first-child, .widget-body label.row > input[type=radio]:first-child { flex: none; margin-top: .3em; }
+/* live result lines keep their space so the layout does not jump when they fill */
+.w-live { min-height: 1.6em; }
+/* narrow screens: primary controls are at least 40px tall */
+@media (max-width: 600px) {
+  .widget-body .btn:not(.small), .widget-body .w-tab, .widget-body select, .widget-body input[type=text], .widget-body input[type=number], .widget-body input[type=search] { min-height: 40px; }
+  .widget-body .btn.small { min-height: var(--ctl-h-sm); }
+}
 /* Shared schematic and plot styling (js/sim/electronics-draw.js), used by ohms-law … adc-lab. */
-.el-svg { max-width: 600px; margin: 0 auto; border: 1px solid var(--line); border-radius: var(--r); overflow: visible; }
+.el-svg { max-width: 600px; margin: 0 auto; border: 1px solid var(--line); border-radius: var(--radius); overflow: visible; }
 .el-svg .el-wire, .el-svg .el-part path { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .el-svg .el-part .el-fill, .el-svg .el-dot { fill: var(--ink); stroke: var(--ink); stroke-width: 1; }
 .el-svg .el-body { fill: var(--surface); stroke: var(--ink); stroke-width: 1.6; }
@@ -25,57 +51,56 @@
 .el-svg .band-bad { fill: var(--bad); opacity: .16; } .el-svg .band-ok { fill: var(--ok); opacity: .16; } .el-svg .band-warn { fill: var(--warn); opacity: .22; } .el-svg .band-fill { fill: var(--sig1); opacity: .18; }
 .el-svg .marker { fill: var(--ink); stroke: var(--surface); stroke-width: 1; }
 
-.el-eq { font: .86rem/1.6 var(--mono); background: var(--sunk); border-left: 3px solid var(--mask); border-radius: 0 var(--r) var(--r) 0; padding: 8px 12px; margin-top: 10px; overflow-x: auto; white-space: pre-wrap; }
+.el-eq { font: var(--fs-sm)/1.6 var(--mono); background: var(--sunk); border-left: 3px solid var(--mask); border-radius: 0 var(--radius) var(--radius) 0; padding: var(--space-2) var(--space-3); margin-top: var(--space-3); overflow-x: auto; white-space: pre-wrap; }
 .w-field[hidden], .el-check[hidden] { display: none; }
 .el-ro { grid-template-columns: 1fr 1fr; } .el-ro > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.el-msgs .w-msg { margin-top: 8px; } .el-msgs:empty { display: none; }
-.el-check { display: flex; align-items: center; gap: 6px; font-size: .9rem; } .el-check input { accent-color: var(--mask); width: 1.05em; height: 1.05em; }
+.el-msgs .w-msg { margin-top: var(--space-2); } .el-msgs:empty { display: none; }
+.el-check { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); } .el-check input { accent-color: var(--mask); width: 1.05em; height: 1.05em; }
 .el-selfield { grid-template-columns: minmax(7em, auto) 1fr; } .el-selfield select { min-width: 0; width: 100%; }
-.el-col { display: grid; gap: 12px; min-width: 0; } .el-col > * { min-width: 0; }
+.el-col { display: grid; gap: var(--space-3); min-width: 0; } .el-col > * { min-width: 0; }
 .el-col > button, .series-parallel-stage > button { justify-self: start; }
 .w-tabs[hidden], .btn[hidden] { display: none; }
 .el-wide { grid-column: 1 / -1; }
-.el-sub { font: 600 .82rem var(--cond); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 4px 0 0; }
-.el-table { border-collapse: collapse; font: .84rem var(--mono); width: 100%; } .el-table th, .el-table td { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: right; } .el-table th { font: 600 .8rem var(--sans); color: var(--muted); } .el-table td { white-space: nowrap; } .el-table td:first-child, .el-table th:first-child { text-align: left; }
+.el-table { border-collapse: collapse; font: var(--fs-sm) var(--mono); width: 100%; } .el-table th, .el-table td { border-bottom: 1px solid var(--line); padding: var(--space-1) var(--space-2); text-align: right; } .el-table th { font: 600 var(--fs-xs) var(--sans); color: var(--muted); } .el-table td { white-space: nowrap; } .el-table td:first-child, .el-table th:first-child { text-align: left; }
 .el-hot { color: var(--bad); font-weight: 600; } .el-good { color: var(--ok); }
 @media (max-width: 420px) { .w-field { grid-template-columns: 1fr auto; } .w-field input[type=range] { grid-column: 1 / -1; grid-row: 2; } .el-selfield { grid-template-columns: 1fr; } }
 
 /* ohms-law: power bar */
-.ohms-law-bar { height: 14px; background: var(--sunk); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; position: relative; }
+.ohms-law-bar { height: 14px; background: var(--sunk); border: 1px solid var(--line); border-radius: var(--radius-pill); overflow: hidden; position: relative; }
 .ohms-law-bar > i { display: block; height: 100%; background: var(--ok); } .ohms-law-bar.warn > i { background: var(--warn); } .ohms-law-bar.bad > i { background: var(--bad); }
-.ohms-law-barlab { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); }
+.ohms-law-barlab { display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--muted); }
 
 /* resistor-code: physical band colours. These are the colours printed on real parts, so they are fixed, not themed. */
 .resistor-code { --rc-black: #111; --rc-brown: #7a4a21; --rc-red: #d22b2b; --rc-orange: #f08a1c; --rc-yellow: #f2d21b; --rc-green: #2e9e4a; --rc-blue: #2459c9; --rc-violet: #8a3fc2; --rc-grey: #8d8d8d; --rc-white: #fafafa; --rc-gold: #c9a227; --rc-silver: #c4c8cc; --rc-body: #d9c3a0; }
 .resistor-code .rc-body { fill: var(--rc-body); stroke: var(--ink); stroke-width: 1.4; } .resistor-code .rc-lead { stroke: var(--muted); stroke-width: 4; stroke-linecap: round; }
 .resistor-code .rc-band { stroke: #0006; stroke-width: .8; } .resistor-code .rc-band.sel { stroke: var(--ink); stroke-width: 2.5; }
-.resistor-code-pick { display: grid; gap: 8px; } .resistor-code-row { display: grid; grid-template-columns: 6.5em 1fr; gap: 8px; align-items: center; font-size: .86rem; }
-.resistor-code-sw { display: flex; flex-wrap: wrap; gap: 3px; }
-.resistor-code-sw button { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px 2px 3px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--r); font: .76rem var(--sans); cursor: pointer; }
-.resistor-code-sw button i { width: 14px; height: 14px; border-radius: 2px; border: 1px solid #0006; display: inline-block; }
+.resistor-code-pick { display: grid; gap: var(--space-2); } .resistor-code-row { display: grid; grid-template-columns: 6.5em 1fr; gap: var(--space-2); align-items: center; font-size: var(--fs-sm); }
+.resistor-code-sw { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.resistor-code-sw button { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2) 2px var(--space-1); border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--radius); font: var(--fs-xs) var(--sans); cursor: pointer; }
+.resistor-code-sw button i { width: 14px; height: 14px; border-radius: var(--radius-sm); border: 1px solid #0006; display: inline-block; }
 .resistor-code-sw button[aria-pressed=true] { border-color: var(--mask); box-shadow: 0 0 0 2px var(--mask); }
-.resistor-code-big { font: 600 1.4rem var(--mono); } .resistor-code input[type=text] { width: 9em; font-family: var(--mono); }
-.resistor-code-score { font: .84rem var(--mono); color: var(--muted); }
+.resistor-code-big { font: 600 var(--fs-lg) var(--mono); } .resistor-code input[type=text] { width: 9em; font-family: var(--mono); }
+.resistor-code-score { font: var(--fs-sm) var(--mono); color: var(--muted); }
 
 /* series-parallel: network editor */
-.series-parallel-stage { border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; display: grid; gap: 6px; background: var(--surface); }
-.series-parallel-stage h4 { margin: 0; font: 600 .84rem var(--cond); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.series-parallel-r { display: grid; grid-template-columns: 2.6em 1fr auto; gap: 6px; align-items: center; font: .86rem var(--mono); } .series-parallel-r select { min-width: 0; }
-.series-parallel-x { border: 1px solid var(--line); background: var(--surface); color: var(--bad); border-radius: var(--r); cursor: pointer; padding: 2px 8px; font: .84rem var(--sans); }
+.series-parallel-stage { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-2) var(--space-3); display: grid; gap: var(--space-2); background: var(--surface); }
+.series-parallel-stage h3 { margin: 0; font: 600 var(--fs-sm) var(--cond); display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.series-parallel-r { display: grid; grid-template-columns: 2.6em 1fr auto; gap: var(--space-2); align-items: center; font: var(--fs-sm) var(--mono); } .series-parallel-r select { min-width: 0; }
+.series-parallel-x { min-width: var(--ctl-h-sm); justify-content: center; }
 
 /* gpio-electrical */
-.gpio-electrical-reads { font: .9rem var(--mono); letter-spacing: .12em; word-break: break-all; }
-.gpio-electrical-exp { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: .88rem; }
+.gpio-electrical-reads { font: var(--fs-sm) var(--mono); letter-spacing: .12em; word-break: break-all; }
+.gpio-electrical-exp { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); font-size: var(--fs-sm); }
 .gpio-electrical-exp li { display: grid; grid-template-columns: 1.4em 1fr; } .gpio-electrical-exp li.done { color: var(--ok); } .gpio-electrical-exp li::before { content: "○"; } .gpio-electrical-exp li.done::before { content: "●"; }
 
 /* pwm-lab / adc-lab small extras */
-.pwm-lab-led { display: flex; align-items: center; gap: 12px; font-size: .88rem; }
+.pwm-lab-led { display: flex; align-items: center; gap: var(--space-3); font-size: var(--fs-sm); }
 .pwm-lab-led i { width: 30px; height: 30px; border-radius: 50%; background: var(--sig2); border: 1px solid var(--line); flex: none; box-shadow: 0 0 14px var(--sig2); }
 .pwm-lab-led span.cell { width: 30px; height: 30px; border-radius: 50%; background: var(--sunk); display: inline-grid; flex: none; }
 .adc-lab-code input[type=number] { width: 7em; font-family: var(--mono); }
-.adc-lab-second { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
-.adc-lab-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .8rem; color: var(--muted); }
-.adc-lab-legend span::before { content: ""; display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--sig6); margin-right: 6px; vertical-align: middle; }
+.adc-lab-second { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.adc-lab-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--fs-xs); color: var(--muted); }
+.adc-lab-legend span::before { content: ""; display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--sig6); margin-right: var(--space-2); vertical-align: middle; }
 .adc-lab-legend .k1::before { border-color: var(--sig1); } .adc-lab-legend .k2::before { border-color: var(--sig2); border-top-style: dashed; }
-.signal-lab { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: 18px; align-items: start; margin-bottom: 12px; }
+.signal-lab { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: var(--space-4); align-items: start; margin-bottom: var(--space-3); }
 @media (max-width: 760px) { .signal-lab { grid-template-columns: minmax(0, 1fr); } }

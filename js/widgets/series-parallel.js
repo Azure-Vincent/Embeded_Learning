@@ -27,7 +27,7 @@ export default function mount(el) {
   const st = { v: 5, stages: [[220], [1000, 1000]] };
   const values = eSeriesValues('E12', 1, 6);
   const sV = slider({ label: 'Source voltage', min: 1, max: 24, step: 0.5, value: st.v, fmt: (v) => v.toFixed(1) + ' V', oninput: (v) => { st.v = v; draw(); } });
-  const fig = h('div'), editor = h('div', { class: 'el-col' }), ro = readout(), eq = equation(), msg = messages(), table = h('div', { class: 'table-wrap' });
+  const fig = h('div'), editor = h('div', { class: 'el-col' }), ro = readout(), eq = equation(), msg = messages(), table = h('div', { class: 'table-wrap', tabindex: 0 });
   clear(el).append(h('div', { class: 'w-grid series-parallel' },
     h('div', { class: 'el-col' }, fig, ro.el, eq.el, table, msg.el),
     h('div', { class: 'el-col' }, h('div', { class: 'w-controls' }, sV.el), editor)),
@@ -38,14 +38,14 @@ export default function mount(el) {
     let n = 0;
     st.stages.forEach((branches, si) => {
       const card = h('div', { class: 'series-parallel-stage' },
-        h('h4', {}, `Stage ${si + 1}` + (branches.length > 1 ? ' — parallel group' : ' — single resistor'),
-          st.stages.length > 1 ? h('button', { type: 'button', class: 'series-parallel-x', 'aria-label': `Remove stage ${si + 1}`, onclick: () => { st.stages.splice(si, 1); buildEditor(); draw(); } }, 'Remove stage') : null));
+        h('h3', {}, `Stage ${si + 1}` + (branches.length > 1 ? ' — parallel group' : ' — single resistor'),
+          st.stages.length > 1 ? h('button', { type: 'button', class: 'btn small ghost danger', 'aria-label': `Remove stage ${si + 1}`, onclick: () => { st.stages.splice(si, 1); buildEditor(); draw(); } }, 'Remove stage') : null));
       branches.forEach((r, bi) => {
         const name = 'R' + (++n);
         const sel = h('select', { 'aria-label': name + ' value' }, values.map((v) => h('option', { value: v, selected: v === r }, fmtR(v))));
         sel.addEventListener('change', () => { branches[bi] = +sel.value; draw(); });
         card.append(h('div', { class: 'series-parallel-r' }, h('span', {}, name), sel,
-          branches.length > 1 ? h('button', { type: 'button', class: 'series-parallel-x', 'aria-label': 'Remove ' + name, onclick: () => { branches.splice(bi, 1); buildEditor(); draw(); } }, '×') : h('span')));
+          branches.length > 1 ? h('button', { type: 'button', class: 'btn small ghost danger series-parallel-x', 'aria-label': 'Remove ' + name, onclick: () => { branches.splice(bi, 1); buildEditor(); draw(); } }, '×') : h('span')));
       });
       if (branches.length < MAX_BRANCHES) card.append(h('button', { type: 'button', class: 'btn small ghost', onclick: () => { branches.push(1000); buildEditor(); draw(); } }, '+ parallel branch'));
       editor.append(card);

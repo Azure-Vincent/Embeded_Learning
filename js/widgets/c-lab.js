@@ -1,6 +1,7 @@
 import { h, clear, hex } from '../core/dom.js';
 import { highlight } from '../core/highlight.js';
 import { md } from '../core/md.js';
+import { confirmDialog } from '../core/ui.js';
 import { run, runTest, REGISTERS } from '../sim/cinterp.js';
 
 // Firmware editor for Bench-MCU, the fictional teaching microcontroller in docs/BENCH_MCU.md.
@@ -197,8 +198,8 @@ export default function mount(el, props = {}, ctx = {}) {
   const testBtn = tests.length ? h('button', { type: 'button', class: 'btn', onclick: doTests }, 'Run tests') : null;
   const hintBtn = hints.length ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { if (state.hintsShown < hints.length) state.hintsShown++; renderHints(); } }, 'Hint') : null;
   const solBtn = props.solution ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { state.solutionOpen = !state.solutionOpen; renderHints(); } }, 'Show solution') : null;
-  const resetBtn = props.readOnly ? null : h('button', { type: 'button', class: 'btn ghost', onclick: () => {
-    if (ta.value !== starter && !window.confirm('Replace your code with the starter code?')) return;
+  const resetBtn = props.readOnly ? null : h('button', { type: 'button', class: 'btn ghost', onclick: async () => {
+    if (ta.value !== starter && !(await confirmDialog({ title: 'Replace your code?', body: 'Your edits in this editor are replaced with the ' + (playground ? 'demo' : 'starter') + ' code. This cannot be undone.', confirm: 'Replace code', cancel: 'Keep my code', danger: true }))) return;
     ta.value = starter; state.last = null; state.testResults = null; onEdit(); renderFeedback(); renderPanel();
   } }, playground ? 'Reset to demo' : 'Reset to starter');
 
@@ -257,7 +258,7 @@ export default function mount(el, props = {}, ctx = {}) {
   }
   function varTable(rows, empty) {
     if (!rows.length) return h('p', { class: 'muted' }, empty);
-    return h('div', { class: 'table-wrap' }, h('table', { class: 'c-lab-vars' },
+    return h('div', { class: 'table-wrap', tabindex: 0 }, h('table', { class: 'c-lab-vars' },
       h('thead', {}, h('tr', {}, h('th', {}, 'address'), h('th', {}, 'declaration'), h('th', {}, 'bytes'), h('th', {}, 'value'))),
       h('tbody', {}, rows.map((v) => h('tr', {},
         h('td', {}, h('button', { type: 'button', class: 'c-lab-lref', title: 'Show in the hex dump', onclick: () => { state.dumpAddr = v.addr; renderPanel(); } }, hex(v.addr))),
@@ -351,7 +352,7 @@ export default function mount(el, props = {}, ctx = {}) {
 
   // ---------------------------------------------------------------- assemble
   for (const k of [
-    props.title ? h('h4', { class: 'c-lab-title' }, props.title) : null,
+    props.title ? h('h3', { class: 'c-lab-title' }, props.title) : null,
     props.prompt ? h('div', { class: 'w-task', html: md(props.prompt) }) : playground ? h('p', { class: 'c-lab-intro' }, 'A free playground for Bench-MCU, the simulated 32-bit microcontroller used in the C labs. Edit the demo, press Run, then look at the Peripherals and Memory tabs.') : null,
     editor,
     h('p', { class: 'w-note', id: uid + 'keys' }, 'Tab indents (press Esc, then Tab, to leave the editor). Ctrl+Enter runs. Click a line number to set a breakpoint.'),

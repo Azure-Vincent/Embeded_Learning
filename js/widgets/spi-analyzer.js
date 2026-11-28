@@ -71,8 +71,8 @@ export default function mount(el, props = {}, ctx = {}) {
     h('div', { class: 'w-controls' }, sel('Transaction', Object.entries(DEVICES).map(([k, d]) => [k, d.title]), 'device'),
       sel('Controller mode', modeOpts, 'ctrlMode', true), sel('Controller bit order', orderOpts, 'ctrlOrder')),
     h('div', { class: 'w-controls' }, sel('Peripheral mode', modeOpts, 'periMode', true), sel('Peripheral bit order', orderOpts, 'periOrder'),
-      h('p', { class: 'w-note', style: { margin: 0 } }, 'The peripheral only works when both settings match what it was built for. Change the controller, or the peripheral, and see what each side actually receives.')));
-  const table = h('div', { class: 'table-wrap' });
+      h('p', { class: 'w-note w-note-tight' }, 'The peripheral only works when both settings match what it was built for. Change the controller, or the peripheral, and see what each side actually receives.')));
+  const table = h('div', { class: 'table-wrap', tabindex: 0 });
   const task = h('div');
   const wave = waveBox(640, 'SPI waveform');
   const legend = h('div', { class: 'wave-legend' });
@@ -117,8 +117,8 @@ export default function mount(el, props = {}, ctx = {}) {
       return;
     }
     const r = transact(st);
-    legend.append(h('span', null, h('i', { style: { background: 'var(--copper)', height: '8px', width: '8px' } }), 'controller samples MISO here'),
-      h('span', null, h('i', { style: { background: 'var(--sig2)', height: '8px', width: '8px' } }), 'peripheral samples MOSI here'));
+    legend.append(h('span', null, h('i', { class: 'spi-analyzer-dot cop' }), 'controller samples MISO here'),
+      h('span', null, h('i', { class: 'spi-analyzer-dot s2' }), 'peripheral samples MOSI here'));
     const pl = spiSampleLevel(st.periMode);
     const periTimes = r.sig.sclk.slice(1).filter((e) => e.v === pl).map((e) => e.t);
     const same = spiSampleLevel(st.ctrlMode) === pl;

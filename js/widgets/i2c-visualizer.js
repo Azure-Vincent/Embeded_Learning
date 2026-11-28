@@ -148,7 +148,7 @@ export default function mount(el, props = {}, ctx = {}) {
   rIn.oninput = () => { st.r = rFromPos(+rIn.value); drawElec(); draw(); };
   cIn.oninput = () => { st.c = +cIn.value * 1e-12; drawElec(); draw(); };
   const elecOut = h('div', { class: 'w-readout' }), elecMsg = h('div', { class: 'w-msg' });
-  elec.append(h('h4', { class: 'i2c-visualizer-h' }, 'Pull-up, capacitance and rise time'),
+  elec.append(h('h3', { class: 'i2c-visualizer-h' }, 'Pull-up, capacitance and rise time'),
     h('div', { class: 'w-controls' },
       h('label', { class: 'w-field' }, h('span', null, 'Pull-up R'), rIn, rOut),
       h('label', { class: 'w-field' }, h('span', null, 'Bus capacitance'), cIn, cOut),

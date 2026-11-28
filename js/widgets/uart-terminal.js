@@ -104,14 +104,14 @@ export default function mount(el, props = {}, ctx = {}) {
   ];
   const termBox = h('div', { class: 'w-controls' }, cfgFields(st.term, 'Terminal'));
   const devCfg = h('div', { class: 'w-controls' });
-  const peerNote = h('p', { class: 'w-note', style: { margin: 0 } });
+  const peerNote = h('p', { class: 'w-note w-note-tight' });
   let devKey = '';
   const devBox = h('div', { class: 'w-controls' },
     sel('Device behaviour', Object.keys(PEERS).map((k) => [k, k]), () => st.peerKind, (v) => { st.peerKind = v; if (st.connected) disconnect(); }),
     peerNote, devCfg,
     h('label', { class: 'row' }, h('input', { type: 'checkbox', onchange: (e) => setMystery(e.target.checked) }), 'Mystery device (hide and randomise its settings)'));
   const task = h('div', { class: 'w-task', hidden: true });
-  const wiring = s('svg', { class: 'w-svg uart-terminal-wiring', viewBox: '0 0 360 112', role: 'img' });
+  const wiring = s('svg', { class: 'w-svg uart-terminal-wiring', viewBox: '0 0 360 112', role: 'img', 'aria-label': 'Wiring between your adapter and the device' });
   const wireMsg = h('div', { class: 'w-note' });
   const screen = h('div', { class: 'w-term uart-terminal-screen', role: 'log', 'aria-label': 'Terminal output', tabindex: '0' });
   const input = h('input', { type: 'text', class: 'w-term-in', placeholder: 'type and press Enter', 'aria-label': 'Text to send', maxlength: 60, autocomplete: 'off', spellcheck: 'false' });
@@ -128,7 +128,7 @@ export default function mount(el, props = {}, ctx = {}) {
   const pos = h('span', { class: 'w-mono' });
   const errSlider = h('input', { type: 'range', min: -10, max: 10, step: 0.5, value: 0, 'aria-label': 'Device clock error in percent', oninput: () => { st.clockErr = +errSlider.value / 100; refresh(); demo(); } });
   const errOut = h('output');
-  const errMsg = h('div', { class: 'w-msg' });
+  const errMsg = h('div', { class: 'w-msg', 'aria-live': 'polite' });
   const led = h('span', { class: 'uart-terminal-led', title: 'Device LED' });
 
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
@@ -142,14 +142,14 @@ export default function mount(el, props = {}, ctx = {}) {
       h('div', null,
         h('label', { class: 'row' }, h('input', { type: 'checkbox', onchange: (e) => { st.swapped = e.target.checked; refresh(); } }), 'Fault: wire TX to TX and RX to RX'),
         wireMsg)),
-    h('div', { class: 'row' }, connectBtn, h('span', { class: 'w-note', style: { margin: 0 } }, 'Opens the port. Nothing is sent or received until you connect.')),
+    h('div', { class: 'row' }, connectBtn, h('span', { class: 'w-note w-note-tight' }, 'Opens the port. Nothing is sent or received until you connect.')),
     screen,
     h('div', { class: 'uart-terminal-inrow' }, input, eol, sendBtn),
     readout, msg,
-    h('h4', { class: 'uart-terminal-h' }, 'The frame on the wire'),
+    h('h3', { class: 'uart-terminal-h' }, 'The frame on the wire'),
     h('div', { class: 'row' }, dirTabs, prevBtn, pos, nextBtn),
     wave.wrap, waveInfo,
-    h('h4', { class: 'uart-terminal-h' }, 'Clock tolerance'),
+    h('h3', { class: 'uart-terminal-h' }, 'Clock tolerance'),
     h('label', { class: 'w-field' }, h('span', null, 'Device clock error'), errSlider, errOut),
     errMsg,
     h('p', { class: 'w-note' }, 'Model: ideal square edges, no noise, no cable effects, and the receiver takes one sample in the middle of each bit ',

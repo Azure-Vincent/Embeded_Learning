@@ -273,7 +273,7 @@ export default function mount(el, props = {}, ctx = {}) {
   function evidence(c) {
     const kids = [];
     if (c.meter) kids.push(h('div', { class: 'pd-meter', role: 'img', 'aria-label': `Multimeter reads ${c.meter[0]}. ${c.meter[1]}` }, h('span', { class: 'pd-mv' }, c.meter[0]), h('span', { class: 'pd-mk' }, c.meter[1])));
-    if (c.term) kids.push(h('pre', { class: 'w-term pd-term' }, c.term));
+    if (c.term) kids.push(h('pre', { tabindex: 0, class: 'w-term pd-term' }, c.term));
     if (c.text) kids.push(h('p', {}, c.text));
     if (c.wave) {
       const w = c.wave, box = waveBox(0, c.label || 'Capture');
@@ -319,7 +319,7 @@ export default function mount(el, props = {}, ctx = {}) {
     const dState = { tried: new Set(), locked: false, msg: null }, fState = { tried: new Set(), locked: false, msg: null };
     function drawDiag() {
       clear(diag);
-      append(diag, [h('h4', {}, 'Diagnosis'),
+      append(diag, [h('h3', {}, 'Diagnosis'),
         seen.size === 0 ? h('p', { class: 'muted' }, 'Gather at least one piece of evidence before you commit to a cause. A guess from the symptom alone is how the wrong part gets replaced.')
           : options(diag, sc.diagnoses, (o) => {
             const r = judgeDiagnosis(id, o.id, seen);
@@ -332,7 +332,7 @@ export default function mount(el, props = {}, ctx = {}) {
     function drawFix() {
       clear(fix);
       if (!diagnosed) return;
-      append(fix, [h('h4', {}, 'Fix'), options(fix, sc.fixes, (o) => {
+      append(fix, [h('h3', {}, 'Fix'), options(fix, sc.fixes, (o) => {
         fState.tried.add(o.id); fState.msg = o;
         if (o.right) { fState.locked = true; done = true; if (!solved[id]) { solved[id] = true; ctx.complete?.(); } if (!fixed) drawPicker(id); } else bump(2);
         drawFix();

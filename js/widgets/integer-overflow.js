@@ -8,17 +8,17 @@ export default function mount(el, props = {}, ctx = {}) {
   let tab = props.challenge || 'explore';
   const done = { broke: false, fixed: false };
   const body = h('div');
-  const tabs = h('div', { class: 'w-tabs' }, [['explore', 'Arithmetic explorer'], ['length-check', 'Length check'], ['alloc-size', 'Allocation size']].map(([k, t]) =>
-    h('button', { type: 'button', class: 'w-tab' + (tab === k ? ' on' : ''), onclick: () => { tab = k; draw(); } }, t)));
-  const num = (v, min = 0) => h('input', { type: 'number', value: v, min, class: 'mono', style: { width: '9em' } });
+  const tabs = h('div', { class: 'w-tabs', role: 'group', 'aria-label': 'View' }, [['explore', 'Arithmetic explorer'], ['length-check', 'Length check'], ['alloc-size', 'Allocation size']].map(([k, t]) =>
+    h('button', { type: 'button', class: 'w-tab' + (tab === k ? ' on' : ''), 'aria-pressed': String(tab === k), onclick: () => { tab = k; draw(); } }, t)));
+  const num = (v, min = 0, label) => h('input', { type: 'number', value: v, min, class: 'mono integer-overflow-num', 'aria-label': label });
   const bits = (v, n) => (v >>> 0).toString(2).padStart(32, '0').slice(32 - n).replace(/(.{8})(?=.)/g, '$1 ');
 
   function explore() {
-    const a = num(200), b = num(100);
-    const op = h('select', {}, ['+', '-', '*'].map((o) => h('option', {}, o)));
-    const type = h('select', {}, Object.keys(WIDTHS).map((t) => h('option', { selected: t === 'u8' }, t)));
-    const out = h('div', { class: 'w-readout' });
-    const note = h('div', { class: 'w-msg' });
+    const a = num(200, 0, 'First operand'), b = num(100, 0, 'Second operand');
+    const op = h('select', { 'aria-label': 'Operator' }, ['+', '-', '*'].map((o) => h('option', {}, o)));
+    const type = h('select', { 'aria-label': 'C type to store the result in' }, Object.keys(WIDTHS).map((t) => h('option', { selected: t === 'u8' }, t)));
+    const out = h('div', { class: 'w-readout el-ro', 'aria-live': 'polite' });
+    const note = h('div', { class: 'w-msg', 'aria-live': 'polite' });
     const calc = () => {
       const x = +a.value || 0, y = +b.value || 0, t = type.value;
       const exact = op.value === '+' ? x + y : op.value === '-' ? x - y : x * y;
@@ -35,8 +35,8 @@ export default function mount(el, props = {}, ctx = {}) {
   function lengthTab() {
     const off = num(0), len = num(16);
     const fixed = h('input', { type: 'checkbox' });
-    const msg = h('div', { class: 'w-msg' });
-    const code = h('pre', { class: 'code' });
+    const msg = h('div', { class: 'w-msg', 'aria-live': 'polite' });
+    const code = h('pre', { tabindex: 0, class: 'code' });
     const run = () => {
       const o = +off.value || 0, l = +len.value || 0;
       code.textContent = fixed.checked
@@ -64,7 +64,7 @@ export default function mount(el, props = {}, ctx = {}) {
   function allocTab() {
     const count = num(4), size = num(16);
     const fixed = h('input', { type: 'checkbox' });
-    const msg = h('div', { class: 'w-msg' });
+    const msg = h('div', { class: 'w-msg', 'aria-live': 'polite' });
     const run = () => {
       const c = +count.value || 0, s = +size.value || 0;
       const r = allocSize(c, s, 'u32');
@@ -79,16 +79,16 @@ export default function mount(el, props = {}, ctx = {}) {
     };
     [count, size].forEach((x) => (x.oninput = run)); fixed.onchange = run; run();
     return [h('div', { class: 'w-task' }, h('p', {}, 'A parser allocates ', h('code', {}, 'count * size'), ' bytes for records described by a header. Find values where the allocation is smaller than the data. Then enable the overflow check.')),
-      h('pre', { class: 'code' }, 'uint32_t count, size;              // from the header\nrecord_t *r = malloc(count * size);\nfor (uint32_t i = 0; i < count; i++) read_record(&r[i]);'),
+      h('pre', { tabindex: 0, class: 'code' }, 'uint32_t count, size;              // from the header\nrecord_t *r = malloc(count * size);\nfor (uint32_t i = 0; i < count; i++) read_record(&r[i]);'),
       h('div', { class: 'row' }, h('label', {}, 'count ', count), h('label', {}, 'size ', size), h('label', {}, fixed, ' check with SIZE_MAX / size (or __builtin_mul_overflow)')), msg];
   }
-  const progress = h('p', { class: 'w-note' });
+  const progress = h('p', { class: 'w-note', 'aria-live': 'polite' });
   function finish() {
     progress.textContent = tab === 'explore' ? '' : `Weakness shown: ${done.broke ? 'yes' : 'not yet'} · corrected check verified: ${done.fixed ? 'yes' : 'not yet'}`;
     if (done.broke && done.fixed) ctx.complete?.();
   }
   function draw() {
-    tabs.querySelectorAll('.w-tab').forEach((b, i) => b.classList.toggle('on', ['explore', 'length-check', 'alloc-size'][i] === tab));
+    tabs.querySelectorAll('.w-tab').forEach((b, i) => { const on = ['explore', 'length-check', 'alloc-size'][i] === tab; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     clear(body).append(...(tab === 'explore' ? explore() : tab === 'length-check' ? lengthTab() : allocTab()));
     finish();
   }

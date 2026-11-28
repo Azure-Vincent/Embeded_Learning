@@ -12,14 +12,14 @@ export default function mount(el, props = {}, ctx = {}) {
   const need = props.tab ? [props.tab] : TABS.map((t) => t[0]);
   const mark = (k) => { solved.add(k); if (need.every((x) => solved.has(x))) ctx.complete?.(); };
   const body = h('div');
-  const tabs = h('div', { class: 'w-tabs' }, TABS.map(([k, t]) => h('button', { type: 'button', class: 'w-tab', onclick: () => { tab = k; draw(); } }, t)));
-  const area = (v, rows = 2) => h('textarea', { rows, class: 'mono', spellcheck: 'false' }, v);
-  const out = () => h('pre', { class: 'ascii', style: { whiteSpace: 'pre-wrap', wordBreak: 'break-all' } });
-  const ask = (k, q, options, why) => { const fb = h('div', { class: 'fb' }); return h('div', { class: 'w-task' }, h('p', {}, q), h('div', { class: 'opts' }, options.map(([t, ok, w]) => { const b = h('button', { type: 'button', class: 'opt' }, t); b.onclick = () => { b.classList.add(ok ? 'right' : 'wrong'); fb.className = 'fb ' + (ok ? 'ok' : 'no'); fb.textContent = w; if (ok) mark(k); }; return b; })), fb); };
+  const tabs = h('div', { class: 'w-tabs', role: 'group', 'aria-label': 'Primitive' }, TABS.map(([k, t]) => h('button', { type: 'button', class: 'w-tab', 'aria-pressed': 'false', onclick: () => { tab = k; draw(); } }, t)));
+  const area = (v, rows = 2, label) => h('textarea', { rows, class: 'mono', spellcheck: 'false', 'aria-label': label }, v);
+  const out = () => h('pre', { tabindex: 0, class: 'ascii crypto-lab-out', 'aria-live': 'polite' });
+  const ask = (k, q, options, why) => { const fb = h('div', { class: 'fb', 'aria-live': 'polite' }); return h('div', { class: 'w-task' }, h('p', {}, q), h('div', { class: 'opts' }, options.map(([t, ok, w]) => { const b = h('button', { type: 'button', class: 'opt' }, t); b.onclick = () => { b.classList.add(ok ? 'right' : 'wrong'); fb.className = 'fb ' + (ok ? 'ok' : 'no'); fb.textContent = w; if (ok) mark(k); }; return b; })), fb); };
 
   const views = {
     async hash() {
-      const a = area('firmware image v1.2'), o = out();
+      const a = area('firmware image v1.2', 2, 'Input to hash'), o = out();
       const run = async () => {
         const d1 = new Uint8Array(await crypto.subtle.digest('SHA-256', enc(a.value)));
         const flipped = enc(a.value); if (flipped.length) flipped[0] ^= 1;
@@ -35,7 +35,7 @@ export default function mount(el, props = {}, ctx = {}) {
           ['Reading the firmware out of the chip', false, 'A hash does not hide anything; the image is stored in the clear.']])];
     },
     async hmac() {
-      const key = area('shared-device-key', 1), m = area('UNLOCK door 3'), tagIn = h('input', { type: 'text', class: 'mono', style: { width: '100%' }, 'aria-label': 'Tag to verify' }), o = out();
+      const key = area('shared-device-key', 1), m = area('UNLOCK door 3'), tagIn = h('input', { type: 'text', class: 'mono crypto-lab-wide', 'aria-label': 'Tag to verify' }), o = out();
       const tagOf = async () => hexs(await crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', enc(key.value || ' '), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), enc(m.value)));
       const run = async () => { const t = await tagOf(); if (!tagIn.dataset.touched) tagIn.value = t; o.textContent = `HMAC-SHA-256 tag   ${t}\nverification       ${tagIn.value === t ? 'VALID' : 'INVALID — message or key differs from when the tag was made'}`; };
       [key, m].forEach((x) => (x.oninput = run)); tagIn.oninput = () => { tagIn.dataset.touched = 1; run(); };
@@ -49,7 +49,7 @@ export default function mount(el, props = {}, ctx = {}) {
     async sign() {
       const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
       const other = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-      const img = area('firmware image v1.3'), o = out(); let sig = null, wrongKey = false;
+      const img = area('firmware image v1.3', 2, 'Firmware image to sign'), o = out(); let sig = null, wrongKey = false;
       const run = async () => { if (!sig) { o.textContent = 'Sign the image first.'; return; } const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, (wrongKey ? other : kp).publicKey, sig, enc(img.value)); o.textContent = `signature (ECDSA P-256)  ${hexs(sig).slice(0, 64)}…\ndevice verifies with ${wrongKey ? 'a DIFFERENT public key' : 'the vendor public key'}: ${ok ? 'VALID — install' : 'INVALID — refuse'}`; };
       img.oninput = run;
       return [h('p', {}, 'The vendor signs with a private key that never leaves the build server. Devices hold only the public key, which can verify but cannot sign.'), img,
@@ -82,9 +82,9 @@ export default function mount(el, props = {}, ctx = {}) {
     },
   };
   async function draw() {
-    tabs.querySelectorAll('.w-tab').forEach((b, i) => b.classList.toggle('on', TABS[i][0] === tab));
+    tabs.querySelectorAll('.w-tab').forEach((b, i) => { b.classList.toggle('on', TABS[i][0] === tab); b.setAttribute('aria-pressed', String(TABS[i][0] === tab)); });
     clear(body); const kids = await views[tab](); body.append(...kids.filter(Boolean));
   }
-  el.append(tabs, body, h('p', { class: 'w-note' }, 'These run real SHA-256, HMAC, ECDSA P-256 and AES-256-GCM in your browser. On a microcontroller you would use the vendor crypto library or hardware accelerator, with the same properties and the same rules. For per-device keys, derive each from a master secret and the device ID with HKDF at provisioning time.'));
+  el.append(h('div', { class: 'crypto-lab' }, tabs, body, h('p', { class: 'w-note' }, 'These run real SHA-256, HMAC, ECDSA P-256 and AES-256-GCM in your browser. On a microcontroller you would use the vendor crypto library or hardware accelerator, with the same properties and the same rules. For per-device keys, derive each from a master secret and the device ID with HKDF at provisioning time.')));
   draw();
 }

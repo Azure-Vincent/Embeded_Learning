@@ -43,7 +43,7 @@ export default function mount(el, props = {}, ctx) {
     }));
 
     const detail = h('div', { class: 'boot-sequence-detail', 'aria-live': 'polite' },
-      h('h4', {}, `${i + 1}. ${cur.title}`),
+      h('h3', {}, `${i + 1}. ${cur.title}`),
       h('dl', { class: 'w-kv' },
         h('dt', {}, 'Runs from'), h('dd', {}, cur.where),
         h('dt', {}, 'Stored in'), h('dd', {}, STORAGE[cur.storage])),

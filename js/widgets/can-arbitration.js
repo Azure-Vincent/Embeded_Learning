@@ -135,7 +135,7 @@ export default function mount(el, props = {}, ctx = {}) {
       while (i < f.stuffed.length && f.stuffed[i].field === fld.name) { const b = f.stuffed[i++]; cells.push(h('span', { class: 'bit' + (b.stuff ? ' stuff' : ''), title: b.stuff ? 'stuff bit (not data)' : fld.name }, String(b.v))); }
       if (cells.length) strip.append(h('span', { class: 'fld' }, h('span', { class: 'name' }, fld.name), h('span', { class: 'bits' }, cells)));
     }
-    frameBox.append(h('h4', { class: 'can-arbitration-h' }, `The frame node ${NAMES[w]} goes on to send`),
+    frameBox.append(h('h3', { class: 'can-arbitration-h' }, `The frame node ${NAMES[w]} goes on to send`),
       h('label', { class: 'row' }, 'One data byte 0x', dIn),
       strip,
       h('p', { class: 'w-note' }, `${f.stuffed.length} bits on the wire, ${f.stuffCount} of them stuff bits (outlined). After five equal bits in a row the transmitter inserts one opposite bit so receivers always get edges to resynchronise on; receivers remove them. `

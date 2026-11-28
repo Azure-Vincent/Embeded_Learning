@@ -318,7 +318,7 @@ export default function mount(el, props = {}, ctx = {}) {
       h('div', { class: 'row' }, presets.map(([label, ok, fn], i) => h('button', { type: 'button', class: 'btn small ghost', disabled: !ok, 'data-k': 'pre' + i, onclick: fn }, label)),
         h('button', { type: 'button', class: 'btn small', 'data-k': 'reset', onclick: () => apply(null, '') }, 'Undo all damage')),
       st.corruptNote ? h('div', { class: 'w-msg' + (st.forged ? ' warn' : ''), role: 'status' }, st.corruptNote) : null,
-      h('div', { class: 'table-wrap' }, table),
+      h('div', { class: 'table-wrap', tabindex: 0 }, table),
       h('p', { class: 'w-note' }, 'An n-bit CRC detects every single-bit error and every burst no longer than n bits. Longer or unluckier damage slips through with probability about 1 in 2ⁿ: 1 in 256 for CRC-8, 1 in 65 536 for CRC-16. Try a burst of 9 bits or more and vary the start to hunt for a CRC-8 miss.'));
   }
 
@@ -356,7 +356,7 @@ export default function mount(el, props = {}, ctx = {}) {
             h('button', { type: 'button', class: 'btn small ghost', 'data-k': 'c-byte', disabled: done, onclick: nextByte }, 'Finish byte'),
             challenge === 'fix-crc' && !st.solved ? null : h('button', { type: 'button', class: 'btn small ghost', 'data-k': 'c-end', disabled: done, onclick: () => go(steps.length) }, 'Run to end'))),
         h('div', {},
-          h('pre', { class: 'code pk-code' }, 'uint8_t crc = 0x00;\nfor (i = 0; i < n; i++) {\n    crc ^= data[i];              /* load */\n    for (b = 0; b < 8; b++) {    /* shift */\n        if (crc & 0x80) crc = (crc << 1) ^ 0x07;\n        else            crc =  crc << 1;\n    }\n}'),
+          h('pre', { tabindex: 0, class: 'code pk-code' }, 'uint8_t crc = 0x00;\nfor (i = 0; i < n; i++) {\n    crc ^= data[i];              /* load */\n    for (b = 0; b < 8; b++) {    /* shift */\n        if (crc & 0x80) crc = (crc << 1) ^ 0x07;\n        else            crc =  crc << 1;\n    }\n}'),
           h('div', { class: 'w-msg', role: 'status' }, explain + (done ? ` All ${data.length} bytes are in: the register now holds the CRC.` : '')))),
       h('p', { class: 'w-note' }, 'Outlined register bits are where the polynomial 0x07 is XORed in. Real firmware usually uses a 256-entry lookup table or a hardware CRC unit; both give exactly the same value as this loop.'));
     if (challenge === 'fix-crc') {

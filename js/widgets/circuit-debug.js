@@ -312,9 +312,9 @@ function run(el, id, ctx, back) {
     h('div', { class: 'w-task' }, h('p', {}, h('strong', {}, sc.title + '. '), sc.symptom), h('p', {}, 'Probe the circuit, then say what is wrong and how to fix it. Fewer measurements is better, but guessing costs more than measuring.'), ctx?.isDone?.() ? h('p', { class: 'w-note' }, 'Solved before.') : null),
     h('div', { class: 'circuit-debug-layout' },
       h('div', {}, svg, h('p', { class: 'w-note' }, 'The schematic shows the circuit as designed. The build on the bench may differ from it: that is what you are finding out.'), toggles.length ? h('div', { class: 'row' }, toggles) : null),
-      h('div', {}, h('div', { class: 'circuit-debug-meter' }, h('h4', { style: { marginTop: 0 } }, 'Multimeter'), modeTabs, probes, lcd,
+      h('div', {}, h('div', { class: 'circuit-debug-meter' }, h('h3', { class: 'circuit-debug-mh' }, 'Multimeter'), modeTabs, probes, lcd,
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn small', 'data-act': 'measure', onclick: measure }, 'Measure'), counter), hint, log))),
-    h('h4', {}, 'Diagnosis'), answer,
+    h('h3', {}, 'Diagnosis'), answer,
     h('p', { class: 'w-note' }, 'A DC simulation, not a real bench. The voltmeter is modelled as 10 MΩ between its probes and is part of the circuit while it measures. Continuity is measured with the circuit unpowered (the simulator removes power for you), treats LEDs as open and beeps below 50 Ω. Pin, LED and pull-up values are typical teaching figures.'));
   drawModes(); draw(); drawAnswer();
 }

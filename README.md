@@ -79,6 +79,19 @@ Embedded Security, eCTF Preparation, Capstone Projects.
 - The dashboard shows demonstrated proficiency per track, first-attempt accuracy by question type (concepts, code
   reading, circuit analysis, architecture, security reasoning), competition readiness and a prerequisite map.
 
+## Using the app
+
+- **Navigation.** The sidebar groups the twelve curriculum sections, then Study (review, practice), Your record
+  (skills, notebook, bookmarks) and Reference (workbench, glossary, troubleshooting, sources). On a phone it opens
+  from the menu button. Every page shows where you are with breadcrumbs above the title.
+- **Search.** Press `/` anywhere. Suggestions appear as you type; use the arrow keys and Enter, or press Enter for
+  the full results page.
+- **Lessons.** On wide screens an outline beside the lesson tracks the part you are reading; on smaller screens it
+  is a collapsible list at the top. Glossary terms open their definition in place.
+- **Theme.** The button at the top right cycles automatic, light and dark.
+- **Accessibility.** Everything works from the keyboard with visible focus, status is never shown by colour alone,
+  and pages are checked with axe-core in light and dark themes at phone and desktop widths.
+
 ## What is real and what is simulated
 
 Read this before trusting any number in the app. Every code listing carries a label saying how it was checked.

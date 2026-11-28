@@ -1057,7 +1057,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
   let solvedSteps = new Set();
 
   function renderQuestions() {
-    clear(qbox).append(h('h4', {}, 'Questions'));
+    clear(qbox).append(h('h3', {}, 'Questions'));
     info.questions.forEach((q, i) => {
       const msg = h('div', { class: 'w-msg', hidden: true, 'aria-live': 'polite' });
       const hints = h('div', {});
@@ -1083,7 +1083,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     if (sess.connected && !sess.sim.lockup && !sess.running) { const fr = sess.frames()[0]; const ln = fr && !fr.sig ? sess.frameLine(fr) : null; if (ln && ln.file === file) cur = ln.line; }
     const open = srcBox.open;
     clear(srcBox).append(h('summary', {}, `Source: src/${file}` + (cur ? ` (stopped at line ${cur})` : '')),
-      h('pre', { class: 'w-mono dbg-code' }, lines.map((t, i) => h('span', { class: i + 1 === cur ? 'dbg-cur' : null }, `${String(i + 1).padStart(3)}  ${t}\n`))),
+      h('pre', { tabindex: 0, class: 'w-mono dbg-code' }, lines.map((t, i) => h('span', { class: i + 1 === cur ? 'dbg-cur' : null }, `${String(i + 1).padStart(3)}  ${t}\n`))),
       h('p', { class: 'w-note' }, 'startup.c (vector table and Reset_Handler) is part of the program too: list Reset_Handler shows it.'));
     srcBox.open = open;
   }
@@ -1093,9 +1093,9 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     if (name === 'hardfault') {
       refBox.append(h('details', { class: 'dbg-ref', open: true }, h('summary', {}, 'Reference: exception frame and fault registers'),
         h('div', { class: 'w-grid' },
-          h('div', {}, h('p', {}, h('strong', {}, 'Stack frame pushed on exception entry')), h('pre', { class: 'w-mono' }, 'sp+0   r0\nsp+4   r1\nsp+8   r2\nsp+12  r3\nsp+16  r12\nsp+20  lr   (return address of the interrupted code)\nsp+24  pc   (instruction that faulted or was interrupted)\nsp+28  xpsr'),
+          h('div', {}, h('p', {}, h('strong', {}, 'Stack frame pushed on exception entry')), h('pre', { tabindex: 0, class: 'w-mono' }, 'sp+0   r0\nsp+4   r1\nsp+8   r2\nsp+12  r3\nsp+16  r12\nsp+20  lr   (return address of the interrupted code)\nsp+24  pc   (instruction that faulted or was interrupted)\nsp+28  xpsr'),
             h('p', { class: 'w-note' }, 'In the handler the lr register holds EXC_RETURN (0xFFFFFFF9 here: return to thread mode using the main stack), not a code address.')),
-          h('div', {}, h('p', {}, h('strong', {}, 'System Control Block, ARMv7-M (Cortex-M3/M4/M7)')), h('pre', { class: 'w-mono' }, '0xE000ED28  CFSR   bits 0-7   MemManage: IACCVIOL 0, DACCVIOL 1,\n                              MUNSTKERR 3, MSTKERR 4, MMARVALID 7\n                   bits 8-15  BusFault: IBUSERR 8, PRECISERR 9,\n                              IMPRECISERR 10, UNSTKERR 11,\n                              STKERR 12, BFARVALID 15\n                   bits 16-31 UsageFault: UNDEFINSTR 16, INVSTATE 17,\n                              INVPC 18, NOCP 19, UNALIGNED 24,\n                              DIVBYZERO 25\n0xE000ED2C  HFSR   VECTTBL 1, FORCED 30 (escalated from another fault)\n0xE000ED34  MMFAR  faulting address, valid if MMARVALID\n0xE000ED38  BFAR   faulting address, valid if BFARVALID'),
+          h('div', {}, h('p', {}, h('strong', {}, 'System Control Block, ARMv7-M (Cortex-M3/M4/M7)')), h('pre', { tabindex: 0, class: 'w-mono' }, '0xE000ED28  CFSR   bits 0-7   MemManage: IACCVIOL 0, DACCVIOL 1,\n                              MUNSTKERR 3, MSTKERR 4, MMARVALID 7\n                   bits 8-15  BusFault: IBUSERR 8, PRECISERR 9,\n                              IMPRECISERR 10, UNSTKERR 11,\n                              STKERR 12, BFARVALID 15\n                   bits 16-31 UsageFault: UNDEFINSTR 16, INVSTATE 17,\n                              INVPC 18, NOCP 19, UNALIGNED 24,\n                              DIVBYZERO 25\n0xE000ED2C  HFSR   VECTTBL 1, FORCED 30 (escalated from another fault)\n0xE000ED34  MMFAR  faulting address, valid if MMARVALID\n0xE000ED38  BFAR   faulting address, valid if BFARVALID'),
             h('p', { class: 'w-note' }, 'CFSR bits are sticky: write 1 to clear them, or the next fault adds to the old ones.')))));
     }
   }
@@ -1132,12 +1132,12 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     h('details', { class: 'dbg-real' }, h('summary', {}, 'Starting a real session'),
       h('p', {}, 'Two programs, two terminals. OpenOCD drives the debug probe and exposes a GDB server; GDB loads your ELF for symbols and connects to it.'),
       h('p', {}, h('strong', {}, 'Cortex-M with a CMSIS-DAP probe')),
-      h('pre', { class: 'w-mono' }, '# terminal 1\nopenocd -f interface/cmsis-dap.cfg -f target/<chip>.cfg\n# terminal 2\narm-none-eabi-gdb build/app.elf\n(gdb) target extended-remote :3333\n(gdb) monitor reset halt\n(gdb) load\n(gdb) monitor reset halt\n(gdb) break main\n(gdb) continue'),
+      h('pre', { tabindex: 0, class: 'w-mono' }, '# terminal 1\nopenocd -f interface/cmsis-dap.cfg -f target/<chip>.cfg\n# terminal 2\narm-none-eabi-gdb build/app.elf\n(gdb) target extended-remote :3333\n(gdb) monitor reset halt\n(gdb) load\n(gdb) monitor reset halt\n(gdb) break main\n(gdb) continue'),
       h('p', {}, h('strong', {}, 'TI MSPM0 LaunchPad with its on-board XDS110. '), 'Upstream OpenOCD has an MSPM0 flash driver whose part table includes the MSPM0L2228, and a board file that selects interface/xds110.cfg and target/ti/mspm0.cfg:'),
-      h('pre', { class: 'w-mono' }, 'openocd -f board/ti/mspm0-launchpad.cfg'),
+      h('pre', { tabindex: 0, class: 'w-mono' }, 'openocd -f board/ti/mspm0-launchpad.cfg'),
       h('p', { class: 'w-note' }, 'You need an OpenOCD build recent enough to contain those files; check with your installed version. The MSPM0L2228 is a Cortex-M0+: it has no CFSR or HFSR.'),
       h('p', {}, h('strong', {}, 'ESP32 family. '), 'ESP-IDF wraps both terminals:'),
-      h('pre', { class: 'w-mono' }, 'idf.py openocd gdb'),
+      h('pre', { tabindex: 0, class: 'w-mono' }, 'idf.py openocd gdb'),
       h('p', { class: 'w-note' }, 'OpenOCD still needs the board configuration that matches your probe and chip. For example, openocd -f board/esp32-wrover-kit-3.3v.cfg is for that one kit only; use the config for your hardware and follow the JTAG debugging chapter of the ESP-IDF Programming Guide. Chips with a built-in USB Serial/JTAG controller (ESP32-C3, ESP32-S3, ESP32-C6) can be debugged over their USB pins without an external probe. The original ESP32 is an Xtensa core: the workflow is the same, the registers and fault reports are not.')),
     h('p', { class: 'w-note' }, `Model: Bench-MCU, a fictional target (flash at 0x08000000, RAM at 0x20000000, see the Bench-MCU reference). The programs were compiled with ${TOOLCHAIN} at -O0 -g for the ARMv6-M instruction subset so the simulator can execute every instruction; the simulated core adds the ARMv7-M fault status registers. Instruction text in x/i and disassemble is llvm-objdump's, which differs slightly from GDB's. Not modelled: timing, interrupts, flash programming details, probe errors, RTOS threads, and most of GDB.`));
 

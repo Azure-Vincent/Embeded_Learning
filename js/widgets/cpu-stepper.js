@@ -48,7 +48,7 @@ export default function mount(el, props = {}, ctx) {
 
   function drawTabs() {
     clear(tabs);
-    for (const [id, p] of Object.entries(PROGRAMS)) tabs.append(h('button', { type: 'button', class: 'w-tab' + (id === progId && !dirty ? ' on' : ''), onclick: () => load(id) }, p.title));
+    for (const [id, p] of Object.entries(PROGRAMS)) tabs.append(h('button', { type: 'button', class: 'w-tab' + (id === progId && !dirty ? ' on' : ''), 'aria-pressed': String(id === progId && !dirty), onclick: () => load(id) }, p.title));
   }
   function drawErrors() {
     clear(errBox);
@@ -104,7 +104,7 @@ export default function mount(el, props = {}, ctx) {
 
     // memory listing: assembled words, then the stack area
     const fetchAddr = cpu.phase === 'fetch' ? cpu.pc : (cpu.pc - 1) & 0xFF;
-    const rowsFor = (addrs, title) => h('div', { class: 'cpu-stepper-memcol' }, h('div', { class: 'tag' }, title),
+    const rowsFor = (addrs, title) => h('div', { class: 'cpu-stepper-memcol', tabindex: 0, role: 'region', 'aria-label': title }, h('div', { class: 'tag' }, title),
       h('table', { class: 'cpu-stepper-mem w-mono' }, h('tbody', {}, addrs.map((a) => {
         const w = cpu.mem[a];
         const isIns = a in asm.lineOf;
@@ -127,7 +127,7 @@ export default function mount(el, props = {}, ctx) {
     h('div', { class: 'cpu-stepper-top' },
       h('div', {}, ta, h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn small', onclick: doAssemble }, 'Assemble and load')), errBox),
       h('details', { class: 'cpu-stepper-ref' }, h('summary', {}, 'Instruction reference'),
-        h('pre', { class: 'w-mono' }, `LDI rd, #n        rd ← n (0..255)
+        h('pre', { tabindex: 0, class: 'w-mono' }, `LDI rd, #n        rd ← n (0..255)
 MOV rd, rs        rd ← rs
 LD  rd, [rs+o]    rd ← mem[rs+o]   (o 0..31)
 LD  rd, [addr]    rd ← mem[addr]
@@ -143,7 +143,7 @@ label:   .word 1, 2   .org 0x80   .equ N, 5
         h('p', { class: 'w-note' }, 'ADD, SUB and CMP set N Z C V; logic and shifts set N Z. After a subtraction C = 1 means "no borrow", as on ARM.'))),
     stateBox,
     h('details', { class: 'cpu-stepper-cmp' }, h('summary', {}, 'How T16 compares with real instruction sets'),
-      h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'T16 (this model)'), h('th', {}, 'ARM Thumb (Cortex-M)'), h('th', {}, 'RISC-V RV32I'))),
+      h('div', { class: 'table-wrap', tabindex: 0 }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'T16 (this model)'), h('th', {}, 'ARM Thumb (Cortex-M)'), h('th', {}, 'RISC-V RV32I'))),
         h('tbody', {},
           [['Add', 'ADD r0, r3', 'adds r0, r0, r3', 'add a0, a0, a3'],
             ['Load', 'LD r3, [r1]', 'ldr r3, [r1, #0]', 'lw a3, 0(a1)'],

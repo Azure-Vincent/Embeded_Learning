@@ -21,7 +21,7 @@ export const CODE_STATUS = {
 };
 
 export function codeBlock(code, lang = 'c', { caption, status, explain } = {}) {
-  const pre = h('pre', { class: 'code', 'data-lang': lang }, h('code', { html: highlight(code.replace(/^\n+|\s+$/g, ''), lang) }));
+  const pre = h('pre', { class: 'code', tabindex: '0', 'aria-label': (caption ? caption.replace(/[`*]/g, '') + ' — ' : '') + lang + ' code', 'data-lang': lang }, h('code', { html: highlight(code.replace(/^\n+|\s+$/g, ''), lang) }));
   const copy = h('button', { class: 'copy', type: 'button', onclick: () => { navigator.clipboard?.writeText(code.trim()); copy.textContent = 'Copied'; setTimeout(() => (copy.textContent = 'Copy'), 1200); } }, 'Copy');
   const fig = h('figure', { class: 'codefig' }, h('div', { class: 'codebar' }, h('span', { class: 'lang' }, lang), caption ? h('span', { class: 'cap', html: inline(caption) }) : null, copy), pre);
   if (status && CODE_STATUS[status]) fig.append(h('figcaption', { class: 'status status-' + status }, CODE_STATUS[status]));
@@ -75,7 +75,7 @@ export function quiz(questions, { onFinish, onAnswer, best, title = 'Check your 
       status.className = 'quiz-status ' + (score >= PASS ? 'pass' : 'fail');
       onFinish?.(score);
     };
-    append(wrap, [h('h3', {}, title), h('p', { class: 'muted' }, 'A wrong answer shows why it is wrong and lets you try again; only first attempts count toward mastery.'),
+    append(wrap, [h('h2', {}, title), h('p', { class: 'muted' }, 'A wrong answer shows why it is wrong and lets you try again; only first attempts count toward mastery.'),
       qs.map((q, i) => question(q, i, (firstTry) => { done++; if (firstTry) first++; onAnswer?.(q, firstTry); setStatus(); })), status]);
     setStatus();
   };
@@ -163,14 +163,20 @@ export function renderBlock(b, ctx) {
   if (typeof b === 'string') return h('div', { class: 'prose', html: md(b) });
   switch (b.t) {
     case 'md': return h('div', { class: 'prose', html: md(b.md) });
-    case 'callout': return h('aside', { class: 'callout c-' + (b.kind || 'note') }, h('div', { class: 'tag' }, b.title || CALLOUT[b.kind] || 'Note'), h('div', { html: md(b.md) }));
+    case 'callout': return h('div', { class: 'callout c-' + (b.kind || 'note'), role: 'note' }, h('div', { class: 'tag' }, b.title || CALLOUT[b.kind] || 'Note'), h('div', { html: md(b.md) }));
     case 'code': return codeBlock(b.code, b.lang || 'c', b);
     case 'predict': return predict(b);
     case 'exercise': return exercise(b, ctx);
     case 'widget': return widgetBlock(b, ctx);
-    case 'figure': return h('figure', { class: 'fig' }, h('div', { class: 'svgwrap', html: b.svg }), b.caption ? h('figcaption', { html: inline(b.caption) }) : null);
-    case 'ascii': return h('figure', { class: 'fig' }, h('pre', { class: 'ascii' }, b.text.replace(/^\n+|\s+$/g, '')), b.caption ? h('figcaption', { html: inline(b.caption) }) : null);
-    case 'refs': return h('aside', { class: 'refs' }, h('div', { class: 'tag' }, 'Primary sources'), h('ul', {}, b.items.map((r) => h('li', {}, h('a', { href: r.url, target: '_blank', rel: 'noopener' }, r.title), r.note ? ' — ' + r.note : ''))));
+    case 'figure': {
+      const wrap = h('div', { class: 'svgwrap', html: b.svg });
+      // every diagram gets an accessible name: its own, or the caption, or a generic one
+      const svgEl = wrap.querySelector('svg');
+      if (svgEl && !svgEl.getAttribute('aria-label') && !svgEl.querySelector('title') && !svgEl.querySelector('a, [tabindex]')) { svgEl.setAttribute('role', 'img'); svgEl.setAttribute('aria-label', b.caption ? b.caption.replace(/[`*_\[\]]/g, '') : 'Diagram'); }
+      return h('figure', { class: 'fig' }, wrap, b.caption ? h('figcaption', { html: inline(b.caption) }) : null);
+    }
+    case 'ascii': return h('figure', { class: 'fig' }, h('pre', { class: 'ascii', tabindex: '0', 'aria-label': b.caption ? b.caption.replace(/[`*]/g, '') : 'Text diagram' }, b.text.replace(/^\n+|\s+$/g, '')), b.caption ? h('figcaption', { html: inline(b.caption) }) : null);
+    case 'refs': return h('div', { class: 'refs', role: 'note' }, h('div', { class: 'tag' }, 'Primary sources'), h('ul', {}, b.items.map((r) => h('li', {}, h('a', { href: r.url, target: '_blank', rel: 'noopener' }, r.title), r.note ? ' — ' + r.note : ''))));
     default: return h('div', { class: 'prose muted' }, `[unknown block type ${b.t}]`);
   }
 }
@@ -198,20 +204,20 @@ export function renderBlocks(blocks, keyPrefix) {
 /** Guided laboratory: the ten parts every lab has, with step checkboxes and an honest completion record. */
 export function renderLab(lab, onChange) {
   const rec = store.lab(lab.id);
-  const sec = (n, title, ...kids) => h('section', { class: 'labsec' }, h('h3', {}, h('span', { class: 'labn' }, n), title), kids);
+  const sec = (n, title, ...kids) => h('section', { class: 'labsec' }, h('h2', {}, h('span', { class: 'labn' }, n), title), kids);
   const list = (items) => h('ul', {}, (items || []).map((x) => h('li', { html: inline(x) })));
   const out = h('div', { class: 'lab' });
   const blocks = (v, key) => Array.isArray(v) ? renderBlocks(v, `${lab.id}:${key}`) : h('div', { class: 'prose', html: md(v || '') });
 
   if (lab.requirements) {
-    out.append(h('section', { class: 'labsec reqs' }, h('h3', {}, 'Requirements'),
+    out.append(h('section', { class: 'labsec reqs' }, h('h2', {}, 'Requirements'),
       h('div', { class: 'cols2' },
-        h('div', {}, h('h4', {}, 'Functional'), h('ol', {}, (lab.requirements.functional || []).map((x) => h('li', { html: inline(x) })))),
-        h('div', {}, h('h4', {}, 'Security'), h('ol', {}, (lab.requirements.security || []).map((x) => h('li', { html: inline(x) })))))));
+        h('div', {}, h('h3', {}, 'Functional'), h('ol', {}, (lab.requirements.functional || []).map((x) => h('li', { html: inline(x) })))),
+        h('div', {}, h('h3', {}, 'Security'), h('ol', {}, (lab.requirements.security || []).map((x) => h('li', { html: inline(x) })))))));
   }
   out.append(
     sec(1, 'Learning objectives', list(lab.objectives)),
-    sec(2, 'Hardware and software', h('div', { class: 'cols2' }, h('div', {}, h('h4', {}, 'Hardware'), list(lab.hardware)), h('div', {}, h('h4', {}, 'Software'), list(lab.software)))),
+    sec(2, 'Hardware and software', h('div', { class: 'cols2' }, h('div', {}, h('h3', {}, 'Hardware'), list(lab.hardware)), h('div', {}, h('h3', {}, 'Software'), list(lab.software)))),
     sec(3, 'Background', blocks(lab.background, 'bg')),
     sec(4, lab.diagramTitle || 'Circuit or architecture diagram', blocks(lab.diagram, 'dg')),
   );
@@ -224,7 +230,7 @@ export function renderLab(lab, onChange) {
     h('tbody', {}, (lab.troubleshooting || []).map((t) => h('tr', {}, h('td', { html: inline(t.symptom) }), h('td', { html: inline(t.cause) }), h('td', { html: inline(t.fix) }))))))));
   out.append(sec(9, 'Independent challenge', blocks(lab.challenge, 'ch')));
   if (lab.rubric) {
-    out.append(h('section', { class: 'labsec' }, h('h3', {}, 'Evaluation rubric'), h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Criterion'), h('th', {}, 'Points'), h('th', {}, 'Evidence required'))),
+    out.append(h('section', { class: 'labsec' }, h('h2', {}, 'Evaluation rubric'), h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Criterion'), h('th', {}, 'Points'), h('th', {}, 'Evidence required'))),
       h('tbody', {}, lab.rubric.map((r) => h('tr', {}, h('td', { html: inline(r.criterion) }), h('td', {}, r.points), h('td', { html: inline(r.evidence) }))))))));
   }
   const done = h('section', { class: 'labsec labdone' });
@@ -234,7 +240,7 @@ export function renderLab(lab, onChange) {
     const stepsOk = (lab.steps || []).every((_, i) => rec.steps[i]);
     const quizOk = !(lab.quiz?.length) || rec.quiz >= PASS;
     clear(done);
-    done.append(h('h3', {}, 'Record this lab'));
+    done.append(h('h2', {}, 'Record this lab'));
     if (rec.done) {
       done.append(h('p', { class: 'ok' }, rec.mode === 'hardware' ? 'Recorded as built and tested on physical hardware.' : 'Recorded as completed in simulation or by code review only. Repeat it on a real board to raise the skill level.'),
         h('button', { type: 'button', class: 'btn small ghost', onclick: () => { rec.done = false; store.saveLab(); refresh(); onChange?.(); } }, 'Reopen lab'));

@@ -27,14 +27,14 @@ export function md(src) {
       flush(); const buf = []; i++;
       while (i < L.length && !/^```\s*$/.test(L[i])) buf.push(L[i++]);
       i++;
-      out += `<pre class="code" data-lang="${m[1] || 'text'}"><code>${highlight(buf.join('\n'), m[1] || 'text')}</code></pre>`;
+      out += `<pre class="code" tabindex="0" data-lang="${m[1] || 'text'}"><code>${highlight(buf.join('\n'), m[1] || 'text')}</code></pre>`;
     } else if ((m = l.match(/^(#{1,4})\s+(.*)$/))) {
-      flush(); const n = Math.min(m[1].length + 1, 5); out += `<h${n}>${inline(m[2])}</h${n}>`; i++;
+      flush(); const n = Math.min(Math.max(m[1].length, 2), 5); out += `<h${n}>${inline(m[2])}</h${n}>`; i++;
     } else if (/^\s*\|.*\|\s*$/.test(l)) {
       flush(); const rows = [];
       while (i < L.length && /^\s*\|.*\|\s*$/.test(L[i])) rows.push(L[i++].trim().slice(1, -1).replace(/`[^`]*`/g, (m) => m.replace(/\|/g, '\u0001')).split('|').map((c) => c.trim().replace(/\u0001/g, '|')));
       const hasHead = rows[1] && rows[1].every((c) => /^:?-+:?$/.test(c));
-      out += '<div class="table-wrap"><table>';
+      out += '<div class="table-wrap" tabindex="0"><table>';
       if (hasHead) out += `<thead><tr>${rows[0].map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead>`;
       out += `<tbody>${rows.slice(hasHead ? 2 : 0).map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     } else if (/^\s*([-*]|\d+\.)\s+/.test(l)) {

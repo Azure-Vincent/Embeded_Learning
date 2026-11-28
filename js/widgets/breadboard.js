@@ -512,7 +512,7 @@ export default function mount(el, props = {}, ctx) {
   }
   function drawPins() {
     clear(pinsBox);
-    pinsBox.append(h('h4', {}, 'MCU pins'));
+    pinsBox.append(h('h3', {}, 'MCU pins'));
     for (const g of GPIOS) {
       pinRead[g] = h('span', { class: 'w-mono breadboard-pinread', 'data-pinread': g });
       pinsBox.append(h('div', { class: 'breadboard-pin' }, h('label', {}, h('span', { class: 'w-mono' }, g), ' ',
@@ -521,7 +521,7 @@ export default function mount(el, props = {}, ctx) {
   }
   function drawParts() {
     clear(partsBox);
-    partsBox.append(h('h4', {}, `Parts on the board (${state.parts.length})`));
+    partsBox.append(h('h3', {}, `Parts on the board (${state.parts.length})`));
     if (!state.parts.length) { partsBox.append(h('p', { class: 'w-note' }, 'None yet. Pick a part from the palette, then choose its holes.')); return; }
     const list = h('ul', { class: 'breadboard-list' });
     for (const p of state.parts) {
@@ -550,7 +550,7 @@ export default function mount(el, props = {}, ctx) {
     }
     for (const p of state.parts) if (partRead[p.id]) partRead[p.id].textContent = partReading(p);
     clear(problemsBox);
-    problemsBox.append(h('h4', {}, 'What the simulator sees'));
+    problemsBox.append(h('h3', {}, 'What the simulator sees'));
     if (!state.parts.length) problemsBox.append(h('p', { class: 'w-note' }, 'An empty board.'));
     else if (!revealed) {
       problemsBox.append(h('div', { class: 'w-msg warn' }, h('strong', {}, 'Symptom: '), BROKEN[brokenIdx].symptom, ' Find the cause yourself first: inspect the voltages, look at each part\'s current, and think about which holes are joined inside the board.'),
@@ -575,7 +575,7 @@ export default function mount(el, props = {}, ctx) {
     h('button', { type: 'button', class: 'btn small ghost', 'data-act': 'broken', onclick: () => { brokenIdx = +brokenSel.value; state = BROKEN[brokenIdx].make(); revealed = false; pending = []; tool = 'inspect'; feedback.hidden = true; resetInspect(); drawPalette(); drawPins(); refresh(true); } }, 'Load a broken example'));
   el.append(taskBox, feedback, h('div', { class: 'breadboard-layout' },
     h('div', { class: 'breadboard-main' }, palette, options, status, svg, readout, tools),
-    h('div', { class: 'breadboard-side' }, pinsBox, partsBox, problemsBox, h('h4', {}, 'Practise diagnosis'), brokenRow)),
+    h('div', { class: 'breadboard-side' }, pinsBox, partsBox, problemsBox, h('h3', {}, 'Practise diagnosis'), brokenRow)),
     h('p', { class: 'w-note' }, 'This is a DC model, not a real board. LEDs are a fixed knee voltage plus 10 Ω; an output pin is an ideal 0 V or 3.3 V behind 30 Ω; pull-ups are 45 kΩ; logic thresholds are 30 % and 70 % of 3.3 V; the pin limit is 20 mA. These are typical teaching values, not figures for any particular chip. Real push buttons have four legs in two joined pairs; this one has two contacts. Contact resistance, tolerance, capacitance and switch bounce are not modelled.'));
   drawTask(); drawPalette(); drawPins(); refresh(true);
 }

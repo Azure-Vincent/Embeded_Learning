@@ -30,7 +30,7 @@ export default function mount(el, props = {}, ctx = {}) {
   if (!meta) { el.textContent = `Unknown device "${props.device}".`; return; }
   let dev = create(props.device), hintIdx = 0;
   const hist = []; let hi = 0;
-  const term = h('div', { class: 'w-term', 'aria-live': 'polite' }, dev.banner + '\n');
+  const term = h('div', { class: 'w-term', tabindex: 0, 'aria-live': 'polite' }, dev.banner + '\n');
   const input = h('input', { type: 'text', class: 'w-term-in', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Console input', placeholder: 'type a command and press Enter' });
   const after = h('div');
   const hints = h('div');
@@ -60,7 +60,7 @@ export default function mount(el, props = {}, ctx = {}) {
 - **Weakness class.** ${CLASS[props.device]}.
 - **Defence and verification.** ${DEFENCE[props.device]}
 - Write your own notes for the remaining facets (how it works, how to detect it) in the lab notebook.`) }),
-      d?.code ? h('pre', { class: 'code' }, d.code) : null);
+      d?.code ? h('pre', { tabindex: 0, class: 'code' }, d.code) : null);
   }
   const hintBtn = meta.hints?.length ? h('button', { type: 'button', class: 'btn small ghost', onclick: () => { if (hintIdx < meta.hints.length) hints.append(h('div', { class: 'hint', html: md(`**Hint ${hintIdx + 1}.** ` + meta.hints[hintIdx++]) })); if (hintIdx >= meta.hints.length) hintBtn.disabled = true; } }, 'Give me a hint') : null;
   el.append(
@@ -69,7 +69,7 @@ export default function mount(el, props = {}, ctx = {}) {
       h('p', {}, meta.goal || 'Objective: show whether the protected value (of the form BENCH{...}) can be reached without proper authorisation, then write up the fix.'),
       meta.briefing ? null : h('p', { class: 'w-note' }, 'This device has no guided walkthrough: explore the console, then complete the written review below.')),
     h('div', { class: 'w-grid' }, h('div', {}, term, input),
-      meta.panels?.length ? h('div', {}, meta.panels.map((p) => [h('div', { class: 'tag' }, p.title), h('pre', { class: 'ascii' }, p.text)])) : null),
+      meta.panels?.length ? h('div', {}, meta.panels.map((p) => [h('div', { class: 'tag' }, p.title), h('pre', { tabindex: 0, class: 'ascii' }, p.text)])) : null),
     h('div', { class: 'row' }, hintBtn, h('button', { type: 'button', class: 'btn small ghost', onclick: () => { dev = create(props.device); term.textContent = dev.banner + '\n'; } }, 'Power-cycle the device')),
     hints, after, meta.briefing ? null : reviewForm());
 
@@ -83,14 +83,14 @@ export default function mount(el, props = {}, ctx = {}) {
       fb.className = 'w-msg ok'; fb.textContent = 'Recorded and saved to your lab notebook. Compare it with the lesson’s discussion of this weakness class.';
       ctx.complete?.();
     } }, 'Record my review');
-    return h('div', { class: 'exercise', style: { marginTop: '14px' } }, h('div', { class: 'tag' }, 'Your review'),
+    return h('div', { class: 'exercise vuln-device-review' }, h('div', { class: 'tag' }, 'Your review'),
       h('p', {}, 'Explore the console, then write the review a design team should have written before release. Recording it completes this exercise.'), ta, h('div', { class: 'row' }, save), fb);
   }
 }
 function picker(el) {
   const out = h('div');
   const list = h('div', { class: 'items' }, Object.entries(DEVICES).sort((a, b) => a[1].level - b[1].level).map(([id, d]) =>
-    h('button', { type: 'button', class: 'item', style: { width: '100%', background: 'none', border: 0, borderTop: '1px solid var(--line)', font: 'inherit', textAlign: 'left', cursor: 'pointer' }, onclick: () => { clear(out); mount(out, { device: id }, {}); } },
+    h('button', { type: 'button', class: 'item vuln-device-pick', onclick: () => { clear(out); mount(out, { device: id }, {}); } },
       h('span', { class: 'ititle' }, d.title), h('span', { class: 'imeta' }, `${d.difficulty} · ${CLASS[id]}`))));
   el.append(h('p', {}, 'Choose a device to review.'), list, out);
 }

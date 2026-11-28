@@ -22,8 +22,8 @@ export default function mount(el, props = {}, ctx = {}) {
     h('button', { type: 'button', class: 'btn small ghost', onclick: () => { const a = UNLOCK_ADDR >>> 0; input.value = 'AAAAAAAABBBBB' + ['', '', '', ''].map((_, i) => `\\x${((a >> (i * 8)) & 0xff).toString(16).padStart(2, '0')}`).join(''); run(); } }, 'Overwrite return → unlock()'));
 
   const memView = h('div', { class: 'smash-mem' });
-  const msg = h('div', { class: 'w-msg' });
-  const fnTable = h('div', { class: 'w-kv smash-fns' },
+  const msg = h('div', { class: 'w-msg', 'aria-live': 'polite' });
+  const fnTable = h('dl', { class: 'w-kv smash-fns' },
     h('dt', {}, 'deny()'), h('dd', {}, hex(DENY_ADDR)), h('dt', {}, 'unlock()'), h('dd', {}, hex(UNLOCK_ADDR)));
 
   function parseInput(txt) {
@@ -46,7 +46,7 @@ export default function mount(el, props = {}, ctx = {}) {
     const r = unsafeCopy(frame, new Uint8Array(bytes), { canary: mitigation === 'canary', bounds: mitigation === 'bounds' });
     const layout = r.layout;
     // draw memory cells
-    clear(memView);
+    clear(memView).append(h('p', { class: 'w-note w-note-tight' }, 'Bytes written by your input are shown bold and underlined in red.'));
     const buf = new Uint8Array(layout.total);
     const n = mitigation === 'bounds' ? Math.min(bytes.length, 8) : Math.min(bytes.length, layout.total);
     for (let i = 0; i < n; i++) buf[i] = bytes[i] & 0xff;

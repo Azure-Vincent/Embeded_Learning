@@ -240,8 +240,8 @@ export default function mount(el, props = {}, ctx) {
     clear(view);
     const c = cid ? CHALLENGES[cid] : null;
     if (!fixed) view.append(h('div', { class: 'w-tabs', role: 'group', 'aria-label': 'Mode' },
-      h('button', { type: 'button', class: 'w-tab' + (!cid ? ' on' : ''), onclick: () => setChallenge(null) }, 'Free play'),
-      Object.entries(CHALLENGES).map(([id, t]) => h('button', { type: 'button', class: 'w-tab' + (id === cid ? ' on' : ''), onclick: () => setChallenge(id) }, (solved.has(id) ? '✓ ' : '') + t.title))));
+      h('button', { type: 'button', class: 'w-tab' + (!cid ? ' on' : ''), 'aria-pressed': String(!cid), onclick: () => setChallenge(null) }, 'Free play'),
+      Object.entries(CHALLENGES).map(([id, t]) => h('button', { type: 'button', class: 'w-tab' + (id === cid ? ' on' : ''), 'aria-pressed': String(id === cid), onclick: () => setChallenge(id) }, (solved.has(id) ? '✓ ' : '') + t.title))));
     if (c) view.append(h('div', { class: 'w-task' }, h('p', { html: md(c.prompt) }),
       h('p', { class: 'w-note' }, 'Solve it by typing a C statement. Clicking bits is switched off here: on a real register you only have the expression.')));
 

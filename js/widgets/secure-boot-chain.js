@@ -12,20 +12,20 @@ export default function mount(el, props = {}, ctx = {}) {
   const cfg = { secureBoot: false, antiRollback: false, minVersion: 2, debugLocked: false, flashEnc: false };
   const st = [{ name: 'ROM' }, { name: 'bootloader', tampered: false, signedWithWrongKey: false, version: 2, bytes: 'bootloader v2' }, { name: 'app', tampered: false, signedWithWrongKey: false, version: 2, bytes: 'application v2' }];
   const done = new Set();
-  const stagesEl = h('div', { class: 'sbc-stages' }), logEl = h('ol', { class: 'sbc-log' }), msg = h('div', { class: 'w-msg' }), tasks = h('ul', { class: 'sbc-tasks' });
+  const stagesEl = h('div', { class: 'sbc-stages' }), logEl = h('ol', { class: 'sbc-log', 'aria-live': 'polite' }), msg = h('div', { class: 'w-msg', 'aria-live': 'polite' }), tasks = h('ul', { class: 'sbc-tasks' });
   const TASKS = [['unsigned', 'With secure boot off, boot a modified application'], ['blocked', 'Turn secure boot on and show the modified application is refused'], ['rollback', 'With secure boot on, boot an older, validly signed application'], ['norollback', 'Enable anti-rollback and show the old version is refused']];
   const sha = async (t) => { try { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(d)].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('') + '…'; } catch { return '(SHA-256 unavailable in this context)'; } };
-  const toggle = (label, obj, key, after) => { const cb = h('input', { type: 'checkbox', checked: obj[key], onchange: () => { obj[key] = cb.checked; after?.(); draw(); } }); return h('label', { class: 'row', style: { flexWrap: 'nowrap', alignItems: 'flex-start' } }, cb, h('span', {}, label)); };
+  const toggle = (label, obj, key, after) => { const cb = h('input', { type: 'checkbox', checked: obj[key], onchange: () => { obj[key] = cb.checked; after?.(); draw(); } }); return h('label', { class: 'row sbc-toggle' }, cb, h('span', {}, label)); };
 
   async function draw() {
     clear(stagesEl);
     for (let i = 0; i < 3; i++) {
       const x = st[i];
-      const card = h('div', { class: 'sbc-stage' }, h('h4', {}, names[i]));
+      const card = h('div', { class: 'sbc-stage' }, h('h3', {}, names[i]));
       if (i === 0) card.append(h('p', { class: 'w-note' }, 'Cannot be modified. Trusts one thing: the hash of the root public key, burned into one-time-programmable memory.'), h('button', { type: 'button', class: 'btn small ghost', onclick: () => { msg.className = 'w-msg ok'; msg.textContent = 'Refused: one-time-programmable bits cannot be rewritten. This is why the root of trust lives there and not in flash.'; } }, 'Try to replace the root key hash'));
       else {
         const body = x.bytes + (x.tampered ? ' + extra code' : '');
-        card.append(h('div', { class: 'w-kv' }, h('dt', {}, 'version'), h('dd', {}, x.version), h('dt', {}, 'SHA-256'), h('dd', {}, await sha(body)), h('dt', {}, 'signature'), h('dd', {}, x.signedWithWrongKey ? 'made with an unknown key' : x.tampered ? 'no longer matches image' : 'valid')),
+        card.append(h('dl', { class: 'w-kv sbc-kv' }, h('dt', {}, 'version'), h('dd', {}, x.version), h('dt', {}, 'SHA-256'), h('dd', {}, await sha(body)), h('dt', {}, 'signature'), h('dd', {}, x.signedWithWrongKey ? 'made with an unknown key' : x.tampered ? 'no longer matches image' : 'valid')),
           toggle('Modify the image bytes', x, 'tampered'), toggle('Re-sign with a key the device does not trust', x, 'signedWithWrongKey'),
           ...(i === 2 ? [h('label', { class: 'row' }, 'Version ', (() => { const sel = h('select', { onchange: () => { x.version = +sel.value; x.bytes = `application v${x.version}`; draw(); } }, [1, 2, 3].map((v) => h('option', { value: v, selected: v === x.version }, `v${v}${v === 1 ? ' (old, has a known bug)' : ''}`))); return sel; })())] : []));
       }

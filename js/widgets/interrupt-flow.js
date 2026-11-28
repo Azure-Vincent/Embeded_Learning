@@ -185,7 +185,7 @@ export default function mount(el, props = {}, ctx) {
 
     root.append(h('div', { class: 'interrupt-flow-step', 'aria-live': 'polite' },
       h('div', { class: 'interrupt-flow-head' }, h('span', { class: 'w-mono' }, `Step ${i + 1} of ${steps.length}`), h('span', { class: 'interrupt-flow-who ' + cur.what }, cur.what === 'hardware' ? 'done by hardware' : 'done by software')),
-      h('h4', {}, cur.title), h('p', {}, cur.text)));
+      h('h3', {}, cur.title), h('p', {}, cur.text)));
     root.append(h('div', { class: 'row' },
       h('button', { type: 'button', class: 'btn small ghost', disabled: i === 0, onclick: () => { i--; draw(); } }, 'Back'),
       h('button', { type: 'button', class: 'btn small', disabled: i === steps.length - 1, onclick: () => { i++; if (i === steps.length - 1) ctx?.complete?.(); draw(); root.querySelector('.row .btn:not(.ghost)')?.focus(); } }, 'Next step'),

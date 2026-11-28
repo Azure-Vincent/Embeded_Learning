@@ -92,6 +92,6 @@ export default function mount(el, props = {}, ctx) {
     h('p', { class: 'w-msg warn' }, 'A similar architecture is not equivalent hardware. Two chips with "an Arm core" or "the ESP32 name" share ideas and sometimes tools; they do not share memory maps, peripheral registers, boot behaviour or attack surface. Use this table to find what transfers and what must be looked up again.'),
     pickBox, tableBox,
     h('p', { class: 'w-note' }, 'Every statement links to the vendor or MITRE repository file it was taken from (docs/FACTS.md). Datasheets and reference manuals were not available when the fact sheet was compiled, so some cells say "not verified here — see datasheet" instead of giving a number. None of this was measured on hardware. The "attack surface" row lists exposures that follow from the cited facts; it is a starting point for a threat model, not a complete one.'),
-    h('h4', {}, 'What transfers?'), qBox);
+    h('h3', {}, 'What transfers?'), qBox);
   drawPick(); drawTable();
 }

@@ -196,7 +196,7 @@ export default function mount(el, props = {}, ctx) {
     return h('div', {},
       h('div', { class: 'w-tabs', role: 'group', 'aria-label': 'Case' }, Object.entries(CHALLENGES).map(([id, t]) =>
         h('button', { type: 'button', class: 'w-tab' + (id === wid ? ' on' : ''), 'aria-pressed': String(id === wid), onclick: () => { wid = id; wAnswer = null; wTimeout = null; draw(); } }, t.title))),
-      h('pre', { class: 'w-mono timer-lab-code' }, c.code), h('div', { class: 'timer-lab-wd' }, svg), slider,
+      h('pre', { tabindex: 0, class: 'w-mono timer-lab-code' }, c.code), h('div', { class: 'timer-lab-wd', tabindex: 0, role: 'region', 'aria-label': 'Watchdog timeline (scrolls sideways)' }, svg), slider,
       res.resetAt == null ? h('p', { class: 'w-msg warn' }, `With a ${timeout} ms timeout this trace no longer resets — the fault is still there, the watchdog just no longer sees it within this window.`) : null,
       h('div', { class: 'w-task' }, h('p', {}, h('strong', {}, 'Why did the watchdog reset? '), 'Read the code and the timeline, then choose.'),
         h('div', { class: 'timer-lab-opts' }, c.options.map(([id, text]) => h('button', { type: 'button', class: 'btn small ghost' + (wAnswer === id ? ' picked' : ''), onclick: () => { wAnswer = id; if (id === c.answer) ctx?.complete?.(); draw(); } }, text)))),

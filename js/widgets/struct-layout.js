@@ -65,7 +65,7 @@ export default function mount(el, props = {}, ctx = {}) {
     const s = res.structs[pick], natural = packed ? layoutOf(ta.value).structs[pick] : s;
     const pad = paddingBytes(s), best = s.kind === 'struct' ? bestSize(natural.fields) : s.size;
     if (startSize == null) startSize = natural.size;
-    if (res.structs.length > 1) out.append(h('div', { class: 'w-tabs' }, res.structs.map((x, i) => h('button', { type: 'button', class: 'w-tab' + (i === pick ? ' on' : ''), onclick: () => { pick = i; render(); } }, `${x.kind} ${x.name}`))));
+    if (res.structs.length > 1) out.append(h('div', { class: 'w-tabs' }, res.structs.map((x, i) => h('button', { type: 'button', class: 'w-tab' + (i === pick ? ' on' : ''), 'aria-pressed': String(i === pick), onclick: () => { pick = i; render(); } }, `${x.kind} ${x.name}`))));
     out.append(h('div', { class: 'w-readout' },
       h('div', {}, h('div', { class: 'k' }, `sizeof(${s.kind} ${s.name})`), h('div', { class: 'v' }, `${s.size} bytes`)),
       h('div', {}, h('div', { class: 'k' }, 'alignment'), h('div', { class: 'v' }, s.align)),
@@ -85,7 +85,7 @@ export default function mount(el, props = {}, ctx = {}) {
     }
     out.append(h('div', { class: 'tag' }, 'Memory layout, 4 bytes per row, lowest address first'), grid);
     const canMove = reorderable(s);
-    out.append(h('div', { class: 'table-wrap' }, h('table', { class: 'struct-layout-table' },
+    out.append(h('div', { class: 'table-wrap', tabindex: 0 }, h('table', { class: 'struct-layout-table' },
       h('thead', {}, h('tr', {}, canMove ? h('th', {}, 'move') : null, h('th', {}, 'field'), h('th', {}, 'offset'), h('th', {}, 'size'), h('th', {}, 'align'), h('th', {}, 'padding after'))),
       h('tbody', {}, s.fields.map((f, i) => {
         const end = f.offset + f.size, next = s.kind === 'union' ? s.size : i + 1 < s.fields.length ? s.fields[i + 1].offset : s.size, gap = s.kind === 'union' ? 0 : next - end;

@@ -6,14 +6,14 @@ import { glitchAttempt, glitchSweep } from '../sim/attacks.js';
 export default function mount(el, props = {}, ctx = {}) {
   let defence = props.defence || 'none';
   const done = { bypass: false, defended: false };
-  const offset = h('input', { type: 'range', min: 20, max: 60, value: 30 }), width = h('input', { type: 'range', min: 1, max: 12, value: 3 });
+  const offset = h('input', { type: 'range', min: 20, max: 60, value: 30, 'aria-label': 'Glitch offset after reset' }), width = h('input', { type: 'range', min: 1, max: 12, value: 3, 'aria-label': 'Glitch width' });
   const oOut = h('output', {}, '30'), wOut = h('output', {}, '3');
   offset.oninput = () => (oOut.textContent = offset.value); width.oninput = () => (wOut.textContent = width.value);
   const defSel = h('select', { 'aria-label': 'Countermeasure', onchange: () => { defence = defSel.value; clear(map); log.textContent = ''; } },
     [['none', 'No countermeasure'], ['double-check', 'Redundant check'], ['random-delay', 'Random delay']].map(([v, t]) => h('option', { value: v, selected: v === defence }, t)));
-  const log = h('div', { class: 'w-term', style: { minHeight: '5em' } });
+  const log = h('div', { class: 'w-term glitch-sim-log', tabindex: 0, 'aria-live': 'polite' });
   const map = s('svg', { class: 'w-svg', viewBox: '0 0 420 200', role: 'img', 'aria-label': 'Success rate by glitch offset and width' });
-  const msg = h('div', { class: 'w-msg' });
+  const msg = h('div', { class: 'w-msg', 'aria-live': 'polite' });
 
   function once() {
     const r = glitchAttempt(+offset.value, +width.value, { defence });
@@ -45,8 +45,8 @@ export default function mount(el, props = {}, ctx = {}) {
     h('div', { class: 'w-grid' },
       h('div', { class: 'w-controls' }, h('div', { class: 'w-field' }, h('label', {}, 'Firmware'), defSel, h('span')), h('div', { class: 'w-field' }, h('label', {}, 'Offset'), offset, oOut), h('div', { class: 'w-field' }, h('label', {}, 'Width'), width, wOut),
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn small ghost', onclick: once }, 'Single attempt'), h('button', { type: 'button', class: 'btn small', onclick: sweep }, 'Sweep all settings')), log),
-      h('div', {}, map)),
+      h('div', {}, map, h('p', { class: 'w-note glitch-sim-key' }, h('span', {}, h('span', { class: 'glitch-sim-sw lo' }), ' never succeeds'), h('span', {}, h('span', { class: 'glitch-sim-sw hi' }), ' darker = more attempts skipped the check'), h('span', {}, '(hover a cell for its rate)')))),
     msg,
-    h('pre', { class: 'code' }, '/* fragile: one branch, boolean result */      /* hardened: redundant, fail-closed, distinct constants */\nif (verify(img) != 0) halt();                  volatile uint32_t r1 = verify(img);\nboot(img);                                     random_delay();\n                                               volatile uint32_t r2 = verify(img);\n                                               if (r1 != 0x3CA5965A || r2 != 0x3CA5965A) halt();\n                                               boot(img);'),
+    h('pre', { tabindex: 0, class: 'code' }, '/* fragile: one branch, boolean result */      /* hardened: redundant, fail-closed, distinct constants */\nif (verify(img) != 0) halt();                  volatile uint32_t r1 = verify(img);\nboot(img);                                     random_delay();\n                                               volatile uint32_t r2 = verify(img);\n                                               if (r1 != 0x3CA5965A || r2 != 0x3CA5965A) halt();\n                                               boot(img);'),
     h('p', { class: 'w-note' }, 'This is an invented probability model, not a description of any chip. It shows why countermeasures are layered: redundant checks, non-trivial success constants instead of 0/1, random delays, brown-out and glitch detectors, and defaulting to the locked state. Published research has demonstrated fault injection on commercial microcontrollers; Espressif advisory AR2023-005 (CVE-2023-35818) is one vendor-acknowledged example. Code review can confirm the countermeasures are present; only fault-injection testing on the real hardware can show they are effective.'));
 }

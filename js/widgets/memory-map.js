@@ -123,7 +123,7 @@ export default function mount(el, props = {}, ctx) {
       const r = p.regions.find((x) => x.id === sel);
       if (!r) side.append(h('p', { class: 'w-note' }, 'Select a region to see what lives there.'));
       else {
-        side.append(h('h4', {}, r.name), h('dl', { class: 'w-kv' },
+        side.append(h('h3', {}, r.name), h('dl', { class: 'w-kv' },
           h('dt', {}, 'Base'), h('dd', {}, hex(r.base)),
           h('dt', {}, 'Size'), h('dd', {}, r.size == null ? UNVERIFIED : `${fmtSize(r.size)} (${hex(r.size, 1)} bytes)`),
           h('dt', {}, 'End'), h('dd', {}, r.size == null ? UNVERIFIED : hex(r.base + r.size - 1)),

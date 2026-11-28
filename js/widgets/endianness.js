@@ -91,8 +91,8 @@ export default function mount(el, props = {}, ctx) {
       value = v;
       const sig = ['LSB', '', '', 'MSB'];
       out.append(
-        h('h4', {}, 'Little-endian (Cortex-M, RISC-V, ESP32, x86)'), cells(toBytes(v, 'le'), 0x20000010, sig.map((t, i) => ({ t, cls: i === 0 ? 'lsb' : i === 3 ? 'msb' : '' }))),
-        h('h4', {}, 'Big-endian (network byte order)'), cells(toBytes(v, 'be'), 0x20000010, [...sig].reverse().map((t, i) => ({ t, cls: i === 3 ? 'lsb' : i === 0 ? 'msb' : '' }))),
+        h('h3', {}, 'Little-endian (Cortex-M, RISC-V, ESP32, x86)'), cells(toBytes(v, 'le'), 0x20000010, sig.map((t, i) => ({ t, cls: i === 0 ? 'lsb' : i === 3 ? 'msb' : '' }))),
+        h('h3', {}, 'Big-endian (network byte order)'), cells(toBytes(v, 'be'), 0x20000010, [...sig].reverse().map((t, i) => ({ t, cls: i === 3 ? 'lsb' : i === 0 ? 'msb' : '' }))),
         h('dl', { class: 'w-kv' },
           h('dt', {}, 'value'), h('dd', {}, `${hex(v)} = ${v}`),
           h('dt', {}, '*(uint8_t *)&x, little-endian'), h('dd', {}, '0x' + b2(toBytes(v, 'le')[0])),
@@ -109,9 +109,9 @@ export default function mount(el, props = {}, ctx) {
     const lenLE = fromBytes(WIRE.slice(1, 3), 'le'), lenBE = fromBytes(WIRE.slice(1, 3), 'be');
     const idLE = fromBytes(WIRE.slice(3, 7), 'le'), idBE = fromBytes(WIRE.slice(3, 7), 'be');
     return h('div', {},
-      h('pre', { class: 'w-mono endianness-code' }, 'struct __attribute__((packed)) hdr {\n    uint8_t  type;\n    uint16_t length;   // big-endian on the wire\n    uint32_t id;       // big-endian on the wire\n};'),
+      h('pre', { tabindex: 0, class: 'w-mono endianness-code' }, 'struct __attribute__((packed)) hdr {\n    uint8_t  type;\n    uint16_t length;   // big-endian on the wire\n    uint32_t id;       // big-endian on the wire\n};'),
       h('p', {}, 'Seven bytes arrive, in this order:'), cells(WIRE, null, lab),
-      h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Field'), h('th', {}, 'Sender meant'), h('th', {}, 'memcpy into the struct on a little-endian MCU'), h('th', {}, 'Correct code'))),
+      h('div', { class: 'table-wrap', tabindex: 0 }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Field'), h('th', {}, 'Sender meant'), h('th', {}, 'memcpy into the struct on a little-endian MCU'), h('th', {}, 'Correct code'))),
         h('tbody', {},
           h('tr', {}, h('td', {}, 'type'), h('td', { class: 'w-mono' }, '0x02'), h('td', { class: 'w-mono' }, '0x02 (one byte has no order)'), h('td', { class: 'w-mono' }, 'buf[0]')),
           h('tr', {}, h('td', {}, 'length'), h('td', { class: 'w-mono' }, `${lenBE}`), h('td', { class: 'w-mono endianness-bad' }, `${lenLE}`), h('td', { class: 'w-mono' }, '(buf[1] << 8) | buf[2]')),
@@ -134,7 +134,7 @@ export default function mount(el, props = {}, ctx) {
     };
     inp.addEventListener('input', upd); upd();
     return h('div', {}, h('label', { class: 'row' }, h('span', { class: 'w-mono' }, 'uint32_t host ='), inp), out,
-      h('pre', { class: 'w-mono endianness-code' }, 'static inline uint32_t bswap32(uint32_t v) {\n    return (v << 24) | ((v & 0xFF00u) << 8) | ((v >> 8) & 0xFF00u) | (v >> 24);\n}'));
+      h('pre', { tabindex: 0, class: 'w-mono endianness-code' }, 'static inline uint32_t bswap32(uint32_t v) {\n    return (v << 24) | ((v & 0xFF00u) << 8) | ((v >> 8) & 0xFF00u) | (v >> 24);\n}'));
   }
 
   function quiz() {
@@ -166,7 +166,7 @@ export default function mount(el, props = {}, ctx) {
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') check(); });
     return h('div', {},
       h('div', { class: 'w-tabs', role: 'group', 'aria-label': 'Task' }, Object.entries(CHALLENGES).map(([id, t]) =>
-        h('button', { type: 'button', class: 'w-tab' + (id === qid ? ' on' : ''), onclick: () => { qid = id; draw(); } }, (solved.has(id) ? '✓ ' : '') + t.title))),
+        h('button', { type: 'button', class: 'w-tab' + (id === qid ? ' on' : ''), 'aria-pressed': String(id === qid), onclick: () => { qid = id; draw(); } }, (solved.has(id) ? '✓ ' : '') + t.title))),
       h('div', { class: 'w-task' }, h('p', { html: c.prompt.replace(/`([^`]+)`/g, '<code>$1</code>') })),
       h('div', { class: 'row' }, inp, h('button', { type: 'button', class: 'btn small', onclick: check }, 'Check')), fb);
   }

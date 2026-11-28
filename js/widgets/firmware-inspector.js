@@ -450,7 +450,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     const bw = (W - L - 4) / blocks.length;
     const y = (bits) => T + (H - T - B) * (1 - bits / 8);
     const info = h('p', { class: 'w-mono fwi-einfo', 'aria-live': 'polite' }, 'Hover, focus or click a bar.');
-    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'w-svg fwi-entropy', role: 'img', 'aria-label': `Entropy of ${st.image}.bin in ${st.block}-byte blocks` });
+    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'w-svg fwi-entropy', role: 'group', 'aria-label': `Entropy of ${st.image}.bin in ${st.block}-byte blocks` });
     for (const g of [0, 2, 4, 6, 8]) svg.append(s('line', { x1: L, x2: W - 4, y1: y(g), y2: y(g), class: 'fwi-grid' }), s('text', { x: L - 6, y: y(g) + 4, 'text-anchor': 'end', 'font-size': 11 }, String(g)));
     const cap = Math.min(8, Math.log2(st.block));
     if (cap < 8) svg.append(s('line', { x1: L, x2: W - 4, y1: y(cap), y2: y(cap), class: 'fwi-cap' }), s('text', { x: W - 6, y: y(cap) - 4, 'text-anchor': 'end', 'font-size': 10, class: 'fwi-captext' }, `ceiling for ${st.block}-byte blocks: ${cap} bits`));
@@ -486,18 +486,18 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     const secRows = elf.sections.filter((sec) => sec.index).map((sec) => { const r = [String(sec.index), sec.name, sec.typeName, x(sec.addr), x(sec.offset, 6), x(sec.size, 6), flags(sec.flags)]; if (sec.type === 8) r.cls = 'fwi-nobits'; return r; });
     const syms = elf.symbols.filter((y) => y.name && !y.name.startsWith('$') && y.type !== 4).sort((a, b) => a.value - b.value);
     body.append(
-      h('h4', {}, 'ELF header'),
+      h('h3', {}, 'ELF header'),
       h('dl', { class: 'w-kv' },
         h('dt', {}, 'Magic'), h('dd', {}, '7f 45 4c 46 ("\\x7fELF")'), h('dt', {}, 'Class, data'), h('dd', {}, `${hd.class}, ${hd.data}`),
         h('dt', {}, 'Type'), h('dd', {}, hd.type === 2 ? 'EXEC (linked executable)' : String(hd.type)), h('dt', {}, 'Machine'), h('dd', {}, hd.machine === 40 ? '40 (ARM)' : String(hd.machine)),
         h('dt', {}, 'Entry point'), h('dd', {}, `${hex32(hd.entry)}  (Reset_Handler, Thumb bit set)`),
         h('dt', {}, 'Program headers'), h('dd', {}, `${hd.phnum} at file offset ${hd.phoff}`), h('dt', {}, 'Section headers'), h('dd', {}, `${hd.shnum} at file offset 0x${x(hd.shoff, 1)}`)),
-      h('h4', {}, 'Section headers'), tbl(['Nr', 'Name', 'Type', 'Addr', 'Off', 'Size', 'Flg'], secRows),
+      h('h3', {}, 'Section headers'), tbl(['Nr', 'Name', 'Type', 'Addr', 'Off', 'Size', 'Flg'], secRows),
       h('p', { class: 'w-note' }, 'Addr is where the section lives at run time. .text and .rodata run from flash. .data has a RAM address but file bytes: its initial values are stored in flash and copied at startup. .bss is NOBITS: it has an address and a size but no bytes in the file, because it is all zeros and the startup code clears it. Flags: A allocated in memory, W writable, X executable.'),
-      h('h4', {}, 'Program headers'),
+      h('h3', {}, 'Program headers'),
       tbl(['Type', 'Offset', 'VirtAddr', 'PhysAddr', 'FileSiz', 'MemSiz', 'Flg'], elf.segments.map((p) => [p.type === 1 ? 'LOAD' : p.type === 0x6474e551 ? 'GNU_STACK' : '0x' + p.type.toString(16), x(p.offset, 6), x(p.vaddr), x(p.paddr), x(p.filesz, 5), x(p.memsz, 5), pflags(p.flags)])),
       h('p', { class: 'w-note' }, 'A flasher or objcopy -O binary places each LOAD segment at PhysAddr, the load address (LMA). VirtAddr is the run-time address (VMA). They are equal except for .data. FileSiz 0 with a non-zero MemSiz is .bss.'),
-      h('h4', {}, `Symbol table (${syms.length} of ${elf.symbols.length} entries; file names and mapping symbols hidden)`),
+      h('h3', {}, `Symbol table (${syms.length} of ${elf.symbols.length} entries; file names and mapping symbols hidden)`),
       tbl(['Value', 'Size', 'Type', 'Bind', 'Name'], syms.map((y) => [x(y.value), String(y.size), y.typeName, y.bind ? 'GLOBAL' : 'LOCAL', y.name])),
       h('p', { class: 'w-note' }, 'Function symbols have bit 0 set (Thumb), as the vectors do. Symbols exist only in the ELF: demo.bin has none of this, which is why release builds are distributed as .bin or stripped, and why a leaked ELF saves a reverse engineer days.'));
   }
@@ -505,7 +505,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
   function renderTasks() {
     clear(taskBox);
     const done = tasks.filter((t) => st.solved[t.id]).length;
-    taskBox.append(h('h4', {}, `Tasks for ${st.image}.bin (${done} of ${tasks.length} solved)`));
+    taskBox.append(h('h3', {}, `Tasks for ${st.image}.bin (${done} of ${tasks.length} solved)`));
     tasks.forEach((t, i) => {
       const last = st.msg[t.id];
       const msg = h('div', { class: 'w-msg' + (last ? (last.ok ? ' ok' : ' bad') : ''), 'aria-live': 'polite', hidden: !last }, last ? last.msg : '');
@@ -520,7 +520,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
         if (r.ok) {
           st.solved[t.id] = r.msg;
           if (tasks.every((k) => st.solved[k.id])) ctx.complete();
-          taskBox.querySelector('h4').textContent = `Tasks for ${st.image}.bin (${tasks.filter((k) => st.solved[k.id]).length} of ${tasks.length} solved)`;
+          taskBox.querySelector('h3').textContent = `Tasks for ${st.image}.bin (${tasks.filter((k) => st.solved[k.id]).length} of ${tasks.length} solved)`;
         } else if (st.tried[t.id] >= 2 && !reveal.firstChild) {
           addReveal();
         }
@@ -537,7 +537,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
           (t.hints || []).length ? h('button', { class: 'btn small ghost', type: 'button', onclick: (e) => { st.hintN[t.id] = Math.min((st.hintN[t.id] || 0) + 1, t.hints.length); append(clear(hintBox), t.hints.slice(0, st.hintN[t.id]).map((x) => h('p', { class: 'w-note' }, 'Hint: ' + x))); if (st.hintN[t.id] >= t.hints.length) e.target.disabled = true; } }, 'Hint') : null,
           t.view !== st.view && (t.view !== 'elf' || INSPECTOR_IMAGES[st.image].elf) ? h('button', { class: 'btn small ghost', type: 'button', onclick: () => { st.view = t.view; render(); } }, `Open ${VIEWS.find((v) => v[0] === t.view)[1]} view`) : null),
         hintBox, msg, reveal,
-        h('details', { class: 'fwi-cmds' }, h('summary', {}, 'On a real dump'), h('pre', { class: 'w-mono' }, t.commands.join('\n')))));
+        h('details', { class: 'fwi-cmds' }, h('summary', {}, 'On a real dump'), h('pre', { tabindex: 0, class: 'w-mono' }, t.commands.join('\n')))));
     });
   }
 

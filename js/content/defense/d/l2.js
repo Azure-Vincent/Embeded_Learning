@@ -423,13 +423,13 @@ Write the response you would give. Decide which controls can be relaxed safely a
   ],
   quiz: [
     { q: 'A device with correctly implemented secure boot installs an image containing code that no reviewer ever saw. Which statement best explains how that is possible?', kind: 'security', choices: [
-      { t: 'The pipeline signed bytes that did not come from reviewed source', ok: true, why: 'The device checks only that the key holder signed the image. If the build or signing step can be influenced, the signature is genuine and the content is not what was reviewed.' },
+      { t: 'The pipeline signed bytes that did not come from reviewed source, and the device cannot tell', ok: true, why: 'The device checks only that the key holder signed the image. If the build or signing step can be influenced, the signature is genuine and the content is not what was reviewed.' },
       { t: 'The signature algorithm must have been broken, because a valid signature guarantees reviewed code', why: 'A signature binds bytes to a key. Whether those bytes were reviewed is a fact about the process, which the mathematics cannot see.' },
       { t: 'Secure boot only checks the bootloader, so application code is never covered by it', why: 'A chain of trust verifies each stage including the application. The gap in this scenario lies before signing, not in what is verified.' },
       { t: 'The device must have been in development mode, because production units ignore signatures', why: 'Production units enforce verification most strictly. The scenario needs no weakness on the device at all.' },
     ] },
     { q: 'A host test calls a parser with a frame whose length field is larger than the buffer that holds it. The test asserts only that the parser "does not crash", and it passes. Which CI change turns this into a failing build?', kind: 'code', choices: [
-      { t: 'Run the host tests under AddressSanitizer', ok: true, why: 'The over-read touches the guard zone that ASan places after the allocation, and the run stops with a report whether or not the output looked right.' },
+      { t: 'Run the host tests under AddressSanitizer, which checks every memory access', ok: true, why: 'The over-read touches the guard zone that ASan places after the allocation, and the run stops with a report whether or not the output looked right.' },
       { t: 'Add `-Werror`, because the compiler warns about every out-of-bounds read', why: 'The length is a run-time value. Compiler warnings come from types and local patterns, so there is nothing for it to flag here.' },
       { t: 'Raise the optimisation level to `-O3`, because optimised code traps on invalid reads', why: 'Optimisation changes speed and layout. It adds no checking, and may make the symptom even less visible.' },
       { t: 'Run the test twice, because memory errors always show up as different results', why: 'An over-read into stable heap contents can return the same bytes on every run. Repetition is not detection.' },
@@ -437,25 +437,25 @@ Write the response you would give. Decide which controls can be relaxed safely a
     { q: 'What does this line do when `p[0]` is `0x80`, and which gate reports it?', code: C`
 uint8_t p[4];
 int32_t v = p[0] << 24;`, kind: 'code', choices: [
-      { t: 'Undefined behaviour from a signed shift; UBSan reports it at run time', ok: true, why: '`p[0]` is promoted to `int` before the shift, and moving a 1 into the sign bit cannot be represented. UBSan instruments shifts and prints the operand values.' },
+      { t: 'Undefined behaviour from a signed left shift; UBSan reports it when the test runs', ok: true, why: '`p[0]` is promoted to `int` before the shift, and moving a 1 into the sign bit cannot be represented. UBSan instruments shifts and prints the operand values.' },
       { t: 'A defined result of `0x80000000`; no gate reports it because nothing is wrong', why: 'It gives that bit pattern with common compilers, but the C standard does not define the operation, and the compiler may assume it never occurs.' },
       { t: 'An out-of-bounds read of `p`; AddressSanitizer reports it as a stack overflow', why: 'Index 0 of a four-element array is in bounds. The problem is in the arithmetic, which ASan does not examine.' },
       { t: 'A truncation to 8 bits, because `p[0]` is a `uint8_t` and the shift happens in that type', why: 'Integer promotion widens the operand to `int` first, so the shift is a 32-bit signed operation on typical targets.' },
     ] },
     { q: 'Two independently set-up machines build the same release commit with the same pinned toolchain and get different image digests. What should the release owner do?', kind: 'arch', choices: [
-      { t: 'Halt signing until the difference is explained', ok: true, why: 'The cause may be harmless non-determinism or interference with one builder. Until the differing bytes are identified, nobody can say which.' },
+      { t: 'Halt signing until the differing bytes are found and explained, on whichever machine', ok: true, why: 'The cause may be harmless non-determinism or interference with one builder. Until the differing bytes are identified, nobody can say which.' },
       { t: 'Sign the image from the official CI machine, because that machine is the trusted one', why: 'The comparison exists precisely so that no single machine has to be trusted. Declaring one side correct discards the evidence.' },
       { t: 'Sign both images and ship whichever passes the bench test, since both came from good source', why: 'A bench test exercises intended behaviour. It would not reveal extra code that stays quiet during the test.' },
       { t: 'Ignore it, because digests always differ between machines due to different CPU models', why: 'A deterministic build depends on its declared inputs, not on the processor that runs the compiler.' },
     ] },
     { q: 'A team tests build #418 on the bench, then runs the release script, which rebuilds from the same commit and signs the new output. The toolchain is not pinned. What is the integrity gap?', kind: 'concept', choices: [
-      { t: 'The signed bytes are not the tested bytes', ok: true, why: 'A rebuild with unpinned tools can differ from the tested binary. Promoting the tested artefact by digest closes the gap.' },
+      { t: 'The signed bytes are not the tested bytes, because an unpinned rebuild can differ', ok: true, why: 'A rebuild with unpinned tools can differ from the tested binary. Promoting the tested artefact by digest closes the gap.' },
       { t: 'There is none, because the same commit always compiles to the same binary', why: 'That holds only for a reproducible build with pinned inputs, which this team does not have.' },
       { t: 'The signature is invalid, because signing must happen before testing to count', why: 'Order of signing and testing does not affect the validity of a signature. What matters is which bytes each step saw.' },
       { t: 'Build #418 should have been signed with the development key as well as the production key', why: 'Adding a second signature does not connect the tested binary to the shipped one.' },
     ] },
     { q: 'Why should the job that builds a pull request from an outside contributor have no access to signing secrets?', kind: 'security', choices: [
-      { t: 'The job runs code the contributor controls', ok: true, why: 'Build scripts and tests in the pull request execute inside the job, so anything the job can read, that code can read and send elsewhere.' },
+      { t: 'The job runs code the contributor controls, and that code can read whatever the job can', ok: true, why: 'Build scripts and tests in the pull request execute inside the job, so anything the job can read, that code can read and send elsewhere.' },
       { t: 'Outside contributors are legally barred from seeing binaries signed by the company', why: 'The concern is technical, not contractual: it is about what untrusted code running in the job can reach.' },
       { t: 'Signing slows the job down, and pull-request builds should give fast feedback', why: 'Speed is a side issue. The exposure exists even if signing took no time at all.' },
       { t: 'A secret is only at risk once it is written to the log, and review would catch that', why: 'Code in the job can exfiltrate a readable secret over the network or hide it in an output file without printing anything.' },

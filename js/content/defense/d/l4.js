@@ -297,13 +297,13 @@ Build the analysis for the objective *"a malicious or faulty payload causes the 
   ],
   quiz: [
     { q: 'In an attack tree, a node "install an old release and exploit it" has three children joined by AND. A separate node "bypass the updater" has two children joined by OR. The team can fully block exactly one leaf under each. What is the result?', kind: 'concept', choices: [
-      { t: 'The AND node is cut; the OR node is still open', ok: true, why: 'An AND node needs every child, so one block stops it. An OR node needs only one child, so the unblocked one remains a path.' },
+      { t: 'The AND node is cut; the OR node is still open through its other child', ok: true, why: 'An AND node needs every child, so one block stops it. An OR node needs only one child, so the unblocked one remains a path.' },
       { t: 'Both nodes are cut, because each has lost one of the steps it lists', why: 'Under OR the listed steps are alternatives. Removing one alternative leaves the other fully usable.' },
       { t: 'Neither node is cut, because a tree is only cut when every leaf is blocked', why: 'That would make AND and OR identical. Where all steps are required, removing any one is sufficient.' },
       { t: 'The OR node is cut; the AND node is still open, since two of its three steps remain', why: 'Two remaining steps out of three required do not complete the path. It is the alternatives case that survives a single block.' },
     ] },
     { q: 'A product is sold in shops. Its threat model rates "attacker with physical access and basic tools" as very unlikely "because they would need to get hold of a device". What is wrong with the rating?', kind: 'security', choices: [
-      { t: 'Getting a device costs only its purchase price', ok: true, why: 'For a retail product, possession is the cheapest capability there is. Likelihood should reflect what the path needs, and here it needs a purchase and a debug probe.' },
+      { t: 'Getting a device costs only its purchase price, so possession is the cheapest capability', ok: true, why: 'For a retail product, possession is the cheapest capability there is. Likelihood should reflect what the path needs, and here it needs a purchase and a debug probe.' },
       { t: 'Nothing; physical attacks are rare compared with remote ones and can be rated low for any product', why: 'How common an attack class is across all products says little about a device anyone can buy and open at home.' },
       { t: 'Physical attackers always have a laboratory, so the rating should say "laboratory" instead', why: 'Opening a case and connecting to a header needs only hand tools. Collapsing the two levels hides the cheap path.' },
       { t: 'Likelihood should not be rated at all, because only impact matters in embedded systems', why: 'Without a likelihood estimate every high-impact path looks equally urgent, and no ordering is possible.' },
@@ -315,7 +315,7 @@ Build the analysis for the objective *"a malicious or faulty payload causes the 
       { t: 'Encrypt the package; compress the package; add a CRC to the package', why: 'Compression and a CRC are not security controls, and none of these detects or responds to a hostile sender.' },
     ] },
     { q: 'You want to check whether your device\'s threat model has missed any threat that applies to "a device with an exposed debug port, external flash and a wireless update mechanism". Which public catalogue is organised for exactly that lookup?', kind: 'concept', choices: [
-      { t: 'MITRE EMB3D', ok: true, why: 'It ties threats to the properties an embedded device has and maps each to mitigations, so a feature list leads directly to candidate threats.' },
+      { t: 'MITRE EMB3D, because it is organised by the properties a device has', ok: true, why: 'It ties threats to the properties an embedded device has and maps each to mitigations, so a feature list leads directly to candidate threats.' },
       { t: 'CWE, because it lists every device feature together with the attacks against it', why: 'CWE classifies kinds of weakness in design and code. It is entered from a defect, not from a list of device features.' },
       { t: 'ATT&CK for ICS, because it is the catalogue of embedded hardware weaknesses', why: 'It describes adversary behaviour across industrial control systems during an operation, not the weaknesses inside one device.' },
       { t: 'The CVE list, because every applicable threat already has a published identifier', why: 'CVE records name specific flaws in specific products. A threat that has not yet produced a flaw in your code has no record.' },

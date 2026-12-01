@@ -253,13 +253,13 @@ Decide what you owe to the users of the old product, and write the advisory text
   ],
   quiz: [
     { q: 'An automated feed matches a new advisory to a library listed in your product\'s SBOM. What has been established at this point?', kind: 'concept', choices: [
-      { t: 'The component version is in the build; triage has to do the rest', ok: true, why: 'The match shows presence of the component. Whether the affected code is linked, reachable and exploitable needs the build configuration, the map file and the threat model.' },
+      { t: 'The component version is in the build; the rest is for triage to establish', ok: true, why: 'The match shows presence of the component. Whether the affected code is linked, reachable and exploitable needs the build configuration, the map file and the threat model.' },
       { t: 'The product is vulnerable, because feeds only match when the flaw is exploitable', why: 'Feeds compare names and version ranges. They have no knowledge of your configuration or call paths.' },
       { t: 'Nothing, because automated matches are false positives in most cases for firmware', why: 'Many matches turn out not to affect the product, but each still needs the analysis that shows it, and some are real.' },
       { t: 'The supplier has confirmed your product is on its list of affected customers', why: 'A supplier publishes an advisory for the component. It usually has no idea which products embed it.' },
     ] },
     { q: 'During triage you find that the affected function is compiled into the image, but its only caller is the handler for a command that requires a valid MAC from the ground station. How should "reachable" be recorded?', kind: 'security', choices: [
-      { t: 'Reachable only by a peer holding the command key', ok: true, why: 'The precondition is stated precisely, so the rating follows from how well that key is protected, and changes if another caller is ever added.' },
+      { t: 'Reachable only by a peer holding the command key, with that precondition written down', ok: true, why: 'The precondition is stated precisely, so the rating follows from how well that key is protected, and changes if another caller is ever added.' },
       { t: 'Not reachable, because authentication makes the function impossible to call', why: 'Authentication narrows who can reach it. An authorised station, a stolen key or a flaw in the MAC check all still lead there.' },
       { t: 'Reachable by anyone, because any function in the image can be called by an attacker', why: 'That would follow only after control flow has already been hijacked by some other flaw, which is a separate finding.' },
       { t: 'Unknown, because reachability can only be decided by running an exploit', why: 'Call-path analysis from the entry points answers the question without any exploit.' },
@@ -271,7 +271,7 @@ Decide what you owe to the users of the old product, and write the advisory text
       { t: 'The score is fine; a modest number means the flaw can be accepted without analysis', why: 'A number computed without knowledge of the product\'s key architecture cannot stand in for the triage that considers it.' },
     ] },
     { q: 'A reachable parser flaw is confirmed. A full release needs three weeks of qualification. The parser handles an optional diagnostic message type that few customers use and that can be disabled by a remote setting. What is the best immediate response?', kind: 'arch', choices: [
-      { t: 'Advise disabling the message type now; ship the patch when qualified', ok: true, why: 'A configuration change removes reachability today at small functional cost, and the patch then removes the flaw itself.' },
+      { t: 'Advise disabling the message type now, and ship the patch once it has been qualified', ok: true, why: 'A configuration change removes reachability today at small functional cost, and the patch then removes the flaw itself.' },
       { t: 'Skip qualification and release the patch tomorrow, because security outranks testing', why: 'An unqualified image risks leaving devices unusable, which swaps a possible attack for a certain outage.' },
       { t: 'Wait three weeks in silence, because announcing a flaw before the fix exists helps attackers', why: 'Customers who could protect themselves with one setting are left exposed without knowing it.' },
       { t: 'Record the flaw as accepted, because an optional feature cannot be a real risk', why: 'Optional features are still enabled on some devices, and on those the parser is reachable.' },
@@ -283,13 +283,13 @@ Decide what you owe to the users of the old product, and write the advisory text
       { t: 'Agreement among the developers that the fix would be inconvenient to make', why: 'Inconvenience is a cost to weigh. Alone, it is not an assessment of what the flaw exposes.' },
     ] },
     { q: 'Your release with a fix was published 40 days ago. The dashboard shows the tracker item closed. Fleet data shows 55 % of devices on the fixed version. What is the correct status of the vulnerability?', kind: 'arch', choices: [
-      { t: 'Open for 45 % of the fleet until they are patched, mitigated or accepted', ok: true, why: 'Exposure ends per device when it runs the fix. A published release changes nothing on a unit that has not installed it.' },
+      { t: 'Open for the other 45 % of the fleet until those units are patched, mitigated or accepted', ok: true, why: 'Exposure ends per device when it runs the fix. A published release changes nothing on a unit that has not installed it.' },
       { t: 'Closed, because the vendor\'s duty ends when a fixed image is made available', why: 'The engineering task is complete, but nearly half the devices remain exactly as exploitable as before.' },
       { t: 'Closed, because 55 % is a majority and the remainder is statistically unlikely to be attacked', why: 'An adversary can choose targets. Unpatched units are not protected by being fewer in number.' },
       { t: 'Reopened as a new vulnerability, because slow deployment is a separate flaw in the code', why: 'It is the same flaw. Deployment speed is a process measure and belongs in the patch-gap figures.' },
     ] },
     { q: 'An upstream project fixes a flaw on day 0. Your component owner notices on day 20, your release ships on day 34, and the median device installs it on day 41. Where is the largest avoidable delay?', kind: 'concept', choices: [
-      { t: 'The 20 days before anyone noticed the advisory', ok: true, why: 'That time contained no engineering at all. Subscribing the owner to the supplier\'s advisories or matching feeds against the SBOM removes most of it.' },
+      { t: 'The 20 days before anyone noticed the advisory, in which no engineering took place', ok: true, why: 'That time contained no engineering at all. Subscribing the owner to the supplier\'s advisories or matching feeds against the SBOM removes most of it.' },
       { t: 'The 7 days of deployment, because devices should install updates on the day of release', why: 'A week for the median device is already short, and staged rollout deliberately takes some days.' },
       { t: 'The 14 days of integration and test, because a pin change needs no testing', why: 'A new component version can change behaviour. The test time is what protects the fleet from a bad update.' },
       { t: 'None, because the gap only starts counting when your own release is published', why: 'The flaw has been easier to find since the upstream fix became public, so the clock starts there.' },

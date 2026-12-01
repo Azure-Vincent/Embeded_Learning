@@ -489,3 +489,21 @@ section.callout, aside.callout { margin: 0 0 var(--space-5); }
 .gterm dt { flex-wrap: wrap; }
 .table-wrap { position: relative; }
 .sr-only { top: 0; left: 0; }
+
+/* ---- Embedded Defense map ---- */
+.dmap { margin: var(--space-6) 0; padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.dmap > h2 { margin-top: 0; }
+.dmap-meter { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin: var(--space-3) 0; font-size: var(--fs-sm); }
+.dmap-meter .meter { flex: 0 1 220px; min-width: 120px; }
+.dmap details { margin: var(--space-3) 0; }
+.dmap details summary { cursor: pointer; color: var(--link); }
+.dmap-tiers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); margin-top: var(--space-4); }
+.dmap-tier { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-4); }
+.dmap-tier.t-defend { border-top: 3px solid var(--mask); }
+.dmap-tier h3 { font-size: var(--fs-base); margin: 0 0 var(--space-3); }
+.dmap-tier ul { margin: 0; padding: 0; list-style: none; }
+.dmap-tier li { display: grid; grid-template-columns: 18px 1fr; column-gap: var(--space-2); align-items: start; padding: var(--space-1) 0; font-size: var(--fs-sm); }
+.dmap-tier li .muted { grid-column: 2; font-size: var(--fs-xs); }
+.dmap-tier li .icon { width: 16px; height: 16px; margin-top: 3px; color: var(--ok, var(--mask)); }
+.dmap-tier li .dot { width: 8px; height: 8px; margin: 7px 4px 0; border-radius: 50%; border: 1.5px solid var(--muted); }
+@media (max-width: 900px) { .dmap-tiers { grid-template-columns: 1fr; } }

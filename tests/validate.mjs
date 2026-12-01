@@ -1,6 +1,6 @@
 // Validates all course content. Usage: node tests/validate.mjs
 import { readdirSync, existsSync } from 'node:fs';
-const ids = ['foundations', 'electronics', 'mcu-architecture', 'esp32', 'embedded-c', 'protocols', 'rtos', 'debugging', 'firmware-eng', 'security', 'ectf', 'capstones'];
+const ids = ['foundations', 'electronics', 'mcu-architecture', 'esp32', 'embedded-c', 'protocols', 'rtos', 'debugging', 'firmware-eng', 'security', 'defense', 'ectf', 'capstones'];
 const only = process.argv.slice(2);
 const { WIDGETS } = await import('../js/widgets/registry.js');
 const haveWidget = (n) => existsSync(new URL(`../js/widgets/${n}.js`, import.meta.url));

@@ -9,16 +9,40 @@ import rtos from '../content/rtos.js';
 import debugging from '../content/debugging.js';
 import firmware from '../content/firmware-eng.js';
 import security from '../content/security.js';
+import defense from '../content/defense.js';
 import ectf from '../content/ectf.js';
 import capstones from '../content/capstones.js';
+import implications from '../content/defense/implications.js';
 import { store, PASS } from './store.js';
 import { blockKeys, isPractice, questionId } from './keys.js';
 
-export const sections = [foundations, electronics, mcu, esp32, embeddedC, protocols, rtos, debugging, firmware, security, ectf, capstones];
+export const sections = [foundations, electronics, mcu, esp32, embeddedC, protocols, rtos, debugging, firmware, security, defense, ectf, capstones];
 export const TRACKS = { foundations: 'Foundations', hardware: 'Hardware', programming: 'Programming', security: 'Security', competition: 'Competition' };
 export const section = (id) => sections.find((x) => x.id === id);
 export const lessonOf = (sid, lid) => (section(sid)?.lessons || []).find((l) => l.id === lid);
 export const labOf = (sid, lid) => (section(sid)?.labs || []).find((l) => l.id === lid);
+
+/** Find a lesson or lab anywhere in the course by id. Returns { sec, unit, isLab, href } or null. */
+export function findUnit(id) {
+  for (const sec of sections) {
+    const l = (sec.lessons || []).find((x) => x.id === id);
+    if (l) return { sec, unit: l, isLab: false, href: `#/lesson/${sec.id}/${l.id}` };
+    const lab = (sec.labs || []).find((x) => x.id === id);
+    if (lab) return { sec, unit: lab, isLab: true, href: `#/lab/${sec.id}/${lab.id}` };
+  }
+  return null;
+}
+
+// Attach the "Security implication" notes (content/defense/implications.js) to their fundamentals lessons.
+// The note goes before a trailing sources block so that it reads as part of the lesson.
+for (const [id, imp] of Object.entries(implications)) {
+  const hit = findUnit(id);
+  if (!hit || hit.isLab) continue;
+  const links = (imp.see || []).map(findUnit).filter(Boolean).map((u) => `[${u.unit.title}](${u.href})`);
+  const block = { t: 'callout', kind: 'security', title: 'Security implication', md: imp.md + (links.length ? `\n\nTaught in: ${links.join(' · ')}.` : '') };
+  const blocks = hit.unit.blocks, last = blocks[blocks.length - 1];
+  if (last && typeof last === 'object' && last.t === 'refs') blocks.splice(blocks.length - 1, 0, block); else blocks.push(block);
+}
 
 export const lessonMastered = (l) => (store.s.lessons[l.id]?.best || 0) >= PASS;
 export const labDone = (lab) => !!store.s.labs[lab.id]?.done;

@@ -6,6 +6,7 @@ import { renderBlocks, renderLab, quiz, question } from './core/render.js';
 import { practiceLabel } from './core/keys.js';
 import { WIDGETS, mountWidget } from './widgets/registry.js';
 import { icon, toast, confirmDialog, emptyState } from './core/ui.js';
+import { DEFINITION, DOMAINS, TIERS } from './content/defense/map.js';
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -38,6 +39,7 @@ function renderNav() {
   const link = (href, on, kids, title) => h('a', { class: 'navlink' + (on ? ' on' : ''), href, title: title || null, 'aria-current': on ? 'page' : null }, kids);
   append(clear(nav), [
     link('#/', !route0, [icon('home', 'nico'), h('span', { class: 'lbl' }, 'Dashboard')]),
+    link('#/defense', route0 === 'defense', [icon('shield', 'nico'), h('span', { class: 'lbl' }, 'Embedded Defense map')], 'The course focus: seven domains and where each is taught'),
     h('div', { class: 'navhead' }, 'Curriculum', h('small', { title: 'Sections demonstrated' }, `${passed}/${C.sections.length}`)),
     C.sections.map((sec, i) => {
       const p = C.sectionProgress(sec), locked = C.isLocked(sec), on = ['section', 'lesson', 'lab', 'checkpoint'].includes(route0) && cur === sec.id;
@@ -73,7 +75,7 @@ function dashboard() {
   const hwLabs = Object.values(store.s.labs).filter((l) => l.done && l.mode === 'hardware').length;
   const scores = Object.values(store.s.lessons).map((l) => l.best);
   const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
-  page('Embedded systems and hardware security', 'From Ohm’s law to an eCTF-style secure design. Progress here is earned by passing assessments and building labs, not by scrolling.',
+  page('Embedded systems and embedded defense', 'From Ohm’s law to designing, hardening, monitoring and defending a real embedded system. Progress here is earned by passing assessments and building labs, not by scrolling.',
     welcomePanel(),
     next ? h('section', { class: 'next', 'aria-label': 'Continue where the course says to go next' }, h('div', {}, h('div', { class: 'tag' }, scores.length ? 'Continue' : 'Start here'), h('h2', {}, next.lesson ? next.lesson.title : next.lab.title), h('p', { class: 'muted' }, `${next.sec.title} · ${next.lesson ? 'lesson' : 'laboratory'}` + (next.lesson?.minutes ? ` · about ${next.lesson.minutes} min` : ''))),
       h('a', { class: 'btn', href: next.lesson ? `#/lesson/${next.sec.id}/${next.lesson.id}` : `#/lab/${next.sec.id}/${next.lab.id}` }, next.lesson ? 'Open lesson' : 'Open lab', icon('arrowRight'))) : h('section', { class: 'next' }, h('h2', {}, 'Everything unlocked is complete.')),
@@ -114,7 +116,7 @@ function pathDiagram() {
   const W = 168, H = 34, GX = 14, GY = 26, per = Math.max(...cols.map((c) => c.length));
   const width = per * (W + GX) - GX + 4, height = cols.length * (H + GY) - GY + 4, pos = {};
   cols.forEach((row, ri) => row.forEach((sec, ci) => { pos[sec.id] = { x: 2 + (width - 4 - (row.length * (W + GX) - GX)) / 2 + ci * (W + GX), y: 2 + ri * (H + GY) }; }));
-  const el = svg('svg', { class: 'pathmap', viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': 'Prerequisite map of the twelve sections' },
+  const el = svg('svg', { class: 'pathmap', viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': 'Prerequisite map of the course sections' },
     svg('defs', {}, svg('marker', { id: 'arr', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto' }, svg('path', { d: 'M0 0 8 4 0 8z', fill: 'var(--muted)' }))));
   for (const sec of C.sections) for (const r of sec.requires || []) {
     const a = pos[r], b = pos[sec.id], x1 = a.x + W / 2, y1 = a.y + H, x2 = b.x + W / 2, y2 = b.y - 2, my = (y1 + y2) / 2;
@@ -459,6 +461,29 @@ function troubleView() {
   (t) => [t.symptom, t.area, t.causes, t.fix].join(' ')));
 }
 
+// ---- Embedded Defense map ---------------------------------------------------
+function defenseMapView() {
+  const done = (u) => (u.isLab ? C.labDone(u.unit) : C.lessonMastered(u.unit));
+  const item = (id) => {
+    const u = C.findUnit(id); if (!u) return null;
+    const ok = done(u);
+    return h('li', { class: ok ? 'done' : '' }, ok ? [icon('check'), h('span', { class: 'sr-only' }, 'Demonstrated: ')] : h('span', { class: 'dot', 'aria-hidden': 'true' }),
+      h('a', { href: u.href }, u.unit.title), h('span', { class: 'muted' }, ` ${u.sec.title}${u.isLab ? ' · ' + (u.unit.kind || 'Lab').toLowerCase() : ''}`));
+  };
+  page('Embedded Defense map', 'The focus of this course, its seven domains, and the lessons that teach each one.',
+    crumbs(['Dashboard', '#/'], ['Embedded Defense map']),
+    h('section', { class: 'panel' }, h('div', { html: md(DEFINITION) }),
+      h('p', { class: 'muted' }, 'Each domain is shown in three tiers. Fundamentals are ordinary engineering knowledge and are not dressed up as security. The second tier is where a fundamental becomes a security question. The third holds techniques that exist only because of attackers.')),
+    DOMAINS.map((d, i) => {
+      const units = [...new Set([...d.apply, ...d.defend])].map(C.findUnit).filter(Boolean), n = units.filter(done).length;
+      return h('section', { class: 'dmap', id: 'domain-' + d.id },
+        h('h2', {}, `${i + 1}. ${d.title}`), h('p', {}, d.summary),
+        h('div', { class: 'dmap-meter' }, meter(units.length ? n / units.length : 0, d.title + ' security lessons demonstrated'), h('span', { class: 'num' }, `${n} / ${units.length}`), h('span', { class: 'muted' }, 'security lessons and labs demonstrated')),
+        h('details', {}, h('summary', {}, 'What this domain covers'), h('ul', {}, d.covers.map((c) => h('li', {}, c)))),
+        h('div', { class: 'dmap-tiers' }, TIERS.map(([k, label]) => h('div', { class: 'dmap-tier t-' + k }, h('h3', {}, label), h('ul', { class: 'plain' }, d[k].map(item))))));
+    }));
+}
+
 function referencesView() {
   const refs = C.references(), by = {};
   for (const r of refs) (by[r.org || 'Other'] ||= []).push(r);
@@ -552,7 +577,7 @@ function route() {
   closeNav(false); closeSuggest(); document.body.classList.remove('searchopen');
   if (r !== 'search' && document.activeElement !== qInput) qInput.value = '';
   ({ '': dashboard, section: () => sectionView(a), lesson: () => lessonView(a, b, c), review: () => reviewView(a), practice: () => practiceView(a), lab: () => labView(a, b), checkpoint: () => checkpointView(a), skills: skillsView, notebook: notebookView, bookmarks: bookmarksView,
-    glossary: () => glossaryView(a), troubleshooting: troubleView, references: referencesView, workbench: () => workbenchView(a), settings: settingsView, search: () => searchView(a) }[r || ''] || notFound)();
+    glossary: () => glossaryView(a), troubleshooting: troubleView, references: referencesView, defense: defenseMapView, workbench: () => workbenchView(a), settings: settingsView, search: () => searchView(a) }[r || ''] || notFound)();
   renderNav();
 }
 

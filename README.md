@@ -1,7 +1,36 @@
-# Mitre Prep Tool — embedded systems engineering and hardware security
+# Mitre Prep Tool — embedded systems engineering and embedded defense
 
-An interactive course that takes a learner from Ohm's law to designing, debugging, analysing and securing a
-multi-device embedded system, with a dedicated track for MITRE eCTF-style competition work.
+An interactive course that takes a learner from Ohm's law to designing, building, evaluating, hardening,
+monitoring and defending a real embedded system, with a dedicated track for MITRE eCTF-style competition work.
+
+## Core focus: Embedded Defense
+
+**Embedded Defense** is the application of cybersecurity principles, secure engineering practices and defensive
+security techniques to embedded systems and the hardware and software around them. The objective is to understand
+how embedded systems are attacked and where their vulnerabilities originate, and to build the technical knowledge
+needed to prevent, detect, investigate, contain and mitigate those threats.
+
+The course covers seven domains. The in-app **Embedded Defense map** lists the lessons for each one.
+
+| Domain | Mainly taught in |
+|---|---|
+| Hardware security | Microcontroller Architecture, Hardware Debugging, Embedded Security, Defense in Depth |
+| Firmware security | Embedded C, Firmware Engineering, Hardware Debugging, Embedded Security |
+| Embedded operating system security | Real-Time Systems, Defense in Depth |
+| Communication and network security | Communication Protocols, Embedded Security, Defense in Depth |
+| Secure development and supply chain | Firmware Engineering, Embedded Security, Defense in Depth |
+| Threat modelling and defensive analysis | Embedded Security, Defense in Depth, eCTF Preparation |
+| Monitoring, detection and incident response | Hardware Debugging, Defense in Depth |
+
+How it is taught:
+
+- **Defence through understanding attacks.** Each weakness is explained by its origin and its mechanism, far
+  enough to recognise and stop it, followed by detection, defence and how to verify the defence.
+- **Three tiers kept apart.** Embedded fundamentals, their security-relevant application, and specialised
+  defensive techniques are labelled as such on the map.
+- **Connections only where justified.** A fundamentals lesson carries a *Security implication* note when the link
+  is technically direct (pointers, DMA, length fields, debug ports). Lessons without one, such as Ohm's law, have
+  none on purpose. The notes live in `js/content/defense/implications.js`.
 
 An independent course; not affiliated with or endorsed by The MITRE Corporation. The practice scenarios are original to this course and are not MITRE eCTF material.
 
@@ -52,7 +81,7 @@ To rebuild: install Go 1.22 or newer and run `./desktop/build.sh` (also produces
 
 | Area | Where | Notes |
 |---|---|---|
-| Curriculum (12 sections) | `js/content/` | Lessons, guided laboratories, projects, scenarios, capstones |
+| Curriculum (13 sections) | `js/content/` | Lessons, guided laboratories, projects, scenarios, capstones |
 | Interactive tools | `js/widgets/`, models in `js/sim/` | Circuit simulator, virtual breadboard, bus visualisers, logic analyser, CPU and memory visualisers, RTOS scheduler, C interpreter, debugger and firmware-inspection simulations, security simulations |
 | App shell | `js/app.js`, `js/core/` | Routing, rendering, mastery tracking, prerequisites, skills matrix, notebook, glossary, search |
 | Host-buildable example code | `examples/` | Plain C that was compiled and run with GCC, with Makefiles and tests |
@@ -66,7 +95,7 @@ items, 47 interactive tools, and 360 unit tests over the simulation models and c
 
 Sections, in prerequisite order: Foundations, Electronics, Microcontroller Architecture, ESP32 Development,
 Embedded C, Communication Protocols, Real-Time Systems, Hardware Debugging, Firmware Engineering,
-Embedded Security, eCTF Preparation, Capstone Projects.
+Embedded Security, Defense in Depth, eCTF Preparation, Capstone Projects.
 
 ## How progress works
 
@@ -86,7 +115,7 @@ Embedded Security, eCTF Preparation, Capstone Projects.
 
 ## Using the app
 
-- **Navigation.** The sidebar groups the twelve curriculum sections, then Study (review, practice), Your record
+- **Navigation.** The sidebar starts with the Embedded Defense map, then groups the thirteen curriculum sections, then Study (review, practice), Your record
   (skills, notebook, bookmarks) and Reference (workbench, glossary, troubleshooting, sources). On a phone it opens
   from the menu button. Every page shows where you are with breadcrumbs above the title.
 - **Search.** Press `/` anywhere. Suggestions appear as you type; use the arrow keys and Enter, or press Enter for

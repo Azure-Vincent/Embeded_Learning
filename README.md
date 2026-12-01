@@ -89,9 +89,9 @@ To rebuild: install Go 1.22 or newer and run `./desktop/build.sh` (also produces
 | Author documentation | `docs/` | Content schema, widget contract, the simulated MCU, and the sourced fact sheet |
 | Tests | `tests/` | Content validator and unit tests for the simulation models |
 
-Current size: 135 lessons, 35 laboratories and projects (ten ESP32 build projects, five practice scenarios, six
-capstones), 972 assessment questions, 81 C exercises that execute in the built-in interpreter, 361 tracked practice
-items, 47 interactive tools, and 360 unit tests over the simulation models and core logic.
+Current size: 153 lessons, 36 laboratories and projects (ten ESP32 build projects, five practice scenarios, six
+capstones), 1,110 assessment questions, 81 C exercises that execute in the built-in interpreter, 386 tracked practice
+items, 47 interactive tools, and 364 unit tests over the simulation models and core logic.
 
 Sections, in prerequisite order: Foundations, Electronics, Microcontroller Architecture, ESP32 Development,
 Embedded C, Communication Protocols, Real-Time Systems, Hardware Debugging, Firmware Engineering,
@@ -132,12 +132,12 @@ Read this before trusting any number in the app. Every code listing carries a la
 
 - **Nothing in this repository was run on physical hardware.** Lab results are phrased as what you should see.
 - **ESP-IDF code.** 41 listings are complete programs that were compiled for the `esp32` target with ESP-IDF v6.1
-  (*idf-built*), including every program in the ESP32 lessons and all ten projects. Another 39 fragments had every
+  (*idf-built*), including every program in the ESP32 lessons and all ten projects. Another 41 fragments had every
   call checked against the v6.1 headers (*idf-checked*). `tools/idf-check/` holds the extraction and build scripts
   and the results table, so the check can be repeated. Compiling is not running: none of it was flashed.
-- **Plain C.** 117 listings were compiled with `gcc -Wall -Wextra -std=c11` and run on Linux (*host-tested*); the
+- **Plain C.** 128 listings were compiled with `gcc -Wall -Wextra -std=c11` and run on Linux (*host-tested*); the
   larger ones live in `examples/` with Makefiles and tests.
-- **Still only reviewed against documentation** (55 listings): mostly shell commands, MSDK and TI SDK fragments, and
+- **Still only reviewed against documentation** (72 listings): mostly shell commands, MSDK and TI SDK fragments, and
   Cortex-M code that needs a toolchain not available here.
 - Every interactive tool is a model and says what it leaves out. The C lab runs a C subset on **Bench-MCU**, a
   fictional microcontroller documented in `docs/BENCH_MCU.md`; its register map matches no real chip. Its

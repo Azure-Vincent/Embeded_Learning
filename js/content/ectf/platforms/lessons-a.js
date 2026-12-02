@@ -9,11 +9,11 @@ const history = {
   summary: 'Ten years of reference designs, six processor families. The platform is a variable; the year’s rules are the authority.',
   skills: ['ectf-plat-year-map'],
   blocks: [
-    `## The problem: you prepared for the wrong chip
+    `## Why the competition platform cannot be assumed in advance
 
-A team spends the autumn getting very good at one microcontroller. They know its flash base, its debugger, its SDK's quirks. In January the competition kit arrives and it is a different vendor, a different core, a different compiler and a different way of getting code onto the board. How much of the autumn was wasted?
+MITRE's eCTF does not use a fixed microcontroller. Across the reference designs for 2017 to 2026 the vendor, the core, the compiler and the way code reaches the board have all changed, sometimes from one year to the next. Preparation done before a kit arrives therefore transfers only in part.
 
-The answer depends on *what* they learned. If they learned "the address of the UART register on chip X", almost all of it is gone. If they learned "how to find the memory map, boot flow and flashing procedure of any chip from its primary documents", almost none of it is. This lesson shows, with evidence, why the second kind of preparation is the only kind that survives.`,
+Chip-specific knowledge, such as the address of the UART register on one part, its flash base or its SDK's quirks, is lost when the platform changes. The method of finding the memory map, boot flow and flashing procedure of any chip from its primary documents carries over to the next platform. This lesson sets out the year-by-year evidence for that from the reference repositories and the rules pages.`,
 
     `## What eCTF is
 
@@ -116,7 +116,7 @@ Every row is a statement about what an attacker must **not** achieve, and none n
 
     `## Harder application: predicting the unknown year
 
-Suppose next year's kit is announced with only a part number you have never seen. From the pattern above, write down — before you have any documents — the list of questions whose answers you will need in the first two days. A good list has at least: core and instruction set; flash and RAM base addresses and sizes; who owns the first bytes of flash (a provided bootloader, or you); how firmware is transferred (debug probe, serial bootloader, mass storage); compiler and SDK version pinned by the reference build; how per-device secrets get into the image; which interfaces the host tools use; and which hardware security features exist *and are permitted by the rules*. Lesson 6 turns that list into a procedure, and the lab makes you run it.`,
+Task: assume next year's kit is announced with only a part number you have never seen. From the pattern above, and before you have any documents, write down the list of questions whose answers you will need in the first two days. A good list has at least: core and instruction set; flash and RAM base addresses and sizes; who owns the first bytes of flash (a provided bootloader, or you); how firmware is transferred (debug probe, serial bootloader, mass storage); compiler and SDK version pinned by the reference build; how per-device secrets get into the image; which interfaces the host tools use; and which hardware security features exist *and are permitted by the rules*. Lesson 6 turns that list into a procedure, and the lab makes you run it.`,
 
     { t: 'refs', items: [
       { title: 'MITRE eCTF reference designs, 2016–2025 (mitre-cyber-academy)', url: S.mcaRepos },
@@ -180,11 +180,11 @@ const esp32 = {
   summary: 'A cheap board with real secure boot, flash encryption and eFuses to learn on — and a different machine from any eCTF kit.',
   skills: ['ectf-plat-esp32-security'],
   blocks: [
-    `## The problem: which board do you learn on?
+    `## Why this course practises on the ESP32
 
-You want to practise secure boot, key storage and debug lock-down before a competition. The competition board is announced late, costs more, and — as the last lesson showed — may be a different chip next year. You need a board you can buy now, that has real hardware security features with public documentation, and whose mistakes you can afford.
+Secure boot, key storage and debug lock-down have to be practised on real hardware before a competition. The competition board is a poor choice for that: it is announced late, costs more, and (as the last lesson showed) may be a different chip next year. A practice board needs to be available now, to have real hardware security features with public documentation, and to be cheap enough that a mistake is affordable.
 
-This course uses the ESP32 family for that. This lesson explains what you get from it, and — just as important — exactly where it stops being a guide to competition hardware.`,
+This course uses the ESP32 family for that. This lesson describes what the ESP32 provides and where it stops being a guide to competition hardware.`,
 
     `## "ESP32" is a family, and the members differ
 
@@ -445,11 +445,11 @@ const max78000 = {
   summary: 'A Cortex-M4F with a RISC-V coprocessor, flash at 0x10000000, an on-board DAPLink — and two years of quite different build tooling around it.',
   skills: ['ectf-plat-max78000-map'],
   blocks: [
-    `## The problem: the image builds, and the board does nothing
+    `## What you need to know about this platform, and why
 
-It is the first week with the eCTF 2024 kit. You build a "hello" example straight from Analog Devices' SDK, convert it to a \`.bin\`, send it to the board with the competition's update tool, and nothing runs. The same source built inside the reference design's project works. The C is identical. What differs?
+The MAX78000FTHR is the board of the eCTF 2024 and 2025 reference designs. Working on it requires three things: the chip's memory map, the layout the competition imposes on top of that map, and the route an image takes from your disk into flash. This lesson builds all three from the SDK headers and the reference repositories.
 
-To answer that you need the chip's memory map, the layout the competition imposes on top of it, and how an image gets from your disk into flash. This lesson builds those three things from the SDK headers and the reference repositories.`,
+Without them, a build can succeed and still not run. For example, with the eCTF 2024 kit, a "hello" example built straight from Analog Devices' SDK, converted to a \`.bin\` and sent to the board with the competition's update tool does not run, while the same C source built inside the reference design's project does. The section on the eCTF layout gives the reason.`,
 
     `## The chip
 
@@ -513,7 +513,7 @@ The chip gives you 512 KB of flash from \`0x10000000\`. The stock MSDK linker sc
 
     { t: 'widget', name: 'memory-map', props: { platform: 'max78000' }, caption: 'Explore the chip-level map, then overlay the eCTF layout above in your head: which chip-level region does each linker region sit inside?' },
 
-    `That is the answer to the opening problem. An example built with the stock linker script is linked to run from \`0x10000000\`. The eCTF bootloader occupies that address and expects a team image linked at \`0x1000E000\`. Same C, different addresses baked into the vector table and every absolute reference — so it does not run.`,
+    `This layout is why an SDK example built outside the reference project does not run under the eCTF bootloader. An example built with the stock linker script is linked to run from \`0x10000000\`. The eCTF bootloader occupies that address and expects a team image linked at \`0x1000E000\`. The C is the same, but the addresses baked into the vector table and into every absolute reference are different, so the image does not run.`,
 
     { t: 'predict', q: `The 2025 flashing tool defines \`PAGE_SIZE = 8192\` and \`APP_PAGES = 28\`. Before calculating anything: do you expect 28 × 8192 to equal the length of one of the linker regions above? Which one, and what would it mean if it did not?`,
       reveal: `28 × 8192 = 229 376 = \`0x38000\`, exactly the length of the team FLASH region${src('flash.py', S.y2025flash, '2025 firmware.ld', S.y2025ld)}. And 8192 = \`0x2000\` is the chip's flash page size from the device header. Three independent files — the vendor header, the linker script and the host flasher — agree, which is how you gain confidence in a layout you cannot yet test on hardware.

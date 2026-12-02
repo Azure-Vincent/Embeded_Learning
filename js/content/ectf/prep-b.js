@@ -8,11 +8,11 @@ const builds = {
   summary: 'A build anyone can repeat, tests for both kinds of requirement, and a written argument for each security requirement.',
   skills: ['ectf-prep-repro-build', 'ectf-prep-security-argument', 'ectf-prep-negative-tests'],
   blocks: [
-    `## The problem
+    `## Why a build has to be repeatable
 
-The firmware works on the laptop of the one team member who set up the toolchain in week one. On the day of hand-over it is built on a clean machine, by someone else, from the repository alone. The build fails because a package has moved on; or, worse, it succeeds and produces different firmware, because a newer compiler laid the code out differently and the timing-sensitive comparison everyone tested is no longer the code that ships.
+A delivered design is built on a clean machine, by someone else, from the repository alone. A build that works only on the laptop of the team member who set up the toolchain can fail there in two ways. It can stop because a package has moved on. Or, worse, it can succeed and produce different firmware, because a newer compiler laid the code out differently, and then the timing-sensitive comparison that was tested is no longer the code that ships.
 
-A design that cannot be rebuilt identically has not been tested, because what was tested is not what was delivered.`,
+A design that cannot be rebuilt identically has not been tested, because what was tested is not what was delivered. This lesson covers the three things that close that gap: a reproducible build, tests for both kinds of requirement, and a written argument for each security requirement.`,
     FRAMING,
     `## What "reproducible" means
 
@@ -214,11 +214,11 @@ const review = {
   summary: 'A structured method: list the interfaces, check each against a catalogue of weakness classes, and record findings with a defence and a test.',
   skills: ['ectf-prep-design-review', 'ectf-prep-negative-tests'],
   blocks: [
-    `## The problem
+    `## Why a review needs a method
 
-Your design passes all its tests. In a week it will be examined by people whose only job is to find where it fails. Reading the code again from top to bottom, hoping to notice something, finds little: you wrote it, so you read what you meant.
+A design review is a search for the places where a design that passes all its tests still fails a security requirement. It is done before hand-over, because afterwards the design is examined by people whose only job is to find those places. Rereading your own code from top to bottom finds little, because an author reads what they meant to write.
 
-A review needs a method that does not depend on inspiration: a fixed list of places to look and a fixed list of things to look for. The cross product of the two is the work plan.`,
+A review therefore needs a method that does not depend on inspiration: a fixed list of places to look and a fixed list of things to look for. The cross product of the two is the work plan.`,
     FRAMING,
     { t: 'callout', kind: 'security', title: 'Scope of this lesson',
       md: `The method is taught as something a design team applies to **its own** system so that weaknesses are fixed before hand-over. The practice targets are the course's intentionally vulnerable simulations. For each weakness class you get four things: the class, how a reviewer recognises it, the defence, and the test that proves the defence. Apply the method only to systems you built, own, or are explicitly authorised to assess.` },
@@ -398,11 +398,11 @@ const readiness = {
   summary: 'Check yourself against the skills this course tracks, and lay out the weeks of a design phase so the security work is not left to the end.',
   skills: ['ectf-prep-plan'],
   blocks: [
-    `## The problem
+    `## Why the security work has to be scheduled early
 
-A team has six weeks. For four of them it works on making the reference design's features work on the real board. In week five it starts on security. In week six it discovers that the protocol it needs requires a persistent counter, that the flash layout has no room for one, and that the host tools must change too. It delivers the reference design with encryption added on top.
+Security properties are architectural, so they have to be decided while the architecture can still change. A design phase that spends its first weeks only on making the reference design's features work on the real board leaves those decisions until the architecture is fixed.
 
-The failure was scheduling. Security properties are architectural, so they have to be decided while the architecture can still change.`,
+For example, in a six-week phase where security work starts in week five, a team can find in week six that the protocol it needs requires a persistent counter, that the flash layout has no room for one, and that the host tools must change too. What gets delivered is then the reference design with encryption added on top. That is a scheduling failure, and this lesson gives a checklist and a week-by-week plan to avoid it.`,
     FRAMING,
     `## A readiness checklist
 

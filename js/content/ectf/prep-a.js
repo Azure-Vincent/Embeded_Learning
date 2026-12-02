@@ -14,11 +14,11 @@ const workflow = {
   skills: ['ectf-prep-requirements'],
   blocks: [
     FRAMING,
-    `## The problem
+    `## Why the work starts from numbered requirements
 
-A team is handed forty pages of specification and a working but deliberately insecure reference design. Six weeks later it must hand over a system that still does everything the specification asks, and that other engineers will then examine for weaknesses. Teams rarely fail because they cannot write firmware. They fail because, in week five, nobody can say which sentence of the specification a given line of code satisfies, or which requirement has no test.
+The input to a design phase is a specification and a working but deliberately insecure reference design. The output is a system that still does everything the specification asks and that other engineers will then examine for weaknesses. The usual cause of failure is loss of traceability, more often than inability to write firmware: late in the phase, nobody can say which sentence of the specification a given line of code satisfies, or which requirement has no test.
 
-The answer is an engineering habit, not a trick: convert the specification into a numbered list of requirements on day one, and make every later artefact (design decision, code, test, paragraph of documentation) point back at a number.`,
+The remedy is to convert the specification into a numbered list of requirements on day one, and to make every later artefact (design decision, code, test, paragraph of documentation) point back at a number.`,
     `## Two phases
 
 MITRE's eCTF is publicly organised around two kinds of work. In the first, each team **designs and builds** a system that meets a published functional specification and a set of security requirements, starting from an insecure example. In the second, the submitted designs are **examined for weaknesses** (MITRE calls this the attack phase). This course treats the second phase as what it is in professional practice: a security review. You learn to review so that you can find and fix the weaknesses in your own design before anyone else looks at it.
@@ -176,11 +176,11 @@ const architecture = {
   summary: 'Threat model first; then trust boundaries, attack surface, where secrets live and what happens on failure.',
   skills: ['ectf-prep-architecture'],
   blocks: [
-    `## The problem
+    `## What security architecture is and where it starts
 
-Two teams receive the same specification for a key-handling device. Team A starts by choosing a cipher. Team B starts by drawing the device, every wire that enters it, and every party that can touch those wires. Team A ends up with strong encryption on a link nobody attacks, and a serial command that prints the key for "testing". Team B's design is less sophisticated cryptographically and has no such command, because the drawing made it obvious that the serial port is an attacker-facing interface.
+Security architecture is the set of decisions about what a device protects, from whom, and through which interfaces. It starts with a drawing of the device, every wire that enters it, and every party that can touch those wires. The choice of cipher comes later.
 
-Security architecture is mostly the work Team B did first.`,
+The order matters because the drawing shows which interfaces face an attacker. A design that starts from the cipher can end up with strong encryption on a link nobody attacks and a serial command that prints the key for "testing". A design that starts from the drawing may be less sophisticated cryptographically, but it has no such command, because the drawing makes it obvious that the serial port is an attacker-facing interface.`,
     FRAMING,
     `## Threat model first
 
@@ -339,11 +339,11 @@ const blocks3 = {
   summary: 'Authentication, protected data, freshness, signed updates, access control and provisioning: the choice, the usual mistake, and the test that catches it.',
   skills: ['ectf-prep-building-blocks', 'ectf-prep-negative-tests'],
   blocks: [
-    `## The problem
+    `## Why each building block has to be matched to a requirement
 
-A reader opens a door when it receives a correctly encrypted "open" message from a credential. The team used a strong cipher with a strong key, and the door still opens for anyone who recorded one genuine message and sends it again. Nothing was broken. The design simply never asked for the property it needed.
+A defensive building block (a MAC, an AEAD, a counter, a signature) provides specific properties and no others. A design is weak when it uses a block that does not provide the property the requirement needs, even if the block itself is strong. For example, a door reader that opens on a correctly encrypted "open" message from a credential, with a strong cipher and a strong key, still opens for anyone who recorded one genuine message and sends it again. No cryptography was broken in that case: encryption does not provide freshness, and the design never asked for it.
 
-Each building block below provides specific properties and no others. The skill is matching block to requirement, then proving with a negative test that the property really holds in your implementation.`,
+The work in this lesson is to match each block to a requirement, then to prove with a negative test that the property really holds in your implementation.`,
     FRAMING,
     `## A map of properties
 

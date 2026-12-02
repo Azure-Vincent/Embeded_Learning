@@ -10,11 +10,11 @@ const mspm0 = {
   summary: 'A Cortex-M0+ with one 32 KB RAM visible at three addresses, built with TI Arm Clang in Docker and loaded through a MITRE bootloader. Read the memory map before you port a single line.',
   skills: ['ectf-plat-mspm0-map'],
   blocks: [
-    `## The problem: two engineers, two RAM addresses, both sure
+    `## What is different about this platform's memory map
 
-First week of eCTF 2026. One teammate reviews the reference linker script and flags a "typo": SRAM origin \`0x20200000\`. Every Cortex-M part she has used has RAM at \`0x20000000\`. A second teammate opens TI's datasheet and finds SRAM listed at \`0x20000000\` — and at \`0x20100000\`, and at \`0x20200000\`. A third has a debugger attached and reports that a variable the map file puts at \`0x20200010\` can also be read at \`0x20000010\`.
+The MSPM0L2228 is the microcontroller of the eCTF 2026 reference design. Its memory map does not follow the habits formed on other Cortex-M parts, and the most visible case is the RAM address. The reference linker script gives the SRAM origin as \`0x20200000\`, where many Cortex-M parts have RAM at \`0x20000000\`. TI's datasheet lists SRAM at \`0x20000000\`, at \`0x20100000\` and at \`0x20200000\`. In a debugger, a variable that the map file puts at \`0x20200010\` can also be read at \`0x20000010\`.
 
-Nobody is wrong, and nothing is broken. But a design decision is hiding in that address, and you cannot make it until you know what the three ranges are. This lesson works it out from the memory map, then builds the rest of the 2026 platform around it: the board, the bootloader, the build, the debugger and the security features.`,
+All three observations are correct and consistent with each other. They also mean the address is a design decision, which can only be made once you know what the three ranges are. This lesson works that out from the memory map, then covers the rest of the 2026 platform: the board, the bootloader, the build, the debugger and the security features.`,
 
     `## The chip and the board
 
@@ -42,7 +42,7 @@ The Arm architecture reserves \`0x20000000\`–\`0x3FFFFFFF\` for SRAM and leave
 
 These are **aliases**: the same physical memory cells answer at each range. In TI's words, writing data to \`0x20000000\` "will cause the same data to appear at" \`0x20200000\`. There are 32 KB in total, not 96.
 
-TI's linker file for the part, and the eCTF 2026 reference \`firmware.ld\`, both declare \`SRAM : origin = 0x20200000, length = 0x8000\`${src('mspm0l2228.cmd', S.tiCmd, '2026 firmware.ld', S.y2026ld)} — the unchecked view. So in the opening scene the linker script has no typo, the datasheet reader is right that \`0x20000000\` is valid RAM, and the debugger shows two views of one cell.
+TI's linker file for the part, and the eCTF 2026 reference \`firmware.ld\`, both declare \`SRAM : origin = 0x20200000, length = 0x8000\`${src('mspm0l2228.cmd', S.tiCmd, '2026 firmware.ld', S.y2026ld)}, which is the unchecked view. So the linker script's \`0x20200000\` is not a typo, \`0x20000000\` is also valid RAM as the datasheet says, and a debugger that reads one variable at two addresses is showing two views of one cell.
 
 What differs is behaviour under error, and two rules from the TRM that bite in practice:
 
@@ -411,11 +411,11 @@ const compare = {
   summary: 'Put the ESP32, MAX78000 and MSPM0L2228 side by side on ten axes and work out what has to be re-checked when the chip changes.',
   skills: ['ectf-plat-compare'],
   blocks: [
-    `## The problem: a porting estimate
+    `## Why similar chips still need a full comparison
 
-Your team has a working secure design on the MAX78000 from eCTF 2025 practice. The 2026 kit is an MSPM0L2228. The captain asks for an estimate: "They're both Arm Cortex-M with a UART, AES and a TRNG. A week to port?"
+Two microcontrollers can share a core family and a list of peripheral names and still differ in the facts a secure design depends on. This lesson compares three platforms axis by axis. For each axis you decide whether a design decision survives a move between chips, survives with a cost, or has to be made again.
 
-Both statements in that sentence are true. The estimate is still wrong, and this lesson is about seeing why *before* the week is spent. You will compare three platforms axis by axis, and for each axis decide whether a design decision survives the move, survives with a cost, or has to be made again.`,
+The running example is a port of a working secure design from the MAX78000 (eCTF 2025 practice) to the MSPM0L2228 (the 2026 kit), with a team captain's estimate of one week on the grounds that both are Arm Cortex-M parts with a UART, AES and a TRNG. Both of those statements about the chips are true, and the estimate is still wrong. The comparison shows why before the week is spent, and the exercise returns to this estimate.`,
 
     { t: 'widget', name: 'platform-compare', props: {}, title: 'Platform comparison', caption: 'Select axes and read across. Every cell links to its source; cells that could not be verified say so.' },
 
@@ -465,7 +465,7 @@ The pattern: mechanism survives, parameters do not, and the security argument ha
 
     `## What must be re-checked when you move chips
 
-Use this as the checklist the opening estimate was missing.
+This is the checklist that a one-week porting estimate based on "same core family, same peripherals" leaves out.
 
 1. **Memory map.** Flash base and size, RAM base and size, page size, any regions owned by a bootloader. Update the linker script from the vendor's file, not from memory.
 2. **Startup and vector table.** Where the table is, who sets VTOR (or the equivalent), initial stack pointer, stack size against the new RAM budget.
@@ -566,9 +566,9 @@ const docs = {
   summary: 'Extract the requirements, the hardware definition, the build and flash flow and the host interface from a reference repository and a rules document.',
   skills: ['ectf-plat-read-docs', 'ectf-plat-first-day'],
   blocks: [
-    `## The problem: forty pages and a repository, due yesterday
+    `## What a team receives, and what has to be extracted from it
 
-Kick-off day. You receive a rules site with a functional specification, security requirements and getting-started pages; a reference repository with firmware, host tools and build scripts; and a box with a board in it. Three weeks later the teams that are ahead are not the ones who typed fastest. They are the ones who, in the first two days, extracted the right dozen facts and wrote them down where everyone could see them.
+At the start of a competition a team receives three things: a rules site with a functional specification, security requirements and getting-started pages; a reference repository with firmware, host tools and build scripts; and a board. The useful work of the first two days is to extract a small set of facts from that material (requirements, hardware definition, build and flash flow, host interface) and to write them down where the whole team can see them. A team that skips this step makes design decisions on facts nobody has checked.
 
 This lesson is a method for that extraction. It uses the public reference repositories and the rules pages for 2024–2026 as the worked material. Where this lesson summarises a rules page it links it; the page, not the summary, is what you would be held to.`,
 

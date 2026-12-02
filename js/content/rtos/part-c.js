@@ -10,9 +10,11 @@ const lessons = [
     summary: 'Ownership, hold time and recursion; how a low-priority task can stall a high-priority one indefinitely; priority inheritance, its limits, and the Mars Pathfinder resets.',
     skills: ['rtos-sk-mutex', 'rtos-sk-inversion'],
     blocks: [
-      `## The problem
+      `## What a mutex protects and what it can cost
 
-Three tasks share nothing but one I2C bus. The **high**-priority task reads an IMU every 5 ms. The **low**-priority task reads a slow temperature sensor once a second. A **medium**-priority task compresses log data and never touches the bus. Every few minutes the IMU task misses its deadline by 80 ms. The bus is protected "properly", with a lock. The medium task has no lock at all — and it is the one causing the miss.`,
+A mutex is a lock that lets one task at a time use a shared resource such as a bus, a driver or a data structure. It is the standard protection for anything that takes too long for a critical section. Using one has a timing cost that the code does not show: a high-priority task that needs the lock can be delayed by tasks that never touch it. This effect is called priority inversion, and this lesson covers the mutex itself, the inversion, and the protocols that bound it.
+
+The running example is three tasks that share nothing but one I2C bus. The **high**-priority task reads an IMU every 5 ms. The **low**-priority task reads a slow temperature sensor once a second. A **medium**-priority task compresses log data and never touches the bus. The bus is protected with a lock, and yet every few minutes the IMU task misses its deadline by 80 ms. The cause is the medium task, although it takes no lock at all.`,
 
       `## What a mutex is
 
@@ -58,7 +60,7 @@ Take three tasks on one core: H (high), M (medium), L (low). H and L share a loc
 3. M becomes ready. M is higher than L, so it preempts L. M does not need the lock, so nothing stops it.
 4. L cannot run, so it cannot release the lock, so H cannot run. **H is now waiting for M** — a task of lower priority that it has no relationship with.
 
-This is **unbounded [[Priority inversion]]**: H's delay is not limited by any critical section but by how long M (and any other medium-priority task) chooses to run. In the opening problem, the 80 ms is the log compressor.
+This is **unbounded [[Priority inversion]]**: H's delay is not limited by any critical section but by how long M (and any other medium-priority task) chooses to run. In the I2C example at the start of this lesson, the 80 ms is the log compressor.
 
 The trace below uses the numbers of the simulator that follows it, so you can check every tick. Low (priority 1) starts at tick 0, works 1 tick, then holds the lock for 4 ticks of work. High (priority 3) is released at tick 2, works 1 tick, then needs the lock for 2 ticks. Medium (priority 2) is released at tick 3 and computes for 6 ticks without touching the lock. The lock is a binary semaphore.`,
       { t: 'ascii', caption: 'Unbounded priority inversion with a lock that has no inheritance. █ = running, ▒ = Blocked on the lock, r = Ready but not chosen, . = not released or finished.',
@@ -227,9 +229,11 @@ void logger_write_block(const uint8_t *data, size_t len)   /* priority 2 */
     summary: 'Four conditions that must all hold for a deadlock, and how to break one of them by design: lock ordering, timeouts with back-off, and not nesting locks at all.',
     skills: ['rtos-sk-deadlock'],
     blocks: [
-      `## The problem
+      `## Why deadlocks need to be designed out
 
-A handheld device has two buttons. "Save" copies settings from RAM to flash: it locks the settings, then locks the flash. "Restore" copies them back: it locks the flash, then locks the settings. Each works perfectly. QA reports that pressing both at once freezes the device — about one time in twenty. No crash, no watchdog message from the idle task, the heartbeat LED keeps blinking. Two tasks are simply gone.`,
+A deadlock occurs when tasks wait for each other in a cycle, so that none of them can ever continue. It can arise in any design where a task holds one lock while waiting for another, or blocks on a queue that only another blocked task can service. It depends on timing, so each code path can pass its tests on its own, and it does not announce itself: the affected tasks stop while the rest of the system keeps running.
+
+For example, a handheld device has two buttons. "Save" copies settings from RAM to flash: it locks the settings, then locks the flash. "Restore" copies them back: it locks the flash, then locks the settings. Each works on its own. Pressing both at once freezes the device about one time in twenty. There is no crash and no watchdog message from the idle task, and the heartbeat LED keeps blinking, but the two tasks never run again.`,
 
       `## What a deadlock is
 
@@ -427,9 +431,9 @@ void sensor_task_poll(void)              /* sensor task, priority 6 */
     summary: 'Deadlines, latency and jitter; the periodic task model; rate-monotonic priorities and the Liu–Layland bound; response-time analysis; measuring with a GPIO and a logic analyser; sizing stacks.',
     skills: ['rtos-sk-rma', 'rtos-sk-measure', 'rtos-sk-periodic'],
     blocks: [
-      `## The problem
+      `## What a real-time claim requires
 
-"It works on my desk" is a statement about the runs you watched. A drone's attitude loop that meets its 2 ms deadline 99.99 % of the time fails once every 20 seconds of flight. To claim a system is real-time you need an **argument** that the deadline is met in the worst case, and a **measurement** that checks the argument's assumptions. This lesson gives you both.`,
+A real-time system is one in which a result that arrives after its deadline is a failure. Control loops, protocol timing and safety functions are all of this kind. Testing alone cannot establish that deadlines are met, because a test covers only the runs that were observed. For example, a drone's attitude loop that meets its 2 ms deadline 99.99 % of the time fails once every 20 seconds of flight. A claim that a system is real-time needs an **argument** that the deadline is met in the worst case, and a **measurement** that checks the argument's assumptions. This lesson covers both.`,
 
       `## Vocabulary
 
@@ -638,11 +642,11 @@ On ESP-IDF the high-water mark is reported in bytes; on upstream FreeRTOS, in wo
     summary: 'Data ownership, message passing versus shared memory, pipelines and back-pressure, drawing a task diagram, one owner per peripheral, and supervising tasks with a watchdog.',
     skills: ['rtos-sk-design', 'rtos-sk-ipc-choose'],
     blocks: [
-      `## The problem
+      `## Why the communication between tasks needs a design
 
-A firmware has grown to eleven tasks. Seven of them call \`uart_write\`, five touch the I2C bus, and a 40-field global "state" struct is read and written from everywhere, guarded by one mutex that is held for anything from 2 µs to 30 ms. Each new feature produces a new timing bug. Nobody can say what happens when the SD card stalls. Every individual piece of code is "correct".
+Inter-task communication design decides which task owns each piece of data and each peripheral, and how the other tasks reach it. The earlier lessons covered the mechanisms (queues, semaphores, mutexes, critical sections). This lesson covers arranging them so that most concurrency bugs cannot be written in the first place.
 
-The earlier lessons gave you mechanisms. This one is about arranging them so that most concurrency bugs cannot be written in the first place.`,
+Without such a design, sharing grows one feature at a time. For example, consider a firmware that has grown to eleven tasks. Seven of them call \`uart_write\`, five touch the I2C bus, and a 40-field global "state" struct is read and written from everywhere, guarded by one mutex that is held for anything from 2 µs to 30 ms. Each piece of code can be correct on its own, yet each new feature produces a new timing bug, and the behaviour when the SD card stalls is unknown.`,
 
       `## Start from ownership
 

@@ -39,11 +39,11 @@ lessons.push({
   summary: 'What is inside the metal can, how the family members differ, and which pins will bite you.',
   skills: ['esp-choose-chip', 'esp-pin-plan'],
   blocks: [
-    `## A board that stops booting when you add a button
+    `## Why pin choice depends on the chip
 
-You build a small circuit on a classic ESP32 dev board: a push button from GPIO12 to ground with a 10 kΩ pull-up to 3.3 V, and a light sensor on GPIO35 that relies on the internal pull-up. The code is fine. The board never starts your program, and when you remove the button it boots but the sensor input reads noise.
+"An ESP32" can mean a chip, a module that carries the chip, or a dev board that carries the module, and the chip family has several members with different CPUs and radios. This lesson covers what each level contains, how the family members differ, where the memory regions are, and which pins are restricted. The pin restrictions are facts about the chip that no compiler checks: some pins are sampled at reset to decide how to boot, and some pins have no output driver and no pull resistors at all. Pin choice is therefore a design step.
 
-Neither fault is in your C. Both come from facts about the chip that no compiler checks: some pins are sampled at reset to decide how to boot, and some pins have no output driver and no pull resistors at all. This lesson gives you the map, so that pin choice becomes a design step and not an accident.`,
+For example, take a classic ESP32 dev board with a push button from GPIO12 to ground with a 10 kΩ pull-up to 3.3 V, and a light sensor on GPIO35 that relies on the internal pull-up. The board never starts the program, and with the button removed it boots but the sensor input reads noise. The C code is correct in both cases; the faults come from the two pin choices.`,
 
     `## Chip, module, dev board
 
@@ -99,7 +99,7 @@ These rules are for the ESP32 (for example in an ESP32-WROOM-32E module). Other 
 
 A strapping pin is an ordinary GPIO after boot. The danger is what your circuit does to it **during reset**. GPIO0 held low at reset puts the chip in download mode, waiting for a flashing tool. GPIO12 (MTDI) selects the flash supply voltage: on a module with 3.3 V flash, pulling it high at reset selects 1.8 V and the flash cannot be read, so boot fails. The full strapping table is in the datasheet's "Strapping pins" section.
 
-That explains the opening problem. The 10 kΩ pull-up on GPIO12 held it high at reset, and GPIO35 has no internal pull-up to enable, so it floated.`,
+That explains both faults in the example at the start of this lesson. The 10 kΩ pull-up on GPIO12 held it high at reset, and GPIO35 has no internal pull-up to enable, so it floated.`,
 
     { t: 'callout', kind: 'hw', md: `**ESP32-S3 differs.** Its strapping pins are GPIO0, GPIO3, GPIO45 and GPIO46, its flash occupies a different pin range (and more pins with octal flash/PSRAM modules), and it has no input-only pins. Do not carry the ESP32 list across: open the S3 datasheet's pin overview and the module datasheet for the module you actually have.` },
 
@@ -171,7 +171,7 @@ GPIO33 is fine: it is an ADC1 pin, so Wi-Fi does not block it. GPIO16 is fine on
 
 A battery-powered door sensor must join a Thread network (IEEE 802.15.4), be flashed and debugged over one USB cable with no extra chips, and it needs only a few GPIOs. Which family member fits, and what do you give up?
 
-The ESP32-C6 is the one in the table with an 802.15.4 radio and a USB Serial/JTAG controller. You give up the second core and the higher clock of the ESP32 and S3, and you move from Xtensa to RISC-V, which changes what a crash dump looks like but not your driver code. You must also keep GPIO12 and GPIO13 free for USB. Requirements choose the chip; habit should not.`,
+The ESP32-C6 is the one in the table with an 802.15.4 radio and a USB Serial/JTAG controller. You give up the second core and the higher clock of the ESP32 and S3, and you move from Xtensa to RISC-V, which changes what a crash dump looks like but not your driver code. You must also keep GPIO12 and GPIO13 free for USB.`,
 
     { t: 'refs', items: [
       { title: 'ESP-IDF GPIO reference: ESP32 pin restrictions (source)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/gpio/esp32.inc' },
@@ -215,11 +215,9 @@ lessons.push({
   summary: 'Project layout, configuration, the three images in flash, and what idf.py and esptool actually do.',
   skills: ['esp-idf-project', 'esp-flash-layout', 'esp-build-flash', 'esp-size'],
   blocks: [
-    `## "It built for the other board"
+    `## What a build produces and where it goes
 
-You have a working project for an ESP32 dev board. A colleague hands you an ESP32-S3 board. You plug it in, run \`idf.py flash\`, the tool reports success, and the board prints nothing useful. What went wrong, and what was actually written to the chip?
-
-To answer that you need to know what an ESP-IDF build produces and where each piece goes. "Flash the firmware" hides three separate images and a table.`,
+ESP-IDF is the SDK used to configure, build, flash and monitor ESP32 firmware. A build is made for one target chip, and "flash the firmware" covers three separate images and a table, each written to its own place in flash. Knowing what a build produces and where each piece goes is what makes a failed flash or a silent board diagnosable. For example, a working project for an ESP32 dev board can be flashed to an ESP32-S3 board with \`idf.py flash\`, the tool can report success, and the board prints nothing useful. The section "What gets flashed where" explains what was written to the chip in that case.`,
 
     `## What ESP-IDF is
 
@@ -308,7 +306,7 @@ factory,  app,  factory, 0x10000, 1M`, explain: [
 
     `At reset the mask ROM reads the strapping pins. In normal boot it loads the second-stage bootloader from its fixed offset. That bootloader reads the partition table, picks an application partition, maps its code and data into the address space through the cache, and jumps to it. ESP-IDF's startup code then initialises the heap and FreeRTOS and creates a task that calls your \`app_main()\`.
 
-Now the opening problem has an answer. A project still configured for the ESP32 produces Xtensa code for the ESP32 and writes its bootloader at \`0x1000\`. An S3's ROM looks for a bootloader at \`0x0\`. Recent esptool versions refuse to flash when the image's chip ID does not match the connected chip; if the check is bypassed or the images are written by hand, the ROM finds nothing valid and prints an error in a loop. The fix is \`idf.py set-target esp32s3\`, then a rebuild.`,
+This explains the ESP32-S3 example at the start of this lesson. A project still configured for the ESP32 produces Xtensa code for the ESP32 and writes its bootloader at \`0x1000\`. An S3's ROM looks for a bootloader at \`0x0\`. Recent esptool versions refuse to flash when the image's chip ID does not match the connected chip; if the check is bypassed or the images are written by hand, the ROM finds nothing valid and prints an error in a loop. The fix is \`idf.py set-target esp32s3\`, then a rebuild.`,
 
     `## esptool and download mode
 
@@ -408,9 +406,9 @@ lessons.push({
   summary: 'What Arduino hides, what app_main really is, and how ESP-IDF code reports errors and logs.',
   skills: ['esp-arduino-map', 'esp-error-handling', 'esp-logging'],
   blocks: [
-    `## Two blinks, one chip
+    `## Two frameworks for the same chip
 
-Search for "ESP32 blink" and you find two kinds of program. One has \`setup()\` and \`loop()\`. The other has \`app_main()\` and a \`while (1)\` with \`vTaskDelay\`. Both make the same pin toggle on the same silicon. If you can only read one of them, half of the code you find online is closed to you, and you cannot tell which abstraction is responsible when something misbehaves.`,
+ESP32 programs are written against one of two frameworks, Arduino or ESP-IDF. A search for "ESP32 blink" returns both kinds of program. One has \`setup()\` and \`loop()\`. The other has \`app_main()\` and a \`while (1)\` with \`vTaskDelay\`. Both make the same pin toggle on the same silicon. Being able to read both matters because about half of the published code is in each style, and because diagnosing a fault requires knowing which abstraction is responsible for it.`,
 
     { t: 'code', lang: 'cpp', status: 'reviewed', caption: 'Arduino framework', code: R`const int LED = 4;          // choose a pin for your board
 
@@ -641,11 +639,11 @@ lessons.push({
   summary: 'gpio_config_t field by field, what the registers underneath do, and why a floating input lies.',
   skills: ['esp-gpio-config', 'esp-pin-plan'],
   blocks: [
-    `## A button that presses itself
+    `## Why an input needs a defined level
 
-You connect a push button between a GPIO and ground, configure the pin as an input and print its level every 100 ms. With the button released the output is a mixture of 0s and 1s that changes when you wave your hand near the wire. With it pressed you get a steady 0.
+A GPIO pad can drive a level, read a level, or both, and it has optional weak pull resistors. Configuring a GPIO is deciding what the pad does electrically, and that is four separate decisions. An input that nothing drives has no defined level: a CMOS input with nothing driving it settles wherever stray charge and nearby fields push it.
 
-The code reads the pin correctly. The pin has nothing to read. When the button is open, nothing connects the pin to any voltage, and a CMOS input with nothing driving it settles wherever stray charge and nearby fields push it. Configuring a GPIO is deciding what the pad does electrically, and that is four separate decisions.`,
+For example, take a push button wired between a GPIO and ground, with the pin configured as an input and its level printed every 100 ms. With the button pressed the output is a steady 0. With the button released, nothing connects the pin to any voltage, and the output is a mixture of 0s and 1s that changes when a hand moves near the wire. The code reads the pin correctly, but the pin has nothing to read.`,
 
     `## What a pad can do
 
@@ -724,7 +722,7 @@ The pins are **3.3 V logic**. An input is guaranteed to read 1 above 0.75 × VDD
 
 The internal pull resistors are weak (typically 45 kΩ according to the datasheet). They are adequate for a button on a short wire. For long wires, noisy environments or I2C, fit external resistors.`,
 
-    { t: 'callout', kind: 'mistake', md: `**Enabling the pull-up on GPIO34–39.** \`gpio_config\` on an input-only ESP32 pin with \`GPIO_PULLUP_ENABLE\` does not give you a pull-up, because the pad has none. In ESP-IDF v6.1 the call still returns \`ESP_OK\`: the only sign is one error line in the log from \`gpio_pullup_en\` ("input-only pad has no internal PU"), and the input floats exactly as in the opening problem. On those pins, add an external resistor.` },
+    { t: 'callout', kind: 'mistake', md: `**Enabling the pull-up on GPIO34–39.** \`gpio_config\` on an input-only ESP32 pin with \`GPIO_PULLUP_ENABLE\` does not give you a pull-up, because the pad has none. In ESP-IDF v6.1 the call still returns \`ESP_OK\`: the only sign is one error line in the log from \`gpio_pullup_en\` ("input-only pad has no internal PU"), and the input floats exactly as in the example at the start of this lesson. On those pins, add an external resistor.` },
 
     { t: 'callout', kind: 'note', md: `**Old tutorials.** You will see \`gpio_pad_select_gpio(pin)\` followed by \`gpio_set_direction\`. The first function was removed from the public API in ESP-IDF v5; \`gpio_reset_pin\` or \`gpio_config\` replaces it. The \`gpio_config_t\` structure itself is unchanged since v4.` },
 
@@ -815,11 +813,11 @@ lessons.push({
   summary: 'GPIO interrupts, what an ISR may not do, IRAM_ATTR, and handing work to a task.',
   skills: ['esp-gpio-isr'],
   blocks: [
-    `## The crash that only happens sometimes
+    `## Why interrupt handlers have their own rules
 
-A device counts pulses from a flow meter in a GPIO interrupt and logs each pulse with \`ESP_LOGI\`. On the bench it works for hours. In the field, where it also saves readings to flash, it resets every few days with a panic. Slow the pulses and it survives longer.
+A GPIO interrupt makes the CPU run a handler when an edge occurs on a pin, so the firmware does not have to poll for it. Polling can miss short pulses, which makes an interrupt the right tool for counting them. The handler, called an interrupt service routine (ISR), runs under restrictions on what it may do and where its code may live, and on the ESP32 there is one restriction that other microcontrollers do not have. A handler that breaks these rules fails rarely and at times that depend on what else the firmware is doing.
 
-Polling could miss short pulses, so an interrupt is the right tool. The faults are in what the handler does and where its code lives. An interrupt service routine (ISR) runs in a restricted world, and on the ESP32 that world has one restriction other microcontrollers do not have.`,
+For example, a device counts pulses from a flow meter in a GPIO interrupt and logs each pulse with \`ESP_LOGI\`. On the bench it works for hours. In the field, where it also saves readings to flash, it resets every few days with a panic, and it survives longer when the pulses are slower. The faults are in what the handler does and where its code lives.`,
 
     `## What happens on an interrupt
 
@@ -845,7 +843,7 @@ ESP-IDF handles this as follows. An interrupt registered normally is simply **po
 - \`IRAM_ATTR\` on a function places its code in IRAM (the \`0x4008xxxx\` range).
 - \`DRAM_ATTR\` on a constant places it in data RAM instead of flash.
 
-If an IRAM-registered handler reaches code in flash while the cache is off, the result is a panic reporting that the cache is disabled but a cached memory region was accessed. It happens only when an interrupt coincides with a flash write, hence "every few days".`,
+If an IRAM-registered handler reaches code in flash while the cache is off, the result is a panic reporting that the cache is disabled but a cached memory region was accessed. It happens only when an interrupt coincides with a flash write, which is why the flow-meter device in the opening example fails only every few days.`,
 
     { t: 'callout', kind: 'decision', md: `**Mark ISRs \`IRAM_ATTR\` as a habit, and keep them trivial.** With the default GPIO ISR service (flag 0) a handler in flash works, merely delayed during flash writes. Marking it \`IRAM_ATTR\` costs a few bytes of RAM, removes the cache-miss delay on entry, and means the handler is already correct if someone later installs the service with \`ESP_INTR_FLAG_IRAM\` for lower latency. The alternative, a large handler that calls library functions, cannot be made IRAM-safe at all.` },
 
@@ -1015,9 +1013,9 @@ lessons.push({
   summary: 'The oneshot driver, attenuation, calibration, and how to get a number you can trust.',
   skills: ['esp-adc-read'],
   blocks: [
-    `## Two boards, two voltages
+    `## Why a raw ADC reading is not a voltage
 
-You measure a battery through a divider. Board A reports 3.71 V, board B reports 3.94 V, and a multimeter says both are at 3.80 V. The code computes \`raw * 3.3 / 4095\`. The last digit also flickers by twenty counts between readings.
+The ADC turns a voltage on a pin into a number, the raw code. A common way to convert the code to volts is \`raw * 3.3 / 4095\`. For example, two boards that measure a battery through a divider with that formula can report 3.71 V and 3.94 V while a multimeter shows 3.80 V on both, and the last digit flickers by twenty counts between readings.
 
 That formula assumes an ideal converter with a 3.3 V reference. The ESP32's ADC has neither property. Its reference is an internal voltage that is 1100 mV by design and differs from chip to chip, its input range is set by a programmable attenuator, and its transfer curve bends near the ends. Getting volts out takes the driver's calibration, and getting stable volts takes averaging.`,
 
@@ -1117,7 +1115,7 @@ The ADC is a few millimetres from a radio transmitter. Readings jitter, most of 
 2. **A small capacitor** (around 100 nF) from the ADC pin to ground. The converter samples by briefly connecting a small internal capacitor to the pin; a high-impedance source such as a 100 kΩ divider cannot recharge it in time, and the external capacitor acts as a local reservoir.
 3. **Keep the signal mid-range** and away from the ends of the curve.`,
 
-    { t: 'callout', kind: 'mistake', md: `**Converting with \`raw * 3.3 / 4095\`.** This is the opening problem. It is wrong three ways: the full-scale voltage depends on attenuation and is not 3.3 V, the reference differs per chip, and the curve is not straight. Use \`adc_cali_raw_to_voltage\`. If calibration is unavailable, say so in the output and do not present the number as volts.` },
+    { t: 'callout', kind: 'mistake', md: `**Converting with \`raw * 3.3 / 4095\`.** This is the formula from the start of this lesson. It is wrong three ways: the full-scale voltage depends on attenuation and is not 3.3 V, the reference differs per chip, and the curve is not straight. Use \`adc_cali_raw_to_voltage\`. If calibration is unavailable, say so in the output and do not present the number as volts.` },
 
     { t: 'predict', q: 'On a classic ESP32 this code reads a sensor on GPIO26 and works. Then Wi-Fi station mode is added to the firmware. What is the most likely result?', code: R`adc_oneshot_unit_init_cfg_t cfg = { .unit_id = ADC_UNIT_2 };
 adc_oneshot_new_unit(&cfg, &adc2);
@@ -1206,11 +1204,11 @@ lessons.push({
   summary: 'A timer plus a channel, the frequency-against-resolution trade-off, and hardware fades.',
   skills: ['esp-ledc-pwm'],
   blocks: [
-    `## The dimmer with a whine and a staircase
+    `## Why frequency and resolution are linked
 
-You dim an LED with PWM at 1 kHz and 8 bits. Two complaints come back: a phone camera shows banding, and at the dim end the brightness visibly jumps between steps. Raising the frequency to 40 kHz cures the banding. Raising the resolution to 16 bits for smoother dimming then makes the driver refuse to start with an error about frequency and resolution.
+A PWM output has a frequency and a duty resolution, and on the ESP32 the LED Control peripheral (LEDC) generates it. Frequency and resolution are not independent settings. They are two ways of spending one budget: the timer's input clock. Asking for more of both than the clock can supply makes the driver refuse the configuration.
 
-Frequency and resolution are not independent settings. They are two ways of spending one budget: the timer's input clock.`,
+For example, an LED dimmed with PWM at 1 kHz and 8 bits has two defects: a phone camera shows banding, and at the dim end the brightness visibly jumps between steps. Raising the frequency to 40 kHz cures the banding. Raising the resolution to 16 bits for smoother dimming then makes the driver refuse to start with an error about frequency and resolution.`,
 
     `## How LEDC makes a waveform
 
@@ -1225,7 +1223,7 @@ The budget: in one PWM period the counter must take 2^bits steps, and it cannot 
 
 \`frequency × 2^bits ≤ source clock\`
 
-With an 80 MHz source at 5 kHz, 80 000 000 / 5 000 = 16 000 counts are available per period, enough for 13 bits (8192) but not 14 (16 384). At 40 kHz only 2000 counts fit: 10 bits. That is the error in the opening problem. Which clock sources exist and the maximum timer width are chip-specific; \`LEDC_AUTO_CLK\` lets the driver choose.`,
+With an 80 MHz source at 5 kHz, 80 000 000 / 5 000 = 16 000 counts are available per period, enough for 13 bits (8192) but not 14 (16 384). At 40 kHz only 2000 counts fit: 10 bits. That is the error in the example at the start of this lesson. Which clock sources exist and the maximum timer width are chip-specific; \`LEDC_AUTO_CLK\` lets the driver choose.`,
 
     { t: 'widget', name: 'pwm-lab', props: { freq: 5000, duty: 50, bits: 13 }, caption: 'Change frequency and resolution and watch which combinations the clock can support.' },
 
@@ -1378,11 +1376,11 @@ lessons.push({
   summary: 'Counting a known clock to measure and schedule, and what a timer callback is allowed to do.',
   skills: ['esp-timer'],
   blocks: [
-    `## Sampling that drifts
+    `## Why task delays are not enough for precise timing
 
-A vibration logger must sample every 1 ms. The first version does the sample and then \`vTaskDelay(pdMS_TO_TICKS(1))\`. A spectrum of the recorded data shows the peaks smeared and in the wrong place. Measuring a debug pin shows samples arriving every 10 ms, sometimes 20.
+A hardware timer counts a known clock, which makes it the tool for measuring time and for scheduling work at exact intervals. Regular timing below the scheduler tick, or timing that must not drift, needs one. The scheduler tick on ESP-IDF is 10 ms by default (100 Hz). \`vTaskDelay\` counts ticks, so it cannot express 1 ms, and the period of a loop that works and then delays also includes however long the work took.
 
-The scheduler tick on ESP-IDF is 10 ms by default (100 Hz). \`vTaskDelay\` counts ticks, so it cannot express 1 ms, and its period also includes however long the work took. Regular timing below the tick, or timing that must not drift, needs a hardware timer.`,
+For example, a vibration logger that must sample every 1 ms cannot get that period from a task delay. \`pdMS_TO_TICKS(1)\` evaluates to 0 at a 10 ms tick, so \`vTaskDelay(pdMS_TO_TICKS(1))\` only yields and the sample interval is whatever the loop and the other tasks make it. Delaying one tick instead gives samples every 10 ms, sometimes 20, when measured on a debug pin. In both cases a spectrum of the recorded data shows the peaks smeared and in the wrong place.`,
 
     `## What a hardware timer is
 
@@ -1559,11 +1557,11 @@ lessons.push({
   summary: 'Installing the driver on a second port, choosing pins, and leaving the console alone.',
   skills: ['esp-uart'],
   blocks: [
-    `## The GPS that broke flashing
+    `## Why external devices go on a second UART
 
-You connect a GPS module to the pins labelled TX and RX on the dev board, because those are obviously the UART pins. The module's sentences appear mixed into your log output, your own log lines confuse the module, and \`idf.py flash\` now fails to connect until you unplug it.
+A UART is the serial port used both for the ESP32's console and for links to devices such as GPS modules. The pins labelled TX and RX on a dev board are **UART0**, which the board already uses: the USB-UART chip is wired to them for the console, for the ROM boot messages and for flashing. The ESP32 has more than one UART and can route them to almost any pin, so an external device never needs to share UART0.
 
-Those pins are **UART0**, which the board already uses: the USB-UART chip is wired to them for the console, for the ROM boot messages and for flashing. Two transmitters were driving one wire. The ESP32 has more than one UART and can route them to almost any pin, so there was never a need to share.`,
+For example, a GPS module connected to the pins labelled TX and RX puts two transmitters on one wire. The module's sentences appear mixed into the log output, the log lines confuse the module, and \`idf.py flash\` fails to connect until the module is unplugged.`,
 
     `## UART in one paragraph
 
@@ -1751,11 +1749,11 @@ lessons.push({
   summary: 'Bus and device handles, probing, register reads with a repeated start, and pull-ups.',
   skills: ['esp-i2c'],
   blocks: [
-    `## "ESP_ERR_TIMEOUT" and nothing else
+    `## Why I2C failures look alike
 
-You wire a temperature sensor: SDA, SCL, 3.3 V, ground. The first transaction fails with a timeout or "not found" error. The address in your code matches the breakout board's silkscreen. Is it the wiring, the address, the pull-ups, the pins or the code?
+I2C is a two-wire bus that connects a controller to sensors and other devices. Its failures all look alike from software, because the only feedback the bus gives is one bit: acknowledged or not. Reasoning backwards from that bit requires knowing what is on the wires.
 
-I2C failures all look alike from software, because the only feedback the bus gives is one bit: acknowledged or not. You need to know what is on the wires to reason backwards from that bit.`,
+For example, a temperature sensor is wired with SDA, SCL, 3.3 V and ground, and the address in the code matches the breakout board's silkscreen, yet the first transaction fails with a timeout or "not found" error. The cause could be the wiring, the address, the pull-ups, the pins or the code, and the error alone does not say which.`,
 
     `## The bus in brief
 
@@ -1936,11 +1934,11 @@ lessons.push({
   summary: 'Clock modes, the three ESP-IDF structures, chip select, and where DMA comes in.',
   skills: ['esp-spi'],
   blocks: [
-    `## Every byte is shifted by one bit
+    `## Why the clock mode matters
 
-You read the ID register of an SPI sensor. The datasheet says it returns 0xD1. You get 0x68, or 0xA2, consistently. Wiring is right, the chip responds, but the data is wrong in a suspiciously regular way: 0xD1 shifted right by one bit is 0x68.
+SPI is a clocked serial bus with no start bit, no address and no acknowledge. Both sides shift on clock edges, and if they disagree about **which** edge, every bit is sampled half a cycle early or late. The link then appears to work and the data is wrong.
 
-SPI has no start bit, no address and no acknowledge. Both sides shift on clock edges, and if they disagree about **which** edge, every bit is sampled half a cycle early or late. The link "works" and the data is wrong.`,
+For example, the ID register of an SPI sensor returns 0xD1 according to its datasheet, but the value read is consistently 0x68, or 0xA2. The wiring is right and the chip responds. The error is regular: 0xD1 shifted right by one bit is 0x68.`,
 
     `## SPI in brief
 
@@ -2138,11 +2136,11 @@ lessons.push({
   summary: 'Tasks, stacks, priorities, blocking, queues and mutexes, and what two cores change.',
   skills: ['esp-freertos-tasks', 'esp-freertos-sync'],
   blocks: [
-    `## One loop is not enough
+    `## Why firmware is split into tasks
 
-A device must blink a status LED twice a second, read a sensor every 100 ms, and answer commands on a UART whenever they arrive. Written as one loop, each job waits for the others: while the sensor read blocks for 20 ms, command bytes pile up; add a network request that takes two seconds and the LED freezes.
+A FreeRTOS **task** is a function with its own stack and priority that the scheduler runs alongside other tasks. Every ESP-IDF program already uses tasks: Wi-Fi, timers and \`app_main\` itself all run as tasks. They are the usual way to give several jobs with different timing their own flow of control.
 
-You could write a careful state machine that never blocks. ESP-IDF gives you another tool, and you are already using it whether you asked or not: Wi-Fi, timers and \`app_main\` itself all run as FreeRTOS **tasks**. This lesson covers what you need to use tasks correctly on an ESP32. The theory of scheduling, priority inversion and deadlock is the subject of the RTOS section.`,
+For example, a device must blink a status LED twice a second, read a sensor every 100 ms, and answer commands on a UART whenever they arrive. Written as one loop, each job waits for the others: while the sensor read blocks for 20 ms, command bytes pile up, and a network request that takes two seconds freezes the LED. The alternative to tasks is a careful state machine that never blocks. This lesson covers what you need to use tasks correctly on an ESP32. The theory of scheduling, priority inversion and deadlock is the subject of the RTOS section.`,
 
     `## Tasks and the scheduler
 
@@ -2353,11 +2351,9 @@ lessons.push({
   summary: 'The interrupt and task watchdogs, what their logs look like, and how to feed one honestly.',
   skills: ['esp-wdt'],
   blocks: [
-    `## The device that needed a visit
+    `## What a watchdog is for
 
-A remote sensor node stops reporting. Someone drives out, finds it powered with its LED frozen, presses reset, and it works for another month. The firmware had hung in a loop waiting for a sensor that never answered, and nothing in the system was able to notice.
-
-A **watchdog** is a timer that resets the system unless the software keeps proving it is alive. The proof is called feeding (or kicking). Stop feeding, and the timer expires. The design question is what counts as proof.`,
+A **watchdog** is a timer that resets the system unless the software keeps proving it is alive. The proof is called feeding (or kicking). When the feeding stops, the timer expires. Without a watchdog, firmware that hangs stays hung until someone resets it. For example, a remote sensor node whose firmware hangs in a loop, waiting for a sensor that never answers, stops reporting and stays powered with its LED frozen, because nothing in the system is able to notice. It works again only after someone travels to it and presses reset. The design question is what counts as proof.`,
 
     { t: 'widget', name: 'timer-lab', props: { mode: 'watchdog' }, caption: 'Feed the watchdog on time, then miss the deadline and see the reset.' },
 
@@ -2518,11 +2514,11 @@ lessons.push({
   summary: 'How flash behaves, what a partition is, and storing settings as keys and values.',
   skills: ['esp-nvs', 'esp-flash-layout'],
   blocks: [
-    `## Settings that survive, and a device that wears out
+    `## Why flash storage needs a library
 
-A thermostat must remember its setpoint through a power cut. A first attempt writes the setpoint to flash every time the temperature is sampled, once a second. It works on the bench. Do the arithmetic for the field: 86 400 writes a day. Flash memory wears, and a naive scheme that erases the same sector for each write would reach a typical endurance figure in days.
+Settings that must survive a power cut are stored in flash, and ESP-IDF's library for small stored values is NVS (non-volatile storage). Storing data in flash is not like assigning to a variable. Flash has physical rules, including wear, and the storage library exists to work within them.
 
-Storing data in flash is not like assigning to a variable. Flash has physical rules, and the storage library exists to work within them.`,
+For example, a thermostat must remember its setpoint through a power cut. A design that writes the setpoint to flash every time the temperature is sampled, once a second, works on the bench, but it makes 86 400 writes a day. A naive scheme that erases the same sector for each write would reach a typical endurance figure in days.`,
 
     `## How NOR flash behaves
 
@@ -2677,11 +2673,11 @@ lessons.push({
   summary: 'Station mode as a set of events, reconnection, power, BLE GATT concepts, and the security basics.',
   skills: ['esp-wifi-sta', 'esp-ble-gatt'],
   blocks: [
-    `## It connected on my desk
+    `## Why a wireless connection is handled as events
 
-A sensor connects to Wi-Fi at boot, then publishes a reading every minute. On the desk it runs for days. Installed, it works until the access point restarts for a firmware update at 3 a.m., and never reports again, though it is still powered and its LED still blinks.
+A wireless link is a state that changes without asking the firmware. The ESP-IDF Wi-Fi API is built around that. An application **reacts to events** for as long as it runs, and a connection made at start-up cannot be treated as a permanent fact.
 
-The code called \`esp_wifi_connect()\` once, at start-up, and treated the connection as a permanent fact. A wireless link is a state that changes without asking you. The ESP-IDF Wi-Fi API is built around that: you do not "connect and continue", you **react to events**.`,
+For example, a sensor calls \`esp_wifi_connect()\` once, at start-up, and then publishes a reading every minute. On a desk it runs for days. Installed, it works until the access point restarts for a firmware update, and then it never reports again, though it is still powered and its LED still blinks.`,
 
     `## The pieces
 
@@ -2698,7 +2694,7 @@ In **station** (STA) mode the ESP32 joins an existing access point. (It can also
 2. \`WIFI_EVENT_STA_CONNECTED\`: associated and authenticated with the access point. There is **no IP address yet**.
 3. \`IP_EVENT_STA_GOT_IP\`: DHCP finished. Only now can sockets work.
 
-And at any later time: \`WIFI_EVENT_STA_DISCONNECTED\`, with a reason code. Your handler decides what happens next. If it does nothing, the device stays offline for ever, which is the opening problem.`,
+And at any later time: \`WIFI_EVENT_STA_DISCONNECTED\`, with a reason code. Your handler decides what happens next. If it does nothing, the device stays offline for ever, which is the failure in the example at the start of this lesson.`,
 
     { t: 'code', lang: 'c', status: 'idf-built', caption: 'Station mode with reconnection', code: R`#include <string.h>
 #include "freertos/FreeRTOS.h"
@@ -2760,7 +2756,7 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_wifi_start());
 }`, explain: [
       { lines: '15-27', md: 'One handler for all three events. It runs in the event loop task, so it may log and call Wi-Fi functions but must not block for long: every other event waits behind it.' },
-      { lines: '19-22', md: 'The line that fixes the opening problem. The reason code says why (wrong password, access point gone, beacon timeout ...). A product should back off between retries; hammering reconnect in a tight loop wastes power and floods the log.' },
+      { lines: '19-22', md: 'The line that fixes the failure in the opening example. The reason code says why (wrong password, access point gone, beacon timeout ...). A product should back off between retries; hammering reconnect in a tight loop wastes power and floods the log.' },
       { lines: '23-25', md: 'The interface has an address. This is the earliest moment network code can run.' },
       { lines: '31-36', md: 'NVS first: the Wi-Fi driver needs it.' },
       { lines: '38-40', md: 'Start the TCP/IP stack, create the default event loop, and create a network interface bound to the station.' },
@@ -2917,11 +2913,9 @@ lessons.push({
   summary: 'Reading the boot log, decoding a Guru Meditation backtrace, and knowing why the chip last reset.',
   skills: ['esp-panic-decode', 'esp-logging'],
   blocks: [
-    `## A wall of hex
+    `## What a panic dump tells you
 
-Your firmware runs for a minute and then the monitor fills with \`Guru Meditation Error\`, a table of registers and a line of hexadecimal pairs, and the board reboots. It is tempting to scroll past and start adding print statements.
-
-That dump is the most precise bug report you will ever get: the CPU is telling you which instruction failed, what address it touched, and the chain of calls that led there. Reading it takes five minutes to learn.`,
+When firmware crashes, the monitor fills with \`Guru Meditation Error\`, a table of registers and a line of hexadecimal pairs, and the board reboots. That dump is a precise bug report: it states which instruction failed, what address it touched, and the chain of calls that led there. Reading it takes five minutes to learn, and it should be decoded before any print statements are added. This lesson covers the serial log, the panic dump, the other fatal messages and the reset reason.`,
 
     `## The serial log, stage by stage
 

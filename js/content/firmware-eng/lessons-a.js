@@ -10,13 +10,13 @@ const buffers = {
   summary: 'Why bytes arriving from a UART need a ring buffer, how to build one that an interrupt can share with the main loop, and how to turn a byte stream into messages without trusting it.',
   skills: ['fw-ringbuf', 'fw-framing'],
   blocks: [
-    `## The problem
+    `## Why received bytes need a buffer
 
-A UART at 115200 baud delivers a new byte roughly every 87 µs. The hardware has room for one received byte (some UARTs have a small hardware FIFO; check the chip's reference manual for its depth). If your code has not taken the byte out of the data register before the next one finishes arriving, the UART sets an **overrun** flag and one of the two bytes is gone.
+A UART at 115200 baud delivers a new byte roughly every 87 µs. The hardware has room for one received byte (some UARTs have a small hardware FIFO; check the chip's reference manual for its depth). If the code has not taken the byte out of the data register before the next one finishes arriving, the UART sets an **overrun** flag and one of the two bytes is gone.
 
-Your main loop also updates a display, which takes 4 ms. During those 4 ms about 46 bytes arrive. Where do they go?
+A main loop is often away for much longer than one byte time. For example, a main loop that also updates a display, which takes 4 ms, misses about 46 bytes during each update unless they are stored somewhere.
 
-The answer has two parts:
+The standard receive path has two parts:
 
 1. An **interrupt** takes each byte out of the UART the moment it arrives. That takes a few microseconds, so no byte is lost in the hardware.
 2. The interrupt cannot *process* the byte (parsing a command inside an interrupt handler would block every other interrupt). So it puts the byte in a queue, and the main loop takes bytes out of the queue when it has time.
@@ -53,7 +53,7 @@ There are three standard ways out:
 | Separate \`count\` variable | \`count == size\` | Both sides write \`count\`: it needs a critical section |
 | Free-running indices (never wrapped when stored, only when used as an array index) | \`head - tail == size\` | Size must be a power of two; slightly harder to read |
 
-This course uses the first. The reason is the next heading.`,
+This course uses the first, for the reason given under the next heading.`,
 
     `### One producer, one consumer
 
@@ -171,7 +171,7 @@ Each time a byte moves from one buffer to another it costs CPU time and, more im
 - **Copying** design: ISR → ring buffer → line buffer → command struct. Simple ownership: each stage owns its own memory and nobody else can change it underneath.
 - **Zero-copy** design: the driver receives straight into a frame buffer (often by DMA) and passes a *pointer and length* up the stack. No bytes move, but now you must answer: who owns the buffer, and when may the driver reuse it?
 
-For command-rate data (a few lines per second) copy without guilt: clarity wins. For bulk data (audio, camera frames, flash images) the copies dominate and zero-copy with a pool of fixed-size buffers is worth its complexity. A zero-copy bug is a use-after-free: the parser still holds a pointer into a buffer the driver has started refilling.`,
+For command-rate data (a few lines per second), copy: the clarity is worth more than the cost. For bulk data (audio, camera frames, flash images) the copies dominate and zero-copy with a pool of fixed-size buffers is worth its complexity. A zero-copy bug is a use-after-free: the parser still holds a pointer into a buffer the driver has started refilling.`,
 
     { t: 'exercise', prompt: `A GPS module sends NMEA sentences at 9600 baud, 8N1. Each sentence is at most 82 bytes and the module sends a burst of 6 sentences once per second with no gaps inside the burst. Your main loop can be busy for up to **120 ms** writing to an SD card. Using keep-one-slot-empty and power-of-two sizes, what is the smallest ring buffer size (in bytes) that cannot overflow?`,
       hints: [
@@ -202,7 +202,7 @@ The pattern to keep: the data structure follows from **who runs concurrently wit
 
     `## Harder application
 
-Your device receives firmware updates over UART as length-prefixed frames of up to 1024 bytes and writes each to flash. A flash page erase blocks for tens of milliseconds (check the datasheet's flash timing table for your chip). Design the receive path: where is the ring buffer, how big is it, what is the overflow policy, and how does the sender learn that a frame was lost? Write your answer in the notebook before reading on.
+A device receives firmware updates over UART as length-prefixed frames of up to 1024 bytes and writes each to flash. A flash page erase blocks for tens of milliseconds (check the flash timing table in the chip's datasheet). Design the receive path: where is the ring buffer, how big is it, what is the overflow policy, and how does the sender learn that a frame was lost? Write your answer in the notebook before reading on.
 
 One sound design: an RX interrupt feeding a ring buffer sized for the erase time; a frame parser in the main loop that validates length and CRC before touching flash; a **stop-and-wait protocol**, in which the sender transmits one frame and waits for an ACK before the next, so the device is never asked to receive while it erases. Flow control at the protocol level makes the buffer size a matter of one frame, not of timing. The 2025 eCTF flasher works this way in spirit: it sends 16-byte blocks through the bootloader and waits between them (see that year's \`flash.py\`).`,
     { t: 'refs', items: [
@@ -263,11 +263,11 @@ const stack = {
   summary: 'What consumes stack, how to measure and bound it with -fstack-usage and stack painting, and what an overflow looks like on a chip with no memory protection.',
   skills: ['fw-stack-budget'],
   blocks: [
-    `## The problem
+    `## Why stack use has to be budgeted
 
-A device works for days, then one configuration value silently changes, or it resets. The code that owns the corrupted variable is correct. No test reproduces it.
+The stack is a fixed region of RAM that every function call and every interrupt uses, and nothing in C reports how much of it is in use. A **stack overflow** is the stack growing into memory that belongs to something else. On a PC the operating system places an unmapped guard page below the stack, and an overflow produces a segmentation fault. A small microcontroller has no operating system and, unless one is set up, no guard. The stack pointer keeps going down into \`.bss\`, \`.data\` or the heap, and function calls overwrite variables with return addresses.
 
-A very common cause: the **stack grew into memory that belongs to something else**. On a PC the operating system places an unmapped guard page below the stack and you get a segmentation fault. A small microcontroller has no operating system and, unless you set one up, no guard. The stack pointer simply keeps going down into \`.bss\`, \`.data\` or the heap, and function calls overwrite your variables with return addresses.
+Stack overflow is a very common cause of one kind of fault: a device works for days, then one configuration value silently changes, or the device resets. The code that owns the corrupted variable is correct, and no test reproduces the fault.
 
 The 2026 eCTF reference design for the MSPM0L2228 has 32 KB of SRAM in total and its linker script reserves a stack of **256 bytes** (per docs/FACTS and that design's \`firmware.ld\`). One careless \`char buf[512]\` as a local variable is twice the entire stack.`,
 
@@ -277,10 +277,10 @@ Every function call pushes a **stack frame**. It contains:
 
 | Item | Typical size on Cortex-M | Notes |
 |---|---|---|
-| Return address (LR) and saved registers | 4–36 bytes | Only the callee-saved registers the function actually uses |
+| Return address (LR) and saved registers | 4 to 36 bytes | Only the callee-saved registers the function actually uses |
 | Local variables | whatever you declared | Arrays and structs are the big ones |
 | Temporaries and outgoing arguments beyond the first four | a few words | Compiler-dependent |
-| Alignment padding | 0–4 bytes | The ABI keeps SP 8-byte aligned at calls |
+| Alignment padding | 0 to 4 bytes | The ABI keeps SP 8-byte aligned at calls |
 
 On top of that:
 
@@ -419,7 +419,7 @@ And the design rules that keep the number small and knowable:
 - No recursion and no variable-length arrays, so every frame is \`static\` and the call graph is finite.
 - Keep interrupt handlers shallow: set a flag or push a byte, return.
 - Do not call \`printf\` from deep call chains or from interrupts.`,
-    { t: 'callout', kind: 'mistake', title: 'Fixing a stack overflow by doubling the stack', md: `It makes the symptom go away, and if the cause was a 512-byte local or unbounded recursion it will come back with the next input that is a little larger. First find out **what** used the stack (\`.su\` files, high-water mark, a watchpoint on the last stack word), fix what is unreasonable, and only then set the size to *measured worst case plus a margin* (25–50 % is common practice).` },
+    { t: 'callout', kind: 'mistake', title: 'Fixing a stack overflow by doubling the stack', md: `It makes the symptom go away, and if the cause was a 512-byte local or unbounded recursion it will come back with the next input that is a little larger. First find out **what** used the stack (\`.su\` files, high-water mark, a watchpoint on the last stack word), fix what is unreasonable, and only then set the size to *measured worst case plus a margin* (25 to 50 % is common practice).` },
     { t: 'widget', name: 'c-lab', props: clRecursion },
 
     `## Harder application
@@ -483,9 +483,9 @@ const fsm = {
   summary: 'Why firmware is event-driven, how to write states, events, transitions and actions as a switch or a table, and how that replaces every delay() in a design.',
   skills: ['fw-fsm-design', 'fw-nonblocking'],
   blocks: [
-    `## The problem
+    `## Why firmware is written as state machines
 
-Here is a door lock written the way most people write their first firmware:`,
+Firmware is **reactive**. It does not run from start to finish; it stays ready and responds to things that happen: a byte arrived, a timer expired, a pin changed. Code that waits in place for one event cannot respond to any other. The door lock below is written in that blocking style, the way most first firmware is written:`,
     { t: 'code', lang: 'c', status: 'pseudo', caption: 'Blocking style. Every line that waits stops everything else.',
       code: C`for (;;) {
     read_line(line);                 /* waits here until a full line arrives        */

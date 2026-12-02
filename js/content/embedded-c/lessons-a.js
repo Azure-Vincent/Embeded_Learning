@@ -10,9 +10,12 @@ const cModel = {
   summary: 'What the compiler does with your source, how wide each type really is, and the conversion rules that silently change your numbers.',
   skills: ['ec-fixed-width', 'ec-predict-conversions', 'ec-split-header-source'],
   blocks: [
-    `## The problem: a loop that never ends
+    `## How C differs from managed languages
 
-You know Python, JavaScript or Java. You write a first loop for a microcontroller that sends 300 calibration pulses:`,
+C is a thin layer over the machine. A variable is a fixed number of bytes at a fixed place, an operator is a handful of
+instructions, and the rules for mixing types were designed around what a CPU register can do. Python, JavaScript and
+Java hide these details. In C they decide what a program does, and code written with the habits of a managed language
+compiles and then misbehaves. For example, this loop is meant to send 300 calibration pulses:`,
     code(C`
 #include <stdint.h>
 
@@ -23,14 +26,13 @@ void send_pulses(void)
     }
 }
 `, 'pseudo', { caption: 'It compiles. It never returns.' }),
-    `Nothing in a high-level language prepares you for this. In Python an integer grows as needed. In C a \`uint8_t\` is
+    `In Python an integer grows as needed. In C a \`uint8_t\` is
 exactly eight bits of storage. It can hold 0 to 255, so \`i < 300\` is true for every value \`i\` can ever have. After 255
 the increment wraps to 0 and the loop carries on. GCC will warn about it (\`comparison is always true due to limited
 range of data type\`) but only if warnings are switched on and somebody reads them.
 
-C is a thin layer over the machine. A variable is a fixed number of bytes at a fixed place, an operator is a handful of
-instructions, and the rules for mixing types were designed around what a CPU register can do. This lesson covers the parts
-of that model that surprise people arriving from managed languages.
+This lesson covers the parts of the C model that differ most from managed languages: how source becomes machine code,
+how wide each type is, the conversion rules applied before arithmetic, and the preprocessor.
 
 ## From source text to bytes in flash
 
@@ -486,15 +488,16 @@ const pointers = {
   summary: 'A pointer is an address with a type attached. Everything a driver does to hardware goes through one.',
   skills: ['ec-pointers-read-write', 'ec-out-params'],
   blocks: [
-    `## The problem: reaching one specific address
+    `## What pointers are for
 
-The Bench-MCU datasheet (\`docs/BENCH_MCU.md\`) says the GPIO output latch is the 32-bit register at address
-\`0x4000_0004\`. To turn on an LED you must store a number at exactly that address. Python and Java give you no way to say
-"the four bytes at address X". C does, and the mechanism is the **pointer**.
+A **pointer** is a variable that holds a memory address. It is the C mechanism for reading or writing "the bytes at
+address X", which Python and Java do not provide. Firmware needs it because hardware is controlled through fixed
+addresses. For example, the Bench-MCU datasheet (\`docs/BENCH_MCU.md\`) says the GPIO output latch is the 32-bit register
+at address \`0x4000_0004\`, and turning on an LED means storing a number at exactly that address.
 
-The same mechanism solves an ordinary programming problem too. A C function returns one value and receives copies of its
-arguments, so how does \`read_sensor()\` return both a reading and a success flag? It is handed the *address* of a variable
-belonging to the caller and stores the reading there.
+Pointers are also how a function changes its caller's variables. A C function returns one value and receives copies of
+its arguments. A function such as \`read_sensor()\` that must return both a reading and a success flag is handed the
+*address* of a variable belonging to the caller and stores the reading there.
 
 ## Theory: an address plus a type
 
@@ -929,10 +932,14 @@ const ptrArith = {
   summary: 'Adding to a pointer moves it by whole elements. Arrays are contiguous memory with no length attached, so every bound is your job.',
   skills: ['ec-pointer-arith', 'ec-bounds'],
   blocks: [
-    `## The problem: the checksum that covers four bytes
+    `## Why array bounds are the programmer's job
 
-A colleague writes a checksum routine and tests it on a 4-byte frame. It works. In the product, frames are 64 bytes long
-and corrupted frames are accepted as valid. The function is three lines long:`,
+A C array is a run of elements in memory with no length stored alongside it, and pointer arithmetic is how the
+language reaches each element. Every buffer a driver handles (a received frame, a block of samples, a string) is
+accessed this way, and nothing checks the bounds at run time. Code that gets a length wrong reads or writes the
+wrong bytes, usually with no error reported. For example, this checksum routine gives the right answer for a 4-byte test frame on a
+32-bit MCU, but with 64-byte frames it covers only the first four bytes, so corruption in the other sixty goes
+undetected:`,
     code(C`
 uint32_t checksum(const uint8_t *data)
 {
@@ -941,8 +948,8 @@ uint32_t checksum(const uint8_t *data)
     return sum;
 }
 `, 'pseudo', { caption: 'It always sums exactly 4 bytes on a 32-bit MCU (8 on a 64-bit PC).' }),
-    `To see why, you need to know what an array is in C, what happens to it when it is passed to a function, and what
-\`sizeof\` measures.
+    `The cause involves three things covered below: what an array is in C, what happens to it when it is passed to a
+function, and what \`sizeof\` measures.
 
 ## Theory
 
@@ -977,7 +984,7 @@ In almost every expression, the name of an array is converted to a pointer to it
 array passed to a function arrives as a pointer**. The parameter \`const uint8_t data[]\` is exactly the same as
 \`const uint8_t *data\`. The length is lost.
 
-That explains the opening bug. \`sizeof\` is evaluated by the compiler from the *type* of its operand:
+That explains the checksum bug at the start of this lesson. \`sizeof\` is evaluated by the compiler from the *type* of its operand:
 
 - \`sizeof(frame)\` where \`frame\` is declared \`uint8_t frame[64]\` in the same scope → 64.
 - \`sizeof(data)\` where \`data\` is a pointer parameter → the size of a pointer, 4.
@@ -1434,12 +1441,13 @@ const bitwise = {
   summary: 'AND, OR, XOR, NOT and shifts on fixed-width values, the traps with signed operands, and reading hexadecimal without a calculator.',
   skills: ['ec-bitwise-ops', 'ec-hex-fluency'],
   blocks: [
-    `## The problem: one number, sixteen switches
+    `## Why firmware works on individual bits
 
-The Bench-MCU register \`GPIO_OUT\` controls sixteen pins with one 32-bit number: bit 0 drives pin 0, bit 5 drives pin 5.
-A UART status register packs "transmitter ready", "byte available" and "overrun" into bits 0, 1 and 2. Hardware is
-described bit by bit, so firmware needs operators that work bit by bit. Arithmetic (\`+ 32\` to turn on pin 5?) breaks as
-soon as the bit is already set.
+Bitwise operators read and change individual bits of an integer. Firmware needs them because hardware is described
+bit by bit. The Bench-MCU register \`GPIO_OUT\` controls sixteen pins with one 32-bit number: bit 0 drives pin 0, bit 5
+drives pin 5. A UART status register packs "transmitter ready", "byte available" and "overrun" into bits 0, 1 and 2.
+Arithmetic cannot replace these operators: adding 32 to turn on pin 5 gives the wrong result as soon as the bit is
+already set.
 
 ## Hexadecimal: the notation that shows the bits
 

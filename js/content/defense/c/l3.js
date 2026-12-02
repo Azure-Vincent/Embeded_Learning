@@ -54,11 +54,11 @@ export default {
   summary: 'Radio links reach people who never touch the device. What Wi-Fi and BLE link security give you, where provisioning and pairing go wrong, and when to authenticate above the link.',
   skills: ['def-c-wifi-provisioning', 'def-c-ble-pairing', 'def-c-gatt-permissions'],
   blocks: [
-    `## The problem
+    `## Why wireless links need their own security design
 
-An irrigation controller is mounted on a garden wall. It has no screen and one button. To join the owner's Wi-Fi, a new unit starts an open access point called \`Irrigator-4F2A\` and serves a web page where the owner types the home network's name and passphrase. For local control it also offers a BLE service with a "valve command" characteristic that the phone app writes to. The app has a login screen, so the firmware team left the characteristic open: "the app handles authentication".
+Wi-Fi and Bluetooth Low Energy connect most consumer and building products to a phone or a network. A radio link reaches everyone within range, so a party near the device can receive its traffic and transmit to it without touching it. Wireless security covers three things: the link protection each standard offers (WPA2 and WPA3 for Wi-Fi, pairing and bonding for BLE), the set-up step in which a device with no screen receives its network credentials, and the authentication of commands above the link. A product that leaves any of the three open can be read, reconfigured or controlled from outside the building.
 
-A person sits in a parked car 30 metres away with a laptop. List what they can learn and do, during set-up and afterwards, without ever touching the controller. Then keep that list; the lesson works through it.`,
+This lesson uses one example device throughout. An irrigation controller on a garden wall has no screen and one button. To join the owner's Wi-Fi, a new unit starts an open access point called \`Irrigator-4F2A\` and serves a web page where the owner types the home network's name and passphrase. For local control it also offers a BLE service with a "valve command" characteristic that the phone app writes to. The characteristic is left open on the grounds that the app has a login screen. The sections on provisioning and on GATT permissions show what a party with a laptop 30 metres away can learn and do with this design, during set-up and afterwards.`,
     { t: 'callout', kind: 'sim', md: SCOPE + ` Radio experiments in particular belong on your own devices and your own network.` },
     `## Radio removes the physical-access assumption
 
@@ -106,11 +106,11 @@ Consequences for design:
 
 A headless device needs the network's name and passphrase before it has any secure link at all. How those credentials travel is called [[Provisioning]], and it is the most exposed moment in the product's life.
 
-Consider the irrigation controller's open access point and web form:
+The irrigation controller's open access point and web form have three weaknesses:
 
-1. The access point is open, so frames to it are unencrypted. The person in the car reads the home passphrase off the air as the owner submits the form.
+1. The access point is open, so frames to it are unencrypted. A receiver within range reads the home passphrase off the air as the owner submits the form.
 2. The owner's phone joins \`Irrigator-4F2A\` because of its name. A stronger transmitter using the same name gets the phone instead, serves an identical form, and collects the passphrase.
-3. The controller accepts configuration from whoever connects first. The person in the car can connect before the owner and put the controller on a network they control.
+3. The controller accepts configuration from whoever connects first. A party within range can connect before the owner and put the controller on a network they control.
 
 The passphrase is the origin of the vulnerability: it was sent over a channel with no confidentiality and no authentication in either direction. Safer patterns all add a secret or an action that requires **physical possession** of the device.
 
@@ -170,7 +170,7 @@ Just Works has no such channel. The exchange completes, the link is encrypted, a
 
 Pairing does nothing unless something *requires* it. Each characteristic carries permissions, enforced by the peripheral's stack: readable or writable at all, and separately whether the operation requires an **encrypted** link, an **authenticated** pairing (one of the three models that resist an attacker in the middle), or **authorisation** by the application. When a central attempts an operation without the required security, the stack refuses with an "insufficient encryption" or "insufficient authentication" error, which normally prompts the central to pair.
 
-Permissions are per characteristic and the default is open. The irrigation controller's valve command was writable by any device in range; the app's login screen never entered into it, because the person in the car does not use the app.`,
+Permissions are per characteristic and the default is open. The irrigation controller's valve command was writable by any device in range; the app's login screen gave no protection, because a party who connects directly over BLE does not use the app.`,
     code(NIMBLE_GATT, 'idf-checked', { caption: 'NimBLE service table and security configuration for the valve service, on a variant of the controller that has a small display. Names were checked against the NimBLE headers shipped with ESP-IDF v6.1; not compiled as a whole or run on a board. UUID definitions and the access callback are omitted.', explain: [
       { lines: '9', md: '`READ_ENC` makes the stack reject a read on an unencrypted link. Any bonded peer, including one paired with Just Works, satisfies it.' },
       { lines: '14-16', md: '`WRITE_AUTHEN` requires the link key to come from an authenticated pairing. A peer that paired with Just Works is refused. `min_key_size = 16` refuses a link whose key was negotiated shorter than 16 bytes.' },
@@ -213,7 +213,7 @@ On your own device, with a second phone or development board as the "stranger":
 
 ## Harder application
 
-A BLE door lock has no display and no keypad; it has a button on the inside face and a QR code inside the battery cover. Three household members and occasional guests need access from their own phones, and the owner wants to revoke a guest without touching the lock.
+Given: a BLE door lock with no display and no keypad. It has a button on the inside face and a QR code inside the battery cover. Three household members and occasional guests need access from their own phones, and the owner must be able to revoke a guest without touching the lock.
 
 Design the security: (a) which pairing model the lock will end up with and what it does and does not protect; (b) how the first owner proves physical possession, using what the hardware offers; (c) an application-layer scheme giving each user their own credential, so that one can be revoked, and stating where the list of valid users is stored; (d) how an "unlock" command is protected against replay and against a relay that is active only during set-up; (e) what the lock does when its bond storage or user list is full, and why "erase the oldest" is a security decision. State what you could not solve with this hardware and what one added component would change.`,
     { t: 'refs', items: [

@@ -93,9 +93,13 @@ export default {
   summary: 'A disturbance lasting nanoseconds can make a processor skip one instruction. Why that matters, which code is fragile, and how to write checks that fail closed.',
   skills: ['sec-b-fault-hardening'],
   blocks: [
-    `## The problem
+    `## What the weakness is
 
-A bootloader computes the hash of the application, verifies the signature, and executes this:
+**[[Fault injection]]** is the deliberate, brief disturbance of a device's operating conditions so that it computes something other than what its program says: an instruction is skipped or altered, a value read from memory is wrong, a register bit flips. The disturbance is commonly called a **[[Glitch]]**. The weakness on the designer's side (CWE-1247 for voltage and clock glitches, CWE-1319 for electromagnetic fault injection, CWE-1332 for instruction-skip handling) is a design in which **one** such fault, at one moment, turns "deny" into "allow".
+
+Every earlier lesson assumed the processor executes the code you wrote. With physical access, that assumption becomes a parameter of the threat model.
+
+For example, a bootloader computes the hash of the application, verifies the signature, and executes this:
 
 \`\`\`c
 if (verify_signature(image) != 0) {
@@ -104,15 +108,7 @@ if (verify_signature(image) != 0) {
 jump_to_application();
 \`\`\`
 
-The cryptography is correct, the key is in ROM, and no software input makes \`verify_signature\` return 0 for a modified image. The security of the product now rests on one conditional branch instruction being executed correctly, once, at a predictable time after reset.
-
-What if it is not executed correctly?
-
-## What the weakness is
-
-**[[Fault injection]]** is the deliberate, brief disturbance of a device's operating conditions so that it computes something other than what its program says: an instruction is skipped or altered, a value read from memory is wrong, a register bit flips. The disturbance is commonly called a **[[Glitch]]**. The weakness on the designer's side (CWE-1247 for voltage and clock glitches, CWE-1319 for electromagnetic fault injection, CWE-1332 for instruction-skip handling) is a design in which **one** such fault, at one moment, turns "deny" into "allow".
-
-The principle matters to you for a simple reason: every earlier lesson assumed the processor executes the code you wrote. With physical access, that assumption becomes a parameter of the threat model.
+The cryptography is correct, the key is in ROM, and no software input makes \`verify_signature\` return 0 for a modified image. The security of the product still rests on one conditional branch instruction being executed correctly, once, at a predictable time after reset. If that one instruction is skipped or misexecuted, the modified image runs.
 
 ## How it arises
 

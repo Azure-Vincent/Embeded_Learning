@@ -40,8 +40,8 @@ const lessons = [
     summary: 'Parallel or serial, clocked or not, who may drive the line, and what the line does when nobody is talking.',
     skills: ['proto-line-states'],
     blocks: [
-      `## The problem
-A sensor board 30 cm away has an 8-bit reading for your microcontroller. The obvious way is eight wires, one per bit, plus a ninth that says "the value is valid now". It works on a breadboard. Then the product needs four sensors, the cable becomes a 40-way ribbon, and at higher speeds the bits stop arriving at the same instant.
+      `## What a serial link has to define
+Serial communication moves data between chips and boards one bit at a time over a small number of wires. The alternative is a parallel link: for an 8-bit value, eight wires, one per bit, plus a ninth that marks the value as valid. That works on a breadboard for a sensor board 30 cm away, but it does not scale. With four such sensors the cable becomes a 40-way ribbon, and at higher speeds the bits stop arriving at the same instant.
 
 Every protocol in this section is an answer to the same four questions:
 
@@ -57,7 +57,7 @@ A **parallel** link sends several bits at the same time on several wires. A **se
 
 Parallel sounds faster, and inside a chip it is. Between boards it has three costs. It uses pins, and pins are the scarcest thing on a small microcontroller. It uses copper and connector positions. And the bits do not travel identically: each wire has a slightly different length and capacitance, so the bits arrive at slightly different times ([[Skew]]). The receiver has to wait until the slowest bit has settled, and that wait limits the speed.
 
-A serial link has one data signal, so there is nothing to be skewed against. That is why almost every link that leaves a chip today — USB, Ethernet, SATA, CAN, and everything in this section — is serial, even the very fast ones.
+A serial link has one data signal, so there is nothing to be skewed against. That is why almost every link that leaves a chip today (USB, Ethernet, SATA, CAN, and everything in this section) is serial, even the very fast ones.
 
 ## How the receiver knows when to sample
 A wire carries a voltage that changes over time. To turn that into bits the receiver must sample it at the right instants. There are two ways to agree on those instants.
@@ -85,9 +85,9 @@ USB FS   D+ / D-           in the data     half duplex     differential   J stat
       `## Who drives the line: push-pull and open-drain
 A **push-pull** output has two transistors: one connects the pin to the supply (drives high), the other connects it to ground (drives low). It produces sharp edges in both directions and is what a GPIO does by default.
 
-Now connect two push-pull outputs to the same wire and let one drive high while the other drives low. You have built a low-resistance path from 3.3 V through two transistors to ground. The line sits at some undefined voltage in between, a large current flows, and something gets hot. This is **bus contention**. Push-pull is safe only when the protocol guarantees a single driver per wire.
+If two push-pull outputs share a wire and one drives high while the other drives low, there is a low-resistance path from 3.3 V through two transistors to ground. The line sits at some undefined voltage in between, a large current flows, and something gets hot. This is **bus contention**. Push-pull is safe only when the protocol guarantees a single driver per wire.
 
-An **open-drain** output has only the low-side transistor. It can pull the line to ground or let go; it can never drive high. A resistor to the supply — the [[Pull-up resistor]] — makes the line high when everybody lets go. Any number of open-drain outputs can share a wire safely: if anyone pulls low, the line is low. The wire computes a logical AND of everyone's intent, which is why this arrangement is called **wired-AND**.
+An **open-drain** output has only the low-side transistor. It can pull the line to ground or let go; it can never drive high. A resistor to the supply, the [[Pull-up resistor]], makes the line high when everybody lets go. Any number of open-drain outputs can share a wire safely: if anyone pulls low, the line is low. The wire computes a logical AND of everyone's intent, which is why this arrangement is called **wired-AND**.
 
 Open-drain buys you a shared wire with no risk of contention and a free way to detect that someone else is talking (you let go, but the line stays low). It costs you speed: the rising edge is not driven by a transistor, it is the pull-up resistor charging the wire's capacitance, an RC curve. I2C's speed limits come directly from that curve.
 
@@ -102,11 +102,11 @@ On an ESP32 you choose the output type per pin (in ESP-IDF, \`GPIO_MODE_OUTPUT\`
         reveal: 'The line settles at an in-between voltage set by the two transistors\' on-resistances, and the current is limited only by them. A logic input looking at that wire may read 0 or 1. This is why UART is strictly point-to-point (one TX per wire) and why shared wires such as I2C use open-drain.' },
       { t: 'widget', name: 'gpio-electrical', caption: 'Switch the pin between push-pull and open-drain. In open-drain mode, remove the pull-up and watch what "high" becomes.' },
       `## Idle states
-Every bus defines what its wires do when no data is being sent. This is not a detail. The idle state is how a receiver recognises that a transmission has *started*, and it is the first thing you check with a multimeter when a link is dead.
+Every bus defines what its wires do when no data is being sent. The idle state is how a receiver recognises that a transmission has *started*, and it is the first thing to check with a multimeter when a link is dead.
 
 Idle is nearly always **high**, for two practical reasons. A wire that has fallen off, or a device that has lost power, usually reads low, so idle-high makes "broken" look different from "quiet". And on open-drain buses high is the only state that costs no current.
 
-A habit worth forming now: before connecting a logic analyser, measure each line with a multimeter while the bus is quiet. UART TX at 0 V, or SDA at 1.2 V, tells you there is a wiring or power fault before you have decoded a single bit.`,
+Before connecting a logic analyser, measure each line with a multimeter while the bus is quiet. UART TX at 0 V, or SDA at 1.2 V, shows a wiring or power fault before a single bit has been decoded.`,
       { t: 'callout', kind: 'mistake', title: 'The signal wire is only half of the circuit',
         md: 'A voltage is a difference between two points. A receiver measures its input pin **against its own ground**. If two boards share a signal wire but not a ground wire, the receiver is comparing against a reference the sender does not share, and it reads noise. Every single-ended link in this section needs a ground connection between the two boards, in addition to the signal wires. Two boards powered from the same laptop sometimes work by accident through the USB shields; do not rely on it.' },
       `## Bit-banging: being the peripheral yourself
@@ -131,7 +131,7 @@ Here is a transmitter for a made-up synchronous link with one data wire and one 
         ] },
       `Bit-banging a **synchronous** protocol as the clock owner is robust. If an interrupt delays your loop by 50 µs, one clock period is stretched and nothing is lost, because the receiver only acts on edges.
 
-Bit-banging an **asynchronous** protocol is fragile. A UART bit at 115200 baud lasts 8.68 µs, and the receiver judges it against a stopwatch. One interrupt in the middle of a byte moves every later edge, and the byte is corrupted. It also costs CPU time: the processor does nothing else while it counts microseconds. That is the real reason hardware peripherals exist: they keep exact timing while the CPU does other work.
+Bit-banging an **asynchronous** protocol is fragile. A UART bit at 115200 baud lasts 8.68 µs, and the receiver judges it against a stopwatch. One interrupt in the middle of a byte moves every later edge, and the byte is corrupted. It also costs CPU time: the processor does nothing else while it counts microseconds. Hardware peripherals exist for this reason: they keep exact timing while the CPU does other work.
 
 Use bit-banging when the protocol is slow or you own the clock, when you have run out of hardware peripherals, or when you need a strange protocol no peripheral speaks. Use the hardware peripheral for everything else.`,
       { t: 'exercise', prompt: 'The \`shift_out\` loop above takes about 5 µs per bit in total once the GPIO calls are included. Ignoring any gaps between bytes, how many milliseconds does it take to send 1024 bytes?',
@@ -146,9 +146,9 @@ Use bit-banging when the protocol is slow or you own the clock, when you have ru
 
 The rest of this section is those four choices in detail.` },
       `## A harder case
-A product has a main board and a display board joined by a 6-wire, 50 cm cable. Two wires are power and ground. The display needs about 20 kB/s of data from the main board and must send back touch coordinates at about 200 B/s.
+Example: a main board and a display board are joined by a 6-wire, 50 cm cable. Two wires are power and ground. The display needs about 20 kB/s of data from the main board and must send back touch coordinates at about 200 B/s.
 
-Before reading on, decide: which wires would you allocate, and to what kind of link? There is more than one defensible answer. A UART pair uses two wires, is full duplex, and tolerates 50 cm easily at 250 kbaud (25 kB/s). An SPI link would be far faster than needed, uses all four remaining wires, and its fast clock edges are harder to keep clean over a cable. I2C at 400 kHz carries about 40 kB/s, uses two wires, but 50 cm of cable adds capacitance that slows its rising edges. The engineering answer is the UART, with two wires spare — and you now know which questions led there.`,
+Before reading on, decide which wires to allocate, and to what kind of link. There is more than one defensible answer. A UART pair uses two wires, is full duplex, and tolerates 50 cm easily at 250 kbaud (25 kB/s). An SPI link would be far faster than needed, uses all four remaining wires, and its fast clock edges are harder to keep clean over a cable. I2C at 400 kHz carries about 40 kB/s, uses two wires, but 50 cm of cable adds capacitance that slows its rising edges. The engineering answer is the UART, with two wires spare.`,
     ],
     quiz: [
       { q: 'Why can a synchronous link work when the two devices have inaccurate oscillators?', kind: 'concept', choices: [
@@ -191,10 +191,10 @@ Before reading on, decide: which wires would you allocate, and to what kind of l
     summary: 'The frame on the wire bit by bit, how the receiver finds the middle of each bit, and the three electrical standards that carry it.',
     skills: ['proto-uart-decode', 'proto-uart-wire'],
     blocks: [
-      `## The problem
-You connect an ESP32 to a GPS module with two wires. The GPS sends text once a second. There is no clock wire and no "data valid" wire, only a line that sits at 3.3 V and occasionally wiggles. How does the ESP32 know where a byte starts, where each bit is, and where the byte ends?
+      `## What a UART is
+A **UART** (universal asynchronous receiver/transmitter) sends and receives bytes on one wire per direction, with no clock wire and no "data valid" wire. It is a shift register, a baud-rate timer and a small state machine. "Serial port" in everyday speech means a UART.
 
-The device that solves this is the **UART** (universal asynchronous receiver/transmitter): a shift register, a baud-rate timer and a small state machine. "Serial port" in everyday speech means a UART.
+Because there is no clock, the frame format has to tell the receiver where a byte starts, where each bit is, and where the byte ends. For example, a GPS module wired to an ESP32 with two wires sends text once a second, and between bytes its line sits at 3.3 V; the ESP32 has only that one signal to work from.
 
 ## The frame
 A UART sends one byte at a time, wrapped in a **frame**:`,
@@ -210,7 +210,7 @@ The format is written as data bits, parity, stop bits: **8N1** means 8 data bits
 In 8N1, ten bits on the wire carry eight bits of data: two extra bits for every eight (25 % on top of the data, or 20 % of the line time). That is the price of having no clock wire.
 
 ## How the receiver finds each bit
-The receiver does not know when a byte will arrive, so its hardware samples the RX pin much faster than the bit rate — typically **16 times per bit** (×16 oversampling).
+The receiver does not know when a byte will arrive, so its hardware samples the RX pin much faster than the bit rate, typically **16 times per bit** (×16 oversampling).
 
 - While idle it watches for a low sample: a possible start bit.
 - It then counts 8 sample ticks, which lands it in the **middle** of the start bit, and checks that the line is still low. If not, it was a noise glitch and it goes back to waiting.
@@ -314,7 +314,7 @@ void link_demo(void)
       `UART0 is normally the console and the port the ROM bootloader uses for flashing, which is why this example uses UART1.
 
 ## Under the driver: polling a status register
-Strip away the driver and a UART transmitter is two registers: a data register you write the byte into, and a status flag that says whether the transmitter can take another. The Bench-MCU simulator has exactly that. Writing while the transmitter is busy loses the byte — on real parts too.`,
+Underneath the driver, a UART transmitter is two registers: a data register that takes the byte, and a status flag that says whether the transmitter can take another. The Bench-MCU simulator has exactly that. Writing while the transmitter is busy loses the byte, on real parts as well as in the simulator.`,
       { t: 'widget', name: 'c-lab', title: 'Send a string without losing bytes',
         props: {
           title: 'UART transmit with TX_READY polling',
@@ -386,9 +386,9 @@ int main(void)
         } },
       { t: 'widget', name: 'uart-terminal', props: { baud: 115200, format: '8N1', peer: 'console' }, caption: 'A device with a small command shell, the kind you find on debug headers. Type help. Then set your side to 7E1 and compare what comes back with the case below.' },
       `## A harder case
-A device sends 7E1 frames. Your terminal is set to 8N1 at the same baud rate. Both are ten bits long (start + 7 data + parity + stop, against start + 8 data + stop), so there are no framing errors. What do you see?
+Example: a device sends 7E1 frames and the receiving terminal is set to 8N1 at the same baud rate. Both frames are ten bits long (start + 7 data + parity + stop, against start + 8 data + stop), so there are no framing errors.
 
-Your receiver takes the sender's parity bit as data bit 7. Characters with an even number of 1s arrive unchanged (parity bit 0); the others arrive with the top bit set, as values above 0x7F. The text is recognisable but sprinkled with odd symbols. When output is *almost* right like that, suspect the frame format rather than the baud rate; a baud mismatch scrambles everything.`,
+The receiver takes the sender's parity bit as data bit 7. Characters with an even number of 1s arrive unchanged (parity bit 0); the others arrive with the top bit set, as values above 0x7F. The text is recognisable but sprinkled with odd symbols. When output is *almost* right like that, suspect the frame format rather than the baud rate; a baud mismatch scrambles everything.`,
       { t: 'refs', items: [
         { title: 'ESP-IDF: UART driver (docs source)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/uart.rst', note: 'Configuration, pin routing, flow control, RS-485 mode.' },
       ] },
@@ -431,13 +431,13 @@ Your receiver takes the sender's parity bit as data bit 7. Characters with an ev
   // ------------------------------------------------------------------ 3
   {
     id: 'proto-baud', title: 'Baud rates and clock synchronisation', minutes: 40,
-    summary: 'Bit time, divider error, and how far apart two clocks may drift before a UART frame breaks — with the arithmetic.',
+    summary: 'Bit time, divider error, and how far apart two clocks may drift before a UART frame breaks, with the arithmetic.',
     skills: ['proto-baud-budget'],
     blocks: [
-      `## The problem
-A board with a 16 MHz oscillator talks at 9600 baud without trouble. Someone changes the setting to 115200 "to make logging faster" and the output becomes garbage — not always, but most of the time, and it gets worse when the board is warm. The settings are identical on both sides. What changed?
+      `## Why both ends must agree on the bit time
+A UART link has no clock wire, so each end times the bits with its own oscillator. The link works only while the two ends agree closely on how long a bit is. This lesson covers where a baud rate comes from, how much disagreement a frame tolerates, and why the same hardware can be accurate at one rate and wrong at another.
 
-Nothing is wrong with the frame. The two ends no longer agree on how long a bit is.
+For example, a board with a 16 MHz oscillator talks at 9600 baud without trouble. Set to 115200 with identical settings on both sides, its output is garbage most of the time, and it gets worse when the board is warm. The frame format is correct in both cases; at 115200 the two ends no longer agree on how long a bit is.
 
 ## Bit time
 The **baud rate** is the number of symbols per second. For a UART a symbol is one bit, so baud and bits per second are the same number. The duration of one bit is
@@ -466,7 +466,7 @@ actual baud = 16 000 000 / (16 × 9) = 111 111
 
 error = (111 111 − 115 200) / 115 200 = **−3.55 %**
 
-At 9600 baud the same clock needs 104.17, rounds to 104, and gives 9615 baud: an error of +0.16 %. Same oscillator, same code, very different result. This is the answer to the opening problem.
+At 9600 baud the same clock needs 104.17, rounds to 104, and gives 9615 baud: an error of +0.16 %. The oscillator and the code are the same, and the error is more than twenty times larger. This is why the 16 MHz board in the example above works at 9600 baud and fails at 115200.
 
 This is why "strange" crystal frequencies such as 14.7456 MHz or 11.0592 MHz exist: 14 745 600 / (16 × 115 200) = 8 exactly. They are standard baud rates multiplied by a power of two.
 
@@ -504,7 +504,7 @@ A longer frame is less tolerant: 8E2 has 12 bits, so the last stop-bit sample is
           { t: 'All bits equally, because the two clocks differ by the same amount throughout the frame', why: 'The receiver re-aligns at the start edge, so its first samples are nearly perfect. The error has to build up before it matters.' },
           { t: 'The first ones: the start bit and bit 0, before the receiver has locked on', why: 'Those are sampled right after synchronisation, when the two clocks have had the least time to drift apart.' },
         ],
-        reveal: 'At a 6 % mismatch the sample aimed at 9.5 bit times lands near 10.07 or 8.93 — in the wrong bit. Slightly smaller mismatches corrupt only frames where the neighbouring bit differs. That is the signature of a marginal baud error: mostly correct text with occasional wrong characters whose **high bits** are affected, plus framing errors.' },
+        reveal: 'At a 6 % mismatch the sample aimed at 9.5 bit times lands near 10.07 or 8.93, in the wrong bit. Slightly smaller mismatches corrupt only frames where the neighbouring bit differs. That is the signature of a marginal baud error: mostly correct text with occasional wrong characters whose **high bits** are affected, plus framing errors.' },
       { t: 'exercise', prompt: 'An MCU clocks its UART from 8 MHz with ×16 oversampling and an integer divider. You ask for 115200 baud. What is the baud-rate error, in percent, with the best integer divider? Give the magnitude.',
         hints: ['The hardware can only divide by a whole number. What divider would give exactly 115200, and what happens to the rate when you round it?', 'Ideal divider = 8 000 000 / (16 × 115 200) = 4.34, so the nearest integer is 4.', 'Actual baud = 8 000 000 / (16 × 4) = 125 000. Error = (actual − wanted) / wanted.'],
         solution: 'Divider 4.34 → 4. Actual rate 125 000 baud. Error = (125 000 − 115 200) / 115 200 = **+8.5 %**: far outside the budget, the link cannot work. Options: a different clock, a UART with a fractional divider or ×8 oversampling, or a rate the clock can make exactly, such as 125 000 or 250 000 baud if the other end allows it.',
@@ -519,7 +519,7 @@ The divider error is only half of the budget. The other half is the oscillator i
 - A **quartz crystal** is typically accurate to tens of parts per million. 50 ppm is 0.005 %: irrelevant to a UART.
 - An **internal RC oscillator** is far less accurate and moves with temperature and supply voltage. Factory-trimmed ones are often specified at around a percent at room temperature and worse across the full temperature range; the exact figure is in the clock section of your chip's datasheet.
 
-Two devices running from RC oscillators can each be inside their own specification and still be too far apart for a UART. That is the "worse when warm" in the opening problem. If a design must use a UART and has no crystal, check the oscillator's tolerance **over temperature** against the ±2 % rule, or have one side measure the other's bit time and adapt (auto-baud).`,
+Two devices running from RC oscillators can each be inside their own specification and still be too far apart for a UART. An RC oscillator's drift with temperature is also how a marginal link gets worse as a board warms up, as in the example at the start of this lesson. If a design must use a UART and has no crystal, check the oscillator's tolerance **over temperature** against the ±2 % rule, or have one side measure the other's bit time and adapt (auto-baud).`,
       { t: 'widget', name: 'uart-terminal', props: { baud: 9600, format: '8N1', peer: 'sensor' }, caption: 'The simulated sensor has its own settings. Change your baud rate a little at a time and note at what mismatch the first errors appear, and in which characters.' },
       { t: 'widget', name: 'logic-analyzer', props: { capture: 'uart-unknown-baud' }, caption: 'Nothing tells you the baud rate of this capture. Find the narrowest pulse, measure it with the cursors, and take the reciprocal.' },
       { t: 'callout', kind: 'note', title: 'Finding an unknown baud rate',
@@ -531,12 +531,12 @@ On SPI and I2C the controller sends a clock edge for every bit. The receiving si
 What a synchronous bus asks for instead is that data be stable for a short time around each clock edge (set-up and hold times), which limits how *fast* the clock may go.
 
 ### Clock stretching
-I2C adds one refinement. Because SCL is open-drain, the device that is *not* generating the clock can still hold it low. A slow peripheral that needs time — to finish a conversion, say — keeps SCL low after a bit; the controller releases SCL, sees that it has not risen, and waits. This is **clock stretching**: flow control built into the clock wire. It only works because the controller reads SCL back instead of assuming it went high, and a controller that does not check (some bit-banged ones, and some hardware ones by configuration) will corrupt transfers with such a peripheral.
+I2C adds one refinement. Because SCL is open-drain, the device that is *not* generating the clock can still hold it low. A slow peripheral that needs time, for example to finish a conversion, keeps SCL low after a bit; the controller releases SCL, sees that it has not risen, and waits. This is **clock stretching**: flow control built into the clock wire. It only works because the controller reads SCL back instead of assuming it went high, and a controller that does not check (some bit-banged ones, and some hardware ones by configuration) will corrupt transfers with such a peripheral.
 
 ## A harder case
 A battery-powered sensor uses its internal RC oscillator, specified by its datasheet as ±1.5 % from 0 to 50 °C, and a divider that gives +0.8 % error at the chosen rate. The receiver is crystal-driven with a fractional divider and negligible error. Is 8N1 safe?
 
-Worst case the sender is 1.5 + 0.8 = 2.3 % off; the receiver contributes nothing, so the mismatch is 2.3 % against a budget of about 4.6 % before edge effects. That works, with margin. Now replace the receiver with an identical sensor: both can be 2.3 % off in opposite directions, 4.6 % in total, and the margin is gone. The same part is fine in one system and marginal in another. Tolerance is a property of the **pair**.`,
+Worst case the sender is 1.5 + 0.8 = 2.3 % off; the receiver contributes nothing, so the mismatch is 2.3 % against a budget of about 4.6 % before edge effects. That works, with margin. Now replace the receiver with an identical sensor: both can be 2.3 % off in opposite directions, 4.6 % in total, and the margin is gone. The same part is fine in one system and marginal in another, because tolerance is a property of the **pair**.`,
     ],
     quiz: [
       { q: 'A UART is clocked at 16 MHz with ×16 oversampling and an integer divider. Which requested rate will have the larger percentage error?', kind: 'concept', choices: [
@@ -579,10 +579,10 @@ Worst case the sender is 1.5 + 0.8 = 2.3 % off; the receiver contributes nothing
     summary: 'Open-drain lines, start and stop conditions, addresses and ACKs, the register-pointer convention, and how to size the pull-ups.',
     skills: ['proto-i2c-read', 'proto-i2c-pullup'],
     blocks: [
-      `## The problem
-A board needs a temperature sensor, a real-time clock, an EEPROM and a small display. With UARTs that is four ports and eight pins. With SPI it is three shared wires plus four chip selects. You have two free pins.
+      `## What I2C is for
+**I2C** (inter-integrated circuit, also written I²C or IIC, and called TWI by some vendors) connects several devices to a controller with two wires by giving each device an **address**. It suits a board with several slow chips and few free pins.
 
-**I2C** (inter-integrated circuit, also written I²C or IIC, and called TWI by some vendors) connects all of them with two wires by giving each device an **address**.
+For example, a board with a temperature sensor, a real-time clock, an EEPROM and a small display needs four ports and eight pins with UARTs, or three shared wires plus four chip selects with SPI. I2C connects all four devices with two pins.
 
 ## The wires
 - **SDA**: serial data, bidirectional.
@@ -643,13 +643,13 @@ START         = 0x90 = 0x00       repeated     = 0x91       controller      last
       `### Worked example: a TMP102-style temperature sensor
 Texas Instruments' TMP102 is a typical small I2C sensor. With its address pin tied to ground it answers at 0x48, and its temperature register is at pointer 0x00. In its default mode the reading is a 12-bit two's-complement number, left-justified in two bytes, most significant byte first, with one count equal to 0.0625 °C. (Confirm these against the current datasheet before designing with the part.)
 
-Suppose the two bytes read back are 0x19 and 0x80.
+Take the two bytes read back to be 0x19 and 0x80.
 
 - Combine, MSB first: 0x1980.
 - The value is left-justified in 16 bits, so shift right by 4: 0x198 = 408.
 - 408 × 0.0625 °C = **25.5 °C**.
 
-Three decisions hide in those lines: byte order, alignment and scale. None is defined by I2C. All come from the datasheet's register description, and getting one wrong gives a plausible-looking wrong temperature.`,
+Those lines contain three decisions: byte order, alignment and scale. I2C defines none of them. All come from the datasheet's register description, and getting one wrong gives a plausible-looking wrong temperature.`,
       { t: 'code', lang: 'c', status: 'idf-checked', caption: 'The same read with ESP-IDF\'s I2C controller driver (every call, type and field checked against the ESP-IDF v6.1 headers; not compiled as a whole and not run on a board)',
         code: String.raw`#include "driver/i2c_master.h"
 
@@ -702,7 +702,7 @@ The pull-up resistor is a design decision with a lower and an upper limit. Both 
 
 **R_p(min) = (V_DD − V_OL(max)) / I_OL = (3.3 V − 0.4 V) / 3 mA ≈ 967 Ω**
 
-**Upper limit: the line must rise fast enough.** The rising edge is the pull-up charging the bus capacitance C_b — every pin, pad, trace and centimetre of cable. The specification's rise time is measured from 30 % to 70 % of V_DD, and an RC curve takes 0.8473 × R × C to cover that span, so
+**Upper limit: the line must rise fast enough.** The rising edge is the pull-up charging the bus capacitance C_b, which is the sum of every pin, pad, trace and centimetre of cable. The specification's rise time is measured from 30 % to 70 % of V_DD, and an RC curve takes 0.8473 × R × C to cover that span, so
 
 **R_p(max) = t_r(max) / (0.8473 × C_b)**
 
@@ -718,7 +718,7 @@ A 3.3 V Fast-mode bus with an estimated 100 pF of capacitance:
 - R_p(min) = 2.9 V / 3 mA = 967 Ω
 - R_p(max) = 300 ns / (0.8473 × 100 pF) = 3.54 kΩ
 
-Any value in between satisfies the specification; 2.2 kΩ is a comfortable standard value. The familiar 4.7 kΩ is fine on this bus at 100 kbit/s (limit 1000 ns / (0.8473 × 100 pF) = 11.8 kΩ) but out of specification at 400 kbit/s: it gives a rise time of 0.8473 × 4.7 kΩ × 100 pF ≈ 400 ns against a 300 ns limit. Such a bus often still works on the bench, which is exactly why the mistake survives until a cable or a second device is added. And at 400 pF, the Fast-mode upper limit is 885 Ω — below the lower limit. No resistor works: that bus needs less capacitance, a lower speed, or a bus buffer.
+Any value in between satisfies the specification; 2.2 kΩ is a comfortable standard value. The familiar 4.7 kΩ is fine on this bus at 100 kbit/s (limit 1000 ns / (0.8473 × 100 pF) = 11.8 kΩ) but out of specification at 400 kbit/s: it gives a rise time of 0.8473 × 4.7 kΩ × 100 pF ≈ 400 ns against a 300 ns limit. Such a bus often still works on the bench, which is why the mistake survives until a cable or a second device is added. At 400 pF, the Fast-mode upper limit is 885 Ω, which is below the lower limit. No resistor works: that bus needs less capacitance, a lower speed, or a bus buffer.
 
 There is exactly **one** pull-up per line for the whole bus. Breakout boards often each carry their own; plug in four and you have four resistors in parallel, which may fall below the lower limit.`,
       { t: 'exercise', prompt: 'A 3.3 V I2C bus must run in Fast-mode (400 kbit/s, t_r ≤ 300 ns). You estimate the bus capacitance at 200 pF. What is the **largest** pull-up resistance that meets the rise-time limit, in ohms?',
@@ -733,7 +733,7 @@ There is exactly **one** pull-up per line for the whole bus. Breakout boards oft
       { t: 'callout', kind: 'mistake', title: 'Relying on internal pull-ups',
         md: 'A microcontroller\'s internal pull-ups are typically tens of kilohms. With even 50 pF of bus capacitance that gives rise times of microseconds, far beyond the 300 ns Fast-mode limit, and the waveform turns into shark fins that never reach a clean high level. It may work at 100 kHz on a short bench set-up and fail when a second device or a longer wire is added. Fit external resistors and look at the rising edge on a scope at least once per design.' },
       `## Finding devices, and when two share an address
-A **bus scan** sends START + address + STOP for each address in turn and records which ones ACK. Addresses 0x00–0x07 and 0x78–0x7F are reserved by the specification, leaving 112 usable 7-bit addresses.`,
+A **bus scan** sends START + address + STOP for each address in turn and records which ones ACK. Addresses 0x00 to 0x07 and 0x78 to 0x7F are reserved by the specification, leaving 112 usable 7-bit addresses.`,
       { t: 'widget', name: 'i2c-visualizer', props: { device: 'scan' }, caption: 'A scan in progress. Compare an address that is acknowledged with one that is not, on the ninth clock.' },
       `A device's address is fixed by its manufacturer, usually with one to three pins that set the lowest bits. Two identical sensors with the same pin setting will both acknowledge and both drive data, and you read garbage that still looks like valid I2C. This is an **address conflict**. The fixes are: set the address pins differently; use a second I2C port; put an I2C multiplexer (such as a TCA9548A-type part) between the controller and the conflicting devices; or choose a different part.
 
@@ -752,9 +752,9 @@ The recovery procedure from the specification: the controller sends up to **nine
       { t: 'callout', kind: 'decision', title: 'Why use I2C here and not SPI?',
         md: 'I2C wins when there are several slow devices and few pins: sensors, clocks, small EEPROMs, power-management chips. Two wires serve all of them and the ACK tells you whether a device is present. It loses when you need speed (the pull-up edge limits it to roughly 1 Mbit/s in ordinary modes), long wires (capacitance), or strict timing. For a display, an SD card or a fast ADC, use SPI.' },
       `## A harder case
-A scan of a working board finds devices at 0x48 and 0x68. You add a second board with a display on a 40 cm cable, and now the scan shows devices at *every* address — or sometimes at none. Nothing was changed in software.
+Example: a scan of a working board finds devices at 0x48 and 0x68. After a second board with a display is added on a 40 cm cable, the scan shows devices at *every* address, or sometimes at none. The software is unchanged.
 
-Reason it through before reading on. "Every address ACKs" means SDA is low at every ninth clock, which a line stuck low would produce. "Sometimes none" suggests a marginal signal rather than a hard short. The new cable added perhaps 50–100 pF, and the display board added a second set of pull-ups (lowering R_p) and possibly a different supply voltage. The checks, in order: idle voltage of both lines with a multimeter; the display board's supply and whether its pull-ups go to 5 V while the controller is 3.3 V; then the rising edge on a scope against the rise-time limit. The method lesson at the end of this section generalises this.`,
+Work out the likely causes before reading on. "Every address ACKs" means SDA is low at every ninth clock, which a line stuck low would produce. "Sometimes none" suggests a marginal signal rather than a hard short. The new cable added perhaps 50 to 100 pF, and the display board added a second set of pull-ups (lowering R_p) and possibly a different supply voltage. The checks, in order: idle voltage of both lines with a multimeter; the display board's supply and whether its pull-ups go to 5 V while the controller is 3.3 V; then the rising edge on a scope against the rise-time limit. The method lesson at the end of this section generalises this.`,
       { t: 'refs', items: [
         { title: 'NXP UM10204: I2C-bus specification and user manual', url: 'https://www.nxp.com/docs/en/user-guide/UM10204.pdf', note: 'START/STOP, ACK, arbitration, clock stretching, bus clear, pull-up sizing, mode tables. URL not load-tested from this environment.' },
         { title: 'ESP-IDF: I2C driver (docs source)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/i2c.rst' },

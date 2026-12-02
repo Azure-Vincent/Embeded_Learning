@@ -17,11 +17,11 @@ const lessons = [
     summary: 'What a build really produces, and the binutils commands that take it apart, demonstrated on an ELF you build yourself.',
     skills: ['dbg-elf-inspect'],
     blocks: [
-      `## The problem
+      `## What a build produces
 
-A build finishes and leaves \`firmware.elf\` (200 kB), \`firmware.bin\` (31 kB) and \`firmware.hex\` (88 kB). The flashing tool wants one of them. The debugger wants another. The chip has 32 kB of flash: does it fit? And the linker says a global you declared is "at 0x20000010", yet its initial value must have come from somewhere in flash.
+A firmware build produces several files that are different views of the same program. Knowing what each contains tells you which to hand to which tool, how much memory you are really using, and later, how to read a file whose source you do not have.
 
-These files are different views of the same program. Knowing what each contains tells you which to hand to which tool, how much memory you are really using, and later, how to read a file whose source you do not have.`,
+For example, one build can leave \`firmware.elf\` (200 kB), \`firmware.bin\` (31 kB) and \`firmware.hex\` (88 kB). The flashing tool wants one of them and the debugger wants another. Whether the program fits a chip with 32 kB of flash cannot be read from those file sizes. The linker may also report a global variable "at 0x20000010", a RAM address, although its initial value must have come from somewhere in flash.`,
       `## Theory
 
 ### The formats
@@ -310,7 +310,7 @@ For real work use the tool that defines the format: \`esptool --chip esp32 image
         solution: `(a) Flash = text + data = 18432 + 512 = 18,944 bytes. (b) RAM = data + bss + stack = 512 + 3072 + 1024 = **4608 bytes**. \`.data\` is counted in both because it exists twice: initial values in flash, working copy in RAM.` },
       `## Harder application: what a stranger learns from each file
 
-You are about to publish a firmware update on a website. For each artefact, list what someone who downloads it can learn. Then decide what you would publish.
+Given: a firmware update is about to be published on a website. For each artefact, list what someone who downloads it can learn. Then decide what you would publish.
 
 | Artefact | What it reveals |
 |---|---|
@@ -319,7 +319,7 @@ You are about to publish a firmware update on a website. For each artefact, list
 | \`.bin\` or \`.hex\` | All code and data. The load address must be inferred, which the next lessons show takes minutes |
 | Encrypted update package | Nothing directly, *if* the key is not in an earlier unencrypted release and cannot be read from a device |
 
-The conclusion to draw is uncomfortable and correct: **stripping and raw formats are not protection**. They remove convenience, not information. Every string and constant in \`fw.bin\` was found above with one command. If something must stay secret, it must not be in the image in recoverable form, or the image must be encrypted with a key that is itself protected by hardware. Verification is the same exercise from the other side: run \`strings\` and a hex viewer over your own release file and look for anything you would not want read.`,
+The conclusion is that **stripping and raw formats are not protection**. They remove convenience, not information. Every string and constant in \`fw.bin\` was found above with one command. If something must stay secret, it must not be in the image in recoverable form, or the image must be encrypted with a key that is itself protected by hardware. Verification is the same exercise from the other side: run \`strings\` and a hex viewer over your own release file and look for anything you would not want read.`,
       { t: 'refs', items: [
         { title: 'esptool (image format, image-info, elf2image)', url: 'https://github.com/espressif/esptool' },
         { title: 'ESP-IDF v6.1: esp_app_format.h (image and segment headers)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/components/bootloader_support/include/esp_app_format.h' },
@@ -373,9 +373,9 @@ The conclusion to draw is uncomfortable and correct: **stripping and raw formats
     summary: 'From package markings to a datasheet, then reading flash from a board you own, and the locks that stop others doing the same.',
     skills: ['dbg-fw-extract'],
     blocks: [
-      `## The problem
+      `## Why identify a chip and read its firmware back
 
-You have a board you own and no source code for what is on it. Perhaps you inherited the project, the build machine died, or it is a commercial gadget you bought and want to understand. To learn anything you need two things: to know **what the chips are**, and to get **the bytes out of the flash**.
+Understanding a board you own, when there is no source code for what is on it, takes two steps: finding out **what the chips are**, and getting **the bytes out of the flash**. The need arises when a project is inherited, when the build machine has died, or when the board is a commercial gadget you bought and want to understand.
 
 The same two steps are the first thing an attacker does to your product. So this lesson has two halves that mirror each other: how it is done, and what the designer does about it.`,
       { t: 'callout', kind: 'security', md: `Read firmware only from hardware you own or are authorised to assess. Circumventing a manufacturer's readout protection can be unlawful depending on jurisdiction and purpose, and it is not what this course teaches: everything below uses the vendor's own documented tools on an unlocked device, or this app's bundled synthetic images.` },
@@ -457,7 +457,7 @@ On the eCTF boards for 2024–2026 a MITRE-provided bootloader occupies the star
 If the firmware is in a separate flash chip on a board you own, a flash programmer with a test clip can read it in place, provided the processor is held in reset so two masters do not fight over the bus and the clip's supply does not back-power the board. The open-source \`flashrom\` tool supports many such programmers. This path bypasses the processor entirely, which is its significance for security: nothing the firmware does can prevent it.`,
       `## Worked example: orienting yourself in a dump
 
-You have \`full.bin\` from an ESP32 development board you own. Before any disassembly:
+Given: \`full.bin\`, read from an ESP32 development board you own. Before any disassembly:
 
 1. **Size check.** 4,194,304 bytes = 4 MB: matches \`flash_id\`.
 2. **Bootloader.** Offset \`0x1000\` should begin with \`E9\`, the image magic.
@@ -474,7 +474,7 @@ If the dump from offset \`0x1000\` onward looks like uniform noise with no \`E9\
           { t: 'Nothing: the read command fails', why: 'Whether the command is available depends on the download-mode configuration. Encryption alone does not disable it; it changes what the bytes mean.' },
         ],
         reveal: `Flash encryption protects **confidentiality of the stored bytes**. It does not by itself stop someone writing to flash or running their own code, which is what secure boot is for, and it does not close the download mode, which has its own eFuse settings (see "secure download mode" and the UART download-mode eFuses in the ESP-IDF security guide). The ESP-IDF documentation describes a development mode and a release mode for flash encryption; only the release configuration is meant for products. Note also that Espressif has published advisories about fault-injection attacks on every revision of the original ESP32: CVE-2019-15894 and CVE-2019-17391 on the earlier silicon, and AR2023-005 (electromagnetic fault injection, no mitigation) on revisions v3.0 and v3.1. A newer revision closed the two 2019 attacks; it did not make the chip immune to fault injection. The defence is strong but not absolute.` },
-      { t: 'callout', kind: 'mistake', title: 'Testing the lock only with the tool you normally use', md: `A team enables readout protection, confirms that their IDE can no longer read the chip, and ships. But there were three paths out, and they closed one. Test every path on a production-configured unit: the debug port with the vendor tool *and* with OpenOCD, the ROM or serial bootloader's read command, and any external memory with a reader. Also test what the lock does to *you*: can you still update the device, and what happens on a mass erase?` },
+      { t: 'callout', kind: 'mistake', title: 'Testing the lock only with the tool you normally use', md: `Enabling readout protection and confirming that the IDE can no longer read the chip closes one path out of three. Test every path on a production-configured unit: the debug port with the vendor tool *and* with OpenOCD, the ROM or serial bootloader's read command, and any external memory with a reader. Also test what the lock does to *you*: can you still update the device, and what happens on a mass erase?` },
       `## The designer's side: closing each path
 
 | Path | Lock | Platform notes |
@@ -498,7 +498,7 @@ Many of these settings are **one-way**. An eFuse cannot be un-burned, and a NONM
         solution: `Byte 0 is the magic \`0xE9\`, byte 1 says 6 segments, byte 2 is the flash mode and byte 3 packs the flash frequency (low nibble) and size (high nibble). Bytes 4–7, \`14 12 08 40\`, are the entry address, little-endian: **0x40081214**. That is an address in the ESP32's internal RAM region for code (IRAM, \`0x4008_0000\` upward), which is where the application's start-up function is placed. It is not a flash offset: the segment table that follows says which bytes of the file are loaded or mapped at which address. If byte 0 were not \`E9\` you would be at the wrong offset, or looking at encrypted flash.` },
       `## Harder application: an extraction threat model for your own product
 
-Your product is an ESP32-C3 sensor node. Firmware holds a device certificate and private key for a cloud service and the customer's Wi-Fi credentials. Fill in the table for the product as built *without* any security configuration, then with one.
+Given: a product that is an ESP32-C3 sensor node. Its firmware holds a device certificate and private key for a cloud service and the customer's Wi-Fi credentials. Fill in the table for the product as built *without* any security configuration, then with one.
 
 | Attacker action | No configuration | With flash encryption (release mode), secure boot, per-device key |
 |---|---|---|
@@ -558,9 +558,9 @@ Now write the verification plan: for each row, the exact command you would run a
     summary: 'Find the load address from the vector table, use strings and constants as landmarks, read short disassembly, and set up Ghidra for a raw image.',
     skills: ['dbg-fw-triage', 'dbg-disasm-read'],
     blocks: [
-      `## The problem
+      `## What static analysis of a firmware image involves
 
-You have 600 bytes or 600 kilobytes of raw binary read from a device you own. No symbols, no sections, no file name that helps. A disassembler pointed at it with default settings produces thousands of lines of nonsense, because it does not know the instruction set, where the image sits in memory, or where code ends and data begins.
+Static analysis is reading a firmware image without running it. A raw binary read from a device you own, whether 600 bytes or 600 kilobytes, has no symbols, no sections and no file name that helps. A disassembler pointed at it with default settings produces thousands of lines of nonsense, because it does not know the instruction set, where the image sits in memory, or where code ends and data begins.
 
 Reverse engineering firmware is mostly a matter of answering those three questions with evidence, then letting tools do the bulk work. This is also how you audit your own release: if you can find it this way, so can anyone.`,
       `## Theory: triage before disassembly
@@ -803,11 +803,11 @@ Then the designer's questions. A **public** key in the image is not a secret: th
     summary: 'A structured way to examine ROM, bootloader and application stages, on your own designs and on the course platforms.',
     skills: ['dbg-boot-analyse'],
     blocks: [
-      `## The problem
+      `## What boot-chain analysis establishes
 
-A product claims "secure boot". A boot log says \`image ok, booting\`. What exactly was checked? A CRC and a digital signature both produce the word "ok", and they protect against completely different things. As a designer you must be able to answer this for your own device, and as an analyst the answer tells you where a boot chain is weak.
+A boot chain is a sequence of programs, each of which loads the next. Its security is the conjunction of every hand-off. One stage that checks nothing, or checks the wrong thing, breaks the chain no matter how strong the others are.
 
-A boot chain is a sequence of programs, each of which loads the next. Its security is the conjunction of every hand-off. One stage that checks nothing, or checks the wrong thing, breaks the chain no matter how strong the others are.`,
+Boot-chain analysis establishes what each stage checks before it hands over. A claim of "secure boot", or a boot log that says \`image ok, booting\`, does not answer that: a CRC and a digital signature both produce the word "ok", and they protect against completely different things. As a designer you must be able to answer this for your own device, and as an analyst the answer tells you where a boot chain is weak.`,
       `## Theory: five questions per stage
 
 For each stage (ROM, each bootloader, the application) write down:

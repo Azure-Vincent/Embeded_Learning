@@ -10,12 +10,15 @@ export default [
     summary: 'Moving data without the CPU, and the digital side of analogue conversion: how a SAR converter spends its clock cycles and who tells it when to start.',
     skills: ['mcu-sk-dma-adc'],
     blocks: [
-      `## The problem
+      `## Why data is moved without the CPU
 
-An ADC must sample a vibration sensor at 100 kHz, and a UART receives a 921,600 baud stream. With one interrupt per
-sample and one per byte, the CPU takes about 190,000 interrupts a second. At roughly a microsecond of entry, exit and
-handler each, a fifth of the processor disappears into moving single words from a register to an array, and one
-long critical section anywhere in the firmware loses data. The work is trivial. Why is the CPU doing it?`,
+Direct memory access (DMA) moves data between a peripheral and memory without the CPU executing instructions for
+each item. It is used for fast, steady streams, where one interrupt per item costs too much processor time and one
+late interrupt loses data. For example, take an ADC that must sample a vibration sensor at 100 kHz and a UART that
+receives a 921,600 baud stream. With one interrupt per sample and one per byte, the CPU takes about 190,000
+interrupts a second. At roughly a microsecond of entry, exit and handler each, a fifth of the processor goes into
+moving single words from a register to an array, and one long critical section anywhere in the firmware loses data.
+The second half of this lesson covers the digital side of the ADC and the DAC.`,
 
       `## Theory: DMA
 
@@ -145,7 +148,7 @@ the pin much larger than the sampling capacitor.
 
       `## Harder application
 
-Design the acquisition for the opening problem: 100 kHz sampling, processed in blocks of 256 samples. State the
+Design the acquisition for the vibration-sensor example at the start of this lesson: 100 kHz sampling, processed in blocks of 256 samples. State the
 trigger source, the DMA mode, the buffer size, which interrupts are enabled, how many interrupts per second the CPU now
 takes, and how long the processing code has for each block before data is overwritten. (Timer compare event at
 100 kHz triggers the ADC; DMA in circular mode into a 512-sample static buffer; half and full interrupts; 100,000 / 256
@@ -194,11 +197,14 @@ takes to fill the other half.)`,
     summary: 'From the reset pin being released to main(): reset causes, ROM code, vector tables, second-stage bootloaders, and what each stage trusts.',
     skills: ['mcu-sk-boot'],
     blocks: [
-      `## The problem
+      `## Why the boot sequence matters
 
-A freshly assembled board does nothing. No LED, no serial output. Is the fault in your application, the bootloader,
-the flash contents, the strapping resistors, or the power supply? You can only narrow it down if you know the
-sequence of stages between power-on and \`main()\`, and what evidence each stage leaves.`,
+Between power-on and \`main()\` a microcontroller passes through a sequence of stages: the reset logic, code in mask
+ROM, usually a second-stage bootloader, and the application's startup code. Each stage leaves evidence that it ran.
+Knowing the sequence makes a board that does not start diagnosable. For example, when a freshly assembled board
+shows no LED and no serial output, the fault may be in the application, the bootloader, the flash contents, the
+strapping resistors or the power supply. It can only be narrowed down by knowing the stages and the evidence each
+one leaves.`,
 
       `## Theory
 
@@ -417,15 +423,15 @@ partitions, (c). If it lists partitions and then rejects the image, (d).)`,
     summary: 'How the build decides which address every function and variable gets, why initialised variables exist twice, and how to read the map file that records it all.',
     skills: ['mcu-sk-linker'],
     blocks: [
-      `## The problem
+      `## What the linker script decides
 
-Three bug reports:
+The linker script tells the linker which memory regions the chip has and which part of the program goes into each.
+Together with the startup code it determines the address of every function and variable and the contents of RAM
+when \`main\` starts. Faults that come from it look like C bugs and are not. Three examples:
 
-1. "The build succeeds, but the board dies after I added a 20 KB lookup table."
-2. "My global \`int threshold = 50;\` reads as garbage at start-up; \`static int count;\` is fine."
-3. "The same source runs on the MAX78000 but hard-faults before \`main\` on the MSPM0, after I reused the MAX78000 linker script."
-
-None is a C bug. All three are answered by one file you have probably never opened: the linker script.`,
+1. The build succeeds, but the board stops working after a 20 KB lookup table is added.
+2. A global \`int threshold = 50;\` reads as garbage at start-up, while \`static int count;\` is fine.
+3. The same source runs on the MAX78000 but hard-faults before \`main\` on the MSPM0 after the MAX78000 linker script is reused.`,
 
       `## Theory
 
@@ -600,7 +606,7 @@ A common wrong picture is that initialised variables "live in flash" or that the
 linker cannot put anything into RAM: RAM is empty when power arrives. All it can do is store the value in flash
 and leave symbols behind so that startup code can do the copying.
 
-Now the three bug reports:
+The causes of the three faults listed at the start of this lesson:
 
 1. The table was not \`const\`, so it went to \`.data\`: 20 KB of RAM as well as 20 KB of flash. Either the link failed
    with "region SRAM overflowed", or it fit and left too little room for the stack, which then grew down into \`.bss\`.
@@ -678,7 +684,7 @@ size, and every input object's contribution.`,
 
       `## Harder application
 
-You are porting firmware from the 2025 eCTF layout (MAX78000, application at \`0x1000_E000\`, SRAM \`0x2000_0000\`,
+Take a port of firmware from the 2025 eCTF layout (MAX78000, application at \`0x1000_E000\`, SRAM \`0x2000_0000\`,
 128 KB) to the 2026 layout (MSPM0L2228, application at \`0x0000_6000\`, SRAM linked at \`0x2020_0000\`, 32 KB). List every place
 an address or size assumption could be hiding: the linker script, hard-coded flash addresses for stored data, the flash
 page size used by the storage code (8 KB versus 1 KB), stack size, any buffer sized for 128 KB of RAM, and

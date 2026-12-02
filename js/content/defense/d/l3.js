@@ -41,19 +41,19 @@ export default {
   summary: 'Reports arrive from four directions. Triage decides whether each one matters for this product; the embedded constraints decide how fast a fix can reach a device; the patch gap measures how well you did.',
   skills: ['def-d-vuln-triage', 'def-d-disclosure-policy', 'def-d-patch-gap'],
   blocks: [
-    `## The problem
+    `## What vulnerability handling is and why it needs a process
 
-Three things land on a small firmware team in one week.
+Vulnerability handling is the process by which a product team receives reports of security flaws, decides which ones affect the product and how urgently, chooses a response, and gets that response onto fielded devices. Every product with third-party components and external interfaces receives such reports for as long as it is supported. Without a process, reports go unread, effort goes to the flaw with the highest published score instead of the one an adversary can reach, and fixes take longer to arrive than the flaw takes to become public.
 
-- **A.** An e-mail from an independent researcher, sent to the general \`info@\` address three weeks ago and forwarded today by the sales office. It describes a crash in the update-package parser and says the researcher intends to publish in 90 days from the original date.
+The **Security lifecycle** lesson in Embedded Security gave incident response as eight steps. This lesson covers the first two in detail (intake and triage), adds the decision that follows, and deals with the part that is specific to embedded products: getting a fix onto devices that are hard to reach.
+
+The lesson uses one example throughout. A small team maintains the firmware of a flight controller. Each firmware release needs two weeks of regression flights before customers will accept it, many customers install updates only at a scheduled maintenance visit, and the team can realistically ship one release per quarter. Three reports arrive in one week:
+
+- **A.** An e-mail from an independent researcher, sent to the general \`info@\` address three weeks earlier and forwarded by the sales office. It describes a crash in the update-package parser and says the researcher intends to publish in 90 days from the original date.
 - **B.** An advisory from the supplier of the TLS library, matched against the product's SBOM by an automated feed. The supplier rates it 9.8 out of 10, "critical".
-- **C.** A crash found last night by the team's own fuzzer in a command of the service shell, which is reachable only through the UART header inside the enclosure.
+- **C.** A crash found by the team's own fuzzer in a command of the service shell, which is reachable only through the UART header inside the enclosure.
 
-The product is a flight controller. Each firmware release needs two weeks of regression flights before customers will accept it, and many customers install updates only at a scheduled maintenance visit. The team can realistically ship one release this quarter.
-
-Which of the three goes first? The supplier's score says B. By the end of this lesson you should be able to argue for a different order, and to show the evidence behind it.
-
-The **Security lifecycle** lesson in Embedded Security gave incident response as eight steps. This lesson opens up the first two (intake and triage), adds the decision that follows, and deals with the part that is specific to embedded products: getting a fix onto devices that are hard to reach.
+The supplier's score puts B first. The triage method in this lesson gives a different order and produces the evidence for it; the section "The three reports, decided" works it through.
 
 ## Where reports come from
 
@@ -70,7 +70,7 @@ Automatic matching fails in both directions for firmware. It misses components t
 
 ## A disclosure policy and a contact point
 
-Report A sat unread for three weeks because the company had nowhere to send it. The researcher did everything right and the 90-day clock is now 21 days shorter.
+In the example, report A went unread for three weeks because the company had published no address for security reports. The researcher followed normal practice, and 21 of the 90 days before publication were lost.
 
 [[Coordinated vulnerability disclosure]] is the practice in which the finder reports privately to the vendor, the vendor investigates and prepares a fix, and both agree when the details become public. It works only if the vendor can be reached and responds. The minimum a product company needs:
 
@@ -234,7 +234,7 @@ A vulnerability process is tested the same way as a fire procedure: by a drill.
 
 ## Harder application
 
-A product line reached its announced end of support eight months ago. Around 3,000 units are still in use, some by customers who bought them recently from a distributor's remaining stock. A researcher reports a flaw in its radio protocol handler that allows an adjacent adversary to reset the device repeatedly, and tells you the same code is in the current product, which you can patch.
+Given: a product line reached its announced end of support eight months ago. Around 3,000 units are still in use, some by customers who bought them recently from a distributor's remaining stock. A researcher reports a flaw in its radio protocol handler that allows an adjacent adversary to reset the device repeatedly, and states that the same code is in the current product, which can be patched.
 
 Decide what you owe to the users of the old product, and write the advisory text for it. Consider: whether "end of support" was communicated at the point of sale; what can be offered without a firmware release (a configuration change, guidance, a trade-in); whether a one-off patch for the old product sets a precedent, and whether that is a reason not to do it; what the researcher's publication will say either way; and how the timing of the fix for the *current* product interacts with disclosure of the flaw in the *old* one, given that publishing one reveals the other. There is no single right answer. A good answer names who decides, records the decision and its reasons, and does not leave users to find out from someone else.`,
     { t: 'refs', items: [

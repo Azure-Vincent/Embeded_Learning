@@ -10,9 +10,13 @@ const registers = {
   summary: 'Set, clear, toggle and test single bits, update multi-bit fields without disturbing their neighbours, and recognise registers where the usual idioms are wrong.',
   skills: ['ec-reg-bits', 'ec-reg-fields', 'ec-reg-w1c'],
   blocks: [
-    `## The problem: turning on one LED turns off another
+    `## Why a register write must leave the other bits alone
 
-A board has LEDs on GPIO pins 3, 5 and 9. A first driver looks reasonable:`,
+Bit masking is the technique for changing or testing some bits of a register without disturbing the rest. It is needed
+because one peripheral register usually holds many independent settings. \`GPIO_OUT\` on Bench-MCU drives sixteen pins,
+and a control register packs several fields into one word. A driver that ignores this breaks whatever shares the
+register. For example, on a board with LEDs on GPIO pins 3, 5 and 9, this function lights the requested LED and turns
+off the other two:`,
     code(C`
 void led_on(uint32_t pin)
 {
@@ -21,7 +25,8 @@ void led_on(uint32_t pin)
 `, 'pseudo', { caption: 'led_on(3) lights LED 3. led_on(5) lights LED 5 and LED 3 goes dark.' }),
     `\`=\` writes all 32 bits of the register. The value \`1u << 5\` has a 1 in bit 5 and **zeros everywhere else**, and
 those zeros are written too. A register shared by sixteen pins needs operations that change one bit and leave the other
-fifteen exactly as they were.
+fifteen exactly as they were. This lesson covers those operations, the same idea for multi-bit fields, and the
+registers for which the usual idioms are wrong.
 
 ## Theory: read, modify, write
 
@@ -610,11 +615,16 @@ const structs = {
   summary: 'How aggregate types are laid out in memory, how a struct is placed over a peripheral, how a table of structs can hold functions to call, and where reinterpreting bytes through a union stops being portable.',
   skills: ['ec-struct-layout', 'ec-struct-overlay', 'ec-byte-order'],
   blocks: [
-    `## The problem: twelve bytes where you counted seven
+    `## Why the layout of aggregate types matters
 
-You define a sensor record to store in a log and send over a radio link: a 1-byte tag, a 4-byte value, a 2-byte CRC.
-That is 7 bytes. \`sizeof\` says 12. The receiver, written for a different MCU, decodes garbage. To understand both
-facts you need to know how the compiler lays out a \`struct\`.
+Structs, unions and enums are C's ways of building a type out of other types. Firmware uses them for register blocks,
+protocol messages, log records and state machines. In all of these the exact bytes matter, because the data is read
+by hardware or by another system, so the way the compiler lays the type out in memory is part of the design.
+
+The layout is often different from what the field list suggests. For example, a sensor record with a 1-byte tag, a
+4-byte value and a 2-byte CRC holds 7 bytes of data, but \`sizeof\` reports 12. If that struct is sent over a radio link
+as it lies in memory, a receiver written for a different MCU can decode garbage. Both facts follow from how the compiler
+lays out a \`struct\`.
 
 ## Structs: fields at fixed offsets
 
@@ -1144,9 +1154,15 @@ const volatileConst = {
   summary: 'What the optimiser is entitled to do with memory it thinks it understands, how volatile stops it, where const data lives, and why volatile is not a lock.',
   skills: ['ec-volatile', 'ec-const-placement'],
   blocks: [
-    `## The problem: works in the debug build, hangs in the release build
+    `## What volatile and const tell the compiler
 
-Firmware waits for a button interrupt before starting a measurement. The interrupt handler sets a flag; \`main\` waits
+\`volatile\` and \`const\` are type qualifiers. \`volatile\` tells the compiler that an object can change, or that accessing
+it has effects, outside what the compiler can see in the code. \`const\` tells it that the program will not write to the
+object. Firmware needs \`volatile\` on peripheral registers and on variables shared with interrupt handlers, and uses
+\`const\` to keep data in flash and to state which functions only read their inputs. A missing \`volatile\` typically
+produces code that works without optimisation and fails with it.
+
+For example, firmware waits for a button interrupt before starting a measurement. The interrupt handler sets a flag; \`main\` waits
 for it. During development (\`-O0\`) it works. The release build (\`-O2\`) hangs for ever in the wait loop, although the
 handler demonstrably runs. Here is the wait function:`,
     code(C`
@@ -1489,14 +1505,20 @@ const allocation = {
   summary: 'Where each kind of variable lives and for how long, the several meanings of static, and why firmware prefers fixed buffers and pools to malloc.',
   skills: ['ec-storage-duration', 'ec-pool-allocator'],
   blocks: [
-    `## The problem: it ran for nineteen days
+    `## Why firmware cares where memory comes from
 
-A data logger allocates a buffer with \`malloc\` for each incoming message, sized to the message, and frees it after
-processing. It passes every test. In the field, units stop logging after about three weeks. They have not crashed;
-\`malloc\` has started returning \`NULL\`, although the total free memory is more than enough. On a PC you would
-restart the program. A device in a ceiling void has nobody to restart it.
+Every C object has a storage duration: static (it exists for the whole run), automatic (it lives on the stack until
+its block ends) or allocated (it comes from the heap through \`malloc\` and lasts until \`free\`). The choice decides
+whether running out of memory is found when the program is linked or while it runs. A microcontroller has kilobytes of
+RAM and often runs unattended, so firmware prefers the kinds whose size is known at build time.
 
-To see what went wrong, and why most firmware avoids the question entirely, start with where C objects live.
+Heap failures can take a long time to appear. For example, a data logger that allocates a buffer with \`malloc\` for
+each incoming message, sized to the message, and frees it after processing can pass every test and still stop logging
+after about three weeks in the field. The units have not crashed; \`malloc\` has started returning \`NULL\`, although the
+total free memory is more than enough. A PC program in that state can be restarted by its user. An installed device
+usually has nobody to restart it.
+
+The cause is fragmentation, explained below. The lesson starts with where C objects live.
 
 ## Three storage durations
 
@@ -1549,8 +1571,8 @@ int main(void)
         { lines: '9', md: 'A stack slot (or register) that exists only during the call. Without the `= 0` it would contain leftovers.' },
       ] }),
     { t: 'callout', kind: 'warn', title: 'A static local makes a function non-reentrant', md:
-`All callers share the one object. If the function can be entered again before it has finished — from an interrupt
-handler, another task, or simply by being called twice before the first result is used — the calls interfere. The debug
+`All callers share the one object. If the function can be entered again before it has finished (from an interrupt
+handler, another task, or simply by being called twice before the first result is used), the calls interfere. The debug
 lab below shows the second case, and the interrupt lesson the first.` },
     `## Why malloc is avoided in firmware
 

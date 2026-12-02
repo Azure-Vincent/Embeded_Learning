@@ -26,11 +26,11 @@ export default {
   summary: 'What TLS and DTLS actually guarantee, how a device checks who it is talking to, and the handful of configuration failures that turn an encrypted link into an open one.',
   skills: ['def-c-channel-requirements', 'def-c-tls-review', 'def-c-device-identity'],
   blocks: [
-    `## The problem
+    `## Why encryption alone does not make a channel secure
 
-A fleet of 20 000 environmental sensors posts readings to a server over TLS and fetches configuration from it. During bring-up the handshake kept failing with "certificate not yet valid": the boards had no battery-backed clock and believed the year was 1970. To get the demonstration working, an engineer set the TLS library's verification mode to "none". The handshake succeeded, a capture showed encrypted records, and the setting shipped.
+A secure channel lets a device and a server exchange data across a network that neither controls, such as a Wi-Fi access point, an internet path or a DNS resolver run by someone else. TLS and DTLS are the standard protocols for it, and most connected embedded products use one of them for telemetry, configuration and firmware download. The protocols are sound. The failures that reach the field come from how the device is configured, and the most common one is that the device encrypts its traffic without checking who is at the other end.
 
-A year later a security review asks one question: *what can someone who controls a Wi-Fi access point or a DNS answer between a sensor and the server do?* The team's first answer is "nothing, the traffic is encrypted". Decide whether that is right before reading on.`,
+For example, a fleet of 20 000 environmental sensors posts readings to a server over TLS and fetches configuration from it. The boards have no battery-backed clock and start with the year set to 1970, so during bring-up the handshake fails with "certificate not yet valid". Setting the TLS library's verification mode to "none" makes the handshake succeed, and a capture then shows encrypted records. If that setting ships, a party that controls a Wi-Fi access point or a DNS answer between a sensor and the server can read and change everything the sensor sends and receives, although the traffic is encrypted. The next section explains why.`,
     { t: 'callout', kind: 'sim', md: SCOPE + ` Library calls shown here are written against the libraries' documentation and were not run on a board.` },
     `## What a secure channel must provide
 
@@ -44,7 +44,7 @@ A secure channel is a connection over an untrusted network that behaves, for the
 | **Freshness** | replay old records or a whole old session | per-record sequence numbers; fresh random values from both sides mixed into the session keys |
 | **Forward secrecy** (optional) | record traffic now, obtain a long-term key later, and decrypt the recording | ephemeral key agreement, with the ephemeral secrets erased after use |
 
-Peer authentication is the property the sensor fleet gave away, and it is the one the others depend on. Encryption protects data between the device and *whoever completed the handshake*. If the device does not check who that is, the party on the path completes one handshake with the device and a second with the real server, and reads and rewrites everything in between while both captures show encrypted records. The team's answer was wrong.
+Peer authentication is the property the sensor fleet in the example gave up by disabling verification, and it is the one the others depend on. Encryption protects data between the device and *whoever completed the handshake*. If the device does not check who that is, the party on the path completes one handshake with the device and a second with the real server, and reads and rewrites everything in between while both captures show encrypted records. "The traffic is encrypted" is therefore not an answer to the question of what a party on the path can do.
 
 [[Forward secrecy]] deserves a sentence of its own for embedded devices, because the physical tampering lesson showed that a device's long-term key may eventually be extracted. With forward secrecy, extracting it does not open previously recorded sessions.
 
@@ -199,7 +199,7 @@ On your own device and test network:
 
 ## Harder application
 
-A handheld commissioning tool connects to installed controllers over the building's Ethernet. The controllers have no internet access, no real-time clock, and are installed for fifteen years. The first proposal is TLS with a server certificate on each controller, issued by the manufacturer's CA with a two-year validity, and the tool verifying it.
+Given: a handheld commissioning tool connects to installed controllers over the building's Ethernet. The controllers have no internet access, no real-time clock, and are installed for fifteen years. The proposed design is TLS with a server certificate on each controller, issued by the manufacturer's CA with a two-year validity, and the tool verifying it.
 
 Work through the design: (a) which side is the TLS server and what name does the tool check, given that controllers are addressed by IP; (b) what happens in year three, and three ways to handle certificate lifetime on a device that is offline for its whole life; (c) how the *controller* authenticates the *tool*, and what limits the damage if one tool is stolen; (d) which of the five shipping failures this design is most likely to fall into under schedule pressure, and the test that would catch it.`,
     { t: 'refs', items: [

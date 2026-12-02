@@ -42,11 +42,11 @@ export default {
   summary: 'Every listening service and enabled interface is attack surface. How to inventory what your device exposes, cut it down, and place the device in a network that limits what a compromise can reach.',
   skills: ['def-c-exposure-inventory', 'def-c-surface-reduction', 'def-c-segmentation'],
   blocks: [
-    `## The problem
+    `## What network exposure is and why it is reduced
 
-A building-automation gateway has shipped for a year: an embedded Linux module with Ethernet and Wi-Fi, connected to a fieldbus of valve and fan controllers. A customer's IT department scans it before allowing it on their network and sends back a list: nine open ports. Among them are a Telnet server, a web interface that accepts \`admin\` / \`admin\`, a service on port 4444 that gives a shell without asking for anything, and a discovery service announcing the model and firmware version to the whole network. The device has also asked the customer's router to forward a port to it from the internet.
+A networked device is reachable through every port it listens on, every radio it has powered and every service it announces. Reducing exposure means listing those items, removing the ones the product does not need, and limiting who can reach the rest. It applies to any product with Ethernet, Wi-Fi, BLE or a cellular modem, and it matters most for devices that stay on a customer's network for years. Without this work a product ships services that nobody chose to ship, each of which can hold a vulnerability or a default password.
 
-None of these appear in the product requirements. Nobody on the team decided to ship them. Before reading on, write down two ways each of them could have got into the image without a decision being made.`,
+For example, a building-automation gateway (an embedded Linux module with Ethernet and Wi-Fi, connected to a fieldbus of valve and fan controllers) is scanned by a customer before it is allowed on their network. The scan finds nine open ports. Among them are a Telnet server, a web interface that accepts \`admin\` / \`admin\`, a service on port 4444 that gives a shell without asking for anything, and a discovery service announcing the model and firmware version to the whole network. The device has also asked the customer's router to forward a port to it from the internet. None of these appear in the product requirements, and each got into the image without a decision being made. The next section lists the ways that happens.`,
     { t: 'callout', kind: 'sim', md: SCOPE + ` Scanning in particular is something you do to your own device on your own test network.` },
     `## Where exposure comes from
 
@@ -76,7 +76,7 @@ Look from two directions and compare. From **inside**, the device tells you what
     { t: 'code', lang: 'sh', code: INVENTORY, status: 'reviewed', caption: 'Inventory commands for an embedded Linux device you own, written against the iproute2 and Nmap documentation; not run here. The addresses are documentation examples. A full UDP scan is slow, which is why UDP services are easier to find from the inside.' },
     `### Reading the result
 
-Suppose the first command prints this on the gateway (an illustrative listing, not captured from a device):`,
+The listing below shows what the first command could print on the example gateway (an illustrative listing, not captured from a device):`,
     { t: 'code', lang: 'text', code: SS_OUTPUT, status: 'pseudo', caption: 'Illustrative socket listing. The "Local Address" column is the one to read first.' },
     { t: 'predict', q: 'Using only the listing above, which service can **not** be reached from another machine on the network?', choices: [
       { t: 'The MQTT broker on port 1883', ok: true, why: 'It is bound to 127.0.0.1, the loopback address, so only processes on the device itself can connect. Every other line is bound to a wildcard address.' },
@@ -126,7 +126,7 @@ The Authentication lesson rate-limited PIN attempts with a persistent counter. A
 Against a six-digit PIN that is about 0.18 % of the space per hour, and the whole space in roughly 23 days. So a global bucket alone is not a sufficient defence for a short secret. It bounds load and slows guessing, and it must be combined with the persistent lockout from the Authentication lesson or, better, with a secret too large to guess. Note also the cost: while the bucket is being drained by someone else, the legitimate user is refused too. Per-source buckets reduce that, within the memory you can afford.` },
     `## Network segmentation
 
-Suppose your device is hardened and one day a defect is found in it anyway. What the adversary can reach *from* the device, and what could reach the device in the first place, is decided by the network it sits in.
+A hardened device can still turn out to have a defect. What an adversary can then reach *from* the device, and what could reach the device in the first place, is decided by the network it sits in.
 
 On a **flat network** every host can open a connection to every other. An office laptop that opens a malicious attachment can connect to every controller in the building, and a compromised camera can connect to the file server. [[Network segmentation]] divides the network into zones (separate subnets or VLANs) joined only through a filtering point, where a default-deny rule set lists the flows allowed between zones.
 
@@ -178,7 +178,7 @@ A device that listens for inbound connections must be reachable, and whatever ma
 2. It keeps that connection open, or reconnects on a schedule.
 3. Commands for the device travel back over the connection the device opened (a publish/subscribe protocol such as MQTT works this way).
 
-The device then has no listening ports on its network interface, the filter in front of it can drop all unsolicited inbound traffic, and it works behind address translation without any port forwarding. In particular it never needs to ask a router to open a port by UPnP, which is how the gateway in the opening problem ended up reachable from the internet.
+The device then has no listening ports on its network interface, the filter in front of it can drop all unsolicited inbound traffic, and it works behind address translation without any port forwarding. In particular it never needs to ask a router to open a port by UPnP, which is how the example gateway at the start of this lesson became reachable from the internet.
 
 Outbound-only moves the exposure; it does not delete it. The service the devices connect to is now the control point for the whole fleet and has to be defended accordingly. Commands arriving over the connection still need authorisation, and the most dangerous ones (firmware updates above all) keep their own end-to-end signature so that a compromised service cannot issue them. And the product needs a defined behaviour when the internet is unavailable, which sometimes brings a local interface back in. If it does, that interface goes through the four outcomes above like any other.`,
     { t: 'exercise', prompt: `You are reviewing the **HX-200**, a fictional heat-pump controller (embedded Linux, Ethernet, Wi-Fi and BLE on one module, a fieldbus to the compressor inverter). Its inventory:
@@ -234,7 +234,7 @@ On your own device and test network, as release tests that are repeated for ever
 
 ## Harder application
 
-A public charging station for electric bicycles contains: a payment terminal module (certified, supplied by a third party, with its own cellular modem), a main controller running embedded Linux with Ethernet to the site network and a touch display, and a power controller on a microcontroller that switches the charging outputs and measures current, connected to the main controller by CAN. The operator wants remote monitoring, remote firmware update of the main controller, and the ability to disable an output remotely for maintenance.
+Given: a public charging station for electric bicycles that contains a payment terminal module (certified, supplied by a third party, with its own cellular modem), a main controller running embedded Linux with Ethernet to the site network and a touch display, and a power controller on a microcontroller that switches the charging outputs and measures current, connected to the main controller by CAN. The operator wants remote monitoring, remote firmware update of the main controller, and the ability to disable an output remotely for maintenance.
 
 Produce: (a) the inventory you would *expect* to find, as a table like the one in the exercise, before you have seen the device; (b) the domain split, naming which component is the gateway and which flows cross it in each direction; (c) a decision, with reasons, on whether "disable an output remotely" may cross into the control domain, and under what checks; (d) the flow table you would hand to the site's network administrator; (e) three tests from the verification list, adapted to this product, with their expected results. Then state one thing you would ask the payment module's supplier, given that you cannot inspect it.`,
     { t: 'refs', items: [

@@ -7,10 +7,10 @@ const lessons = [
     summary: 'Four wires, four clock modes, chip-select framing, and how to read the timing diagram that serves as the specification.',
     skills: ['proto-spi-mode'],
     blocks: [
-      `## The problem
-A display needs 150 kB of pixel data per refresh. At I2C Fast-mode that takes over three seconds. You need a bus where edges are driven hard in both directions, so the clock can run at tens of megahertz.
+      `## What SPI is for
+**SPI** (serial peripheral interface) is a clocked bus whose edges are driven hard in both directions, so the clock can run at tens of megahertz. It is used where the amount of data rules out I2C. For example, a display that needs 150 kB of pixel data per refresh would take over three seconds per refresh at I2C Fast-mode.
 
-**SPI** (serial peripheral interface) is that bus. It is also the least standardised bus in this section: there is no SPI specification document in the sense that I2C has one. Each chip's datasheet defines what it expects, and your job is to read it.
+SPI is also the least standardised bus in this section: there is no SPI specification document in the sense that I2C has one. Each chip's datasheet defines what it expects, and using a part means reading that datasheet.
 
 ## The four wires
 | Signal | Driven by | Purpose | Other names you will meet |
@@ -25,10 +25,10 @@ All four are push-pull. That is safe because each wire has one driver, with one 
 ## What actually happens: two shift registers in a ring
 Inside the controller is a shift register; inside the peripheral is another. MOSI connects the output of the first to the input of the second, and MISO closes the ring. Every clock pulse moves one bit out of each register and into the other. After eight pulses the two bytes have **swapped places**.
 
-Two consequences follow, and both surprise people:
+Two consequences follow:
 
 - SPI is always **full duplex**. You cannot receive without sending, or send without receiving. To read a byte you transmit a dummy byte (often 0x00 or 0xFF) and keep what comes back. While you send a command, whatever arrives on MISO is usually meaningless and you discard it.
-- There is no acknowledge. If no peripheral is connected, the controller clocks in whatever level MISO floats or is pulled to, and happily reports **0xFF or 0x00**. SPI cannot tell you that nobody is there.
+- There is no acknowledge. If no peripheral is connected, the controller clocks in whatever level MISO floats or is pulled to, and reports **0xFF or 0x00**. SPI cannot tell you that nobody is there.
 
 ## Chip select frames the transaction
 CS does three jobs. It tells one peripheral that the clocks are meant for it. Its **falling edge resets the peripheral's bit counter**, so both sides agree on where byte 0, bit 7 is. And its rising edge ends the command. Most peripherals interpret the first byte after CS falls as a command or register address, so CS must stay low for the whole multi-byte transaction and go high between transactions. Toggling CS between every byte, or holding it low permanently, breaks most devices.
@@ -144,9 +144,9 @@ SPI's clock edges are fast, and the data path is a round trip: the controller's 
       { t: 'callout', kind: 'decision', title: 'Why SPI here and not I2C?',
         md: 'Choose SPI for speed and for streaming large amounts of data: displays, flash memory, SD cards, fast ADCs. You pay with pins (three plus one per device), with the absence of any presence detection, and with having to read a different timing diagram for every chip. For a handful of slow sensors I2C is less wiring and tells you when a device is missing.' },
       `## A harder case
-A flash chip's datasheet allows 50 MHz for most commands but 20 MHz for the plain "read data" command, and an accelerometer on the same bus allows 10 MHz and uses mode 3 while the flash uses mode 0. Can they share SCLK, MOSI and MISO?
+Example: a flash chip's datasheet allows 50 MHz for most commands but 20 MHz for the plain "read data" command, and an accelerometer on the same bus allows 10 MHz and uses mode 3 while the flash uses mode 0.
 
-Yes: speed and mode are per-transaction properties, set while that device's CS is low. What must hold is that each device ignores the bus while its CS is high (including clock edges in a mode it does not use — true of well-behaved parts, because CS high resets their logic) and releases MISO. The risk is the clock's idle level changing between transactions: the driver must set the new idle level **before** asserting the next CS, or the peripheral sees a spurious edge. A logic analyser on CS and SCLK shows this immediately.`,
+The two can share SCLK, MOSI and MISO, because speed and mode are per-transaction properties, set while that device's CS is low. What must hold is that each device ignores the bus while its CS is high (including clock edges in a mode it does not use, which is true of well-behaved parts because CS high resets their logic) and releases MISO. The risk is the clock's idle level changing between transactions: the driver must set the new idle level **before** asserting the next CS, or the peripheral sees a spurious edge. A logic analyser on CS and SCLK shows this immediately.`,
       { t: 'refs', items: [
         { title: 'ESP-IDF: SPI master driver (docs source)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/spi_master.rst', note: 'Modes, timing considerations, transaction structure.' },
       ] },
@@ -191,10 +191,12 @@ Yes: speed and mode are per-transaction properties, set while that device's CS i
     summary: 'Differential dominant and recessive bits, arbitration by identifier, the frame fields, and the error handling that makes CAN dependable.',
     skills: ['proto-can-arb'],
     blocks: [
-      `## The problem
-A vehicle has dozens of control units spread over several metres of wiring, next to ignition coils and motors. Any unit may need to report something at any moment; the brake message must not wait behind the seat-heater message; no single unit may be a point of failure; and a unit that goes mad must not take the network down.
+      `## What CAN is for
+**CAN** (controller area network) is a bus for many nodes on metres of cable in electrical noise, with no node in charge. Bosch designed it for vehicles and it is standardised as ISO 11898.
 
-UART has no way to share a wire. I2C and SPI need one device in charge and reach a few tens of centimetres. **CAN** (controller area network) was designed by Bosch for exactly this list of requirements and is standardised as ISO 11898.
+A vehicle has dozens of control units spread over several metres of wiring, next to ignition coils and motors, and its network has four requirements. Any unit may need to report something at any moment. An urgent message, such as a brake message, must not wait behind a seat-heater message. No single unit may be a point of failure. A unit that malfunctions must not take the network down.
+
+The other buses in this section do not meet these requirements. UART has no way to share a wire. I2C and SPI need one device in charge and reach a few tens of centimetres.
 
 ## The physical layer
 CAN uses one twisted pair: **CAN_H** and **CAN_L**. A bit is the *difference* between them.
@@ -231,7 +233,7 @@ Any node may start transmitting when the bus is idle. If two start in the same b
 - A node that sends recessive (1) and reads **dominant (0)** knows someone else is sending a 0 there. It has lost: it stops transmitting at once and becomes a receiver.
 - A node that sends dominant always reads dominant, and carries on.
 
-At the first bit where the identifiers differ, the node with the 0 wins. So the **numerically lowest identifier wins**, and — this is the remarkable part — the winning frame is not damaged. No time is lost and nothing is retransmitted. The loser simply tries again when the bus is next idle.`,
+At the first bit where the identifiers differ, the node with the 0 wins. So the **numerically lowest identifier wins**, and the winning frame is not damaged. No time is lost and nothing is retransmitted. The loser tries again when the bus is next idle.`,
       { t: 'predict', q: 'Three nodes start transmitting at the same instant with identifiers 0x65A, 0x659 and 0x6D0. Which one wins arbitration, and at which point do the others drop out?',
         choices: [
           { t: '0x659 wins. 0x6D0 drops out first, then 0x65A at the second-to-last bit', ok: true, why: '0x65A = 110 0101 1010, 0x659 = 110 0101 1001, 0x6D0 = 110 1101 0000. Reading from the left, 0x6D0 is first to send a 1 where the others send 0; 0x65A and 0x659 then differ at bit 1.' },
@@ -253,11 +255,11 @@ At the first bit where the identifiers differ, the node with the 0 wins. So the 
 - **IDE**: distinguishes base from extended format. **DLC**: data length code, 0 to 8 bytes.
 - **Data**: up to 8 bytes.
 - **CRC**: a 15-bit CRC over everything before it. Every receiver computes it too.
-- **ACK slot**: the transmitter sends recessive. **Every node that received the frame with a correct CRC drives this bit dominant.** The transmitter therefore learns that at least one node heard it. A node alone on a bus gets no ACK, counts an error, and retransmits for ever — a classic first-day symptom.
+- **ACK slot**: the transmitter sends recessive. **Every node that received the frame with a correct CRC drives this bit dominant.** The transmitter therefore learns that at least one node heard it. A node alone on a bus gets no ACK, counts an error, and retransmits for ever, which is a common symptom on a first bench set-up.
 - **EOF**: seven recessive bits.
 
 ### Bit stuffing
-There is no clock wire, so receivers stay aligned using the edges in the data. A long run of identical bits has no edges. CAN therefore requires the transmitter to insert a bit of the **opposite** level after every five identical bits; receivers remove it. The data 0x00 0x00 goes onto the wire as groups of five 0s each followed by a 1. This is why a CAN frame's length on the wire depends on its content, and why a run of six identical bits is illegal — which gives CAN its error signal.
+There is no clock wire, so receivers stay aligned using the edges in the data. A long run of identical bits has no edges. CAN therefore requires the transmitter to insert a bit of the **opposite** level after every five identical bits; receivers remove it. The data 0x00 0x00 goes onto the wire as groups of five 0s each followed by a 1. This is why a CAN frame's length on the wire depends on its content, and why a run of six identical bits is illegal, which gives CAN its error signal.
 
 ### Errors
 Every node checks every frame for stuffing violations, CRC mismatch, wrong fixed-format bits, a missing ACK, and (when transmitting) a bit read back different from the one sent. A node that detects an error immediately sends an **error frame**: six dominant bits, a deliberate stuffing violation that destroys the frame for everyone. All nodes discard it and the transmitter sends it again automatically. Either everybody accepts a frame or nobody does.
@@ -265,7 +267,7 @@ Every node checks every frame for stuffing violations, CRC mismatch, wrong fixed
 To stop a faulty node from destroying every frame for ever, each controller keeps a **transmit error counter** and a **receive error counter**. Errors add to them, successful frames subtract. Above 127 a node becomes **error passive** and may no longer send dominant error flags; if its transmit counter exceeds 255 it goes **bus-off** and stops transmitting entirely until it is restarted. A broken node removes itself.
 
 ### Bit timing, in outline
-Each bit is divided into time quanta. You configure how many quanta lie before and after the **sample point**, typically placed around 75–87 % of the way through the bit so that the signal has had time to travel the length of the cable and settle. All nodes must be configured for the same bit rate, and the sample points should be similar. Because arbitration needs a bit to travel to the far end and back within one bit time, bus length limits the bit rate: 1 Mbit/s is usable to a few tens of metres, 125 kbit/s to several hundred.
+Each bit is divided into time quanta. You configure how many quanta lie before and after the **sample point**, typically placed around 75 to 87 % of the way through the bit so that the signal has had time to travel the length of the cable and settle. All nodes must be configured for the same bit rate, and the sample points should be similar. Because arbitration needs a bit to travel to the far end and back within one bit time, bus length limits the bit rate: 1 Mbit/s is usable to a few tens of metres, 125 kbit/s to several hundred.
 
 **CAN FD** (flexible data rate) keeps the arbitration scheme and adds two things: up to 64 data bytes per frame, and a switch to a higher bit rate for the data portion, after arbitration is over and only one node is transmitting. Classical-only controllers do not tolerate FD frames (they see the FD-specific bits as errors and destroy the frame), so check what each node supports. In ESP-IDF v6.1 only a few newer chips declare an FD-capable TWAI controller (\`SOC_TWAI_FD_SUPPORTED\` is set for the ESP32-C5 and ESP32-H4, not for the ESP32, S3, C3 or C6).`,
       { t: 'exercise', prompt: 'A classical CAN data frame with 8 data bytes has 111 bits including the 3-bit gap that must follow it, before any stuff bits. At 500 kbit/s, how many microseconds does it occupy the bus (ignoring stuff bits)?',
@@ -278,7 +280,7 @@ Each bit is divided into time quanta. You configure how many quanta lie before a
 
 The first bit is SOF. What is the 11-bit identifier? Answer in hex (for example 0x123).`,
         hints: ['Receivers do not see the identifier directly: the transmitter has inserted extra bits according to one rule. Where in this sequence does that rule fire?', 'After five identical bits in a row the next bit is a stuff bit of the opposite level and carries no data. Bits 3 to 7 here are five 1s, so the 0 after them must be removed. (SOF counts towards a run too, but here the run it starts is only two bits long.)', 'Drop SOF and the stuff bit. The remaining bits, most significant first, are 0 1 1 1 1 1 0 0 1 0 1. Group them 011 1110 0101.'],
-        solution: 'Remove SOF: `0 1 1 1 1 1 0 0 0 1 0 1`. The five consecutive 1s are followed by a stuff bit (the first 0 after them); delete it: `0 1 1 1 1 1 0 0 1 0 1`. Read most significant bit first: 011 1110 0101 = **0x3E5**. Reading the first eleven bits after SOF without de-stuffing gives 0x3E2, a different message — which is why you cannot decode CAN by counting bit positions, and why a decoder needs the exact bit rate to know how many bits a long run contains.',
+        solution: 'Remove SOF: `0 1 1 1 1 1 0 0 0 1 0 1`. The five consecutive 1s are followed by a stuff bit (the first 0 after them); delete it: `0 1 1 1 1 1 0 0 1 0 1`. Read most significant bit first: 011 1110 0101 = **0x3E5**. Reading the first eleven bits after SOF without de-stuffing gives 0x3E2, a different message, which is why you cannot decode CAN by counting bit positions, and why a decoder needs the exact bit rate to know how many bits a long run contains.',
         answer: { type: 'text', accept: ['^\\s*(0x)?3e5\\s*$'], nudge: 'If you got 0x3E2 you kept the stuff bit: after five identical bits in a row, the next bit is not data. If you got something else, check that you dropped SOF and read most significant bit first.' } },
       { t: 'code', lang: 'c', status: 'idf-checked', caption: 'Sending one classical CAN frame with ESP-IDF\'s TWAI node driver (every call, type and field checked against the ESP-IDF v6.1 headers esp_twai.h and esp_twai_onchip.h; not compiled as a whole and not run on a board)',
         code: String.raw`#include "esp_twai.h"
@@ -325,9 +327,9 @@ esp_err_t can_send_speed(uint16_t rpm)
       { t: 'callout', kind: 'security', title: 'CAN has no notion of who sent a frame',
         md: 'Any node can transmit any identifier, and receivers have no way to tell. The CRC detects accidental corruption only. A node that is compromised, or a device plugged into the bus, can impersonate any message, and can also force another node bus-off by corrupting its frames. Authenticity has to be added above CAN with a message authentication code and a freshness counter; the security section covers how. Experiment only on a bench network you own.' },
       `## A harder case
-A three-node bus works on the bench with 30 cm of wire and no termination at all. Installed in a machine with 25 m of cable, it produces bursts of error frames at 500 kbit/s but runs at 125 kbit/s.
+Example: a three-node bus works on the bench with 30 cm of wire and no termination at all. Installed in a machine with 25 m of cable, it produces bursts of error frames at 500 kbit/s but runs at 125 kbit/s.
 
-On 30 cm the reflections from the unterminated ends die away within a fraction of a bit, and the transceivers' internal biasing is enough to return the bus to recessive. Over 25 m an edge takes on the order of 125 ns each way, reflections arrive well into the bit, and without the terminators the recessive level recovers slowly. At 125 kbit/s (8 µs bits) the sample point is still after the mess; at 500 kbit/s (2 µs) it is not. The fix is two 120 Ω terminators at the two physical ends — verified with the 60 Ω measurement — not a lower bit rate.`,
+On 30 cm the reflections from the unterminated ends die away within a fraction of a bit, and the transceivers' internal biasing is enough to return the bus to recessive. Over 25 m an edge takes on the order of 125 ns each way, reflections arrive well into the bit, and without the terminators the recessive level recovers slowly. At 125 kbit/s (8 µs bits) the sample point is still after the mess; at 500 kbit/s (2 µs) it is not. The fix is two 120 Ω terminators at the two physical ends, verified with the 60 Ω measurement, and not a lower bit rate.`,
       { t: 'refs', items: [
         { title: 'ESP-IDF: TWAI driver (docs source)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/twai.rst', note: 'Espressif\'s CAN-compatible controller; transceiver wiring, bit timing, error states.' },
       ] },
@@ -372,10 +374,10 @@ On 30 cm the reflections from the unterminated ends die away within a fraction o
     summary: 'Enough USB to understand what happens when you plug a board in, and why it shows up as the device node it does.',
     skills: ['proto-usb-enum'],
     blocks: [
-      `## The problem
-You plug in an ESP32 board and \`/dev/ttyUSB0\` appears. You plug in an ESP32-S3 board and get \`/dev/ttyACM0\` instead. A third board appears as nothing at all until you install a driver. All three are "USB serial". Why are they different, and how would you find out what a device is?
+      `## What USB is, at overview depth
+USB connects a host computer to devices that describe themselves to it, and the host's operating system chooses a driver from that description. It is far more complex than the other buses here, and it is rarely implemented from scratch. This lesson gives the model at overview depth: enough to read \`lsusb\` output, pick a device class, and debug a board that does not appear.
 
-USB is far more complex than the other buses here, and you will rarely implement it from scratch. This lesson gives you the model at overview depth: enough to read \`lsusb\` output, pick a device class, and debug a board that does not appear.
+Devices with the same function can appear to the host in different ways. For example, on Linux an ESP32 board appears as \`/dev/ttyUSB0\`, an ESP32-S3 board appears as \`/dev/ttyACM0\`, and a third board does not appear at all until a driver is installed, although all three are "USB serial". The descriptors each device returns explain the difference and identify what a device is.
 
 ## One host, many devices
 USB is strictly **host-driven**. The host (your PC) starts every transfer; a device speaks only when asked. There is no arbitration because there is never anyone to arbitrate with: the host polls. Hubs fan the bus out into a tree with the host at the root. A device cannot talk to another device.
@@ -400,7 +402,7 @@ There is no clock wire. Like CAN, USB recovers timing from the data and uses bit
 ## Enumeration: what happens when you plug in
 1. The host detects the pull-up and **resets** the port. The device now answers at **address 0**.
 2. The host asks address 0 for the first part of the **device descriptor**.
-3. The host assigns a unique **address** (1–127) with a Set Address request.
+3. The host assigns a unique **address** (1 to 127) with a Set Address request.
 4. The host reads the full device descriptor, then the **configuration descriptor** with its **interface** and **endpoint** descriptors, and any **string descriptors**.
 5. The operating system uses those descriptors to choose a driver.
 6. The host selects a configuration (Set Configuration). The device is now usable.
@@ -412,7 +414,7 @@ Descriptors are small data structures the device returns to describe itself:
 
 - **Device descriptor**: USB version, **vendor ID (VID)** and **product ID (PID)**, device class, number of configurations. \`lsusb\` prints the VID:PID pair.
 - **Configuration descriptor**: power requirement, number of interfaces.
-- **Interface descriptor**: one *function* of the device, with a **class**, subclass and protocol code. A device with several interfaces is a **composite device** — one cable, several functions.
+- **Interface descriptor**: one *function* of the device, with a **class**, subclass and protocol code. A device with several interfaces is a **composite device**: one cable, several functions.
 - **Endpoint descriptor**: one data pipe: its number, direction, transfer type and maximum packet size.
 
 ## Endpoints and transfer types

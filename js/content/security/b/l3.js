@@ -102,15 +102,11 @@ export default {
   summary: 'Shared secrets, leftover factory features, logic slips, unlimited guessing and leaky comparisons: five ways a login stops meaning anything.',
   skills: ['sec-b-auth-review', 'sec-b-constant-time'],
   blocks: [
-    `## The problem
+    `## What the weakness is
 
-A key cabinet has a service port protected by a six-digit installer PIN. The firmware compares the PIN correctly and locks after three wrong attempts. The manufacturer has shipped forty thousand units, and each of them has the same PIN, compiled into the firmware.
+[[Authentication]] is the step in which a device decides *who* is asking, before deciding what they may do. A check that compares correctly can still fail to authenticate anyone. For example, a key cabinet has a service port protected by a six-digit installer PIN. The firmware compares the PIN correctly and locks after three wrong attempts, but all forty thousand shipped units have the same PIN, compiled into the firmware. Once that PIN is known outside the manufacturer, for instance through one installer who leaves, every cabinet has to be considered open.
 
-One installer leaves the company. How many cabinets must now be considered open?
-
-## What the weakness is
-
-[[Authentication]] is the step in which a device decides *who* is asking, before deciding what they may do. It fails in five recurring ways, which this lesson takes in turn:
+Authentication fails in five recurring ways, which this lesson takes in turn:
 
 | Weakness | CWE | In one line |
 |---|---|---|

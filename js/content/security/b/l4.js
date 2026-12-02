@@ -112,13 +112,11 @@ export default {
   summary: 'A valid MAC proves who wrote a message, not when. Freshness, what the MAC covers, and why old protocol versions must be refused.',
   skills: ['sec-b-freshness', 'sec-b-protocol-review'],
   blocks: [
-    `## The problem
-
-A gate remote sends \`UNLOCK\` with an HMAC computed under a key shared with the gate. Nobody without the key can produce a valid message. An observer with a radio receiver records one press of the button on Monday and transmits the same bytes on Tuesday. The gate checks the MAC; it is valid, because the key holder computed it. The gate opens.
-
-## What the weakness is
+    `## What the weakness is
 
 A [[Message authentication code]] gives **authenticity** and **integrity**: the message was produced by a key holder and has not been altered. It says nothing about **[[Freshness]]**: whether the message is being delivered now, for the first time, in the context it was created for. Accepting a genuine message a second time is a **[[Replay attack]]** (CWE-294, authentication bypass by capture-replay).
+
+For example, a gate remote sends \`UNLOCK\` with an HMAC computed under a key shared with the gate, so nobody without the key can produce a valid message. A recording of one transmission, sent again a day later, still carries a valid MAC, because the key holder computed it. A gate that checks only the MAC opens.
 
 Replay is the simplest member of a family. A message is a sequence of fields; a protocol is a sequence of messages. An adversary positioned on the wire, or on the air, can also:
 
@@ -137,7 +135,7 @@ Recall the frame model from the protocols section: preamble, length, type, paylo
 The receiver is a state machine with almost no memory. Unless the firmware stores something that changes after each accepted message, two identical frames arriving a day apart are indistinguishable. The design has to *add* state:
 
 - a **monotonic counter** stored on both sides: the sender includes the counter under the MAC and increments it; the receiver accepts only counters greater than the last one it accepted;
-- or a **[[Nonce]]** chosen by the receiver for each exchange (**challenge–response**): the receiver sends a fresh random number and accepts only a MAC computed over that number;
+- or a **[[Nonce]]** chosen by the receiver for each exchange (**challenge-response**): the receiver sends a fresh random number and accepts only a MAC computed over that number;
 - or a **timestamp**, which needs a trustworthy clock on both sides and so is rare on small devices.
 
 Field coverage goes wrong in more mundane ways: the header was added to the protocol after the MAC was designed; a "flags" byte is outside the authenticated region for backward compatibility; the receiver acts on the type byte *before* verifying the tag.

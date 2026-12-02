@@ -10,11 +10,14 @@ export default [
     summary: 'What sits between a register bit and a package pin: direction, output latch, input synchroniser, the pin multiplexer, pulls and drive strength.',
     skills: ['mcu-sk-gpio', 'mcu-sk-bitops'],
     blocks: [
-      `## The problem
+      `## What the GPIO block does
 
-Main code toggles a status LED on pin 3 with \`GPIO_OUT ^= (1u << 3);\`. A timer interrupt drives a stepper-motor
-step pulse on pin 7 of the same port with \`GPIO_OUT |= (1u << 7);\`. Once every few hours the motor misses a step.
-Both statements are correct C. Each works alone. What goes wrong when they share a port?`,
+A general-purpose I/O (GPIO) block is the logic between register bits and package pins: direction control, an output
+latch, an input synchroniser, the pin multiplexer, pulls and drive strength. Its registers are shared by every pin
+of a port, so code that changes one pin can disturb another. For example, main code toggles a status LED on pin 3
+with \`GPIO_OUT ^= (1u << 3);\` while a timer interrupt drives a stepper-motor step pulse on pin 7 of the same port
+with \`GPIO_OUT |= (1u << 7);\`. Both statements are correct C and each works alone, but once every few hours the
+motor misses a step. The cause is explained under "Why set and clear registers exist" below.`,
 
       `## Theory: the pin's signal chain
 
@@ -75,7 +78,7 @@ system clock, at the cost of two or so clock cycles of delay.
 
 \`GPIO_OUT |= mask\` is load, OR, store. If an interrupt changes another bit of the same register between the load
 and the store, the store writes back a stale copy and the interrupt's change is erased. That is the missed step
-pulse from the opening problem: the main loop loaded \`GPIO_OUT\`, the timer interrupt set pin 7, and the main loop
+pulse in the example at the start of this lesson: the main loop loaded \`GPIO_OUT\`, the timer interrupt set pin 7, and the main loop
 stored its old copy with pin 7 low.
 
 Here it is one instruction at a time on Bench-MCU, where \`GPIO_OUT\` is at \`0x4000_0004\`. Pins 3 and 7 both start
@@ -394,14 +397,16 @@ general lesson: a pin has a life before \`main()\`, and external parts see all o
     summary: 'Every flip-flop in the chip waits for a clock edge. Where those edges come from, how accurate they are, and what happens to a peripheral whose clock is off.',
     skills: ['mcu-sk-clock'],
     blocks: [
-      `## The problem
+      `## What the clock system does
 
-Two symptoms from two boards on the same day:
+Every flip-flop in the chip changes state only on a clock edge. The clock system is the set of oscillators that
+produce those edges, the PLL and dividers that derive other frequencies from them, and the gates that pass a clock to
+each peripheral or block it. It causes two kinds of fault that look like wiring faults and are not:
 
-1. A UART link works at room temperature and prints garbage when the enclosure sits in the sun.
-2. A new driver writes a configuration value to a timer register, reads it back, and gets zero. Every time.
-
-Neither is a wiring fault. Both are clock faults.`,
+1. Baud rates and timing follow the accuracy of the oscillator. For example, a UART link can work at room
+   temperature and print garbage when the enclosure sits in the sun.
+2. A peripheral whose clock is off does not respond to register accesses. For example, a new driver writes a
+   configuration value to a timer register, reads it back, and gets zero every time.`,
 
       `## Theory
 
@@ -440,7 +445,7 @@ that peripheral's flip-flops.`,
       `### A peripheral with its clock off ignores you
 
 Registers are flip-flops; a flip-flop only changes on a clock edge. With the gate closed, writes to the peripheral's
-registers are lost, reads return zero or stale values, and on some chips the access faults. That is symptom 2. The fix
+registers are lost, reads return zero or stale values, and on some chips the access faults. That is the second fault in the list at the start of this lesson. The fix
 is one bit in a clock-control register, set **before** any other access.
 
 Gating exists to save power: dynamic power is proportional to switched capacitance × V² × frequency, and a
@@ -461,7 +466,7 @@ So there are two error sources to add:
   With coarser dividers (an oversampling-by-16 UART needs 16 MHz / (16 × 115200) = 8.68, which rounds to 9: −3.5 %) it
   can use the whole budget by itself.
 - **Oscillator tolerance**: an RC oscillator at ±1 % at room temperature that drifts a further percent or two when
-  hot. That is symptom 1.
+  hot. That is the first fault in the list at the start of this lesson.
 
 This is why odd frequencies such as 7.3728 MHz exist: 7,372,800 / 115,200 = 64 exactly.`,
 
@@ -579,12 +584,14 @@ and the energy spent listening, small.)`,
     summary: 'How hardware forces the CPU to stop what it is doing, what it saves for you, what it does not, and the rules that keep handlers from breaking the rest of the program.',
     skills: ['mcu-sk-irq'],
     blocks: [
-      `## The problem
+      `## Why polling is not enough
 
-A UART delivers a byte every 87 µs at 115,200 baud. The main loop takes 4 ms per pass because it updates a display.
-If the loop is the only thing that reads the UART, 46 bytes arrive per pass and the receive register holds one.
-Polling faster is not an option. The hardware needs a way to say "now", and the CPU needs a way to obey without the
-main loop knowing.`,
+An interrupt lets a peripheral make the CPU stop what it is doing, run a handler and then resume, without the main
+loop taking part. It is needed whenever events arrive faster than the main loop comes round to check for them. For
+example, a UART at 115,200 baud delivers a byte every 87 µs. If the main loop takes 4 ms per pass because it updates
+a display, and the loop is the only thing that reads the UART, 46 bytes arrive per pass and the receive register
+holds one. Polling faster is not an option, so the hardware needs a way to signal the event and the CPU a way to
+respond to it without the main loop knowing.`,
 
       `## Theory
 
@@ -817,11 +824,14 @@ in its smallest form; the RTOS section generalises it.)`,
     summary: 'A timer is a counter with a clock. From that one idea come delays, PWM, input measurement, the system tick, and the supervisor that resets a hung system.',
     skills: ['mcu-sk-timer', 'mcu-sk-wdt'],
     blocks: [
-      `## The problem
+      `## What a timer peripheral is for
 
-You need a 1 kHz control loop, a 20 kHz PWM for a motor, a measurement of a pulse width that varies from 1 to 2 ms,
-and a guarantee that if the firmware ever hangs the motor is switched off within 100 ms. A delay loop can do none of
-these accurately. One peripheral type does all four.`,
+A timer is a counter driven by a clock, with hardware around it that reloads, compares and captures the count. It
+produces periodic interrupts, PWM outputs and pulse measurements with an accuracy a software delay loop cannot reach,
+and as a watchdog it resets firmware that has hung. For example, a motor controller may need a 1 kHz control loop, a
+20 kHz PWM for the motor, a measurement of a pulse width that varies from 1 to 2 ms, and a guarantee that the motor
+is switched off within 100 ms if the firmware ever hangs. A delay loop can do none of these accurately. The timer
+peripheral type does all four.`,
 
       `## Theory: the timer
 

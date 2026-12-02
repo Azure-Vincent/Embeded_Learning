@@ -130,16 +130,18 @@ const toolchains = {
   summary: 'What a cross-compiler is, how to read a Makefile and a CMakeLists.txt, how to install ESP-IDF on Ubuntu, and when PlatformIO is the better choice.',
   skills: ['fnd-toolchain', 'fnd-idf-install'],
   blocks: [
-    `## The problem
+    `## What a toolchain and a build system do
 
-On your laptop, \`gcc main.c -o main\` produces a file you can run. Copy that file to an ESP32 and nothing can
-happen: the file contains x86-64 machine instructions for a CPU the ESP32 does not have, it expects Linux to load it
-into memory and to provide \`printf\`, and the ESP32 has neither Linux nor a file system to copy it to.
+A **toolchain** is the set of programs that turns C source on your laptop into something a microcontroller executes
+from its first instruction after reset. A **build system** drives the toolchain. Compared with compiling a program
+for the laptop itself, four things have to be different: the instructions, the libraries, where the code is placed
+in memory, and how the result gets onto the chip. The toolchain supplies the first three.
 
-So how does a C file on your laptop become something a microcontroller executes from its first instruction after
-reset? Four things have to be different: the instructions, the libraries, where the code is placed in memory, and
-how the result gets onto the chip. A **toolchain** supplies the first three and a **build system** drives it. When a
-build fails, the error always comes from one specific stage, and knowing the stages tells you where to look.`,
+For example, \`gcc main.c -o main\` on a laptop produces a file the laptop can run. That file is useless on an
+ESP32: it contains x86-64 machine instructions for a CPU the ESP32 does not have, it expects Linux to load it into
+memory and to provide \`printf\`, and the ESP32 has neither Linux nor a file system to copy it to.
+
+When a build fails, the error always comes from one specific stage, and knowing the stages tells you where to look.`,
 
     `## From source to a flashable image
 
@@ -500,17 +502,16 @@ const tools = {
   summary: 'Know exactly what is on the board, build it the same way on every machine, talk to it from a script, and know where the debugging and analysis tools fit.',
   skills: ['fnd-git', 'fnd-repro', 'fnd-serial-tools'],
   blocks: [
-    `## The problem
-
-Three weeks into a project, the board on your desk misbehaves and your teammate's does not. You both say you are
-running "the latest code". Yours was built on your laptop on Tuesday with some local edits you may or may not have
-reverted; theirs was built in a container on Thursday. Nobody can say which source produced the bytes in either
-chip.
+    `## Why firmware needs traceability and a reproducible build
 
 In software, the running program and its source are usually on the same machine. In embedded work they are
 separated the moment you flash, and the device carries no memory of where its firmware came from unless you put it
 there. The tools in this lesson exist to answer three questions at any time: **what exactly is on the board, could
-anyone rebuild it bit for bit, and what is the board saying?**`,
+anyone rebuild it bit for bit, and what is the board saying?**
+
+For example, two boards that are both said to run "the latest code" can behave differently when one image was built
+on a laptop from a tree with uncommitted local edits and the other was built in a container two days later. Without
+a record, nobody can say which source produced the bytes in either chip.`,
 
     `## Git for a hardware project
 
@@ -560,7 +561,7 @@ the options you deliberately changed, and let the rest be regenerated. Pick one 
 
     `### Record what you flashed
 
-This is the habit that solves the opening problem. Before flashing a build you intend to keep or test seriously:
+Recording the source state at flashing time answers the first of those questions. Before flashing a build you intend to keep or test seriously:
 
 \`\`\`bash
 git status --short                 # must print nothing: no uncommitted changes
@@ -577,7 +578,7 @@ Better still, have the firmware say it. ESP-IDF embeds a version string derived 
 application image and prints it in the boot log as the app version. Look for it the first time you see your board
 boot. A board that announces \`-dirty\` at boot is telling you its source cannot be recovered.`,
 
-    { t: 'callout', kind: 'mistake', title: 'Flashing from a dirty tree, then committing something else', md: `You flash, it works, you tidy the code "without changing anything", then commit. The commit is not what is on the board. If the tidy-up introduced a fault you will hunt for it in hardware that is running different code. Commit first, flash second, and flash again after any edit.` },
+    { t: 'callout', kind: 'mistake', title: 'Flashing from a dirty tree, then committing something else', md: `If you flash a working build, then tidy the code "without changing anything" and commit, the commit is not what is on the board. If the tidy-up introduced a fault you will hunt for it in hardware that is running different code. Commit first, flash second, and flash again after any edit.` },
 
     `## Docker: the same build on every machine
 
@@ -756,8 +757,8 @@ Before you meet it on a real board, see the two faults a serial terminal shows m
 
     `## Harder application: flashing from inside the build container
 
-Your team decides everything, including flashing, must happen inside the container so that no one needs tools on
-their host. You start the container with \`--device=/dev/ttyUSB0\`. Flashing works once. The board resets at the end
+Given: a team requires everything, including flashing, to happen inside the container so that no one needs tools on
+their host. The container is started with \`--device=/dev/ttyUSB0\`. Flashing works once. The board resets at the end
 of flashing; on this particular board that makes its native USB port disconnect and reconnect. The next flash
 attempt inside the same container fails with "No such device".
 
@@ -827,16 +828,17 @@ const measuring = {
   summary: 'Use a multimeter correctly, know what a logic analyser and an oscilloscope add, and debug with a method instead of by changing things until it works.',
   skills: ['fnd-multimeter', 'fnd-debug-method'],
   blocks: [
-    `## The problem
+    `## Why a measurement comes before a code change
 
-An LED on a breadboard should blink. It stays dark.
+A fault in an embedded system can be in the firmware or in the hardware, and editing code tests only the firmware
+half. The discipline this lesson teaches is to ask first "what can I *measure* that would tell me which half of the
+system the fault is in?" It covers the four multimeter measurements, what a logic analyser and an oscilloscope add,
+and a method for testing one hypothesis at a time.
 
-Most beginners open the editor. They change the pin number, add a delay, re-flash, and repeat for an hour. The fault
-is a jumper wire one row too far to the left, and no edit to the code could ever have found it.
-
-The code is where you are comfortable, so it is where you look. The discipline this lesson teaches is to ask first
-"what can I *measure* that would tell me which half of the system the fault is in?" A ten-second voltage measurement
-at the pin answers whether to look at firmware or at wiring.`,
+For example, when an LED on a breadboard should blink and stays dark, the common beginner response is to change the
+pin number, add a delay and re-flash, sometimes for an hour. If the fault is a jumper wire one row too far to the
+left, no edit to the code can find it. A ten-second voltage measurement at the pin answers whether to look at
+firmware or at wiring.`,
 
     `## The multimeter: four measurements
 
@@ -895,7 +897,7 @@ separate socket** marked mA or A.
 In current mode the meter is nearly a short circuit, by design, so that it does not reduce the current it is
 measuring. This is what makes the mode hazardous.`,
 
-    { t: 'callout', kind: 'warn', title: 'The lead left in the current socket', md: `You measure a current, then go to measure the 5 V rail without moving the red lead back to V/Ω. Touching the probes across the supply now connects a near-short across it. With a USB port, the port shuts down; with a battery or bench supply, the meter's internal fuse blows (after which the current ranges read zero for ever, until someone replaces the fuse). **Move the red lead back to V/Ω as soon as you finish a current measurement**, every time. Often you can avoid current mode entirely: measure the voltage across a known resistor in the path and calculate I = V / R.` },
+    { t: 'callout', kind: 'warn', title: 'The lead left in the current socket', md: `After a current measurement, the red lead is often left in the current socket. Measuring the 5 V rail without moving it back to V/Ω then connects a near-short across the supply. With a USB port, the port shuts down; with a battery or bench supply, the meter's internal fuse blows (after which the current ranges read zero for ever, until someone replaces the fuse). **Move the red lead back to V/Ω as soon as you finish a current measurement**, every time. Often you can avoid current mode entirely: measure the voltage across a known resistor in the path and calculate I = V / R.` },
 
     { t: 'ascii', caption: 'Where the meter goes. V: across, circuit powered. A: in series, in the opened path.', text: `Voltage across the resistor            Current through the LED
 
@@ -979,7 +981,7 @@ tell these apart. Knowing what your instrument *cannot* see is part of using it.
 
 The same loop is used on a breadboard, in a debugger and in a security analysis. Only the instruments change.`,
 
-    { t: 'callout', kind: 'mistake', title: 'Stopping when it starts working', md: `You wiggle a wire and the circuit comes to life. The temptation is to move on. You have learned that *something* near that wire is intermittent, not what. Intermittent faults return at the worst time. Find the specific cause (a jumper with a broken strand, a pin not fully seated, a worn breadboard contact), replace it, and confirm with the continuity tester.` },
+    { t: 'callout', kind: 'mistake', title: 'Stopping when it starts working', md: `When wiggling a wire brings a circuit to life, the temptation is to move on. All that has been learned is that *something* near that wire is intermittent. Intermittent faults return at the worst time. Find the specific cause (a jumper with a broken strand, a pin not fully seated, a worn breadboard contact), replace it, and confirm with the continuity tester.` },
 
     `### Practise on a faulty circuit
 

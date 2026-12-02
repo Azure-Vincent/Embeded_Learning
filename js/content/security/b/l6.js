@@ -64,15 +64,13 @@ export default {
   summary: 'Correct outputs can still leak secrets through time, supply current and electromagnetic emission. What leaks, why, and how to write and test code that does not.',
   skills: ['sec-b-side-channel', 'sec-b-constant-time'],
   blocks: [
-    `## The problem
+    `## What the weakness is
 
-A device verifies a 16-byte MAC on each command and answers "rejected" to every forgery. The MAC algorithm is sound and the key never leaves the chip. A tester on the team connects an oscilloscope to the UART lines and plots the delay between the last byte of a command and the first byte of the reply. The delays fall into seventeen distinct groups.
+A [[Side channel]] is information about secret data that escapes through the *physical behaviour* of a computation, not through its defined outputs. The function returns the right answer; how long it took, how much current it drew and what it radiated while computing depend on the values it handled.
 
-Why seventeen, and what has the device just told the tester about a tag it was supposed to keep to itself?
+For example, a device verifies a 16-byte MAC on each command and answers "rejected" to every forgery. The MAC algorithm is sound and the key never leaves the chip. If the comparison stops at the first wrong byte, the delay between the last byte of a command and the first byte of the reply, measured on the UART lines with an oscilloscope, falls into seventeen distinct groups. Each group corresponds to a number of leading tag bytes that matched, so the reply time reveals part of a tag the device was supposed to keep to itself.
 
-## What the weakness is
-
-A [[Side channel]] is information about secret data that escapes through the *physical behaviour* of a computation, not through its defined outputs. The function returns the right answer; how long it took, how much current it drew and what it radiated while computing depend on the values it handled. The three channels that matter for microcontrollers:
+The three channels that matter for microcontrollers:
 
 | Channel | What is observed | What it depends on |
 |---|---|---|
@@ -84,9 +82,9 @@ CWE-208 covers timing discrepancies; CWE-1300 covers physical side channels.
 
 ## How it arises
 
-**Timing.** A processor executes one instruction after another, each taking a number of clock cycles. If a secret decides *which* instructions run — an early \`return\` in a comparison, an \`if (key_bit)\` in a loop, a division or multiplication that takes a data-dependent number of cycles on some cores, a table lookup whose access time depends on the address — then the cycle count is a function of the secret. The seventeen groups in the opening problem are 0 to 16 leading bytes matching in an early-exit comparison.
+**Timing.** A processor executes one instruction after another, each taking a number of clock cycles. If a secret decides *which* instructions run (an early \`return\` in a comparison, an \`if (key_bit)\` in a loop, a division or multiplication that takes a data-dependent number of cycles on some cores, a table lookup whose access time depends on the address), then the cycle count is a function of the secret. The seventeen groups in the MAC example above are 0 to 16 leading bytes matching in an early-exit comparison.
 
-**Power.** In CMOS logic, significant current flows from the supply only when a node changes state: charging a gate and wire capacitance to the supply voltage takes energy of roughly ½CV² per transition. When a 32-bit register is loaded, the number of bits that flip — and for precharged buses, the number of ones, the [[Hamming weight]] — sets how much charge moves in that clock cycle. The supply current therefore carries a small component proportional to the data being processed, superimposed on a large component that depends on the instruction sequence.
+**Power.** In CMOS logic, significant current flows from the supply only when a node changes state: charging a gate and wire capacitance to the supply voltage takes energy of roughly ½CV² per transition. When a 32-bit register is loaded, the number of bits that flip (and for precharged buses, the number of ones, the [[Hamming weight]]) sets how much charge moves in that clock cycle. The supply current therefore carries a small component proportional to the data being processed, superimposed on a large component that depends on the instruction sequence.
 
 Two consequences follow, at concept level:
 
@@ -189,7 +187,7 @@ ${VERIFY_FIXED}\`\`\`
 The length test may return early because the tag length is visible to anyone watching the link. The bookkeeping records only pass/fail and does the same work for both.` },
     `## Harder application
 
-A firmware team implements the PIN limiter of lesson 3 correctly: the attempt counter is written to flash before the comparison. A colleague points out that on their MCU a flash write is clearly visible as a rise in supply current lasting a few milliseconds, and that the *success* path performs a second write (to reset the counter) while the failure path does not. Explain what an observer of the supply current learns, whether it matters given that the device also replies "OK" or "denied", and in which variant of the design it would matter a great deal (hint: consider a design that decrements the counter only *after* a failed comparison, and an adversary who can cut power quickly). What does this tell you about analysing countermeasures in combination?`,
+A firmware team implements the PIN limiter of lesson 3 correctly: the attempt counter is written to flash before the comparison. On their MCU a flash write is clearly visible as a rise in supply current lasting a few milliseconds, and that the *success* path performs a second write (to reset the counter) while the failure path does not. Explain what an observer of the supply current learns, whether it matters given that the device also replies "OK" or "denied", and in which variant of the design it would matter a great deal (hint: consider a design that decrements the counter only *after* a failed comparison, and an adversary who can cut power quickly). What does this tell you about analysing countermeasures in combination?`,
     { t: 'refs', items: [
       { title: 'CWE-208: Observable Timing Discrepancy', url: 'https://cwe.mitre.org/data/definitions/208.html' },
       { title: 'CWE-1300: Improper Protection of Physical Side Channels', url: 'https://cwe.mitre.org/data/definitions/1300.html' },

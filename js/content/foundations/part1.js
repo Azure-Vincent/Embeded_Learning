@@ -8,18 +8,19 @@ const learning = {
   summary: 'Predict, attempt, explain. Why reading is not the same as being able to do it, and how to read the two tables in a datasheet that keep parts alive.',
   skills: ['fnd-learn-loop', 'fnd-datasheet'],
   blocks: [
-    `## The problem
+    `## What a tutorial leaves out
 
-You follow a tutorial: an LED and a resistor on a microcontroller pin. It lights. A week later you replace the LED
-with a small buzzer you found in a drawer. The board resets every time the buzzer sounds, and after a few tries that
-pin never works again.
-
-Nothing in the tutorial was wrong. It told you *what to connect*. It did not tell you *what limits the connection*:
+A tutorial transfers a procedure: it says *what to connect*. Engineering needs the model behind the procedure,
+because the next circuit is never exactly the one in the tutorial. The model covers *what limits the connection*:
 how much current a pin can supply, what happens to the supply rail when you exceed it, and where the manufacturer
-writes those limits down. A tutorial transfers a procedure. Engineering needs the model behind the procedure, because
-the next circuit is never exactly the one in the tutorial.
+writes those limits down.
 
-This lesson is about how to build that model on purpose, and how this course checks that you have it.`,
+For example, a tutorial circuit with an LED and a resistor on a microcontroller pin works as described. Replacing
+the LED with a small buzzer can make the board reset every time the buzzer sounds, and after a few tries the pin can
+stop working for good. Nothing in the tutorial was wrong. It gave the connections and left out the limits.
+
+This lesson covers how to build that model on purpose, how this course checks that you have it, and how to read
+the datasheet tables where a part's limits are written.`,
 
     `## Why reading feels like learning and is not
 
@@ -80,7 +81,7 @@ Write the observation even when it matches the prediction, and especially when i
 (left menu, **Lab notebook**) stored in your browser; you can download it as Markdown. A paper notebook or a text file
 in your project's Git repository works just as well. The tool does not matter. The habit does.`,
 
-    { t: 'callout', kind: 'mistake', title: 'Changing three things and noting none', md: `The board does not work, so you swap the cable, move a wire and re-flash, all at once. Now it works. You do not know which change fixed it, so the fault will come back and you will be no faster at finding it. Change one thing, write it down, test.` },
+    { t: 'callout', kind: 'mistake', title: 'Changing three things and noting none', md: `Swapping the cable, moving a wire and re-flashing all at once may get a dead board working, but it does not show which change fixed it. The fault will come back and you will be no faster at finding it. Change one thing, write it down, test.` },
 
     `## Reading a datasheet: the two tables that keep parts alive
 
@@ -123,7 +124,7 @@ Table 9. DC characteristics (VDD = 3.3 V, TA = 25 C)
 
     `### Worked example: may I drive this LED?
 
-You want a bright indicator and plan to run an LED at 20 mA straight from an output pin of the fictional part above.
+Given: an LED to be run at 20 mA, for a bright indicator, straight from an output pin of the fictional part above.
 
 1. **Find the per-pin limit.** Table 5 says 40 mA. 20 mA is below it.
 2. **Ask which table that came from.** Table 5 is absolute maximum. It answers "what destroys the pin", not "what may
@@ -137,8 +138,8 @@ You want a bright indicator and plan to run an LED at 20 mA straight from an out
 5. **Decide.** Run the LED at 8 mA or less from the pin, or switch the LED with a transistor so the pin supplies only
    a small control current. Both are designs inside the guaranteed range.
 
-The same reasoning applies to the buzzer in the opening problem: its current exceeded what the pin and the supply
-were specified for.`,
+The same reasoning applies to the buzzer example at the start of this lesson: its current exceeded what the pin and
+the supply were specified for.`,
 
     { t: 'predict', q: `Using the excerpt above: the supply is 3.3 V. A sensor module powered from 5 V drives its output to 5 V when active. You connect that output directly to an input pin of the example part. What happens, according to the datasheet?`, choices: [
       { t: 'It reads as logic 1 and nothing else happens: 5 V is well above VIH, and a higher level only adds noise margin.', why: `It is above VIH, so it would read as 1, but you have checked only the table that describes behaviour. Look at what Table 5 allows on a pin.` },
@@ -173,7 +174,7 @@ If you cannot find a limit you need, that absence is information: you may not as
 
 ### See a pin limit at work
 
-The tool below is a model of the worked example: an LED and a series resistor on an output pin. Set **Pin current limit** to the 8 mA of the fictional Table 9, then move the resistor and watch the current readout against that limit. Find the smallest standard resistor that keeps the pin inside it, then tick **Leave the resistor out** to see what the opening problem's "it worked in the tutorial" hides. The resistor arithmetic behind the readout is the subject of the Electronics section; here, concentrate on which number you are comparing with which limit.`,
+The tool below is a model of the worked example: an LED and a series resistor on an output pin. Set **Pin current limit** to the 8 mA of the fictional Table 9, then move the resistor and watch the current readout against that limit. Find the smallest standard resistor that keeps the pin inside it, then tick **Leave the resistor out** to see what a tutorial circuit that "works" can hide. The resistor arithmetic behind the readout is the subject of the Electronics section; here, concentrate on which number you are comparing with which limit.`,
 
     { t: 'widget', name: 'led-resistor', props: { vsupply: 3.3, vf: 2.0 }, caption: 'A model, not a measurement: the LED is a fixed voltage drop and the pin an ideal source. The 8 mA figure is this lesson\'s fictional part, not any real chip\'s limit.' },
 
@@ -237,14 +238,15 @@ const bench = {
   summary: 'What to buy first, what to add later, what each instrument is for, which boards are for learning and which are competition hardware, and how to stay safe.',
   skills: ['fnd-bench-plan', 'fnd-safety'],
   blocks: [
-    `## The problem
+    `## What bench equipment is for
 
-Your first program is flashed. The board should print a line every second. The terminal is empty.
+Each instrument on a bench lets you test a different class of hypothesis directly. Buying equipment is deciding
+which questions you want to be able to answer.
 
-The fault could be in the code, the baud rate, the USB cable, the wrong serial port, a wire in the wrong breadboard
-row, or the supply. With only a board and a laptop you can do one thing: change the code and try again. That tests
-one of six hypotheses, slowly. Each instrument on a bench exists to let you test a different class of hypothesis
-directly. Buying equipment is deciding which questions you want to be able to answer.
+For example, when a freshly flashed board should print a line every second and the terminal stays empty, the fault
+could be in the code, the baud rate, the USB cable, the wrong serial port, a wire in the wrong breadboard row, or
+the supply. With only a board and a laptop, the one available test is to change the code and try again, which tests
+one of those six hypotheses, slowly.
 
 This lesson sorts the equipment into three tiers by *the questions it answers*, so you buy the next tool when you
 meet the question, not before.`,
@@ -429,20 +431,21 @@ const linux = {
   summary: 'The shell commands you actually need, how a USB board becomes /dev/ttyUSB0, why you need the dialout group, and what quietly steals serial ports.',
   skills: ['fnd-linux-serial'],
   blocks: [
-    `## The problem
+    `## Why serial ports fail on Linux, and where the causes are recorded
 
-You plug in the board and run the flash command. It answers:
+Flashing and monitoring a board go through a serial device file such as \`/dev/ttyUSB0\`. Three failures are common
+on a new Ubuntu installation: the port exists but cannot be opened, the port never appears, or the port appears for
+about two seconds and vanishes. The first one looks like this when the flash command runs:
 
 \`\`\`text
 Could not open /dev/ttyUSB0, the port is busy or doesn't exist.
 ([Errno 13] could not open port /dev/ttyUSB0: [Errno 13] Permission denied: '/dev/ttyUSB0')
 \`\`\`
 
-Or, worse, the port is not there at all. Or it is there for two seconds and vanishes.
-
-The tempting fix is \`sudo\` in front of everything. That creates root-owned files in your project, breaks the next
-build, and hides the cause. Each of those three symptoms has a specific cause that Linux will tell you about if you
-know where to look. This lesson is about where to look.`,
+Each of the three symptoms has a specific cause, and Linux records it in a place you can read. Putting \`sudo\` in
+front of everything is the tempting fix, but it creates root-owned files in your project, breaks the next build, and
+hides the cause. This lesson covers the shell commands you need, how a USB board becomes a device file, and where
+to look when that chain breaks.`,
 
     `## Shell essentials
 
@@ -554,7 +557,7 @@ crw-rw---- 1 root dialout 188, 0 Nov 13 10:02 /dev/ttyUSB0`, explain: [
 
     `## Permissions: the dialout group
 
-Line 11 above explains the "Permission denied" in the opening problem. A device node is a file, and Linux applies
+Line 11 above explains the "Permission denied" error shown at the start of this lesson. A device node is a file, and Linux applies
 ordinary file permissions to it. On Ubuntu, serial ports belong to the group \`dialout\` (the name is a leftover
 from dial-up modems). A normal user is not in that group, so falls under "everyone else" and gets no access.
 
@@ -651,7 +654,8 @@ If you had typed \`/dev/ttyUSB0\` from habit, the tool would report that the por
 
     `## Harder application: diagnose from the log
 
-A classmate using Ubuntu sends you this and says "my cable must be broken, the port keeps disappearing":
+The following \`dmesg\` output comes from an Ubuntu machine on which the serial port keeps disappearing. The
+proposed explanation is a broken cable:
 
 \`\`\`text
 usb 1-2: new full-speed USB device number 9 using xhci_hcd
@@ -680,7 +684,7 @@ Notice what made this quick: the log was read line by line, and each line elimin
 
     `## When the node is fine and the terminal is still empty
 
-Everything in this lesson checks the left half of the chain in the figure: enumeration, driver, device node, permissions. Suppose all of that passes and nothing arrives. The fault is now to the right of the bridge chip, and Linux cannot tell you more. One test separates the two halves cleanly.
+Everything in this lesson checks the left half of the chain in the figure: enumeration, driver, device node, permissions. If all of that passes and nothing arrives, the fault is to the right of the bridge chip, and Linux cannot tell you more. The loopback test separates the two halves.
 
 **The loopback test.** On a separate USB-to-UART adapter, disconnect the target and join the adapter's own TX pin to its own RX pin with one jumper wire. Open the port in a terminal program and type. Every character you type leaves on TX and comes straight back on RX, so it appears on the screen.
 

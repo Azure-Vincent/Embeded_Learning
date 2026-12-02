@@ -58,19 +58,21 @@ export default {
   summary: 'Most of a firmware image is code you did not write, running on parts you did not make. How to know what is in it, where each piece came from, and that what arrived is what was sent.',
   skills: ['def-d-component-inventory', 'def-d-pin-verify', 'def-d-hw-provenance'],
   blocks: [
-    `## The problem
+    `## What the supply chain is and why it needs an inventory
 
-A flight-controller image is 310 KB. The team that ships it wrote about 40 KB of that. On a Tuesday morning a supplier publishes an advisory: every version of its TCP/IP stack before a certain release mishandles one option field in a received packet. Your product uses that stack.
+The supply chain of a firmware product is everything in the shipped unit that the product team did not write or make: SDKs, an RTOS, middleware, libraries, the toolchain, prebuilt binaries and the electronic parts. Most of a firmware image is third-party code. Supply chain security means knowing which components are in each release, in which version, from which source, and who is responsible for each, so that a published flaw can be matched to the product and fixed. A product with components nobody can identify cannot be assessed when an advisory appears.
 
-Three questions follow, in this order. *Which version is in the image that customers are flying today?* *Is the affected code even compiled in?* *Who on the team is responsible for that component?*
+For example, a fictional flight-controller image is 310 KB, of which the team that ships it wrote about 40 KB. A supplier publishes an advisory: every version of its TCP/IP stack before a certain release mishandles one option field in a received packet. The product uses that stack. Responding to the advisory needs three answers, in this order:
 
-On many projects none of the three has an answer. The stack arrived inside a vendor SDK zip that somebody unpacked into the source tree four years ago. The directory has no version file. The engineer who did it has left. The advisory might be critical or irrelevant, and the team cannot tell which.
+1. Which version is in the image that customers are flying today?
+2. Is the affected code compiled in?
+3. Who on the team is responsible for that component?
 
-Nothing in this story is a coding error by the team. The weakness is that the product contains components nobody can identify. This lesson is about being able to identify them.
+On many projects none of the three is known. The stack arrived inside a vendor SDK zip that was unpacked into the source tree four years ago, the directory has no version file, and the engineer who added it has left. The advisory might be critical or irrelevant, and the team cannot tell which. The team made no coding error. The weakness is that the product contains components nobody can identify.
 
 ## What an image is made of
 
-The **Security lifecycle** lesson in Embedded Security listed "SBOM generated" as one line on a release checklist. Here is what stands behind that line. A typical microcontroller image contains:
+The **Security lifecycle** lesson in Embedded Security listed "SBOM generated" as one line on a release checklist. This section describes what stands behind that line. A typical microcontroller image contains:
 
 | Layer | Examples | How it usually arrives |
 |---|---|---|
@@ -204,7 +206,7 @@ The fictional flight controller lists its TCP/IP stack like this:
 |---|---|---|---|---|
 | TCP/IP stack | inside \`vendor_sdk/\`, unpacked from a zip | unknown | none | none |
 
-Work through it in the order the opening questions were asked.
+The steps follow the order of the three questions at the start of this lesson.
 
 1. **Identify.** Look for version macros or a changelog inside the directory. If none identify it, download candidate upstream releases, hash their files and compare with the files in your tree until one matches. Files that match no release have been modified locally: capture those differences as a patch.
 2. **Record.** Add the row: upstream name, exact version, source URL, digest of the upstream archive, and the list of local patches.
@@ -212,7 +214,7 @@ Work through it in the order the opening questions were asked.
 4. **Assign.** Name an owner, and subscribe that person to the supplier's security advisories.
 5. **Generate.** Have the build emit the SBOM entry from this data, so the inventory cannot drift from what is built.
 
-Only now can the team read the advisory, see that their version is in the affected range, and start the triage that lesson 3 describes.`,
+With the row complete, the team can read the advisory, see that their version is in the affected range, and start the triage that lesson 3 describes.`,
     { t: 'callout', kind: 'note', md: PAPER },
     { t: 'exercise', prompt: `The component list below is everything the team behind a fictional telemetry node could reconstruct for last year's release.
 
@@ -259,7 +261,7 @@ How do you know the controls in this lesson are working, not just written down?
 
 ## Harder application
 
-Your contract manufacturer reports that the specified SPI flash chip is unavailable for six months and proposes an "equivalent" part from a broker, with the same footprint and command set. The schedule is tight, and firmware tests pass on five sample boards.
+Given: the specified SPI flash chip is unavailable for six months, and the contract manufacturer proposes an "equivalent" part from a broker, with the same footprint and command set. The schedule is tight, and firmware tests pass on five sample boards.
 
 Write the questions you would need answered before agreeing, covering at least: the traceability of the proposed parts; what a passing functional test on five samples does and does not show; which security properties of your design depend on the flash chip (think about write-protection features, any one-time-programmable area, and what the **Flash encryption** lesson in Embedded Security assumed about external flash); what incoming inspection would be proportionate; and how the substitution should be recorded so that affected serial numbers can be found later. Then state what you would propose instead if the answers are not available.`,
     { t: 'refs', items: [

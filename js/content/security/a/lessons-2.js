@@ -9,11 +9,13 @@ const dataAtRest = {
   summary: 'What encrypting flash does and does not achieve, how ESP32 chips do it, and why confidentiality without integrity is half a mechanism.',
   skills: ['sec-a-data-rest'],
   blocks: [
-    `## The problem
+    `## Why stored data needs encryption
 
-A Wi-Fi sensor stores the customer's network password in flash. The module uses an external SPI flash chip, as most ESP32 modules do. A returned unit ends up on a resale site. Whoever buys it can clip onto the flash chip, read every byte in under a minute, and search the dump for the SSID.
+Encryption of data at rest makes the bytes on a memory chip meaningless without something the reader does not have. It is needed wherever a device keeps secrets in memory that can be read directly, and its whole value depends on where the key is.
 
-Secure boot does not help: it checks code, and it hides nothing. Locking the debug port does not help: the flash chip is a separate part with its own pins. The property you need is that the bytes on the chip are meaningless without something the reader does not have. That is encryption of data at rest, and its whole value depends on where the key is.`,
+For example, a Wi-Fi sensor stores the customer's network password in flash, and the module uses an external SPI flash chip, as most ESP32 modules do. Anyone who obtains a unit, for instance a returned one sold on a resale site, can clip onto the flash chip, read every byte in under a minute, and search the dump for the SSID.
+
+Secure boot does not help: it checks code, and it hides nothing. Locking the debug port does not help: the flash chip is a separate part with its own pins.`,
 
     `## What it is
 
@@ -219,13 +221,13 @@ const secureUpdate = {
   summary: 'An update mechanism that accepts only authentic, current firmware and survives losing power at any instant.',
   skills: ['sec-a-update', 'sec-a-secure-c'],
   blocks: [
-    `## The problem
+    `## Why the update path needs its own protection
 
-Version 1.2 of your lock firmware has a flaw in its pairing code. You fix it in 1.3, sign it and push it to the fleet. A month later someone with one lock and a copy of the 1.2 update file, which is correctly signed by you, installs 1.2 over 1.3 and uses the old flaw.
+The update mechanism is the most privileged feature a device has, because it replaces everything else. It needs its own threat model. A signature check on the image is necessary, and it leaves two failures open.
 
-The signature check passed, as it should: the file is authentic. Authentic is not the same as current. And there is a second way this goes wrong that involves no adversary at all: a battery dies halfway through writing 1.3 and the lock never starts again.
+The first is rollback. A signature shows that an image is authentic, which is not the same as current. For example, version 1.2 of the lock firmware has a flaw in its pairing code and version 1.3 fixes it. Someone with one lock and a copy of the 1.2 update file, which carries a valid vendor signature, can install 1.2 over 1.3 and use the old flaw. The signature check passes, as it should.
 
-The update mechanism is the most privileged feature a device has. It replaces everything else. It needs its own threat model.`,
+The second involves no adversary at all. If the battery dies halfway through writing 1.3 and the design has no recovery path, the lock never starts again.`,
 
     `## Threat model for the update path
 
@@ -436,7 +438,7 @@ void confirm_running_image(void)
 
     `## Harder application: when the adversary controls the channel completely
 
-Suppose updates are delivered by a phone app over BLE, and the adversary controls a phone. They cannot forge images. What is left to them? They can withhold updates so the device stays on a flawed version (the device cannot detect this alone; the back end can notice devices that never report the new version). They can offer the device a genuine image for a sibling product (signed header fields stop that). They can interrupt at the worst moment, repeatedly (power-fail safety and authenticate-before-erase stop that turning into a brick or worn-out flash). And they can replay an old "update available" message (the version floor makes it harmless). Work through each against your design and write down which test in your list covers it.`,
+In this case updates are delivered by a phone app over BLE, and the adversary controls a phone. They cannot forge images, and four actions remain open to them. They can withhold updates so the device stays on a flawed version (the device cannot detect this alone; the back end can notice devices that never report the new version). They can offer the device a genuine image for a sibling product (signed header fields stop that). They can interrupt at the worst moment, repeatedly (power-fail safety and authenticate-before-erase stop that turning into a brick or worn-out flash). And they can replay an old "update available" message (the version floor makes it harmless). Work through each against your design and write down which test in your list covers it.`,
   ],
   quiz: [
     { q: 'An update file for an old firmware version carries a valid vendor signature. Without anti-rollback, what does the device do when offered it?', kind: 'security',
@@ -485,11 +487,9 @@ const debugAndMemory = {
   summary: 'Closing the doors that bypass everything else, and limiting what a bug in running firmware can reach.',
   skills: ['sec-a-debug-lock', 'sec-a-secure-c'],
   blocks: [
-    `## The problem
+    `## Why debug access and memory protection matter
 
-The lock now has secure boot, encrypted flash and signed updates. A returned unit arrives on your bench. You connect a debug probe to the four pads next to the microcontroller, halt the CPU, and read the pairing key out of RAM.
-
-Every mechanism so far assumed that the only way to interact with the chip is through the firmware. The debug port is a second way, and by design it has more authority than the firmware does: it can read and write any memory, set the program counter and single-step past any check. The ROM's serial download mode is a third way. Until these are closed, the rest is decoration.
+Secure boot, encrypted flash and signed updates all assume that the only way to interact with the chip is through the firmware. The debug port is a second way, and by design it has more authority than the firmware does: it can read and write any memory, set the program counter and single-step past any check. The ROM's serial download mode is a third way. Until these are closed, the other mechanisms protect very little. For example, on a lock that has all three mechanisms and an open debug port, a probe connected to the four pads next to the microcontroller can halt the CPU and read the pairing key out of RAM.
 
 The second half of this lesson deals with a different gap. Once the doors are closed, the remaining way in is a bug in the firmware itself. Memory protection decides how far such a bug reaches.`,
 
@@ -746,11 +746,17 @@ const lifecycle = {
   summary: 'Where security work happens between the first requirement and the last supported device: requirements, review, coding rules, analysis, release hardening and response.',
   skills: ['sec-a-lifecycle', 'sec-a-secure-c'],
   blocks: [
-    `## The problem
+    `## Why mechanisms need a process around them
 
-A product passes its penetration test in the week before launch. Two findings are fixed in a hurry. Eighteen months later a researcher reports a flaw in the update parser. There is no process for receiving the report, nobody knows which library versions are in the shipped image, the engineer who owned the signing key has left, and it turns out a third of the fleet was built with the development configuration because the factory used an old script.
+A security lifecycle is the work that surrounds the protective mechanisms: deciding, checking, recording and maintaining. A product can contain every mechanism in this section and still fail because that work was not done. Typical failures of this kind:
 
-None of that is a missing mechanism. Every mechanism in this section existed in the design. What was missing is the work around them: deciding, checking, recording and maintaining. This lesson lays that work out as a sequence you can follow on a project of any size.`,
+- the only penetration test runs in the week before launch, and its findings are fixed in a hurry;
+- a researcher later reports a flaw in the update parser, and there is no process for receiving the report;
+- nobody knows which library versions are in the shipped image;
+- the engineer who owned the signing key has left;
+- part of the fleet was built with the development configuration because the factory used an old script.
+
+None of these is a missing mechanism. This lesson lays the surrounding work out as a sequence you can follow on a project of any size.`,
 
     `## The phases
 

@@ -16,11 +16,11 @@ const lessons = [
     summary: 'How a few pins give an outside tool control of the processor: the TAP, the DAP, and why two wires are enough.',
     skills: ['dbg-jtag-swd-id'],
     blocks: [
-      `## The problem
+      `## What a debug interface is and why it exists
 
-Your firmware hangs before it initialises the UART. There is no log, because the code that would print it never ran. \`printf\` debugging needs working firmware to debug broken firmware.
+A debug interface lets an outside tool stop the processor, read its registers and memory, and step it, without any cooperation from the code. Every modern microcontroller has hardware for this, reached through a handful of dedicated pins. The two interfaces you will meet are **JTAG** and **SWD**.
 
-What you want is a way to stop the processor from the outside, read its registers and memory, and step it, without any cooperation from the code. Every modern microcontroller has hardware for exactly this, reached through a handful of dedicated pins. The two interfaces you will meet are **JTAG** and **SWD**.`,
+Without such an interface, the only view into a program is what the program prints, and \`printf\` debugging needs working firmware to debug broken firmware. For example, firmware that hangs before it initialises the UART produces no log, because the code that would print it never ran.`,
       `## Theory: JTAG
 
 JTAG (IEEE 1149.1) was designed for testing soldered boards, and debug was added on top. It is a way of shifting bits through registers inside a chip.
@@ -100,7 +100,7 @@ On Arm chips the debug pins do not connect to the processor directly. They conne
 
 A MEM-AP has three registers that do nearly all the work: \`CSW\` (access size and options), \`TAR\` (the address) and \`DRW\` (the data). To read a word of memory the tool writes the address to TAR and reads DRW.
 
-That is the whole trick. The processor's debug control registers are themselves **memory-mapped** (in the \`0xE000_Exxx\` region on Cortex-M), as are flash, RAM and every peripheral. A debugger that can read and write memory can therefore halt the core, read its registers, set breakpoints and program flash, all with ordinary memory accesses through the MEM-AP.`,
+The processor's debug control registers are themselves **memory-mapped** (in the \`0xE000_Exxx\` region on Cortex-M), as are flash, RAM and every peripheral. A debugger that can read and write memory can therefore halt the core, read its registers, set breakpoints and program flash, all with ordinary memory accesses through the MEM-AP.`,
       { t: 'figure', caption: 'The path from your keyboard to a register. Each box only understands the layer next to it.',
         svg: `<svg viewBox="0 0 640 150" role="img" aria-label="GDB to OpenOCD to probe to debug port to access port to memory bus">
 <g fill="none" stroke="var(--line)" stroke-width="1.5">
@@ -234,11 +234,11 @@ The settings are chip-specific and some are irreversible. For the MSPM0L2228 the
     summary: 'CMSIS-DAP, J-Link, ST-Link, XDS110, DAPLink and Espressif\'s options, and how to choose and wire one.',
     skills: ['dbg-probe-choose'],
     blocks: [
-      `## The problem
+      `## What a debug probe is for
 
-Your computer has USB. The chip has SWD or JTAG at 1.8 V or 3.3 V with tight timing. Something has to sit between them, and the market offers a dozen names: J-Link, ST-Link, CMSIS-DAP, DAPLink, XDS110, ESP-Prog, FT2232 boards. Development kits add to the confusion by having one of these built in.
+A debug probe sits between the computer's USB port and the chip's SWD or JTAG pins, which run at 1.8 V or 3.3 V with tight timing. Probes are sold under a dozen names: J-Link, ST-Link, CMSIS-DAP, DAPLink, XDS110, ESP-Prog, FT2232 boards. Many development kits also have one of these built in.
 
-You need to know what the box does, which software can drive which box, and what the wiring must include.`,
+This lesson covers what the box does, which software can drive which box, and what the wiring must include.`,
       `## Theory: a probe is a protocol converter
 
 A **debug probe** (or debug adapter) receives commands over USB and turns them into precisely timed SWD or JTAG waveforms at the target's voltage. It has no idea what your program is. The intelligence lives in the host software (OpenOCD, pyOCD, a vendor IDE), which knows the chip and decides which bits to shift.
@@ -302,7 +302,7 @@ Probes differ in three ways:
         solution: `GND, VTref (to the 1.8 V I/O rail), SWCLK, SWDIO and **nRESET**. The reset line is the one that defeats the remap: the probe asserts reset, begins the SWD connection, sets the core to halt on reset, and releases the line. The core stops at the first instruction, before the code that reconfigures the pin. Without nRESET you would have to win a 2 ms race by hand.` },
       `## Harder application: when the probe is the thing that is broken
 
-You plug in a development board and the debug tool reports "no probe found". Before touching the target, divide the problem as you would any other:
+Given: a development board is plugged in and the debug tool reports "no probe found". Before touching the target, divide the problem as you would any other:
 
 1. **Does USB see the probe?** \`lsusb\` on Linux, Device Manager on Windows. Nothing listed means cable (many USB cables are charge-only), port or the probe's own firmware.
 2. **Does the OS let your user open it?** On Linux a probe typically needs a udev rule. OpenOCD ships a rules file for the probes it supports; "LIBUSB_ERROR_ACCESS" is this problem.
@@ -355,11 +355,11 @@ Write down which step failed. "It doesn't connect" is five different problems wi
     summary: 'Interface, target and board files, the three servers, and the commands that halt, read memory and program flash.',
     skills: ['dbg-openocd-run'],
     blocks: [
-      `## The problem
+      `## What OpenOCD is for
 
-GDB understands C, symbols and stack frames. It knows nothing about SWD, flash controllers or your probe. The probe knows nothing about C. You need a program in the middle that speaks GDB's remote protocol on one side and drives the probe on the other, and that knows your chip well enough to halt it and to erase and write its flash.
+**OpenOCD** (Open On-Chip Debugger) is the common open-source program that sits between GDB and a debug probe. GDB understands C, symbols and stack frames, and knows nothing about SWD, flash controllers or the probe. The probe knows nothing about C. OpenOCD speaks GDB's remote protocol on one side and drives the probe on the other, and it knows the chip well enough to halt it and to erase and write its flash.
 
-**OpenOCD** (Open On-Chip Debugger) is the common open-source program for this. The price of its flexibility is configuration: you must tell it which probe, which transport and which chip.`,
+The price of its flexibility is configuration: you must tell it which probe, which transport and which chip.`,
       `## Theory
 
 ### Three kinds of configuration file
@@ -579,11 +579,11 @@ The guided steps in the tool's own task list continue from there into GDB, which
     summary: 'Connecting, breakpoints in flash, watchpoints, stepping, memory and registers, and debugging optimised code.',
     skills: ['dbg-gdb-drive'],
     blocks: [
-      `## The problem
+      `## What a debugger adds to printf
 
-A variable called \`armed\` is supposed to be zero. Somewhere in a 12,000-line firmware, something sets it to a nonzero value. No line of code assigns to it that way. Adding \`printf\` calls shows that it is zero before a function and nonzero after, and each rebuild-flash-run cycle to narrow it down takes a minute.
+GDB is a debugger. It stops the processor on a chosen condition, such as a write to one memory location, and shows the call stack, variables, registers and memory at that instant. With a remote target it does this for firmware running on a chip.
 
-A debugger answers the question directly: stop the processor at the instant that memory location is written, and show the call stack.`,
+It replaces searches that are slow with \`printf\`. For example, a variable called \`armed\` in a 12,000-line firmware is supposed to be zero, something sets it to a nonzero value, and no line of code assigns to it that way. Adding \`printf\` calls shows that it is zero before a function and nonzero after, and each rebuild-flash-run cycle to narrow it down takes a minute. A debugger answers the question directly: it stops the processor at the instant that memory location is written and shows the call stack.`,
       `## Theory
 
 ### Connecting: the first session, in order
@@ -709,7 +709,7 @@ continue`,
 **Halting stops the core, not the world.** Timers may keep counting, a watchdog may keep running and reset the chip while you read a variable, and the other end of a UART or radio link does not wait. Many chips have debug-freeze options for timers and watchdogs; look for them in the reference manual. Espressif's OpenOCD is expected to take care of the chip's watchdogs while the target is halted (a property of that fork, not checked in this project); if an ESP32 board still resets under the debugger, look at the watchdog options in \`menuconfig\`.`,
       `## Worked example: catching a corruption with a watchpoint
 
-The file \`examples/debugging/gdb_practice.c\` is a small **host** program with the bug from the problem statement. It is here so you can practise the commands with nothing but \`gcc\` and \`gdb\`. The same commands work on a target.`,
+The file \`examples/debugging/gdb_practice.c\` is a small **host** program with the bug described at the start of this lesson: a variable \`armed\` that becomes nonzero although no line assigns to it that way. It is here so you can practise the commands with nothing but \`gcc\` and \`gdb\`. The same commands work on a target.`,
       { t: 'code', lang: 'c', status: 'host-tested', caption: 'examples/debugging/gdb_practice.c (extract). Built with gcc -Wall -Wextra -std=c11 -g -O0 -fno-stack-protector: no warnings. Running it prints name=pressure armed=0x0000412d samples=6.',
         code: String.raw`struct sensor_state {
     char    name[8];      /* 8 bytes */
@@ -795,7 +795,7 @@ Options, in order of preference: build with \`-Og\`, which optimises without des
         solution: `6 words × 4 bytes = 24 bytes. The words start at \`0x20001F40, …44, …48, …4C, …50, …54\`, so the last is at **0x20001F54**. Because the stack grows downward, these are the six most recently pushed words, the newest first.` },
       `## Harder application: the stuck loop
 
-A board stops responding. No fault, no reset, it just hangs. Plan the session before reading the suggested one.
+Given: a board stops responding, with no fault and no reset. Plan the session before reading the suggested one.
 
 1. **Attach without resetting.** A reset would destroy the evidence. Connect and \`halt\` (in GDB, \`Ctrl-C\` after \`continue\`, or \`monitor halt\`).
 2. **\`bt\`.** Where is it? A hang is nearly always a loop waiting for something that never happens.
@@ -851,11 +851,11 @@ Try it in the simulated session below.`,
     summary: 'From a crash to a source line: the Cortex-M exception frame and CFSR, and the ESP32 Guru Meditation report.',
     skills: ['dbg-fault-decode'],
     blocks: [
-      `## The problem
+      `## What post-mortem analysis is
 
-A device in the field stops, or resets every few hours. With a debugger attached you find the processor spinning in a function called \`HardFault_Handler\` or \`Default_Handler\`: an empty infinite loop. The program that crashed is gone from the program counter. The backtrace shows one frame.
+Post-mortem analysis is working out, after a crash, where the program was and why it faulted. It is the method for a device in the field that stops, or resets every few hours.
 
-It looks as if there is nothing to go on. In fact the processor wrote down exactly where it was and why it faulted. You need to know where to read it.`,
+A debugger attached to such a device typically finds the processor spinning in a function called \`HardFault_Handler\` or \`Default_Handler\`, which is an empty infinite loop. The program counter no longer points into the code that crashed, and the backtrace shows one frame. The evidence still exists: on taking the fault, the processor wrote down exactly where it was and why it faulted. This lesson shows where to read it.`,
       `## Theory: what a Cortex-M does on a fault
 
 When a Cortex-M core takes any exception, including a fault, it **pushes eight words onto the current stack** before running the handler:
@@ -936,7 +936,7 @@ If the handler has pushed anything before you halted, the frame is no longer exa
 Without a debugger attached, the same information can be saved: the handler copies the eight words and CFSR to a RAM region that survives reset, or to flash, and the firmware reports it over the console on the next boot. That is how a fault in the field becomes a bug report with a line number.`,
       `## Worked example: decoding a fault
 
-A Cortex-M4 firmware faults. In the handler you read:
+Given: a Cortex-M4 firmware faults, and these values are read in the handler:
 
 \`\`\`
 lr   = 0xfffffff9
@@ -949,7 +949,7 @@ BFAR = 0x40001000
 
 Step by step:
 
-1. \`lr = 0xFFFFFFF9\`: bit 2 is clear, so the frame is on MSP. Good, that is where we looked.
+1. \`lr = 0xFFFFFFF9\`: bit 2 is clear, so the frame is on MSP, which is the stack that was dumped.
 2. \`CFSR = 0x00008200\`: bits 15 and 9. BFSR is \`0x82\`: **PRECISERR** and **BFARVALID**.
 3. So this is a precise bus fault and \`BFAR = 0x40001000\` is the address that was accessed.
 4. Stacked PC is \`0x0800026A\`: even, in flash, and xPSR \`0x61000000\` has bit 24 set, so the frame is believable and this is the faulting instruction. Stacked LR is \`0x08000431\`: the caller returns to \`0x08000430\`, so the call is the instruction just before that address.
@@ -1048,7 +1048,7 @@ A structure pointer is null and the code reads the field at offset 4. Predict wh
 | MSPM0L2228 (Cortex-M0+) | Main flash starts at address 0, so a **read** of address 4 does not fault at all: it silently returns the reset vector. A write through the pointer does not change flash; whether it raises a HardFault is for TI's documentation or a test to settle, and there are no status registers either way | If it faults: stacked PC. If it does not: wrong data propagates, and you need a watchpoint or an assertion |
 | ESP32 | \`Guru Meditation Error ... (LoadProhibited)\`, EXCVADDR = 0x00000004 | The printed backtrace, decoded by \`idf.py monitor\` |
 
-The middle row is the lesson. On a chip with memory mapped at address zero, a null-pointer read is not caught by hardware. The only protection is your own check, or an MPU region covering the low addresses if the core has an MPU and you configure it. Do not rely on a crash to tell you a pointer was null.`,
+The middle row shows the general point: on a chip with memory mapped at address zero, a null-pointer read is not caught by hardware. The only protection is your own check, or an MPU region covering the low addresses if the core has an MPU and you configure it. Do not rely on a crash to tell you a pointer was null.`,
       { t: 'widget', name: 'debug-session', props: { scenario: 'bad-pointer' }, caption: 'A pointer goes wrong before the crash. Use a watchpoint to find where.' },
       { t: 'refs', items: [
         { title: 'Arm CMSIS 6 (core headers define SCB, CFSR bit positions)', url: 'https://github.com/ARM-software/CMSIS_6' },

@@ -54,13 +54,18 @@ export default {
   summary: 'A threat list says what could happen. An attack tree shows how; a control map shows what stops, notices and answers each step; a risk estimate under real constraints says what to fix first and what to write down as accepted.',
   skills: ['def-d-attack-tree', 'def-d-control-map', 'def-d-risk-rank'],
   blocks: [
-    `## The problem
+    `## Why a threat list needs further analysis
 
-The team building the Skylark flight controller has done the work from the **Embedded threat modelling** lesson in Embedded Security. They have a one-page model: assets, adversaries, entry points and fourteen threats. Release is in ten weeks, and after features and testing there are eight engineer-weeks left for security work.
+A threat model, as built in the **Embedded threat modelling** lesson in Embedded Security, answers *what are we protecting and from whom*. It produces a list of threats. The list does not say which weakness an attacker would use first, whether a proposed fix blocks a path or only makes one step less convenient, or what stays exposed once the available effort is spent. Security effort is always limited, so a team that works from the list alone tends to fund the items that are argued for most strongly. This lesson adds the analysis that turns the model into an ordered plan: decompose each attacker objective into steps, attach controls to steps, estimate risk under the product's constraints, and record what remains.
 
-In the planning meeting the technical director wants to encrypt update packages, because "then nobody can analyse our firmware". The hardware engineer wants the debug header locked. The release engineer wants the signing key moved off the build server. A developer points out that the bootloader accepts older versions. Everyone is right that their item is a weakness. The fourteen-line threat list does not say which item an attacker would actually use, whether a proposed fix blocks a path or only makes one step less convenient, or what is left exposed after the eight weeks are spent.
+The lesson uses one example throughout, a fictional flight controller called Skylark. Its team has a one-page threat model with assets, adversaries, entry points and fourteen threats. Release is in ten weeks, and after features and testing eight engineer-weeks are left for security work. Four mitigations have been proposed:
 
-The earlier lesson answered *what are we protecting and from whom*. This lesson adds the analysis that turns that answer into an ordered plan: decompose each attacker objective into steps, attach controls to steps, estimate risk under the product's constraints, and record what remains.
+- encrypt update packages, so that the firmware is harder to analyse;
+- lock the debug header;
+- move the signing key off the build server;
+- stop the bootloader accepting older versions.
+
+Each addresses a real weakness. Choosing among them, and stating what is left open afterwards, needs the methods in this lesson.
 
 ## The inputs you already have
 

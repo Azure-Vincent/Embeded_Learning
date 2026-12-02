@@ -197,15 +197,11 @@ export default {
   summary: 'A valid signature only says the key holder signed these bytes. The path from commit to signed image is an attack surface, and each stage needs a gate that can refuse.',
   skills: ['def-d-coding-gates', 'def-d-signing-process', 'def-d-pipeline-review'],
   blocks: [
-    `## The problem
+    `## Why the pipeline that signs firmware needs protecting
 
-A product has secure boot, done correctly: an immutable first stage, a public-key digest in one-time-programmable memory, a signature check on every image. The **Secure boot** lesson in Embedded Security would pass it.
+A firmware pipeline is the sequence of steps that turns a commit into a signed image: the repository, the build machine, the tests, the signing service and the release store. Secure coding, a secure build and code signing are the controls applied along it. They matter because a signature verifies *who* approved the bytes and carries no judgement about *what* the bytes do. Secure boot therefore moves the whole security question upstream, into the pipeline that decides what gets signed. An adversary who cannot break the signature scheme attacks that pipeline instead, and an honest mistake in the pipeline has the same effect.
 
-The company's continuous-integration (CI) server builds every commit on the main branch and signs the result with the production key, which is stored as a secret variable in the CI settings. A contractor's change to the build script is merged on a busy afternoon after a one-line review. The script now adds one extra source file to the image.
-
-Every device in the field will accept that image. The signature is genuine. The boot chain is working exactly as designed.
-
-A signature verifies *who* approved the bytes. It carries no judgement about *what* the bytes do. Secure boot therefore moves the whole security question upstream, into the pipeline that decides what gets signed. An adversary who cannot break the signature scheme attacks that pipeline instead. So does an honest mistake.
+For example, take a product whose secure boot is done correctly: an immutable first stage, a public-key digest in one-time-programmable memory, a signature check on every image. Its continuous-integration (CI) server builds every commit on the main branch and signs the result with the production key, which is stored as a secret variable in the CI settings. A change to the build script that adds one extra source file to the image is merged after a one-line review. Every device in the field accepts the resulting image, because the signature is genuine and the boot chain works as designed.
 
 ## The pipeline as an attack surface
 
@@ -259,7 +255,7 @@ A sanitizer reports only what a test executes. A host build also differs from th
 
 ### Mandatory review
 
-Every change to a protected branch is approved by someone other than its author, and the repository enforces this; it is not a custom. Review is the only gate that can ask "should this code exist?" and the only one that reliably catches a deliberate back door. For it to hold: the build scripts, CI configuration and signing configuration are covered by the same rule (the opening story's change was to a build script); and administrators cannot bypass it silently.
+Every change to a protected branch is approved by someone other than its author, and the repository enforces this, so it does not depend on habit. Review is the only gate that can ask "should this code exist?" and the only one that reliably catches a deliberate back door. For it to hold, the build scripts, CI configuration and signing configuration are covered by the same rule (the change in the example at the start of this lesson was to a build script), and administrators cannot bypass it silently.
 
 | Gate | Catches well | Misses |
 |---|---|---|
@@ -330,7 +326,7 @@ Three limits. Reproducibility shows the binary corresponds to the source; it doe
 
 ## Code signing done properly
 
-The **Key management** lesson in Embedded Security established that the signing key is the most valuable secret a product has, and warned against sharing one key between development and production. Here is the process built around it.
+The **Key management** lesson in Embedded Security established that the signing key is the most valuable secret a product has, and warned against sharing one key between development and production. This section describes the process built around it.
 
 **Where the key lives.** In an [[HSM]] or other hardware token that performs the signature internally and will not export the private key, or on a machine kept offline and used only for signing. The property you want is that *using* the key requires access to one controlled place, and *copying* it is not possible at all. A key in a file, a repository or a CI variable can be copied without trace.
 
@@ -406,7 +402,7 @@ If you counted statement 6 as a weakness: pinning and isolation are what make st
 
 ## Harder application
 
-At 18:00 on a Friday a customer reports that a fielded unit resets when it receives a particular malformed frame. A developer has a three-line fix by 19:00. One of the two production signing approvers is on a flight until Sunday. The customer wants an update tonight, and a manager suggests that the developer build the fix locally and that the remaining approver "just sign it this once".
+Given: at 18:00 on a Friday a customer reports that a fielded unit resets when it receives a particular malformed frame. A three-line fix exists by 19:00. One of the two production signing approvers is unreachable until Sunday. The customer wants an update the same night, and the proposal on the table is that the developer builds the fix locally and the remaining approver signs it alone as a one-off.
 
 Write the response you would give. Decide which controls can be relaxed safely and which cannot, and say why. Consider: what the customer could be given tonight that is not a production-signed image (a configuration change, a filter upstream of the device, a development-signed build on a unit returned to development state, if your design allows that); what the minimum set of gates for an emergency release should be; and what should be changed in the process afterwards so that the same situation next time does not depend on one traveller. A good answer treats the emergency path as something designed in advance, with its own rules, instead of an exception made up on the night.`,
     { t: 'refs', items: [

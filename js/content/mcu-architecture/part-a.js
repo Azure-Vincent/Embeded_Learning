@@ -10,13 +10,14 @@ export default [
     summary: 'What is inside the black rectangle, and why the answer decides how much board you have to design around it.',
     skills: ['mcu-sk-classify'],
     blocks: [
-      `## The problem
+      `## What the four terms describe
 
-You are handed a parts list for a battery-powered door sensor. One candidate is "ESP32-WROOM-32E", another is
-"MSPM0L2228", a third is a "Cortex-A53 applications processor". All three "run code". Which of them can you solder
-down next to a battery and a reed switch and expect to work, and which needs a dozen supporting chips first?
-
-You cannot answer from the name of the CPU. You have to know what else is in the package.`,
+Microcontroller (MCU), microprocessor (MPU), system on chip (SoC) and module are names for how much of a computer is
+integrated into one part. The class decides what the board must add before the part can run code, so it has to be
+known before a part is chosen. For example, a parts list for a battery-powered door sensor may offer an
+"ESP32-WROOM-32E", an "MSPM0L2228" and a "Cortex-A53 applications processor". All three run code, but only some of
+them work when soldered down next to a battery and a reed switch; the others need a dozen supporting chips first.
+The class cannot be read from the name of the CPU. It depends on what else is in the package.`,
 
       `## Theory: it is about what is integrated
 
@@ -164,13 +165,13 @@ semaphores for the last one. You will meet all three ideas later in this section
     summary: 'Fetch, decode, execute: the loop underneath every line of C, and why a load/store machine makes register access look the way it does.',
     skills: ['mcu-sk-trace-exec'],
     blocks: [
-      `## The problem
+      `## Why one C statement takes several steps
 
-A debugger halts your firmware and shows \`pc = 0x0800_0124\`, eight registers full of hex, and one line of assembly.
-The C source line it claims to be on is \`count += 1;\` and yet single-stepping takes three steps to get past it.
-Why three? And why did an interrupt that fired "during" that line see the old value of \`count\`?
-
-To answer you need the model of what the processor does on each step.`,
+A CPU runs a program as a sequence of machine instructions, and one line of C usually compiles to several of them.
+The fetch, decode, execute cycle is the model of what the processor does on each step. It is needed to read what a
+halted debugger shows (a value such as \`pc = 0x0800_0124\`, eight registers full of hex and one line of assembly)
+and to reason about interrupts. For example, single-stepping past the C line \`count += 1;\` on a global takes three
+steps, and an interrupt that fires partway through that line sees the old value of \`count\`.`,
 
       `## Theory: the cycle
 
@@ -286,7 +287,7 @@ preserves all registers. What value does memory hold after instruction 5?`,
 
       `## Harder application
 
-A colleague writes \`if (sensor_ready) { value = sensor_data; }\` where both variables are written by an interrupt
+Take the statement \`if (sensor_ready) { value = sensor_data; }\`, where both variables are written by an interrupt
 handler. Using only the load/store model, describe a sequence in which \`value\` receives data belonging to the
 *next* reading rather than the one that set \`sensor_ready\`. (The handler runs between the load of \`sensor_ready\`
 and the load of \`sensor_data\`. The fix, taking both under one protected section, is the subject of the
@@ -329,11 +330,13 @@ RTOS section.)`,
     summary: 'A peripheral register is an address. Learn to find it in a datasheet, write to it safely, and see why the compiler must be told it is special.',
     skills: ['mcu-sk-register', 'mcu-sk-bitops'],
     blocks: [
-      `## The problem
+      `## What a peripheral register is
 
-A vendor example turns an LED on with \`gpio_set_level(5, 1)\`. You are asked to do the same from a 200-byte
-bootloader stub that cannot link the vendor library. Somewhere under that function call is one store instruction to
-one address. Which address, which value, and how do you find them without the library?`,
+A peripheral register is a location at a fixed address through which software controls or observes hardware. Every
+driver call ends in loads and stores to such addresses. A vendor call such as \`gpio_set_level(5, 1)\`, which turns
+an LED on, ends in one store instruction of one value to one address. Code that cannot link the vendor library, for
+example a 200-byte bootloader stub, has to perform that store itself, so the address and the value must be found in
+the datasheet or the register headers. This lesson covers how to find them and how to write a register safely.`,
 
       `## Theory: peripherals live in the address space
 
@@ -401,8 +404,8 @@ gives the access its meaning.
 On a real chip the path is the same, only longer. For the original ESP32, ESP-IDF v6.1's register headers
 (\`soc/reg_base.h\`, \`soc/gpio_reg.h\`) put the GPIO block at base \`0x3FF4_4000\`, with \`GPIO_OUT_REG\` at offset
 \`0x04\`, the write-1-to-set register \`GPIO_OUT_W1TS_REG\` at \`0x08\` and the write-1-to-clear register
-\`GPIO_OUT_W1TC_REG\` at \`0x0C\`. The opening problem therefore has a short answer: for a pin below 32,
-\`gpio_set_level(5, 1)\` ends in one store of \`0x0000_0020\` (bit 5) to address \`0x3FF4_4008\`. The pin must already
+\`GPIO_OUT_W1TC_REG\` at \`0x0C\`. For a pin below 32, the call
+\`gpio_set_level(5, 1)\` therefore ends in one store of \`0x0000_0020\` (bit 5) to address \`0x3FF4_4008\`. The pin must already
 be configured as a GPIO output; that is separate register work, covered in the GPIO lesson. Find the same three
 registers in the GPIO register summary of the technical reference manual: locating that table is the skill.`,
 
@@ -616,11 +619,14 @@ enables in separate registers.)`,
     summary: 'Which memory forgets at reset, which forgets at power-off, which wears out, and which can never be changed again.',
     skills: ['mcu-sk-memtype'],
     blocks: [
-      `## The problem
+      `## Why the memory type matters
 
-A data logger stores a 4-byte "last sample index" in flash every second so it can resume after a power cut. It works
-on the bench for a week. Units in the field start returning corrupt indices after a few months, and a few will not
-boot. Nothing in the code changed. What did the designer not know about flash?`,
+A microcontroller holds data in several kinds of memory: SRAM, mask ROM, flash, EEPROM and one-time-programmable
+fuses. They differ in whether data survives reset and power-off, in how a write works, and in how many writes the
+memory tolerates. Data placed in the wrong kind causes failures that appear late. For example, a data logger that
+stores a 4-byte "last sample index" in flash every second, so that it can resume after a power cut, can work on the
+bench for a week, then return corrupt indices after a few months in the field, with a few units that will not boot,
+although nothing in the code changed. The cause is flash endurance, described below.`,
 
       `## Theory: four behaviours to tell apart
 
@@ -657,7 +663,7 @@ into 1. So:
   program/erase cycles: commonly in the range of ten thousand to a hundred thousand for MCU flash. Look up the figure
   for your part; do not assume.
 
-Now the logger: one erase per second is 86,400 a day. A block rated for 10,000 cycles is past its guaranteed life in
+For the data logger in the example above, one erase per second is 86,400 a day. A block rated for 10,000 cycles is past its guaranteed life in
 under three hours of that treatment. The rating is a guaranteed minimum, not the point of failure: cells usually go on
 working well beyond it, then fail gradually and unevenly, which is why the bench test passed and the field units died
 one by one.`,

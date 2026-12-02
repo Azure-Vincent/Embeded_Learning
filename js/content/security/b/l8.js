@@ -55,15 +55,13 @@ export default {
   summary: 'What changes when the adversary holds the board: reading memories, probing buses, replacing parts. Tamper evidence, tamper response, secure elements, and how all of it feeds the threat model.',
   skills: ['sec-b-physical-threats'],
   blocks: [
-    `## The problem
+    `## What changes with physical access
 
-A smart lock stores its pairing key in an external SPI flash chip. The firmware is carefully written: bounded copies, constant-time comparison, a persistent rate limit, authenticated updates, debug port disabled. A locksmith's apprentice, curious, unscrews the inside cover, clips a programmer onto the eight pins of the flash chip, and reads the whole memory in under a minute. The key is at offset 0x3F000.
+Software controls act when the processor runs the software. With the device in hand, an adversary can work *around* the processor, and none of the defences from the previous seven lessons applies.
 
-No line of the firmware executed during that minute. Which of the previous seven lessons could have prevented it?
+For example, a smart lock stores its pairing key in an external SPI flash chip. The firmware is carefully written: bounded copies, constant-time comparison, a persistent rate limit, authenticated updates, debug port disabled. With the inside cover removed, a programmer clipped onto the eight pins of the flash chip reads the whole memory in under a minute, including the key at offset 0x3F000. No line of the firmware executes during that minute.
 
-## What changes with physical access
-
-None of them, and that is the point of this lesson. Software controls act when the processor runs the software. With the device in hand, an adversary can work *around* the processor:
+The actions available with physical access:
 
 | Action | What it reaches | Skill and equipment (roughly) |
 |---|---|---|
@@ -84,7 +82,7 @@ This lesson therefore does not teach a new defect in code. It teaches how to rev
 
 Go back to the block diagram of an MCU system from the architecture section and look at every line that leaves a chip package.
 
-- **External flash and EEPROM.** The interface is a public standard and the chip answers anyone who asserts chip-select. If the MCU can read it without a key, so can a programmer. Data here is protected only by encryption with a key that is kept somewhere else — inside the MCU — which is what flash encryption on the ESP32 family provides (part A).
+- **External flash and EEPROM.** The interface is a public standard and the chip answers anyone who asserts chip-select. If the MCU can read it without a key, so can a programmer. Data here is protected only by encryption with a key that is kept somewhere else, inside the MCU, which is what flash encryption on the ESP32 family provides (part A).
 - **Buses.** A key that is stored in a secure chip and then sent to the MCU over I²C in the clear has been exported onto a pair of probe-able wires. The same holds for a keypad matrix, a display bus showing a one-time code, or a "door open" GPIO driving a relay: whoever can touch the wire can read or drive it.
 - **Single-wire decisions.** If a secure element verifies a PIN and signals the result by raising one line, the adversary does not need the PIN; they need a wire to that line. A component's verdict has to arrive in a form that cannot be forged by the wire: an authenticated message bound to a fresh challenge.
 - **Trust in components.** Firmware usually assumes the flash chip is the flash chip that was fitted. A replacement that returns one image when hashed and another when executed, or a sensor emulator, breaks assumptions no code checked.

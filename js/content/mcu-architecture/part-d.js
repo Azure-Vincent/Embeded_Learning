@@ -10,12 +10,15 @@ export default [
     summary: 'Three ways RAM is used, how each one fails on a chip with no memory protection, and the order in which a multi-byte value is laid out in memory.',
     skills: ['mcu-sk-stack', 'mcu-sk-endian'],
     blocks: [
-      `## The problem
+      `## Why RAM use has to be planned
 
-A device runs for eleven days and then reports a configuration value of 1,953,719,668 instead of 100. No code
-writes that variable after start-up. Printed as bytes, the number is \`'t' 'e' 's' 't'\`. Something else wrote
-text over it. On a PC the operating system would have stopped the offending program with a segmentation fault. On
-this microcontroller nothing stopped anything. Why not, and what wrote there?`,
+Firmware uses RAM in three ways: static variables, the stack and the heap. A microcontroller normally has no memory
+protection between them, so when one of them grows or is written past its bounds, it overwrites another and nothing
+stops it. On a PC the operating system would stop the offending program with a segmentation fault. For example, a
+device can run for eleven days and then report a configuration value of 1,953,719,668 instead of 100, although no
+code writes that variable after start-up. Printed as bytes, the number is \`'t' 'e' 's' 't'\`: something else wrote
+text over it. This lesson covers how each kind of storage fails, and the order in which the bytes of a multi-byte
+value are laid out in memory.`,
 
       `## Theory: three kinds of storage
 
@@ -130,7 +133,7 @@ the state of the heap, which breaks timing guarantees.`,
           { t: 'Memory above the array: other locals, saved registers, the return address', ok: true, why: 'The array is filled from low to high addresses; the frame\'s saved state lies at higher addresses, pushed earlier.' },
           { t: 'Nothing: the write faults at the end of the array', why: 'Nothing in C or in the hardware marks the end of a local array; they are plain stores.' },
         ],
-        reveal: 'The stack grows down, but buffers fill upward, straight toward the saved return address. That geometry is what makes stack buffer overflows exploitable, and it is the answer to this lesson\'s opening problem in the other direction: text written past the end of some buffer landed on a neighbouring variable. The security section\'s \`stack-smash\` tool lets you do it deliberately against a simulated target.' },
+        reveal: 'The stack grows down, but buffers fill upward, straight toward the saved return address. That geometry is what makes stack buffer overflows exploitable, and it is the answer to this lesson\'s opening example in the other direction: text written past the end of some buffer landed on a neighbouring variable. The security section\'s \`stack-smash\` tool lets you do it deliberately against a simulated target.' },
 
       `### Finding out how much stack you use
 
@@ -262,11 +265,14 @@ signed 16-bit number is negative, then shifts: −2047. The intended value is \`
     summary: 'The register set, modes and stacks, the exception model, faults and the MPU, and what differs between the Cortex-M4F in the MAX78000 and the Cortex-M0+ in the MSPM0L2228.',
     skills: ['mcu-sk-cortexm', 'mcu-sk-irq'],
     blocks: [
-      `## The problem
+      `## Why the exception model matters
 
-The debugger halts in a function called \`HardFault_Handler\`. The call stack shows only that one function. LR holds
-\`0xFFFF_FFF9\`, which is not an address in your program. The firmware was working yesterday. Where was the
-processor when it went wrong, and why? Everything you need is in memory; you have to know where the core put it.`,
+Arm Cortex-M is the CPU architecture of two course platforms: the Cortex-M4F in the MAX78000 and the Cortex-M0+ in
+the MSPM0L2228. Its register set, its two stack pointers and its exception model determine how interrupts are entered
+and what a debugger shows after a crash. For example, after a fault the debugger halts in a function called
+\`HardFault_Handler\`, the call stack shows only that one function, and LR holds \`0xFFFF_FFF9\`, which is not an
+address in the program. Where the processor was when the fault happened is recorded in memory, and finding it
+requires knowing where the core put it.`,
 
       `## Theory
 
@@ -387,7 +393,7 @@ Two details matter when you decode a frame by hand:
 
       `## Worked example: where did it fault?
 
-Back to the opening problem. LR = \`0xFFFF_FFF9\` means "thread mode, frame on MSP". So the frame is at MSP. With the
+Take the HardFault described at the start of this lesson. LR = \`0xFFFF_FFF9\` means "thread mode, frame on MSP". So the frame is at MSP. With the
 core halted on the *first* instruction of the handler (before the handler's own prologue has pushed anything and
 moved SP), the debugger shows:
 
@@ -547,12 +553,13 @@ the core up).`,
     summary: 'An open instruction set built from a small base and optional extensions: registers and their ABI names, the control and status registers that run the trap mechanism, and where RISC-V appears on the course platforms.',
     skills: ['mcu-sk-riscv', 'mcu-sk-irq'],
     blocks: [
-      `## The problem
+      `## Where RISC-V appears and why it needs its own model
 
-You move a project from the original ESP32 to an ESP32-C3 because of cost. The C code compiles. The crash dump,
-however, no longer talks about the registers you learned: it lists \`MEPC\`, \`MCAUSE\`, \`MTVAL\`, \`RA\`, \`SP\`, \`A0\`.
-Meanwhile the MAX78000 on the next bench has a second core that the documentation calls "RV32". To debug either,
-you need a second mental model beside the Cortex-M one.`,
+RISC-V is the second CPU architecture on the course platforms. The ESP32-C3 and ESP32-C6 are RISC-V chips, and the
+MAX78000 has a second core that its documentation calls "RV32". C code moved to one of them from another
+architecture still compiles, but the registers and the trap mechanism are different. For example, when a project
+moves from the original ESP32 to an ESP32-C3, the crash dump lists \`MEPC\`, \`MCAUSE\`, \`MTVAL\`, \`RA\`, \`SP\` and
+\`A0\` in place of the Xtensa registers. Debugging either chip needs a second model beside the Cortex-M one.`,
 
       `## Theory
 

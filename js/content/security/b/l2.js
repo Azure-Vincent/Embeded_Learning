@@ -80,19 +80,7 @@ export default {
   summary: 'Fixed-width arithmetic wraps. When the wrapped value feeds a bounds check or an allocation, the check passes and the copy does not fit.',
   skills: ['sec-b-safe-length', 'sec-b-sanitizer-tests'],
   blocks: [
-    `## The problem
-
-A firmware update handler receives \`offset\` and \`len\` in each packet and writes \`len\` bytes at \`offset\` into a 256-byte staging buffer. The author did write a bounds check:
-
-\`\`\`c
-uint16_t end = offset + len;
-if (end > 256) return ERR_RANGE;
-memcpy(&staging[offset], data, len);
-\`\`\`
-
-A reviewer sends \`offset = 65530\` and \`len = 10\`. The check passes. The copy starts 65 kilobytes past the buffer.
-
-## What the weakness is
+    `## What the weakness is
 
 Every C integer type has a fixed number of bits. When a result does not fit, something other than the mathematical answer is stored:
 
@@ -101,6 +89,16 @@ Every C integer type has a fixed number of bits. When a result does not fit, som
 - **Conversions** to a narrower type discard high bits; conversions between signed and unsigned keep the bit pattern and change the meaning, so \`-1\` becomes the largest unsigned value.
 
 The weakness (CWE-190, integer overflow or wraparound; CWE-191 for underflow) is not the wrap itself. It is that the wrapped value is then *trusted* as a length, an index or a size. The usual end result is the buffer overflow of the previous lesson, reached through a check that looks correct.
+
+For example, a firmware update handler receives \`offset\` and \`len\` in each packet and writes \`len\` bytes at \`offset\` into a 256-byte staging buffer, behind this bounds check:
+
+\`\`\`c
+uint16_t end = offset + len;
+if (end > 256) return ERR_RANGE;
+memcpy(&staging[offset], data, len);
+\`\`\`
+
+With \`offset = 65530\` and \`len = 10\` the check passes, and the copy starts 65 kilobytes past the buffer.
 
 ## How it arises
 

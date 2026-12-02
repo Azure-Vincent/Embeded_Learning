@@ -10,14 +10,18 @@ const isrSafe = {
   summary: 'What can go wrong when an interrupt handler and the main program touch the same data, and the small set of patterns that make sharing safe.',
   skills: ['ec-isr-shared-data', 'ec-ring-buffer'],
   blocks: [
-    `## The problem: a counter that loses counts
+    `## Why data shared with an interrupt needs protection
 
-A flow meter produces one pulse per millilitre. A pin interrupt adds each pulse to \`pending_ml\`; the main loop takes
-pulses off that counter as it accounts for them. On the bench the totals match. In a long test the device reports less
-liquid than was actually delivered, by a small and different amount each run. No line of code looks wrong.
+Interrupt-safe programming covers the rules for data that both an interrupt handler and the main program use. It
+applies to almost all firmware, because interrupts are how a microcontroller receives bytes, counts pulses and keeps
+time, and the handler has to pass its results to the rest of the program. A C statement is not one indivisible step,
+and an interrupt can arrive between any two machine instructions. Shared data that is accessed without protection is
+therefore sometimes updated wrongly, in a way that depends on timing.
 
-The cause is that a C statement is not one indivisible step, and an interrupt can arrive between any two machine
-instructions.
+For example, a flow meter produces one pulse per millilitre. A pin interrupt adds each pulse to \`pending_ml\`, and the
+main loop takes pulses off that counter as it accounts for them. Short bench tests give matching totals. In a long
+test the device reports less liquid than was actually delivered, by a small and different amount each run, although
+each line of the source is correct when read on its own.
 
 ## Theory
 
@@ -642,10 +646,10 @@ int main(void)
       solution: 'The struct is 6 bytes, so the copy takes several load/store instructions. An interrupt in the middle yields, for example, the old `x` with the new `y` and `z` — a sample that was never measured. Fix 1: a critical section around the copy (mask interrupts, copy, restore). Fix 2: a sequence counter the ISR increments on every update; main reads the counter, copies, reads the counter again, and retries if it changed. A third option is a ring buffer of whole samples, with the ISR publishing each sample by advancing `head` only after all three fields are written.' },
     `## A harder case: the lock that the ISR cannot wait for
 
-A developer protects a shared log buffer with a flag: \`while (busy) {} busy = true; … busy = false;\`. Main takes the
-"lock" and is interrupted. The ISR also wants to log, finds \`busy\` set, and waits for it to clear. Main can only clear
-it after the ISR returns. The ISR can only return after main clears it. The system is deadlocked with interrupts
-effectively blocked for ever.
+Consider a shared log buffer protected with a flag: \`while (busy) {} busy = true; … busy = false;\`. If main takes the
+"lock" and is then interrupted by an ISR that also logs, the ISR finds \`busy\` set and waits for it to clear. Main can
+only clear it after the ISR returns, and the ISR can only return after main clears it. The system is deadlocked with
+interrupts effectively blocked for ever.
 
 An interrupt handler can never wait for the code it interrupted. The safe designs are the ones in this lesson: mask the
 interrupt around main's access, or give the ISR its own queue that main drains. (The flag "lock" also has a race in the
@@ -704,14 +708,19 @@ const alignment = {
   summary: 'Why types have alignment requirements, where padding comes from, what packed structs cost, and how to move data to and from a wire format without relying on any of it.',
   skills: ['ec-alignment-padding', 'ec-serialize'],
   blocks: [
-    `## The problem: the same parser faults on a smaller chip
+    `## Why the address of a value matters
 
-A protocol parser reads a 32-bit sequence number that starts at byte 1 of a received packet:`,
+Alignment is the requirement that a value of a given type sits at an address that is a multiple of some number,
+usually the type's size. Compilers arrange variables and struct fields to satisfy it, which is where struct padding
+comes from. It becomes the programmer's concern when code reads multi-byte values out of byte buffers, as protocol
+parsers and storage formats do. A misaligned access works on some CPUs and faults on others, so the same source can
+run on one chip and fail on another. For example, this line reads a 32-bit sequence number that starts at byte 1 of a
+received packet:`,
     code(C`
 uint32_t seq = *(uint32_t *)&packet[1];
 `, 'pseudo', { caption: 'Runs on the Cortex-M4 prototype. On the Cortex-M0+ production board it ends in a HardFault.' }),
-    `Nothing changed in the source. What changed is how the CPU treats a 4-byte load from an address that is not a
-multiple of 4.
+    `The source is the same on both boards. The difference is how each CPU treats a 4-byte load from an address that is
+not a multiple of 4.
 
 ## Theory: alignment
 
@@ -808,7 +817,7 @@ address, the field offset inside it may not be. This is the single most common c
 ported from a Cortex-M4 to a Cortex-M0+ or a RISC-V core.` },
     `## The second reason the cast is wrong: strict aliasing
 
-Suppose the address *is* aligned. \`*(uint32_t *)&packet[4]\` is still not valid C, for a reason that has nothing to do
+Even when the address is aligned, \`*(uint32_t *)&packet[4]\` is not valid C, for a reason that has nothing to do
 with the CPU. The standard says an object may be accessed only through an lvalue of **its own type** (allowing for
 \`const\`/\`volatile\` and for the signed/unsigned twin), or through a **character type** (C11 §6.5 ¶7). This is the
 **effective type** rule, usually called **strict aliasing**. \`packet\` is an array of \`uint8_t\`; reading four of its
@@ -1133,8 +1142,8 @@ int main(void)
     `## A harder case: a fault that depends on the link order
 
 A DMA or radio driver receives packets into \`static uint8_t rx_buf[64];\` and the parser casts \`rx_buf + 4\` to a
-\`uint32_t *\`. It works for months. Then someone adds an unrelated one-byte global variable, the linker places
-\`rx_buf\` at an odd address, and the product starts faulting.
+\`uint32_t *\`. This can work for months. If an unrelated one-byte global variable is then added and the linker places
+\`rx_buf\` at an odd address, the product starts faulting.
 
 A \`uint8_t\` array has alignment 1: the linker may put it anywhere. The earlier success was luck. This is why alignment
 bugs are worth removing at the source level and not by experiment: use byte-wise access or \`memcpy\`, or, where a
@@ -1197,16 +1206,22 @@ const defensive = {
   summary: 'Every copy has a bound, every length from outside is checked, every return value is looked at, and size arithmetic is done so that it cannot wrap.',
   skills: ['ec-bounded-copy', 'ec-validate-lengths'],
   blocks: [
-    `## The problem: a device name that unlocks the device
+    `## Why C code must check its own inputs
 
-A configuration command lets a user set a device name. The handler copies the name into a field of a settings struct:
-\`strcpy(settings.name, received_name);\`. The field is 16 bytes. Next to it in the struct is \`admin_enabled\`. A name
-of 16 characters or more writes past the field, and the 17th byte lands in the flag.
+Defensive C is a set of coding habits for handling data the program does not control: packets, commands, files and
+values from other devices. C needs them because the language has no bounds checks, its library functions trust the
+sizes they are given, and nothing forces a caller to look at an error return. Code without these habits has memory
+corruption bugs, and many of those are security vulnerabilities.
 
-Nothing here is exotic. The language has no bounds checks, the library function copies until it finds a zero byte, and
-the data came from outside. This lesson is the set of habits that make this class of bug hard to write. It is the
-bridge to the security section, where you will exploit exactly these mistakes in a simulated device and then verify
-the fixes. All such exercises in this course run against intentionally vulnerable simulations.
+For example, a configuration command lets a user set a device name, and the handler copies the name into a field of a
+settings struct with \`strcpy(settings.name, received_name);\`. The field is 16 bytes. Next to it in the struct is
+\`admin_enabled\`. A name of 16 characters or more writes past the field, and the 17th byte lands in the flag. All three
+conditions are ordinary: the language has no bounds checks, the library function copies until it finds a zero byte, and
+the data came from outside.
+
+This lesson covers the habits that make this class of bug hard to write. It leads into the security section, where
+you will exploit exactly these mistakes in a simulated device and then verify the fixes. All such exercises in this
+course run against intentionally vulnerable simulations.
 
 ## Rule 1: every copy has a bound, and the bound is the destination's size
 
@@ -1504,7 +1519,7 @@ Decide for each call what the system should do on failure (retry, use a safe def
 and write it down as code. If a result really is irrelevant, say so with \`(void)\` so the next reader knows it was a
 decision. GCC's \`warn_unused_result\` attribute lets a function insist that its callers check.`,
     { t: 'callout', kind: 'security', title: 'Fail closed', md:
-`When a check cannot be completed — a length is out of range, a read failed, a state variable has an impossible value —
+`When a check cannot be completed (a length is out of range, a read failed, a state variable has an impossible value),
 take the **safe** path: reject the packet, keep the lock locked, stop the motor. Code structured as "assume success
 unless an error is detected" fails open when an error path is forgotten. Initialise result variables to the failure
 value and set them to success only at the single point where every check has passed. The security section returns to

@@ -20,13 +20,13 @@ export default {
   summary: 'The buses from the Protocols section, read again as attack surface: what someone on the wire can observe, inject and impersonate, and which links need authentication.',
   skills: ['def-c-bus-threats', 'def-c-can-auth', 'def-c-usb-restrict'],
   blocks: [
-    `## The problem
+    `## Why wired buses need a security review
 
-A battery pack controller has five links. A fuel-gauge chip on I2C, an external flash chip on SPI, a 3-pin UART header for service, a CAN connection to the machine it powers, and a USB port for diagnostics. A field report arrives: a pack opened its main contactor while the machine was running. The CAN log shows a well-formed "open contactor" frame with a correct CRC and the identifier the machine controller always uses. The machine controller's own log shows it never sent that frame.
+UART, I2C, SPI, CAN and USB carry most of the traffic inside an embedded product and between it and its neighbours. None of the five says anything about *who* is driving the wire. Each protocol defines bits, frames and error detection against noise, and a frame that is well formed is accepted whichever party sent it. A product that relies on a bus for a secret, a security verdict or a safety command therefore needs protection that the protocol does not supply.
 
-Every layer you learned in the Protocols section worked as specified. So which part of the system was supposed to notice that the frame came from the wrong place?
+For example, take a battery pack controller with five links: a fuel-gauge chip on I2C, an external flash chip on SPI, a 3-pin UART header for service, a CAN connection to the machine it powers, and a USB port for diagnostics. A node on the CAN segment other than the machine controller sends a well-formed "open contactor" frame with a correct CRC and the identifier the machine controller always uses. The pack opens its main contactor while the machine is running. Every layer described in the Protocols section worked as specified, and no part of the system was designed to notice that the frame came from the wrong place.
 
-The answer is that no part was. None of these five buses says anything about *who* is driving the wire. This lesson goes through each bus with that in mind, then decides which links on a board need more than the protocol gives them.`,
+This lesson goes through each bus with that in mind, then decides which links on a board need more than the protocol gives them.`,
     { t: 'callout', kind: 'sim', md: SCOPE },
     `## What a bus protocol does and does not promise
 
@@ -60,7 +60,7 @@ Three patterns turn an on-board bus into a security problem.
 
 **A secret crosses the bus in the clear.** A key read from an external EEPROM at boot, or firmware loaded from an external SPI flash, is visible to a logic analyser on those pins. The flash encryption lesson in Embedded Security deals with data at rest in external memory; the same data is in transit on the bus every time it is read.
 
-**A security decision crosses the bus as a plain value.** Suppose a host MCU asks a companion chip "is this accessory genuine?" and the chip answers with one byte, 1 or 0. An interposer that cuts the trace and always answers 1 defeats the check without knowing any key. The fix is the challenge–response idea from the Replay lesson: the answer must be a MAC or signature over a fresh challenge chosen by the party making the decision, so that only the genuine chip can produce it and yesterday's answer does not work today.
+**A security decision crosses the bus as a plain value.** For example, a host MCU asks a companion chip "is this accessory genuine?" and the chip answers with one byte, 1 or 0. An interposer that cuts the trace and always answers 1 defeats the check without knowing any key. The fix is the challenge–response idea from the Replay lesson: the answer must be a MAC or signature over a fresh challenge chosen by the party making the decision, so that only the genuine chip can produce it and yesterday's answer does not work today.
 
 **A sensor value drives a safety decision.** A temperature or current reading from an I2C sensor is whatever the bus delivers. Authenticating a low-cost sensor is rarely possible, so the defence is in the consumer: range and rate-of-change checks, a second independent measurement for decisions that matter, and a defined safe reaction when readings are implausible.`,
     { t: 'ascii', text: String.raw`   Decision in the clear                     Decision bound to a key
@@ -74,7 +74,7 @@ Three patterns turn an on-board bus into a security problem.
 
 The CAN lesson in Protocols stated the root cause in one sentence: CAN has no notion of who sent a frame. Three consequences follow from mechanisms you already know.
 
-1. **Spoofing.** A node transmits a frame with an identifier that another node normally owns. Receivers filter on identifier and accept it. This is what happened to the battery pack.
+1. **Spoofing.** A node transmits a frame with an identifier that another node normally owns. Receivers filter on identifier and accept it. This is the battery pack example at the start of this lesson.
 2. **Flooding.** Arbitration always lets the lowest identifier win. A node that transmits a very low identifier continuously wins every arbitration, and every other node waits. No rule limits how often a node may transmit.
 3. **Silencing a node through error handling.** Fault confinement makes a controller take *itself* off the bus when its transmit error counter grows too large. That is a safety feature against a faulty node. It can be turned against a healthy one by a party that deliberately disturbs that node's frames, as the Protocols lesson noted.
 
@@ -195,11 +195,11 @@ The MCU, fuel gauge, flash and secure element are separate chips on one board in
 2. **External flash (SPI)**: firmware is readable and replaceable. *Measure:* secure boot so that modified firmware does not run; flash encryption if the firmware or log is confidential. The bus itself stays in the clear.
 3. **Secure element (I2C)**: the identity key never crosses the bus, which is the point of the part. The signature goes to the charger, which verifies it, so an interposer cannot forge it. What remains is that anything on the bus can *ask* the element to sign. *Measure:* accept that, or use the element's host-pairing feature if it has one so that it only serves an authenticated MCU; check its datasheet.
 4. **UART header**: boot log discloses versions; console gives control. *Measure:* remove the console from production builds or require authentication with a per-device credential; reduce the log.
-5. **CAN**: status frames are not sensitive. A forged contactor command is the incident in the opening problem. *Measure:* authenticate contactor commands with a counter as in this lesson, require the command in consecutive authenticated frames, and monitor rate and failures. If the machine's controller cannot hold a key, a gateway on the machine side is the fallback and the residual risk is written down.
+5. **CAN**: status frames are not sensitive. A forged contactor command is the example at the start of this lesson. *Measure:* authenticate contactor commands with a counter as in this lesson, require the command in consecutive authenticated frames, and monitor rate and failures. If the machine's controller cannot hold a key, a gateway on the machine side is the fallback and the residual risk is written down.
 6. **USB**: a console and an update path for whoever plugs in. *Measure:* DFU accepts only signed images with anti-rollback; drop the console interface in production or authenticate it.` },
     `## Harder application
 
-A machine builder adds a cellular telematics module to an existing design so that the fleet can be monitored remotely. The simplest wiring connects the module to the same CAN segment as the motor controller and the battery pack, because the status frames it needs are already there. The module runs a full network stack and receives over-the-air configuration.
+Given: a cellular telematics module is added to an existing machine design so that the fleet can be monitored remotely. It is wired to the same CAN segment as the motor controller and the battery pack, because the status frames it needs are already there. The module runs a full network stack and receives over-the-air configuration.
 
 Write down: (a) what an adversary who compromises the module can now do on the bus, using only the three CAN consequences from this lesson; (b) a redesign using a gateway, stating exactly which identifiers may cross in each direction and at what maximum rate; (c) which frames on the control segment you would still authenticate after the gateway is in place, and why the gateway does not make that unnecessary; (d) two events the gateway should log. Compare your gateway rule set with the idea of a one-way flow in the exposure lesson when you reach it.`,
     { t: 'refs', items: [

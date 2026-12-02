@@ -15,11 +15,11 @@ const lessons = [
     summary: 'A debugging method that converges, and what each multimeter mode actually tells you.',
     skills: ['dbg-dmm-use'],
     blocks: [
-      `## The problem
+      `## Why a debugging method comes before the instruments
 
-You solder a board, plug it in, and nothing happens. No LED, no serial output. There are a few hundred things that could be wrong: a regulator, a solder bridge, a reversed part, the firmware, the cable, the USB port.
+Hardware debugging is finding out, by measurement, why a board does not behave as designed. A newly soldered board that shows no sign of life (no LED, no serial output) has a few hundred possible causes: a regulator, a solder bridge, a reversed part, the firmware, the cable, the USB port.
 
-Changing things at random does not converge. Each change you make without a measurement adds a second unknown to the first. The method that does converge is the same one used for software, applied to voltages:
+Changing things at random does not converge. Each change made without a measurement adds a second unknown to the first. The method that does converge is the same one used for software, applied to voltages:
 
 1. **State what should be true.** "The 3V3 net should be at 3.3 V. The reset pin should be high. The crystal should be oscillating."
 2. **Measure the cheapest, most dividing fact first.** A fact is dividing if either answer removes about half the possibilities. "Is there 3.3 V on the MCU's supply pin?" is dividing. "Does it work if I reflash?" is not.
@@ -65,12 +65,10 @@ Three consequences follow directly.
 **Diode mode on an unpowered pin.** Red probe on ground and black probe on an I/O pin usually reads around 0.5–0.7 V, because you are forward-biasing the pin's protection diode to ground. A pin that reads 0 V is shorted to ground. A pin that reads open when its neighbours read 0.6 V may have lost its bond or its solder joint. This is a quick comparative test, not a specification.
 
 **Current tells you whether the chip is alive.** A microcontroller in reset, or with no clock, draws a different current from one that is running. Compare the total board current with the typical figures in the datasheet's electrical characteristics table. A bench supply with a current limit and a current display does the same job without breaking the circuit.`,
-      { t: 'callout', kind: 'mistake', title: 'Leads left in the current jack', md: `Most meters have a separate socket for current. You measure a current, then move on to measuring the 5 V rail **without moving the red lead back**. The meter is still a near-short, and you have just connected it across the supply. At best the meter's fuse blows. At worst the rail collapses, the regulator overheats, or a USB port shuts down.\n\nMake it a habit: the red lead goes back to the V jack the moment a current measurement ends.` },
+      { t: 'callout', kind: 'mistake', title: 'Leads left in the current jack', md: `Most meters have a separate socket for current. If the red lead stays in that socket after a current measurement and the probes are then put across the 5 V rail, the meter is still a near-short and it is now connected across the supply. At best the meter's fuse blows. At worst the rail collapses, the regulator overheats, or a USB port shuts down.\n\nMake it a habit: the red lead goes back to the V jack the moment a current measurement ends.` },
       `## Worked example: a rail that is "fine"
 
-A sensor board resets whenever its radio transmits. You measure the 3V3 rail: **3.29 V**. Does that clear the power supply?
-
-It does not. The meter averages over a few hundred milliseconds. Suppose the rail really drops to 2.6 V for 300 µs at the start of each transmission, once per second. The average of 3.30 V for 999.7 ms and 2.60 V for 0.3 ms is
+Given: a sensor board resets whenever its radio transmits, and a multimeter reads **3.29 V** on the 3V3 rail. That reading does not clear the power supply, because the meter averages over a few hundred milliseconds. Suppose the rail really drops to 2.6 V for 300 µs at the start of each transmission, once per second. The average of 3.30 V for 999.7 ms and 2.60 V for 0.3 ms is
 
 \`(3.30 × 999.7 + 2.60 × 0.3) / 1000 = 3.2998 V\`
 
@@ -150,17 +148,17 @@ Only after power, reset and clock check out is it worth suspecting the firmware.
     summary: 'Bandwidth, sample rate, probes, grounding and triggering, and which faults only a scope can show.',
     skills: ['dbg-scope-setup'],
     blocks: [
-      `## The problem
+      `## What an oscilloscope shows that other instruments cannot
 
-An ESP32 board works on the bench and resets at random in the field, always near a Wi-Fi transmission. The multimeter says 3.30 V. A logic analyser on the UART shows a clean boot log, then another boot log. Neither instrument shows *why*.
+An oscilloscope plots voltage against time. It is the instrument for faults that live in the shape of an analog voltage over a few hundred microseconds, which a multimeter averages away and a logic analyser reduces to ones and zeros. For example, an ESP32 board that works on the bench can reset at random in the field, always near a Wi-Fi transmission, while a multimeter reads 3.30 V on its rail and a logic analyser on the UART shows a clean boot log followed by another boot log. Neither instrument shows the cause.
 
-The fault lives in the shape of an analog voltage over a few hundred microseconds. Three families of fault look like this, and all of them are invisible to a meter and to a logic analyser:
+Three families of fault look like this, and all of them are invisible to a meter and to a logic analyser:
 
 - **Rail droop**: the supply sags briefly when the load steps up.
 - **Slow edges**: a signal takes too long to cross the logic threshold, typically an open-drain bus with too weak a pull-up.
 - **Ringing and overshoot**: a fast edge on a long wire bounces above the supply and below ground.
 
-An oscilloscope plots voltage against time. Using it well is mostly a matter of knowing where it lies to you.`,
+Using an oscilloscope well is mostly a matter of knowing where it lies to you.`,
       `## Theory
 
 ### Bandwidth
@@ -257,7 +255,7 @@ To meet 300 ns you need \`R ≤ 300 ns / (0.847 × 200 pF) ≈ 1.77 kΩ\`. A 1.5
         solution: `10,000,000 / 0.050 s = 200,000,000 samples per second = **200 MS/s**, one sample every 5 ns.\n\nThat is enough to resolve events down to a few tens of nanoseconds across the whole 50 ms. With only 10,000 points the same window would give 200 kS/s, one sample every 5 µs, and a 1 µs glitch would usually be missed.` },
       `## Harder application: the random reset
 
-Back to the ESP32 board that resets near Wi-Fi transmissions. Design the measurement.
+The example from the start of the lesson, an ESP32 board that resets near Wi-Fi transmissions, needs a measurement designed to test one hypothesis.
 
 1. **Hypothesis**: the 3V3 rail droops below the brown-out threshold when the radio's power amplifier turns on.
 2. **Probe**: ×10, ground spring, at the module's supply pin or nearest capacitor. Not at the regulator.
@@ -311,11 +309,11 @@ If the dip is there, the cure is a supply question: more bulk capacitance close 
     summary: 'Channels, sample rate against bit rate, thresholds, triggers and decoders with sigrok and PulseView.',
     skills: ['dbg-la-capture'],
     blocks: [
-      `## The problem
+      `## What a logic analyser is for
 
-A microcontroller talks to a flash chip over SPI and to a sensor over I2C. Once in a few hundred transactions the sensor value is nonsense. You need to see chip select, clock, both data lines, SDA and SCL at the same moment, for long enough to catch the bad transaction, and you need the bytes decoded. That is six channels and several seconds. A scope has two or four channels and decodes awkwardly.
+A **logic analyser** records many digital signals at once as ones and zeros and decodes the protocols they carry. It gives up all information about voltage in exchange for many channels, long captures and automatic decoding.
 
-A **logic analyser** is the instrument for this. It gives up all information about voltage in exchange for many channels, long captures and automatic decoding.`,
+It is the instrument for faults in bus traffic. For example, a microcontroller talks to a flash chip over SPI and to a sensor over I2C, and once in a few hundred transactions the sensor value is nonsense. Finding the bad transaction means seeing chip select, clock, both data lines, SDA and SCL at the same moment, for long enough to catch it, with the bytes decoded. That is six channels and several seconds. A scope has two or four channels and decodes awkwardly.`,
       `## Theory
 
 ### What it records
@@ -404,11 +402,11 @@ If the firmware later raises the SPI clock to 20 MHz, this analyser can no longe
         answer: { type: 'number', value: 32, tol: 0.5, unit: 'MS/s' },
         solution: `4 × 8 MHz = **32 MS/s**. A 24 MS/s analyser gives three samples per period, which is not enough to place data relative to the clock edge reliably. Reduce the SPI clock in a debug build or use a faster analyser.` },
       { t: 'callout', kind: 'decision', title: 'Why slow the bus down for debugging?', md: `Lowering the SPI or I2C clock in a debug build lets a cheap analyser capture it and often makes an analog problem disappear. That second effect is information. If the bug goes away at a tenth of the speed, it is probably electrical (edges, capacitance, timing margins). If it remains, it is probably logical (wrong command, wrong order, wrong data), and now you can capture it cleanly.` },
-      `## Harder application: a decode that lies
+      `## Harder application: NACKs on a clean-looking capture
 
-You capture I2C at 2 MS/s on a 100 kHz bus, which is 20 samples per clock: plenty. The decoder reports that about one address byte in fifty is NACKed, and the firmware agrees that reads sometimes fail. The capture shows textbook-square SDA and SCL.
+Given: I2C on a 100 kHz bus is captured at 2 MS/s, which is 20 samples per clock and more than enough. The decoder reports that about one address byte in fifty is NACKed, and the firmware agrees that reads sometimes fail. The capture shows textbook-square SDA and SCL.
 
-Think before reading on: what can the capture not tell you, and what would you measure next?
+Before reading on, decide what the capture cannot tell you and what you would measure next.
 
 The capture reports only whether each line was above about 1.4 V at each sample. Two different realities produce this same picture:
 
@@ -456,11 +454,11 @@ The next measurement is a scope on SDA and SCL with a ×10 probe, looking at ris
     summary: 'Locate ground, identify TX, measure the voltage, work out the baud rate and read the boot log without damaging anything.',
     skills: ['dbg-uart-find'],
     blocks: [
-      `## The problem
+      `## What a debug UART is and why to look for it
 
-You have a board you own: a router, a smart plug, an old development kit with no documentation. There is a row of four unlabelled holes near the processor. Almost every embedded product has a serial console somewhere, because the people who built it needed one. If you can find it, the device will often tell you its bootloader, its memory layout and its firmware version, and may offer a prompt.
+Almost every embedded product (a router, a smart plug, an old development kit) has a serial console somewhere, because the people who built it needed one. On a board with no documentation it is often a row of unlabelled holes near the processor. Once the console is found, the device will often report its bootloader, its memory layout and its firmware version, and may offer a prompt.
 
-You have no schematic. You need to work out which hole is which without connecting anything that could do damage.`,
+This lesson gives a procedure for working out which hole is which on a board you own, with no schematic and without connecting anything that could do damage.`,
       { t: 'callout', kind: 'security', md: `Work only on hardware you own or have written permission to examine. A debug console is one of the most common ways into an embedded device, which is why this lesson is paired with defences: at the end you will list what a product should do about its own console.` },
       `## Theory: what a UART looks like electrically
 
@@ -613,7 +611,7 @@ On Espressif chips the ROM bootloader itself prints a reset reason and boot mode
         solution: `1 / 26.0 µs = 38,462 bit/s. The nearest standard rate is **38400** (bit time 26.04 µs), 0.2 % away. The other pulses are 2 and 4 bit times, which is consistent.` },
       `## Harder application: defending your own console
 
-You are now on the other side: you are shipping a product with a UART console on a header. An attacker who owns one unit will do everything in this lesson within ten minutes. List what the console should and should not do in production, and how you would verify each point.
+The same procedure works against a product you ship. If the product has a UART console on a header, an attacker who owns one unit will do everything in this lesson within ten minutes. The task is to list what the console should and should not do in production, and how you would verify each point.
 
 | Risk | Defence | How to verify |
 |---|---|---|

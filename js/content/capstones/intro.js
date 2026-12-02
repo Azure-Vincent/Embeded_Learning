@@ -21,13 +21,13 @@ const introLesson = {
   summary: 'Requirements, design, test plan, build, verify: the five steps, worked through once on a miniature project before you apply them to a real one.',
   skills: ['cap-method'],
   blocks: [
-    `## The problem these projects set
+    `## What an open-ended project requires
 
-Every lesson so far gave you a known-good answer to check against. A real project does not. You are handed a paragraph — "a device that logs temperature and shows it on a screen", "two boards that talk reliably over one wire", "a lock nobody can bypass" — and the first failure is almost never the soldering. It is that you built the wrong thing, or built the right thing with no way to tell whether it works.
+An open-ended project starts from a brief of about one paragraph, for example "a device that logs temperature and shows it on a screen", "two boards that talk reliably over one wire" or "a lock nobody can bypass". Unlike the earlier lessons, it has no known-good answer to check against. The usual first failure is building the wrong thing, or building the right thing with no way to tell whether it works. Soldering faults are a much rarer cause.
 
-A capstone is deliberately under-specified so that *turning the brief into something buildable and testable* is part of the work. This lesson is the method you will reuse in all six.`,
+A capstone is deliberately under-specified so that *turning the brief into something buildable and testable* is part of the work. This lesson describes the method that all six capstones use.`,
 
-    { t: 'callout', kind: 'why', md: `**Why a method and not just effort.** Teams that lose at eCTF and projects that stall in industry rarely lack skill. They lack a loop: a written requirement, the smallest change that moves toward it, and a test that says whether the change worked. Without that loop you cannot tell progress from motion, and you cannot tell "done" from "I'm tired".` },
+    { t: 'callout', kind: 'why', md: `**Why a method is needed as well as effort.** Teams that lose at eCTF and projects that stall in industry rarely lack skill. They lack a loop: a written requirement, the smallest change that moves toward it, and a test that says whether the change worked. Without that loop there is no way to tell progress from activity, or to decide when the work is done.` },
 
     `## The method
 
@@ -45,7 +45,7 @@ The steps are a loop, not a waterfall. A measurement in step 4 will change a num
 
     `## Worked example: a night light, start to finish
 
-A miniature project, small enough to hold in your head, taken through all five steps. The brief: *"An LED that comes on when it gets dark, with a button to force it on."* The numbers below are illustrative. Nobody built this for the course; the point is the shape of each artefact.
+This example takes a miniature project through all five steps. The brief: *"An LED that comes on when it gets dark, with a button to force it on."* The numbers below are illustrative. Nobody built this for the course; the example shows the shape of each artefact.
 
 **Step 1: requirements.** Four statements, each with something a tester can observe.
 
@@ -54,7 +54,7 @@ A miniature project, small enough to hold in your head, taken through all five s
 - **FR-3:** each button press toggles "forced on", exactly once per press.
 - **FR-4:** from reset until the first sensor reading has been taken, the LED is off.
 
-Notice what writing them forced into the open. "When it gets dark" needed a definition (covered against room lighting). FR-2 did not appear in the brief at all; it came from asking "what would make this device annoying?", and it will turn out to dictate the design.
+Writing the requirements exposed two gaps in the brief. "When it gets dark" needed a definition (covered against room lighting). FR-2 did not appear in the brief at all; it came from asking "what would make this device annoying?", and it dictates the decision rule in step 2.
 
 **Step 2: design and budgets.**
 
@@ -77,7 +77,7 @@ Notice what writing them forced into the open. "When it gets dark" needed a defi
  The two thresholds are unknown until the sensor has been measured.
 \`\`\`
 
-The design step ended with a named unknown: the two threshold values. That tells you what the first milestone must be.
+The design step ended with a named unknown: the two threshold values. Measuring them is therefore the first milestone.
 
 **Step 3: test plan**, written before any code.
 
@@ -88,7 +88,7 @@ The design step ended with a named unknown: the two threshold values. That tells
 | T3 | FR-3 | Press the button 20 times at ordinary speed, reading a toggle counter from the log | Counter reads exactly 20 |
 | T4 | FR-4 | In a dark room, press reset ten times while watching the LED | No flash before the first "reading" log line |
 
-Writing T2 and T3 changed the design: both need a **log line with a counter**, which nobody would have thought to add for the device's own sake. That is the test plan doing its job before the build.
+Writing T2 and T3 changed the design: both need a **log line with a counter**, which the device itself does not need. A test plan written before the build finds this kind of missing observation point while it is still cheap to add.
 
 **Step 4: build in milestones.**
 
@@ -105,7 +105,7 @@ Writing T2 and T3 changed the design: both need a **log line with a counter**, w
 | T3 | **fail** | counter read 23 after 20 presses |
 | T4 | pass | ten resets, no flash |
 
-T3 failed, and that is the method working: the fault was found by a test written before the code, not by a user. Three extra toggles from 20 presses points at contact bounce, a single press being seen as several. The fix is to require the button to read pressed on two consecutive 10 ms polls before counting it. Then **all four** tests are run again, because the fix touched the loop every other requirement depends on. The write-up records the failed run as well as the passing one; a reader trusts a table more when it shows that a test is able to fail.
+T3 failed. The fault was found by a test written before the code, before any user saw the device. Three extra toggles from 20 presses points at contact bounce, a single press being seen as several. The fix is to require the button to read pressed on two consecutive 10 ms polls before counting it. Then **all four** tests are run again, because the fix touched the loop every other requirement depends on. The write-up records the failed run as well as the passing one; a reader trusts a table more when it shows that a test is able to fail.
 
 The whole project fits on two pages: four requirements, one diagram with budgets, four test rows, three milestones, one results table. A capstone is the same five artefacts, larger.`,
 
@@ -118,7 +118,7 @@ A requirement is only useful if a test can fail it. Compare two ways of writing 
 | "The display updates quickly." | "FR-3: the displayed temperature is never more than 1 s behind the sensor; verified by stepping the sensor and timing the screen." |
 | "Updates are secure." | "SR-1: an image not signed by the deployment key is rejected before any byte of it runs; verified by flashing a tampered image and observing the old firmware still boots." |
 
-The right-hand column tells you what to build *and* how you will know you are done. The left-hand column tells you nothing, which is why projects written in the left-hand column never finish.`,
+The right-hand column states what to build *and* how completion is decided. The left-hand column states neither, so a project specified that way has no defined end.`,
 
     { t: 'predict', q: 'You are given: "Build a door lock that only opens for authorised users." Which of these is a usable **security** requirement you could hand to a tester?',
       choices: [
@@ -129,9 +129,9 @@ The right-hand column tells you what to build *and* how you will know you are do
       ],
       reveal: `A security requirement names an attacker capability and the outcome it must not achieve. "An attacker who can record-and-replay cannot open the lock" is testable: capture, replay, observe. That single sentence also tells you what to build — a freshness mechanism such as a counter or nonce — which is how good requirements drive the design.` },
 
-    { t: 'callout', kind: 'mistake', md: `**The most common capstone failure:** building bottom-up with no requirements, then writing the requirements afterward to match whatever you built. You end up unable to say what "working" means, you demo the happy path only, and the first adversarial or edge input breaks it. Write the testable list *first*, even a rough one, and let it change as you learn — but let it lead.` },
+    { t: 'callout', kind: 'mistake', md: `**The most common capstone failure:** building bottom-up with no requirements, then writing the requirements afterward to match whatever you built. You end up unable to say what "working" means, you demo the happy path only, and the first adversarial or edge input breaks it. Write the testable list *first*, even a rough one. It can change as you learn, but the build should follow it.` },
 
-    { t: 'callout', kind: 'decision', md: `**Why milestones, not one big flash.** You could wire every peripheral and write all the firmware before the first run. Do not. The riskiest unknown — "will the I2C sensor and the SPI display coexist on this board?" — should be answered in hour one with a 20-line program, not in hour forty with a full application you then have to bisect. Front-load uncertainty; each milestone retires one risk.` },
+    { t: 'callout', kind: 'decision', md: `**Why milestones, not one big flash.** The alternative is to wire every peripheral and write all the firmware before the first run. That leaves the riskiest unknown (for example "will the I2C sensor and the SPI display coexist on this board?") unanswered until hour forty, inside a full application that then has to be bisected. A 20-line program can answer it in hour one. Each milestone retires one risk, and the most uncertain ones go first.` },
 
     { t: 'exercise',
       prompt: `Take this brief: *"A battery sensor node that samples a temperature probe and sends readings to a base station; it should last a long time on one battery and not lose data if the link drops."* Write **four** numbered, testable requirements. At least one must be a reliability/availability requirement, and name the test for each.`,
@@ -151,9 +151,9 @@ Notice each one tells you something to build (a timer, a low-power mode, a buffe
 
     `## Transfer: a harder brief
 
-Here is the shape of a competition brief, compressed: *"A multi-device system. A controller and several peripherals. The controller must boot only firmware signed by the deployment key, must authenticate each peripheral before trusting it, and must keep per-peripheral secrets even if one peripheral is removed and read out. Provide a threat model and automated tests."*
+A compressed competition brief has this shape: *"A multi-device system. A controller and several peripherals. The controller must boot only firmware signed by the deployment key, must authenticate each peripheral before trusting it, and must keep per-peripheral secrets even if one peripheral is removed and read out. Provide a threat model and automated tests."*
 
-Do not design it yet — just apply step 1. Separate the functional requirements (boot, enumerate peripherals, run the application) from the security requirements, and for each security requirement write it as "an attacker who can *X* cannot *Y*". You will find three or four adversaries hiding in that paragraph: someone who can supply firmware, someone who can impersonate a peripheral, someone who can physically take a peripheral away. Capstone 6 is exactly this brief, and it starts here, with the list.`,
+Apply step 1 only, without designing anything yet. Separate the functional requirements (boot, enumerate peripherals, run the application) from the security requirements, and write each security requirement as "an attacker who can *X* cannot *Y*". The paragraph contains three or four adversaries: someone who can supply firmware, someone who can impersonate a peripheral, someone who can physically take a peripheral away. Capstone 6 uses this brief and starts with this list.`,
   ],
   quiz: [
     { q: 'Why insist that every requirement be testable before writing any firmware?', kind: 'concept',

@@ -61,15 +61,11 @@ export default {
   skills: ['sec-b-find-overflow', 'sec-b-bounded-copy', 'sec-b-sanitizer-tests'],
   blocks: [
     { t: 'callout', kind: 'security', title: 'Scope of this half of the section', md: `The next eight lessons are a catalogue of the weakness classes that embedded products suffer from, taught so that you can recognise them in a design or a code review, prevent them, and test that your prevention works. Each lesson answers the same six questions in the same order: what the weakness is, how it arises, what an adversary gains, how a team detects it, how to defend, and how to verify the defence.\n\nAll practice is confined to the simulations built into this course, which run a fictional device in your browser, and to hardware you own. Testing equipment you do not own, or do not have written permission to test, is illegal in most places and is not what this course teaches.` },
-    `## The problem
-
-A door controller has a service console. The login routine reads a PIN into a local array, compares it, and sets a flag. In testing, every correct PIN opens the door and every wrong PIN is refused. The product ships. Months later a support engineer pastes a long line into the console by mistake and the door opens.
-
-Nothing in the comparison was wrong. The defect is that the routine wrote more bytes than the array holds, and the bytes after the array happened to be the flag.
-
-## What the weakness is
+    `## What the weakness is
 
 A **[[Buffer overflow]]** is a write (or read) past the end of the memory an object owns. C does not check array indices or the lengths passed to \`memcpy\`, \`strcpy\`, \`sprintf\` or \`gets\`; the language standard calls an out-of-bounds access [[Undefined behaviour]] and the compiler emits no check. Whatever lives next to the buffer is overwritten. MITRE catalogues the classic form as CWE-120 (buffer copy without checking size of input) and the general form as CWE-787 (out-of-bounds write) and CWE-125 (out-of-bounds read).
+
+The defect appears wherever firmware copies external bytes into a fixed-size buffer: consoles, protocol parsers, file readers. Functional tests rarely find it, because inputs of the expected length behave correctly. For example, a door controller's login routine reads a PIN from a service console into a local array, compares it, and sets a flag. Every correct PIN opens the door and every wrong PIN is refused, so the routine passes its tests. A line longer than the array is written past its end, and if the bytes after the array hold the flag, a long enough line opens the door although nothing in the comparison is wrong.
 
 ## How it arises
 

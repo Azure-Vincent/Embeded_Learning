@@ -8,11 +8,11 @@ const threatModel = {
   summary: 'Decide what you are protecting, from whom, and through which doors, before choosing a single mechanism.',
   skills: ['sec-a-threat-model'],
   blocks: [
-    `## The problem
+    `## What a threat model is for
 
-Your team is building a battery-powered smart lock. In the first design review three people propose three things: encrypt the flash, add a tamper switch, and move to a more expensive microcontroller with a secure element. Each costs money and schedule. Nobody can say which one matters, because nobody has written down what the lock is protecting or who is expected to attack it.
+A **threat model** is a short document that records what a product protects, who is expected to attack it, and through which entry points. It is written before the design is fixed, and every protective mechanism in the rest of this section traces back to a line in it. A mechanism with no line in the threat model is cost without a reason. A line with no mechanism is a known, accepted risk, and you should be able to say who accepted it.
 
-A **threat model** is the document that settles that argument. It is short, it is written before the design is fixed, and every protective mechanism in the rest of this section traces back to a line in it. A mechanism with no line in the threat model is cost without a reason. A line with no mechanism is a known, accepted risk, and you should be able to say who accepted it.`,
+Without a threat model, a design review has no basis for ranking proposals. For example, the team building a battery-powered smart lock may be offered three measures: encrypt the flash, add a tamper switch, and move to a more expensive microcontroller with a secure element. Each costs money and schedule, and nobody can say which one matters until what the lock is protecting and who is expected to attack it have been written down. This lesson uses that smart lock as its running example.`,
 
     `## Four questions
 
@@ -186,13 +186,13 @@ const cryptoBlocks = {
   summary: 'Hashes, MACs, signatures and authenticated encryption: what each one guarantees, what it does not, and the conditions under which the guarantee holds.',
   skills: ['sec-a-crypto-choose', 'sec-a-secure-c'],
   blocks: [
-    `## The problem
+    `## Why the choice of primitive matters
 
-A bootloader accepts firmware images over UART. Each image ends with a CRC-32, and the bootloader refuses images whose CRC does not match. A colleague says the update path is therefore "protected against tampering".
+A cryptographic primitive is a building block such as a hash, a MAC, a signature or a cipher. Each one gives a specific guarantee under specific conditions, and none gives every guarantee. Almost every cryptographic failure in embedded products has the same shape: a primitive is used for a guarantee it does not give.
 
-It is not. Anyone who changes the image can recompute the CRC, because computing it needs no secret. The check detects a flipped bit on a noisy cable. It was never able to detect a person.
+For example, a bootloader that accepts firmware images over UART and refuses any image whose trailing CRC-32 does not match is not protected against tampering. Anyone who changes the image can recompute the CRC, because computing it needs no secret. The check detects a flipped bit on a noisy cable and cannot detect a deliberate change.
 
-Almost every cryptographic failure in embedded products has this shape: a primitive is used for a guarantee it does not give. This lesson is a map of which primitive gives which guarantee. You will not implement any of them. You will learn to choose and to state the conditions each one needs.`,
+This lesson is a map of which primitive gives which guarantee. You will not implement any of them. You will learn to choose and to state the conditions each one needs.`,
 
     `## Four guarantees
 
@@ -404,7 +404,7 @@ Note also what a successful guess buys: one accepted frame. If the frame carries
 
     `## Harder application: review a protocol sketch
 
-A colleague proposes this for the lock: "The phone sends \`AES-CBC(key, command)\`. The lock decrypts and, if the result parses as a known command, executes it." Apply the map from this lesson. Confidentiality: yes. Integrity and authenticity: none, because nothing detects modified ciphertext, and "parses as a command" is a weak filter that an adversary can probe by sending altered ciphertexts and watching the lock's reaction. Freshness: none, so a recorded message works again. The repair is not to add a CRC inside the plaintext. It is to replace the construction with an AEAD and put a fresh challenge or counter inside the authenticated data.`,
+The sketch to review is a proposed protocol for the lock: "The phone sends \`AES-CBC(key, command)\`. The lock decrypts and, if the result parses as a known command, executes it." Apply the map from this lesson. Confidentiality: yes. Integrity and authenticity: none, because nothing detects modified ciphertext, and "parses as a command" is a weak filter that an adversary can probe by sending altered ciphertexts and watching the lock's reaction. Freshness: none, so a recorded message works again. The repair is not to add a CRC inside the plaintext. It is to replace the construction with an AEAD and put a fresh challenge or counter inside the authenticated data.`,
 
     { t: 'callout', kind: 'security', title: 'How you verify cryptographic code in a product', md: '1. **Known-answer tests**: run the published test vectors for every primitive on the target (or its accelerator) at start-up or in the factory test. 2. **Negative tests**: for every verify or decrypt call there is a test that flips one bit of the message, one bit of the tag and one bit of the key, and expects failure. 3. **Return values**: static analysis or review confirms every verify/decrypt result is checked and that failure leads to no use of the output. 4. **Key and nonce provenance**: a written table of every key and nonce, where its bits come from and where it is stored.' },
   ],
@@ -462,11 +462,13 @@ const secureBoot = {
   summary: 'How a device decides, starting from code that cannot be changed, that each stage it is about to run is authentic.',
   skills: ['sec-a-secure-boot'],
   blocks: [
-    `## The problem
+    `## Why a device must verify its own code at start-up
 
-Your lock verifies a signature on every over-the-air update. A reviewer points out that the SPI flash chip can be lifted with hot air, rewritten on a programmer and soldered back in ten minutes. The update check is never involved. On the next power-up the microcontroller runs whatever is in flash.
+Secure boot is the check a device makes on its own code at every reset, before it runs that code. Verifying updates does not replace it: update verification protects the *channel* and does nothing for the *storage*.
 
-Update verification protects the *channel*. It does nothing for the *storage*. To cover storage, the device has to check its own code every time it starts, and that check has to begin somewhere the adversary cannot rewrite. That starting point is the [[Root of trust]], and the sequence of checks that follows is the [[Chain of trust]].`,
+For example, a lock that verifies a signature on every over-the-air update still keeps its code in an SPI flash chip. That chip can be lifted with hot air, rewritten on a programmer and soldered back in ten minutes, and the update check is never involved. On the next power-up the microcontroller runs whatever is in flash.
+
+To cover storage, the device has to check its own code every time it starts, and that check has to begin somewhere the adversary cannot rewrite. That starting point is the [[Root of trust]], and the sequence of checks that follows is the [[Chain of trust]].`,
 
     `## What it is
 
@@ -716,13 +718,11 @@ const keyManagement = {
   summary: 'Which keys exist, where each one lives, how devices get them, and what you do when one leaks.',
   skills: ['sec-a-keys'],
   blocks: [
-    `## The problem
+    `## Why key handling decides the outcome
 
-A fleet of 40,000 gateways authenticates to the cloud with a key. Every gateway has the same key, compiled into the firmware as a byte array. The firmware image is downloadable from the support site.
+The cryptography in the previous lessons is only as good as the answers to four questions about every key: **Who has it? Where is it stored? How did it get there? What happens when it leaks?** Key management is the engineering of those answers. NIST SP 800-57 is the standard reference; this lesson applies its ideas to small devices.
 
-Nobody attacked the cipher. The key is simply in a file anyone can fetch, and once it is known it is known for every device, with no way to replace it short of touching each unit.
-
-The cryptography in the previous lessons is only as good as the answers to four questions about every key: **Who has it? Where is it stored? How did it get there? What happens when it leaks?** Key management is the engineering of those answers. NIST SP 800-57 is the standard reference; this lesson applies its ideas to small devices.`,
+When the answers are poor, the cipher does not have to be attacked. For example, take a fleet of 40,000 gateways that authenticate to the cloud with one key. Every gateway has the same key, compiled into the firmware as a byte array, and the firmware image is downloadable from the support site. The key is in a file anyone can fetch, and once it is known it is known for every device, with no way to replace it short of touching each unit.`,
 
     `## A key inventory
 

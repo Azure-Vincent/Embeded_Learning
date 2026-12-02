@@ -8,11 +8,13 @@ export default [
     summary: 'The four quantities every other lesson is built from, and the one law that links them.',
     skills: ['elec-ohm-calc'],
     blocks: [
-      `## The problem
+      `## What the four quantities describe
 
-      You connect an LED straight between a board's 3.3 V supply pin and ground. It flashes brightly once and never lights
-      again. The same LED with a small resistor in series runs for years. Nothing about the LED changed. What changed is how much **current** was
-      allowed to flow, and to see why you need four quantities and the relationship between them.`,
+      Voltage, current, resistance and power describe every circuit in this course, and Ohm's law links them. They decide
+      how much current flows through a part, how much heat it produces and whether it survives. For example, an LED
+      connected straight between a board's 3.3 V supply pin and ground flashes brightly once and never lights again, while
+      the same LED with a small resistor in series runs for years. The only difference is how much **current** was allowed
+      to flow.`,
 
       `## Four quantities
 
@@ -153,11 +155,13 @@ export default [
     summary: 'Two bookkeeping rules that let you solve any resistor network, and the shortcuts that come from them.',
     skills: ['elec-kirchhoff', 'elec-series-parallel', 'elec-divider'],
     blocks: [
-      `## The problem
+      `## Why general circuit laws are needed
 
-      A sensor output is connected to an ADC pin through a divider you calculated to give 1.65 V. The meter reads 1.2 V. Every
-      resistor is the value you intended. The divider formula you used is correct, but only for a circuit with nothing else
-      connected to it. To predict a real circuit you need rules that work for any arrangement of parts.`,
+      Kirchhoff's two laws describe how parts are connected, in the way Ohm's law describes a single part. Together they
+      predict the voltages and currents in any arrangement of resistors and sources, including the cases where a shortcut
+      formula stops applying. For example, a divider calculated to feed 1.65 V from a sensor output to an ADC pin can
+      measure 1.2 V even though every resistor is the intended value. The divider formula is correct, but only for a
+      circuit with nothing else connected to it.`,
 
       `## Two conservation laws
 
@@ -209,7 +213,7 @@ export default [
           { t: '1.10 V', ok: true, why: `Yes. The load in parallel with the lower 10 kΩ makes 5 kΩ, so the divider is now 10 kΩ over 5 kΩ: one third of 3.3 V.` },
           { t: '0.83 V', why: `That would be half of the unloaded output. The load does not halve the voltage; it halves the lower resistance, and the ratio changes by less than that.` },
         ],
-        reveal: `Lower leg: 10 kΩ ∥ 10 kΩ = 5 kΩ. Vout = 3.3 × 5 / (10 + 5) = 1.10 V. Rule of thumb: a divider holds its ratio only if the load resistance is at least ten times, better a hundred times, the divider's lower resistor. This is exactly what happened in the opening problem.` },
+        reveal: `Lower leg: 10 kΩ ∥ 10 kΩ = 5 kΩ. Vout = 3.3 × 5 / (10 + 5) = 1.10 V. Rule of thumb: a divider holds its ratio only if the load resistance is at least ten times, better a hundred times, the divider's lower resistor. This is the cause of the low reading in the example at the start of this lesson.` },
 
       { t: 'widget', name: 'voltage-divider', props: { challenge: 'loaded' }, caption: 'The same effect with different numbers: a 10 kΩ / 10 kΩ divider from 5 V, loaded by 4.7 kΩ. Before you move a slider, calculate the loaded output yourself (R2 ∥ load first). Then make the divider hold 2.5 V with the load connected.' },
 
@@ -261,7 +265,7 @@ export default [
 
       `## Harder application
 
-      In the two-loop circuit, R1 is there to protect the 3.3 V side. Suppose you may change only R1.`,
+      In the two-loop circuit, R1 is there to protect the 3.3 V side. In this exercise only R1 may change.`,
 
       { t: 'exercise', prompt: `Keeping V1 = 5 V, V2 = 3.3 V, R3 = 1 kΩ and R2 = 10 kΩ, what value of R1 (in kΩ) makes node A sit at exactly 3.3 V, so that no current flows in R3 in either direction?`,
         hints: [`If VA = 3.3 V there is no voltage across R3, so I3 = 0.`, `Then KCL at A says I1 = I2. You know I2 from VA and R2.`, `I1 = (5 − 3.3) / R1 must equal 3.3 V / 10 kΩ.`],
@@ -312,12 +316,14 @@ export default [
     summary: 'A signal is a voltage that changes with time. What matters about that for supplies, sensors and logic.',
     skills: ['elec-signals'],
     blocks: [
-      `## The problem
+      `## Why voltage has to be described over time
 
-      A drawer contains three adapters with the same barrel plug: "9 V DC regulated", "9 V DC" with no other marking, and
-      "9 V AC". A project needs 9 V. On a meter, the first reads 9.0 V, the second 12.4 V with nothing connected, and the third
-      reads about 0 V on the DC range. Only one of them is safe to plug in without thinking. To know which, you need to treat
-      voltage as something that varies with time.`,
+      A voltage is fully described only by how it varies with time. One meter reading does not distinguish a steady DC rail
+      from a DC rail with ripple or from an AC output, and those differences decide whether a supply is safe for a circuit
+      and what a signal means. For example, three adapters with the same barrel plug can be marked "9 V DC regulated",
+      "9 V DC" with no other marking, and "9 V AC". On a meter, the first reads 9.0 V, the second 12.4 V with nothing
+      connected, and the third about 0 V on the DC range. Only one of them is safe to plug into a project that needs 9 V
+      without further checks. The last section of this lesson classifies all three.`,
 
       `## DC and AC
 
@@ -420,9 +426,9 @@ export default [
 
       { t: 'callout', kind: 'mistake', md: `**Choosing an adapter by plug size and the big number on the label.** Check four things: AC or DC output; regulated or not; voltage; and polarity of the barrel (the small diagram showing whether the centre pin is positive). Then confirm with a meter before connecting anything you care about.` },
 
-      `## Harder application: back to the drawer
+      `## Harder application: classifying three adapters
 
-      Use what you now know to classify the three adapters.
+      The three adapters from the start of this lesson can be classified from their markings and meter readings.
 
       - "9 V DC regulated", 9.0 V unloaded: a regulated supply. Safe for a 9 V input.
       - "9 V DC", 12.4 V unloaded: an unregulated supply. It will fall towards 9 V only at its rated load. A light load such as
@@ -487,11 +493,13 @@ characteristics table (look for "hysteresis" or VT+ / VT−).`,
     summary: 'Choosing a real resistor, what a capacitor stores, and the RC time constant behind delays, filters and debouncing.',
     skills: ['elec-resistor-select', 'elec-rc-timing'],
     blocks: [
-      `## The problem
+      `## What resistors and capacitors are used for
 
-      Your calculation says 263 Ω. The parts drawer has 220, 270 and 330. A button connected to an interrupt pin fires the
-      handler five times per press. A board resets at random until someone adds a small ceramic part next to the chip. All
-      three are solved by knowing what real resistors and capacitors do.`,
+      Resistors set currents and voltages. Capacitors store charge, which lets them smooth a supply, pass fast signals
+      while blocking DC and, with a resistor, set a time. This lesson covers how the real parts behave, using three
+      situations that depend on it: a calculation that gives 263 Ω when the available values are 220, 270 and 330; a
+      button on an interrupt pin that fires the handler five times per press; and a board that resets at random until a
+      small ceramic part is added next to the chip.`,
 
       `## Resistors as components
 
@@ -677,11 +685,14 @@ characteristics table (look for "hysteresis" or VT+ / VT−).`,
     summary: 'Why a coil fights being switched off, how a diode steers current, and how to size the resistor for an LED.',
     skills: ['elec-led-resistor', 'elec-flyback'],
     blocks: [
-      `## The problem
+      `## Why coils and diodes are taught together
 
-      A relay driven from a transistor works on the bench for a week. Then the microcontroller starts resetting whenever the
-      relay releases, and one day the transistor is dead. No voltage in the design exceeds 5 V. Something in the circuit
-      produced a great deal more than that.`,
+      An inductor stores energy in a magnetic field and opposes any sudden change in its current. A diode conducts in one
+      direction. The two meet whenever a coil is switched off: the coil generates a voltage far above the supply, and a
+      diode gives its current a safe path. Without that diode, a relay driven from a transistor can work on the bench for
+      a week, then start resetting the microcontroller whenever the relay releases, and eventually kill the transistor,
+      in a design where no supply voltage exceeds 5 V. This lesson also covers LEDs, which are diodes, and how to size
+      their series resistor.`,
 
       `## Inductors: inertia for current
 
@@ -810,7 +821,7 @@ characteristics table (look for "hysteresis" or VT+ / VT−).`,
 
       `## Harder application: too little headroom
 
-      A blue LED has a typical Vf of 3.0 V. Someone drives it from 3.3 V at 5 mA.`,
+      A blue LED has a typical Vf of 3.0 V and is to be driven from 3.3 V at 5 mA.`,
 
       { t: 'exercise', prompt: `The design uses R = (3.3 − 3.0) / 5 mA = 60 Ω. The LED actually fitted has Vf = 2.8 V, well within normal spread. What current flows, in milliamps?`,
         hints: [`The resistor is fixed at 60 Ω. Recalculate the voltage across it with the new Vf.`, `I = (3.3 − 2.8) / 60.`],

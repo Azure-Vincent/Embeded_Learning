@@ -84,13 +84,11 @@ export default {
   summary: 'The routes by which code and data get into and out of a product: what goes wrong when they are left open, and how to close and test them.',
   skills: ['sec-b-update-review', 'sec-b-debug-lockdown'],
   blocks: [
-    `## The problem
+    `## What the weaknesses are
 
-An irrigation controller verifies an ECDSA signature on every update. A defect in version 1.0.3 exposed a diagnostic command that prints the key store; version 1.4.2 removed it. A year later, units in the field are found running 1.0.3 again. Nobody broke the signature scheme.
+Part A of this section explains how secure boot, signed updates, debug-port locking and flash encryption work. This lesson covers the specific ways those mechanisms are left incomplete, and how you find the gaps in your own design.
 
-Part A of this section explains how secure boot, signed updates, debug-port locking and flash encryption work. This lesson is the other side: the specific ways those mechanisms are left incomplete, and how you find the gaps in your own design.
-
-## What the weaknesses are
+A mechanism can be present and still leave its path open. For example, an irrigation controller verifies an ECDSA signature on every update. Version 1.0.3 had a defect that exposed a diagnostic command which prints the key store, and version 1.4.2 removed it. With no version check, a unit running 1.4.2 still accepts the signed 1.0.3 image, so the defect can be brought back without breaking the signature scheme.
 
 Every product has paths that carry code in and paths that can carry memory out. Each is a weakness when left unauthenticated:
 
@@ -116,7 +114,7 @@ Every product has paths that carry code in and paths that can carry memory out. 
 
 **Interfaces that were needed yesterday.** The debug port was essential during bring-up. The ROM serial bootloader is how the production line programs the part. The UART console is how field failures are diagnosed. Each is enabled by default on a blank chip, and each stays enabled unless closing it is an explicit, verified step in manufacturing. On Arm cores the debug access port can halt the processor and read any address the processor can, so an open SWD port makes every software check in this course irrelevant.
 
-**Firmware is readable.** Images are distributed as update files, stored in external SPI flash that any programmer can read, and readable through any debug port left open. So anything compiled into the image — strings, keys, PINs, URLs, the code of every check — must be assumed known to an adversary. This is the reason for the rule from lesson 3: a secret that is the same in every image is not a secret.
+**Firmware is readable.** Images are distributed as update files, stored in external SPI flash that any programmer can read, and readable through any debug port left open. So anything compiled into the image (strings, keys, PINs, URLs, the code of every check) must be assumed known to an adversary. This is the reason for the rule from lesson 3: a secret that is the same in every image is not a secret.
 
 ## How it appears on actual hardware
 
@@ -124,7 +122,7 @@ Every product has paths that carry code in and paths that can carry memory out. 
 - **MSPM0L2228** (2026 eCTF MCU). The NONMAIN boot configuration exposed in TI's SDK includes debug access (enabled, enabled with password, or disabled), SWD port enable, bootstrap-loader options, and mass-erase and factory-reset policy. These are configuration words programmed with the image. TI's technical reference manual (SLAU847F, sections 1.4.2 and 1.4.3) gives the semantics: three SWD security levels (no restrictions, which is the factory default; custom; SW-DP fully disabled); a ROM bootstrap loader on UART or I2C that is enabled by default and always requires a 256-bit password; and static write protection that an SWD mass erase or factory reset overrides unless those commands are password-protected or disabled. The boot configuration routine's own application check is a 32-bit CRC, which detects corruption and does not authenticate.
 - **MAX78000** (2024 and 2025 eCTF MCU). Check the device user guide for its debug-lock and ROM bootloader options; this course has not verified them. (MITRE's 2025 rules do show that a serial boot ROM interface exists, entered by holding the UART0 RX and SWDCLK pads low at power-up.)
 
-In every case the pattern is the same: the secure setting exists, it is not the default, and some settings are irreversible, so teams postpone them — sometimes past shipment.
+In every case the pattern is the same: the secure setting exists, it is not the default, and some settings are irreversible, so teams postpone them, sometimes past shipment.
 
 ## What an adversary gains
 

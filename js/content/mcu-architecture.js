@@ -15,8 +15,8 @@ then works outward through memory-mapped registers, memory types, GPIO, clocks, 
 converters, to how a chip boots and how the linker decides where everything lives. It ends with the two CPU
 architectures used by this course's hardware: Arm Cortex-M and RISC-V.
 
-Each lesson begins with something that goes wrong in practice and ends with a problem that needs the idea in a new
-setting. The interactive tools are models: they simplify, and each says how. The C exercises run on **Bench-MCU**, a
+Each lesson states what its topic is and what goes wrong without it, and ends with a problem that needs the idea in
+a new setting. The interactive tools are models: they simplify, and each says how. The C exercises run on **Bench-MCU**, a
 fictional teaching target whose registers match no real chip; the habits transfer, the addresses do not. Facts about
 the ESP32 and MSPM0L2228 come from vendor SDK sources, the TI datasheet (SLASF94A) and technical reference manual
 (SLAU847), and Espressif's datasheets. Facts about the MAX78000 come from Analog Devices' SDK sources only: its

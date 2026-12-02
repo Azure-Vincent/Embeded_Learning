@@ -127,13 +127,13 @@ export default {
   summary: 'A classic RTOS runs every task in one address space with full privilege, so one compromised task is a compromised device. How MPU-backed task isolation, a validated system-call boundary, guarded stacks and a trimmed configuration limit the damage.',
   skills: ['def-b-partition-domains', 'def-b-syscall-validate', 'def-b-stack-protect'],
   blocks: [
-    `## The problem
+    `## Why task boundaries are not security boundaries
 
-A battery-powered field node runs FreeRTOS on a Cortex-M4 with three application tasks. The **sensor** task reads an I2C sensor and filters the samples. The **crypto** task holds the device key and computes a MAC over each report. The **comms** task frames reports for a radio module and parses the commands that come back.
+RTOS isolation is the use of the processor's privilege levels and its memory protection unit to separate tasks from each other and from the kernel. It limits what a defect in one task exposes. A classic RTOS build has none of it: every task runs in one address space with full privilege, so a memory-safety defect in any task exposes every asset on the device.
 
-A review finds that the comms parser copies a length-prefixed field into a fixed buffer without checking the length: the defect from the *Memory-safety defects: buffer overflows* lesson in Embedded Security. The team fixes it. Then the reviewer asks a different question: "Before the fix, what stood between that parser and the device key?"
+This lesson uses one example device throughout. A battery-powered field node runs FreeRTOS on a Cortex-M4 with three application tasks. The **sensor** task reads an I2C sensor and filters the samples. The **crypto** task holds the device key, in its static data, and computes a MAC over each report. The **comms** task frames reports for a radio module and parses the commands that come back.
 
-The key lives in the crypto task's static data. The parser lives in the comms task. They are different tasks with different stacks and different priorities. What, in the firmware as built, stopped code running in the comms task from reading the crypto task's memory?
+Take as the defect a comms parser that copies a length-prefixed field into a fixed buffer without checking the length, as in the *Memory-safety defects: buffer overflows* lesson in Embedded Security. The parser and the key are in different tasks with different stacks and different priorities. The question for this lesson is what, in the firmware as built, stops code running in the comms task from reading the crypto task's memory.
 
 ## One address space, one privilege level
 
@@ -143,7 +143,7 @@ In the RTOS section you built tasks as C functions, each with its own stack and 
 - any code can form a pointer to any address and use it: another task's stack, a queue's storage, the TCB list the scheduler walks, a key in \`.data\`, a peripheral register;
 - all code runs at the processor's privileged level, so any code can mask interrupts, reprogram the clock, drive the flash controller or change the vector table.
 
-So the answer to the reviewer is "nothing". Task boundaries in such a system are a scheduling concept. A task's stack is private only by convention.
+In such a build nothing stops the comms task from reading the key. Task boundaries are a scheduling concept, and a task's stack is private only by convention.
 
 This matters for robustness as well as security: a stray pointer in one task silently corrupts another, and the crash appears somewhere unrelated. For security it sets the size of every defect. With one address space, **the consequence of a memory-safety bug in the least important task equals the consequence of one in the most important task**. An adversary who gains control of the program counter in the comms task can, at mechanism level:
 
@@ -166,7 +166,7 @@ Hardware gives two things: a privilege bit and a table of memory regions (the [[
 
 **3. Kernel objects are reached only through the kernel.** Queues, mutexes and TCBs live in privileged memory. A task cannot follow a pointer into them. It asks the kernel to act, through a [[System call]].
 
-**4. The kernel checks what it is asked.** The system-call handler is privileged and can touch everything, so it must decide for each request whether *this caller* is entitled to it. This is the subject of a later part of the lesson and the place where isolating designs most often fail.`,
+**4. The kernel checks what it is asked.** The system-call handler is privileged and can touch everything, so it must decide for each request whether *this caller* is entitled to it. The section on the system-call boundary covers this check. It is where isolating designs most often fail.`,
     { t: 'ascii', text: `
  Address space while the COMMS task is running (unprivileged)
 
@@ -191,7 +191,7 @@ Hardware gives two things: a privilege bit and a table of memory regions (the [[
  and a different set of rows becomes accessible.`, caption: 'The same physical memory, seen through one task\'s MPU regions. The layout is illustrative; real addresses come from your linker script.' },
     `### What isolation does not do
 
-It does not remove the bug, and it does not take away the task's *legitimate* authority. A compromised comms task can still send anything it likes to the radio and can still make every system call the comms task is allowed to make. Isolation converts "the adversary owns the device" into "the adversary owns one task". How bad that is depends on how you divided the work, which is a design decision you will practise below.
+It does not remove the bug, and it does not take away the task's *legitimate* authority. A compromised comms task can still send anything it likes to the radio and can still make every system call the comms task is allowed to make. Isolation converts "the adversary owns the device" into "the adversary owns one task". How bad that is depends on how the work is divided between tasks, a design decision practised in the worked example below.
 
 An MPU also differs from the [[MMU]] of an application processor. An MPU restricts access inside one shared address space using a small number of regions (often 8 or 16; the device's reference manual states how many). It does not give each task its own virtual addresses. The region count is a hard budget that shapes the design.
 
@@ -265,7 +265,7 @@ Whichever method detects the overflow, decide what the handler does. In a releas
     ], reveal: 'This is the gap between detecting an overflow and preventing one. Notice that a narrow guard region directly below the stack would have been stepped over as well, since the write landed some 600 bytes down. Two mechanisms do catch it: a per-task memory map in which nothing outside the task\'s own stack and data is accessible, so the write faults wherever it lands, and a stack limit register (on cores that have one), which faults when the stack pointer itself is moved below the limit.' },
     `## Worked example: partitioning the field node
 
-Return to the node from the opening problem. Assume a Cortex-M4 whose MPU has eight regions and an RTOS port that leaves each task three regions of its own in addition to its stack (check your port; this number is the constraint you design to). ${SCOPE}
+This example partitions the field node described at the start of the lesson. Assume a Cortex-M4 whose MPU has eight regions and an RTOS port that leaves each task three regions of its own in addition to its stack (check your port; this number is the constraint you design to). ${SCOPE}
 
 **Step 1: list the assets and who needs them.**
 
@@ -279,7 +279,7 @@ Return to the node from the opening problem. Assume a Cortex-M4 whose MPU has ei
 
 **Step 2: rank the tasks by exposure.** The comms task parses bytes from outside the device, so it is the most likely to be compromised. The sensor task parses data from a bus an adversary with physical access could drive (the bus lessons in Protocols). The crypto task receives only fixed-size messages from the other two.
 
-**Step 3: decide the data flows.** Tasks exchange data by value through queues: sensor → crypto (a sample record), crypto → comms (a report with its MAC), comms → crypto (a received command and its tag), crypto → sensor (a verified command such as "change the sampling period"). Because queues copy, no two tasks need to share memory.
+**Step 3: decide the data flows.** Tasks exchange data by value through queues: sensor to crypto (a sample record), crypto to comms (a report with its MAC), comms to crypto (a received command and its tag), crypto to sensor (a verified command such as "change the sampling period"). Because queues copy, no two tasks need to share memory.
 
 **Step 4: write the access matrix.**
 
@@ -298,8 +298,8 @@ Return to the node from the opening problem. Assume a Cortex-M4 whose MPU has ei
 
 **Step 5: check the budget.** The crypto task needs its data, the key page and the accelerator: three per-task regions, exactly the budget. The comms and sensor tasks need two each. If a task needed five, you would have to merge regions (placing two peripherals in one region exposes everything between them), move a function into another task, or put the access behind a system call.
 
-**Step 6: read off what a compromise buys.** With this matrix a compromised comms task cannot read the key, cannot write flash and cannot touch the sensor bus. It can send arbitrary frames, and it can put arbitrary messages on the comms → crypto queue.`,
-    { t: 'callout', kind: 'decision', title: 'Should the crypto task be privileged?', md: `It is tempting to make the task that holds the key privileged "because it is the trusted one". Privilege is not a statement of trust; it is permission to bypass the MPU. A privileged crypto task with a bug in its message handling exposes the kernel, the flash controller and every other task. Keeping it unprivileged with *exclusive* access to the key region gives it exactly what its job needs. The same reasoning applies to drivers: a driver task that needs one peripheral gets one peripheral region, not privilege. Reserve privileged execution for the kernel, the fault handlers and a small service that performs operations no task should hold directly, such as flash writes during an update. The cost is real: more regions to budget, system-call overhead on each kernel service, and linker-script work. On a product whose only assets are public sensor readings that cost may not be justified; on one holding a key shared with a fleet it is.` },
+**Step 6: read off what a compromise buys.** With this matrix a compromised comms task cannot read the key, cannot write flash and cannot touch the sensor bus. It can send arbitrary frames, and it can put arbitrary messages on the comms to crypto queue.`,
+    { t: 'callout', kind: 'decision', title: 'Should the crypto task be privileged?', md: `A common instinct is to make the task that holds the key privileged "because it is the trusted one". Privilege is permission to bypass the MPU and says nothing about trust. A privileged crypto task with a bug in its message handling exposes the kernel, the flash controller and every other task. Keeping it unprivileged with *exclusive* access to the key region gives it exactly what its job needs. The same reasoning applies to drivers: a driver task that needs one peripheral gets one peripheral region, not privilege. Reserve privileged execution for the kernel, the fault handlers and a small service that performs operations no task should hold directly, such as flash writes during an update. Isolation has a cost: more regions to budget, system-call overhead on each kernel service, and linker-script work. On a product whose only assets are public sensor readings that cost may not be justified; on one holding a key shared with a fleet it is.` },
     `### The interface is now the attack surface
 
 Step 6 leaves the compromised comms task able to *ask the crypto task for things*. If the crypto task will MAC any bytes placed on its queue, the adversary does not need the key: it has a signing service. So design the messages, not only the memory:
@@ -351,12 +351,12 @@ Two consequences follow. First, 1496 bytes of the region are slack. If the linke
 A fifth observation for the review: the function returns the same \`-1\` for every failure and nothing is logged. A count of rejected system calls per task is cheap to keep and is evidence that a task is misbehaving.` },
     `## Harder application
 
-Six months later two requirements arrive for the field node.
+Two new requirements are added to the field node.
 
 1. **Over-the-air update.** A new task must receive an image in chunks from the comms task, write it to the inactive flash slot and request a reboot. The *Secure firmware updates and anti-rollback* lesson covers how the bootloader verifies the image.
 2. **Field service console.** Technicians want a UART command that prints task states and lets them read back configuration values on site.
 
-For each requirement, decide: which domain the new code runs in; which regions and kernel objects it gets; whether any privileged service must be added, and what that service validates; how the access matrix changes; and what the compromise of the comms task buys the adversary after the change. Then answer the awkward questions. The update task needs flash writes, which the matrix reserved for privileged code: does the task become privileged, or does it call a privileged service that only writes inside the inactive slot? The console wants to list tasks: which kernel feature does that re-enable in the release build, and what authentication (the *Authentication weaknesses and bypasses* lesson) stands in front of it? There is no single right answer; a good one states the remaining risk explicitly.`,
+For each requirement, decide: which domain the new code runs in; which regions and kernel objects it gets; whether any privileged service must be added, and what that service validates; how the access matrix changes; and what the compromise of the comms task buys the adversary after the change. Two questions need an explicit answer. The update task needs flash writes, which the matrix reserved for privileged code: does the task become privileged, or does it call a privileged service that only writes inside the inactive slot? The console wants to list tasks: which kernel feature does that re-enable in the release build, and what authentication (the *Authentication weaknesses and bypasses* lesson) stands in front of it? There is no single right answer; a good one states the remaining risk explicitly.`,
     { t: 'refs', items: [
       { title: 'FreeRTOS documentation: memory protection unit (MPU) support and stack overflow detection', url: 'https://www.freertos.org/Documentation/', note: 'xTaskCreateRestricted, TaskParameters_t, portPRIVILEGE_BIT, configCHECK_FOR_STACK_OVERFLOW.' },
       { title: 'FreeRTOS-Kernel source: include/mpu_wrappers.h, include/task.h, portable/ MPU ports', url: 'https://github.com/FreeRTOS/FreeRTOS-Kernel', note: 'Check the region flags and configuration constants for your port and kernel version here.' },

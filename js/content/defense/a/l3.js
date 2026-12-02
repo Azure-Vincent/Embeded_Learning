@@ -56,15 +56,13 @@ export default {
   summary: 'Read a circuit board as components and the wires between them. Enumerate every place an adversary can observe, modify or interrupt a signal, draw the trust boundary where it really is, and give each item a control.',
   skills: ['def-a-board-enumerate', 'def-a-board-boundary', 'def-a-board-controls'],
   blocks: [
-    `## The problem
+    `## What a board-level attack surface is
 
-A team designing a small UAV flight controller holds a threat-model review. Their entry points are "firmware update", "telemetry radio" and "USB". Secure boot is on, the update is signed, the radio link is authenticated.
+The board-level attack surface is every place on a circuit board where an adversary holding it can observe, modify or interrupt a signal: external memory chips, buses between chips, test pads, strap pins, connectors, sensors, and the power and clock inputs. Enumerating it is part of threat modelling for any product that leaves the building.
 
-A reviewer turns the prototype over and reads the bottom side aloud: an eight-pin flash chip, six gold pads in a row, a card socket, a tactile button labelled BOOT, and a cable that runs twenty centimetres up a mast to a GPS puck. "Which of your three entry points covers these?"
+A threat model built from the feature list misses most of this surface. For example, the model of a small UAV flight controller may list "firmware update", "telemetry radio" and "USB" as entry points, with secure boot on, the update signed and the radio link authenticated. The bottom side of the same board carries an eight-pin flash chip, six gold pads in a row, a card socket, a tactile button labelled BOOT, and a cable that runs twenty centimetres up a mast to a GPS puck. None of the three entry points covers these. The model describes the product as its firmware and its links, while an adversary holding the board has a set of chips and the copper between them.
 
-None does. The team modelled the product as its firmware and its links. An adversary holding the board sees something else: a set of chips, and copper between them.
-
-The Threat modelling lesson gave you the four questions and an inventory of entry points. The Physical tampering lesson covered enclosures and tamper response. This lesson supplies the systematic step between them: a method that starts from the schematic, not from the feature list, so that nothing with a pin on it is forgotten.
+The Threat modelling lesson gave you the four questions and an inventory of entry points. The Physical tampering lesson covered enclosures and tamper response. This lesson supplies the systematic step between them: a method that starts from the schematic instead of the feature list, so that nothing with a pin on it is forgotten.
 
 ## Theory: components, wires and three verbs
 
@@ -86,11 +84,11 @@ How much access to assume is a threat-model decision. A remote-only adversary re
 
 ## How the surface appears on a real board
 
-Nine kinds of item recur. For each: what it is, how an attack through it works in principle, and what limits it.
+Nine kinds of item recur. Each entry below says what the item is, how an attack through it works in principle, and what limits it.
 
 ### 1. External memory
 
-A serial flash or EEPROM in its own package holds code or data outside the MCU. Its pins are a complete, documented interface: the Firmware extraction lesson in Debugging showed that it can be read in circuit or after removal. Reading gives the contents. Writing, or substituting a prepared chip, gives control of whatever the MCU later reads from it *without checking*. There is a subtler variant: a device that answers one way while the image is being verified and another way when it is later re-read for use. The principle that defeats it is to **use the bytes you verified**: verify a copy in RAM and execute or parse that copy, or re-verify at each use.
+A serial flash or EEPROM in its own package holds code or data outside the MCU. Its pins are a complete, documented interface: the Firmware extraction lesson in Debugging showed that it can be read in circuit or after removal. Reading gives the contents. Writing, or substituting a prepared chip, gives control of whatever the MCU later reads from it *without checking*. A less obvious variant is a device that answers one way while the image is being verified and another way when it is later re-read for use. The principle that defeats it is to **use the bytes you verified**: verify a copy in RAM and execute or parse that copy, or re-verify at each use.
 
 Controls: authenticate what is read (signature or MAC), encrypt what is secret (the Flash encryption lesson), and bind stored data to the device and to a version so that an old or foreign copy is refused.
 
@@ -156,7 +154,7 @@ Controls: buy through authorised channels with traceability, inspect incoming pa
 | Control | Meaning | Example |
 |---|---|---|
 | **Lock** | Remove or permanently disable the interface | Debug disabled by fuse; download mode disabled; connector not fitted and pads not routed |
-| **Authenticate** | Accept data only with proof of origin and freshness | Signed update file; MAC on stored parameters; challenge–response with a secure element |
+| **Authenticate** | Accept data only with proof of origin and freshness | Signed update file; MAC on stored parameters; challenge-response with a secure element |
 | **Encrypt** | Make observation useless | Encrypted external flash; encrypted bus session |
 | **Detect** | Notice and respond to what cannot be prevented | Sensor cross-checks; tamper switch; version counters; logging to protected storage |
 | **Accept** | Record the residual risk and the reason | "Motor command lines can be driven externally by someone who already holds the airframe" |
@@ -197,13 +195,13 @@ The order of the table is roughly the order of preference. An interface that doe
 | 14 | Y1 crystal | Altered timing | **Detect:** clock-failure detection where the MCU has it. **Accept** otherwise | Feature enabled and checked in a register dump |
 | 15 | All parts: substitution | Weaker or altered component | **Detect:** authorised sourcing; flash JEDEC ID and MCU identifier checked in production test; U6 proves a vendor-provisioned key | Production test log per unit |
 
-Three observations about the result.
+The table supports three observations.
 
-**The firmware's three original entry points were items 6, 9 and part of 12.** Twelve more came from the schematic.
+The three entry points of a feature-list model ("firmware update", "telemetry radio" and "USB") are items 6, 9 and part of 12. Twelve more came from the schematic.
 
-**Row 1 is the one that hurts.** The team had protected the firmware and overlooked that the *data* steering the firmware (geofence, tuning) sat in an unauthenticated chip. A correct program faithfully executes a modified geofence.
+Row 1 has the largest consequence. Secure boot protects the firmware, but the *data* steering the firmware (geofence, tuning) sits in an unauthenticated chip, and a correct program faithfully executes a modified geofence.
 
-**"Accept" appears four times, each with a reason** tied to what the adversary must already have. That is different from four blank rows.`,
+"Accept" appears four times, each with a reason tied to what the adversary must already have. A blank row carries no such reason.`,
     { t: 'callout', kind: 'mistake', title: 'Common mistake: drawing the trust boundary around the enclosure', md: `"It is inside the box" is the reasoning behind unauthenticated parameter storage, plain buses to security chips and live debug pads. The enclosure belongs in the threat model as a *delay* and, with a tamper switch, as a *detector*. It is never the reason a wire needs no control. A related mistake is trusting a component because it is on your own board: a radio module, a GNSS receiver and a display controller all run firmware you did not write and cannot verify, so they sit outside the boundary and what they send is input.` },
     { t: 'callout', kind: 'decision', title: 'Design decision: authenticate the stored parameters, or move them inside?', md: `For row 1 there were three candidates. **Move the parameters into internal flash:** the boundary then covers them and the item disappears, which is the strongest answer; it was rejected here only because the mission store exceeds the internal flash that is free. **Encrypt the external flash:** hides the mission, but a modified ciphertext still decrypts to *something*, and an old valid copy can be written back. **MAC each record with a device-unique key and keep a version counter inside U1:** modification and transplanting between aircraft are detected, and rollback is detected by the counter. The design uses the third for integrity and adds encryption for the mission's secrecy. The small safety-critical subset (geofence limits, failsafe settings) is additionally mirrored in internal flash. The general rule: first try to remove the crossing, then authenticate, then add encryption if there is something to hide.` },
     `## Your turn: Tidewater PC-2`,
@@ -211,7 +209,7 @@ Three observations about the result.
     { t: 'exercise', prompt: `Start with one focused question. The over-pressure stop is the product's safety function. Which **single component** on the list could be replaced or rewritten, with the firmware untouched and still passing secure boot, to raise the pressure at which the pump stops? Answer with its reference designator.`, hints: [
       'Secure boot protects the code. Where does the code get the number it compares the pressure against?',
       'Look for a memory device outside the MCU package.',
-    ], answer: { type: 'text', accept: ['.*\\bu2\\b.*', '.*eeprom.*'], nudge: 'Find the part that stores the limit. It is not inside U1.' }, solution: `**U2**, the I2C EEPROM. It holds the maximum-pressure limit and the sensor calibration, both of which change when the pump stops. An eight-pin SOIC can be rewritten in circuit through its own pins or swapped. (J3 is a good second thought: a false 4–20 mA signal also defeats the stop, and that is a sensor-input problem with a different control.)` },
+    ], answer: { type: 'text', accept: ['.*\\bu2\\b.*', '.*eeprom.*'], nudge: 'Find the part that stores the limit. It is not inside U1.' }, solution: `**U2**, the I2C EEPROM. It holds the maximum-pressure limit and the sensor calibration, both of which change when the pump stops. An eight-pin SOIC can be rewritten in circuit through its own pins or swapped. (J3 is a good second thought: a false 4-20 mA signal also defeats the stop, and that is a sensor-input problem with a different control.)` },
     { t: 'exercise', prompt: `Now do the full enumeration for Tidewater PC-2. Assume the adversary is (a) a person with a few minutes at the cabinet and (b) a person who takes a unit away for a week.
 
 1. Draw the trust boundary: which packages are inside?
@@ -230,18 +228,18 @@ Three observations about the result.
 |---|---|---|---|---|
 | 1 | U2 EEPROM | Limit and calibration modified: **safety function defeated** | **Authenticate** (MAC with device key + version counter in U1); hard upper bound for the limit compiled into firmware; or move the limit into internal flash | Modify a byte on a development unit: unit refuses to run the pump and reports a fault |
 | 2 | I2C bus to U2 | Same as 1, by interposer | Covered by the MAC on the data | Same test with a host-side fake EEPROM |
-| 3 | J3 4–20 mA input | False low pressure; open circuit | **Detect:** below 4 mA or above 20 mA is a fault that stops the pump; rate-of-change and stuck-value checks; where the hazard justifies it, an independent mechanical pressure switch in series with the contactor | Bench test with a loop calibrator on your own unit; simulation of stuck and out-of-range values |
+| 3 | J3 4-20 mA input | False low pressure; open circuit | **Detect:** below 4 mA or above 20 mA is a fault that stops the pump; rate-of-change and stuck-value checks; where the hazard justifies it, an independent mechanical pressure switch in series with the contactor | Bench test with a loop calibrator on your own unit; simulation of stuck and out-of-range values |
 | 4 | K1 / J4 relay output | Contactor driven externally | **Accept** (cabinet wiring access equals control of the pump anyway); relay de-energised = pump off, so loss of the controller fails safe | Decision recorded |
 | 5 | J2 RS-485 Modbus | Commands and setpoints from anything on the pair; Modbus RTU itself has no authentication | **Authenticate** if the plant controller supports a secured profile; otherwise **detect/limit:** firmware-enforced bounds that no Modbus write can exceed, and logging; network segmentation is covered later in this section | Out-of-bounds writes rejected |
 | 6 | U3 Wi-Fi module and UART1 | Module compromise or UART injection yields remote commands | **Authenticate** end to end between U1 and the server, so U3 is only a pipe; U1 parses its replies defensively | Forged frames on UART1 are dropped; fuzz the response parser on the host |
-| 7 | TP6–TP8 (U3 strap and UART) | Module firmware replaced | **Lock** if the module supports it; otherwise covered by row 6 | Check module documentation; test on your own unit |
-| 8 | TP1–TP5 SWD | Read and modify U1 | **Lock:** debug disabled in the secured lifecycle state | Probe cannot attach |
+| 7 | TP6-TP8 (U3 strap and UART) | Module firmware replaced | **Lock** if the module supports it; otherwise covered by row 6 | Check module documentation; test on your own unit |
+| 8 | TP1-TP5 SWD | Read and modify U1 | **Lock:** debug disabled in the secured lifecycle state | Probe cannot attach |
 | 9 | J6 console UART | Commands, information leak | **Lock:** no command shell in production; output limited | Input ignored on a production build |
 | 10 | JP1 boot jumper (+ reset, J6) | ROM serial loader gives flash access | **Lock:** loader disabled or made to mass-erase first, by the chip's protection settings | Fit jumper on a secured unit: no read access |
 | 11 | J5 microSD | Planted configuration or update; malformed file system; exported configuration read | **Authenticate** update and configuration files; defensive parsing; no secrets in exports. **Highest priority for adversary (a):** the door has no lock | Tampered and downgraded files refused |
 | 12 | J1 24 V supply | Power cut during a write; brown-out | **Detect:** brown-out reset; interruption-safe writes; pump off on reset | Power-cut test during an EEPROM update |
 | 13 | Y1 / coin cell RTC | Time rewound or stopped: schedule shifted, log timestamps falsified | **Detect:** monotonic counter alongside timestamps; refuse time earlier than the last recorded; resynchronise from the authenticated server | Remove the cell on a test unit: time flagged invalid |
-| 14 | Enclosure and service door | Access to items 8–10 (screws) and 11 (latch) | **Detect:** door and lid switches logged and reported; a lock on the door | Opening is reported to the server |
+| 14 | Enclosure and service door | Access to items 8 to 10 (screws) and 11 (latch) | **Detect:** door and lid switches logged and reported; a lock on the door | Opening is reported to the server |
 | 15 | Component substitution | Altered U2, cloned U1 or U3 | **Detect:** authorised sourcing; identifier checks in production test | Test log per unit |
 
 **Fix first:** row 1 (the safety limit is modifiable without touching firmware), row 11 (reachable in seconds through an unlocked door) and row 10 or 8 (whichever leaves U1's flash open, since every MAC key lives there). Row 3 comes next: a sensor input cannot be authenticated, so the fault-range checks and an independent interlock carry the safety case.` },

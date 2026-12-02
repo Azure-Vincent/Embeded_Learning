@@ -53,13 +53,13 @@ export default {
   summary: 'What a device has to trust without being able to check it: boot ROM, fuses, device-unique keys, random number generators, secure elements and TPMs. What each one protects, what it leaves exposed, and how to choose.',
   skills: ['def-a-rot-inventory', 'def-a-rot-select', 'def-a-lifecycle'],
   blocks: [
-    `## The problem
+    `## What this lesson covers and why it matters
 
-A team builds a door controller. The microcontroller cannot keep a private key safe from a determined bench attack, so they add a secure element: a small chip on the I2C bus that holds the key and never exports it. When a credential is presented, the firmware sends the credential's signature to the secure element, the element checks it and answers with one byte: 1 for valid, 0 for invalid. The firmware opens the door on 1.
+Every security mechanism on a device rests on a few components that nothing else checks: the first code to run after reset, the fuses that hold a key digest and the configuration, a device-unique key, the random number generator, and on some boards a secure element or a TPM. These are the hardware roots of trust. A flaw in one of them undermines every control built on top of it, and most of them cannot be corrected by a firmware update.
 
-A reviewer asks a single question: "Which component decides that the door opens, and what does it trust in order to decide?" The team answers "the secure element". That answer is wrong, and the rest of this lesson is about why.
+The Secure boot lesson in Embedded Security showed a chain in which each stage verifies the next. The Key management lesson listed where keys can live. Both lessons leaned on things they did not examine: a first stage that nobody verifies, fuses that hold a key digest, "hardware-held" keys. This lesson examines those things: what each root protects, what it leaves exposed, and how to choose between them.
 
-The Secure boot lesson in Embedded Security showed a chain: each stage verifies the next. The Key management lesson listed where keys can live. Both lessons leaned on things they did not examine: a first stage that nobody verifies, fuses that hold a key digest, "hardware-held" keys. This lesson examines those things.
+The question a design review asks of every security decision is which component makes the decision and what that component trusts in order to make it. A design that adds a hardened chip without answering this question can leave the decision outside the chip. The worked example later in the lesson, a door controller with a secure element, shows this.
 
 ## What a root of trust is
 
@@ -71,7 +71,7 @@ Three consequences follow.
 - **A root cannot be fixed in the field by the mechanism it anchors.** A flaw in boot ROM stays in every unit built with that mask. This is the argument for making the root small: less code, fewer flaws that are permanent.
 - **Each root is trusted for a specific job.** The Trusted Computing Group (TCG) vocabulary separates a root of trust for *measurement* (it records what was loaded), for *storage* (it holds secrets and integrity values) and for *reporting* (it signs statements about the other two). NIST SP 800-193 uses a similar split for firmware: roots for update, detection and recovery. One chip may fill several of these jobs, or a board may spread them across chips.
 
-A useful test for any candidate: *can the adversary in my threat model change it, read its secret, or make the rest of the system ignore it?* The third question is the one teams forget, and it is what the reviewer in the opening problem was asking.
+A useful test for any candidate: *can the adversary in my threat model change it, read its secret, or make the rest of the system ignore it?* The third question is the one teams forget. It is the review question from the start of this lesson: which component decides, and what does it trust in order to decide?
 
 ## The building blocks inside the microcontroller
 
@@ -195,7 +195,9 @@ For microcontrollers too small for a TPM, the TCG's DICE architecture gets a sim
 
 ## Worked example: the door controller
 
-Return to the opening design. Trace the decision.
+A door controller uses a microcontroller that cannot keep a private key safe from a determined bench attack, so the design adds a secure element: a small chip on the I2C bus that holds the key and never exports it. When a credential is presented, the firmware sends the credential's signature to the secure element, the element checks it and answers with one byte: 1 for valid, 0 for invalid. The firmware opens the door on 1.
+
+The review question is which component decides that the door opens, and what it trusts in order to decide. "The secure element" is the usual answer, and it is wrong. The steps of the decision are:
 
 1. The firmware reads the credential and sends \`VERIFY(signature, message)\` over I2C.
 2. The secure element computes the check correctly and drives one byte back on SDA.
@@ -244,7 +246,7 @@ Review questions that find most problems, on paper, before any hardware exists:
 - In which lifecycle state do returned units arrive at your repair bench, and what secrets are present at that moment?
 
 ## Choosing: MCU-internal features, a secure element, or a TPM`,
-    { t: 'callout', kind: 'decision', title: 'Design decision: which root for which product', md: `Start from the threat model, not from the parts catalogue.
+    { t: 'callout', kind: 'decision', title: 'Design decision: which root for which product', md: `Start from the threat model.
 
 | If the product… | Prefer | Because | And accept |
 |---|---|---|---|
@@ -264,7 +266,7 @@ These are not exclusive. A common arrangement is MCU-internal secure boot anchor
     ], solution: `One reasonable set of answers:
 
 1. **MCU-internal.** A per-device key in read-protected fuses or a hardware key store, with debug locked and secure boot on, limits a bench attack to the one stolen unit, which is the stated goal. A secure element adds cost and standby current for little gain. *Not protected:* the key of a unit that an adversary dismantles and attacks with fault or side-channel equipment.
-2. **Secure element in the cartridge**, authenticated by challenge–response against a public key or certificate chain held in the printer. The clone-maker needs the cartridge's private key, so that key needs evaluated tamper resistance; per-cartridge keys and certificates allow revocation. The printer holds only public material, so it needs integrity (verified boot), not secrecy. *Not protected:* a printer whose firmware has been replaced to skip the check, and refilled genuine cartridges unless the element also keeps a usage counter.
+2. **Secure element in the cartridge**, authenticated by challenge-response against a public key or certificate chain held in the printer. The clone-maker needs the cartridge's private key, so that key needs evaluated tamper resistance; per-cartridge keys and certificates allow revocation. The printer holds only public material, so it needs integrity (verified boot), not secrecy. *Not protected:* a printer whose firmware has been replaced to skip the check, and refilled genuine cartridges unless the element also keeps a usage counter.
 3. **TPM** with measured boot: seal the disk key to PCR values and have the server require a quote. Verified boot from the SoC's ROM and fuses should protect the first measuring stage. *Not protected:* a runtime compromise after boot (the PCRs describe what was loaded, not what the running system has become), and a discrete TPM's bus unless encrypted sessions are used.` },
     `## Verifying the root
 

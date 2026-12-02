@@ -118,15 +118,17 @@ export default {
   summary: 'Two worlds on one processor: how TrustZone for Armv8-M, TrustZone with a trusted OS on Cortex-A, and RISC-V PMP separate a small trusted side from everything else, and why the interface between the worlds becomes the place attacks go.',
   skills: ['def-a-tee-partition', 'def-a-secure-api-review', 'def-a-ns-pointer-check'],
   blocks: [
-    `## The problem
+    `## Why a device needs isolation the kernel cannot override
 
-A connected sensor runs an RTOS, a TCP/IP stack, a TLS library, a JSON parser, a file system and an over-the-air update client: several hundred thousand lines of C, most of it written by other people. Somewhere in that code is a bug of the kind the Buffer overflows lesson taught you to find. Someone else will find it first.
+Hardware isolation places a small amount of trusted code and its keys behind a boundary that the rest of the firmware cannot cross, so that they keep working correctly after the main software stack has been compromised. It is used on microcontrollers and application processors that hold long-term keys or verify their own updates.
 
-The device also holds a private key that identifies it to the cloud, and the code that verifies firmware updates. The previous lesson's answer was to move the key into a secure element. Suppose the bill of materials has no room for one, or the product needs more than key storage: it needs *code* (update verification, attestation, a usage policy) to keep running correctly after the network stack has been taken over.
+The need comes from the size of the ordinary stack. A connected sensor, for example, runs an RTOS, a TCP/IP stack, a TLS library, a JSON parser, a file system and an over-the-air update client: several hundred thousand lines of C, most of it written by other people. Code of that size has to be assumed to contain a defect of the kind covered in the Buffer overflows lesson. The same device holds a private key that identifies it to the cloud, and the code that verifies firmware updates. Without isolation, one defect in the stack exposes both.
 
-The Debug port and memory protection lesson introduced privilege separation with an MPU: unprivileged tasks, privileged kernel. That helps, and it has a ceiling. The kernel, every driver and every interrupt handler run privileged, and a bug in any of them owns the whole chip. What is wanted is a boundary that the *entire* ordinary software stack, kernel included, sits outside.
+The previous lesson's answer was to move the key into a secure element. That does not fit when the bill of materials has no room for one, or when the product needs more than key storage: it needs *code* (update verification, attestation, a usage policy) to keep running correctly after the network stack has been taken over.
 
-## The idea: two worlds
+The Debug port and memory protection lesson introduced privilege separation with an MPU: unprivileged tasks, privileged kernel. That helps up to a limit. The kernel, every driver and every interrupt handler run privileged, and a bug in any of them owns the whole chip. The requirement is a boundary that the *entire* ordinary software stack, kernel included, sits outside.
+
+## Two worlds on one processor
 
 A **[[Trusted execution environment]]** (TEE) is an execution context that the hardware isolates from the main software stack, so that code and data inside it keep their confidentiality and integrity when the main stack is compromised. The common picture is two worlds on one processor:
 
@@ -188,7 +190,7 @@ Calls in the other direction (secure code invoking a non-secure callback) use a 
 
 Interrupts are each assigned to one world. If a non-secure interrupt arrives while secure code is running, the processor itself saves the secure register state on the secure stack and clears the registers before the non-secure handler starts, so the handler cannot read what secure code was working on. For the exact instruction encodings, the special return values and the stacking rules, read the Armv8-M Architecture Reference Manual; this course does not reproduce them.
 
-### What an application engineer actually handles
+### What an application engineer handles
 
 Most teams do not write the secure world from nothing. Trusted Firmware-M (TF-M) is an open-source reference implementation of the secure side for Armv8-M: secure boot, then a set of services (cryptography, protected storage, attestation, firmware update) behind the PSA Certified functional APIs. The non-secure application calls \`psa_\` functions; the library crosses the boundary for it. Vendor SDKs package TF-M or an equivalent. Your decisions are then *what goes on which side* and *how the boundary is reviewed*, which the rest of the lesson covers.
 
@@ -239,7 +241,7 @@ A TEE on such a chip is built by convention: a small M-mode monitor is the secur
 
 The hardware makes it impossible for the normal world to read secure memory directly. It does nothing about a secure function that reads or writes secure memory **on the normal world's behalf**. Every entry function receives arguments chosen by a potentially hostile caller and runs with full secure privileges. This is the **[[Confused deputy]]** problem: a privileged component is tricked into misusing its authority for a less-privileged requester.
 
-Take a service that signs a message. The caller passes a pointer to the message, its length, and a pointer to where the signature should go.`,
+For example, in a service that signs a message, the caller passes a pointer to the message, its length, and a pointer to where the signature should go.`,
     { t: 'predict', q: 'The non-secure caller passes, as the *output* pointer, the address of the secure world\'s own table of key-usage permissions. The secure function does not check where the pointer points. What happens?', choices: [
       { t: 'The secure function overwrites its own permission table with signature bytes', ok: true, why: 'Secure code may write to secure memory, so the hardware sees a legal access. The caller has chosen where privileged code writes, which is a write primitive into the trusted side.' },
       { t: 'The processor faults, because a non-secure pointer value cannot name a secure address', why: 'A pointer is a number; attribution is checked when an access happens, against the state of the code performing it. The access is performed by secure code.' },
@@ -269,7 +271,7 @@ Try the arithmetic in point 2 before reading the code.`,
       { lines: '51-53', md: 'The message is copied into secure RAM once, and the signature is computed over the copy. If the caller changes its buffer after this line, the secure side does not notice or care.' },
       { lines: '55-56', md: 'Temporaries are cleared before returning. On a target, use a clearing function the compiler cannot remove, as discussed in the Key management lesson.' },
     ] }),
-    `### On Armv8-M: ask the hardware, not a constant
+    `### On Armv8-M: query the hardware instead of a constant
 
 A hard-coded window like \`NS_RAM_BASE\` goes stale when the memory map changes, and it ignores the non-secure MPU: a secure service called by an unprivileged non-secure task should not write where that task could not. Armv8-M provides a test-target instruction that reports the attribution and access permissions of an address, and the CMSE header wraps it in \`cmse_check_address_range()\`, which returns the pointer if the whole range passes and \`NULL\` otherwise.`,
     code(CMSE_ENTRY, 'reviewed', { caption: 'Shape of an entry function using the CMSE support in GCC and Arm Compiler, written against Arm\'s CMSE toolchain requirements document. Not compiled here (no Armv8-M toolchain in this environment); the constants and sign_checked() are those of the previous listing. Confirm flag names and behaviour against your toolchain\'s arm_cmse.h.', explain: [
@@ -321,7 +323,7 @@ A corrected function has the shape of the \`sign_entry\` listing: validate the s
 
 ## Harder application
 
-Your team must port the sensor to a RISC-V microcontroller that offers M-mode, U-mode and eight PMP entries, with no world-style extension. Sketch the design: which code runs in M-mode, how the RTOS kernel is affected by running in U-mode, which PMP entries you would lock at boot and what each covers, and how a signing request travels from an application task to the key and back. Then compare the result with the Armv8-M design on three points: the size of the trusted code, what a kernel bug in the normal world can reach, and what stays the same in the review of the request interface. State what you would look up in the chip manual before committing to the design.`,
+Port the connected sensor to a RISC-V microcontroller that offers M-mode, U-mode and eight PMP entries, with no world-style extension. Sketch the design: which code runs in M-mode, how the RTOS kernel is affected by running in U-mode, which PMP entries you would lock at boot and what each covers, and how a signing request travels from an application task to the key and back. Then compare the result with the Armv8-M design on three points: the size of the trusted code, what a kernel bug in the normal world can reach, and what stays the same in the review of the request interface. State what you would look up in the chip manual before committing to the design.`,
     { t: 'refs', items: [
       { title: 'Arm: Armv8-M Architecture Reference Manual (DDI 0553)', url: 'https://developer.arm.com/documentation/ddi0553/latest', note: 'Authoritative for security states, attribution, gateway and return behaviour' },
       { title: 'Arm: TrustZone technology for Armv8-M Architecture', url: 'https://developer.arm.com/documentation/100690/latest', note: 'Concept-level introduction' },

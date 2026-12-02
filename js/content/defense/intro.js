@@ -6,11 +6,13 @@ const lesson = {
   summary: 'What defending an embedded system means, how the work divides, and how to place any weakness on the map.',
   skills: ['def-intro-classify', 'def-intro-verbs'],
   blocks: [
-    `## The problem
+    `## Why defense has to cover the whole system
 
-A company ships a battery-powered gateway. Its firmware verifies a signature before every update, and the team is proud of that. Eighteen months later a customer reports gateways behaving strangely. Nobody can say whether the devices were attacked, because they keep no record of anything. The update check turns out to be sound. The way in was a maintenance shell on a serial header, running with full privileges, protected by a password that is the same on every unit and was read out of an image of the flash.
+Embedded defense treats a device and everything around it as one system, because a control protects only the part it was built for. A product with one strong control can still be entered through a part nobody examined, and without records nobody can tell afterwards whether that happened.
 
-Nothing in that story is exotic. Each individual decision was made by a competent person looking at one part of the system. The failure is that nobody was looking at the whole of it.
+For example, a battery-powered gateway can verify a signature before every update and still have a maintenance shell on a serial header that runs with full privileges and is protected by a password that is the same on every unit and can be read out of an image of the flash. The update check is sound and the device is still open. If the gateway also keeps no record of anything, nobody can say whether a unit that behaves strangely was attacked.
+
+None of these weaknesses is exotic. Each decision can be made by a competent person looking at one part of the system. The failure is that nobody looks at the whole of it.
 
 ## What the field is
 
@@ -59,7 +61,7 @@ A control in one domain usually rests on an assumption in another.`,
         |
         v
   if it was, somebody notices and can revoke it          (monitoring and response)` },
-    `In the opening story the firmware domain was done well and three others were not: the operating system (a privileged shell), secure development (a shared default credential) and monitoring (no record). A defender's first skill is to take a weakness and say which domain it belongs to, because that tells you who has to fix it and with what kind of control.
+    `In the gateway example at the start of this lesson the firmware domain was done well and three others were not: the operating system (a privileged shell), secure development (a shared default credential) and monitoring (no record). A defender's first skill is to take a weakness and say which domain it belongs to, because that tells you who has to fix it and with what kind of control.
 
 ## Worked example: placing weaknesses on the map
 
@@ -99,7 +101,7 @@ A security researcher reports that a fielded sensor node can be made to accept o
 - **Monitoring:** can you tell from fleet data whether any device is already running an old version?
 - **Response:** if some are, what do you do with them?
 
-One report, six domains. Being able to walk a finding around the map like this is the skill the rest of the section builds.`,
+The single report touches six domains. The rest of the section builds the skill of walking a finding around the map in this way.`,
     { t: 'refs', items: [
       { title: 'MITRE EMB3D: a threat model for embedded devices', url: 'https://emb3d.mitre.org/', note: 'A public catalogue of device threats mapped to mitigations.' },
       { title: 'NIST SP 800-193, Platform Firmware Resiliency Guidelines', url: 'https://csrc.nist.gov/pubs/sp/800/193/final', note: 'Organised around protection, detection and recovery.' },

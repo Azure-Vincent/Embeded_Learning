@@ -100,9 +100,11 @@ export default {
   summary: 'Linux gives a device processes, users and a kernel boundary, and most embedded images throw them away by running everything as root. How to audit an image, confine each service, and carry the chain of trust into the root filesystem with dm-verity.',
   skills: ['def-b-linux-audit', 'def-b-service-sandbox', 'def-b-verity-chain'],
   blocks: [
-    `## The problem
+    `## What hardening an embedded Linux image means
 
-A building-automation gateway runs Linux on an application processor. It has a web interface for the installer, a cloud agent, a daemon that reads field sensors and an SSH server for the vendor's support staff. You are asked to assess it before release and start with one command on its serial console. The output, simplified:`,
+Linux gives a device separate processes, user identities, file permissions and a kernel boundary between them. Hardening an image means using those mechanisms: each service runs with only the access it needs, unneeded services and tools are removed, and the root filesystem is read-only and verified. Without it, a defect in any one service gives control of the whole device, and a compromise can be made permanent by writing to storage.
+
+Most embedded images start from a board vendor's reference image, which runs everything as root. The example used in this lesson is a building-automation gateway that runs Linux on an application processor. It has a web interface for the installer, a cloud agent, a daemon that reads field sensors and an SSH server for the vendor's support staff. Its process list, simplified, is:`,
     { t: 'ascii', text: `
 USER   PID  COMMAND
 root     1  /sbin/init
@@ -112,9 +114,7 @@ root   241  /usr/bin/sensord --dev /dev/acme_sensor
 root   260  /usr/sbin/sshd
 root   275  /usr/bin/cloud-agent
 root   301  /usr/bin/gdbserver --multi :2345`, caption: 'Process list of the fictional gateway as shipped by the board vendor\'s reference image.' },
-    `The web interface is the component that parses the most untrusted input. Suppose it contains one defect that lets a request run a command of the sender's choosing. What can that command do on this device? And how would the answer differ if the web interface ran as a user called \`webui\` that owned nothing but its own data directory?
-
-Before answering, look at what the operating system offers and why the reference image ignored it.
+    `The web interface is the component that parses the most untrusted input. If it contains one defect that lets a request run a command of the sender's choosing, that command runs as root on this device. It would be far more limited if the web interface ran as a user called \`webui\` that owned nothing but its own data directory. The sections below describe what the operating system offers and why the reference image does not use it, and the prediction after the audit example compares the two cases.
 
 ## When a device runs Linux instead of an RTOS
 
@@ -144,13 +144,13 @@ The process list above is the usual embedded failure, catalogued as CWE-250, and
 
 - the board vendor's reference image starts everything from one script as root because it is the quickest way to demonstrate the hardware;
 - services need hardware: a device node, a GPIO, a low-numbered network port. As root it "just works"; as a user it needs a group, a rule or a capability that somebody has to configure;
-- there is one human user, so the multi-user machinery looks irrelevant. It is not there for humans. On a device, the "users" are the *programs*, and separate identities are how you tell the kernel that the web interface has no business reading the cloud agent's credentials.
+- there is one human user, so the multi-user machinery looks irrelevant. On a device, the "users" are the *programs*, and separate identities are how you tell the kernel that the web interface has no business reading the cloud agent's credentials.
 
 When every service is root, the process boundary still exists but protects nothing: any service can read any other's files and memory (through debugging interfaces) and can change the system itself. **A defect anywhere is a defect everywhere**, which is the single-address-space problem of the previous lesson reproduced on a system that had the means to avoid it.`,
     { t: 'callout', kind: 'mistake', title: 'Treating the reference image as a product', md: `A vendor's demonstration image is built to show that the hardware works: every service enabled, root logins, a known default password, debugging tools installed. Shipping it with your application added is the most common origin of the findings in this lesson. Build your own image from a minimal base (the build systems used for embedded Linux let you choose packages individually), add what the product needs, and keep the list of installed packages under review like source code.` },
     `## Worked example: auditing an image
 
-An audit starts with facts, not opinions. The commands below are standard tools; run them on an image you built or a board you own. ${SCOPE} Minimal systems based on BusyBox provide the same information with fewer options (\`ps\` and \`netstat\` in place of the first two), so adapt the syntax to what is installed.`,
+An audit starts by collecting facts about the image. The commands below are standard tools; run them on an image you built or a board you own. ${SCOPE} Minimal systems based on BusyBox provide the same information with fewer options (\`ps\` and \`netstat\` in place of the first two), so adapt the syntax to what is installed.`,
     code(AUDIT, 'reviewed', { lang: 'sh', caption: 'A first-pass audit of a Linux image. Written against the standard man pages; not run on a target here. Run it as root on a system you own so that nothing is hidden from the search.', explain: [
       { lines: '2', md: 'The first column is the finding. Every line that says `root` needs a reason. Expect `init` and a few system daemons; question everything else.' },
       { lines: '5', md: 'Each listening socket is an entry point from the network. Look at the address: `0.0.0.0` or `::` means every interface, `127.0.0.1` means local only. A debug service listening on all interfaces is a common leftover.' },
@@ -159,7 +159,7 @@ An audit starts with facts, not opinions. The commands below are standard tools;
       { lines: '18', md: 'Fields beginning with `!` or `*` cannot be used to log in. Anything else is a usable password hash, or, if the field is empty, an account with no password at all.' },
       { lines: '21-22', md: 'Mount options show whether the root filesystem is writable and whether data partitions allow execution. The kernel command line shows the console, the root device and any debugging switches left on.' },
     ] }),
-    `Applied to the gateway, the audit yields findings you can already rank: an unauthenticated root shell on telnet, a debugger listening on the network, five services with no reason to be root, and (from commands 6 and 7, not shown) a root account with the vendor's default password and a writable root filesystem.`,
+    `Applied to the gateway, the audit yields findings that can be ranked at once: an unauthenticated root shell on telnet, a debugger listening on the network, five services with no reason to be root, and (from commands 6 and 7, not shown) a root account with the vendor's default password and a writable root filesystem.`,
     { t: 'predict', q: 'The web interface has a command-injection defect. Consider two builds. In build A it runs as root, as shipped. In build B it runs as user `webui`, which owns only `/var/lib/webui`; no other change is made. In which build can the injected command read the cloud agent\'s credential file, which is owned by root with mode 0600?', choices: [
       { t: 'Build A only', ok: true, why: 'Mode 0600 grants access to the owner alone. In build A the command runs as root, for which the permission check is bypassed. In build B the kernel compares UID `webui` with the owner, finds no match and no permission for "others", and refuses.' },
       { t: 'Both, because a command started by a network service always inherits root from the init process', why: 'A child process inherits the identity of its parent at the moment it is started. Once a service has been started as `webui`, everything it launches is `webui` too.' },
@@ -209,7 +209,7 @@ Either needs the corresponding option built into the kernel and the user-space t
 
 ## A read-only, verified root filesystem
 
-Confinement limits a running service. It does not answer two other questions. What stops an adversary who *does* reach root from making the change permanent? And what stops someone with physical access from rewriting the storage while the device is off (the [[Chip-off]] reading from *Physical tampering and the limits of software*, in reverse)?
+Confinement limits a running service. It does not stop an adversary who *does* reach root from making the change permanent, and it does not stop someone with physical access from rewriting the storage while the device is off (the [[Chip-off]] reading from *Physical tampering and the limits of software*, in reverse).
 
 **Read-only root.** Mounting the root filesystem read-only, and using a filesystem format that has no write support at all (squashfs is the common choice), prevents accidental and casual modification and makes every unit in the field identical to the tested image. Data that must change lives on a separate partition. But read-only is a mount option: root can remount, and root or an offline adversary can write to the underlying storage directly.
 

@@ -119,16 +119,16 @@ function exercise(b, ctx) {
   const attempt = () => { attempts++; solBtn.disabled = false; solBtn.title = ''; };
   let input;
   if (b.answer?.type === 'number') {
-    input = h('input', { type: 'text', inputmode: 'decimal', class: 'ans', 'aria-label': 'Your answer', placeholder: b.answer.unit ? `answer in ${b.answer.unit}` : 'your answer' });
+    const num = h('input', { type: 'text', inputmode: 'decimal', class: 'ans', 'aria-label': 'Your answer', placeholder: b.answer.unit ? `answer in ${b.answer.unit}` : 'your answer' });
     const check = () => {
-      const v = parseFloat(input.value.replace(',', '.')); if (isNaN(v)) { fb.className = 'fb no'; fb.textContent = 'Enter a number.'; return; }
+      const v = parseFloat(num.value.replace(',', '.')); if (isNaN(v)) { fb.className = 'fb no'; fb.textContent = 'Enter a number.'; return; }
       attempt();
       const tol = b.answer.tol ?? Math.abs(b.answer.value) * 0.02;
       if (Math.abs(v - b.answer.value) <= tol + 1e-12) { fb.className = 'fb ok'; fb.innerHTML = md('**Correct.** ' + (b.answer.why || 'Open the solution to compare your method.')); ctx?.complete?.(); }
       else { fb.className = 'fb no'; fb.innerHTML = md(`**Not yet.** ${v > b.answer.value ? 'Too high' : 'Too low'}. Re-check your working${b.hints?.length ? ' or take a hint' : ''}.`); }
     };
-    input.onkeydown = (e) => e.key === 'Enter' && check();
-    input = h('div', { class: 'row' }, input, b.answer.unit ? h('span', { class: 'unit' }, b.answer.unit) : null, h('button', { type: 'button', class: 'btn small', onclick: check }, 'Check'));
+    num.addEventListener('keydown', (e) => { if (e.key === 'Enter') check(); });
+    input = h('div', { class: 'row' }, num, b.answer.unit ? h('span', { class: 'unit' }, b.answer.unit) : null, h('button', { type: 'button', class: 'btn small', onclick: check }, 'Check'));
   } else if (b.answer?.type === 'text') {
     const field = h('input', { type: 'text', class: 'ans wide', 'aria-label': 'Your answer', placeholder: b.answer.placeholder || 'your answer', spellcheck: 'false' });
     const check = () => {
@@ -139,7 +139,7 @@ function exercise(b, ctx) {
       fb.innerHTML = md(ok ? '**Correct.** ' + (b.answer.why || '') : '**Not yet.** ' + (b.answer.nudge || 'Try again, or take a hint.'));
       if (ok) ctx?.complete?.();
     };
-    field.onkeydown = (e) => e.key === 'Enter' && check();
+    field.addEventListener('keydown', (e) => { if (e.key === 'Enter') check(); });
     input = h('div', { class: 'row' }, field, h('button', { type: 'button', class: 'btn small', onclick: check }, 'Check'));
   } else {
     const ta = h('textarea', { rows: b.rows || 4, spellcheck: 'false', class: b.code ? 'mono' : '', placeholder: b.placeholder || 'Work it out here before looking at the solution…', 'aria-label': 'Your attempt' });

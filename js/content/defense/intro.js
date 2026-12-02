@@ -88,7 +88,7 @@ Some findings touch two domains. An unauthenticated CAN command that reflashes a
 
 "The radio module's vendor supplies its driver as a pre-compiled library. The team does not know which version is in the current release or whether newer versions exist."`,
       hints: ['Is the flaw in code the team wrote, or in how they track code they did not write?', 'Which domain covers third-party components, provenance and patching?'],
-      answer: { type: 'text', accept: ['supply', 'secure dev', 'development'], nudge: 'Think about where the component came from, not what it does.' },
+      answer: { type: 'text', accept: ['.*supply.*', '.*secure dev.*', '.*development.*'], nudge: 'Think about where the component came from, not what it does.' },
       solution: `**Supply chain** (secure development and supply chain). Nothing is yet known to be wrong with the driver; the weakness is that an inherited component is untracked, so a published flaw in it would go unnoticed. The fix is an inventory with versions and an owner, which the lesson on third-party components covers.` },
     `## A harder case
 

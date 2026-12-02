@@ -7,6 +7,7 @@ import { practiceLabel } from './core/keys.js';
 import { WIDGETS, mountWidget } from './widgets/registry.js';
 import { icon, toast, confirmDialog, emptyState } from './core/ui.js';
 import { DEFINITION, DOMAINS, TIERS } from './content/defense/map.js';
+import { layout as layoutPath, edgePath } from './core/pathlayout.js';
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -95,7 +96,7 @@ function dashboard() {
         store.s.notes.length ? h('ul', { class: 'plain' }, store.s.notes.slice(0, 4).map((n) => h('li', {}, h('a', { href: '#/notebook' }, n.title || 'Untitled'), h('span', { class: 'muted' }, ' ' + new Date(n.ts).toLocaleDateString()))))
           : h('p', { class: 'muted' }, 'Nothing yet. Engineers keep notebooks: record what you measured, what surprised you and what you would do differently.'),
         h('p', {}, h('a', { href: '#/notebook' }, 'Open the notebook')))),
-    h('section', {}, h('h2', {}, 'Learning path'), h('p', { class: 'muted' }, 'Each arrow points from a section to one that builds on it. Select a box to open that section.'),
+    h('section', {}, h('h2', {}, 'Learning path'), h('p', { class: 'muted' }, 'Each arrow points from a section to one that builds on it directly. Select a box to open that section.'),
       h('div', { class: 'path-legend', 'aria-hidden': 'true' }, h('span', {}, h('i', { class: 'f' }), 'Demonstrated'), h('span', {}, h('i'), 'Open to you now'), h('span', {}, h('i', { class: 'l' }), 'Locked')), pathDiagram()),
     h('section', {}, h('h2', {}, 'Curriculum map'), h('p', { class: 'muted' }, 'A section unlocks when 80% of the lessons in each prerequisite are mastered, or when you pass that prerequisite’s checkpoint test.'),
       h('div', { class: 'secgrid' }, C.sections.map((sec, i) => {
@@ -109,19 +110,11 @@ function dashboard() {
 
 /** Prerequisite graph of the sections, laid out by depth, coloured by the learner's state. */
 function pathDiagram() {
-  const depth = {}; const d = (sec) => depth[sec.id] ?? (depth[sec.id] = (sec.requires || []).length ? 1 + Math.max(...sec.requires.map((r) => d(C.section(r)))) : 0);
-  C.sections.forEach(d);
-  const cols = []; for (const sec of C.sections) (cols[depth[sec.id]] ||= []).push(sec);
-  // top-to-bottom: one row per prerequisite depth, so it stays legible on a phone
-  const W = 168, H = 34, GX = 14, GY = 26, per = Math.max(...cols.map((c) => c.length));
-  const width = per * (W + GX) - GX + 4, height = cols.length * (H + GY) - GY + 4, pos = {};
-  cols.forEach((row, ri) => row.forEach((sec, ci) => { pos[sec.id] = { x: 2 + (width - 4 - (row.length * (W + GX) - GX)) / 2 + ci * (W + GX), y: 2 + ri * (H + GY) }; }));
+  const W = 168, H = 34;
+  const { width, height, boxes: pos, edges } = layoutPath(C.sections.map((x) => ({ id: x.id, requires: x.requires || [] })), { W, H });
   const el = svg('svg', { class: 'pathmap', viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': 'Prerequisite map of the course sections' },
-    svg('defs', {}, svg('marker', { id: 'arr', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto' }, svg('path', { d: 'M0 0 8 4 0 8z', fill: 'var(--muted)' }))));
-  for (const sec of C.sections) for (const r of sec.requires || []) {
-    const a = pos[r], b = pos[sec.id], x1 = a.x + W / 2, y1 = a.y + H, x2 = b.x + W / 2, y2 = b.y - 2, my = (y1 + y2) / 2;
-    el.append(svg('path', { d: `M${x1} ${y1} C${x1} ${my} ${x2} ${my} ${x2} ${y2}`, fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.2, 'marker-end': 'url(#arr)', opacity: .7 }));
-  }
+    svg('defs', {}, svg('marker', { id: 'arr', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 6.5, markerHeight: 6.5, orient: 'auto' }, svg('path', { d: 'M0 0 8 4 0 8z', fill: 'var(--muted)' }))));
+  for (const e of edges) el.append(svg('path', { d: edgePath(e.points), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.3, 'marker-end': 'url(#arr)', opacity: .8 }));
   for (const sec of C.sections) {
     const { x, y } = pos[sec.id], passed = C.sectionPassed(sec), locked = C.isLocked(sec);
     const words = sec.title.split(' '), half = Math.ceil(words.length / 2);

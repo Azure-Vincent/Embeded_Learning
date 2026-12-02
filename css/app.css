@@ -211,7 +211,7 @@ dialog.dlg[open] { animation: dlg-in var(--dur) var(--ease); }
 .seccard .top-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .plain { list-style: none; padding: 0; } .plain li { padding: var(--space-1) 0; }
 .pathwrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-4); box-shadow: var(--shadow-sm); }
-.pathmap { min-width: 520px; max-width: 760px; width: 100%; height: auto; display: block; margin: 0 auto; } .pathmap text { font-family: var(--sans); }
+.pathmap { min-width: 560px; max-width: 820px; width: 100%; height: auto; display: block; margin: 0 auto; } .pathmap text { font-family: var(--sans); }
 .pathmap a:focus-visible rect { stroke-width: 3; }
 .pathmap a:hover rect { stroke-width: 2.5; }
 .path-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--fs-sm); color: var(--muted); margin: 0 0 var(--space-3); }

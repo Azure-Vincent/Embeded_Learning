@@ -147,7 +147,7 @@ The updater rejected the unsigned image and the image signed with the engineerin
 
 Now the other direction: what can be learned from an image.`,
     widget('firmware-inspector', { image: 'lockbox' }, 'A raw dump of a fictional keypad lock, as it would come from an update file or a flash chip. Predict first: which of the things this lock must keep secret will be readable without any disassembly? Then use the strings and hex views to complete the tasks.'),
-    `The service credential was a string constant. No disassembly was needed. Compare with the \`updater\` image in the Workbench: it contains a *public* key, which is meant to be public, and finding it gives an adversary nothing — provided the device cannot be made to replace it.
+    `The service credential was a string constant. No disassembly was needed. Compare with the \`updater\` image in the Workbench: it contains a *public* key, which is meant to be public, and finding it gives an adversary nothing, provided the device cannot be made to replace it.
 
 ## How a team detects these
 

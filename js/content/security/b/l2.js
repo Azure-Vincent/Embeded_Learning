@@ -120,7 +120,7 @@ Four patterns produce most real defects:
 
 ## What an adversary gains
 
-The same three levels as a buffer overflow — reset, changed data, changed control flow — because that is where the wrapped length ends up. The condition is that the adversary controls a number that takes part in size arithmetic: a length field, a count, an offset. Protocol headers consist largely of such numbers, which is why parsers are the first place to look.`,
+The same three levels as a buffer overflow (reset, changed data, changed control flow), because that is where the wrapped length ends up. The condition is that the adversary controls a number that takes part in size arithmetic: a length field, a count, an offset. Protocol headers consist largely of such numbers, which is why parsers are the first place to look.`,
     { t: 'predict', q: 'On a 32-bit MCU, `offset` and `len` are `uint16_t`, and the buffer holds 256 bytes. The check is `uint16_t end = offset + len; if (end > 256) reject;`. Which input is accepted although it does not fit?', choices: [
       { t: 'offset = 65530, len = 10', ok: true, why: 'The sum 65540 is computed as an int, then truncated to 16 bits on assignment: 65540 − 65536 = 4, which is not greater than 256.' },
       { t: 'offset = 250, len = 10', why: 'The sum is 260, which fits easily in 16 bits and is correctly rejected. A wrap needs the true sum to exceed the type, not just the buffer.' },
@@ -297,7 +297,7 @@ int main(void)
     }),
     `## Harder application
 
-A bootloader receives an image header with a 32-bit \`image_size\` and a 32-bit \`load_offset\` within a 0x38000-byte application slot. It erases \`(image_size + PAGE_SIZE - 1) / PAGE_SIZE\` pages and then writes the image. Identify every place a wrap could occur — including the rounding expression — and write the two-line check that makes all later arithmetic safe. Then decide which tests you would add to the bootloader's host test suite, and why \`image_size = 0xFFFFFFFF\` must be one of them.`,
+A bootloader receives an image header with a 32-bit \`image_size\` and a 32-bit \`load_offset\` within a 0x38000-byte application slot. It erases \`(image_size + PAGE_SIZE - 1) / PAGE_SIZE\` pages and then writes the image. Identify every place a wrap could occur, including the rounding expression, and write the two-line check that makes all later arithmetic safe. Then decide which tests you would add to the bootloader's host test suite, and why \`image_size = 0xFFFFFFFF\` must be one of them.`,
     { t: 'refs', items: [
       { title: 'CWE-190: Integer Overflow or Wraparound', url: 'https://cwe.mitre.org/data/definitions/190.html' },
       { title: 'CWE-191: Integer Underflow (Wrap or Wraparound)', url: 'https://cwe.mitre.org/data/definitions/191.html' },

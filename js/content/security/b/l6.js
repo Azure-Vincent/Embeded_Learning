@@ -154,7 +154,7 @@ Three rules, for every marked secret: **no secret-dependent branches, no secret-
 
 - **Review plus disassembly** of every function that handles marked secrets: no conditional branch or variable-latency instruction that depends on them.
 - **Two-class timing measurement** on the target, at release optimisation, with the result and its limits (resolution, sample count) recorded.
-- **Uniform-path tests:** wrong first byte, wrong last byte, wrong length, correct — same response length, and the same side effects apart from the outcome.
+- **Uniform-path tests:** wrong first byte, wrong last byte, wrong length, correct: same response length, and the same side effects apart from the outcome.
 - **For power/EM:** evidence from the supplier (evaluation report or certification of the library or element), or a leakage assessment by someone equipped to do one. "We did not see anything on a multimeter" is not evidence.`,
     { t: 'exercise', prompt: `Review this MAC verification. Find every way its externally observable behaviour depends on how much of the tag was right, and write a corrected version.`, code: C`
 #define TAG_LEN 16u
@@ -187,7 +187,7 @@ ${VERIFY_FIXED}\`\`\`
 The length test may return early because the tag length is visible to anyone watching the link. The bookkeeping records only pass/fail and does the same work for both.` },
     `## Harder application
 
-A firmware team implements the PIN limiter of lesson 3 correctly: the attempt counter is written to flash before the comparison. On their MCU a flash write is clearly visible as a rise in supply current lasting a few milliseconds, and that the *success* path performs a second write (to reset the counter) while the failure path does not. Explain what an observer of the supply current learns, whether it matters given that the device also replies "OK" or "denied", and in which variant of the design it would matter a great deal (hint: consider a design that decrements the counter only *after* a failed comparison, and an adversary who can cut power quickly). What does this tell you about analysing countermeasures in combination?`,
+A firmware team implements the PIN limiter of lesson 3 correctly: the attempt counter is written to flash before the comparison. On their MCU a flash write is clearly visible as a rise in supply current lasting a few milliseconds, and the *success* path performs a second write (to reset the counter) while the failure path does not. Explain what an observer of the supply current learns, whether it matters given that the device also replies "OK" or "denied", and in which variant of the design it would matter a great deal (hint: consider a design that decrements the counter only *after* a failed comparison, and an adversary who can cut power quickly). What does this tell you about analysing countermeasures in combination?`,
     { t: 'refs', items: [
       { title: 'CWE-208: Observable Timing Discrepancy', url: 'https://cwe.mitre.org/data/definitions/208.html' },
       { title: 'CWE-1300: Improper Protection of Physical Side Channels', url: 'https://cwe.mitre.org/data/definitions/1300.html' },

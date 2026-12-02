@@ -176,7 +176,7 @@ The cabinet also shows a design tension: its lockout is permanent ("factory serv
 
 ## The defences
 
-**Per-device secrets.** Generate each unit's credential at manufacture from a random source, store it in the chip's protected storage (part A covers key storage), and print or deliver it out of band. Where the product has a back-end, prefer per-device keys and a challenge–response (next lesson) over anything a person types.
+**Per-device secrets.** Generate each unit's credential at manufacture from a random source, store it in the chip's protected storage (part A covers key storage), and print or deliver it out of band. Where the product has a back-end, prefer per-device keys and a challenge-response (next lesson) over anything a person types.
 
 **Factory features compiled out, not hidden.** Guard them with the preprocessor and make the release build fail if the guard is set. The simulation's debrief shows the pattern: an \`#error\` when both \`MFG_TEST\` and \`RELEASE_BUILD\` are defined.
 

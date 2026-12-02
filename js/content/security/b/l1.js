@@ -92,9 +92,9 @@ The same mechanism applies to globals in \`.data\`/\`.bss\` (the neighbour is th
 
 Conceptually there are three levels of consequence, each needing more control than the last:
 
-1. **Crash or reset** — any overflow that reaches saved registers. On a device that should keep running, a remotely triggerable reset is already a denial of service.
-2. **Changed data** — the overflow reaches a variable that a later decision depends on (a flag, a length, a pointer, a state variable). No knowledge of code addresses is needed.
-3. **Changed control flow** — the overflow replaces the return address, so the function "returns" to a place the sender chose.
+1. **Crash or reset**: any overflow that reaches saved registers. On a device that should keep running, a remotely triggerable reset is already a denial of service.
+2. **Changed data**: the overflow reaches a variable that a later decision depends on (a flag, a length, a pointer, a state variable). No knowledge of code addresses is needed.
+3. **Changed control flow**: the overflow replaces the return address, so the function "returns" to a place the sender chose.
 
 The conditions are simple: the adversary must be able to supply the input (a UART console, a radio packet, a file on an SD card) and the copy must be longer than the buffer. You will see all three levels in the simulation.`,
     { t: 'predict', q: 'The simulated function has `char buf[8]` followed in memory by a one-byte `authorized` flag that starts at 0. The copy has no length check. You type nine characters, the ninth being the letter `A` (0x41). The PIN you typed is wrong. What happens?', choices: [

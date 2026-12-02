@@ -818,9 +818,9 @@ Whichever scheme is used, the half-duplex line imposes its own timing rules:
 - **Idle biasing.** With all drivers disabled the pair floats; a pair of bias resistors (or fail-safe receivers) holds it in the idle state so that receivers do not see noise as start bits.`,
       { t: 'exercise', prompt: 'A controller polls 12 RS-485 nodes in turn at 19200 baud, 8N1. Each request is 8 bytes and each reply 12 bytes; allow 5 ms per node for turnaround and processing. How long is one complete polling cycle, in milliseconds?',
         hints: ['Bytes per node = 8 + 12 = 20; each byte is 10 bits.', '200 bits at 19 200 bit/s = 10.42 ms of transmission per node.', 'Add the 5 ms allowance: 15.42 ms per node. Multiply by 12.'],
-        solution: 'Per node: 20 bytes × 10 bits / 19 200 = 10.42 ms on the wire, plus 5 ms = 15.42 ms. Twelve nodes: **≈185 ms**. So an event at a node can wait up to 185 ms before the controller hears of it. If that is too slow, raise the baud rate, shorten the frames, poll urgent nodes more often — or choose a bus where nodes can speak for themselves.',
+        solution: 'Per node: 20 bytes × 10 bits / 19 200 = 10.42 ms on the wire, plus 5 ms = 15.42 ms. Twelve nodes: **≈185 ms**. So an event at a node can wait up to 185 ms before the controller hears of it. If that is too slow, raise the baud rate, shorten the frames, poll urgent nodes more often, or choose a bus where nodes can speak for themselves.',
         answer: { type: 'number', value: 185, tol: 2, unit: 'ms' } },
-      `## How fast is each bus, really?
+      `## Throughput with overhead included
 Arbitration and framing overhead are part of every bus's true throughput. Compare the time to move a 256-byte block:`,
       { t: 'exercise', prompt: 'How many milliseconds does it take to send 256 data bytes in one I2C write at 400 kHz? Count 9 clock periods per byte, one address byte, and one clock period each for START and STOP.',
         hints: ['Bytes on the wire: 1 address byte + 256 data bytes = 257.', '257 × 9 = 2313 clock periods, plus 2 for START and STOP = 2315.', '2315 / 400 000 s.'],
@@ -831,11 +831,11 @@ Arbitration and framing overhead are part of every bus's true throughput. Compar
       { t: 'callout', kind: 'decision', title: 'Matching arbitration to the system',
         md: 'If one device naturally runs the conversation, use a controller/peripheral bus and poll: no arbitration, fully predictable timing. If many nodes generate events and priority matters, use CAN and let the wire arbitrate. If you need long distance with simple hardware and can accept polling, RS-485 with a single controller. Avoid inventing collision-based schemes unless nothing else fits: they are the hardest to test, because the failure only happens when two nodes pick the same moment.' },
       `## A harder case
-Two microcontrollers share a 3.3 V half-duplex single-wire UART link: each has TX and RX tied together onto one wire, and either may start a message. Their TX pins are push-pull.
+Example: two microcontrollers share a 3.3 V half-duplex single-wire UART link. Each has TX and RX tied together onto one wire, and either may start a message. Their TX pins are push-pull.
 
-First, the electrical problem: two push-pull outputs on one wire is contention whenever one sends a 0 while the other idles high. Before any protocol, change the outputs to open-drain with a pull-up — now the line is wired-AND and a collision is harmless.
+The electrical problem comes first: two push-pull outputs on one wire is contention whenever one sends a 0 while the other idles high. Before any protocol, change the outputs to open-drain with a pull-up, which makes the line wired-AND and a collision harmless.
 
-Then notice what that has given you: each node hears its own transmission, and can compare. If it reads back a byte different from the one it sent, another node was transmitting. That is collision *detection* per byte (not CAN's lossless arbitration: by the time a byte mismatches, the frame is spoiled). Add a rule: on mismatch stop, wait a random time longer for the lower-priority node, retry; protect frames with a CRC; acknowledge them. You have reconstructed, from the properties of the wire, why CAN is built the way it is — and why it does the comparison per bit instead.`,
+On the wired-AND line each node hears its own transmission, and can compare. If it reads back a byte different from the one it sent, another node was transmitting. That is collision *detection* per byte (not CAN's lossless arbitration: by the time a byte mismatches, the frame is spoiled). Add a rule: on mismatch stop, wait a random time longer for the lower-priority node, retry; protect frames with a CRC; acknowledge them. These are the elements CAN is built from, derived here from the properties of the wire. The spoiled frame is the reason CAN does the comparison per bit instead.`,
     ],
     quiz: [
       { q: 'What must a transmitter do for bitwise arbitration to work?', kind: 'concept', choices: [
@@ -877,10 +877,10 @@ Then notice what that has given you: each node hears its own transmission, and c
     summary: 'A fixed order of checks from power to protocol, a catalogue of symptoms and what they mean, and how to use a logic analyser properly.',
     skills: ['proto-debug', 'proto-logic-analyzer'],
     blocks: [
-      `## The problem
-A sensor that worked yesterday returns nothing today. You could change the baud rate, swap two wires, re-flash, try another library, and add a delay — and after an hour you would have a different non-working system and no idea which change mattered.
+      `## Why faults are checked in a fixed order
+Communication faults are layered. A fault at a lower layer makes everything above it meaningless: there is no point studying the bytes if the voltage is wrong. The method in this lesson is therefore to debug **from the bottom up, in a fixed order, changing one thing at a time**, and to write down each measurement.
 
-Communication faults are layered. A fault at a lower layer makes everything above it meaningless: there is no point studying the bytes if the voltage is wrong. So debug **from the bottom up, in a fixed order, changing one thing at a time**, and write down what you measured.
+The alternative is to change things at random. For example, when a sensor that worked yesterday returns nothing today, changing the baud rate, swapping two wires, re-flashing, trying another library and adding a delay leaves, after an hour, a different non-working system and no record of which change mattered.
 
 ## The ladder`,
       { t: 'ascii', caption: 'Check in this order. Do not skip a rung because you are sure it is fine.',
@@ -923,7 +923,7 @@ Communication faults are layered. A fault at a lower layer makes everything abov
 | Any: intermittent, worse with long wires | 2, 1 | capacitance, crosstalk, reflections, ground return shared with heavy loads |
 | Any: works only with the probe attached | 1, 2 | the probe supplies the missing ground, or its capacitance tames a marginal edge |
 
-**Intermittent faults** deserve their own paragraph. Long wires add capacitance (slow edges) and inductance (ringing). Parallel wires in a ribbon cable couple edges into each other (**crosstalk**): a fast SPI clock next to a quiet data line produces glitches that look like extra clocks or bits. A ground wire that also carries motor current has a voltage across it that moves every signal's reference. The experiments that separate these: lower the bit rate (timing or edge problem if it helps); separate or re-route the wires, pairing each signal with a ground (crosstalk); power the noisy load from a separate supply (shared-ground noise); and look at the analog waveform with an oscilloscope, because a logic analyser has already thrown that information away.`,
+**Intermittent faults** have several distinct causes. Long wires add capacitance (slow edges) and inductance (ringing). Parallel wires in a ribbon cable couple edges into each other (**crosstalk**): a fast SPI clock next to a quiet data line produces glitches that look like extra clocks or bits. A ground wire that also carries motor current has a voltage across it that moves every signal's reference. The experiments that separate these: lower the bit rate (timing or edge problem if it helps); separate or re-route the wires, pairing each signal with a ground (crosstalk); power the noisy load from a separate supply (shared-ground noise); and look at the analog waveform with an oscilloscope, because a logic analyser has already thrown that information away.`,
       `## The method, applied: three worked diagnoses
 The table tells you where to look first. It does not tell you the cause; only a **measurement** does. Each case below is written the way your notes should be: the symptom, then what was measured on each rung in order, stopping at the first rung whose evidence is wrong.
 

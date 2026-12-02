@@ -10,9 +10,9 @@ const lessons = [
     summary: 'How a processor stops one task mid-instruction-stream and resumes another: the Cortex-M mechanism in detail, RISC-V in outline.',
     skills: ['rtos-sk-context'],
     blocks: [
-      `## The problem
+      `## Why a context switch has to be budgeted
 
-A task with a 512-byte stack runs a small loop that uses 120 bytes of locals. It overflows its stack anyway — but only when interrupts are busy. A second puzzle from the same project: raising the tick rate from 100 Hz to 10 kHz "to make delays more precise" made the whole system measurably slower. Both have the same root: a context switch is real work done with real memory, and you have to budget for it.`,
+A context switch is the operation in which the kernel stops one task and resumes another: it saves the outgoing task's registers and restores the incoming task's. It happens whenever the scheduler changes the running task, so it sits underneath every blocking call and every preemption. It uses memory on each task's stack and takes processor time, and a design that does not budget for both fails in ways the task code does not explain. Two examples: a task with a 512-byte stack whose loop uses 120 bytes of locals can still overflow its stack, but only when interrupts are busy, and raising the tick rate from 100 Hz to 10 kHz "to make delays more precise" makes the whole system measurably slower. Both are explained later in this lesson.`,
 
       `## What a context is
 
@@ -30,7 +30,7 @@ The task's *memory* — its stack and any globals — is not copied anywhere. It
 
 Arm designed the Cortex-M exception model with an RTOS in mind. Three features do the work.
 
-**Two stack pointers.** The core has a Main Stack Pointer (**MSP**) and a Process Stack Pointer (**PSP**). Exception handlers always use MSP. Thread-mode code can be switched to PSP, and FreeRTOS runs every task on PSP. So there is **one** interrupt stack (MSP) shared by all ISRs, and each task's stack (PSP) only needs room for that task — plus one exception frame, as you will see.
+**Two stack pointers.** The core has a Main Stack Pointer (**MSP**) and a Process Stack Pointer (**PSP**). Exception handlers always use MSP. Thread-mode code can be switched to PSP, and FreeRTOS runs every task on PSP. So there is **one** interrupt stack (MSP) shared by all ISRs, and each task's stack (PSP) only needs room for that task, plus one exception frame (explained below).
 
 **Automatic stacking.** When any exception is taken, the hardware itself pushes eight words onto the *current* stack: R0–R3, R12, LR, the return PC and xPSR. These are exactly the registers the C calling convention lets a function clobber, which is why a Cortex-M ISR can be an ordinary C function. On return, a special value in LR (\`EXC_RETURN\`) tells the core which stack to pop the frame from and which mode to return to.
 
@@ -42,7 +42,7 @@ Arm designed the Cortex-M exception model with an RTOS in mind. Three features d
 | **SysTick** | a 24-bit down-counter in the core | generate the tick; it calls the tick handler and, if a switch is needed, pends PendSV |
 | **PendSV** | software setting a pending bit | perform the context switch |
 
-PendSV is set to the **lowest** interrupt priority. That is the trick: when an ISR decides a switch is needed it only sets the PendSV pending bit. The switch itself runs after every other active ISR has finished, so a context switch never delays a hardware interrupt and never happens in the middle of one.`,
+PendSV is set to the **lowest** interrupt priority. When an ISR decides a switch is needed it only sets the PendSV pending bit. The switch itself runs after every other active ISR has finished, so a context switch never delays a hardware interrupt and never happens in the middle of one.`,
       { t: 'ascii', caption: 'A task\'s stack at the moment it has been switched out on a Cortex-M4 (no FPU in use). The first eight words were pushed by hardware, the rest by the PendSV handler.',
         text: `higher addresses
   ┌──────────────┐
@@ -85,7 +85,7 @@ lower addresses` },
 
       `## Why ISRs get their own stack
 
-If interrupts ran on whichever task stack happened to be current, **every** task stack would need room for the deepest possible nest of ISRs. Ten tasks would pay for it ten times. With a separate interrupt stack you pay once. On Cortex-M the split is free (MSP/PSP). Even so, each task stack must still hold **one hardware exception frame** — the first interrupt that arrives while the task runs is stacked on the task's PSP before the core switches to MSP — plus the software-saved registers when the task is switched out. That is the first puzzle solved: 120 bytes of locals, plus call frames, plus about 64 bytes of saved context (more than 130 bytes extra with the FPU registers) does not fit comfortably in a stack sized for the locals alone.`,
+If interrupts ran on whichever task stack happened to be current, **every** task stack would need room for the deepest possible nest of ISRs. Ten tasks would pay for it ten times. With a separate interrupt stack you pay once. On Cortex-M the split is free (MSP/PSP). Even so, each task stack must still hold **one hardware exception frame** — the first interrupt that arrives while the task runs is stacked on the task's PSP before the core switches to MSP — plus the software-saved registers when the task is switched out. This explains the stack overflow in the first example at the start of the lesson: 120 bytes of locals, plus call frames, plus about 64 bytes of saved context (more than 130 bytes extra with the FPU registers) does not fit comfortably in a stack sized for the locals alone.`,
 
       `## RISC-V in outline
 
@@ -98,7 +98,7 @@ RISC-V (ESP32-C3, ESP32-C6, the second core of the MAX78000) makes the opposite 
 
 A context switch costs time in three places: saving and restoring registers (a few dozen memory accesses), the scheduler's selection, and — on bigger cores — cache effects. On a Cortex-M it is typically in the range of microseconds; **measure it on your own target** rather than quoting a figure. What matters for design:
 
-- Each tick interrupt costs time even when no switch results. Tick rate × tick cost is a constant tax on the CPU. That is the second puzzle: 10 kHz ticks spend a noticeable fraction of the processor on bookkeeping.
+- Each tick interrupt costs time even when no switch results. Tick rate × tick cost is a constant tax on the CPU. This is the second example from the start of the lesson: 10 kHz ticks spend a noticeable fraction of the processor on bookkeeping.
 - Every blocking hand-off between tasks costs two switches (out and back). A design that passes single bytes between tasks through a queue pays that per byte.
 - A higher tick rate does not make the system "more real-time". Response to events comes from interrupts and priorities, not from the tick.`,
       { t: 'callout', kind: 'mistake', title: 'Raising the tick rate to get precise timing',
@@ -185,11 +185,11 @@ A context switch costs time in three places: saving and restoring registers (a f
     summary: 'Hardware priority is not task priority. Which kernel calls an ISR may make, how to wake a task from an ISR, and why you should.',
     skills: ['rtos-sk-isr-defer'],
     blocks: [
-      `## The problem
+      `## Why interrupt priority and task priority are separate
 
-A button ISR calls \`xSemaphoreTake(i2c_mutex, portMAX_DELAY)\` so that it can read a port expander over I2C and find out which key was pressed. On the bench it works most of the time. Sometimes the board locks up solid; sometimes it resets with an assertion from deep inside the kernel. The author's defence: "The ISR is the most urgent thing in the system, so it should be allowed to wait for the bus."
+A microcontroller running an RTOS has two priority systems. Interrupt priority is enforced by hardware and orders the interrupt handlers. Task priority is used by the scheduler and orders the tasks. Every driver that hands work from an interrupt to a task depends on the rules that connect the two: which kernel calls an ISR may make, how an ISR wakes a task, and which interrupts may call the kernel at all. Breaking them causes lock-ups and corrupted kernel data that appear only occasionally.
 
-An ISR cannot wait for anything. Understanding why requires separating two priority systems that share a word.`,
+The most basic rule is that an ISR cannot wait for anything. For example, a button ISR that calls \`xSemaphoreTake(i2c_mutex, portMAX_DELAY)\`, so that it can read a port expander over I2C and find out which key was pressed, works on the bench most of the time. Sometimes the board locks up solid, and sometimes it resets with an assertion from deep inside the kernel. Being the most urgent code in the system does not entitle the ISR to wait for the bus. The reason comes from the difference between the two priority systems.`,
 
       `## Two different priority systems
 
@@ -201,7 +201,7 @@ They are not on one scale. The relationship is absolute:
 
 > **Every ISR, even the lowest-priority one, preempts every task, even the highest-priority one.**
 
-The scheduler only gets to choose a task when no handler is active. And an ISR is not a task: it has no TCB, so it cannot be placed on a waiting list, so it **cannot block**. Any API that might block — taking a mutex, waiting on a queue, \`vTaskDelay\`, most \`printf\`/logging paths, anything that allocates — is forbidden in an ISR. In the opening problem, the ISR tries to block on a mutex held by a task; that task can never run to release it because the ISR is in the way.`,
+The scheduler only gets to choose a task when no handler is active. And an ISR is not a task: it has no TCB, so it cannot be placed on a waiting list, so it **cannot block**. Any API that might block — taking a mutex, waiting on a queue, \`vTaskDelay\`, most \`printf\`/logging paths, anything that allocates — is forbidden in an ISR. In the button example at the start of this lesson, the ISR tries to block on a mutex held by a task; that task can never run to release it because the ISR is in the way.`,
       { t: 'callout', kind: 'warn', title: 'The numbers run in opposite directions on Cortex-M',
         md: `FreeRTOS **task** priorities: a larger number is more urgent. Cortex-M **interrupt** priorities: a *smaller* number is more urgent (0 is the highest). Also, only the top few bits of the 8-bit priority field are implemented — the MSPM0L2228's Cortex-M0+ has 2 priority bits, i.e. 4 levels (as on every Cortex-M0+). Say "logically higher" and "numerically lower" out loud when you configure these.` },
 
@@ -282,7 +282,7 @@ runs:               W  W  W  W  !  H  H  W  W  W  W  W  !  H  H  W  W  W  W  W  
   tick 5   On the way out of the ISR the scheduler picks Handler (3 > 2), not Worker.
   ticks 5-6  Handler does its 2 ticks of work, takes the semaphore again and Blocks.
   tick 7   Worker resumes where it was interrupted. Nothing is lost.` },
-      `Two lessons in that trace. The ISR always runs at once, whatever the task priorities — but the *work* is done by a task, and a task waits its turn. And a binary semaphore remembers one event, so a handler that falls behind does not just respond late: it loses events. With equal priorities (try Handler = 2) the simulator shows the middle case: Handler gets its turn one tick late, by round-robin.`,
+      `The trace shows two things. The ISR always runs at once, whatever the task priorities — but the *work* is done by a task, and a task waits its turn. And a binary semaphore remembers one event, so a handler that falls behind does not just respond late: it loses events. With equal priorities (try Handler = 2) the simulator shows the middle case: Handler gets its turn one tick late, by round-robin.`,
       { t: 'predict',
         q: 'An ISR calls `xSemaphoreGiveFromISR(sem, &woken)` and then returns **without** calling `portYIELD_FROM_ISR(woken)`. The task waiting on the semaphore has the highest priority in the system. The tick is 10 ms. When does that task run?',
         choices: [
@@ -530,15 +530,17 @@ static void IRAM_ATTR dma_done_isr(void *arg)
     summary: 'The kernel objects tasks use to wait for each other, what each one costs, and how to choose.',
     skills: ['rtos-sk-ipc-choose'],
     blocks: [
-      `## The problem
+      `## What kernel objects are for
 
-A sampling task builds a reading in a local struct and sends its **address** through a queue to a logging task. The logger prints garbage — but only when the system is busy. When you single-step it, the values are right. The queue "works"; the data does not. What was actually sent?`,
+Queues, semaphores, task notifications and event groups are the kernel objects that tasks and ISRs use to pass data and to wait for each other. A task that blocks on one of them uses no processor time until the event it is waiting for arrives. Each object has its own rules about what is copied, what is counted and who may wait, and choosing the wrong one, or misreading its rules, loses data or events.
+
+For example, a sampling task builds a reading in a local struct and sends its **address** through a queue to a logging task. The logger prints garbage, but only when the system is busy; when the code is single-stepped the values are right. The queue delivers every item it was given. The fault is in what was put into it, which the next section explains.`,
 
       `## Queues copy data
 
 A FreeRTOS [[Queue]] is a fixed-length FIFO of fixed-size items. \`xQueueCreate(length, item_size)\` allocates \`length × item_size\` bytes of storage. \`xQueueSend\` **copies** \`item_size\` bytes from the address you pass into that storage; \`xQueueReceive\` copies them out into the buffer you provide. After the send returns, the sender's variable is irrelevant.
 
-Copying is what makes queues safe: sender and receiver never touch the same memory, so there is nothing to protect. It also means that if the *item* is a pointer, only the pointer is copied — and the opening bug appears: the pointer refers to a local variable on the sender's stack, which the sender reuses as soon as it loops round.
+Copying is what makes queues safe: sender and receiver never touch the same memory, so there is nothing to protect. It also means that if the *item* is a pointer, only the pointer is copied. That is the bug in the example at the start of this lesson: the pointer refers to a local variable on the sender's stack, which the sender reuses as soon as it loops round.
 
 Both operations take a **timeout in ticks**:
 
@@ -745,11 +747,11 @@ static void logger_task(void *arg)     /* lower priority than sampler */
     summary: 'How shared state goes wrong — lost updates, torn reads, check-then-act — and the three tools for making a sequence indivisible, with their costs.',
     skills: ['rtos-sk-race-find', 'rtos-sk-critical'],
     blocks: [
-      `## The problem
+      `## What a race condition is
 
-A flow meter counts pulses in an ISR (\`pulses++\`) and a task subtracts the amount it has reported (\`pulses -= reported\`). Over a day the total is short by a few dozen pulses out of millions. No crash, no assertion, and the bug disappears when you add logging. Tests pass. The code is two lines.
+A [[Race condition]] is a fault in which the result depends on the exact interleaving of two execution contexts, such as a task and an ISR, or two tasks. It is the defining bug class of concurrent firmware. It can occur wherever two contexts share data that at least one of them writes, and it cannot be found reliably by testing. It has to be found by reading the code with the right questions.
 
-This is a [[Race condition]]: the result depends on the exact interleaving of two execution contexts. It is the defining bug class of concurrent firmware, and it cannot be found reliably by testing. It has to be found by reading the code with the right questions.`,
+For example, a flow meter counts pulses in an ISR (\`pulses++\`) and a task subtracts the amount it has reported (\`pulses -= reported\`). Over a day the total is short by a few dozen pulses out of millions. There is no crash and no assertion, the tests pass, and the fault disappears when logging is added.`,
 
       `## Shared state and atomicity
 

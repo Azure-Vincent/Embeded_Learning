@@ -874,11 +874,11 @@ characteristics table (look for "hysteresis" or VT+ / VT−).`,
     summary: 'Using a small current or voltage from a GPIO to control a load the pin could never drive.',
     skills: ['elec-transistor-switch', 'elec-flyback'],
     blocks: [
-      `## The problem
+      `## Why a GPIO needs a transistor to switch a load
 
-      A GPIO can supply a few milliamps at 3.3 V. A small motor wants 300 mA at 6 V, a relay coil 70 mA at 5 V, an LED strip
-      2 A at 12 V. The pin can supply neither the current nor the voltage. You need a part that lets the pin *control* the
-      current without *carrying* it.`,
+      A transistor used as a switch lets a pin *control* a current without *carrying* it. That is needed for any load
+      beyond the pin's ratings. A GPIO can supply a few milliamps at 3.3 V. A small motor wants 300 mA at 6 V, a relay
+      coil 70 mA at 5 V, an LED strip 2 A at 12 V. The pin can supply neither the current nor the voltage.`,
 
       `## The switch model
 

@@ -8,20 +8,20 @@ export default {
   summary: 'What a defender needs to know after the fact, which events are worth a few bytes of flash, how to design a record that survives resets and power loss, and how to stop an attacker from erasing or forging the history.',
   skills: ['def-e-event-selection', 'def-e-log-design', 'def-e-log-protect'],
   blocks: [
-    `## The problem
+    `## Why a device needs a security event log
 
-A customer returns a door controller and says it "unlocked by itself last Tuesday". You connect it on the bench. It boots, it runs the released firmware version, the lock works. Nothing is wrong with it now.
+Security logging on a constrained device means writing a small, persistent record of each event that changes or tests the device's security state, such as a reset, a failed login or an update attempt. The record is read after something has gone wrong, by someone who was not present, to work out what happened and in what order. A device without it cannot distinguish causes that look the same afterwards. CWE-778 (Insufficient Logging) names this weakness.
 
-Was it a brown-out that reset the MCU while the relay was energised? A watchdog reset caused by a firmware defect? Somebody who guessed the service PIN? A firmware update that was started and failed? Someone who opened the enclosure and attached a debug probe? Each of these leads to a different action: a hardware fix, a firmware fix, a credential change across the fleet, or a call to the customer's security staff.
+For example, a door controller is returned with the complaint that it unlocked by itself on a known day. On the bench it boots, runs the released firmware version and operates the lock normally. The possible causes include a brown-out that reset the MCU while the relay was energised, a watchdog reset caused by a firmware defect, a guessed service PIN, a firmware update that was started and failed, and a debug probe attached after the enclosure was opened. Each leads to a different action: a hardware fix, a firmware fix, a credential change across the fleet, or a call to the customer's security staff. The device had the information to tell these apart at the moment of the event. Because it recorded nothing, the causes cannot be separated afterwards.
 
-The device knew which of these happened at the moment it happened. It did not write it down, so you cannot tell them apart. Most embedded products are in this position, and the reasons are ordinary ones:
+Most embedded products are in this position, for ordinary reasons:
 
-- Flash is small and wears out, so nobody wants to spend it on records that are almost never read.
+- Flash is small and wears out, so teams are reluctant to spend it on records that are almost never read.
 - The debug \`printf\` output that developers relied on goes to a UART that is disconnected or disabled in production (the debug-port lesson in Embedded Security explains why it should be).
 - There is no battery-backed clock, so "when" seems impossible to answer.
 - Logging has no customer-visible feature attached to it, so it loses every schedule argument until the first incident.
 
-CWE-778 (Insufficient Logging) names the result. This lesson is about building the small amount of recording that turns "we cannot know" into a timeline.
+This lesson covers the small amount of recording needed to reconstruct a timeline.
 
 ## What a defender needs to know afterwards
 
@@ -96,7 +96,7 @@ Record 1042 has no calendar time of its own, but it is in the same boot as 1043:
   95 s - 12 s = 83 s before 08:14:10  ->  about 08:12:47`, caption: 'Ordering by sequence number and dating an unsynchronised record from a later anchor in the same boot. The date is as trustworthy as the phone app that supplied it.' },
     `## Storage: wear, ring buffers and power loss
 
-**Wear budget.** Work it out before choosing a record rate. Suppose a 64 KiB log region made of sixteen 4 KiB sectors, 20-byte records, and a part whose datasheet promises 100,000 erase cycles per sector (a common figure for SPI NOR; use your part's number). A sector holds 204 whole records, the region holds 3,264, and each sector is erased once per full pass around the region. The region can therefore take about 100,000 × 3,264 ≈ 326 million records before the first sector reaches its rated limit. At one record per minute that is centuries. At 100 records per second, which is what a careless "log every failed packet" produces under a flood, it is under 38 days. Endurance is rarely a problem for a well-chosen event list and quickly becomes one for an attacker-controlled event rate.
+**Wear budget.** Work it out before choosing a record rate. Take as given a 64 KiB log region made of sixteen 4 KiB sectors, 20-byte records, and a part whose datasheet promises 100,000 erase cycles per sector (a common figure for SPI NOR; use your part's number). A sector holds 204 whole records, the region holds 3,264, and each sector is erased once per full pass around the region. The region can therefore take about 100,000 × 3,264 ≈ 326 million records before the first sector reaches its rated limit. At one record per minute that is centuries. At 100 records per second, which is what a careless "log every failed packet" produces under a flood, it is under 38 days. Endurance is rarely a problem for a well-chosen event list and quickly becomes one for an attacker-controlled event rate.
 
 **Ring structure.** A [[Ring buffer]] in flash works sector by sector: append records to the current sector; when it is full, erase the oldest sector and continue there. The newest data overwrites the oldest, and the log never fills up. Two consequences matter for security:
 
@@ -150,7 +150,7 @@ Where the device has an isolated environment (a secure element, a TrustZone secu
 **MAC key or chain head held in an isolated environment, plus regular export:** the device cannot rewrite what the server has already seen, and normal-world code cannot forge new links. This is the choice when the log is meant to be evidence after a compromise of the application.
 
 Choose from the threat model, and write down which adversary the log is and is not expected to survive. Whatever the choice, export is what turns "tamper-evident on the device" into "tamper-evident to you".` },
-    `## Rate limiting: do not let the attacker hold the eraser
+    `## Rate limiting event classes an attacker can trigger
 
 A ring buffer forgets the oldest record for every new one. If each failed login writes a record and an attacker can cause fifty failures a second, then a few minutes of noise pushes the record of *how they first got access* out of the log, and wears the flash while doing it. Logging more is not safer if the event rate is under someone else's control.
 
@@ -213,7 +213,7 @@ A log that has never been read back under test will fail the first time it is ne
 
 ## Harder application
 
-A battery-powered sensor node wakes every 15 minutes, takes a reading, transmits it over a low-power radio, and sleeps. It has 16 KiB of flash available for logging, no RTC battery, and a radio budget that allows about 30 bytes of extra payload per transmission. Its only inbound interface is the radio.
+Given: a battery-powered sensor node that wakes every 15 minutes, takes a reading, transmits it over a low-power radio, and sleeps. It has 16 KiB of flash available for logging, no RTC battery, and a radio budget that allows about 30 bytes of extra payload per transmission. Its only inbound interface is the radio.
 
 Design its security logging on paper. Decide which six events you would record and what argument each carries; how records are ordered and dated when the node loses all state except flash across a battery change; what goes into the 30 bytes so that the server can detect a rewritten or truncated log; and what the server should conclude when a node's reported sequence number goes *down*. Then state one attack your design does not detect, and what it would cost to close that gap.`,
     { t: 'refs', items: [

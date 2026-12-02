@@ -1210,8 +1210,8 @@ const defensive = {
 
 Defensive C is a set of coding habits for handling data the program does not control: packets, commands, files and
 values from other devices. C needs them because the language has no bounds checks, its library functions trust the
-sizes they are given, and nothing forces a caller to look at an error return. Code without these habits has memory
-corruption bugs, and many of those are security vulnerabilities.
+sizes they are given, and nothing forces a caller to look at an error return. Omitting them leads to memory
+corruption and to the vulnerabilities covered in the security section.
 
 For example, a configuration command lets a user set a device name, and the handler copies the name into a field of a
 settings struct with \`strcpy(settings.name, received_name);\`. The field is 16 bytes. Next to it in the struct is

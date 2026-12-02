@@ -126,7 +126,7 @@ This is a design review activity, performed on the schematic, the layout and the
 
 **2. Keep secrets inside a chip boundary.** Keys in internal protected storage or a secure element; never on a bus in the clear; external memory encrypted and authenticated with a key that stays inside.
 
-**3. Authenticate between components** where the threat model includes substitution or bus driving: challenge–response with the secure element, authenticated firmware in external flash verified at each boot, plausibility checks on sensors.
+**3. Authenticate between components** where the threat model includes substitution or bus driving: challenge-response with the secure element, authenticated firmware in external flash verified at each boot, plausibility checks on sensors.
 
 **4. Minimise the lifetime of secrets in RAM.** Load a key, use it, erase the copy:`,
     code(SECURE_ZERO, 'host-tested', { caption: 'Erasing a temporary key copy so that the compiler cannot remove the erase. Tested on the host at -O2; where your C library provides memset_s or explicit_bzero, prefer it. Confirm the stores exist in the target disassembly.', explain: [

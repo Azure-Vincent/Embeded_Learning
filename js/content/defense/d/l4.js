@@ -164,7 +164,7 @@ For every leaf, fill three cells and, for each control, a fourth: **how it is ve
 | 3.1 SWD header open | debug port locked in production configuration | production test reads back the lock state on every unit | quarantine units that fail the check | **gap:** left open |
 | 3.2 flash reprogrammed out of circuit | secure boot verifies the image at each start | boot failure counter | fall back to slot A; refuse to arm | in place |
 
-Notice what the map shows that the threat list did not. Four gaps are visible as empty or weak cells. Leaf 1.2.a has a control ("fuzz the parser") that lowers the chance of a flaw existing but cannot prove its absence, so branch 1.2 should really be cut at 1.2.b. And the proposal to **encrypt update packages** does not appear anywhere as a preventive control for this objective: it makes 1.2.a slightly harder for an attacker who lacks a unit, and no harder at all for one who has a unit while 3.1 is open.
+The map shows several things that the threat list did not. Four gaps are visible as empty or weak cells. Leaf 1.2.a has a control ("fuzz the parser") that lowers the chance of a flaw existing but cannot prove its absence, so branch 1.2 should really be cut at 1.2.b. And the proposal to **encrypt update packages** does not appear anywhere as a preventive control for this objective: it makes 1.2.a slightly harder for an attacker who lacks a unit, and no harder at all for one who has a unit while 3.1 is open.
 
 ## Public catalogues as checklists
 
@@ -211,7 +211,7 @@ A server team can usually add a control and pay for it in money. An embedded tea
 - **Memory.** A/B update slots need about twice the application flash. A verification library needs code space and stack. Measure with the map file and the stack-usage methods from Firmware Engineering.
 - **Boot time.** Hashing the whole image at every start delays the moment the device does its job. For a flight controller that must recover from a brown-out reset in the air, that delay is a safety parameter. Measure it on your target; do not estimate it.
 - **Safety.** Security instinct says *fail closed*: on any doubt, stop. A vehicle in flight has no safe "stop". A control whose response is to halt, reset or refuse commands can itself create the hazard.`,
-    { t: 'callout', kind: 'decision', title: 'What should the flight controller do when a security check fails in flight?', md: `Suppose the application detects, while airborne, that an update package is being offered with a bad signature, or that a runtime integrity check has failed.
+    { t: 'callout', kind: 'decision', title: 'What should the flight controller do when a security check fails in flight?', md: `The case to decide: the application detects, while airborne, that an update package is being offered with a bad signature, or that a runtime integrity check has failed.
 
 **Option A: halt or reset immediately.** The standard fail-closed answer, and the right one on the ground. In the air it converts a security event into a loss of control. It also hands an adjacent attacker a way to bring the vehicle down by sending garbage: the control becomes the attack.
 
@@ -269,7 +269,7 @@ No other affordable set beats it: M3 + M5 + M1 uses all 8 weeks for 27; M3 + M2 
 
 **What was left out.**
 - **M1 (signing key).** Its row has impact 5 and stays at score 10, now the highest in the register, and it is fleet-wide. It must not be left as a silent gap. Record it as residual risk with an owner and a date in the next release cycle, and apply interim controls that cost almost nothing: remove the production key from the CI system today, sign releases by a manual two-person procedure on a dedicated machine, and reconcile the list of signed images with the list of releases. The one spare week of the budget can go here.
-- **M4 (package encryption).** Worst ratio, and it protects only confidentiality of the firmware. It does not block any branch of this tree, and before M3 was done it would have protected nothing, since the image could be read through the debug port. Record the intellectual-property risk as accepted for this release, to be revisited when the director's concern is assessed as its own objective with its own tree.
+- **M4 (package encryption).** Worst ratio, and it protects only confidentiality of the firmware. It does not block any branch of this tree, and before M3 was done it would have protected nothing, since the image could be read through the debug port. Record the intellectual-property risk as accepted for this release, to be revisited when firmware confidentiality is assessed as its own objective with its own tree.
 
 **How the scores could mislead.** Any one of these is a good answer:
 - The scales are ordinal. Adding reductions treats "12" and "5 + 4 + 3" as the same, which they are not.
@@ -288,7 +288,7 @@ The analysis is finished only when each line of it can be checked.
 
 ## Harder application
 
-The same vehicle carries a payload bay with a CAN connector, so that customers can attach their own cameras and sensors. Payloads send status frames and may request power. A new feature request arrives: let a payload ask the flight controller to hold position while it takes a measurement.
+Given: the same vehicle carries a payload bay with a CAN connector, so that customers can attach their own cameras and sensors. Payloads send status frames and may request power. A requested new feature lets a payload ask the flight controller to hold position while it takes a measurement.
 
 Build the analysis for the objective *"a malicious or faulty payload causes the vehicle to leave its flight plan"*. Write the attacker description (which of the five capability levels does a device plugged into the bay have, and who puts it there?). Draw a tree with at least two branches under an OR and at least one AND node; recall from the CAN material in Communication Protocols that any node on the bus can transmit any identifier. Fill a control map with at least one preventive, one detective and one responsive control per leaf, and for each control state its cost against one of the five constraints. Decide the safe state for a rejected or implausible hold request in flight. Finally, write the residual-risk statement you would ask the product owner to sign. Do this on paper; if you have two CAN nodes of your own, the detective control is something you can prototype on them.`,
     { t: 'refs', items: [

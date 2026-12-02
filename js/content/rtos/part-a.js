@@ -10,13 +10,11 @@ const lessons = [
     summary: 'What you can build with no operating system at all, how to reason about its timing, and the point where it stops being the right answer.',
     skills: ['rtos-sk-superloop'],
     blocks: [
-      `## The problem
+      `## What bare-metal structures are and where they stop working
 
-You are building a thermostat. It must read a temperature sensor every 100 ms, redraw a small display (the redraw takes about 40 ms because the display is on a slow bus), react to a button within 20 ms so that it feels instant, and answer a command on the serial port.
+A bare-metal program runs with no operating system: \`main()\` and the interrupt handlers are the whole program. This lesson covers its three common structures, which are the superloop, foreground/background (interrupts plus flags) and the time-triggered cooperative loop. They suit firmware with a few short jobs. Their limit is timing, and it follows from the central idea of this whole section: **in a system with one processor, every job's timing depends on every other job that can run instead of it.** An operating system does not remove that fact. It gives you tools to control it. The simplest structures come first, because very often the simplest structure is the correct engineering choice.
 
-The first version is one loop that does each job in turn. It works on the bench. Then you add the display, and button presses start to go missing. Nothing in the button code changed. Why did adding a display break a button?
-
-The answer is the central idea of this whole section: **in a system with one processor, every job's timing depends on every other job that can run instead of it.** An operating system does not remove that fact. It gives you tools to control it. Before reaching for those tools you need to know what the simplest structures can and cannot do, because very often the simplest structure is the correct engineering choice.`,
+The examples in this lesson use a thermostat. It must read a temperature sensor every 100 ms, redraw a small display (the redraw takes about 40 ms because the display is on a slow bus), react to a button within 20 ms so that it feels instant, and answer a command on the serial port. Written as one loop that does each job in turn, it meets the button requirement until the display redraw is added. After that, button presses go missing although the button code has not changed. The timing analysis in the next section gives the reason.`,
 
       `## The superloop
 
@@ -80,9 +78,9 @@ int main(void)
           { lines: '5', md: 'The peripheral holds the interrupt request line active until its status bit is cleared. Forget this and the ISR re-enters the moment it returns, and the background loop never runs again.' },
           { lines: '13-15', md: 'The edge is now **latched** in RAM: a 1 ms press is no longer lost. But the *response* still waits for the loop to come round, so the response latency is still up to one loop pass.' },
         ] },
-      `Notice exactly what improved and what did not. The event can no longer be **missed**, because the hardware catches the edge whatever the loop is doing. But the **latency** from press to \`handle_button()\` running is still bounded by the loop pass time. If the response itself is urgent (for example cutting power to a motor), the urgent part has to go into the ISR.
+      `This improves one property and leaves another unchanged. The event can no longer be **missed**, because the hardware catches the edge whatever the loop is doing. But the **latency** from press to \`handle_button()\` running is still bounded by the loop pass time. If the response itself is urgent (for example cutting power to a motor), the urgent part has to go into the ISR.
 
-A single flag also only records *that* something happened, not *how many times*. Two presses during one long display update look like one. If the count matters, the ISR increments a counter or pushes into a ring buffer instead — and at that point the ISR and the loop are sharing multi-step data, which is where race conditions begin. A later lesson is devoted to that.`,
+A single flag also only records *that* something happened, not *how many times*. Two presses during one long display update look like one. If the count matters, the ISR increments a counter or pushes into a ring buffer instead. At that point the ISR and the loop are sharing multi-step data, which is where race conditions begin. A later lesson covers them.`,
 
       { t: 'callout', kind: 'mistake', title: 'Doing the work in the ISR',
         md: `It is tempting to call \`update_display()\` or \`printf()\` straight from the ISR "because then it happens immediately". While an ISR runs, interrupts of the same or lower priority are held off. A 40 ms ISR adds 40 ms of latency to every other interrupt in the system, and library functions such as \`printf\` are usually not safe to enter from an interrupt while the main loop is in the middle of the same function. Keep ISRs short: acknowledge, capture, flag, return.` },
@@ -131,7 +129,7 @@ int main(void)
       { t: 'callout', kind: 'decision', title: 'When bare metal is the right answer',
         md: `Choose a superloop or time-triggered loop when **all** of these hold: a handful of jobs; every job is short or easily sliced; the deadlines are loose relative to the loop time or are met inside ISRs; RAM is small (each RTOS task needs its own stack); and you value being able to list every possible execution order. Many safety-critical and many security-critical firmwares are built this way on purpose.
 
-Move to a preemptive RTOS when: a job must block waiting for something (a network stack, a file system, a slow bus) and slicing it by hand would turn it inside out; unrelated modules keep needing edits to meet each other's deadlines; or several deadlines differ by orders of magnitude. The RTOS does not make the system faster. It lets urgent work interrupt non-urgent work without the non-urgent code being written around it — and it charges you with concurrency bugs for the privilege.` },
+Move to a preemptive RTOS when: a job must block waiting for something (a network stack, a file system, a slow bus) and slicing it by hand would turn it inside out; unrelated modules keep needing edits to meet each other's deadlines; or several deadlines differ by orders of magnitude. The RTOS does not make the system faster. It lets urgent work interrupt non-urgent work without the non-urgent code being written around it, and the cost is a new class of concurrency bugs.` },
 
       { t: 'predict',
         q: 'A superloop runs `A()` (1 ms), `B()` (8 ms), `C()` (1 ms) in that order. A UART receives a byte every 5 ms into a one-byte hardware register, and `C()` is the function that reads it. Nothing uses interrupts. What happens?',
@@ -243,7 +241,7 @@ int main(void) {
 
       `## A harder case: where does it break?
 
-You inherit a bare-metal product: a time-triggered loop with a 1 ms tick and six jobs, all under 0.5 ms. Marketing wants a feature that fetches a configuration file over a serial modem. The modem library you are given has one call, \`modem_get_file()\`, which blocks until the transfer completes — typically 2 s, up to 30 s on a bad line.`,
+Given: an existing bare-metal product built as a time-triggered loop with a 1 ms tick and six jobs, all under 0.5 ms. A new feature must fetch a configuration file over a serial modem. The modem library has one call, \`modem_get_file()\`, which blocks until the transfer completes (typically 2 s, up to 30 s on a bad line).`,
       { t: 'exercise',
         prompt: 'List what goes wrong if you call `modem_get_file()` as a seventh job, and give two different ways to make the system work. Which one changes the least existing code?',
         hints: [
@@ -313,9 +311,11 @@ int main(void) {
     summary: 'Who decides when a task stops running — the task or the kernel — and what each answer costs.',
     skills: ['rtos-sk-sched-predict'],
     blocks: [
-      `## The problem
+      `## What the two scheduling models trade
 
-Two engineers argue about the same product. One says: "With a cooperative scheduler I never need a mutex, so I never have a deadlock." The other says: "With a preemptive scheduler my motor-control task always runs within 50 µs of its timer, whatever the logging code is doing." Both are right. You have to pick one for a motor controller that also logs to an SD card whose writes sometimes take 200 ms. Which, and what will it cost you?`,
+A scheduler is either cooperative, where a task keeps the processor until it gives it up, or preemptive, where the kernel can take the processor away at any time. The choice sets how quickly urgent work can start and how much protection shared data needs. Each model has a real advantage. With a cooperative scheduler, code between two yield points cannot be interrupted by another task, so much of the locking a preemptive system needs, and the deadlocks that come with it, can be avoided. With a preemptive scheduler, an urgent task such as motor control can run within 50 µs of its timer, whatever the logging code is doing.
+
+The costs differ in the same way. An example that this lesson returns to is a motor controller that also logs to an SD card whose writes sometimes take 200 ms: the design has to pick one model and accept its cost.`,
 
       `## Tasks and the scheduler
 
@@ -335,7 +335,7 @@ A cooperative RTOS differs from the bare-metal dispatcher of the previous lesson
 
       `## What preemption physically is
 
-Preemption is not magic and it is not a second processor. It is this sequence:
+Preemption does not involve a second processor. It is this sequence on one processor:
 
 1. An interrupt fires (the tick timer, or a peripheral).
 2. The ISR — or a kernel call made from it — moves some task from "waiting" to "ready".
@@ -368,7 +368,7 @@ release at  6: Compute is inside the chunk it started at tick 1; it yields after
 release at 12: Compute started a new chunk at tick 10 and yields after tick 17.
                UI runs in tick 18 and is done at 19: response 7 ticks. Deadline (18) missed.
 release at 18: UI is already waiting when Compute yields, so it runs again in tick 19.` },
-      `Read the trace for the rule, not the numbers: UI's priority decided that it ran **next** each time, but only Compute decided **when** "next" was. The response time changes from release to release (1, 4, 7, 2 ticks) because it depends on where in its chunk Compute happens to be. The worst case is one whole chunk plus UI's own tick.`,
+      `The numbers in the trace matter less than the rule they show: UI's priority decided that it ran **next** each time, but only Compute decided **when** "next" was. The response time changes from release to release (1, 4, 7, 2 ticks) because it depends on where in its chunk Compute happens to be. The worst case is one whole chunk plus UI's own tick.`,
       { t: 'predict',
         q: 'Under a **preemptive** fixed-priority scheduler: task H (priority 3) blocks waiting for a timer that expires at t = 4 ms. Task M (priority 2) becomes ready at t = 1 ms and needs 5 ms of CPU. Task L (priority 1) is running from t = 0 and needs 10 ms. Which task is running at t = 5 ms, and how much CPU has M received by then?',
         choices: [
@@ -427,7 +427,7 @@ static void fast_task(void *arg)
 
       `## A harder case
 
-Your team ships a cooperative system that has worked for two years. A new hire adds a diagnostic that prints a 2 KB table over a 9600 baud UART using a blocking \`uart_write()\` that yields while waiting for the transmit buffer to drain. A week later, field units occasionally report a corrupted configuration record.`,
+Given: a cooperative system that has worked for two years. A diagnostic is added that prints a 2 KB table over a 9600 baud UART using a blocking \`uart_write()\` that yields while waiting for the transmit buffer to drain. After the change, field units occasionally report a corrupted configuration record.`,
       { t: 'exercise',
         prompt: 'The configuration module updates a 3-field record like this: write field A, call `diag_print()`, write fields B and C. Explain the corruption, and give a rule the team could adopt to prevent this class of bug in cooperative code.',
         hints: [
@@ -478,11 +478,11 @@ Your team ships a cooperative system that has worked for two years. A new hire a
     summary: 'Task control blocks, per-task stacks, ready lists, the tick, the idle task, the port layer, heap schemes, configuration — and how ESP-IDF\'s FreeRTOS differs.',
     skills: ['rtos-sk-config'],
     blocks: [
-      `## The problem
+      `## Why a model of the kernel is needed
 
-You create a task with \`xTaskCreate(worker, "worker", 512, NULL, 5, NULL)\` on an ESP32, copied from a tutorial written for an STM32. It crashes with a stack overflow the first time it calls \`printf\`. On the STM32 the same line was fine. The source code is identical. What differs?
+FreeRTOS is a small real-time kernel that is compiled into the application. This lesson describes what it keeps in memory and how the parts work together: task control blocks, per-task stacks, ready lists, the tick, the idle task, the port layer, the heap and the configuration. Almost every RTOS problem is debugged against this model, and FreeRTOS is small enough that the whole of it can be learned.
 
-To answer that — and to debug almost any RTOS problem — you need a model of what the kernel actually keeps in memory. FreeRTOS is small enough that you can hold the whole model in your head.`,
+Ports differ in details that the source code does not show. For example, \`xTaskCreate(worker, "worker", 512, NULL, 5, NULL)\` works on an STM32, but the identical line on an ESP32 crashes with a stack overflow the first time the task calls \`printf\`. The section on ESP-IDF differences below explains why.`,
 
       `## The kernel is a library plus three interrupts
 
@@ -597,7 +597,7 @@ On ESP-IDF you do not edit this header. The same settings are exposed through \`
 
 The dual-core ESP32 and ESP32-S3 run Espressif's **symmetric multiprocessing (SMP)** adaptation of FreeRTOS. The single-core chips (ESP32-C3, ESP32-C6) run the same code base configured for one core. The differences you must know before porting code:
 
-- **Stack sizes are in bytes.** In upstream FreeRTOS the stack depth argument of \`xTaskCreate\` is in *words* (4 bytes each on a 32-bit port). In ESP-IDF it is in **bytes**. \`512\` means 2048 bytes on a typical Cortex-M port and 512 bytes on an ESP32 — which is the crash in the opening problem.
+- **Stack sizes are in bytes.** In upstream FreeRTOS the stack depth argument of \`xTaskCreate\` is in *words* (4 bytes each on a 32-bit port). In ESP-IDF it is in **bytes**. \`512\` means 2048 bytes on a typical Cortex-M port and 512 bytes on an ESP32 — which is the cause of the crash described at the start of this lesson.
 - **Core affinity.** \`xTaskCreatePinnedToCore(fn, name, stack, arg, prio, &handle, core)\` pins a task to core 0 or 1, or pass \`tskNO_AFFINITY\` to let it run on either. Plain \`xTaskCreate\` creates an unpinned task.
 - **Two tasks really run at once.** Each core runs the highest-priority ready task *that is allowed on that core*. A priority-3 task can therefore execute at the same instant as a priority-10 task. Code that relied on "the higher-priority task cannot be interrupted by the lower one" is wrong on two cores.
 - **One idle task per core**, and each is watched by the task watchdog by default.
@@ -665,7 +665,7 @@ void app_main(void)
 
       `## A harder case
 
-A colleague's ESP32 firmware has a "config" struct that a priority-10 network task writes and a priority-3 display task reads. There is no lock. Their argument: "The display task can never run while the network task is running, because 10 > 3. And the network task writes the whole struct without blocking, so the display task can never see half of it." The firmware has been running on an ESP32-C3 for months. It is now being moved to an ESP32-S3.`,
+Given: ESP32 firmware with a "config" struct that a priority-10 network task writes and a priority-3 display task reads. There is no lock. The argument for leaving it unlocked is: "The display task can never run while the network task is running, because 10 > 3. And the network task writes the whole struct without blocking, so the display task can never see half of it." The firmware has been running on an ESP32-C3 for months. It is now being moved to an ESP32-S3.`,
       { t: 'exercise',
         prompt: 'Is the argument valid on the ESP32-C3? Is it valid on the ESP32-S3? What should be done?',
         hints: [
@@ -729,9 +729,11 @@ A colleague's ESP32 firmware has a "config" struct that a priority-10 network ta
     summary: 'Running, Ready, Blocked, Suspended; time slicing and starvation; and why vTaskDelay drifts where vTaskDelayUntil does not.',
     skills: ['rtos-sk-sched-predict', 'rtos-sk-periodic'],
     blocks: [
-      `## The problem
+      `## Why task states and timing calls matter
 
-A data logger samples a sensor "every 100 ms" and timestamps each sample by counting: sample *n* is assumed to be at *n* × 100 ms. By the time the log's own timestamps say one hour has passed, the wall clock says 1 h 18 min. The task is the highest priority in the system and nothing preempts it. The loop is three lines. Where did the time go?`,
+A FreeRTOS task is always in one of four states, and the scheduler picks what runs from the tasks that are Ready, by priority. This lesson covers the states, how priorities and time slicing decide what runs, how a task that never blocks starves others, and how to write periodic work. These rules decide whether a task runs when it should, and getting them wrong produces timing errors that the code does not show.
+
+For example, a data logger samples a sensor "every 100 ms" and timestamps each sample by counting: sample *n* is assumed to be at *n* × 100 ms. By the time the log's own timestamps say one hour has passed, the wall clock says 1 h 18 min. The task is the highest priority in the system and nothing preempts it, and its loop is three lines long. The section on \`vTaskDelay\` and \`vTaskDelayUntil\` below accounts for the missing time.`,
 
       `## Four states
 
@@ -814,7 +816,7 @@ static void sample_task_periodic(void *arg)
           { lines: '13', md: 'Records the tick count at which the first cycle starts. This variable is the task\'s time reference; the kernel advances it by exactly `period` on each call.' },
           { lines: '18', md: 'The kernel computes `last_wake + period` and blocks the task until the tick count reaches it. Time spent in `take_sample()`, or spent preempted, comes out of the sleep — the wake-up instants stay on a fixed grid.' },
         ] },
-      `That is the opening problem: a loop of work-then-\`vTaskDelay\` has a period of *delay + work time + any time spent preempted*. With 30 ms of work, an hour of "100 ms" samples takes 1.3 hours.
+      `That explains the data logger at the start of this lesson: a loop of work-then-\`vTaskDelay\` has a period of *delay + work time + any time spent preempted*. With 30 ms of work, an hour of "100 ms" samples takes 1.3 hours.
 
 **Tick by tick.** Scale it down so that it fits on a line: the work takes 1 tick and the intended period is 5 ticks.`,
       { t: 'ascii', caption: 'W = the task is working, . = Blocked. The first task slips one tick further behind the 5-tick grid on every cycle; the second is pulled back to the grid each time.',

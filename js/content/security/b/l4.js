@@ -154,7 +154,7 @@ The ability to cause any action that a genuine party once caused, or to change i
     { t: 'callout', kind: 'sim', md: SCOPE + ` The fob and lock are both simulated, and the HMAC is computed with the browser's real cryptographic library.` },
     widget('replay-attack', { defence: 'none' }, 'Run 1: record an unlock and send it again. Note what the lock reports about the MAC.'),
     widget('replay-attack', { defence: 'counter' }, 'Run 2, counter. Replay a frame the lock has already accepted. The channel in this widget is perfect, so every press reaches the lock and it cannot act out the out-of-range presses of your prediction; use the counters it displays to reason about what the lock would do with a recorded frame it had never received.'),
-    widget('replay-attack', { defence: 'nonce' }, 'Run 3, challenge–response. Replay a recording again and read the lock\'s reason for its decision. Would a response recorded out of range of the lock be of any use here?'),
+    widget('replay-attack', { defence: 'nonce' }, 'Run 3, challenge-response. Replay a recording again and read the lock\'s reason for its decision. Would a response recorded out of range of the lock be of any use here?'),
     `### Debrief
 
 - **None:** the MAC verified every time. The lock had no way to tell the copy from the original.
@@ -202,7 +202,7 @@ The receiver used the length field to decide how many bytes to copy. Whoever bui
       { lines: '54', md: 'The new counter is stored before the caller acts on the frame, so a reset during the action cannot make the same frame acceptable again. On a product this is a write to non-volatile memory.' },
     ] }),
     { t: 'callout', kind: 'mistake', title: 'A counter that lives in RAM', md: `If \`last_counter\` returns to zero when the battery is changed, every frame ever recorded becomes fresh again. The counter must be stored in non-volatile memory (with wear in mind: flash endurance is finite, so write on change, or reserve a block of counter values per write) and the sender's counter must persist too. Decide in the design what happens at 0xFFFFFFFF: with the code above the peer stops being accepted and must be re-keyed, which is the safe outcome.` },
-    { t: 'callout', kind: 'decision', title: 'Counter or challenge–response?', md: `A **counter** works on a one-way link (a fob that only transmits), needs non-volatile state on both sides, and leaves captured-but-undelivered frames usable within the window. **Challenge–response** needs a two-way link and a good random source in the verifier, needs no long-term state, and leaves nothing to replay. Use challenge–response when the link is bidirectional and the verifier has a hardware random number generator (the MAX78000 and MSPM0L2228 both list a TRNG among their peripherals); use a counter when the sender cannot listen. A timestamp is the right tool only when both ends have a clock an adversary cannot set.` },
+    { t: 'callout', kind: 'decision', title: 'Counter or challenge-response?', md: `A **counter** works on a one-way link (a fob that only transmits), needs non-volatile state on both sides, and leaves captured-but-undelivered frames usable within the window. **Challenge–response** needs a two-way link and a good random source in the verifier, needs no long-term state, and leaves nothing to replay. Use challenge-response when the link is bidirectional and the verifier has a hardware random number generator (the MAX78000 and MSPM0L2228 both list a TRNG among their peripherals); use a counter when the sender cannot listen. A timestamp is the right tool only when both ends have a clock an adversary cannot set.` },
     `**Versions.** Put the version inside the MAC, accept exactly the versions the product needs, and plan how old versions are retired: a minimum-version value in non-volatile memory that only moves upward is the protocol equivalent of the anti-rollback counter in lesson 5.
 
 **Encryption does not help with any of this.** A replayed ciphertext decrypts to the same valid plaintext. Use an authenticated encryption mode and put the counter or nonce in its associated data; part A covers the building blocks.
@@ -214,7 +214,7 @@ The receiver used the length field to decide how many bytes to copy. Whoever bui
 - A loop that flips each bit of the header and payload in turn and expects rejection for every one.
 - Frames with each retired version number, with and without a valid tag.
 - Reset and power-cycle between two deliveries of the same frame.
-- For challenge–response: collect a few thousand nonces across power cycles and check for repeats; a repeat is a failure, and the absence of repeats is only weak evidence, so also review the source.`,
+- For challenge-response: collect a few thousand nonces across power cycles and check for repeats; a repeat is a failure, and the absence of repeats is only weak evidence, so also review the source.`,
     { t: 'exercise', prompt: `Review this receive routine for a garage-door receiver. \`rx\` holds \`n\` received bytes: \`[0]\` version, \`[1]\` command, \`[2..5]\` counter, \`[6..13]\` tag over bytes 1 to 5. List the defects (there are at least four), give the consequence of each, and describe the corrected order of operations.`, code: C`
 static uint32_t last_counter;            /* RAM */
 

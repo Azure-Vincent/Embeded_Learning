@@ -28,13 +28,15 @@ export default {
   summary: 'Integrity checks at boot and at run time, measured boot against verified boot, what remote attestation proves and what the verifier must already know, the fleet-level signals that reveal a changed device, and the limits of a checker that lives beside the thing it checks.',
   skills: ['def-e-measured-boot', 'def-e-attestation-concept', 'def-e-fleet-signals', 'def-e-self-check-limits'],
   blocks: [
-    `## The problem
+    `## Why prevention needs detection alongside it
 
-You operate 4,000 metering gateways. Each one has secure boot, signed updates and a locked debug port, all built as the Embedded Security section describes. A colleague asks a simple question: "How many of them are running the firmware we think they are running, right now?"
+Detection is the set of mechanisms that tell an operator whether a fielded device is still running the released code and behaving as expected. Prevention controls such as secure boot, signed updates and a locked debug port answer "can an unauthorised change be made?". Detection answers the second question a defender must be able to answer: **"has one been made, and how would I find out?"** It consists of integrity checks at boot and at run time, attestation to a remote party, and signals computed across a fleet. A product with prevention only gives no indication when a prevention control has failed.
 
-You look for the answer. Each gateway reports a version string in its status message. That string is produced by the firmware being asked about. A modified image would report whatever string it liked. Secure boot ran on each gateway the last time it reset, which for some was eleven months ago, and it reported its verdict to nobody. If one device has a boot ROM option that was never locked, or an image that was changed in RAM after boot, nothing in your system would tell you.
+For example, take a fleet of 4,000 metering gateways, each with secure boot, signed updates and a locked debug port, built as the Embedded Security section describes. The operator cannot say how many of them are running the expected firmware at a given moment, for three reasons:
 
-Prevention controls answer "can an unauthorised change be made?". This lesson is about the second question a defender must be able to answer: **"has one been made, and how would I find out?"**
+- Each gateway reports a version string in its status message, but that string is produced by the firmware being asked about. A modified image would report whatever string it was written to report.
+- Secure boot ran on each gateway the last time it reset, which for some was eleven months ago, and it reported its verdict to nobody.
+- If one device has a boot ROM option that was never locked, or an image that was changed in RAM after boot, nothing in the system reports it.
 
 ## Integrity checking at boot and at run time
 
@@ -189,7 +191,7 @@ NIST SP 800-193, *Platform Firmware Resiliency Guidelines*, organises the same i
     ], reveal: 'Each detector has a defined field of view. Listing, for every check, what it observes and what it cannot is the difference between a monitoring design and a collection of mechanisms. Here the complementary detectors are a fault-handler record (many injection attempts crash first), a stack canary, fleet signals such as a new network destination, and attestation after the next reboot.' },
     `## Worked example: reading a fleet report
 
-A fleet server holds, for each gateway, the last telemetry record and the stored history. The release list says the only accepted application is 3.2.0 with digest ending \`…a91c\`. Five devices stand out this morning:
+A fleet server holds, for each gateway, the last telemetry record and the stored history. The release list says the only accepted application is 3.2.0 with digest ending \`…a91c\`. Five devices stand out in the current report:
 
 | Unit | Reported version | Image digest (from attestation) | Resets, last 7 days (fleet median 0) | Log seq (previous → now) | Destinations seen at site firewall |
 |---|---|---|---|---|---|
@@ -246,7 +248,7 @@ Reversible actions (quarantine, reduced privileges) can be automated at lower co
 
 ## Harder application
 
-A manufacturer of battery-powered water meters wants to detect modified meter firmware. The meters use a small MCU with no TPM, no TrustZone and an MPU that the current firmware does not configure. They wake once an hour, transmit a 24-byte reading over a low-power wide-area network with almost no downlink capacity, and are expected to last 12 years on one cell. Secure boot is in place.
+Given: a fleet of battery-powered water meters in which modified meter firmware must be detected. The meters use a small MCU with no TPM, no TrustZone and an MPU that the current firmware does not configure. They wake once an hour, transmit a 24-byte reading over a low-power wide-area network with almost no downlink capacity, and are expected to last 12 years on one cell. Secure boot is in place.
 
 Propose a detection design within these limits. State what the meter itself checks and when; what fits in the uplink that would let the server notice a rollback, a clone or a restored image; how freshness can be obtained when the server can rarely send a nonce (RFC 9334's discussion of freshness is the place to look); which signals are computed on the server from data the meter already sends; and which class of attack remains undetected. Estimate the energy cost of your on-device checks as a fraction of the hourly wake budget, and say how you would measure it.`,
     { t: 'refs', items: [

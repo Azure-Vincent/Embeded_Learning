@@ -20,19 +20,19 @@ export default {
   summary: 'The incident-response cycle adapted to embedded products: preserving evidence before changing anything, comparing a device image with the known-good release, deciding whether the root of trust can still be relied on, containing at device and fleet level, and restoring through a path you can trust.',
   skills: ['def-e-evidence', 'def-e-image-compare', 'def-e-rot-decision', 'def-e-contain-restore'],
   blocks: [
-    `## The problem
+    `## What incident response is and why the order of actions matters
 
-Monitoring has flagged a pump-station controller: it reported an older firmware version than yesterday and has started contacting an address that is not on its allowlist. A field technician is on site and telephones: "It looks fine. I'll re-flash it with the current release and it'll be back in ten minutes. OK?"
+Incident response is the set of actions taken once a device is suspected of being compromised: preserving evidence, containing the harm, removing the cause, restoring trusted operation and feeding the findings back into the product. It applies to any fielded product whose monitoring can raise an alert. The actions conflict with each other, because the fastest way to get a device working again destroys the information needed to find out what happened, and a thorough investigation can leave a compromised device in service for too long. Incident response is the discipline of doing these things **in an order that loses neither the evidence nor the plant**.
 
-Think about what that re-flash would do before you answer.
+For example, monitoring flags a pump-station controller, one of about 600 of the same type. It reports an older firmware version than the day before and has started contacting an address that is not on its allowlist. Re-flashing it at once with the current release would have it working again in about ten minutes, with these consequences:
 
 - It overwrites the application region, which is the evidence of *what* was installed.
 - It may reset the configuration and clear the log, which is the evidence of *how* and *when*.
-- It leaves untouched whatever let the attacker in. If that was a shared service password or an update path that accepts old releases, the device can be changed again tonight, and so can the 600 others like it.
-- It restores through the device's own update mechanism, which you have not yet shown to be trustworthy.
+- It leaves untouched whatever let the attacker in. If that was a shared service password or an update path that accepts old releases, the device can be changed again the same day, and so can the 600 others like it.
+- It restores through the device's own update mechanism, which has not yet been shown to be trustworthy.
 - It leaves the device's old keys in use, although something with unknown capabilities has been running beside them.
 
-Ten minutes later you would have a working device and no answers. The opposite error is as real: the station pumps drinking water, and leaving a compromised controller connected for two days while a forensic report is written is not acceptable either. Incident response is the discipline of doing these things **in an order that loses neither the evidence nor the plant**.`,
+The result is a working device and no answers. The opposite error is as real: the station pumps drinking water, and leaving a compromised controller connected for two days while a forensic report is written is not acceptable either.`,
     { t: 'callout', kind: 'security', md: OWN + ` In an organisation, "authorised" means in writing, from whoever owns the device, before you open it. If an incident may lead to legal action, involve the people responsible for that before anyone touches the evidence; the practices below help, but they are an engineering introduction and not legal advice.` },
     `## The cycle
 
@@ -159,7 +159,7 @@ Keep the original evidence image and the custody record. Restoration happens to 
 
 ## Feeding the lesson back
 
-An incident is the most expensive test the product will ever get, so collect the result. In a review held soon after, and without blame, answer:
+An incident shows where the product and the process failed under real conditions. In a review held soon after, and without blame, answer:
 
 - **Threat model:** which assumption failed? Add the adversary, the entry point and the asset that were missing, using the worksheet from the threat-modelling lesson.
 - **Update pipeline:** if an old or unexpected image was accepted, what policy or check would have refused it? Add it, and add a test that offers such an image.
@@ -171,7 +171,7 @@ Each answer becomes a tracked change with an owner. The security lifecycle lesso
 
 ## Worked example: a smart-valve controller
 
-A valve controller (fictional) is returned from a customer site after its telemetry showed an unexpected reset pattern. You own the device and are authorised to examine it. Its flash has four regions. You image it twice with an external programmer; both reads give the same SHA-256. Region digests, shortened here to their first eight hexadecimal digits for readability (in a real record, write and compare all 64):
+Given: a valve controller (fictional) returned from a customer site after its telemetry showed an unexpected reset pattern. The examiner owns the device and is authorised to examine it. Its flash has four regions. It is imaged twice with an external programmer, and both reads give the same SHA-256. Region digests, shortened here to their first eight hexadecimal digits for readability (in a real record, write and compare all 64):
 
 | Region | Manifest, release 1.8.2 | Device image | Note |
 |---|---|---|---|
@@ -214,7 +214,7 @@ Only the holder of the signing key can produce a signature the product key accep
 Response, in outline: treat it as a signing-infrastructure incident; preserve this image as the primary evidence and extract its digest as an indicator; search the fleet for it; establish from signing-service records whether and when this image was signed; revoke the key and rotate to a new one if the hardware provides key revocation or multiple key slots; if it does not, record that software alone cannot restore trust in the affected hardware. Before any of that, double-check the finding itself: confirm the read with a second image, confirm the archive is complete (an unarchived internal build would also "match no release"), and repeat the signature check with the public key taken from the hardware's key hash, not from a file.` },
     `## Harder application
 
-A hospital reports that an infusion-pump docking station (fictional) from your company "behaved oddly" and asks for it to be fixed. It cannot be removed from the ward for more than two hours, and the hospital will not allow its network traffic to be captured. The station's MCU has readout protection enabled; its external SPI flash holds configuration and the log but not the application. The log is a single 256-record ring with a plain CRC per record and no export. The last firmware update was performed by a hospital technician from a USB stick, and nobody is sure which file was used.
+Given: a hospital reports that an infusion-pump docking station (fictional) "behaved oddly" and asks the manufacturer to fix it. It cannot be removed from the ward for more than two hours, and the hospital will not allow its network traffic to be captured. The station's MCU has readout protection enabled; its external SPI flash holds configuration and the log but not the application. The log is a single 256-record ring with a plain CRC per record and no export. The last firmware update was performed by a hospital technician from a USB stick, and nobody is sure which file was used.
 
 Write the plan. State what you would record and collect in the two hours and in what order; what you can and cannot image, and what the unreadable internal flash means for your conclusions; how you would decide about the root of trust with the evidence available; what containment is possible without network captures; how you would restore the unit and with which secrets; and which four changes to the product and to your preparation this incident justifies even if it turns out to be a false alarm.`,
     { t: 'refs', items: [

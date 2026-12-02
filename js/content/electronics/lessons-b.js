@@ -8,11 +8,13 @@ export default [
     summary: 'Why an unconnected input reads garbage, and how one resistor gives every wire a defined level.',
     skills: ['elec-pullup'],
     blocks: [
-      `## The problem
+      `## Why an input needs a defined level
 
-      A button is wired from a GPIO to ground. The firmware reads the pin. With the button pressed it reads 0, as expected.
-      With the button released it reads 0, then 1, then 0, and changes when you wave a hand near the wire. The code is three
-      lines long and correct.`,
+      A digital input reads a valid 0 or 1 only while something sets its voltage. A pull-up or pull-down resistor gives a
+      wire a defined level whenever no switch or output is driving it. These resistors appear on buttons, reset and enable
+      pins, MOSFET gates and open-drain buses such as I2C. Without one, the pin reads noise. For example, a button wired
+      from a GPIO to ground with no pull-up reads 0 when pressed, as expected. When released it reads 0, then 1, then 0,
+      and changes when a hand moves near the wire, although the firmware that reads the pin is correct.`,
 
       `## Floating inputs
 
@@ -206,11 +208,13 @@ export default [
     summary: 'Four datasheet numbers decide whether two chips can talk, and whether one will damage the other.',
     skills: ['elec-level-compat', 'elec-divider'],
     blocks: [
-      `## The problem
+      `## What decides whether two chips can be connected
 
-      You have a 5 V ultrasonic sensor and a 3.3 V microcontroller. A forum post says "just connect it, it works". It does
-      work, for that person, for now. You need to know two separate things: will the signals be *understood* in each
-      direction, and will anything be *damaged*? Both answers are in the datasheets.`,
+      Connecting parts that run from different supply voltages, such as a 5 V ultrasonic sensor and a 3.3 V
+      microcontroller, raises two separate questions: will the signals be *understood* in each direction, and will
+      anything be *damaged*? Both answers are in the datasheets. A direct connection that appears to work, on one bench or
+      in a forum post that says "just connect it", answers neither question, because it may work only for those parts and
+      only for a while.`,
 
       `## Four thresholds
 
@@ -386,11 +390,14 @@ export default [
     summary: 'Turning a voltage into a number and back: resolution, reference, sampling, and why readings are never perfect.',
     skills: ['elec-adc', 'elec-divider'],
     blocks: [
-      `## The problem
+      `## What converters do and where their errors come from
 
-      A battery monitor reads a lithium cell through a divider into an ADC. The code prints a voltage that jumps around by
-      50 mV, reads 0.1 V low at the bottom of the range, and flattens off before the top. The battery is steady, according to
-      a multimeter. Where is the error coming from, and how much of it can be removed?`,
+      An ADC turns a voltage into a number, and a DAC turns a number into a voltage. They connect a microcontroller's
+      digital logic to analog quantities such as sensor outputs and battery voltages. Every reading carries errors from
+      the converter's resolution, its reference, the sampling and the circuit that drives the pin, and this lesson shows
+      where each comes from and how much of it can be removed. For example, a battery monitor that reads a lithium cell
+      through a divider into an ADC can print a voltage that jumps around by 50 mV, reads 0.1 V low at the bottom of the
+      range, and flattens off before the top, while a multimeter shows the battery is steady.`,
 
       `## What an ADC does
 
@@ -594,11 +601,12 @@ export default [
     summary: 'Controlling power and conveying information using nothing but the timing of a digital pin.',
     skills: ['elec-pwm', 'elec-rc-timing'],
     blocks: [
-      `## The problem
+      `## What PWM is for
 
-      A GPIO has two states: 0 V and 3.3 V. You want an LED at 30 % brightness, a motor at half speed, and a servo held at a
-      precise angle. There is no "1 V" setting on a digital pin. Dropping voltage in a resistor would work for the LED but
-      wastes power as heat, and for a motor the heat would be considerable.`,
+      Pulse-width modulation lets a digital pin deliver a variable average power and carry information in the timing of
+      its pulses. A GPIO has two states, 0 V and 3.3 V, and no "1 V" setting, so PWM is how a microcontroller runs an LED
+      at 30 % brightness, a motor at half speed or a servo held at a precise angle. Dropping voltage in a resistor would
+      work for the LED but wastes power as heat, and for a motor the heat would be considerable.`,
 
       `## Pulse-width modulation
 
@@ -787,12 +795,13 @@ export default [
     summary: 'A schematic says what is connected to what. A breadboard is one way to make those connections. Translating between them is a skill.',
     skills: ['elec-schematic', 'elec-led-resistor'],
     blocks: [
-      `## The problem
+      `## Why schematics and breadboards are taught together
 
-      A sensor's datasheet shows a "typical application circuit": eight symbols and some lines. You have the parts and a
-      breadboard. Twenty minutes later it does not work, and you cannot tell whether your understanding of the circuit is
-      wrong or your construction is. The fix is a method for reading schematics as lists of connections, and a clear picture of
-      what is joined inside a breadboard.`,
+      A schematic states which terminals are connected, and a breadboard is one way to make those connections. Building
+      a circuit from a diagram, such as the "typical application circuit" of a few symbols and lines in a sensor's
+      datasheet, means translating between the two. When the result does not work, the fault can be in the understanding
+      of the circuit or in the construction, and the two are hard to tell apart. This lesson gives a method for reading
+      schematics as lists of connections, and a clear picture of what is joined inside a breadboard.`,
 
       `## What a schematic tells you
 
@@ -953,11 +962,14 @@ export default [
     summary: 'Getting a clean, stable supply to every chip, and knowing how much current and heat are involved.',
     skills: ['elec-power-budget', 'elec-cap-select'],
     blocks: [
-      `## The problem
+      `## Why the supply has to be designed
 
-      A sensor node runs perfectly while it only reads its sensor. The moment the firmware starts Wi-Fi, it resets. The serial
-      log shows a brown-out message, or just the boot banner again and again. The code is not at fault. For a few hundred
-      microseconds the supply voltage at the chip dropped below what the chip needs.`,
+      Every chip needs its supply voltage to stay inside its operating range at all times, including the short bursts when
+      the load current jumps. This lesson covers the regulators that produce the rail, the current and heat involved, and
+      the capacitors that hold the rail steady. The usual symptom of a supply that falls short is a reset under load. For
+      example, a sensor node can run perfectly while it only reads its sensor and reset the moment the firmware starts
+      Wi-Fi, with a brown-out message in the serial log or just the boot banner again and again. The code is not at
+      fault: for a few hundred microseconds the supply voltage at the chip dropped below what the chip needs.`,
 
       `## What a regulator does
 
@@ -1188,11 +1200,14 @@ export default [
     summary: 'Why every circuit needs a shared reference, and the short list of faults behind most dead prototypes.',
     skills: ['elec-fault-find', 'elec-multimeter'],
     blocks: [
-      `## The problem
+      `## Why circuits need a shared ground
 
-      Two boards, each working on its own. One sends UART data to the other over a single wire from TX to RX. The receiver
-      prints garbage, or nothing. Each board is powered from a different source. The wire is intact, the baud rates match, the
-      code is right. One connection is missing, and it is not a signal.`,
+      Ground is the reference that every voltage in a circuit is measured against and the return path for every signal
+      current. Boards that exchange signals need their grounds connected as well as their signal wires. For example, take
+      two boards that each work on their own, powered from different sources, with one sending UART data to the other
+      over a single wire from TX to RX. The receiver prints garbage, or nothing, even though the wire is intact, the baud
+      rates match and the code is right. The missing connection is the ground. The second half of this lesson lists the
+      faults behind most dead prototypes and gives a method for finding them.`,
 
       `## Ground is a reference and a return path
 

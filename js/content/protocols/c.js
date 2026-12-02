@@ -204,16 +204,18 @@ const lessons = [
     summary: 'Turning a stream of bytes into messages: delimiters, byte stuffing, length fields, headers, and a parser that recovers from garbage.',
     skills: ['proto-frame-design'],
     blocks: [
-      `## The problem
-Two boards are linked by a UART. Board A sends a 6-byte reading every 100 ms. Board B calls "read 6 bytes" in a loop. It works for an hour. Then one byte is lost to noise, and from that moment every reading B decodes is made of the tail of one message and the head of the next. It never recovers, and every value is plausible enough not to look broken.
+      `## What framing is
+A UART delivers **bytes**. It carries no information about where a message starts or ends. Marking those boundaries is **framing**, and it is the job of the protocol built on top of the link.
 
-A UART delivers **bytes**. It has no idea where your messages start or end. Deciding that is **framing**, and it is your job. A framing scheme must answer three questions:
+Without framing, one lost byte breaks a link permanently. For example, board A sends a 6-byte reading every 100 ms over a UART and board B reads 6 bytes in a loop. This works until one byte is lost to noise. From then on every reading B decodes is made of the tail of one message and the head of the next. B never recovers, and every value is plausible enough not to look broken.
+
+A framing scheme must answer three questions:
 
 1. Where does a message **start**?
 2. Where does it **end**?
 3. After an error, how does the receiver **find the next start**? (resynchronisation)
 
-The third is the one beginners leave out, and it is the difference between a link that glitches and a link that dies.
+The third is the one beginners leave out. With it, a link glitches and recovers; without it, the link stops working after the first error.
 
 ## Four ways to mark boundaries
 **1. Time gaps.** A message is whatever arrives between two silences. Modbus RTU does this: frames are separated by at least 3.5 character times of idle line. No overhead, and it resynchronises at every gap, but it needs precise timing, and anything that inserts delays (a USB adapter, an operating-system buffer, a radio link) destroys the gaps.
@@ -286,7 +288,7 @@ Bytes arrive one at a time, in an interrupt or a polling loop, and a frame may b
         reveal: 'Both failures at once: a buffer overflow and a long loss of synchronisation. The length must be validated **the moment it arrives**, before it is used as a count. And a parser needs an inter-byte **timeout** so that a frame which never completes cannot hold it in the middle state for ever. A length field is attacker-controlled input as well as noise-controlled: this exact bug is a classic firmware vulnerability, and the security section returns to it.' },
       { t: 'widget', name: 'packet-explorer', props: { challenge: 'find-length-bug' }, caption: 'Make a receiver that trusts LEN write past its buffer, then choose the fix that actually closes the hole.' },
       `## Resynchronisation after garbage
-When the parser detects an error — bad length, bad check, timeout — it must get back in step. The rules that make that work:
+When the parser detects an error (bad length, bad check or timeout), it must get back in step. The rules that make that work:
 
 1. **Go back to hunting for SOF** after any error. Never assume the next byte starts a frame.
 2. **Reset on silence.** If no byte arrives for longer than a frame could possibly take, return to the hunting state. This also cleans up after a sender that reset mid-frame.
@@ -295,7 +297,7 @@ When the parser detects an error — bad length, bad check, timeout — it must 
 
 With a start marker and length, a false SOF inside a payload can make the parser consume the beginning of the next real frame while it finds out. It will lose a frame or two and then recover. Protocols that cannot afford that use byte stuffing, where a delimiter is never ambiguous.
 
-Now build one. The frame format here is deliberately small: SOF 0x7E, a LEN byte (1 to 8), LEN payload bytes, and a check byte equal to the sum of LEN and all payload bytes modulo 256.`,
+The exercise below builds such a parser. Its frame format is deliberately small: SOF 0x7E, a LEN byte (1 to 8), LEN payload bytes, and a check byte equal to the sum of LEN and all payload bytes modulo 256.`,
       { t: 'widget', name: 'c-lab', title: 'Write a frame parser',
         props: {
           title: 'A resynchronising frame parser',
@@ -437,9 +439,9 @@ int main(void)
 - **Binary, simple, occasional loss of a frame or two is acceptable** → start marker + length + CRC, with strict length checks and a timeout.
 - **A reliable transport already gives you message boundaries** (CAN frames, USB HID reports) → no framing needed; you still want type, sequence and version fields.` },
       `## A harder case
-A firmware update protocol sends 1 KiB data blocks over a UART using SOF + 16-bit length + payload + CRC-32. A field report says an update "hung at 37 %" and needed a power cycle.
+Example: a firmware update protocol sends 1 KiB data blocks over a UART using SOF + 16-bit length + payload + CRC-32. The observed failure is an update that hangs at 37 % and needs a power cycle.
 
-Work out a mechanism before reading on. A corrupted length field can claim up to 65 535 bytes. If the parser accepts any 16-bit length, it now waits for some 64 kB that will never come in one piece; the sender, getting no acknowledgement, retries the same 1 KiB block, which the receiver swallows as payload — about sixty retries' worth. If the sender gives up after a few retries, both sides wait for ever. The fixes are the rules above: reject any length above the largest block the protocol defines; reset the parser when the line is idle for longer than a byte or two; and bound the number of retries with an explicit abort message so that the failure is reported instead of hanging. Each rule costs a few lines. Leaving them out cost a site visit.`,
+Work out a mechanism before reading on. A corrupted length field can claim up to 65 535 bytes. If the parser accepts any 16-bit length, it now waits for some 64 kB that will never come in one piece; the sender, getting no acknowledgement, retries the same 1 KiB block, which the receiver swallows as payload, about sixty retries' worth. If the sender gives up after a few retries, both sides wait for ever. The fixes are the rules above: reject any length above the largest block the protocol defines; reset the parser when the line is idle for longer than a byte or two; and bound the number of retries with an explicit abort message so that the failure is reported instead of hanging. Each rule costs a few lines of code.`,
       { t: 'refs', items: [
         { title: 'RFC 1055: SLIP', url: 'https://www.rfc-editor.org/rfc/rfc1055', note: 'The original two-page description of SLIP framing, with C code. URL not load-tested from this environment.' },
       ] },
@@ -484,10 +486,10 @@ Work out a mechanism before reading on. A corrupted length field can claim up to
     summary: 'What a sum, an XOR and a CRC each catch, how to compute a CRC by hand, why "CRC-16" is not a specification, and what none of them protect against.',
     skills: ['proto-crc'],
     blocks: [
-      `## The problem
-A motor controller receives the bytes \`7E 03 A1 B2 C3 …\` over a cable that runs past a relay. Once in a while one bit arrives flipped. Without a check, the controller acts on a wrong speed. You must add a few bytes that let the receiver detect a damaged frame — and you have to choose which few bytes.
+      `## What an error check does
+A link can deliver a frame with bits flipped, and a receiver with no check acts on the damaged data. An error check is a few extra bytes that let the receiver detect a damaged frame. For example, a motor controller that receives the bytes \`7E 03 A1 B2 C3 …\` over a cable that runs past a relay will once in a while receive one bit flipped, and without a check it acts on a wrong speed. The design choice is which check to add.
 
-All such schemes work the same way. The sender computes a short value from the message and appends it. The receiver recomputes it and compares. A mismatch proves the frame is damaged. A match does **not** prove it is intact: with an n-bit check, roughly one random corruption in 2ⁿ slips through. The question is which errors are *guaranteed* to be caught.
+All such schemes work the same way. The sender computes a short value from the message and appends it. The receiver recomputes it and compares. A mismatch proves the frame is damaged. A match does **not** prove it is intact: with an n-bit check, roughly one random corruption in 2ⁿ slips through. The schemes differ in which errors are *guaranteed* to be caught.
 
 ## The simple checks
 **Additive checksum**: add all bytes, keep the low 8 bits. Cheap. Catches any single-bit error. Misses: two errors that cancel (one byte +1, another −1), bytes arriving in the wrong **order** (addition does not care about order), and extra 0x00 bytes.
@@ -505,9 +507,9 @@ For the frame content \`03 A1 B2 C3\`: the sum is 0x03 + 0xA1 + 0xB2 + 0xC3 = 0x
         ],
         reveal: 'Both orders sum to 0x9C. A CRC-8 gives 0x7C for the first and 0x92 for the second (the reference program below prints both). Position-blindness is the main weakness of a plain sum or XOR.' },
       `## CRC: a remainder
-A **cyclic redundancy check** treats the whole message as one long binary number and divides it by a fixed number, the **generator polynomial**. The **remainder** is the CRC. The division uses arithmetic in which there are no carries: addition and subtraction are both XOR. That is what makes it cheap in hardware — a shift register and a few XOR gates.
+A **cyclic redundancy check** treats the whole message as one long binary number and divides it by a fixed number, the **generator polynomial**. The **remainder** is the CRC. The division uses arithmetic in which there are no carries: addition and subtraction are both XOR. That is what makes it cheap in hardware: a shift register and a few XOR gates.
 
-Why a remainder is a good check: every bit of the message influences the remainder through many steps of the division, so changes do not cancel in simple ways. A well-chosen n-bit CRC detects **every** single-bit error, **every** double-bit error within a specified message length, and **every burst** of errors no longer than n bits — and noise on a cable typically arrives in bursts.
+Why a remainder is a good check: every bit of the message influences the remainder through many steps of the division, so changes do not cancel in simple ways. A well-chosen n-bit CRC detects **every** single-bit error, **every** double-bit error within a specified message length, and **every burst** of errors no longer than n bits. Noise on a cable typically arrives in bursts.
 
 ### Worked example by hand
 Message: \`110101\`. Generator: \`1011\` (4 bits, so the CRC has 3 bits; as a polynomial, x³ + x + 1).
@@ -537,7 +539,7 @@ Message: \`110101\`. Generator: \`1011\` (4 bits, so the CRC has 3 bits; as a po
       `The receiver divides the nine received bits \`110101111\` by the same generator. If nothing changed, the remainder is 000. Flip any single bit and it is not.
 
 ### The same thing as a shift register
-Software and hardware do not do long division on paper; they keep an n-bit **register** and process one message bit at a time. For the common CRC-8 with generator x⁸ + x² + x + 1 — written **0x07**, because the leading x⁸ term is implied — the loop for each message byte is:
+Software and hardware do not do long division on paper; they keep an n-bit **register** and process one message bit at a time. For the common CRC-8 with generator x⁸ + x² + x + 1 (written **0x07**, because the leading x⁸ term is implied), the loop for each message byte is:
 
 1. XOR the byte into the register.
 2. Eight times: look at the top bit. Shift the register left by one. If the top bit was 1, XOR the register with 0x07.
@@ -711,9 +713,9 @@ A CRC detects **accidental** damage. It offers no protection against anyone who 
       { t: 'callout', kind: 'security', title: 'Integrity against noise is not integrity against people',
         md: 'To detect deliberate modification you need a check that depends on a **secret key**: a message authentication code (MAC) such as HMAC-SHA-256 or AES-CMAC, or a digital signature. Only a holder of the key can produce a valid tag. Even then a recorded valid message can be **replayed**, which is why authenticated protocols also carry a counter or nonce. A MAC does not replace the CRC on a noisy link either: the CRC is cheap and tells "line noise" apart from "someone is tampering", which you will want in your logs. The security section builds both, and its `replay-attack` and `crypto-lab` tools let you break and then fix a link that has only a CRC.' },
       `## A harder case
-A team reports that their bootloader "verifies firmware with CRC-32, so a modified image cannot be installed". Evaluate that claim.
+Evaluate this claim about a bootloader: it "verifies firmware with CRC-32, so a modified image cannot be installed".
 
-The CRC-32 will catch a download that was truncated or corrupted in transit, which is worth having. It does nothing to stop a modified image: whoever modifies it recomputes the four CRC bytes. The property the team wants — only firmware from the manufacturer installs — is **authenticity**, and it needs a signature verified with a key the attacker does not have, plus protection against installing an old, vulnerable version. Being exact about which property a mechanism provides is most of security engineering; "integrity" in a datasheet nearly always means "against accidents".`,
+The CRC-32 will catch a download that was truncated or corrupted in transit, which is worth having. It does nothing to stop a modified image: whoever modifies it recomputes the four CRC bytes. The property the claim is after, that only firmware from the manufacturer installs, is **authenticity**. It needs a signature verified with a key the attacker does not have, plus protection against installing an old, vulnerable version. Security engineering depends on being exact about which property a mechanism provides; "integrity" in a datasheet nearly always means "against accidents".`,
     ],
     quiz: [
       { q: 'Which error is an 8-bit additive checksum guaranteed to detect?', kind: 'concept', choices: [
@@ -756,8 +758,8 @@ The CRC-32 will catch a download that was truncated or corrupted in transit, whi
     summary: 'How I2C and CAN resolve simultaneous senders on the wire, why SPI, UART and USB never have to, and what to do on RS-485, where the wire gives no help.',
     skills: ['proto-arbitration'],
     blocks: [
-      `## The problem
-Put more than one potential transmitter on a shared wire and sooner or later two will start at the same moment. Every multi-node bus needs an answer to "what then?". The answers fall into three families:
+      `## What arbitration is
+Arbitration is the rule that decides what happens when two devices on a shared wire start transmitting at the same moment. With more than one potential transmitter on a wire this happens sooner or later, so every multi-node bus needs such a rule. The rules fall into three families:
 
 1. **Avoid the question**: only one device is ever allowed to start (SPI, USB, single-controller I2C), or each transmitter has its own wire (UART).
 2. **Resolve it on the wire, losing nothing**: bitwise arbitration on a wired-AND bus (CAN, multi-controller I2C).
@@ -783,13 +785,13 @@ Covered in the CAN lesson: arbitration runs over the identifier, lowest identifi
 ### I2C with several controllers
 I2C allows more than one controller. The mechanism has two parts.
 
-**Clock synchronisation.** SCL is wired-AND too. If two controllers generate clocks, the line is low as long as *either* holds it low, and each controller starts timing its high period only when it sees SCL actually rise. The result is a clock with the longest low period and the shortest high period of the two — one clock, which both follow.
+**Clock synchronisation.** SCL is wired-AND too. If two controllers generate clocks, the line is low as long as *either* holds it low, and each controller starts timing its high period only when it sees SCL actually rise. The result is a clock with the longest low period and the shortest high period of the two: a single clock, which both follow.
 
 **Data arbitration.** On each bit, each controller compares SDA with what it is sending. A controller that released SDA (sent 1) but reads 0 has lost: it stops driving and, because it may be the device being addressed, switches to listening as a target. Arbitration continues through the address, the R/W bit and into the data, for as long as the two transmissions are identical.
 
 So on I2C the transfer with the **lowest address** wins, a write beats a read of the same address, and two controllers sending the identical message both "win" without ever noticing each other.
 
-Two cases the specification does not allow arbitration to resolve: one controller sending a repeated START or a STOP at the same position where another sends a data bit. Multi-controller systems are designed so that this cannot occur — in practice by making every controller use the same transaction format for a given device.
+Two cases the specification does not allow arbitration to resolve: one controller sending a repeated START or a STOP at the same position where another sends a data bit. Multi-controller systems are designed so that this cannot occur, in practice by making every controller use the same transaction format for a given device.
 
 In most small systems there is exactly one I2C controller and none of this is exercised. You need to know it for two reasons: a hardware I2C peripheral can report "arbitration lost" when **noise** or a too-slow rising edge makes it read a 0 where it sent a 1; and the 2024 eCTF reference design, like many real products, puts several microcontrollers on one I2C bus.`,
       { t: 'predict', q: 'Two I2C controllers issue START in the same instant. Controller A is writing to address 0x52; controller B is reading from address 0x50. Who wins?',
@@ -800,7 +802,7 @@ In most small systems there is exactly one I2C controller and none of this is ex
         ],
         reveal: 'Compare the address bytes most significant bit first: the first position where they differ decides, and the 0 wins. B continues its read undisturbed; A reports arbitration lost to its driver, waits for the STOP, and tries again.' },
       { t: 'widget', name: 'can-arbitration', props: { challenge: 'predict-winner' }, caption: 'The same wired-AND contest with CAN identifiers. Do the task first: write the three identifiers in binary and name the winner before you answer. Then switch to the Explore tab and try two nodes whose identifiers differ only in the last bit, then two identical identifiers.' },
-      `## Family 3: when the wire cannot arbitrate — RS-485
+      `## Family 3: when the wire cannot arbitrate (RS-485)
 An RS-485 driver actively drives both states. Two drivers enabled at once fight, the bus carries an undefined level, and neither can reliably tell from reading back that it lost. There is no bitwise arbitration. Access has to be organised by rules that all nodes follow:
 
 **Single controller with polling.** One node (the controller, or "master" in Modbus documents) sends a request carrying a target address. Only the addressed node may reply, and only within a defined time. Nobody else ever transmits unprompted. This is Modbus RTU and the great majority of RS-485 systems. Simple and deterministic; the controller is a single point of failure, and events at other nodes wait for the next poll.
@@ -811,7 +813,7 @@ An RS-485 driver actively drives both states. Two drivers enabled at once fight,
 
 Whichever scheme is used, the half-duplex line imposes its own timing rules:
 
-- **Driver enable.** A node enables its driver just before its start bit and must disable it right after the **last stop bit has left the pin** — not when the last byte was written to the UART, which is one or more byte times earlier. Releasing too early cuts off the frame; releasing too late collides with the reply. Use the UART's "transmission complete" event, or its hardware RS-485 mode if it has one (the ESP-IDF UART driver has such a mode).
+- **Driver enable.** A node enables its driver just before its start bit and must disable it right after the **last stop bit has left the pin**. That is one or more byte times later than the moment the last byte was written to the UART. Releasing too early cuts off the frame; releasing too late collides with the reply. Use the UART's "transmission complete" event, or its hardware RS-485 mode if it has one (the ESP-IDF UART driver has such a mode).
 - **Turnaround time.** After receiving a request, a responder waits a defined minimum before enabling its driver, so the requester has time to release the bus.
 - **Idle biasing.** With all drivers disabled the pair floats; a pair of bias resistors (or fail-safe receivers) holds it in the idle state so that receivers do not see noise as start bits.`,
       { t: 'exercise', prompt: 'A controller polls 12 RS-485 nodes in turn at 19200 baud, 8N1. Each request is 8 bytes and each reply 12 bytes; allow 5 ms per node for turnaround and processing. How long is one complete polling cycle, in milliseconds?',

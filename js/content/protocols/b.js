@@ -438,12 +438,12 @@ A **class** is a standard protocol on top of USB, so that one generic driver in 
 - **DFU** (device firmware upgrade): a standard way to download firmware over USB, used by many bootloaders.
 - **Vendor-specific** (class 0xFF): no standard; needs the vendor's driver.
 
-## So why ttyUSB0 on one board and ttyACM0 on another?
+## Why one board is ttyUSB0 and another is ttyACM0
 Many development boards do not connect the MCU to USB at all. They carry a separate **USB-to-UART bridge** chip (families such as CP210x, CH340 and FT232). The bridge uses a **vendor-specific** protocol; Linux has a driver for each family under its "USB serial" framework, and those drivers create **\`/dev/ttyUSB*\`**. Behind the bridge is a real UART with a real baud rate, wired to the MCU's UART0, and usually two of the bridge's modem-control outputs (DTR and RTS) are wired to the reset and boot-mode pins so the flashing tool can put the chip into its bootloader.
 
 Other chips have a USB device controller inside and present a **CDC-ACM** interface themselves, so they appear as **\`/dev/ttyACM*\`**. The ESP32-S3, C3 and C6 contain a fixed-function **USB Serial/JTAG controller** that provides a CDC-ACM console, flashing and JTAG debugging over one cable (on the ESP32-S3 its D+ and D− are GPIO20 and GPIO19). There is no UART in that path at all: the "baud rate" you select is ignored, because bytes travel in USB packets. The original ESP32 has no USB hardware, which is why its boards always carry a bridge. The ESP32-S3 additionally has a USB OTG controller on which your firmware can implement its own device classes.
 
-The name tells you the driver, and the driver tells you the hardware. To see for yourself:`,
+The device name identifies the driver, and the driver identifies the hardware. These commands show both:`,
       { t: 'code', lang: 'bash', status: 'reviewed', caption: 'Identifying a USB serial device on Linux (standard tools; output depends on your hardware)',
         code: String.raw`lsusb                          # one line per device: bus, address, VID:PID, name
 sudo dmesg --follow            # leave running, then plug the board in
@@ -464,7 +464,7 @@ ls -l /dev/serial/by-id/       # stable names that do not change with plug order
         reveal: 'Correct text. The same test on a board with a bridge chip gives garbage, because there the setting configures a real UART inside the bridge. This is a quick way to tell which kind of board you have, alongside the device name.' },
       { t: 'exercise', prompt: 'A full-speed bulk endpoint has a maximum packet size of 64 bytes. Suppose the host fits 19 such packets for this device into every 1 ms frame. What throughput is that in kilobytes per second (1 kB = 1000 bytes)?',
         hints: ['How many bytes cross the bus in one frame, and how many frames are there in a second?', 'Bytes per frame = packets per frame × bytes per packet = 19 × 64 = 1216 bytes per millisecond.', 'Multiply by 1000 frames per second and divide by 1000 for kB.'],
-        solution: '19 × 64 = 1216 bytes per 1 ms frame = **1216 kB/s**, about 1.2 MB/s. That is the order of the ceiling for full-speed bulk transfers, and bulk has no guaranteed share: other devices on the same bus reduce it. Compare 11.5 kB/s for a 115200-baud UART — the reason native-USB boards flash so much faster.',
+        solution: '19 × 64 = 1216 bytes per 1 ms frame = **1216 kB/s**, about 1.2 MB/s. That is the order of the ceiling for full-speed bulk transfers, and bulk has no guaranteed share: other devices on the same bus reduce it. Compare 11.5 kB/s for a 115200-baud UART, which is the reason native-USB boards flash so much faster.',
         answer: { type: 'number', value: 1216, tol: 5, unit: 'kB/s' } },
       `### Reading a descriptor byte by byte
 \`lsusb -v\` decodes descriptors for you, but they are only a few bytes each and you should be able to read one raw, because that is what a protocol analyser or a firmware source file shows. Every descriptor starts with its own length and a type code (1 = device, 2 = configuration, 4 = interface, 5 = endpoint). Multi-byte fields are **little-endian**. An endpoint descriptor has seven bytes:
@@ -473,9 +473,9 @@ ls -l /dev/serial/by-id/       # stable names that do not change with plug order
 |---|---|---|
 | 0 | bLength | 7 |
 | 1 | bDescriptorType | 5 = endpoint |
-| 2 | bEndpointAddress | bit 7: 1 = IN, 0 = OUT; bits 3–0: endpoint number |
-| 3 | bmAttributes | bits 1–0: 0 = control, 1 = isochronous, 2 = bulk, 3 = interrupt |
-| 4–5 | wMaxPacketSize | bytes per packet, low byte first |
+| 2 | bEndpointAddress | bit 7: 1 = IN, 0 = OUT; bits 3 to 0: endpoint number |
+| 3 | bmAttributes | bits 1 to 0: 0 = control, 1 = isochronous, 2 = bulk, 3 = interrupt |
+| 4, 5 | wMaxPacketSize | bytes per packet, low byte first |
 | 6 | bInterval | polling interval for interrupt and isochronous endpoints (frames; 1 ms each at full speed) |
 
 Worked example: \`07 05 81 02 40 00 00\`. Length 7, type 5 (endpoint). Address 0x81 = 1000 0001: IN, endpoint 1. Attributes 0x02: bulk. Maximum packet 0x0040 = 64 bytes. This is the data-in pipe of a typical full-speed CDC-ACM serial port: "EP1 IN, bulk, 64 bytes".`,
@@ -484,13 +484,13 @@ Worked example: \`07 05 81 02 40 00 00\`. Length 7, type 5 (endpoint). Address 0
         solution: '**EP2 OUT interrupt.** 0x02 has bit 7 clear (OUT, host-to-device) and endpoint number 2; attributes 0x03 = interrupt. The remaining bytes say 8 bytes per packet (0x0008, low byte first) and a polling interval of 0x0A = 10 frames = 10 ms. A small OUT interrupt endpoint like this is how a HID device receives output reports, for example a keyboard\'s LED states.',
         answer: { type: 'text', accept: ['^\\s*(ep|endpoint)\\s*0?2[\\s,]+out[\\s,]+interrupt\\s*$'], nudge: 'Direction is bit 7 of the third byte (0x02 has it clear). The transfer type is the low two bits of the fourth byte: 0 control, 1 isochronous, 2 bulk, 3 interrupt.' } },
       { t: 'callout', kind: 'mistake', title: 'The charge-only cable',
-        md: 'Many USB cables shipped with chargers and gadgets contain only the two power wires. The board powers up, its LED lights, and the computer sees nothing — no `dmesg` line at all. Before debugging drivers, try a cable you have personally used for data. Label the charge-only ones or throw them away.' },
+        md: 'Many USB cables shipped with chargers and gadgets contain only the two power wires. The board powers up, its LED lights, and the computer sees nothing, with no `dmesg` line at all. Before debugging drivers, try a cable you have personally used for data. Label the charge-only ones or throw them away.' },
       { t: 'callout', kind: 'security', title: 'A USB device is whatever its descriptors claim',
         md: 'The host trusts the descriptors. A microcontroller can enumerate as a keyboard and type commands, which is the basis of "bad USB" attacks, and a device you are testing may expose a DFU or debug interface that hands over its firmware. When you assess a device you own, read its full descriptor tree: unexpected interfaces are entry points. When you design one, expose only the interfaces the product needs.' },
       `## A harder case
-A custom board with a native-USB MCU enumerates on one laptop but gives "device descriptor read/64, error -71" on another, through the same cable. Where do you look?
+Example: a custom board with a native-USB MCU enumerates on one laptop but gives "device descriptor read/64, error -71" on another, through the same cable.
 
-The failure is in step 2 of enumeration, so no driver or class is involved yet: this is signal quality or power. The differences between two hosts are their port's drive strength, the VBUS voltage under load, and timing margins. Candidates in order: VBUS sagging when the board's regulator starts (measure it at the board); missing or wrong series resistors and long, unmatched D+/D− traces; the MCU's USB clock coming from an RC oscillator that is outside USB's tolerance — full-speed USB demands a far more accurate clock than a UART does, which is why USB designs use a crystal or a clock-recovery scheme. You have used the same reasoning as for a UART tolerance budget, at a different scale.`,
+The failure is in step 2 of enumeration, so no driver or class is involved yet: this is signal quality or power. The differences between two hosts are their port's drive strength, the VBUS voltage under load, and timing margins. Candidates in order: VBUS sagging when the board's regulator starts (measure it at the board); missing or wrong series resistors and long, unmatched D+/D− traces; the MCU's USB clock coming from an RC oscillator that is outside USB's tolerance. Full-speed USB demands a far more accurate clock than a UART does, which is why USB designs use a crystal or a clock-recovery scheme. The reasoning is the same as for a UART tolerance budget, at a different scale.`,
       { t: 'refs', items: [
         { title: 'USB-IF document library', url: 'https://www.usb.org/documents', note: 'USB 2.0 specification and class specifications (CDC, HID, MSC, DFU). URL not load-tested from this environment.' },
         { title: 'ESP-IDF: USB Serial/JTAG controller console (docs source)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-guides/usb-serial-jtag-console.rst', note: 'Which chips have it, which pins, and its limitations.' },
@@ -536,11 +536,11 @@ The failure is in step 2 of enumeration, so no driver or class is involved yet: 
     summary: 'Who drives the clock, who may speak when, and how to read documents written with either the old or the new names.',
     skills: ['proto-roles'],
     blocks: [
-      `## The problem
-One datasheet labels a pin **SDO**. Another labels the pin you must connect it to **MISO**; a third calls it **POCI**; a 2012 application note for the same bus talks about the "slave". A schematic has a net named \`SPI_MOSI\` running to a pin called \`DIN\`. Before you can wire anything you have to know which names mean the same wire, and which device is in charge.
+      `## Why roles and names need sorting out
+On every bus in this section the devices are not equal, and each device's part in a transfer is its role. The names for the roles and for the signals differ between vendors and between generations of documents, so one wire can have several names. For example, one datasheet labels a pin **SDO**, another labels the pin it connects to **MISO**, a third calls it **POCI**, and a 2012 application note for the same bus talks about the "slave". A schematic can have a net named \`SPI_MOSI\` running to a pin called \`DIN\`. Wiring a bus requires knowing which names mean the same wire, and which device is in charge.
 
 ## What a role is
-On every bus in this section, devices are not equal. A role answers three questions:
+A role answers three questions:
 
 1. **Who generates the clock** (or the timing)?
 2. **Who may start a transfer?**
@@ -555,7 +555,7 @@ On every bus in this section, devices are not equal. A role answers three questi
 | USB | host | host only | device address assigned at enumeration |
 | RS-485 | each end times itself | decided by the protocol on top | usually an address byte in the frame |
 
-Two patterns cover nearly everything. In a **controller/peripheral** bus (SPI, I2C, USB) one device runs the conversation and the others only answer. The peripheral cannot report an event on its own; it must be **polled**, or it needs an extra wire — an interrupt or "data ready" pin outside the bus — to ask for attention. In a **peer** bus (CAN, UART) any node may transmit without being asked, which then requires a rule for simultaneous senders, or a guarantee that there is only one sender per wire.
+Two patterns cover nearly everything. In a **controller/peripheral** bus (SPI, I2C, USB) one device runs the conversation and the others only answer. The peripheral cannot report an event on its own; it must be **polled**, or it needs an extra wire outside the bus, an interrupt or "data ready" pin, to ask for attention. In a **peer** bus (CAN, UART) any node may transmit without being asked, which then requires a rule for simultaneous senders, or a guarantee that there is only one sender per wire.
 
 The role belongs to the **transaction**, not to the chip. An ESP32 is an I2C controller towards its sensors and can at the same time be an SPI peripheral of a larger processor.
 
@@ -601,13 +601,13 @@ Because a peripheral cannot speak first, events that originate at the peripheral
 And because a peripheral must respond to a clock it does not control, **being** an I2C target or SPI peripheral in firmware is harder than being the controller: the response must be ready when the controller's clock arrives. I2C lets a target stretch the clock to gain time; SPI gives no such help, which is why SPI peripheral firmware prepares its reply before CS falls.`,
       { t: 'widget', name: 'spi-analyzer', props: { mode: 3 }, caption: 'Watch which lines the controller drives and which the peripheral drives during the register read, and note when MISO first carries meaningful data.' },
       { t: 'callout', kind: 'mistake', title: 'Two controllers by accident',
-        md: 'Two development boards joined by SPI or I2C, both running example code written for the controller role, will both drive SCLK (push-pull contention on SPI) or both issue START conditions and wait for a target that does not exist (I2C). One side must be configured, and written, as the peripheral or target. When joining two MCUs, decide the roles on paper first, and consider whether a UART — which has no roles — is the simpler link.' },
+        md: 'Two development boards joined by SPI or I2C, both running example code written for the controller role, will both drive SCLK (push-pull contention on SPI) or both issue START conditions and wait for a target that does not exist (I2C). One side must be configured, and written, as the peripheral or target. When joining two MCUs, decide the roles on paper first, and consider whether a UART, which has no roles, is the simpler link.' },
       { t: 'callout', kind: 'decision', title: 'Which side should be the controller?',
-        md: 'Make the controller the device that knows *when* data is needed and has the more flexible timing — usually the main processor. Make the peripheral the device with simple, fixed behaviour. If both sides have events to report at arbitrary times and neither is obviously in charge, a peer link (UART with a framed protocol, or CAN) avoids the polling problem altogether.' },
+        md: 'Make the controller the device that knows *when* data is needed and has the more flexible timing, usually the main processor. Make the peripheral the device with simple, fixed behaviour. If both sides have events to report at arbitrary times and neither is obviously in charge, a peer link (UART with a framed protocol, or CAN) avoids the polling problem altogether.' },
       `## A harder case
-In the 2024 eCTF design, the reference code makes the application processor the I2C controller and the two components I2C peripherals (see \`docs/FACTS.md\`). Suppose a component must tell the application processor about an event within 10 ms, and no spare wire exists for an interrupt.
+In the 2024 eCTF design, the reference code makes the application processor the I2C controller and the two components I2C peripherals (see \`docs/FACTS.md\`). Take the requirement that a component must tell the application processor about an event within 10 ms, with no spare wire for an interrupt.
 
-The component cannot start a transfer. The application processor must poll each component at least every 10 ms, less the time a poll takes; and it must cope with a component that does not answer (a NACK, or a stretched clock that never ends) without stalling the poll of the other. Notice what the role assignment has done to the security picture as well: the controller decides who speaks, so a peripheral that needs to *refuse* something can only do it in the content of its reply. Role is an architectural decision with consequences well beyond wiring.`,
+The component cannot start a transfer. The application processor must poll each component at least every 10 ms, less the time a poll takes; and it must cope with a component that does not answer (a NACK, or a stretched clock that never ends) without stalling the poll of the other. The role assignment also affects security: the controller decides who speaks, so a peripheral that needs to *refuse* something can only do it in the content of its reply. The choice of roles is therefore an architectural decision as well as a wiring one.`,
     ],
     quiz: [
       { q: 'A temperature sensor on I2C detects an over-temperature condition. How can it get the controller\'s attention?', kind: 'arch', choices: [

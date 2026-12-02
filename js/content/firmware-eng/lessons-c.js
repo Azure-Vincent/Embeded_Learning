@@ -10,9 +10,9 @@ const build = {
   summary: 'What each build stage produces, how to read object files, symbols, sections and the map file, why code behaves differently when optimised, and how warnings, static analysis and sanitizers find bugs before hardware does.',
   skills: ['fw-toolchain-inspect', 'fw-link-errors', 'fw-sanitizers'],
   blocks: [
-    `## The problem
+    `## Why the build stages matter
 
-Three messages every firmware developer meets in their first month:
+A firmware build is a sequence of separate programs: a preprocessor, a compiler, an assembler and a linker. Knowing what each one produces makes build errors readable and shows where the tools can find bugs. Three messages that most firmware developers meet in their first month:
 
 \`\`\`
 undefined reference to \`hal_uart_write'
@@ -20,7 +20,7 @@ multiple definition of \`counter'; first defined here
 region \`RAM' overflowed by 1200 bytes
 \`\`\`
 
-None of them comes from the compiler, and none points at a line of your C. They come from the **linker**, a different program with a different view of your code: it sees *symbols* and *sections*, not statements. If you do not know what it is doing, these messages are riddles. Once you do, each one tells you exactly what is wrong.
+None of them comes from the compiler, and none points at a line of C. They come from the **linker**, a different program with a different view of the code: it sees *symbols* and *sections*, not statements. Read with the linker's job in mind, each message says exactly what is wrong.
 
 This lesson uses the host compiler on real files so you can run every command yourself. The same tools exist for each target with a prefix: \`arm-none-eabi-nm\`, \`riscv32-esp-elf-objdump\` and so on.`,
 
@@ -470,7 +470,7 @@ Address 0x7f1b03400039 is located in stack of thread T0 at offset 57 in frame
 SUMMARY: AddressSanitizer: stack-buffer-overflow bugs/line_rx_oob.c:27 in line_feed
 \`\`\`
 
-(Paths shortened.) Read it from the top: the kind of error, the access (a 1-byte write), the stack trace of the access (line 27, called from line 37), and which variable was overrun: \`lr\` occupies frame offsets 32 to 56, and the write hit offset 57, one byte past its end. You are told the file, the line and the object. Now fix it:`,
+(Paths shortened.) Read it from the top: the kind of error, the access (a 1-byte write), the stack trace of the access (line 27, called from line 37), and which variable was overrun: \`lr\` occupies frame offsets 32 to 56, and the write hit offset 57, one byte past its end. The report names the file, the line and the object. The exercise below fixes the bug:`,
     { t: 'widget', name: 'c-lab', props: clSanitizerFix },
     { t: 'callout', kind: 'mistake', title: '"It runs, so the memory handling is fine"', md: `Out-of-bounds writes and uninitialised reads usually produce *no visible symptom* at the moment they happen. The stray byte lands in padding, in a variable not used for a while, or in one whose corruption shows up three functions later. Absence of a crash is not evidence. Sanitizers on host tests turn "probably fine" into "every access during this test was checked".` },
 
@@ -535,13 +535,13 @@ const cross = {
   summary: 'What a cross toolchain consists of, what the C library, startup file and linker script each contribute, how ESP-IDF, the MSDK and the TI SDK wrap it, and why a build must be reproducible.',
   skills: ['fw-cross-build', 'fw-repro-build'],
   blocks: [
-    `## The problem
+    `## What a build for a microcontroller has to supply
 
-You compile \`printf("hello\\n");\` for a microcontroller. The link fails with undefined references to \`_write\`, \`_sbrk\`, \`_close\`, \`_fstat\`... functions you never called. Or it links, you flash it, and nothing is printed.
+On a PC a program runs on top of an operating system, which provides files, a terminal and memory. A microcontroller has none of that. Building for one means supplying every piece yourself, or knowing which part of the SDK supplies it for you.
 
-On your PC the same line works because an operating system is underneath: it provides files, a terminal and memory. A microcontroller has none of that. Building for one means supplying every piece yourself, or knowing which part of the SDK supplies it for you.
+For example, \`printf("hello\\n");\` works on a PC. Compiled for a microcontroller, the same line can fail to link with undefined references to \`_write\`, \`_sbrk\`, \`_close\`, \`_fstat\`... functions the program never called. Or it links, is flashed, and prints nothing.
 
-A second problem appears the day a teammate cannot build your code: "works on my machine" with a different compiler version, a different SDK tag, a different result. In a competition such as the eCTF, where organisers build and attackers examine your design, a build that only works on one laptop is a failed submission.`,
+The build also has to give the same result on every machine. A different compiler version or a different SDK tag on another machine gives a different result, or no build at all. In a competition such as the eCTF, where organisers build and attackers examine your design, a build that only works on one laptop is a failed submission.`,
 
     `## Cross-compiling and target triplets
 
@@ -552,7 +552,7 @@ Toolchains are named by a **target triplet** (really "architecture-vendor-os-abi
 | Prefix | Target | Used for |
 |---|---|---|
 | \`x86_64-linux-gnu-\` | 64-bit x86, Linux, GNU libc | Your PC (this is what \`gcc -dumpmachine\` printed in this repository) |
-| \`arm-none-eabi-\` | Arm, **no** OS, embedded ABI | Cortex-M microcontrollers: MAX78000 (2024–2025 eCTF builds used apt's \`gcc-arm-none-eabi\`), STM32, nRF... |
+| \`arm-none-eabi-\` | Arm, **no** OS, embedded ABI | Cortex-M microcontrollers: MAX78000 (2024 and 2025 eCTF builds used apt's \`gcc-arm-none-eabi\`), STM32, nRF... |
 | \`xtensa-esp32-elf-\` | Xtensa, ESP32 variant | ESP32 (Xtensa cores); \`xtensa-esp32s3-elf-\` for the S3 |
 | \`riscv32-esp-elf-\` | 32-bit RISC-V | ESP32-C3, ESP32-C6 |
 
@@ -670,7 +670,7 @@ _sdata = 0x20000000   _edata = 0x20000008   _sidata = 0x10000098
 3. At every reset the startup loop copies \`_edata − _sdata\` = 8 bytes from \`_sidata\` (flash) to \`_sdata\` (RAM). Only now does a read of \`0x20000000\` return 1234.
 
 For \`.text\` and \`.rodata\` the two addresses are equal, which is why nobody notices that there are two until \`.data\` goes wrong.
-- When an image must coexist with a bootloader, the team's \`FLASH\` region does not start at the beginning of flash. In the 2024 and 2025 eCTF designs the MITRE bootloader occupied \`0x10000000\`–\`0x1000E000\` and team firmware started at \`0x1000E000\`; in 2026 the team region starts at \`0x00006000\` (docs/FACTS, from each year's \`firmware.ld\`).
+- When an image must coexist with a bootloader, the team's \`FLASH\` region does not start at the beginning of flash. In the 2024 and 2025 eCTF designs the MITRE bootloader occupied \`0x10000000\` to \`0x1000E000\` and team firmware started at \`0x1000E000\`; in 2026 the team region starts at \`0x00006000\` (docs/FACTS, from each year's \`firmware.ld\`).
 
 TI's own linker uses **linker command files** (\`.cmd\`) with a different syntax for the same ideas; the MSPM0 SDK ships them per device and compiler.`,
     { t: 'widget', name: 'memory-map', props: { platform: 'max78000' }, caption: 'The address ranges a linker script\'s MEMORY block must match.' },
@@ -851,13 +851,13 @@ const testing = {
   summary: 'Unit tests on the host, what a fake HAL makes testable, where hardware-in-the-loop fits, how to derive test cases from requirements, and why every bug gets a regression test.',
   skills: ['fw-host-test', 'fw-sanitizers'],
   blocks: [
-    `## The problem
+    `## Why firmware needs automated tests
 
-"I flashed it and it works" describes one path through the code, on one board, on one afternoon. It says nothing about the third wrong PIN, a line of exactly the maximum length, a byte arriving while the latch is closing, or the 49th day of uptime.
+Flashing a board and seeing it work checks one path through the code, on one board, at one time. It says nothing about the third wrong PIN, a line of exactly the maximum length, a byte arriving while the latch is closing, or the 49th day of uptime.
 
-Testing those by hand on hardware is slow (flash, connect, type, watch), hard to repeat exactly, and impossible for some cases (how do you make a flash write fail on demand?). So in practice it is not done, and the cases are first exercised by a customer or an attacker.
+Testing those cases by hand on hardware is slow (flash, connect, type, watch), hard to repeat exactly, and impossible for some cases, such as making a flash write fail on demand. In practice it is not done, and the cases are first exercised by a customer or an attacker.
 
-The alternative: make the computer run hundreds of precise checks in a second, every time the code changes. That requires code that *can* run on the computer, which is what the last five lessons arranged.`,
+Automated tests run hundreds of precise checks in a second, every time the code changes. They require code that *can* run on the computer, which is what the last five lessons arranged.`,
 
     `## The test pyramid for firmware
 
@@ -902,7 +902,7 @@ A unit test calls a function with chosen inputs and checks the result. You do no
         { lines: '16', md: '`RUN` names each test as it executes: when a test crashes outright (or a sanitizer aborts), the last name printed tells you where.' },
         { lines: '18-19', md: 'The process exit status is non-zero if anything failed. That is what lets `make test`, or a CI server, stop on failure.' },
       ] },
-    `And tests for the ring buffer:`,
+    `Tests for the ring buffer, written with that harness:`,
     { t: 'code', lang: 'c', status: 'host-tested', caption: 'examples/firmware-eng/tests/test_ringbuf.c (excerpt)',
       code: C`static void test_full_drops_newest(void)
 {
@@ -948,7 +948,7 @@ ALL TESTS PASSED
 
     `## Deriving tests from requirements
 
-Good tests are not "whatever I thought of". They are derived. Write the requirements as numbered, checkable sentences, then for each one produce test cases by four techniques.
+Good tests are derived from the requirements. Write the requirements as numbered, checkable sentences, then for each one produce test cases by four techniques.
 
 Requirements for the door lock:
 
@@ -983,7 +983,7 @@ When a bug is found, in the field, on the bench or by a sanitizer:
 2. **Fix the code.** The test passes.
 3. **Keep the test for ever.** It is now a *regression test*: if anyone reintroduces the bug, the build breaks that day.
 
-A real example from writing this section. The first version of the flood test in \`tests/test_app.c\` did this:
+An example from the development of this section's code: the first version of the flood test in \`tests/test_app.c\` did this:
 
 \`\`\`c
 for (int i = 0; i < 100; i++) app_on_rx_byte('x');   /* flood: FIFO holds 63 */
@@ -999,7 +999,7 @@ and \`make test\` reported:
 "
 \`\`\`
 
-The application was right and the test's assumption was wrong, in an instructive way: the FIFO was still full when the \`'\\n'\` arrived, so the newline itself was dropped, the parser stayed in its discard state, and the following \`STATUS\` line was swallowed as the tail of the garbage. That is correct behaviour for drop-newest overflow, and it is exactly what a real device does when flooded. The fixed test drains the FIFO first, and the comment in the file records why. Writing the test taught something about the design that reading the code had not.`,
+The application was right and the test's assumption was wrong: the FIFO was still full when the \`'\\n'\` arrived, so the newline itself was dropped, the parser stayed in its discard state, and the following \`STATUS\` line was swallowed as the tail of the garbage. That is correct behaviour for drop-newest overflow, and it is exactly what a real device does when flooded. The fixed test drains the FIFO first, and the comment in the file records why.`,
     { t: 'callout', kind: 'mistake', title: 'Tests that cannot fail', md: `A test with no checks, a check on a value the test itself just set, or \`CHECK(result == result)\`. It adds a green line and no information. For every new test, break the code on purpose once (change \`>=\` to \`>\`) and confirm the test goes red. Techniques that do this systematically are called *mutation testing*.` },
 
     `## Hardware-in-the-loop, as an idea
@@ -1027,7 +1027,7 @@ Add a feature test-first. New requirement **R5**: *a \`PIN\` command is refused 
 2. Implement R5 in \`src/app.c\`. Where does the "time of last attempt" live, and how do you represent "there has been no attempt yet" without a magic timestamp that breaks at wrap?
 3. Run \`make test\` until everything passes, including all the old tests.
 
-Notice step 2's question: at boot \`hal_millis()\` is 0 and the "last attempt" variable is 0, so a naive implementation refuses the first PIN for the first 500 ms. A separate \`bool\` for "an attempt has been made" is cleaner than a special time value. Your test "the first PIN after boot is accepted" catches it.`,
+On step 2's question: at boot \`hal_millis()\` is 0 and the "last attempt" variable is 0, so a naive implementation refuses the first PIN for the first 500 ms. A separate \`bool\` for "an attempt has been made" is cleaner than a special time value. Your test "the first PIN after boot is accepted" catches it.`,
     { t: 'refs', items: [
       { title: 'ESP-IDF Programming Guide: Unit Testing (Unity)', url: 'https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/unit-tests.html' },
       { title: 'Unity test framework for C', url: 'https://github.com/ThrowTheSwitch/Unity' },

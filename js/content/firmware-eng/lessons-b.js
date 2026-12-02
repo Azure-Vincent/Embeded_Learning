@@ -10,18 +10,16 @@ const hal = {
   summary: 'Where to draw the line between logic and hardware, two ways to implement the boundary in C, and how the same application runs on a PC, a fake and a microcontroller.',
   skills: ['fw-hal-design', 'fw-host-test'],
   blocks: [
-    `## The problem
+    `## Why firmware needs a hardware boundary
 
-Your door-lock firmware works on an ESP32. Two things happen in the same month:
+A **hardware abstraction layer (HAL)** is a small set of functions, defined by the project, through which the application logic reaches the hardware. The logic calls only those functions, never a vendor API or a register. A HAL addresses two problems, shown here for door-lock firmware that works on an ESP32:
 
-- The eCTF target for the year is a different chip (it has changed from the MAX78000FTHR in 2024–2025 to the TI MSPM0L2228 in 2026). Register names, SDK functions, pin numbers and the UART API are all different.
-- A bug report arrives: "after about seven weeks of uptime the lock opened and stayed open". You cannot wait seven weeks for each test.
+- **Porting.** The target chip changes. The eCTF target, for example, changed from the MAX78000FTHR in 2024 and 2025 to the TI MSPM0L2228 in 2026. Register names, SDK functions, pin numbers and the UART API are all different.
+- **Testing.** Some faults take too long to reproduce on a board. An example is the bug report "after about seven weeks of uptime the lock opened and stayed open": nobody can wait seven weeks for each test.
 
 If the lock logic calls \`gpio_set_level()\` and \`esp_timer_get_time()\` directly, both problems are hard: porting means editing every file, and testing means a board, a serial cable and a calendar.
 
-If the logic only ever calls five functions *you* defined, both are easy. Porting means rewriting those five. Testing means implementing them on a PC, where "seven weeks" is one assignment to a variable.
-
-That set of functions is a **hardware abstraction layer (HAL)**.`,
+If the logic only ever calls five functions that the project defines, both are easy. Porting means rewriting those five. Testing means implementing them on a PC, where "seven weeks" is one assignment to a variable.`,
 
     `## What a HAL is
 
@@ -63,7 +61,7 @@ What does **not** belong in the application-facing HAL:
 - **One-time configuration** such as clock trees, pin multiplexing and baud rates. That happens inside \`hal_init()\` and is different on every chip. Trying to make "configure a UART" portable produces a struct with forty fields that no two chips interpret the same way.
 - **Every feature of every peripheral.** Abstract what you use. An interface designed for hypothetical future needs is always wrong about them.
 - **Timing-critical inner loops.** If a bit-banged protocol needs 200 ns edges, the loop lives in the port.`,
-    { t: 'callout', kind: 'note', title: 'HAL, BSP and driver: three words used loosely', md: `Vendors call their peripheral libraries "HAL" (STM32 HAL, ESP-IDF's \`hal\` component, TI DriverLib, the MSDK peripheral drivers). Those abstract over *one vendor's chip family*. The HAL in this lesson is **yours**: it abstracts over vendors, and on each target it is implemented *using* that vendor's library. A **BSP** (board support package) describes one board: which pin is the LED, which UART is the console. The MSDK's \`FTHR_RevA\` board files are a BSP: they record, for example, that the Feather's console is UART0 at 115200 and its RGB LED is on P2.0–P2.2, active low.` },
+    { t: 'callout', kind: 'note', title: 'HAL, BSP and driver: three words used loosely', md: `Vendors call their peripheral libraries "HAL" (STM32 HAL, ESP-IDF's \`hal\` component, TI DriverLib, the MSDK peripheral drivers). Those abstract over *one vendor's chip family*. The HAL in this lesson is **yours**: it abstracts over vendors, and on each target it is implemented *using* that vendor's library. A **BSP** (board support package) describes one board: which pin is the LED, which UART is the console. The MSDK's \`FTHR_RevA\` board files are a BSP: they record, for example, that the Feather's console is UART0 at 115200 and its RGB LED is on P2.0 to P2.2, active low.` },
 
     `## Two ways to implement the boundary in C
 
@@ -141,7 +139,7 @@ Avoid the third way, \`#ifdef TARGET_ESP32\` scattered through application code.
 | \`hal_benchmcu.c\` | Bench-MCU | UART0 registers | TIMER0 expiry flag | compiled on the host (\`make port-check\`); runs in the C lab |
 | \`hal_esp32.c\` | ESP32, ESP-IDF | IDF UART driver | \`esp_timer_get_time\` | compiled for the \`esp32\` target with ESP-IDF v6.1; not run on a board |
 
-Here is the heart of the fake, the one you will use most:`,
+The fake is the backend used most often. Its core:`,
     { t: 'code', lang: 'c', status: 'host-tested', caption: 'examples/firmware-eng/port/hal_fake.c (excerpt): inputs are scripted, outputs recorded, time is a variable.',
       code: C`void hal_init(void) { }
 
@@ -171,7 +169,7 @@ void hal_gpio_write(hal_pin_t pin, bool level)
         { lines: '10-15', md: 'Transmitted bytes are appended to a string the test can compare. The `assert` guards the fake itself: test tooling that silently overflows would produce confusing failures.' },
         { lines: '17', md: 'Time does not pass by itself. A test advancing it by 30 000 ms takes nanoseconds.' },
       ] },
-    `And a test that uses it. Read it as a specification of the product:`,
+    `A test that uses the fake follows. It reads as a specification of the product:`,
     { t: 'code', lang: 'c', status: 'host-tested', caption: 'examples/firmware-eng/tests/test_app.c (excerpt)',
       code: C`static void test_wrong_pin_three_times_locks_out(void)
 {
@@ -281,17 +279,17 @@ const drivers = {
   summary: 'The anatomy of a driver, how blocking, interrupt-driven and DMA designs differ, and the habits that make one trustworthy: status codes, timeouts on every wait, and a stated reentrancy rule.',
   skills: ['fw-driver-write'],
   blocks: [
-    `## The problem
+    `## What a driver is responsible for
 
-A temperature logger hangs about once a week. The debugger shows the program counter inside this loop:
+A **driver** is the code that owns a peripheral or an external device. It has two jobs: to make the hardware work when everything is fine, and to give the rest of the firmware an honest answer when it is not.
+
+A driver that handles only the first job can stop the whole product. For example, a temperature logger that hangs about once a week turns out, in the debugger, to have its program counter inside this loop:
 
 \`\`\`c
 while (!(I2C_STATUS & I2C_DONE)) { }      /* wait for the transfer to finish */
 \`\`\`
 
-The sensor's cable was bumped, a clock edge was lost, and the I2C peripheral is waiting for an acknowledgement that will never come. The loop has no other exit. One flaky connector has turned a missing reading into a dead product.
-
-A **driver** is the code that owns a peripheral or an external device. Its job is not only to make the hardware work when everything is fine, but to give the rest of the firmware an honest answer when it is not.`,
+The sensor's cable was bumped, a clock edge was lost, and the I2C peripheral is waiting for an acknowledgement that will never come. The loop has no other exit, so one flaky connector turns a missing reading into a dead product.`,
 
     `## Anatomy of a driver
 
@@ -313,7 +311,7 @@ Two kinds of driver appear in every project:
 
     `## Worked example: a register-level ADC driver for Bench-MCU
 
-Bench-MCU's ADC has three registers (see \`docs/BENCH_MCU.md\`): \`ADC_CTRL\` (bit 0 \`START\`, bits 4–7 channel), \`ADC_STATUS\` (bit 0 \`DONE\`) and \`ADC_DATA\` (12-bit result). A complete driver:`,
+Bench-MCU's ADC has three registers (see \`docs/BENCH_MCU.md\`): \`ADC_CTRL\` (bit 0 \`START\`, bits 4 to 7 channel), \`ADC_STATUS\` (bit 0 \`DONE\`) and \`ADC_DATA\` (12-bit result). A complete driver:`,
     { t: 'code', lang: 'c', status: 'interp', caption: 'A polling ADC driver for Bench-MCU. Run in the course interpreter with two queued samples (2048, 100); it printed status 0 with those values, then −1 for each bad argument.',
       code: C`#include <stdint.h>
 #include <stdio.h>
@@ -454,7 +452,7 @@ bool uart0_read_byte(uint8_t *out)
 
 A device driver's inputs are a **bus** and an **address**. It turns "read the temperature" into bus transactions and bus bytes into engineering units. The bus is passed in as an object, so the same driver source serves two sensors on two different buses, and a test can hand it a fake bus.
 
-You can see what a register read looks like on the wire here: start, address + write, register number, repeated start, address + read, data bytes, stop.`,
+The visualizer below shows a register read on the wire: start, address + write, register number, repeated start, address + read, data bytes, stop.`,
     { t: 'widget', name: 'i2c-visualizer', props: { device: 'tmp102' }, caption: 'The I2C transaction a temperature-sensor driver issues for one reading.' },
     { t: 'widget', name: 'c-lab', props: clI2cSensor },
     { t: 'callout', kind: 'decision', title: 'Where does unit conversion belong?', md: `In the device driver. Raw counts are meaningful only together with the device's datasheet, and the driver is the one place that has read it. The application should see \`int32_t\` milli-degrees, not a 12-bit left-justified two's-complement value. Use integers scaled to the smallest unit you need (m°C, mV, µA); floating point costs code size and, on cores without an FPU such as the Cortex-M0+ in the MSPM0L2228 (built with \`-mfloat-abi=soft\` in the 2026 eCTF reference design), considerable time.` },
@@ -473,7 +471,7 @@ You can see what a register read looks like on the wire here: start, address + w
       solution: `1. **Blocking (polling), with a poll limit.** The wait is 2 µs: shorter than the 5 µs it would cost just to take an interrupt, and invisible next to a 100 ms period. An interrupt-driven driver would be slower *and* more complicated.
 2. **Interrupt-driven RX into a ring buffer.** 11 520 bytes/s × 5 µs ≈ 58 ms of handler time per second, about 6 % of the CPU in the worst case, and far less for typed commands. Polling from the main loop would lose bytes whenever a pass takes longer than one byte time (87 µs) times the hardware FIFO depth. DMA would work but buys little at this rate and makes "a line has arrived" harder to detect.
 3. **DMA.** 2 Mbit/s is 250 000 bytes/s. One interrupt per byte would need 250 000 × 5 µs = 1.25 s of CPU per second: impossible. DMA moves the bytes in hardware and interrupts once per half-buffer, a few hundred times a second.
-4. **Interrupt-driven (or a state machine stepped by the I2C interrupt), not blocking.** Four bytes plus addressing is about 0.4–0.5 ms of bus time: half the superloop's 1 ms budget if you block for it, and a hang if the sensor does not answer and there is no timeout. Started from the loop and completed by the interrupt, it costs the loop microseconds. Blocking with a timeout would be defensible only if the 1 ms duty were relaxed.
+4. **Interrupt-driven (or a state machine stepped by the I2C interrupt), not blocking.** Four bytes plus addressing is about 0.4 to 0.5 ms of bus time: half the superloop's 1 ms budget if you block for it, and a hang if the sensor does not answer and there is no timeout. Started from the loop and completed by the interrupt, it costs the loop microseconds. Blocking with a timeout would be defensible only if the 1 ms duty were relaxed.
 
 The method, not the answers, is what transfers: **compare the wait with the cost of an interrupt, and the event rate with the CPU you can spare.**` },
 
@@ -535,16 +533,16 @@ const arch = {
   summary: 'Layers and the direction dependencies may point, how to keep state out of global-variable soup, when a superloop is enough and when it is not, and firmware-wide policies for errors, assertions, logging and versions.',
   skills: ['fw-architecture'],
   blocks: [
-    `## The problem
+    `## What architecture is for
 
-A firmware project starts as one \`main.c\`. Six months later it is 4000 lines, and these are true:
+**Architecture** is the set of rules that says which code may know about which other code. Its purpose shows in a project that has none. Such a project typically starts as one \`main.c\`, is 4000 lines six months later, and has properties like these:
 
 - \`extern\` declarations of the same forty globals are copied into nine files.
 - The display code sets \`uart_busy = 1\` to stop the logger printing during a refresh.
 - Nobody dares change the ADC code, because the motor code reads its internal buffer directly.
 - Some functions return −1 on error, some return 0, some return 1, and \`flash_write\` returns nothing.
 
-None of these is a bug. Together they mean every change risks breaking something unrelated, and no part can be tested on its own. **Architecture** is the set of rules that prevents this: which code may know about which other code.`,
+None of these is a bug. Together they mean every change risks breaking something unrelated, and no part can be tested on its own. Rules about dependencies prevent this.`,
 
     `## Layers and the dependency rule
 
@@ -575,7 +573,7 @@ Why it matters:
 - A change in the application cannot break a driver, because the driver does not contain a single name from the application.
 - You can check the rule mechanically: \`grep '#include "app' src/drivers/\` should print nothing.
 
-**How does data flow upward, then?** A UART driver has to tell someone a byte arrived. It must not call \`app_handle_byte()\` by name. Either the upper layer *polls* (\`hal_uart_read\` returns a byte or false), or the upper layer *registers a callback* at init (\`uart_set_rx_handler(my_fn)\`). In both cases the driver only knows a function-pointer type, not who is behind it.`,
+**Data still has to flow upward.** A UART driver has to tell someone a byte arrived. It must not call \`app_handle_byte()\` by name. Either the upper layer *polls* (\`hal_uart_read\` returns a byte or false), or the upper layer *registers a callback* at init (\`uart_set_rx_handler(my_fn)\`). In both cases the driver only knows a function-pointer type, not who is behind it.`,
 
     `## Avoiding global-variable soup
 
@@ -770,7 +768,7 @@ An updater or bootloader also needs a machine-readable **image header** at a fix
 
     `## Harder application
 
-You inherit a 4000-line \`main.c\` for a battery-powered sensor node: it reads a sensor over I2C every 10 s, keeps a rolling average, sends readings over a radio module on UART, blinks a status LED, and accepts configuration commands over the same UART.
+The starting point is a 4000-line \`main.c\` for a battery-powered sensor node. It reads a sensor over I2C every 10 s, keeps a rolling average, sends readings over a radio module on UART, blinks a status LED, and accepts configuration commands over the same UART.
 
 Propose a module breakdown. For each module give: its layer, its public functions (names only), what state it owns, and which other modules it may include. Then answer: which modules can be unit-tested on the host unchanged? What is the smallest HAL that supports them? Where does the conversion from raw sensor counts to physical units happen, and where is the decision "the battery is low, stop transmitting" made?
 

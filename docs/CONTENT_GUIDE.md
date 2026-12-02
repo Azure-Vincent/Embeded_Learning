@@ -35,7 +35,9 @@ Every skill must be referenced by at least one lesson or lab.
 
 ### Teaching sequence (required)
 Every lesson follows this arc. Do not present a finished solution before the learner has had to think.
-1. Open with a concrete engineering **problem** (a thing that breaks, or a decision to make).
+1. Open by stating **what the topic is and why it matters**: a definition, where it is used, and what goes wrong
+   without it, as plain facts. Do not open with a story, a fictional company or a "you are debugging…" vignette.
+   A concrete failure may be given as a short example after the definition.
 2. Explain the **theory** in plain language.
 3. Show how it appears on **actual hardware** (name pins, registers, parts, datasheet parameters).
 4. A **worked example** with numbers or code.
@@ -116,6 +118,12 @@ where the key is the longest option in more than 40% of questions.
 - Simulations are labelled automatically; in prose, never describe simulated output as a hardware measurement.
 
 ## Style
-Plain, direct, second person. Sentence-case headings. Explain *why* before *how*. No filler, no hype.
+Plain, direct and informational. Sentence-case headings that name what the section holds ("Why an input needs a
+defined level", not "The problem"). Explain *why* before *how*. No filler, no hype.
+- Exposition states facts. Keep narrative for exercises, predictions and lab scenarios, where a situation is the task.
+- No suspense or reveal structure in explanations, no invented characters or companies outside exercises and labs,
+  and no closing line that only repeats the paragraph.
+- No em dashes or en dashes in prose; use a comma, colon, full stop or parentheses.
+- Do not use "not X but Y" unless the first half corrects something a learner really believes.
 JS strings: use backtick template literals; escape backticks as \` and `${` as `\${`; C backslashes inside
 template literals must be doubled (`\\n`) — or wrap the code in `String.raw\`…\``.

@@ -502,7 +502,7 @@ export default function mount(el, props = {}, ctx = {}) {
     const atDefaults = same(params, defaults, Object.keys(defaults));
     if (!committed) {
       const name = `${id}-pred`;
-      const lock = h('button', { type: 'button', class: 'btn small', disabled: choice == null, onclick: () => { committed = true; update(); btns.step.focus(); } }, 'Lock in my prediction');
+      const lock = h('button', { type: 'button', class: 'btn small', disabled: choice == null, onclick: () => { committed = true; update(); btns.step.focus({ preventScroll: true }); } }, 'Lock in my prediction');
       predictBox.append(h('div', { class: 'rtos-scheduler-opts', role: 'radiogroup', 'aria-label': 'Your prediction' }, pr.options.map((o, i) =>
         h('label', { class: 'rtos-scheduler-opt' }, h('input', { type: 'radio', name, checked: choice === i, onchange: () => { choice = i; lock.disabled = false; } }), ' ', o))), lock);
       return;

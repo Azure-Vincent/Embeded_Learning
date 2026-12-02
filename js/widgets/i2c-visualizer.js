@@ -232,7 +232,7 @@ export default function mount(el, props = {}, ctx = {}) {
       if (st.scan) {
         const grid = h('div', { class: 'i2c-visualizer-scan', role: 'group', 'aria-label': 'Scan results; choose an address to see its probe' });
         for (let ad = 0x08; ad <= 0x77; ad++) {
-          grid.append(h('button', { type: 'button', class: 'w-bit' + (st.scan[ad] ? ' on' : '') + (ad === st.scanSel ? ' sel' : ''), 'aria-label': `${hex(ad, 2)} ${st.scan[ad] ? 'ACK' : 'NACK'}`, 'aria-pressed': String(ad === st.scanSel), onclick: () => { showProbe(ad); panel.querySelector('.sel')?.focus(); } }, ad.toString(16).toUpperCase().padStart(2, '0')));
+          grid.append(h('button', { type: 'button', class: 'w-bit' + (st.scan[ad] ? ' on' : '') + (ad === st.scanSel ? ' sel' : ''), 'aria-label': `${hex(ad, 2)} ${st.scan[ad] ? 'ACK' : 'NACK'}`, 'aria-pressed': String(ad === st.scanSel), onclick: () => { showProbe(ad); panel.querySelector('.sel')?.focus({ preventScroll: true }); } }, ad.toString(16).toUpperCase().padStart(2, '0')));
         }
         const found = Object.keys(st.scan).filter((k) => st.scan[k]).map((k) => hex(+k, 2));
         panel.append(grid, h('p', { class: 'w-note' }, `Filled = ACK. Found: ${found.length ? found.join(', ') : 'nothing'}. Select an address to see its probe on the wires.`));
@@ -309,7 +309,7 @@ export default function mount(el, props = {}, ctx = {}) {
     clear(tabs);
     for (const [k, label] of [['tmp102', 'Temperature sensor'], ['eeprom', 'EEPROM'], ['scan', 'Bus scan'], ['decode', 'Decode challenge']]) {
       tabs.append(h('button', { type: 'button', class: 'w-tab' + (st.tab === k ? ' on' : ''), 'aria-pressed': String(st.tab === k),
-        onclick: () => { st.tab = k; st.last = null; st.again = null; drawTabs(); drawPanel(); start(); tabs.querySelector('.on').focus(); } }, label));
+        onclick: () => { st.tab = k; st.last = null; st.again = null; drawTabs(); drawPanel(); start(); tabs.querySelector('.on').focus({ preventScroll: true }); } }, label));
     }
   }
   function start() {

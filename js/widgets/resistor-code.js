@@ -109,7 +109,7 @@ export default function mount(el, props = {}, ctx = {}) {
       const list = [[ok ? 'ok' : 'bad', text]];
       if (ok && st.streak >= 5 && !st.done) { st.done = true; ctx.complete?.(); list.push(['ok', 'Five in a row. Challenge complete; keep going if you want more practice.']); }
       msg.set(list);
-      if (ok) next.focus();
+      if (ok) next.focus({ preventScroll: true });
     };
     if (q.kind === 'read') {
       const input = h('input', { type: 'text', 'aria-label': 'Your reading of the resistor value', placeholder: 'e.g. 4k7' });

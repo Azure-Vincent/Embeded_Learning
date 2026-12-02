@@ -188,7 +188,7 @@ export default function mount(el, props = {}, ctx) {
       h('h3', {}, cur.title), h('p', {}, cur.text)));
     root.append(h('div', { class: 'row' },
       h('button', { type: 'button', class: 'btn small ghost', disabled: i === 0, onclick: () => { i--; draw(); } }, 'Back'),
-      h('button', { type: 'button', class: 'btn small', disabled: i === steps.length - 1, onclick: () => { i++; if (i === steps.length - 1) ctx?.complete?.(); draw(); root.querySelector('.row .btn:not(.ghost)')?.focus(); } }, 'Next step'),
+      h('button', { type: 'button', class: 'btn small', disabled: i === steps.length - 1, onclick: () => { i++; if (i === steps.length - 1) ctx?.complete?.(); draw(); root.querySelector('.row .btn:not(.ghost)')?.focus({ preventScroll: true }); } }, 'Next step'),
       h('button', { type: 'button', class: 'btn small ghost', disabled: i === 0, onclick: () => { i = 0; draw(); } }, 'Restart')));
 
     const changed = (group, k) => prev && prev[group] && prev[group][k] !== cur[group][k];

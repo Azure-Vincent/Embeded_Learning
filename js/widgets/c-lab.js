@@ -100,7 +100,7 @@ export default function mount(el, props = {}, ctx = {}) {
   }
   function syncScroll() { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; gutter.scrollTop = ta.scrollTop; }
   function insert(text, selStart, selEnd) {
-    ta.focus();
+    ta.focus({ preventScroll: true });
     if (selStart != null) ta.setSelectionRange(selStart, selEnd);
     let ok = false;
     try { ok = document.execCommand('insertText', false, text); } catch { ok = false; }
@@ -149,7 +149,7 @@ export default function mount(el, props = {}, ctx = {}) {
     if (line < 1 || line > lines.length) return;
     let pos = 0;
     for (let i = 0; i < line - 1; i++) pos += lines[i].length + 1;
-    ta.focus(); ta.setSelectionRange(pos, pos + lines[line - 1].length);
+    ta.focus({ preventScroll: true }); ta.setSelectionRange(pos, pos + lines[line - 1].length);
     const lh = parseFloat(getComputedStyle(ta).lineHeight) || 20;
     ta.scrollTop = Math.max(0, (line - 4) * lh);
     syncScroll();

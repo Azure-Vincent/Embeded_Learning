@@ -192,7 +192,7 @@ export default function mount(el, props = {}, ctx) {
     const fb = h('div', { 'aria-live': 'polite' });
     if (wAnswer) { const o = c.options.find((x) => x[0] === wAnswer); const ok = wAnswer === c.answer; fb.append(h('p', { class: 'w-msg ' + (ok ? 'ok' : 'bad') }, (ok ? 'Correct. ' : 'No. ') + o[2])); }
     const slider = c.windowMs ? null : h('label', { class: 'w-field' }, h('span', {}, 'Try another timeout'),
-      h('input', { type: 'range', min: 50, max: 600, step: 10, value: timeout, 'aria-label': 'Watchdog timeout in milliseconds', oninput: (e) => { wTimeout = +e.target.value; draw(); root.querySelector('input[type=range]')?.focus(); } }), h('output', {}, timeout + ' ms'));
+      h('input', { type: 'range', min: 50, max: 600, step: 10, value: timeout, 'aria-label': 'Watchdog timeout in milliseconds', oninput: (e) => { wTimeout = +e.target.value; draw(); root.querySelector('input[type=range]')?.focus({ preventScroll: true }); } }), h('output', {}, timeout + ' ms'));
     return h('div', {},
       h('div', { class: 'w-tabs', role: 'group', 'aria-label': 'Case' }, Object.entries(CHALLENGES).map(([id, t]) =>
         h('button', { type: 'button', class: 'w-tab' + (id === wid ? ' on' : ''), 'aria-pressed': String(id === wid), onclick: () => { wid = id; wAnswer = null; wTimeout = null; draw(); } }, t.title))),

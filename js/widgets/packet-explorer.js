@@ -272,7 +272,7 @@ export default function mount(el, props = {}, ctx = {}) {
     if (TABS.length > 1) for (const [id, label] of TABS) tabs.append(h('button', { type: 'button', role: 'tab', 'aria-selected': String(st.tab === id), class: 'w-tab' + (st.tab === id ? ' on' : ''), 'data-k': 'tab-' + id, onclick: () => { st.tab = id; draw(); } }, label));
     clear(body);
     if (st.tab === 'corrupt') drawCorrupt(f); else if (st.tab === 'crc') drawCrc(f); else drawRx(f);
-    if (keep) { const again = el.querySelector(`[data-k="${keep}"]`); if (again) again.focus(); }
+    if (keep) { const again = el.querySelector(`[data-k="${keep}"]`); if (again) again.focus({ preventScroll: true }); }
   }
 
   function drawCorrupt(f) {

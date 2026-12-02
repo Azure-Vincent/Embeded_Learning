@@ -59,7 +59,23 @@ export const WIDGETS = {
   'platform-compare': { title: 'Platform comparison lab', group: 'Competition', desc: 'Compare ESP32, MAX78000 and MSPM0L2228 side by side, with sources.' },
 };
 const cache = {};
+// Interacting with a tool must never move the page. Tools redraw themselves on a click or key press, and a redraw
+// (or moving focus to the redrawn control) makes some browsers scroll the window. Remember where the page was
+// when the interaction started and put it back if the tool, not the reader, moved it.
+function holdScroll(el) {
+  if (el.dataset.holdScroll) return;
+  el.dataset.holdScroll = '1';
+  const guard = () => {
+    const x = window.scrollX, y = window.scrollY, at = location.hash;
+    const restore = () => { if (location.hash === at && el.isConnected && (window.scrollY !== y || window.scrollX !== x)) window.scrollTo(x, y); };
+    queueMicrotask(restore); requestAnimationFrame(restore);
+  };
+  el.addEventListener('click', guard, true);
+  el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest?.('input, textarea, select, [contenteditable]')) guard(); }, true);
+}
+
 export async function mountWidget(el, name, props = {}, ctx = {}) {
+  holdScroll(el);
   const meta = WIDGETS[name];
   if (!meta) { el.textContent = `Unknown tool "${name}".`; return; }
   const wait = !cache[name] ? loading(`Loading ${meta.title}…`) : null;

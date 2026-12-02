@@ -1034,7 +1034,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     print(res);
     after();
   }
-  function interrupt() { if (!sess.running) return; print('^C', 'dbg-cmd'); print(sess.interrupt()); after(); input.focus(); }
+  function interrupt() { if (!sess.running) return; print('^C', 'dbg-cmd'); print(sess.interrupt()); after(); input.focus({ preventScroll: true }); }
   function after() { syncOcd(); setRunning(); renderSteps(); renderSource(); }
 
   function renderSteps() {
@@ -1106,8 +1106,8 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     append(clear(tabs), SCENARIOS.map((sc) => h('button', { class: 'w-tab' + (sc === name ? ' on' : ''), role: 'tab', 'aria-selected': String(sc === name), onclick: () => start(sc) }, sc)));
     clear(out); print(sess.intro);
     append(clear(quick), [
-      name !== 'tour' ? h('button', { class: 'btn small', type: 'button', title: SETUP.join(' ; '), onclick: () => { if (sess.running) return; for (const c of SETUP) run(c); input.focus(); } }, 'Run the four setup commands') : null,
-      QUICK[name].map((c) => h('button', { class: 'btn small ghost w-mono', type: 'button', onclick: () => { input.value = c; input.focus(); } }, c)),
+      name !== 'tour' ? h('button', { class: 'btn small', type: 'button', title: SETUP.join(' ; '), onclick: () => { if (sess.running) return; for (const c of SETUP) run(c); input.focus({ preventScroll: true }); } }, 'Run the four setup commands') : null,
+      QUICK[name].map((c) => h('button', { class: 'btn small ghost w-mono', type: 'button', onclick: () => { input.value = c; input.focus({ preventScroll: true }); } }, c)),
       h('button', { class: 'btn small ghost', type: 'button', onclick: () => run('help') }, 'help'),
       h('button', { class: 'btn small ghost', type: 'button', onclick: () => start(name) }, 'Restart')]);
     renderQuestions(); renderRef(); after();

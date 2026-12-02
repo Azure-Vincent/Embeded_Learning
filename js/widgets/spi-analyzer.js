@@ -93,7 +93,7 @@ export default function mount(el, props = {}, ctx = {}) {
   function draw() {
     clear(tabs);
     for (const [k, label] of [['explore', 'Explore'], ['challenge', 'Identify the mode']]) {
-      tabs.append(h('button', { type: 'button', class: 'w-tab' + (st.tab === k ? ' on' : ''), 'aria-pressed': String(st.tab === k), onclick: () => { st.tab = k; draw(); tabs.querySelector('.on').focus(); } }, label));
+      tabs.append(h('button', { type: 'button', class: 'w-tab' + (st.tab === k ? ' on' : ''), 'aria-pressed': String(st.tab === k), onclick: () => { st.tab = k; draw(); tabs.querySelector('.on').focus({ preventScroll: true }); } }, label));
     }
     const ch = st.tab === 'challenge';
     controls.hidden = readout.hidden = ch;
@@ -103,7 +103,7 @@ export default function mount(el, props = {}, ctx = {}) {
       const c = st.cap;
       task.append(h('div', { class: 'w-task' }, h('p', null, h('strong', null, 'Task. '), 'A capture from an unknown board. Which SPI mode is the controller using? Use the clock\'s idle level and the edge on which the data lines change.')),
         h('div', { class: 'row', role: 'group', 'aria-label': 'Your answer' },
-          MODES.map((m) => h('button', { type: 'button', class: 'btn small' + (st.guess === m.mode ? '' : ' ghost'), onclick: () => { st.guess = m.mode; st.fb = modeFeedback(c.mode, m.mode); if (st.fb.ok && ctx.complete) ctx.complete(); draw(); task.querySelectorAll('button')[m.mode].focus(); } }, 'Mode ' + m.mode)),
+          MODES.map((m) => h('button', { type: 'button', class: 'btn small' + (st.guess === m.mode ? '' : ' ghost'), onclick: () => { st.guess = m.mode; st.fb = modeFeedback(c.mode, m.mode); if (st.fb.ok && ctx.complete) ctx.complete(); draw(); task.querySelectorAll('button')[m.mode].focus({ preventScroll: true }); } }, 'Mode ' + m.mode)),
           h('button', { type: 'button', class: 'btn small ghost', onclick: () => { st.cap = makeCapture(); st.fb = null; st.guess = null; draw(); } }, 'New capture')));
       const solved = st.fb && st.fb.ok;
       drawWaves(wave.svg, [

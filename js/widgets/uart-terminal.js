@@ -227,7 +227,7 @@ export default function mount(el, props = {}, ctx = {}) {
     }
     say(st.swapped ? 'Port open, but nothing will arrive with TX wired to TX.' : 'Port open.', st.swapped ? 'warn' : '');
     refresh();
-    input.focus();
+    input.focus({ preventScroll: true });
   }
   function disconnect() {
     st.connected = false;

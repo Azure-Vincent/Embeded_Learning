@@ -53,7 +53,7 @@ export default function mount(el, props = {}, ctx) {
         cur.verifies.src !== cur.does.src ? [' · ', h('a', { href: cur.verifies.src, target: '_blank', rel: 'noopener' }, cur.verifies.src.replace('https://github.com/', ''))] : null),
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'btn small ghost', disabled: i === 0, onclick: () => { i--; draw(); } }, 'Back'),
-        h('button', { type: 'button', class: 'btn small', disabled: atEnd, onclick: () => { i++; draw(); root.querySelector('.boot-sequence-detail .btn:not(.ghost)')?.focus(); } }, 'Next stage')));
+        h('button', { type: 'button', class: 'btn small', disabled: atEnd, onclick: () => { i++; draw(); root.querySelector('.boot-sequence-detail .btn:not(.ghost)')?.focus({ preventScroll: true }); } }, 'Next stage')));
 
     root.append(h('div', { class: 'boot-sequence-grid' }, chain, detail));
     if (atEnd) {

@@ -271,7 +271,7 @@ export default function mount(el, props = {}, ctx = {}) {
     const code = h('pre', { class: 'code state-machine-code', tabindex: '0', 'aria-label': `C implementation; the case for ${inst.state} is highlighted` },
       m.code.split('\n').map((line, i) => h('span', { class: 'state-machine-line' + (range && i >= range[0] && i <= range[1] ? ' on' : ''), html: highlight(line, 'c') || ' ' })));
     const byteIn = m.freeByte ? h('input', { type: 'text', class: 'mono', size: 6, placeholder: '0x41', 'aria-label': 'Any byte value' }) : null;
-    const sendByte = () => { const n = Number(byteIn.value.trim()); if (Number.isInteger(n) && n >= 0 && n <= 255) fire(n, `byte ${hx(n)}`); else byteIn.focus(); };
+    const sendByte = () => { const n = Number(byteIn.value.trim()); if (Number.isInteger(n) && n >= 0 && n <= 255) fire(n, `byte ${hx(n)}`); else byteIn.focus({ preventScroll: true }); };
     if (byteIn) byteIn.onkeydown = (e) => { if (e.key === 'Enter') sendByte(); };
     const logEl = h('ol', { class: 'state-machine-log', 'aria-label': 'Event log' }, log.length ? log.slice(-40).map((l) => h('li', { class: l.ignored ? 'ign' : '', value: l.n },
       h('span', { class: 'state-machine-ev' }, l.ev), ' ', l.ignored ? h('span', {}, `ignored in ${l.from}`) : h('span', {}, `${l.from} → ${l.to}`),

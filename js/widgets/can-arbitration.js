@@ -81,18 +81,18 @@ export default function mount(el, props = {}, ctx = {}) {
       st.fb = { ok: false, pick: i, msg: `Not ${NAMES[i]}. At ${at.name} it sent recessive (1) while another node sent dominant (0); it read back 0, knew it had lost, and stopped. ${why} The table below shows every bit.` };
     }
     drawTop(); draw();
-    top.querySelectorAll('button')[i].focus();
+    top.querySelectorAll('button')[i].focus({ preventScroll: true });
   }
 
   function draw() {
     clear(tabs);
     for (const [k, label] of [['explore', 'Explore'], ['challenge', 'Predict the winner']]) {
-      tabs.append(h('button', { type: 'button', class: 'w-tab' + (st.tab === k ? ' on' : ''), 'aria-pressed': String(st.tab === k), onclick: () => { st.tab = k; st.step = st.tab === 'challenge' && st.answered ? total : 0; drawTop(); draw(); tabs.querySelector('.on').focus(); } }, label));
+      tabs.append(h('button', { type: 'button', class: 'w-tab' + (st.tab === k ? ' on' : ''), 'aria-pressed': String(st.tab === k), onclick: () => { st.tab = k; st.step = st.tab === 'challenge' && st.answered ? total : 0; drawTop(); draw(); tabs.querySelector('.on').focus({ preventScroll: true }); } }, label));
     }
     const r = result(), list = ids();
     const hidden = st.tab === 'challenge' && !st.answered;
     gridBox.hidden = btns.hidden = hidden;
-    clear(btns).append(B('Step one bit', () => { st.step = Math.min(total, st.step + 1); draw(); btns.firstChild.focus(); }, '', st.step >= total),
+    clear(btns).append(B('Step one bit', () => { st.step = Math.min(total, st.step + 1); draw(); btns.firstChild.focus({ preventScroll: true }); }, '', st.step >= total),
       B('Run to the end', () => { st.step = total; draw(); }, 'ghost', st.step >= total), B('Back to the start', () => { st.step = 0; draw(); }, 'ghost', st.step === 0));
     // table
     const lostAt = list.map((_, n) => r.steps.findIndex((s) => s.lost.includes(n)));

@@ -398,7 +398,7 @@ export default function mount(el, props = {}, ctx) {
     }
     if (!next) return;
     holeEls.get(focusHole)?.setAttribute('tabindex', '-1');
-    focusHole = next; const e = holeEls.get(next); e.setAttribute('tabindex', '0'); e.focus();
+    focusHole = next; const e = holeEls.get(next); e.setAttribute('tabindex', '0'); e.focus({ preventScroll: true });
   }
   function inspect(id) {
     lastInspect = id;
@@ -497,7 +497,7 @@ export default function mount(el, props = {}, ctx) {
     const order = { resistor: 0, led: 0, button: 0, pot: 0, wire: 1 };
     for (const p of state.parts.slice().sort((x, y) => order[x.type] - order[y.type])) svg.append(drawPart(p));
     svg.classList.toggle('placing', tool !== 'inspect');
-    if (hadFocus) holeEls.get(focusHole)?.focus();
+    if (hadFocus) holeEls.get(focusHole)?.focus({ preventScroll: true });
     if (lastInspect) for (const [hid, e] of holeEls) e.classList.toggle('same', holeNode(hid) === holeNode(lastInspect));
   }
 

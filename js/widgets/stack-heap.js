@@ -256,7 +256,7 @@ export default function mount(el, props = {}, ctx) {
       h('div', {}, src,
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'btn small ghost', disabled: i === 0, onclick: () => { i--; draw(); } }, 'Back'),
-          h('button', { type: 'button', class: 'btn small', disabled: i === snaps.length - 1, onclick: () => { i++; if (i === snaps.length - 1) ctx?.complete?.(); draw(); root.querySelector('.row .btn:not(.ghost)')?.focus(); } }, 'Step'),
+          h('button', { type: 'button', class: 'btn small', disabled: i === snaps.length - 1, onclick: () => { i++; if (i === snaps.length - 1) ctx?.complete?.(); draw(); root.querySelector('.row .btn:not(.ghost)')?.focus({ preventScroll: true }); } }, 'Step'),
           h('span', { class: 'w-mono' }, `${i} / ${snaps.length - 1}`)),
         h('div', { 'aria-live': 'polite' }, h('p', { class: 'w-msg' }, sn.text), flags)),
       mem));

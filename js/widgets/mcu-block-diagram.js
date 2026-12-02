@@ -1,5 +1,6 @@
 // Clickable block diagram of a microcontroller, with button-stepped traces of three operations across the blocks.
 import { h, s, clear } from '../core/dom.js';
+import { inline } from '../core/md.js';
 import { PLATFORMS, PLATFORM_IDS, getPlatform, show, UNVERIFIED } from '../sim/platforms.js';
 
 /** What each block is, independent of the chip. */
@@ -91,7 +92,7 @@ export default function mount(el, props = {}, ctx) {
     const block = (id, x, y, w, hgt, label) => {
       const absent = id !== 'bus' && id !== 'pins' && p.blocks[id] === null;
       const cls = 'mcu-block-diagram-b' + (sel === id ? ' sel' : '') + (lit.has(id) ? ' lit' : '') + (absent ? ' absent' : '');
-      const pick = () => { sel = id; draw(); root.querySelector('[data-b="' + id + '"]')?.focus(); };
+      const pick = () => { sel = id; draw(); root.querySelector('[data-b="' + id + '"]')?.focus({ preventScroll: true }); };
       const g = s('g', { class: cls, tabindex: 0, role: 'button', 'data-b': id, 'aria-label': (label || BLOCKS[id].label) + (absent ? ' (not present in this layout)' : ''), 'aria-pressed': String(sel === id),
         onclick: pick, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } } },
         s('rect', { x, y, width: w, height: hgt, rx: 4 }),
@@ -131,10 +132,10 @@ export default function mount(el, props = {}, ctx) {
       const t = TRACES[trace];
       root.append(h('div', { class: 'mcu-block-diagram-trace', 'aria-live': 'polite' },
         h('div', { class: 'w-mono' }, `${t.title} — step ${ti + 1} of ${t.steps.length}`),
-        h('p', {}, t.steps[ti].text),
+        h('p', { html: inline(t.steps[ti].text) }),
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'btn small ghost', disabled: ti === 0, onclick: () => { ti--; draw(); } }, 'Back'),
-          h('button', { type: 'button', class: 'btn small', disabled: ti === t.steps.length - 1, onclick: () => { ti++; if (ti === t.steps.length - 1) ctx?.complete?.(); draw(); root.querySelector('.mcu-block-diagram-trace .btn:not(.ghost)')?.focus(); } }, 'Next step'),
+          h('button', { type: 'button', class: 'btn small', disabled: ti === t.steps.length - 1, onclick: () => { ti++; if (ti === t.steps.length - 1) ctx?.complete?.(); draw(); root.querySelector('.mcu-block-diagram-trace .btn:not(.ghost)')?.focus({ preventScroll: true }); } }, 'Next step'),
           h('button', { type: 'button', class: 'btn small ghost', onclick: () => { trace = null; draw(); } }, 'End trace'))));
     }
 

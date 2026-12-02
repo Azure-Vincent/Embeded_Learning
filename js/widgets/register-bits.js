@@ -233,7 +233,7 @@ export default function mount(el, props = {}, ctx) {
       if (res.error) msg = { cls: 'bad', text: res.error };
       else { env = res.env; msg = { cls: '', text: res.stmts.some((s) => s.target) ? 'Done.' : `Value: ${hex(env._)} = ${env._}` }; }
     }
-    draw(); input.focus();
+    draw(); input.focus({ preventScroll: true });
   }
 
   function draw() {
@@ -252,7 +252,7 @@ export default function mount(el, props = {}, ctx) {
       for (let b = nib * 4 + 3; b >= nib * 4; b--) {
         const on = (reg >>> b) & 1;
         g.append(h('button', { type: 'button', class: 'w-bit register-bits-b' + (on ? ' on' : ''), disabled: !!c, 'aria-label': `bit ${b}, ${on}`, 'aria-pressed': String(!!on),
-          onclick: () => { env.reg = (reg ^ (1 << b)) >>> 0; msg = null; draw(); view.querySelector(`[data-bit="${b}"]`)?.focus(); }, 'data-bit': b },
+          onclick: () => { env.reg = (reg ^ (1 << b)) >>> 0; msg = null; draw(); view.querySelector(`[data-bit="${b}"]`)?.focus({ preventScroll: true }); }, 'data-bit': b },
           h('span', { class: 'n' }, b), h('span', { class: 'v' }, on)));
       }
       g.append(h('div', { class: 'register-bits-hx w-mono' }, ((reg >>> (nib * 4)) & 0xF).toString(16).toUpperCase()));
@@ -271,7 +271,7 @@ export default function mount(el, props = {}, ctx) {
       !c ? h('button', { type: 'button', class: 'btn small ghost', onclick: () => { env = { reg: 0, x: 0 }; msg = null; draw(); } }, 'Clear') : null));
     if (msg) view.append(h('p', { class: 'w-msg ' + msg.cls, 'aria-live': 'polite', html: md(msg.text.replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]))) }));
     if (!c) view.append(h('p', { class: 'w-note' }, 'Try: ', ['reg |= (1u << 5);', 'reg &= ~(0x7u << 4);', 'reg = (reg & ~0xF00u) | (9u << 8);', 'x = (reg >> 8) & 0xF;', 'reg ^= 1u << 31;'].map((t) =>
-      h('button', { type: 'button', class: 'linkbtn w-mono register-bits-eg', onclick: () => { input.value = t; input.focus(); } }, t))));
+      h('button', { type: 'button', class: 'linkbtn w-mono register-bits-eg', onclick: () => { input.value = t; input.focus({ preventScroll: true }); } }, t))));
     view.append(h('p', { class: 'w-note' }, 'Model: every value is a uint32_t and arithmetic wraps modulo 2³². Supported: numbers (decimal, 0x, 0b, with u/U/L suffixes), names, ( ), ~ ! - * / % + - << >> & ^ | comparisons, and assignments = |= &= ^= += -= <<= >>=. Real C would do some of this arithmetic as signed int when you leave off the u suffix; write 1u << n, because 1 << 31 on a signed int is undefined behaviour.'));
   }
   root.append(view);

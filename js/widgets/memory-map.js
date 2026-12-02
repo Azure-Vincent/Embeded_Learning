@@ -134,7 +134,7 @@ export default function mount(el, props = {}, ctx) {
       if (p.regionNotes) side.append(h('ul', { class: 'w-note' }, p.regionNotes.map((n) => h('li', {}, show(n)))));
     } else if (last) {
       side.append(h('p', { class: 'w-msg ' + (last.ok ? 'ok' : 'bad') }, (last.ok ? 'Correct. ' : 'Not there. ') + last.text));
-      if (last.ok) side.append(h('button', { type: 'button', class: 'btn small', onclick: () => { qi++; if (qi >= queue.length) newQuiz(); last = null; sel = null; attempted = false; draw(); root.querySelector('.memory-map-r')?.focus(); } }, 'Next question'));
+      if (last.ok) side.append(h('button', { type: 'button', class: 'btn small', onclick: () => { qi++; if (qi >= queue.length) newQuiz(); last = null; sel = null; attempted = false; draw(); root.querySelector('.memory-map-r')?.focus({ preventScroll: true }); } }, 'Next question'));
       if (streak >= STREAK) side.append(h('p', { class: 'w-msg ok' }, `${STREAK} in a row on the first try. You can place objects in this memory map.`));
     } else side.append(h('p', { class: 'w-note' }, 'Regions are drawn on a logarithmic scale, so a 32 KB RAM and a 512 MB peripheral region both stay visible. Highest address at the top.'));
 
@@ -153,7 +153,7 @@ export default function mount(el, props = {}, ctx) {
       last = res;
     }
     draw();
-    root.querySelector('.memory-map-r.sel')?.focus();
+    root.querySelector('.memory-map-r.sel')?.focus({ preventScroll: true });
   }
   draw();
 }

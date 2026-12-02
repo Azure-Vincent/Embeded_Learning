@@ -213,7 +213,7 @@ export default function mount(el, props = {}, ctx = {}) {
     if (focusActor != null) {
       const b = root.querySelector(`#${id}-b${focusActor}`);
       const other = root.querySelector(`#${id}-b${1 - focusActor}`);
-      (b && !b.disabled ? b : other && !other.disabled ? other : null)?.focus();
+      (b && !b.disabled ? b : other && !other.disabled ? other : null)?.focus({ preventScroll: true });
     }
   }
 

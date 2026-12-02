@@ -257,7 +257,7 @@ function run(el, id, ctx, back) {
     if (next === 'red') { red = pid; next = 'black'; } else { black = pid; next = 'red'; }
     lcd.textContent = '—';
     draw();
-    svg.querySelector(`[data-tp="${focusId}"]`)?.focus();
+    svg.querySelector(`[data-tp="${focusId}"]`)?.focus({ preventScroll: true });
   }
   function measure() {
     if (!red || !black) { hint.textContent = 'Place both probes first: red, then black.'; return; }

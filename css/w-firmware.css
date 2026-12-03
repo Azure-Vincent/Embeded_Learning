@@ -47,7 +47,8 @@
 .c-lab-pin.out .c-lab-led { border-color: var(--copper); } .c-lab-pin.out.on .c-lab-led { background: var(--copper); box-shadow: 0 0 6px var(--copper); }
 .c-lab-pin.in .c-lab-led { border-radius: var(--radius-sm); } .c-lab-pin.in.on .c-lab-led { background: var(--muted); }
 .c-lab-pinno { color: var(--ink); }
-.c-lab-regs { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--space-3) var(--space-5); }
+.c-lab-regs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19.5rem), 1fr)); gap: var(--space-3) var(--space-5); }
+.c-lab-reggroup { min-width: 0; } .c-lab-regs .w-kv { grid-template-columns: minmax(0, max-content) max-content; justify-content: start; } .c-lab-regs .w-kv dt { overflow-wrap: anywhere; }
 .c-lab-vars { width: 100%; font: var(--fs-sm) var(--mono); } .c-lab-vars td, .c-lab-vars th { padding: var(--space-1) var(--space-2); text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); } .c-lab-vars th { font: 600 var(--fs-xs) var(--cond); color: var(--muted); }
 .c-lab-vars td:last-child { overflow-wrap: anywhere; }
 .c-lab-frame { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-2) var(--space-3); margin-bottom: var(--space-2); } .c-lab-frame-h { margin-bottom: var(--space-1); } .c-lab-frame .w-kv { margin-bottom: var(--space-2); }

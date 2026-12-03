@@ -388,7 +388,7 @@ const waitText = (on) => {
 };
 
 let uid = 0;
-const LBL = 78, LANE = 22, GAP = 8, TOP = 22;
+const LBL = 104, LANE = 22, GAP = 8, TOP = 22;
 
 export default function mount(el, props = {}, ctx = {}) {
   const fixed = props.scenario && SCENARIOS[props.scenario] ? props.scenario : null;

@@ -121,7 +121,7 @@ export function scale(box, x0, x1, y0, y1) {
 }
 export function axes(sc, { xlabel, ylabel, xticks = [], yticks = [] }) {
   const b = sc.box, k = [s('rect', { x: b.x, y: b.y, width: b.w, height: b.h, class: 'el-plot' })];
-  for (const [v, lab] of xticks) k.push(path(`M${sc.x(v)} ${b.y}V${b.y + b.h}`, 'el-grid'), txt(sc.x(v), b.y + b.h + 13, lab, { anchor: 'middle', cls: 'sub' }));
+  for (const [v, lab] of xticks) k.push(path(`M${sc.x(v)} ${b.y}V${b.y + b.h}`, 'el-grid'), txt(sc.x(v), b.y + b.h + 13, lab, { anchor: sc.x(v) <= b.x + 1 ? 'start' : sc.x(v) >= b.x + b.w - 1 ? 'end' : 'middle', cls: 'sub' }));
   for (const [v, lab] of yticks) k.push(path(`M${b.x} ${sc.y(v)}H${b.x + b.w}`, 'el-grid'), txt(b.x - 4, sc.y(v) + 4, lab, { anchor: 'end', cls: 'sub' }));
   if (xlabel) k.push(txt(b.x + b.w, b.y + b.h + 26, xlabel, { anchor: 'end', cls: 'sub' }));
   if (ylabel) k.push(txt(b.x, b.y - 6, ylabel, { cls: 'sub' }));

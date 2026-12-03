@@ -107,7 +107,7 @@ void parser_feed(uint8_t b) {            /* called for every received byte */
     title: 'Door lock',
     intro: 'A keypad lock with the code 4 2. Three wrong codes in a row cause a lockout that only a timeout clears. Every state has to say what each event does, including the ones it ignores.',
     goal: 'Unlock the door once, and separately drive the lock into LOCKOUT.',
-    states: { LOCKED: [150, 110], ENTERING: [530, 110], UNLOCKED: [530, 280], LOCKOUT: [150, 280] },
+    states: { LOCKED: [150, 96], ENTERING: [530, 96], UNLOCKED: [530, 322], LOCKOUT: [150, 322] },
     initial: 'LOCKED',
     vars: () => ({ buf: '', fails: 0, unlocks: 0, lockouts: 0 }),
     events: [{ id: 'k4', label: 'key 4' }, { id: 'k2', label: 'key 2' }, { id: 'k7', label: 'key 7' }, { id: 'enter', label: 'key #' }, { id: 'timeout', label: 'timeout' }, { id: 'lock', label: 'lock button' }],
@@ -248,7 +248,8 @@ export default function mount(el, props = {}, ctx = {}) {
         const cx = (ax + bx) / 2 + nx * bow, cy = (ay + by) / 2 + ny * bow;
         const [sx, sy] = rim(ax, ay, cx, cy), [tx, ty] = rim(bx, by, cx, cy);
         d = `M${sx.toFixed(1)} ${sy.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`;
-        lx = 0.25 * sx + 0.5 * cx + 0.25 * tx + nx * 4; ly = 0.25 * sy + 0.5 * cy + 0.25 * ty + ny * 10 + 4;
+        const t = Math.abs(dx) > 1 && Math.abs(dy) > 1 ? 0.3 : 0.5, u = 1 - t; // diagonals cross mid-way, so label them nearer their source
+        lx = u * u * sx + 2 * t * u * cx + t * t * tx + nx * 4; ly = u * u * sy + 2 * t * u * cy + t * t * ty + ny * 10 + 4;
       }
       svg.append(s('path', { d, class: 'state-machine-edge' + (on ? ' on' : ''), 'marker-end': `url(#${uid}${on ? 'b' : 'a'})` }));
       const short = e.labels.map((l) => l.split(' / ')[0]);

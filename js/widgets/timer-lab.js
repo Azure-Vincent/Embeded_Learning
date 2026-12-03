@@ -139,7 +139,7 @@ export default function mount(el, props = {}, ctx) {
         const xa = x0 + k * pw, xb = xa + pw, xc = xa + pw * Math.min(compare, reload + 1) / (reload + 1);
         d += `M${xa},${y0} L${xb},${y0 - yh} L${xb},${y0} `;
         od += `M${xa},${H - 4} L${xa},${H - 16} L${xc},${H - 16} L${xc},${H - 4} L${xb},${H - 4} `;
-        svg.append(s('text', { x: xb, y: y0 - yh - 8, 'text-anchor': 'middle', 'font-size': 10, class: 'timer-lab-ov' }, 'overflow'));
+        svg.append(s('text', { x: xb, y: y0 - yh - 8, 'text-anchor': k === 2 ? 'end' : 'middle', 'font-size': 10, class: 'timer-lab-ov' }, 'overflow'));
       }
       svg.append(s('path', { d, class: 'timer-lab-saw' }), s('line', { x1: x0, y1: cy, x2: W - 6, y2: cy, class: 'timer-lab-cmp' }), s('path', { d: od, class: 'timer-lab-out' }),
         s('text', { x: 2, y: y0 - yh + 4, 'font-size': 10 }, String(reload)), s('text', { x: 2, y: y0 + 3, 'font-size': 10 }, '0'),

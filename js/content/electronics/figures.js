@@ -84,7 +84,7 @@ export const figLowSide = frame(620, 312, 'Low-side N-MOSFET switch: GPIO throug
   dot(360, 155) + dot(290, 210) + dot(360, 44) + dot(450, 44) +
   txt(124, 214, 'GPIO', { a: 'end', b: 1 }) + txt(230, 192, 'Rg 100 Ω', { a: 'middle' }) + txt(276, 254, 'Rpd 100 kΩ', { a: 'end' }) +
   txt(368, 176, 'D', { c: 'var(--muted)' }) + txt(318, 202, 'G', { a: 'end', c: 'var(--muted)' }) + txt(368, 252, 'S', { c: 'var(--muted)' }) +
-  txt(472, 104, 'flyback diode') + txt(380, 300, 'motor supply ground and MCU ground joined here', { c: 'var(--muted)', size: 12 }));
+  txt(472, 104, 'flyback diode') + txt(612, 300, 'motor supply ground and MCU ground joined here', { a: 'end', c: 'var(--muted)', size: 12 }));
 
 const odDev = (cx, name) =>
   wire(`M${cx} 130V160`) + dot(cx, 130) + nmos(cx - 10, 190) + gnd(cx, 220) + txt(cx - 46, 194, name, { a: 'end', b: 1 });

@@ -15,6 +15,7 @@ const pct = (x) => Math.round(x * 100) + '%';
 const go = (hash) => (location.hash = hash);
 const meter = (v, label) => h('div', { class: 'meter', role: 'img', 'aria-label': `${label || ''} ${pct(v)}` }, h('span', { style: { width: pct(v) } }));
 
+function applyTextSize() { const z = store.s.settings.textSize || 'm'; if (z === 'm') document.documentElement.removeAttribute('data-text'); else document.documentElement.dataset.text = z; }
 const THEMES = { auto: 'Auto (matches your system)', light: 'Light', dark: 'Dark' };
 function applyTheme() {
   const t = store.s.settings.theme;
@@ -503,6 +504,11 @@ function settingsView() {
     const b = h('button', { type: 'button', 'aria-pressed': String(store.s.settings.theme === t), onclick: () => { store.set('theme', t); applyTheme(); seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); } }, t === 'auto' ? 'Auto' : t[0].toUpperCase() + t.slice(1));
     return b;
   }));
+  const sizes = { s: 'Small', m: 'Standard', l: 'Large', xl: 'Larger' };
+  const size = h('div', { class: 'seg', role: 'group', 'aria-label': 'Text size' }, Object.entries(sizes).map(([k, label]) => {
+    const b = h('button', { type: 'button', 'aria-pressed': String((store.s.settings.textSize || 'm') === k), onclick: () => { store.set('textSize', k); applyTextSize(); size.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); } }, label);
+    return b;
+  }));
   const review = h('input', { type: 'checkbox', id: 'set-review', checked: store.s.settings.review, onchange: () => { store.set('review', review.checked); renderNav(); toast(review.checked ? 'Review mode on: every section is open.' : 'Review mode off: prerequisites apply again.', 'info'); } });
   const file = h('input', { type: 'file', accept: 'application/json', hidden: true, onchange: async () => {
     const f = file.files[0]; file.value = ''; if (!f) return;
@@ -511,7 +517,8 @@ function settingsView() {
   } });
   page('Settings', 'Appearance, access to sections, and the data this course keeps in your browser.',
     h('section', { class: 'panel' }, h('h2', {}, 'Appearance'),
-      h('div', { class: 'settings-row' }, h('div', {}, h('strong', {}, 'Theme'), h('p', {}, 'Auto follows your system’s light or dark setting. The button at the top right switches it too.')), seg)),
+      h('div', { class: 'settings-row' }, h('div', {}, h('strong', {}, 'Theme'), h('p', {}, 'Auto follows your system’s light or dark setting. The button at the top right switches it too.')), seg),
+      h('div', { class: 'settings-row' }, h('div', {}, h('strong', {}, 'Text size'), h('p', {}, 'Scales all text in the course. Standard is slightly larger than your browser’s default size.')), size)),
     h('section', { class: 'panel' }, h('h2', {}, 'Access'),
       h('div', { class: 'settings-row' }, h('label', { class: 'check-row', for: 'set-review' }, review, h('div', {}, h('strong', {}, 'Review mode'), h('p', {}, 'Open every section regardless of prerequisites. For instructors and returning learners; it does not change what counts as demonstrated.'))))),
     h('section', { class: 'panel' }, h('h2', {}, 'Your data'),
@@ -520,7 +527,7 @@ function settingsView() {
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([store.exportJSON()], { type: 'application/json' })), download: 'mitre-prep-tool-progress.json' }); a.click(); toast('Downloaded mitre-prep-tool-progress.json'); } }, icon('download'), 'Export progress'),
           h('button', { type: 'button', class: 'btn ghost', onclick: () => file.click() }, icon('upload'), 'Import progress'), file)),
       h('div', { class: 'settings-row' }, h('div', {}, h('strong', {}, 'Erase everything'), h('p', {}, 'Removes all progress, notes and bookmarks from this browser.')),
-        h('button', { type: 'button', class: 'btn danger', onclick: async () => { if (await confirmDialog({ title: 'Erase everything?', body: 'All progress, notes and bookmarks in this browser will be deleted. Export first if you might want them back. This cannot be undone.', confirm: 'Erase everything', danger: true })) { store.reset(); applyTheme(); route(); toast('Everything was erased.', 'info'); } } }, icon('trash'), 'Erase everything'))));
+        h('button', { type: 'button', class: 'btn danger', onclick: async () => { if (await confirmDialog({ title: 'Erase everything?', body: 'All progress, notes and bookmarks in this browser will be deleted. Export first if you might want them back. This cannot be undone.', confirm: 'Erase everything', danger: true })) { store.reset(); applyTheme(); applyTextSize(); route(); toast('Everything was erased.', 'info'); } } }, icon('trash'), 'Erase everything'))));
 }
 
 // ---- Search ------------------------------------------------------------------
@@ -652,4 +659,4 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
     ping(); setInterval(ping, 60000);
   }).catch(() => {});
 }
-applyTheme(); route();
+applyTheme(); applyTextSize(); route();

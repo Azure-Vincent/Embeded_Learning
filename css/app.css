@@ -1,17 +1,18 @@
 /* Mitre Prep Tool — a datasheet-and-workbench look: cool paper, solder-mask green structure, copper for the learner's turn. */
 :root {
-  --bg: #f1f4f3; --surface: #ffffff; --sunk: #e7ecea; --ink: #15202b; --muted: #566472; --line: #d3dadb;
+  --bg: #eef1ef; --surface: #fbfcfa; --sunk: #e5eae7; --ink: #1c2731; --muted: #566472; --line: #d3dadb;
   --mask: #0b6e55; --mask-ink: #ffffff; --mask-soft: #e0f0ea; --copper: #a4551b; --copper-soft: #f8ebdf;
   --link: #1f4fbf; --bad: #b3261e; --bad-soft: #fbe9e7; --ok: #0b6e55; --ok-soft: #e0f0ea; --warn: #8a6100; --warn-soft: #fbf1d5;
   --code-bg: #14212b; --code-ink: #dfe7ea;
   /* signal colours for diagrams and waveforms; readable on --surface in both themes */
   --sig1: #1f4fbf; --sig2: #b3261e; --sig3: #0b6e55; --sig4: #a4551b; --sig5: #7a3fb0; --sig6: #566472;
-  --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", "Arial Narrow", sans-serif;
+  /* Atkinson Hyperlegible is drawn so that similar letters (I l 1, O 0, rn m) stay distinct; headings use the same face, not a condensed one */
+  --sans: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; --cond: var(--sans);
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --navw: 272px; --top-h: 56px;
   /* ---- design tokens: every component draws its spacing, type, shape, depth and motion from here ---- */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px;
-  --fs-xs: .75rem; --fs-sm: .875rem; --fs-base: 1rem; --fs-md: 1.125rem; --fs-lg: 1.3rem; --fs-xl: 1.6rem; --fs-2xl: 2.15rem;
+  --fs-xs: .8rem; --fs-sm: .9rem; --fs-base: 1rem; --fs-md: 1.125rem; --fs-lg: 1.3rem; --fs-xl: 1.6rem; --fs-2xl: 2.15rem;
   --radius-sm: 4px; --radius: 6px; --radius-lg: 10px; --radius-pill: 999px; --r: var(--radius);
   --ctl-h: 38px; --ctl-h-sm: 32px; --touch: 44px;
   --shadow-sm: 0 1px 2px rgb(16 24 32 / .06), 0 1px 1px rgb(16 24 32 / .04);
@@ -23,10 +24,10 @@
   --top-bg: var(--mask); --top-ink: var(--mask-ink);
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #0e161b; --surface: #162028; --sunk: #101a20; --ink: #e2e9ec; --muted: #9aa8b3; --line: #2b3a44;
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #0e161b; --surface: #162028; --sunk: #101a20; --ink: #d6dee2; --muted: #9aa8b3; --line: #2b3a44;
   --mask: #45c29d; --mask-ink: #06231b; --mask-soft: #12332b; --copper: #e39a60; --copper-soft: #33241a; --link: #86adff; --bad: #ff8a80; --bad-soft: #3a1c1a; --ok: #45c29d; --ok-soft: #12332b; --warn: #e6bd4f; --warn-soft: #332a12;
   --code-bg: #0a1116; --code-ink: #dfe7ea; --sig1: #86adff; --sig2: #ff8a80; --sig3: #45c29d; --sig4: #e39a60; --sig5: #c49bf0; --sig6: #9aa8b3; --shadow-sm: 0 1px 2px rgb(0 0 0 / .4); --shadow-md: 0 6px 18px rgb(0 0 0 / .45); --shadow-lg: 0 20px 50px rgb(0 0 0 / .6); --overlay: rgb(0 0 0 / .6); --top-bg: #0f3a30; --top-ink: #e2e9ec; color-scheme: dark; } }
-:root[data-theme="dark"] { --bg: #0e161b; --surface: #162028; --sunk: #101a20; --ink: #e2e9ec; --muted: #9aa8b3; --line: #2b3a44;
+:root[data-theme="dark"] { --bg: #0e161b; --surface: #162028; --sunk: #101a20; --ink: #d6dee2; --muted: #9aa8b3; --line: #2b3a44;
   --mask: #45c29d; --mask-ink: #06231b; --mask-soft: #12332b; --copper: #e39a60; --copper-soft: #33241a; --link: #86adff; --bad: #ff8a80; --bad-soft: #3a1c1a; --ok: #45c29d; --ok-soft: #12332b; --warn: #e6bd4f; --warn-soft: #332a12;
   --code-bg: #0a1116; --code-ink: #dfe7ea; --sig1: #86adff; --sig2: #ff8a80; --sig3: #45c29d; --sig4: #e39a60; --sig5: #c49bf0; --sig6: #9aa8b3; --shadow-sm: 0 1px 2px rgb(0 0 0 / .4); --shadow-md: 0 6px 18px rgb(0 0 0 / .45); --shadow-lg: 0 20px 50px rgb(0 0 0 / .6); --overlay: rgb(0 0 0 / .6); --top-bg: #0f3a30; --top-ink: #e2e9ec; color-scheme: dark; }
 
@@ -35,15 +36,20 @@
    Base
    ===================================================================================================== */
 * { box-sizing: border-box; }
+/* reading size: 17px by default, adjustable in Settings; rem-based sizes all follow it */
+html { font-size: 106.25%; }
+html[data-text="l"] { font-size: 118.75%; }
+html[data-text="xl"] { font-size: 131.25%; }
+html[data-text="s"] { font-size: 100%; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--top-h) + var(--space-4)); }
-body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-base)/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-base)/1.7 var(--sans); text-rendering: optimizeLegibility; }
 a { color: var(--link); text-underline-offset: 2px; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
 ::selection { background: color-mix(in srgb, var(--link) 25%, transparent); }
-h1, h2, h3, h4, h5 { font-family: var(--cond); font-weight: 600; line-height: 1.2; margin: 1.6em 0 .5em; letter-spacing: .005em; text-wrap: balance; }
+h1, h2, h3, h4, h5 { font-family: var(--cond); font-weight: 600; line-height: 1.2; margin: 1.6em 0 .5em; letter-spacing: 0; text-wrap: balance; }
 h1 { font-size: var(--fs-2xl); margin-top: 0; } h2 { font-size: var(--fs-xl); } h3 { font-size: var(--fs-lg); } h4 { font-size: var(--fs-md); } h5 { font-size: var(--fs-base); }
-p, ul, ol { margin: 0 0 .9em; } ul, ol { padding-left: 1.4em; } li { margin: .2em 0; }
+p, ul, ol { margin: 0 0 1em; } ul, ol { padding-left: 1.4em; } li { margin: .2em 0; }
 code { font: .9em var(--mono); background: var(--sunk); padding: .08em .32em; border-radius: var(--radius-sm); }
 kbd { font: 500 var(--fs-xs) var(--mono); padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: var(--radius-sm); background: var(--surface); color: var(--muted); }
 .muted { color: var(--muted); } .ok { color: var(--ok); font-weight: 500; } .num { font-family: var(--mono); font-size: .9em; }
@@ -112,7 +118,7 @@ kbd { font: 500 var(--fs-xs) var(--mono); padding: 1px 6px; border: 1px solid va
 .crumbs a { color: var(--muted); text-decoration: none; } .crumbs a:hover { color: var(--link); text-decoration: underline; }
 .crumbs span[aria-current] { color: var(--ink); }
 .crumbs .sep { color: var(--line); }
-.prose, .lesson > .prose { max-width: 72ch; }
+.prose, .lesson > .prose { max-width: 68ch; }
 
 /* =====================================================================================================
    Controls
@@ -284,7 +290,7 @@ tbody tr:last-child td { border-bottom: 0; }
 th { background: var(--sunk); font: 600 var(--fs-sm) var(--sans); }
 tbody tr:hover td { background: color-mix(in srgb, var(--sunk) 45%, transparent); }
 blockquote { margin: 0 0 1em; padding: 2px var(--space-4); border-left: 3px solid var(--line); color: var(--muted); }
-pre.code { margin: 0; padding: 14px var(--space-4); background: var(--code-bg); color: var(--code-ink); font: .84rem/1.6 var(--mono); overflow-x: auto; border-radius: var(--radius); tab-size: 4; }
+pre.code { margin: 0; padding: 14px var(--space-4); background: var(--code-bg); color: var(--code-ink); font: .88rem/1.65 var(--mono); overflow-x: auto; border-radius: var(--radius); tab-size: 4; }
 pre.code code { background: none; padding: 0; font: inherit; }
 .codefig { margin: 0 0 1.4em; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); }
 .codefig pre.code { border-radius: 0; }

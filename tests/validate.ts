@@ -3,8 +3,8 @@ import { existsSync } from 'node:fs';
 import type { BlockObject, LabContent, QuizQuestion, Section, WidgetProps } from '../src/core/types.ts';
 
 type CInterp = typeof import('../src/sim/cinterp.ts');
-/** One test of a C exercise, as the interpreter's runTest() takes it. */
-type CLabTest = NonNullable<Parameters<CInterp['runTest']>[1]>;
+/** One test of a C exercise, as the interpreter's runTest() takes it, with the label the c-lab widget shows. */
+type CLabTest = NonNullable<Parameters<CInterp['runTest']>[1]> & { name?: string };
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const ids = [
   'foundations',
@@ -40,9 +40,9 @@ const E = (w: string, m: string): void => {
   W = (w: string, m: string): void => {
     warns.push(`${w}: ${m}`);
   };
-// Typed as plain strings: these lists check values read from content, which may be anything.
-const STATUS: string[] = ['host-tested', 'interp', 'idf-built', 'idf-checked', 'reviewed', 'hw', 'pseudo'];
-const CALL: string[] = ['why', 'warn', 'mistake', 'note', 'security', 'sim', 'hw', 'decision'];
+// Typed loosely: these lists check values read from content, which may be anything or missing.
+const STATUS: unknown[] = ['host-tested', 'interp', 'idf-built', 'idf-checked', 'reviewed', 'hw', 'pseudo'];
+const CALL: unknown[] = ['why', 'warn', 'mistake', 'note', 'security', 'sim', 'hw', 'decision'];
 let nLessons = 0,
   nLabs = 0,
   nQ = 0,

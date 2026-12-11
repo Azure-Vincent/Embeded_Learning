@@ -1,26 +1,181 @@
 // Packet structure and integrity checks: build a frame, corrupt it, watch a CRC-8 shift register, and run a
 // byte-at-a-time receiver over it. Pure logic is exported for tests/logic.test.mjs.
-import { h, clear, append } from '../core/dom.ts';
-import { CHECKS, checkBytes, sum8, xor8, crc8, crc8Steps, CRC8_POLY } from '../sim/crc.ts';
+import { h, clear, append, type Child } from '../core/dom.ts';
+import { CHECKS, checkBytes, sum8, xor8, crc8, crc8Steps, CRC8_POLY, type CheckKind } from '../sim/crc.ts';
+import type { WidgetContext } from './types.ts';
+
+export type FieldName = 'sof' | 'len' | 'type' | 'seq' | 'payload' | 'check';
+/** One byte on the wire. `esc` marks the two bytes of an escape pair. */
+export interface FrameCell {
+  v: number;
+  field: FieldName;
+  esc?: boolean;
+}
+export interface FrameSpec {
+  type?: number;
+  seq?: number;
+  payload?: number[];
+  check?: CheckKind;
+  /** Overrides the LEN field (a lying length); null or absent means the payload length. */
+  len?: number | null;
+  stuffing?: boolean;
+  /** Overrides the check bytes. */
+  checkValue?: number[] | null;
+}
+export interface Frame {
+  /** The bytes the check covers: LEN, TYPE, SEQ, payload. */
+  content: number[];
+  check: number[];
+  cells: FrameCell[];
+  wire: number[];
+}
+
+export type RxState = 'HUNT' | 'LEN' | 'TYPE' | 'SEQ' | 'BODY' | 'CHECK';
+export interface ReceiveOptions {
+  check?: CheckKind;
+  stuffing?: boolean;
+  bufSize?: number;
+  boundsCheck?: boolean;
+  /** Index of the first byte the receiver sees (it joined late). */
+  start?: number;
+}
+/** What the receiver did with one byte of the stream. `state` and `next` are empty for bytes it never saw. */
+export interface TraceEntry {
+  i: number;
+  byte: number;
+  state: RxState | '';
+  next: RxState | '';
+  note: string;
+  skipped?: boolean;
+  bad?: boolean;
+}
+export interface AcceptedFrame {
+  ok: true;
+  reason: string;
+  len: number;
+  type: number;
+  seq: number;
+  payload: number[];
+  /** Check bytes received, and the ones the receiver computed. */
+  got: number[];
+  want: number[];
+  /** Stream index of the frame's last byte. */
+  end: number;
+}
+/** A dropped frame. How much of it is known depends on where the receiver gave up. */
+export interface RejectedFrame {
+  ok: false;
+  reason: string;
+  len: number;
+  type?: number;
+  seq?: number;
+  payload?: number[];
+  got?: number[];
+  want?: number[];
+  end: number;
+}
+export type ReceivedFrame = AcceptedFrame | RejectedFrame;
+/** A byte written past the end of the receive buffer. */
+export interface OverflowWrite {
+  offset: number;
+  value: number;
+}
+/** A frame the stream ended in the middle of. */
+export interface PendingFrame {
+  state: RxState;
+  /** Bytes still needed, when the state makes that knowable. */
+  missing: number | null;
+  len: number;
+  got: number;
+}
+export interface ReceiveResult {
+  trace: TraceEntry[];
+  frames: ReceivedFrame[];
+  overflow: OverflowWrite[];
+  buf: (number | null)[];
+  state: RxState;
+  pending: PendingFrame | null;
+}
+
+/** The checks compared in the corruption table. */
+export type DetectKind = Exclude<CheckKind, 'none'>;
+export interface Detection {
+  sent: number;
+  received: number;
+  detected: boolean;
+  changed: boolean;
+}
+export interface CheckResult {
+  ok: boolean;
+  msg: string;
+}
+/** The frame behind the fix-crc challenge. `wrong` is the bad CRC it is shown with. */
+export interface FixFrame {
+  type: number;
+  seq: number;
+  payload: number[];
+  content: number[];
+  wrong: number;
+}
+export interface FixOption {
+  id: string;
+  right?: boolean;
+  text: string;
+  /** Feedback shown when this option is chosen. */
+  fb: string;
+}
+export type PayloadMode = 'ascii' | 'hex';
+export interface ParsedPayload {
+  bytes: number[];
+  error?: string;
+}
+
+type TabId = 'corrupt' | 'crc' | 'rx';
+interface State {
+  type: number;
+  seq: number;
+  payload: number[];
+  mode: PayloadMode;
+  check: CheckKind;
+  lenAuto: boolean;
+  len: number;
+  stuffing: boolean;
+  tab: TabId;
+  /** The covered bytes as damaged on the Corrupt tab; null while undamaged. */
+  rx: number[] | null;
+  forged: boolean;
+  sel: number;
+  corruptNote: string;
+  step: number;
+  midStart: boolean;
+  boundsCheck: boolean;
+  overflowed: boolean;
+  solved: boolean;
+  fixMsg: FixOption | null;
+  fixCrcMsg: CheckResult | null;
+  payloadError: string;
+  fixAnswer?: string;
+  fixPick?: string;
+}
 
 export const SOF = 0x7e;
 export const ESC = 0x7d;
 export const BUF_SIZE = 16;
-const put = (node, ...kids) => append(node, kids);
-const hx = (b) => (b & 0xff).toString(16).toUpperCase().padStart(2, '0');
-const hxs = (a) => a.map(hx).join(' ');
+const put = <T extends Element>(node: T, ...kids: Child[]): T => append(node, kids);
+const hx = (b: number): string => (b & 0xff).toString(16).toUpperCase().padStart(2, '0');
+const hxs = (a: readonly number[]): string => a.map(hx).join(' ');
 
 /** HDLC-style byte stuffing of everything after the SOF: 0x7E -> 7D 5E, 0x7D -> 7D 5D. */
-export function stuff(bytes) {
-  const out = [];
+export function stuff(bytes: readonly number[]): number[] {
+  const out: number[] = [];
   for (const b of bytes) {
     if (b === SOF || b === ESC) out.push(ESC, b ^ 0x20);
     else out.push(b);
   }
   return out;
 }
-export function unstuff(bytes) {
-  const out = [];
+export function unstuff(bytes: readonly number[]): number[] {
+  const out: number[] = [];
   for (let i = 0; i < bytes.length; i++)
     out.push(bytes[i] === ESC && i + 1 < bytes.length ? bytes[++i] ^ 0x20 : bytes[i]);
   return out;
@@ -39,12 +194,12 @@ export function buildFrame({
   len = null,
   stuffing = false,
   checkValue = null,
-} = {}) {
+}: FrameSpec = {}): Frame {
   const lenByte = (len == null ? payload.length : len) & 0xff;
   const content = [lenByte, type & 0xff, seq & 0xff, ...payload.map((b) => b & 0xff)];
   const chk = checkValue || checkBytes(check, content);
-  const cells = [{ v: SOF, field: 'sof' }];
-  const put = (v, field) => {
+  const cells: FrameCell[] = [{ v: SOF, field: 'sof' }];
+  const put = (v: number, field: FieldName): void => {
     if (stuffing && (v === SOF || v === ESC))
       cells.push({ v: ESC, field, esc: true }, { v: v ^ 0x20, field, esc: true });
     else cells.push({ v, field });
@@ -62,21 +217,21 @@ export function buildFrame({
  * HUNT -> LEN -> TYPE -> SEQ -> BODY -> CHECK. Payload bytes are copied into a fixed buffer as they arrive.
  * Without `boundsCheck` the receiver trusts LEN, so bytes beyond `bufSize` land in `overflow`.
  */
-export function receive(stream, opts = {}) {
+export function receive(stream: readonly number[], opts: ReceiveOptions = {}): ReceiveResult {
   const { check = 'crc8', stuffing = false, bufSize = BUF_SIZE, boundsCheck = false, start = 0 } = opts;
   const size = CHECKS[check].size;
-  const trace = [],
-    frames = [],
-    overflow = [];
-  const buf = new Array(bufSize).fill(null);
-  let state = 'HUNT',
+  const trace: TraceEntry[] = [],
+    frames: ReceivedFrame[] = [],
+    overflow: OverflowWrite[] = [];
+  const buf = new Array<number | null>(bufSize).fill(null);
+  let state: RxState = 'HUNT',
     len = 0,
     type = 0,
     seq = 0,
-    body = [],
-    chk = [],
+    body: number[] = [],
+    chk: number[] = [],
     esc = false;
-  const reset = () => {
+  const reset = (): void => {
     len = 0;
     type = 0;
     seq = 0;
@@ -84,7 +239,7 @@ export function receive(stream, opts = {}) {
     chk = [];
     esc = false;
   };
-  const finish = (i) => {
+  const finish = (i: number): string => {
     const want = checkBytes(check, [len, type, seq, ...body]);
     const ok = want.every((b, k) => b === chk[k]);
     frames.push({
@@ -118,7 +273,7 @@ export function receive(stream, opts = {}) {
       });
       continue;
     }
-    const st = state;
+    const st: RxState = state;
     let v = b,
       note = '';
     if (stuffing) {
@@ -199,7 +354,7 @@ export function receive(stream, opts = {}) {
     }
     trace.push({ i, byte: b, state: st, next: state, note, bad: /PAST|dropped|rejected/.test(note) });
   }
-  let pending = null;
+  let pending: PendingFrame | null = null;
   if (state !== 'HUNT') {
     const missing = state === 'BODY' ? len - body.length + size : state === 'CHECK' ? size - chk.length : null;
     pending = { state, missing, len, got: body.length };
@@ -208,40 +363,41 @@ export function receive(stream, opts = {}) {
 }
 
 // ---- corruption tools (all return a new array) ----
-export function flipBit(bytes, index, bit) {
+export function flipBit(bytes: readonly number[], index: number, bit: number): number[] {
   const o = bytes.slice();
   o[index] ^= 1 << bit;
   return o;
 }
-export function swapBytes(bytes, i, j) {
+export function swapBytes(bytes: readonly number[], i: number, j: number): number[] {
   const o = bytes.slice();
   [o[i], o[j]] = [o[j], o[i]];
   return o;
 }
 /** Burst error: invert `length` consecutive bits starting at bit `startBit` (bit 0 = MSB of byte 0, as sent on a wire MSB-first). */
-export function burst(bytes, startBit, length) {
+export function burst(bytes: readonly number[], startBit: number, length: number): number[] {
   const o = bytes.slice();
   for (let k = startBit; k < startBit + length && k < o.length * 8; k++) o[k >> 3] ^= 0x80 >> (k & 7);
   return o;
 }
 /** For each check: value over the sent bytes, over the received bytes, and whether the difference is noticed. */
-export function detection(sent, received) {
+export function detection(sent: readonly number[], received: readonly number[]): Record<DetectKind, Detection> {
   const changed = sent.length !== received.length || sent.some((b, i) => b !== received[i]);
-  const out = {};
-  for (const k of ['sum', 'xor', 'crc8', 'crc16']) {
+  const out: Partial<Record<DetectKind, Detection>> = {};
+  for (const k of ['sum', 'xor', 'crc8', 'crc16'] as const) {
     const a = CHECKS[k].fn(sent),
       b = CHECKS[k].fn(received);
     out[k] = { sent: a, received: b, detected: a !== b, changed };
   }
-  return out;
+  // the loop above filled in all four kinds
+  return out as Record<DetectKind, Detection>;
 }
 
 // ---- challenges ----
-const FIX = { type: 0x01, seq: 0x2a, payload: [0x4f, 0x4b] };
+const FIX: FixFrame = { type: 0x01, seq: 0x2a, payload: [0x4f, 0x4b], content: [], wrong: 0 };
 FIX.content = [FIX.payload.length, FIX.type, FIX.seq, ...FIX.payload];
 FIX.wrong = crc8(FIX.content) ^ 0x5a;
 
-export const FIX_OPTIONS = [
+export const FIX_OPTIONS: FixOption[] = [
   {
     id: 'bounds',
     right: true,
@@ -274,9 +430,13 @@ export const CHALLENGES = {
   'fix-crc': { title: 'Repair a frame with a wrong CRC-8', frame: FIX },
   'find-length-bug': { title: 'Make a receiver that trusts LEN write past its buffer, then fix it' },
 };
+export type ChallengeId = keyof typeof CHALLENGES;
+interface Props {
+  challenge?: ChallengeId;
+}
 
 /** Judge an answer to `fix-crc`. Returns { ok, msg }. */
-export function checkFixCrc(text) {
+export function checkFixCrc(text: string): CheckResult {
   const t = String(text).trim().replace(/^0x/i, '');
   if (!/^[0-9a-f]{1,2}$/i.test(t)) return { ok: false, msg: 'Enter one byte in hex, for example 3C.' };
   const v = parseInt(t, 16),
@@ -320,21 +480,21 @@ export function checkFixCrc(text) {
   };
 }
 
-export function parsePayload(text, mode) {
+export function parsePayload(text: string, mode: PayloadMode): ParsedPayload {
   if (mode === 'ascii') return { bytes: [...text].map((ch) => ch.charCodeAt(0) & 0xff).slice(0, 40) };
   const t = text.replace(/0x/gi, '').replace(/[\s,]/g, '');
   if (!/^[0-9a-f]*$/i.test(t)) return { bytes: [], error: 'Hex mode accepts only 0-9 and A-F (spaces are ignored).' };
   if (t.length % 2) return { bytes: [], error: 'Hex mode needs two digits per byte.' };
-  const bytes = [];
+  const bytes: number[] = [];
   for (let i = 0; i < t.length && bytes.length < 40; i += 2) bytes.push(parseInt(t.substr(i, 2), 16));
   return { bytes };
 }
 
-const FIELD_NAMES = { sof: 'SOF', len: 'LEN', type: 'TYPE', seq: 'SEQ', payload: 'PAYLOAD', check: 'CHECK' };
+const FIELD_NAMES: Record<FieldName, string> = { sof: 'SOF', len: 'LEN', type: 'TYPE', seq: 'SEQ', payload: 'PAYLOAD', check: 'CHECK' };
 
-export default function mount(el, props = {}, ctx = {}) {
-  const challenge = CHALLENGES[props.challenge] ? props.challenge : null;
-  const st = {
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  const challenge = props.challenge && CHALLENGES[props.challenge] ? props.challenge : null;
+  const st: State = {
     type: 0x01,
     seq: 0x05,
     payload: [0x48, 0x65, 0x6c, 0x6c, 0x6f],
@@ -362,8 +522,8 @@ export default function mount(el, props = {}, ctx = {}) {
   clear(el);
   el.classList.add('packet-explorer');
 
-  const content = () => [(st.lenAuto ? st.payload.length : st.len) & 0xff, st.type, st.seq, ...st.payload];
-  const frame = () =>
+  const content = (): number[] => [(st.lenAuto ? st.payload.length : st.len) & 0xff, st.type, st.seq, ...st.payload];
+  const frame = (): Frame =>
     buildFrame({
       type: st.type,
       seq: st.seq,
@@ -373,7 +533,7 @@ export default function mount(el, props = {}, ctx = {}) {
       stuffing: st.stuffing,
       checkValue: challenge === 'fix-crc' && !st.solved ? [FIX.wrong] : null,
     });
-  const changed = () => {
+  const changed = (): void => {
     st.rx = null;
     st.forged = false;
     st.corruptNote = '';
@@ -409,7 +569,7 @@ export default function mount(el, props = {}, ctx = {}) {
   const stripInfo = h('div', { class: 'w-note pk-info' });
 
   // builder controls (created once so typing keeps focus)
-  const payloadIn = h('input', {
+  const payloadIn: HTMLInputElement = h('input', {
     type: 'text',
     class: 'mono',
     value: 'Hello',
@@ -417,12 +577,12 @@ export default function mount(el, props = {}, ctx = {}) {
     spellcheck: 'false',
     oninput: () => readPayload(),
   });
-  const modeSel = h(
+  const modeSel: HTMLSelectElement = h(
     'select',
     {
       'aria-label': 'Payload input mode',
       onchange: () => {
-        st.mode = modeSel.value;
+        st.mode = modeSel.value as PayloadMode;
         payloadIn.value =
           st.mode === 'hex'
             ? hxs(st.payload)
@@ -434,7 +594,7 @@ export default function mount(el, props = {}, ctx = {}) {
     h('option', { value: 'hex' }, 'Hex'),
   );
   const payloadErr = h('div', { class: 'w-msg bad', hidden: true });
-  function readPayload() {
+  function readPayload(): void {
     const r = parsePayload(payloadIn.value, st.mode);
     st.payloadError = r.error || '';
     payloadErr.hidden = !r.error;
@@ -444,7 +604,7 @@ export default function mount(el, props = {}, ctx = {}) {
       changed();
     }
   }
-  const byteIn = (key, label) =>
+  const byteIn = (key: 'type' | 'seq', label: string) =>
     h('input', {
       type: 'text',
       class: 'mono pk-byte',
@@ -452,24 +612,25 @@ export default function mount(el, props = {}, ctx = {}) {
       maxlength: 2,
       'aria-label': label + ' (hex)',
       oninput: (e) => {
-        if (/^[0-9a-f]{1,2}$/i.test(e.target.value)) {
-          st[key] = parseInt(e.target.value, 16);
+        const value = (e.target as HTMLInputElement).value;
+        if (/^[0-9a-f]{1,2}$/i.test(value)) {
+          st[key] = parseInt(value, 16);
           changed();
         }
       },
     });
-  const checkSel = h(
+  const checkSel: HTMLSelectElement = h(
     'select',
     {
       'aria-label': 'Integrity check',
       onchange: () => {
-        st.check = checkSel.value;
+        st.check = checkSel.value as CheckKind;
         changed();
       },
     },
     Object.entries(CHECKS).map(([k, c]) => h('option', { value: k, selected: k === st.check }, c.title)),
   );
-  const lenIn = h('input', {
+  const lenIn: HTMLInputElement = h('input', {
     type: 'number',
     min: 0,
     max: 255,
@@ -482,7 +643,7 @@ export default function mount(el, props = {}, ctx = {}) {
       changed();
     },
   });
-  const lenAuto = h('input', {
+  const lenAuto: HTMLInputElement = h('input', {
     type: 'checkbox',
     checked: true,
     onchange: () => {
@@ -490,12 +651,12 @@ export default function mount(el, props = {}, ctx = {}) {
       lenIn.disabled = st.lenAuto;
       if (!st.lenAuto) {
         st.len = st.payload.length;
-        lenIn.value = st.len;
+        lenIn.value = String(st.len);
       }
       changed();
     },
   });
-  const stuffIn = h('input', {
+  const stuffIn: HTMLInputElement = h('input', {
     type: 'checkbox',
     onchange: () => {
       st.stuffing = stuffIn.checked;
@@ -525,7 +686,7 @@ export default function mount(el, props = {}, ctx = {}) {
 
   const tabs = h('div', { class: 'w-tabs', role: 'tablist' });
   const body = h('div', { class: 'pk-body' });
-  const TABS =
+  const TABS: [TabId, string][] =
     challenge === 'fix-crc'
       ? [['crc', 'CRC-8 step by step']]
       : [
@@ -555,13 +716,15 @@ export default function mount(el, props = {}, ctx = {}) {
   );
 
   // ---- drawing ----
-  function draw() {
+  function draw(): void {
     const keep =
-      document.activeElement && el.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+      document.activeElement && el.contains(document.activeElement)
+        ? (document.activeElement as HTMLElement).dataset.k
+        : null;
     const f = frame();
     clear(strip);
-    let group = null,
-      last = null;
+    let group: HTMLDivElement | null = null,
+      last: FieldName | null = null;
     f.cells.forEach((c) => {
       if (c.field !== last) {
         group = h('div', { class: 'pk-group pk-' + c.field }, h('span', { class: 'pk-lbl' }, FIELD_NAMES[c.field]));
@@ -569,7 +732,8 @@ export default function mount(el, props = {}, ctx = {}) {
         last = c.field;
       }
       const wrongCrc = challenge === 'fix-crc' && !st.solved && c.field === 'check';
-      group.append(
+      // the first cell is always SOF, so a group exists by the time anything is appended
+      group!.append(
         h(
           'span',
           {
@@ -619,16 +783,16 @@ export default function mount(el, props = {}, ctx = {}) {
     else if (st.tab === 'crc') drawCrc(f);
     else drawRx(f);
     if (keep) {
-      const again = el.querySelector(`[data-k="${keep}"]`);
+      const again = el.querySelector<HTMLElement>(`[data-k="${keep}"]`);
       if (again) again.focus({ preventScroll: true });
     }
   }
 
-  function drawCorrupt(f) {
+  function drawCorrupt(f: Frame): void {
     const sent = f.content,
       rx = st.rx || sent.slice();
     const names = sent.map((_, i) => (i === 0 ? 'LEN' : i === 1 ? 'TYPE' : i === 2 ? 'SEQ' : `P${i - 3}`));
-    const apply = (next, note, forged = false) => {
+    const apply = (next: number[] | null, note: string, forged = false): void => {
       st.rx = next;
       st.corruptNote = note;
       st.forged = forged;
@@ -675,7 +839,7 @@ export default function mount(el, props = {}, ctx = {}) {
         ),
       ),
     );
-    const opt = (sel) => names.map((n, i) => h('option', { value: i, selected: i === sel }, n));
+    const opt = (sel: number) => names.map((n, i) => h('option', { value: i, selected: i === sel }, n));
     const sa = h('select', { 'aria-label': 'First byte to swap' }, opt(Math.min(3, rx.length - 1)));
     const sb = h('select', { 'aria-label': 'Second byte to swap' }, opt(Math.min(4, rx.length - 1)));
     const bs = h('input', {
@@ -695,7 +859,7 @@ export default function mount(el, props = {}, ctx = {}) {
       'aria-label': 'Burst length in bits',
     });
     const pay = rx.length - 3;
-    const presets = [
+    const presets: [string, boolean, () => void][] = [
       [
         'Swap two payload bytes',
         pay >= 2 && rx[3] !== rx[4],
@@ -760,10 +924,10 @@ export default function mount(el, props = {}, ctx = {}) {
       h(
         'tbody',
         {},
-        ['sum', 'xor', 'crc8', 'crc16'].map((k) => {
+        (['sum', 'xor', 'crc8', 'crc16'] as const).map((k) => {
           const d = det[k],
             w = k === 'crc16' ? 4 : 2,
-            fmt = (v) => v.toString(16).toUpperCase().padStart(w, '0');
+            fmt = (v: number): string => v.toString(16).toUpperCase().padStart(w, '0');
           const sentShown = st.forged ? d.received : d.sent;
           const verdict = !d.changed
             ? h('span', { class: 'muted' }, 'nothing changed')
@@ -859,25 +1023,25 @@ export default function mount(el, props = {}, ctx = {}) {
     );
   }
 
-  function drawCrc(f) {
+  function drawCrc(f: Frame): void {
     const data = f.content,
       steps = crc8Steps(data);
     st.step = Math.max(0, Math.min(steps.length, st.step));
     const cur = st.step > 0 ? steps[st.step - 1] : null,
       next = steps[st.step] || null;
     const reg = cur ? cur.after : 0;
-    const go = (n) => {
+    const go = (n: number): void => {
       st.step = n;
       draw();
     };
-    const nextByte = () => {
+    const nextByte = (): void => {
       let n = st.step + 1;
       while (n < steps.length && steps[n].phase !== 'load') n++;
       go(n);
     };
     const active = cur ? cur.byteIndex : -1;
     const names = data.map((_, i) => (i === 0 ? 'LEN' : i === 1 ? 'TYPE' : i === 2 ? 'SEQ' : `P${i - 3}`));
-    let explain;
+    let explain: string;
     if (!cur) explain = 'The register starts at 00. Each step below is one line of the bitwise algorithm.';
     else if (cur.phase === 'load')
       explain = `Load ${names[cur.byteIndex]} = ${hx(cur.byte)}: register ${hx(cur.before)} XOR ${hx(cur.byte)} = ${hx(cur.after)}. Eight shifts follow.`;
@@ -1037,13 +1201,13 @@ export default function mount(el, props = {}, ctx = {}) {
         'data-k': 'fix-in',
         value: st.fixAnswer || '',
         oninput: (e) => {
-          st.fixAnswer = e.target.value;
+          st.fixAnswer = (e.target as HTMLInputElement).value;
         },
-        onkeydown: (e) => {
+        onkeydown: (e: KeyboardEvent) => {
           if (e.key === 'Enter') submit();
         },
       });
-      const submit = () => {
+      const submit = (): void => {
         const r = checkFixCrc(st.fixAnswer || '');
         st.fixCrcMsg = r;
         if (r.ok) {
@@ -1067,7 +1231,7 @@ export default function mount(el, props = {}, ctx = {}) {
     }
   }
 
-  function drawRx(f) {
+  function drawRx(f: Frame): void {
     // the frame as it arrives (including any damage from the Corrupt tab), followed by the sender's next frame
     let first = f;
     if (st.rx) {
@@ -1096,7 +1260,7 @@ export default function mount(el, props = {}, ctx = {}) {
 
     const good = r.frames.filter((x) => x.ok).length,
       bad = r.frames.length - good;
-    const msgs = [];
+    const msgs: [string, string][] = [];
     if (r.overflow.length)
       msgs.push([
         'bad',
@@ -1139,7 +1303,7 @@ export default function mount(el, props = {}, ctx = {}) {
       checked: st.midStart,
       'data-k': 'mid',
       onchange: (e) => {
-        st.midStart = e.target.checked;
+        st.midStart = (e.target as HTMLInputElement).checked;
         draw();
       },
     });
@@ -1149,7 +1313,7 @@ export default function mount(el, props = {}, ctx = {}) {
       'data-k': 'bc',
       disabled: challenge === 'find-length-bug' && !st.solved,
       onchange: (e) => {
-        st.boundsCheck = e.target.checked;
+        st.boundsCheck = (e.target as HTMLInputElement).checked;
         draw();
       },
     });

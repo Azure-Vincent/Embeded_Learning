@@ -1,6 +1,6 @@
 // Shared interface pieces: icons, notifications, confirmation dialogs, empty and loading states.
 // Everything here is plain DOM; styles live in css/app.css.
-import { h, s } from './dom.ts';
+import { h, s, type Child } from './dom.ts';
 
 // 24×24 stroke icons. Each value is a list of SVG path `d` strings.
 const PATHS = {
@@ -39,9 +39,11 @@ const PATHS = {
   upload: ['M12 20V9', 'M7 14l5-5l5 5', 'M5 4h14'],
   shield: ['M12 3l7 3v5c0 4.6-3 8.3-7 10c-4-1.7-7-5.4-7-10V6z', 'M9 12l2.2 2.2L15 10.5'],
   trash: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13'],
-};
+} satisfies Record<string, string[]>;
+export type IconName = keyof typeof PATHS;
+export type ToastKind = 'ok' | 'bad' | 'info';
 
-export function icon(name, cls = 'icon') {
+export function icon(name: IconName, cls = 'icon'): SVGSVGElement {
   return s(
     'svg',
     {
@@ -60,21 +62,21 @@ export function icon(name, cls = 'icon') {
 }
 
 // ---- Notifications ---------------------------------------------------------------------------
-let tray;
+let tray: HTMLDivElement | undefined;
 /** Show a short, non-blocking message. kind: 'ok' | 'bad' | 'info'. Announced to screen readers. */
-export function toast(message, kind = 'ok', ms = 3200, key = null) {
+export function toast(message: string, kind: ToastKind = 'ok', ms = 3200, key: string | null = null): HTMLDivElement {
   if (!tray) {
     tray = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' });
     document.body.append(tray);
   }
   // A notification with the same key replaces the previous one (e.g. repeated theme changes); at most three show.
   if (key) tray.querySelector(`[data-key="${key}"]`)?.remove();
-  while (tray.children.length >= 3) tray.firstElementChild.remove();
+  while (tray.children.length >= 3) tray.firstElementChild?.remove();
   const close = () => {
     el.classList.add('out');
     setTimeout(() => el.remove(), 180);
   };
-  const el = h(
+  const el: HTMLDivElement = h(
     'div',
     { class: 'toast ' + kind, dataset: key ? { key } : undefined },
     icon(kind === 'bad' ? 'alert' : kind === 'info' ? 'info' : 'check'),
@@ -88,9 +90,23 @@ export function toast(message, kind = 'ok', ms = 3200, key = null) {
 
 // ---- Confirmation dialog ---------------------------------------------------------------------
 /** A modal confirmation built on <dialog>. Resolves true when confirmed. Focus returns to the caller. */
-export function confirmDialog({ title, body = '', confirm = 'Confirm', cancel = 'Cancel', danger = false } = {}) {
+export interface ConfirmOptions {
+  title?: string;
+  body?: string;
+  confirm?: string;
+  cancel?: string;
+  /** Style the confirm button as destructive and put the initial focus on Cancel. */
+  danger?: boolean;
+}
+export function confirmDialog({
+  title,
+  body = '',
+  confirm = 'Confirm',
+  cancel = 'Cancel',
+  danger = false,
+}: ConfirmOptions = {}): Promise<boolean> {
   return new Promise((resolve) => {
-    const back = document.activeElement;
+    const back = document.activeElement as HTMLElement | null;
     const ok = h('button', { type: 'button', class: 'btn' + (danger ? ' danger solid' : '') }, confirm);
     const no = h('button', { type: 'button', class: 'btn ghost' }, cancel);
     const titleId = 'dlg-' + Math.random().toString(36).slice(2);
@@ -100,7 +116,7 @@ export function confirmDialog({ title, body = '', confirm = 'Confirm', cancel = 
       h('div', { class: 'dlg-body' }, h('h2', { id: titleId }, title), body ? h('p', {}, body) : null),
       h('div', { class: 'dlg-actions' }, no, ok),
     );
-    const done = (v) => {
+    const done = (v: boolean) => {
       dlg.close();
       dlg.remove();
       back?.focus?.();
@@ -121,7 +137,13 @@ export function confirmDialog({ title, body = '', confirm = 'Confirm', cancel = 
 
 // ---- Empty and loading states ------------------------------------------------------------------
 /** A clear "nothing here yet" panel that says why and what to do next. */
-export function emptyState({ icon: ic = 'info', title, text, actions = [] }) {
+export interface EmptyStateOptions {
+  icon?: IconName;
+  title: string;
+  text?: string;
+  actions?: Child[];
+}
+export function emptyState({ icon: ic = 'info', title, text, actions = [] }: EmptyStateOptions): HTMLDivElement {
   return h(
     'div',
     { class: 'empty-state' },
@@ -131,5 +153,5 @@ export function emptyState({ icon: ic = 'info', title, text, actions = [] }) {
     actions.length ? h('div', { class: 'row' }, actions) : null,
   );
 }
-export const loading = (label = 'Loading…') =>
+export const loading = (label = 'Loading…'): HTMLDivElement =>
   h('div', { class: 'loading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), label);

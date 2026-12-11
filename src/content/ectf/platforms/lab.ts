@@ -1,7 +1,7 @@
 // eCTF platforms track: laboratory "First day on an unfamiliar competition board".
 // A documentation laboratory. Nothing in it was run on hardware; facts are from docs/FACTS.md (round 2) and the
 // primary documents cited inline.
-import { S, NOT_LOADED as N, src } from './src.ts';
+import { S, src } from './src.ts';
 
 const lab = {
   id: 'ectf-plat-lab-first-day',

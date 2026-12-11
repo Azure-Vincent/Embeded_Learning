@@ -8,7 +8,28 @@
 // What is modelled: steady-state DC only. No capacitance, no inductance, no time, no temperature, no tolerance.
 // Every number in DEFAULTS is a *typical* teaching value, not a datasheet figure for any particular chip.
 
-export const DEFAULTS = {
+/** Electrical constants the solver uses. Any of them can be overridden per call. */
+export interface SolveOptions {
+  vdd: number;
+  pinRout: number;
+  pinRpull: number;
+  pinLimit: number;
+  vil: number;
+  vih: number;
+  overV: number;
+  shortLimit: number;
+  resistorRating: number;
+  ledMax: number;
+  ledRon: number;
+  diodeRon: number;
+  wireR: number;
+  switchR: number;
+  gmin: number;
+  goff: number;
+  meterR: number;
+}
+
+export const DEFAULTS: SolveOptions = {
   vdd: 3.3, // MCU supply rail, volts
   pinRout: 30, // output driver resistance behind an ideal 0 V / VDD source, ohms (typical order of magnitude)
   pinRpull: 45000, // internal pull-up / pull-down, ohms (typical; real parts vary widely)
@@ -30,15 +51,270 @@ export const DEFAULTS = {
 
 /** Typical forward (knee) voltage by LED colour. Real parts differ: check the LED's datasheet. */
 export const LED_VF = { red: 1.8, yellow: 2.0, green: 2.1, blue: 3.0, white: 3.0 };
+export type LedColour = keyof typeof LED_VF;
+
+// ---- circuit description --------------------------------------------------------------------------------------
+/** Ideal voltage source between `p` (+) and `n` (−), with optional series resistance. */
+export interface VSource {
+  id: string;
+  type: 'vsource';
+  p: string;
+  n: string;
+  v: number;
+  rs?: number;
+  /** Supply current above which a short circuit is reported. Defaults to `shortLimit`. */
+  ilimit?: number;
+}
+/** Ideal current source pushing `i` amps into node `to`. */
+export interface ISource {
+  id: string;
+  type: 'isource';
+  from: string;
+  to: string;
+  i: number;
+}
+export interface Resistor {
+  id: string;
+  type: 'resistor';
+  a: string;
+  b: string;
+  r: number;
+  /** Power rating in watts. Defaults to `resistorRating`. */
+  rating?: number;
+}
+export interface Wire {
+  id: string;
+  type: 'wire';
+  a: string;
+  b: string;
+}
+export interface Switch {
+  id: string;
+  type: 'switch';
+  a: string;
+  b: string;
+  closed?: boolean;
+}
+/** Potentiometer: `pos` 0..1 is the wiper position from end a to end b. */
+export interface Pot {
+  id: string;
+  type: 'pot';
+  a: string;
+  w: string;
+  b: string;
+  r: number;
+  pos?: number;
+  rating?: number;
+}
+/** LED: a = anode, k = cathode. The knee voltage comes from `vf` if given, otherwise from the colour. */
+export interface Led {
+  id: string;
+  type: 'led';
+  a: string;
+  k: string;
+  color?: LedColour;
+  vf?: number;
+  ron?: number;
+  imax?: number;
+}
+export interface Diode {
+  id: string;
+  type: 'diode';
+  a: string;
+  k: string;
+  vf?: number;
+  ron?: number;
+  /** Diodes have no colour; declared so that LED and diode can share the knee-voltage lookup. */
+  color?: undefined;
+}
+export type PinMode = 'out-high' | 'out-low' | 'input' | 'input-pullup' | 'input-pulldown' | 'analog';
+/** One MCU pin attached to `node`. */
+export interface Pin {
+  id: string;
+  type: 'pin';
+  node: string;
+  mode: PinMode;
+  vdd?: number;
+  rout?: number;
+  rpull?: number;
+  /** Source/sink current limit in amps. Defaults to `pinLimit`. */
+  limit?: number;
+}
+export type Component = VSource | ISource | Resistor | Wire | Switch | Pot | Led | Diode | Pin;
+export type ComponentType = Component['type'];
+
+export interface Circuit<T extends readonly Component[] = readonly Component[]> {
+  /** Name of the reference node. Defaults to 'GND'. */
+  ground?: string;
+  components: T;
+}
+
+// ---- solver results -------------------------------------------------------------------------------------------
+export type LogicLevel = 'low' | 'high' | 'undefined';
+
+export interface VSourceResult {
+  type: 'vsource';
+  v: number;
+  /** Current out of the + terminal. */
+  i: number;
+  p: number;
+}
+export interface ISourceResult {
+  type: 'isource';
+  v: number;
+  i: number;
+}
+export interface ResistorResult {
+  type: 'resistor';
+  v: number;
+  i: number;
+  p: number;
+}
+export interface WireResult {
+  type: 'wire';
+  v: number;
+  i: number;
+  closed: boolean;
+}
+export interface SwitchResult {
+  type: 'switch';
+  v: number;
+  i: number;
+  closed: boolean;
+}
+export interface PotResult {
+  type: 'pot';
+  va: number;
+  vw: number;
+  vb: number;
+  iA: number;
+  iB: number;
+  /** The larger of the two section currents. */
+  i: number;
+  p: number;
+  ra: number;
+  rb: number;
+}
+interface JunctionResult {
+  v: number;
+  i: number;
+  p: number;
+  on: boolean;
+  vf: number;
+  /** Absent when both legs sit on one node (the part is shorted out). */
+  reversed?: boolean;
+}
+export interface LedResult extends JunctionResult {
+  type: 'led';
+}
+export interface DiodeResult extends JunctionResult {
+  type: 'diode';
+}
+export interface PinResult {
+  type: 'pin';
+  mode: PinMode;
+  /** Null exactly when the pin's node floats. */
+  v: number | null;
+  /** Current out of the pin; negative means the pin is sinking. */
+  i: number;
+  level: LogicLevel | 'floating';
+  floating: boolean;
+}
+/** The result shape for each component type. */
+export interface ResultByType {
+  vsource: VSourceResult;
+  isource: ISourceResult;
+  resistor: ResistorResult;
+  wire: WireResult;
+  switch: SwitchResult;
+  pot: PotResult;
+  led: LedResult;
+  diode: DiodeResult;
+  pin: PinResult;
+}
+export type ComponentResult = ResultByType[ComponentType];
+/**
+ * Results keyed by component id. When the ids are known literals (or patterns such as `R${number}`) each entry has
+ * the result type of that component; with plain string ids this is `Record<string, ComponentResult>`.
+ */
+export type ResultMap<C extends Component = Component> = { [K in C as K['id']]: ResultByType[K['type']] };
+
+export type Severity = 'error' | 'warn';
+/** What the solver noticed, discriminated on `code`. `component` is absent on findings about nodes or the solve. */
+export type Diagnostic =
+  | { code: 'shorted-part'; severity: Severity; component: string; node: string }
+  | { code: 'dangling'; severity: 'warn'; component: string; node: string; term: number }
+  | { code: 'floating-node'; severity: 'warn'; component?: undefined; nodes: string[]; node: string }
+  | { code: 'floating-input'; severity: 'error'; component: string; node: string }
+  | { code: 'short-circuit'; severity: 'error'; component: string; i: number; limit: number }
+  | { code: 'over-power'; severity: 'error'; component: string; p: number; rating: number }
+  | { code: 'over-current'; severity: 'error'; component: string; i: number; limit: number }
+  | { code: 'led-reversed'; severity: 'error'; component: string; v: number }
+  | {
+      code: 'pin-overcurrent';
+      severity: 'error';
+      component: string;
+      i: number;
+      limit: number;
+      direction: 'source' | 'sink';
+    }
+  | { code: 'input-undefined'; severity: 'warn'; component: string; v: number; low: number; high: number }
+  | { code: 'input-overvoltage'; severity: 'error'; component: string; v: number; vdd: number }
+  | { code: 'no-convergence'; severity: 'warn'; component?: undefined }
+  | { code: 'unsolvable'; severity: 'error'; component?: undefined };
+export type DiagnosticCode = Diagnostic['code'];
+
+export interface SolveResult<M = ResultMap> {
+  /** False when the matrix could not be solved; `nodes` and `components` are then empty. */
+  ok: boolean;
+  /** Volts relative to ground, or null if the node floats. */
+  nodes: Record<string, number | null>;
+  floating: string[];
+  components: M;
+  diagnostics: Diagnostic[];
+  /** Voltage of a node by name: 0 for ground, NaN for a name the circuit does not use. */
+  v(node: string): number;
+}
+
+// What the solver stamps into the matrix. Node indices are -1 for ground.
+interface Conductance {
+  a: number;
+  b: number;
+  g: number;
+}
+interface Injection {
+  n: number;
+  i: number;
+}
+interface SourceBranch {
+  p: number;
+  n: number;
+  v: number;
+  rs: number;
+  c: VSource;
+}
+interface Junction {
+  a: number;
+  k: number;
+  vf: number;
+  ron: number;
+  c: Led | Diode;
+  on: boolean;
+}
+interface Attachment {
+  id: string;
+  type: ComponentType;
+  term: number;
+}
 
 /** Rough perceived brightness 0..1 for an indicator LED carrying `i` amps. */
-export function ledBrightness(i) {
+export function ledBrightness(i: number): number {
   if (!(i > 5e-5)) return 0;
   return Math.min(1, Math.sqrt(i / 0.015));
 }
 
 /** What a digital input reads for a node voltage: 'low' | 'high' | 'undefined'. */
-export function logicLevel(v, opts = {}) {
+export function logicLevel(v: number, opts: Partial<SolveOptions> = {}): LogicLevel {
   const o = { ...DEFAULTS, ...opts };
   if (v <= o.vil * o.vdd + 1e-9) return 'low';
   if (v >= o.vih * o.vdd - 1e-9) return 'high';
@@ -46,7 +322,7 @@ export function logicLevel(v, opts = {}) {
 }
 
 // Solve A x = b in place with partial pivoting. Returns null if singular.
-function gauss(A, b) {
+function gauss(A: number[][], b: number[]): number[] | null {
   const n = b.length;
   for (let c = 0; c < n; c++) {
     let p = c;
@@ -63,7 +339,7 @@ function gauss(A, b) {
       b[r] -= f * b[c];
     }
   }
-  const x = new Array(n);
+  const x = new Array<number>(n);
   for (let r = n - 1; r >= 0; r--) {
     let sum = b[r];
     for (let k = r + 1; k < n; k++) sum -= A[r][k] * x[k];
@@ -93,36 +369,39 @@ function gauss(A, b) {
  *                    terminal, and out of an MCU pin (negative = the pin is sinking)
  *   diagnostics      [{ code, severity:'error'|'warn', component?, node?, ...data }]
  */
-export function solve(circuit, options = {}) {
+export function solve<const T extends readonly Component[]>(
+  circuit: Circuit<T>,
+  options: Partial<SolveOptions> = {},
+): SolveResult<ResultMap<T[number]>> {
   const o = { ...DEFAULTS, ...options };
   const gnd = circuit.ground ?? 'GND';
-  const comps = circuit.components || [];
-  const idx = new Map();
-  const names = [];
-  const N = (name) => {
+  const comps: readonly Component[] = circuit.components || [];
+  const idx = new Map<string, number>();
+  const names: string[] = [];
+  const N = (name: string): number => {
     if (name == null) throw new Error('circuit: a component terminal has no node');
     if (name === gnd) return -1;
     if (!idx.has(name)) {
       idx.set(name, names.length);
       names.push(name);
     }
-    return idx.get(name);
+    return idx.get(name)!;
   };
-  const conds = []; // { a, b, g }
-  const inject = []; // { n, i }   current pushed into node n
-  const vsrcs = []; // { p, n, v, rs, c }
-  const diodes = []; // { a, k, vf, ron, c, on }
-  const strong = []; // [a, b] node-index pairs that give a DC path (for the floating-node analysis)
-  const attach = new Map(); // node name -> [{ id, type, term }]
-  const diagnostics = [];
-  const shorted = new Set();
-  const seen = new Set();
+  const conds: Conductance[] = []; // { a, b, g }
+  const inject: Injection[] = []; // { n, i }   current pushed into node n
+  const vsrcs: SourceBranch[] = []; // { p, n, v, rs, c }
+  const diodes: Junction[] = []; // { a, k, vf, ron, c, on }
+  const strong: [number, number][] = []; // [a, b] node-index pairs that give a DC path (for the floating-node analysis)
+  const attach = new Map<string, Attachment[]>(); // node name -> [{ id, type, term }]
+  const diagnostics: Diagnostic[] = [];
+  const shorted = new Set<string>();
+  const seen = new Set<string>();
 
-  const touch = (node, c, term) => {
+  const touch = (node: string, c: Component, term: number) => {
     if (!attach.has(node)) attach.set(node, []);
-    attach.get(node).push({ id: c.id, type: c.type, term });
+    attach.get(node)!.push({ id: c.id, type: c.type, term });
   };
-  const cond = (a, b, r) => {
+  const cond = (a: number, b: number, r: number) => {
     conds.push({ a, b, g: 1 / r });
     strong.push([a, b]);
   };
@@ -131,7 +410,7 @@ export function solve(circuit, options = {}) {
     if (c.id == null) throw new Error('circuit: component without an id');
     if (seen.has(c.id)) throw new Error('circuit: duplicate component id ' + c.id);
     seen.add(c.id);
-    const two = (x, y) => {
+    const two = (x: string, y: string) => {
       touch(x, c, 0);
       touch(y, c, 1);
       if (x === y) {
@@ -179,7 +458,7 @@ export function solve(circuit, options = {}) {
       case 'led':
       case 'diode': {
         const isLed = c.type === 'led';
-        const vf = c.vf ?? (isLed ? (LED_VF[c.color] ?? LED_VF.red) : 0.6);
+        const vf = c.vf ?? (isLed ? ((c.color && LED_VF[c.color]) ?? LED_VF.red) : 0.6);
         if (two(c.a, c.k)) {
           const a = N(c.a),
             k = N(c.k);
@@ -228,14 +507,15 @@ export function solve(circuit, options = {}) {
         break;
       }
       default:
-        throw new Error('circuit: unknown component type ' + c.type);
+        // Only reachable with a description that did not come through the types (c is `never` here).
+        throw new Error('circuit: unknown component type ' + (c as Component).type);
     }
   }
 
   // Which nodes have a DC path to ground? Union-find over the "strong" edges.
   const n = names.length;
   const parent = Array.from({ length: n + 1 }, (_, i) => i);
-  const find = (x) => {
+  const find = (x: number): number => {
     while (parent[x] !== x) {
       parent[x] = parent[parent[x]];
       x = parent[x];
@@ -250,9 +530,9 @@ export function solve(circuit, options = {}) {
   const m = vsrcs.length,
     size = n + m;
   const linear = () => {
-    const A = Array.from({ length: size }, () => new Array(size).fill(0));
-    const b = new Array(size).fill(0);
-    const stampG = (a, k, g) => {
+    const A = Array.from({ length: size }, () => new Array<number>(size).fill(0));
+    const b = new Array<number>(size).fill(0);
+    const stampG = (a: number, k: number, g: number) => {
       if (a >= 0) A[a][a] += g;
       if (k >= 0) A[k][k] += g;
       if (a >= 0 && k >= 0) {
@@ -288,14 +568,14 @@ export function solve(circuit, options = {}) {
     return gauss(A, b);
   };
 
-  let x = null,
+  let x: number[] | null = null,
     converged = false;
   for (let iter = 0; iter < 80; iter++) {
-    x = linear();
-    if (!x) break;
-    const V = (i) => (i < 0 ? 0 : x[i]);
-    let worst = null;
-    const wrong = [];
+    const xi = (x = linear());
+    if (!xi) break;
+    const V = (i: number) => (i < 0 ? 0 : xi[i]);
+    let worst: { d: Junction; viol: number } | null = null;
+    const wrong: Junction[] = [];
     for (const d of diodes) {
       const vd = V(d.a) - V(d.k);
       const viol = d.on ? d.vf - vd : vd - d.vf; // > 0 means the assumed state is inconsistent
@@ -309,28 +589,29 @@ export function solve(circuit, options = {}) {
       break;
     }
     if (iter < 12) for (const d of wrong) d.on = !d.on;
-    else worst.d.on = !worst.d.on;
+    else worst!.d.on = !worst!.d.on; // `wrong` is not empty, so `worst` was set in the loop above
   }
   if (!x) {
     diagnostics.push({ code: 'unsolvable', severity: 'error' });
-    return { ok: false, nodes: {}, floating: [], components: {}, diagnostics, v: () => NaN };
+    return { ok: false, nodes: {}, floating: [], components: {} as ResultMap<T[number]>, diagnostics, v: () => NaN };
   }
   if (!converged) diagnostics.push({ code: 'no-convergence', severity: 'warn' });
 
-  const Vi = (i) => (i < 0 ? 0 : x[i]);
-  const v = (name) => (name === gnd ? 0 : idx.has(name) ? x[idx.get(name)] : NaN);
-  const nodes = { [gnd]: 0 };
+  const sol = x;
+  const Vi = (i: number) => (i < 0 ? 0 : sol[i]);
+  const v = (name: string) => (name === gnd ? 0 : idx.has(name) ? sol[idx.get(name)!] : NaN);
+  const nodes: Record<string, number | null> = { [gnd]: 0 };
   names.forEach((nm, i) => {
-    nodes[nm] = isFloating[i] ? null : x[i];
+    nodes[nm] = isFloating[i] ? null : sol[i];
   });
   const floating = names.filter((_, i) => isFloating[i]);
-  const floats = (name) => name !== gnd && isFloating[idx.get(name)];
+  const floats = (name: string) => name !== gnd && isFloating[idx.get(name)!];
 
   // Per-component results.
-  const out = {};
+  const out: Record<string, ComponentResult> = {};
   const diodeOf = new Map(diodes.map((d) => [d.c.id, d]));
   vsrcs.forEach((s, j) => {
-    const i = -x[n + j];
+    const i = -sol[n + j];
     out[s.c.id] = { type: 'vsource', v: Vi(s.p) - Vi(s.n), i, p: (Vi(s.p) - Vi(s.n)) * i };
     const lim = s.c.ilimit ?? o.shortLimit;
     if (Math.abs(i) > lim)
@@ -386,7 +667,7 @@ export function solve(circuit, options = {}) {
             i: 0,
             p: 0,
             on: false,
-            vf: c.vf ?? LED_VF[c.color] ?? (c.type === 'led' ? LED_VF.red : 0.6),
+            vf: c.vf ?? (c.color && LED_VF[c.color]) ?? (c.type === 'led' ? LED_VF.red : 0.6),
           };
           break;
         }
@@ -448,12 +729,12 @@ export function solve(circuit, options = {}) {
   }
 
   // Floating islands (groups of nodes joined to each other but not to ground).
-  const islands = new Map();
+  const islands = new Map<number, string[]>();
   names.forEach((nm, i) => {
     if (isFloating[i]) {
       const r = find(i);
       if (!islands.has(r)) islands.set(r, []);
-      islands.get(r).push(nm);
+      islands.get(r)!.push(nm);
     }
   });
   for (const group of islands.values())
@@ -467,7 +748,9 @@ export function solve(circuit, options = {}) {
     diagnostics.push({ code: 'dangling', severity: 'warn', component: t.id, node, term: t.term });
   }
 
-  return { ok: true, nodes, floating, components: out, diagnostics, v };
+  // `out` holds one entry per component, built by the switch above from that component's own type; the mapped
+  // type only restates that per id, which the compiler cannot follow through the loop.
+  return { ok: true, nodes, floating, components: out as ResultMap<T[number]>, diagnostics, v };
 }
 
 /**
@@ -475,7 +758,12 @@ export function solve(circuit, options = {}) {
  * its input resistance (10 MΩ by default) is added between the probes before solving, which is why probing a
  * floating node gives a definite reading and can change the behaviour being measured.
  */
-export function measureVoltage(circuit, red, black, options = {}) {
+export function measureVoltage(
+  circuit: Circuit,
+  red: string,
+  black: string,
+  options: Partial<SolveOptions> = {},
+): number {
   const o = { ...DEFAULTS, ...options };
   if (red === black) return 0;
   const r = solve(
@@ -496,7 +784,7 @@ export function measureVoltage(circuit, red, black, options = {}) {
  * Resistance between two nodes with the circuit unpowered, as an ohmmeter or continuity tester sees it.
  * Sources and MCU pins are removed and diodes are treated as open. Returns Infinity for an open circuit.
  */
-export function resistanceBetween(circuit, a, b, options = {}) {
+export function resistanceBetween(circuit: Circuit, a: string, b: string, options: Partial<SolveOptions> = {}): number {
   if (a === b) return 0;
   const passive = circuit.components.filter((c) => ['resistor', 'wire', 'switch', 'pot'].includes(c.type));
   const itest = 1e-3;

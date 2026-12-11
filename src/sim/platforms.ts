@@ -78,10 +78,18 @@ const S = {
 export const SOURCES = S;
 
 /** A fact: text `v` (null when FACTS.md could not confirm it) plus the URL it came from. */
-const f = (v, src, extra) => ({ v, src, ...extra });
-const unv = (what, src) => ({ v: null, what, src });
+export interface Fact {
+  v: string | null;
+  src: string;
+  /** Unverified facts only: what the missing value is about. */
+  what?: string;
+  /** Block facts only: how the CPU reaches the block. Null when the address was not confirmed. */
+  reach?: string | null;
+}
+const f = (v: string, src: string, extra?: Pick<Fact, 'reach'>): Fact => ({ v, src, ...extra });
+const unv = (what: string, src: string): Fact => ({ v: null, what, src });
 /** Text for a fact; unverified facts never print a value. */
-export function show(fact) {
+export function show(fact: Fact | null | undefined): string {
   if (!fact) return UNVERIFIED;
   if (fact.v == null) return (fact.what ? fact.what + ': ' : '') + UNVERIFIED;
   return fact.v;
@@ -89,19 +97,116 @@ export function show(fact) {
 
 const KB = 1024,
   MB = 1024 * 1024;
-const hx = (n) => '0x' + (n >>> 0).toString(16).toUpperCase().padStart(8, '0');
-export function fmtSize(n) {
+const hx = (n: number): string => '0x' + (n >>> 0).toString(16).toUpperCase().padStart(8, '0');
+export function fmtSize(n: number): string {
   if (n >= MB && n % MB === 0) return n / MB + ' MB';
   if (n >= KB && n % KB === 0) return n / KB + ' KB';
   if (n >= MB) return (n / MB).toFixed(1) + ' MB';
   if (n >= KB) return (n / KB).toFixed(1) + ' KB';
   return n + ' bytes';
 }
-export const rangeText = (r) => `${hx(r.base)}–${hx(r.base + r.size - 1)}`;
+// A region of unknown size (null) is treated as size 0 here, which is what the arithmetic did before types were added.
+export const rangeText = (r: Pick<Region, 'base' | 'size'>): string =>
+  `${hx(r.base)}–${hx(r.base + (r.size ?? 0) - 1)}`;
 
 // Region `holds` roles are used by the memory-map quiz:
 // vector, code, rodata, data (initialised globals), bss, heap, stack, periph, system, rom, config
-const reg = (id, name, base, size, kind, holds, what, src, extra) => ({
+export type RegionRole =
+  | 'vector'
+  | 'code'
+  | 'rodata'
+  | 'data'
+  | 'bss'
+  | 'heap'
+  | 'stack'
+  | 'periph'
+  | 'system'
+  | 'rom'
+  | 'config'
+  | 'ramcode';
+export type RegionKind = 'flash' | 'ram' | 'periph' | 'system' | 'rom' | 'config';
+
+/** One range of a platform's address space. */
+export interface Region {
+  id: string;
+  name: string;
+  base: number;
+  /** Bytes; null when FACTS.md could not confirm the size. */
+  size: number | null;
+  kind: RegionKind;
+  holds: RegionRole[];
+  what: string;
+  src: string;
+  /** Id of the region this one is another view of (same physical memory). */
+  aliasOf?: string;
+  /** Error checking applied to accesses through this view. */
+  check?: string;
+}
+
+/** One stage of a platform's boot chain. */
+export interface BootStage {
+  id: string;
+  title: string;
+  where: string;
+  storage: 'core' | 'rom' | 'flash' | 'config';
+  /** Marks the first stage that someone who can rewrite program flash controls. */
+  firstMutable?: boolean;
+  does: Fact;
+  verifies: Fact;
+}
+
+/** The blocks of the MCU block diagram that carry a per-platform fact. */
+export type BlockId =
+  | 'cpu'
+  | 'flash'
+  | 'sram'
+  | 'rom'
+  | 'clock'
+  | 'intc'
+  | 'timers'
+  | 'gpio'
+  | 'uart'
+  | 'i2c'
+  | 'spi'
+  | 'adc'
+  | 'debug'
+  | 'security'
+  | 'pins';
+
+export type PlatformId = 'generic' | 'esp32' | 'max78000' | 'mspm0l2228';
+
+export interface Platform {
+  id: PlatformId;
+  name: string;
+  short: string;
+  /** True for the generic layout, which is not a real chip. */
+  illustrative?: boolean;
+  summary: string;
+  cores: Fact[];
+  isa: Fact[];
+  regions: Region[];
+  regionNotes?: Fact[];
+  /** A null block does not exist in this layout. */
+  blocks: Record<BlockId, Fact | null>;
+  peripherals: Fact[];
+  debug: Fact[];
+  security: Fact[];
+  boot: BootStage[];
+  /** The generic layout takes no part in the comparison lab. */
+  compare?: null;
+}
+
+const reg = (
+  id: string,
+  name: string,
+  base: number,
+  size: number | null,
+  kind: RegionKind,
+  holds: RegionRole[],
+  what: string,
+  src: string,
+  extra?: Pick<Region, 'aliasOf' | 'check'>,
+): Region => ({
   id,
   name,
   base,
@@ -113,7 +218,7 @@ const reg = (id, name, base, size, kind, holds, what, src, extra) => ({
   ...extra,
 });
 
-const generic = {
+const generic: Platform = {
   id: 'generic',
   name: 'Generic Cortex-M-style MCU',
   short: 'Generic',
@@ -252,7 +357,7 @@ const generic = {
   compare: null,
 };
 
-const esp32 = {
+const esp32: Platform = {
   id: 'esp32',
   name: 'ESP32 (original)',
   short: 'ESP32',
@@ -479,7 +584,7 @@ const esp32 = {
   ],
 };
 
-const max78000 = {
+const max78000: Platform = {
   id: 'max78000',
   name: 'MAX78000 (MAX78000FTHR board)',
   short: 'MAX78000',
@@ -668,7 +773,7 @@ const max78000 = {
   ],
 };
 
-const mspm0l2228 = {
+const mspm0l2228: Platform = {
   id: 'mspm0l2228',
   name: 'TI MSPM0L2228',
   short: 'MSPM0L2228',
@@ -918,12 +1023,15 @@ const mspm0l2228 = {
   ],
 };
 
-export const PLATFORMS = { generic, esp32, max78000, mspm0l2228 };
-export const PLATFORM_IDS = Object.keys(PLATFORMS);
-export const getPlatform = (id) => PLATFORMS[id] || PLATFORMS.generic;
+export const PLATFORMS: Record<PlatformId, Platform> = { generic, esp32, max78000, mspm0l2228 };
+export const PLATFORM_IDS = Object.keys(PLATFORMS) as PlatformId[];
+/** True when `id` names a platform. Widget props arrive as untyped lesson content, so they are narrowed with this. */
+export const isPlatformId = (id: unknown): id is PlatformId => (PLATFORM_IDS as readonly unknown[]).includes(id);
+export const getPlatform = (id: string): Platform =>
+  (PLATFORMS as Partial<Record<string, Platform>>)[id] || PLATFORMS.generic;
 
 /** Region of a platform that contains `addr`, or null. Regions with unknown size match only their base. */
-export function regionAt(platformId, addr) {
+export function regionAt(platformId: string, addr: number): Region | null {
   const p = getPlatform(platformId);
   addr = addr >>> 0;
   for (const r of p.regions) {
@@ -938,7 +1046,25 @@ export function regionAt(platformId, addr) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Comparison axes for the platform comparison lab. Each cell is a list of facts.
-export const AXES = [
+export type AxisId =
+  | 'cpu'
+  | 'isa'
+  | 'memory'
+  | 'peripherals'
+  | 'debug'
+  | 'devenv'
+  | 'rtos'
+  | 'security'
+  | 'boot'
+  | 'attack';
+export interface Axis {
+  id: AxisId;
+  title: string;
+}
+/** The platforms the comparison lab covers: the real chips. */
+export type ComparePlatformId = Exclude<PlatformId, 'generic'>;
+
+export const AXES: Axis[] = [
   { id: 'cpu', title: 'CPU architecture' },
   { id: 'isa', title: 'Instruction set' },
   { id: 'memory', title: 'Memory organisation' },
@@ -951,7 +1077,7 @@ export const AXES = [
   { id: 'attack', title: 'Attack surface' },
 ];
 
-const regionFacts = (p) =>
+const regionFacts = (p: Platform): Fact[] =>
   p.regions
     .filter((r) => ['flash', 'sram', 'dram', 'drom', 'irom', 'iram', 'rom', 'nonmain'].includes(r.id))
     .map((r) =>
@@ -960,10 +1086,10 @@ const regionFacts = (p) =>
         r.src,
       ),
     );
-const bootFacts = (p) =>
+const bootFacts = (p: Platform): Fact[] =>
   p.boot.filter((b) => b.id !== 'reset').map((b) => f(`${b.title} — verifies: ${show(b.verifies)}`, b.verifies.src));
 
-export const COMPARE = {
+export const COMPARE: Record<ComparePlatformId, Record<AxisId, Fact[]>> = {
   esp32: {
     cpu: esp32.cores,
     isa: esp32.isa,

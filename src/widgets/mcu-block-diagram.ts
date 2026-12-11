@@ -1,10 +1,28 @@
 // Clickable block diagram of a microcontroller, with button-stepped traces of three operations across the blocks.
-import { h, s, clear } from '../core/dom.ts';
+import { h, s, clear, type Child } from '../core/dom.ts';
 import { inline } from '../core/md.ts';
-import { PLATFORMS, PLATFORM_IDS, getPlatform, show, UNVERIFIED } from '../sim/platforms.ts';
+import { PLATFORMS, PLATFORM_IDS, getPlatform, isPlatformId, show, UNVERIFIED } from '../sim/platforms.ts';
+import type { BlockId, Fact, PlatformId } from '../sim/platforms.ts';
+import type { WidgetContext } from './types.ts';
+
+/** Every block drawn: the ones a platform has a fact for, plus the bus that joins them. */
+export type DiagramBlockId = BlockId | 'bus';
+export interface BlockInfo {
+  label: string;
+  what: string;
+}
+export interface TraceStep {
+  /** Blocks lit during this step. */
+  on: DiagramBlockId[];
+  text: string;
+}
+export interface Trace {
+  title: string;
+  steps: TraceStep[];
+}
 
 /** What each block is, independent of the chip. */
-export const BLOCKS = {
+export const BLOCKS: Record<DiagramBlockId, BlockInfo> = {
   cpu: {
     label: 'CPU core',
     what: 'Executes instructions one after another: fetch from memory, decode, execute. It has no idea what a "pin" or a "UART" is — it only reads and writes addresses on the bus.',
@@ -72,7 +90,7 @@ export const BLOCKS = {
 };
 
 /** Operation traces. Each step lights the blocks involved; nothing plays by itself. */
-export const TRACES = {
+export const TRACES: Record<string, Trace> = {
   'gpio-write': {
     title: 'Write a GPIO output',
     steps: [
@@ -163,26 +181,32 @@ export const TRACES = {
   },
 };
 
-const TOP = [
+// [block, x, width]
+const TOP: [BlockId, number, number][] = [
   ['cpu', 20, 150],
   ['flash', 190, 110],
   ['sram', 316, 110],
   ['rom', 442, 110],
   ['debug', 568, 110],
 ];
-const BOT = ['clock', 'intc', 'timers', 'gpio', 'uart', 'i2c', 'spi', 'adc', 'security'];
-const HAS_PINS = new Set(['gpio', 'uart', 'i2c', 'spi', 'adc']);
-const HAS_IRQ = new Set(['timers', 'gpio', 'uart', 'i2c', 'spi', 'adc']);
+const BOT: BlockId[] = ['clock', 'intc', 'timers', 'gpio', 'uart', 'i2c', 'spi', 'adc', 'security'];
+const HAS_PINS = new Set<BlockId>(['gpio', 'uart', 'i2c', 'spi', 'adc']);
+const HAS_IRQ = new Set<BlockId>(['timers', 'gpio', 'uart', 'i2c', 'spi', 'adc']);
 
-export default function mount(el, props = {}, ctx) {
-  let pid = PLATFORM_IDS.includes(props.platform) ? props.platform : 'generic';
-  let sel = 'cpu';
-  let trace = null,
+interface Props {
+  /** Platform shown first. */
+  platform?: string;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  let pid: PlatformId = isPlatformId(props.platform) ? props.platform : 'generic';
+  let sel: DiagramBlockId = 'cpu';
+  let trace: string | null = null,
     ti = 0;
   const root = h('div', { class: 'mcu-block-diagram' });
   el.append(root);
 
-  function blockFact(id) {
+  function blockFact(id: DiagramBlockId): Fact | null {
     const p = getPlatform(pid);
     if (id === 'bus') return null;
     return p.blocks[id];
@@ -191,7 +215,7 @@ export default function mount(el, props = {}, ctx) {
   function draw() {
     clear(root);
     const p = getPlatform(pid);
-    const lit = new Set(trace ? TRACES[trace].steps[ti].on : []);
+    const lit = new Set<DiagramBlockId>(trace ? TRACES[trace].steps[ti].on : []);
     root.append(
       h(
         'div',
@@ -222,14 +246,14 @@ export default function mount(el, props = {}, ctx) {
       role: 'group',
       'aria-label': 'Block diagram of ' + p.name,
     });
-    const block = (id, x, y, w, hgt, label) => {
+    const block = (id: DiagramBlockId, x: number, y: number, w: number, hgt: number, label?: string | null) => {
       const absent = id !== 'bus' && id !== 'pins' && p.blocks[id] === null;
       const cls =
         'mcu-block-diagram-b' + (sel === id ? ' sel' : '') + (lit.has(id) ? ' lit' : '') + (absent ? ' absent' : '');
       const pick = () => {
         sel = id;
         draw();
-        root.querySelector('[data-b="' + id + '"]')?.focus({ preventScroll: true });
+        root.querySelector<SVGElement>('[data-b="' + id + '"]')?.focus({ preventScroll: true });
       };
       const g = s(
         'g',
@@ -241,7 +265,7 @@ export default function mount(el, props = {}, ctx) {
           'aria-label': (label || BLOCKS[id].label) + (absent ? ' (not present in this layout)' : ''),
           'aria-pressed': String(sel === id),
           onclick: pick,
-          onkeydown: (e) => {
+          onkeydown: (e: KeyboardEvent) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               pick();
@@ -258,7 +282,7 @@ export default function mount(el, props = {}, ctx) {
       svg.append(g);
     };
     // wires first so blocks paint over them
-    const wire = (x1, y1, x2, y2, cls = '') =>
+    const wire = (x1: number, y1: number, x2: number, y2: number, cls = '') =>
       svg.append(s('line', { x1, y1, x2, y2, class: 'mcu-block-diagram-w ' + cls }));
     for (const [id, x, w] of TOP) wire(x + w / 2, 90, x + w / 2, 150, lit.has(id) && lit.has('bus') ? 'lit' : '');
     BOT.forEach((id, i) => {
@@ -355,7 +379,7 @@ export default function mount(el, props = {}, ctx) {
                   ti++;
                   if (ti === t.steps.length - 1) ctx?.complete?.();
                   draw();
-                  root.querySelector('.mcu-block-diagram-trace .btn:not(.ghost)')?.focus({ preventScroll: true });
+                  root.querySelector<HTMLElement>('.mcu-block-diagram-trace .btn:not(.ghost)')?.focus({ preventScroll: true });
                 },
               },
               'Next step',
@@ -381,7 +405,7 @@ export default function mount(el, props = {}, ctx) {
     const b = BLOCKS[sel];
     const fact = blockFact(sel);
     const dl = h('dl', { class: 'w-kv mcu-block-diagram-kv' });
-    const row = (k, v) => dl.append(h('dt', {}, k), h('dd', {}, v));
+    const row = (k: string, v: Child) => dl.append(h('dt', {}, k), h('dd', {}, v));
     row('What it does', b.what);
     if (sel === 'bus')
       row(

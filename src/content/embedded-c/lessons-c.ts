@@ -1075,11 +1075,11 @@ int main(void)
         explain: [
           {
             lines: '8-10',
-            md: 'At \`-O2\` GCC does not reload \`*w\` after the store through \`h\`: the types differ, so by the rule the store cannot have touched it, and the function returns the constant 1.',
+            md: 'At `-O2` GCC does not reload `*w` after the store through `h`: the types differ, so by the rule the store cannot have touched it, and the function returns the constant 1.',
           },
           {
             lines: '16',
-            md: 'Both pointers refer to \`word\`. The cast silences the type checker; it does not make the access legal.',
+            md: 'Both pointers refer to `word`. The cast silences the type checker; it does not make the access legal.',
           },
         ],
       },

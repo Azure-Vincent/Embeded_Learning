@@ -23,19 +23,59 @@ export const SCB = {
   BFAR: 0xe000ed38,
 };
 
+/** What a step can report: a fault taken, core lockup, or an SVC/BKPT instruction reached. */
+export type SimEvent =
+  | { type: 'hardfault'; cfsr: number; addr: number | undefined; frame: number; from: number }
+  | { type: 'lockup' }
+  | { type: 'svc'; imm: number }
+  | { type: 'bkpt'; imm: number };
+
+/** A mapped memory region for an address: [backing bytes, offset into them, writable]. */
+export type MemRegion = [bytes: Uint8Array, offset: number, writable: boolean];
+
+/** Word-addressed devices outside flash and RAM. */
+export interface Peripherals {
+  reset(): void;
+  has(addr: number): boolean;
+  read(addr: number): number;
+  write(addr: number, v: number): void;
+}
+
+export interface ArmSimOptions {
+  flashBase?: number;
+  flashSize?: number;
+  ramBase?: number;
+  ramSize?: number;
+  peripherals?: BenchPeripherals;
+}
+
+/** A flag bit of the status register: 0 or 1. */
+type Bit = number;
+
 class Fault {
-  constructor(cfsr, addr) {
+  cfsr: number;
+  /** Faulting data address; only set for bus faults with BFARVALID. */
+  addr: number | undefined;
+  constructor(cfsr: number, addr?: number) {
     this.cfsr = cfsr;
     this.addr = addr;
   }
 }
 
 /** The handful of Bench-MCU peripherals the debug programs touch (see docs/BENCH_MCU.md). Fictional. */
-export class BenchPeripherals {
+export class BenchPeripherals implements Peripherals {
+  gpioDir = 0;
+  gpioOut = 0;
+  uartCtrl = 0;
+  uartTx = '';
+  adcCtrl = 0;
+  adcStatus = 0;
+  adcData = 0;
+  adcValue = 2748;
   constructor() {
     this.reset();
   }
-  reset() {
+  reset(): void {
     this.gpioDir = 0;
     this.gpioOut = 0;
     this.uartCtrl = 0;
@@ -45,10 +85,10 @@ export class BenchPeripherals {
     this.adcData = 0;
     this.adcValue = 2748;
   }
-  has(addr) {
+  has(addr: number): boolean {
     return addr >= 0x40000000 && addr < 0x40004000;
   }
-  read(addr) {
+  read(addr: number): number {
     switch (addr) {
       case 0x40000000:
         return this.gpioDir;
@@ -69,7 +109,7 @@ export class BenchPeripherals {
         return 0;
     }
   }
-  write(addr, v) {
+  write(addr: number, v: number): void {
     switch (addr) {
       case 0x40000000:
         this.gpioDir = v & 0xffff;
@@ -97,13 +137,36 @@ export class BenchPeripherals {
 }
 
 export class ArmSim {
+  flashBase: number;
+  flash: Uint8Array;
+  ramBase: number;
+  ram: Uint8Array;
+  periph: BenchPeripherals;
+  /** r0-r12, sp (13), lr (14), pc (15) */
+  r: Uint32Array;
+  N: Bit = 0;
+  Z: Bit = 0;
+  C: Bit = 0;
+  V: Bit = 0;
+  /** Thumb state bit of the EPSR. */
+  T: Bit = 1;
+  /** Exception number being handled; 0 in thread mode. */
+  ipsr = 0;
+  cfsr = 0;
+  hfsr = 0;
+  bfar = 0;
+  mmfar = 0;
+  lockup = false;
+  steps = 0;
+  event: SimEvent | null = null;
+
   constructor({
     flashBase = 0x08000000,
     flashSize = 0x10000,
     ramBase = 0x20000000,
     ramSize = 0x10000,
     peripherals = new BenchPeripherals(),
-  } = {}) {
+  }: ArmSimOptions = {}) {
     this.flashBase = flashBase;
     this.flash = new Uint8Array(flashSize).fill(0xff);
     this.ramBase = ramBase;
@@ -113,14 +176,14 @@ export class ArmSim {
     this.reset();
   }
 
-  eraseFlash() {
+  eraseFlash(): void {
     this.flash.fill(0xff);
   }
-  loadFlash(addr, bytes) {
+  loadFlash(addr: number, bytes: Uint8Array): void {
     this.flash.set(bytes, addr - this.flashBase);
   }
 
-  reset() {
+  reset(): void {
     this.r.fill(0);
     this.N = this.Z = this.C = this.V = 0;
     this.T = 1;
@@ -134,8 +197,9 @@ export class ArmSim {
     this.event = null;
     this.ram.fill(0);
     this.periph.reset();
-    const sp = this.peek32(this.flashBase),
-      pc = this.peek32(this.flashBase + 4);
+    // An unmapped read is undefined, which the bit operations below treated as 0.
+    const sp = this.peek32(this.flashBase) ?? 0,
+      pc = this.peek32(this.flashBase + 4) ?? 0;
     this.r[13] = sp & ~3;
     this.r[14] = 0xffffffff;
     if (pc === 0xffffffff) {
@@ -148,10 +212,10 @@ export class ArmSim {
     }
   }
 
-  get xpsr() {
+  get xpsr(): number {
     return ((this.N << 31) | (this.Z << 30) | (this.C << 29) | (this.V << 28) | (this.T << 24) | this.ipsr) >>> 0;
   }
-  set xpsr(v) {
+  set xpsr(v: number) {
     this.N = v >>> 31;
     this.Z = (v >>> 30) & 1;
     this.C = (v >>> 29) & 1;
@@ -161,14 +225,14 @@ export class ArmSim {
   }
 
   /* ---- memory ---- */
-  region(addr) {
+  region(addr: number): MemRegion | null {
     let o = addr - this.flashBase;
     if (o >= 0 && o < this.flash.length) return [this.flash, o, false];
     o = addr - this.ramBase;
     if (o >= 0 && o < this.ram.length) return [this.ram, o, true];
     return null;
   }
-  scbRead(addr) {
+  scbRead(addr: number): number {
     switch (addr) {
       case SCB.CPUID:
         return 0x410fc241; // Cortex-M4 r0p1
@@ -189,12 +253,12 @@ export class ArmSim {
     }
   }
   /** Word-level device access. Returns undefined when nothing is mapped there. */
-  devRead(addr) {
+  devRead(addr: number): number | undefined {
     if (this.periph.has(addr)) return this.periph.read(addr) >>> 0;
     if (addr >= 0xe000ed00 && addr < 0xe000ed40) return this.scbRead(addr);
     return undefined;
   }
-  devWrite(addr, v) {
+  devWrite(addr: number, v: number): boolean {
     if (this.periph.has(addr)) {
       this.periph.write(addr, v >>> 0);
       return true;
@@ -207,14 +271,14 @@ export class ArmSim {
     return false;
   }
   /** Debugger read without side effects or faults; undefined when unmapped. */
-  peek8(addr) {
+  peek8(addr: number): number | undefined {
     addr >>>= 0;
     const m = this.region(addr);
     if (m) return m[0][m[1]];
     const w = this.devRead((addr & ~3) >>> 0);
     return w === undefined ? undefined : (w >>> ((addr & 3) * 8)) & 0xff;
   }
-  peek(addr, size) {
+  peek(addr: number, size: number): number | undefined {
     let v = 0;
     for (let i = size - 1; i >= 0; i--) {
       const b = this.peek8(addr + i);
@@ -223,11 +287,11 @@ export class ArmSim {
     }
     return v;
   }
-  peek32(addr) {
+  peek32(addr: number): number | undefined {
     return this.peek(addr, 4);
   }
   /** Debugger write. Returns false when the address is unmapped or is flash. */
-  poke(addr, size, value) {
+  poke(addr: number, size: number, value: number): boolean {
     addr >>>= 0;
     const m = this.region(addr);
     if (m) {
@@ -238,7 +302,7 @@ export class ArmSim {
     if (size === 4) return this.devWrite(addr, value);
     return false;
   }
-  read(addr, size) {
+  read(addr: number, size: number): number {
     addr >>>= 0;
     const m = this.region(addr);
     if (m && m[1] + size <= m[0].length) {
@@ -250,7 +314,7 @@ export class ArmSim {
     if (w === undefined) throw new Fault(CFSR.PRECISERR | CFSR.BFARVALID, addr);
     return size === 4 ? w : (w >>> ((addr & 3) * 8)) & (size === 1 ? 0xff : 0xffff);
   }
-  write(addr, size, value) {
+  write(addr: number, size: number, value: number): void {
     addr >>>= 0;
     const m = this.region(addr);
     if (m && m[2] && m[1] + size <= m[0].length) {
@@ -263,13 +327,13 @@ export class ArmSim {
   }
 
   /* ---- flags ---- */
-  nz(v) {
+  nz(v: number): number {
     v >>>= 0;
     this.N = v >>> 31;
     this.Z = v === 0 ? 1 : 0;
     return v;
   }
-  adc(a, b, carry) {
+  adc(a: number, b: number, carry: number): number {
     a >>>= 0;
     b >>>= 0;
     const sum = a + b + carry;
@@ -278,7 +342,7 @@ export class ArmSim {
     this.V = ((~(a ^ b) & (a ^ res)) >>> 31) & 1;
     return this.nz(res);
   }
-  cond(c) {
+  cond(c: number): boolean | Bit {
     switch (c) {
       case 0:
         return this.Z;
@@ -315,7 +379,7 @@ export class ArmSim {
 
   /* ---- control flow ---- */
   /** BX, BLX and POP {pc}: bit 0 selects Thumb state; in handler mode an EXC_RETURN value returns from the exception. */
-  branchX(addr) {
+  branchX(addr: number): void {
     addr >>>= 0;
     if (this.ipsr !== 0 && addr >>> 28 === 0xf) {
       this.exceptionReturn();
@@ -324,9 +388,9 @@ export class ArmSim {
     this.T = addr & 1;
     this.r[15] = addr & ~1;
   }
-  takeFault(f, returnAddr) {
+  takeFault(f: Fault, returnAddr: number): void {
     this.cfsr |= f.cfsr;
-    if (f.cfsr & CFSR.BFARVALID) this.bfar = f.addr >>> 0;
+    if (f.cfsr & CFSR.BFARVALID) this.bfar = (f.addr ?? 0) >>> 0;
     if (this.ipsr !== 0) {
       this.enterLockup();
       return;
@@ -352,32 +416,32 @@ export class ArmSim {
     this.r[13] = frame;
     this.r[14] = EXC_RETURN_THREAD_MSP;
     this.ipsr = 3;
-    const vec = this.peek32(this.flashBase + 12);
+    const vec = this.peek32(this.flashBase + 12) ?? 0;
     this.T = vec & 1;
     this.r[15] = vec & ~1;
     this.event = { type: 'hardfault', cfsr: f.cfsr, addr: f.addr, frame, from: returnAddr >>> 0 };
   }
-  enterLockup() {
+  enterLockup(): void {
     this.lockup = true;
     this.r[15] = 0xfffffffe;
     this.event = { type: 'lockup' };
   }
-  exceptionReturn() {
+  exceptionReturn(): void {
     const f = this.r[13];
-    this.r[0] = this.peek32(f);
-    this.r[1] = this.peek32(f + 4);
-    this.r[2] = this.peek32(f + 8);
-    this.r[3] = this.peek32(f + 12);
-    this.r[12] = this.peek32(f + 16);
-    this.r[14] = this.peek32(f + 20);
-    this.r[15] = this.peek32(f + 24) & ~1;
-    const psr = this.peek32(f + 28);
+    this.r[0] = this.peek32(f) ?? 0;
+    this.r[1] = this.peek32(f + 4) ?? 0;
+    this.r[2] = this.peek32(f + 8) ?? 0;
+    this.r[3] = this.peek32(f + 12) ?? 0;
+    this.r[12] = this.peek32(f + 16) ?? 0;
+    this.r[14] = this.peek32(f + 20) ?? 0;
+    this.r[15] = (this.peek32(f + 24) ?? 0) & ~1;
+    const psr = this.peek32(f + 28) ?? 0;
     this.xpsr = psr & ~0x200;
     this.r[13] = (f + 32 + ((psr >>> 9) & 1) * 4) >>> 0;
   }
 
   /** Execute one instruction. Sets this.event when something notable happened (fault, lockup, bkpt, svc). */
-  step() {
+  step(): void {
     this.event = null;
     if (this.lockup) {
       this.event = { type: 'lockup' };
@@ -396,7 +460,7 @@ export class ArmSim {
     }
   }
 
-  exec(insn, pc) {
+  exec(insn: number, pc: number): void {
     const r = this.r;
     const pcv = (pc + 4) >>> 0; // value the instruction sees when it reads PC
     let next = (pc + 2) >>> 0;
@@ -415,7 +479,7 @@ export class ArmSim {
         } else {
           const v = r[mid],
             type = (insn >>> 11) & 3;
-          let res;
+          let res: number;
           if (type === 0) {
             res = imm5 ? v << imm5 : v;
             if (imm5) this.C = (v >>> (32 - imm5)) & 1;
@@ -452,7 +516,7 @@ export class ArmSim {
         }
         const rm = (insn >>> 3) & 15,
           rd = lo | ((insn >>> 4) & 8);
-        const val = (n) => (n === 15 ? pcv : r[n]);
+        const val = (n: number): number => (n === 15 ? pcv : r[n]);
         switch ((insn >>> 8) & 3) {
           case 0: {
             const v = (val(rd) + val(rm)) >>> 0;
@@ -534,14 +598,17 @@ export class ArmSim {
         r[hi8] = (insn & 0x800 ? r[13] : pcv & ~3) + imm8 * 4;
         break;
       case 11:
-        next = this.misc(insn, pc, next);
-        if (next === null) return;
+        {
+          const after = this.misc(insn, pc, next);
+          if (after === null) return;
+          next = after;
+        }
         break;
       case 12: {
         let addr = r[hi8];
         if (insn & 0x800) {
           // LDM
-          const vals = [];
+          const vals: [reg: number, value: number][] = [];
           for (let i = 0; i < 8; i++)
             if (insn & (1 << i)) {
               vals.push([i, this.read(addr, 4)]);
@@ -592,7 +659,7 @@ export class ArmSim {
     r[15] = next;
   }
 
-  dataProc(op, m, d) {
+  dataProc(op: number, m: number, d: number): void {
     const r = this.r,
       a = r[d],
       b = r[m];
@@ -676,7 +743,8 @@ export class ArmSim {
     }
   }
 
-  misc(insn, pc, next) {
+  /** Returns the next pc, or null when the instruction has already branched (POP {pc}). */
+  misc(insn: number, pc: number, next: number): number | null {
     const r = this.r,
       lo = insn & 7,
       mid = (insn >>> 3) & 7;
@@ -709,13 +777,13 @@ export class ArmSim {
       case 13: {
         // POP
         let addr = r[13];
-        const vals = [];
+        const vals: [reg: number, value: number][] = [];
         for (let i = 0; i < 8; i++)
           if (insn & (1 << i)) {
             vals.push([i, this.read(addr, 4)]);
             addr += 4;
           }
-        let target = null;
+        let target: number | null = null;
         if (insn & 0x100) {
           target = this.read(addr, 4);
           addr += 4;
@@ -754,7 +822,7 @@ export class ArmSim {
    * Call a function the way AAPCS does (arguments in r0-r3, return address in LR) and run until it returns.
    * For tests. Returns r0, or throws if the function faults or does not return within maxSteps.
    */
-  call(addr, args = [], maxSteps = 2000000) {
+  call(addr: number, args: number[] = [], maxSteps = 2000000): number {
     const magic = 0x0800fffe; // inside flash, never reached by the test programs
     this.lockup = false;
     this.ipsr = 0;

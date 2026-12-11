@@ -241,9 +241,9 @@ int main(void)
             },
           ],
           hints: [
-            'Work out the expected result by hand first: start \`0x0113\`, set bit 5, clear bit 0, toggle bit 9. Which register does each of those three jobs?',
+            'Work out the expected result by hand first: start `0x0113`, set bit 5, clear bit 0, toggle bit 9. Which register does each of those three jobs?',
             'Each of the three registers takes a mask: a 1 means "act on this pin", a 0 means "leave it". So each statement names exactly one pin.',
-            'These registers are write-only. Use \`=\`, never \`|=\`: an OR would first read a register that has no meaningful read value. The first statement is \`GPIO_SET = (1u << 5);\`.',
+            'These registers are write-only. Use `=`, never `|=`: an OR would first read a register that has no meaningful read value. The first statement is `GPIO_SET = (1u << 5);`.',
           ],
           explain:
             'Each statement compiles to a single store. An interrupt can arrive between any two of them, change other pins of the port, and nothing is lost, because no statement carries a stale copy of the latch.',
@@ -392,12 +392,12 @@ int main(void)
             },
           ],
           hints: [
-            'Run the starter first. \`lost\` is not zero. Between which two of the three statements in \`led_toggle()\` must the handler run for an edge to be undone?',
+            'Run the starter first. `lost` is not zero. Between which two of the three statements in `led_toggle()` must the handler run for an edge to be undone?',
             'The damage is done by the STORE: it writes back a copy of the whole port taken before the handler changed pin 7. Which Bench-MCU register changes pin 3 without needing a copy of the port at all?',
-            'Replace the three statements with one write of the pin-3 mask to \`GPIO_TOGGLE\`.',
+            'Replace the three statements with one write of the pin-3 mask to `GPIO_TOGGLE`.',
           ],
           explain:
-            'With \`GPIO_TOGGLE = (1u << 3);\` main never holds a copy of the port, so there is nothing stale to write back; the handler can run before or after that single store and both changes survive. Disabling interrupts around the three statements would also work, at the cost of interrupt latency. In the starter the handler lands in the gap dozens of times in 200 passes only because the simulated timer is absurdly fast compared with the loop; on a real board the same bug might show once an hour, which makes it far harder to find.',
+            'With `GPIO_TOGGLE = (1u << 3);` main never holds a copy of the port, so there is nothing stale to write back; the handler can run before or after that single store and both changes survive. Disabling interrupts around the three statements would also work, at the cost of interrupt latency. In the starter the handler lands in the gap dozens of times in 200 passes only because the simulated timer is absurdly fast compared with the loop; on a real board the same bug might show once an hour, which makes it far harder to find.',
         },
       },
 
@@ -673,7 +673,7 @@ often, or calibrate the RC oscillator against a known reference.`,
         t: 'callout',
         kind: 'mistake',
         title: 'Changing the system clock and forgetting everything derived from it',
-        md: 'Baud divisors, timer prescalers, ADC sample times, flash wait states and the SysTick reload were all computed for the old frequency. Switching the clock source without recomputing them breaks every one at once. Keep one function that owns the clock configuration, and derive the rest from a single \`system_clock_hz\` value.',
+        md: 'Baud divisors, timer prescalers, ADC sample times, flash wait states and the SysTick reload were all computed for the old frequency. Switching the clock source without recomputing them breaks every one at once. Keep one function that owns the clock configuration, and derive the rest from a single `system_clock_hz` value.',
       },
 
       {
@@ -1012,7 +1012,7 @@ bool uart_get(uint8_t *out)
         explain: [
           {
             lines: '6-8',
-            md: 'A ring buffer with one writer per index. The ISR only writes \`rx_head\`; main only writes \`rx_tail\`. Each index is a single aligned 32-bit word, which a 32-bit CPU loads or stores in one instruction, so neither side ever sees a half-updated index.',
+            md: 'A ring buffer with one writer per index. The ISR only writes `rx_head`; main only writes `rx_tail`. Each index is a single aligned 32-bit word, which a 32-bit CPU loads or stores in one instruction, so neither side ever sees a half-updated index.',
           },
           {
             lines: '12',
@@ -1024,7 +1024,7 @@ bool uart_get(uint8_t *out)
           },
           {
             lines: '23-28',
-            md: 'Main reads \`rx_head\` once. If the ISR runs right after, main simply sees the extra byte on its next call.',
+            md: 'Main reads `rx_head` once. If the ISR runs right after, main simply sees the extra byte on its next call.',
           },
         ],
       },
@@ -1382,12 +1382,12 @@ int main(void)
           ],
           hints: [
             'What does the hardware change when the period ends, and where can your code see it? What must your code do so that the *next* period can be told apart from this one?',
-            'The loop condition is "flag bit is still 0". Mask the status register with \`TIM_EXPIRED\` before comparing.',
-            'Put \`polls++\` in the loop body. The final \`waited=1\` is only printed if the three waits together polled at least 30 times, which they cannot do unless each wait really spans a timer period.',
-            'To clear a write-1-to-clear bit, assign the mask: \`TIM_STATUS = TIM_EXPIRED;\`. Writing 0 does nothing.',
+            'The loop condition is "flag bit is still 0". Mask the status register with `TIM_EXPIRED` before comparing.',
+            'Put `polls++` in the loop body. The final `waited=1` is only printed if the three waits together polled at least 30 times, which they cannot do unless each wait really spans a timer period.',
+            'To clear a write-1-to-clear bit, assign the mask: `TIM_STATUS = TIM_EXPIRED;`. Writing 0 does nothing.',
           ],
           explain:
-            'With a 40-tick period and three waits, a correct program polls far more than 30 times, and the second test stops the simulation part-way to check that the toggles really are a period apart. If the flag is never cleared, only the first wait blocks. On real hardware the same bug shows as a "delay" that works once and then returns instantly. \`TIM_STATUS |= TIM_EXPIRED;\` is rejected by the first test: it happens to work on this register, which has a single flag, but a read-modify-write of a W1C register writes back every flag that was set and clears them all.',
+            'With a 40-tick period and three waits, a correct program polls far more than 30 times, and the second test stops the simulation part-way to check that the toggles really are a period apart. If the flag is never cleared, only the first wait blocks. On real hardware the same bug shows as a "delay" that works once and then returns instantly. `TIM_STATUS |= TIM_EXPIRED;` is rejected by the first test: it happens to work on this register, which has a single flag, but a read-modify-write of a W1C register writes back every flag that was set and clears them all.',
         },
       },
 

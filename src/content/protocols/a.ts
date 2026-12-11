@@ -2,7 +2,7 @@
 
 // ---- small helpers that draw digital waveforms as inline SVG ----
 const CELL = 44;
-function trace(levels, yHigh, yLow, x0 = 70, cell = CELL) {
+function trace(levels: number[], yHigh: number, yLow: number, x0 = 70, cell = CELL) {
   let d = `M${x0} ${levels[0] ? yHigh : yLow}`;
   levels.forEach((v, i) => {
     const y = v ? yHigh : yLow;
@@ -10,7 +10,7 @@ function trace(levels, yHigh, yLow, x0 = 70, cell = CELL) {
   });
   return d;
 }
-const txt = (x, y, s, extra = '') =>
+const txt = (x: number, y: number, s: string | number, extra = '') =>
   `<text x="${x}" y="${y}" font-size="12" fill="currentColor" text-anchor="middle" ${extra}>${s}</text>`;
 
 // 'A' = 0x41 = 0100 0001, sent LSB first: 1 0 0 0 0 0 1 0
@@ -188,7 +188,7 @@ Use bit-banging when the protocol is slow or you own the clock, when you have ru
       {
         t: 'exercise',
         prompt:
-          'The \`shift_out\` loop above takes about 5 µs per bit in total once the GPIO calls are included. Ignoring any gaps between bytes, how many milliseconds does it take to send 1024 bytes?',
+          'The `shift_out` loop above takes about 5 µs per bit in total once the GPIO calls are included. Ignoring any gaps between bytes, how many milliseconds does it take to send 1024 bytes?',
         hints: [
           'How many bits is 1024 bytes on a link with no start or stop bits?',
           '1024 × 8 = 8192 bits. Each one takes 5 µs.',
@@ -408,7 +408,7 @@ Sampling in the middle matters because that is the point furthest from both edge
       {
         t: 'exercise',
         prompt:
-          'A logic capture of one 8N1 frame shows these levels, one per bit time, starting at the falling edge: \`0 0 1 0 1 1 0 1 0 1\`. What byte was sent? Answer in hex (for example 0x41).',
+          'A logic capture of one 8N1 frame shows these levels, one per bit time, starting at the falling edge: `0 0 1 0 1 1 0 1 0 1`. What byte was sent? Answer in hex (for example 0x41).',
         hints: [
           'Strip the first level (start bit) and the last (stop bit). Eight levels remain.',
           'The remaining levels are 0 1 0 1 1 0 1 0, in the order bit 0, bit 1, … bit 7.',
@@ -531,7 +531,7 @@ void link_demo(void)
         explain: [
           {
             lines: '10-17',
-            md: 'This struct is 8N1 at 115200 spelled out. The driver turns the baud rate into a clock divider for the UART peripheral; \`source_clk\` selects which clock is divided.',
+            md: 'This struct is 8N1 at 115200 spelled out. The driver turns the baud rate into a clock divider for the UART peripheral; `source_clk` selects which clock is divided.',
           },
           {
             lines: '18',
@@ -539,15 +539,15 @@ void link_demo(void)
           },
           {
             lines: '20',
-            md: "The ESP32 can route a UART signal to almost any GPIO through its GPIO matrix. RTS and CTS are left unconnected here. Check \`docs/FACTS.md\` and your module's pin table before choosing pins: some are strapping pins or wired to the flash chip.",
+            md: "The ESP32 can route a UART signal to almost any GPIO through its GPIO matrix. RTS and CTS are left unconnected here. Check `docs/FACTS.md` and your module's pin table before choosing pins: some are strapping pins or wired to the flash chip.",
           },
           {
             lines: '1',
-            md: "\`pdMS_TO_TICKS\` comes from the FreeRTOS header. The driver's timeouts are in RTOS **ticks**, 10 ms each with the default \`CONFIG_FREERTOS_HZ=100\`, so a timeout shorter than one tick rounds down to 0 and the call returns at once.",
+            md: "`pdMS_TO_TICKS` comes from the FreeRTOS header. The driver's timeouts are in RTOS **ticks**, 10 ms each with the default `CONFIG_FREERTOS_HZ=100`, so a timeout shorter than one tick rounds down to 0 and the call returns at once.",
           },
           {
             lines: '27',
-            md: '\`uart_read_bytes\` blocks the calling task for up to the timeout. A timeout here is information, not just a failure: silence for longer than expected is how higher-level protocols detect the end of a message or a dead peer.',
+            md: '`uart_read_bytes` blocks the calling task for up to the timeout. A timeout here is information, not just a failure: silence for longer than expected is how higher-level protocols detect the end of a message or a dead peer.',
           },
         ],
       },
@@ -1210,11 +1210,11 @@ esp_err_t tmp_read(int16_t *sixteenths)
         explain: [
           {
             lines: '7-13',
-            md: 'Selects the I2C peripheral and its pins. The driver configures both pins as open-drain. External pull-up resistors are assumed; the driver can switch on the internal ones (\`.flags.enable_internal_pullup\`), but they are too weak to rely on at anything but short, slow buses. \`glitch_ignore_cnt\` is the width, in peripheral clock cycles, of spikes the input filter removes.',
+            md: 'Selects the I2C peripheral and its pins. The driver configures both pins as open-drain. External pull-up resistors are assumed; the driver can switch on the internal ones (`.flags.enable_internal_pullup`), but they are too weak to rely on at anything but short, slow buses. `glitch_ignore_cnt` is the width, in peripheral clock cycles, of spikes the input filter removes.',
           },
           {
             lines: '17-21',
-            md: 'The address is given in 7-bit form; the driver shifts it and appends the R/W bit. \`scl_speed_hz\` sets the SCL frequency for this device.',
+            md: 'The address is given in 7-bit form; the driver shifts it and appends the R/W bit. `scl_speed_hz` sets the SCL frequency for this device.',
           },
           {
             lines: '30',

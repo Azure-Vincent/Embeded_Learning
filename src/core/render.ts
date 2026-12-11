@@ -5,8 +5,23 @@ import { highlight } from './highlight.ts';
 import { store, PASS } from './store.ts';
 import { blockKeys, isPractice, practiceLabel } from './keys.ts';
 import { mountWidget, WIDGETS } from '../widgets/registry.ts';
+import type { WidgetContext } from '../widgets/types.ts';
+import type {
+  Block,
+  BlockObject,
+  CalloutKind,
+  CodeExplain,
+  CodeStatus,
+  ExerciseBlock,
+  Lab,
+  LabContent,
+  PredictBlock,
+  QuizQuestion,
+  WidgetBlock,
+} from './types.ts';
+import type { LabMode } from './store.ts';
 
-const CALLOUT = {
+const CALLOUT: Record<CalloutKind, string> = {
   why: 'Why it works',
   warn: 'Careful',
   mistake: 'Common mistake',
@@ -16,7 +31,7 @@ const CALLOUT = {
   hw: 'On real hardware',
   decision: 'Engineering decision',
 };
-export const CODE_STATUS = {
+export const CODE_STATUS: Record<CodeStatus, string> = {
   'host-tested': 'Compiled and run with GCC on Linux when this lesson was written.',
   interp: 'Runs in this app’s C interpreter, which simulates the hardware.',
   'idf-built':
@@ -29,7 +44,17 @@ export const CODE_STATUS = {
   pseudo: 'Illustrative fragment, not a complete program.',
 };
 
-export function codeBlock(code, lang = 'c', { caption, status, explain } = {}) {
+/** The optional parts of a code figure. A code block and a lab step both carry them. */
+export interface CodeOptions {
+  caption?: string;
+  status?: CodeStatus;
+  explain?: CodeExplain[];
+}
+export function codeBlock(
+  code: string,
+  lang = 'c',
+  { caption, status, explain }: CodeOptions = {},
+): HTMLElement {
   const pre = h(
     'pre',
     {
@@ -79,7 +104,7 @@ export function codeBlock(code, lang = 'c', { caption, status, explain } = {}) {
   return fig;
 }
 
-function shuffle(a) {
+function shuffle<T>(a: readonly T[]): T[] {
   a = a.slice();
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -89,11 +114,11 @@ function shuffle(a) {
 }
 
 /** One multiple-choice question. Wrong picks explain the misconception and let the learner try again. */
-export function question(q, idx, onSolved) {
+export function question(q: QuizQuestion, idx: number, onSolved: (firstTry: boolean) => void): HTMLDivElement {
   let tries = 0,
     solved = false;
   const fb = h('div', { class: 'fb', 'aria-live': 'polite' });
-  const opts = h(
+  const opts: HTMLDivElement = h(
     'div',
     { class: 'opts' },
     shuffle(q.choices).map((c) => {
@@ -104,7 +129,7 @@ export function question(q, idx, onSolved) {
         if (c.ok) {
           solved = true;
           b.classList.add('right');
-          opts.querySelectorAll('.opt').forEach((o) => (o.disabled = true));
+          opts.querySelectorAll<HTMLButtonElement>('.opt').forEach((o) => (o.disabled = true));
           fb.className = 'fb ok';
           fb.innerHTML = md((tries === 1 ? '**Correct.** ' : '**That’s it.** ') + (c.why || q.explain || ''));
           onSolved(tries === 1);
@@ -132,7 +157,22 @@ export function question(q, idx, onSolved) {
 }
 
 /** Quiz: score is the fraction answered correctly on the first try. */
-export function quiz(questions, { onFinish, onAnswer, best, title = 'Check your understanding', sample } = {}) {
+export interface QuizOptions {
+  /** Called with the score 0..1 when every question has been answered. */
+  onFinish?: (score: number) => void;
+  /** Called once per question when it is solved; `firstTry` is true when no wrong pick came first. */
+  onAnswer?: (q: QuizQuestion, firstTry: boolean) => void;
+  /** Best earlier score, shown while the quiz is in progress. */
+  best?: number;
+  title?: string;
+  /** Ask only this many questions, chosen at random on each run. */
+  sample?: number;
+}
+/** `questions` may be a function, which is called again for every run so that a retake can ask different ones. */
+export function quiz(
+  questions: QuizQuestion[] | (() => QuizQuestion[]),
+  { onFinish, onAnswer, best, title = 'Check your understanding', sample }: QuizOptions = {},
+): HTMLElement {
   const wrap = h('section', { class: 'quiz' });
   const run = () => {
     clear(wrap);
@@ -184,7 +224,7 @@ export function quiz(questions, { onFinish, onAnswer, best, title = 'Check your 
   return wrap;
 }
 
-function predict(b) {
+function predict(b: PredictBlock): HTMLDivElement {
   const reveal = h('div', { class: 'reveal', hidden: true, html: md(b.reveal || b.explain || '') });
   const box = h(
     'div',
@@ -239,7 +279,7 @@ function predict(b) {
   return box;
 }
 
-function exercise(b, ctx) {
+function exercise(b: ExerciseBlock, ctx?: Partial<WidgetContext>): HTMLDivElement {
   let attempts = 0,
     hintIdx = 0;
   const hints = h('div', { class: 'hints' });
@@ -264,7 +304,7 @@ function exercise(b, ctx) {
     },
     'Show solution',
   );
-  const hintBtn = b.hints?.length
+  const hintBtn: HTMLButtonElement | null = b.hints?.length
     ? h(
         'button',
         {
@@ -288,8 +328,9 @@ function exercise(b, ctx) {
     solBtn.disabled = false;
     solBtn.title = '';
   };
-  let input;
-  if (b.answer?.type === 'number') {
+  let input: HTMLElement;
+  const answer = b.answer;
+  if (answer?.type === 'number') {
     const num = h('input', {
       type: 'text',
       inputmode: 'decimal',

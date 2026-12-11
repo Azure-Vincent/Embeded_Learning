@@ -5,15 +5,15 @@
 
 /* ---------- small schematic-drawing helpers (inline SVG strings) ---------- */
 const sch = {
-  open: (w, h, label) =>
+  open: (w: number, h: number, label: string): string =>
     `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" font-family="system-ui, sans-serif" font-size="11">`,
   close: '</svg>',
-  wire: (pts, attrs = '') => `<polyline points="${pts}" ${attrs}/>`,
-  dot: (x, y) => `<circle cx="${x}" cy="${y}" r="2.8" fill="currentColor"/>`,
-  txt: (x, y, s, anchor = 'start', attrs = '') =>
+  wire: (pts: string, attrs = ''): string => `<polyline points="${pts}" ${attrs}/>`,
+  dot: (x: number, y: number): string => `<circle cx="${x}" cy="${y}" r="2.8" fill="currentColor"/>`,
+  txt: (x: number, y: number, s: string, anchor = 'start', attrs = ''): string =>
     `<text x="${x}" y="${y}" text-anchor="${anchor}" fill="currentColor" stroke="none" ${attrs}>${s}</text>`,
   // MCU or module outline with a title; pins are [y, label] on the right edge (side 'r') or left edge (side 'l')
-  box(x, y, w, h, title, pins = [], side = 'r') {
+  box(x: number, y: number, w: number, h: number, title: string, pins: [number, string][] = [], side = 'r'): string {
     let o =
       `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="var(--surface)"/>` +
       sch.txt(x + w / 2, y + 16, title, 'middle', 'font-weight="600"');
@@ -26,17 +26,17 @@ const sch = {
     return o;
   },
   // vertical resistor, terminals at (x,y) and (x,y+50)
-  resV: (x, y, label = '', lx = 12) =>
+  resV: (x: number, y: number, label = '', lx = 12): string =>
     sch.wire(
       `${x},${y} ${x},${y + 7} ${x + 6},${y + 10} ${x - 6},${y + 16} ${x + 6},${y + 22} ${x - 6},${y + 28} ${x + 6},${y + 34} ${x - 6},${y + 40} ${x},${y + 43} ${x},${y + 50}`,
     ) + (label ? sch.txt(x + lx, y + 29, label, lx < 0 ? 'end' : 'start') : ''),
   // horizontal resistor, terminals at (x,y) and (x+50,y)
-  resH: (x, y, label = '') =>
+  resH: (x: number, y: number, label = ''): string =>
     sch.wire(
       `${x},${y} ${x + 7},${y} ${x + 10},${y - 6} ${x + 16},${y + 6} ${x + 22},${y - 6} ${x + 28},${y + 6} ${x + 34},${y - 6} ${x + 40},${y + 6} ${x + 43},${y} ${x + 50},${y}`,
     ) + (label ? sch.txt(x + 25, y - 12, label, 'middle') : ''),
   // vertical diode, terminals at (x,y) and (x,y+40). dir 'down': anode on top (current flows down). dir 'up': cathode on top.
-  diode(x, y, dir = 'down', label = '', led = false) {
+  diode(x: number, y: number, dir = 'down', label = '', led = false): string {
     const tri =
       dir === 'down'
         ? `${x - 8},${y + 12} ${x + 8},${y + 12} ${x},${y + 26}`
@@ -57,18 +57,18 @@ const sch = {
     return o;
   },
   // ground symbol hanging below (x,y)
-  gnd: (x, y) =>
+  gnd: (x: number, y: number): string =>
     sch.wire(`${x},${y} ${x},${y + 8}`) +
     sch.wire(`${x - 10},${y + 8} ${x + 10},${y + 8}`) +
     sch.wire(`${x - 6},${y + 12} ${x + 6},${y + 12}`) +
     sch.wire(`${x - 2},${y + 16} ${x + 2},${y + 16}`),
   // supply rail marker above (x,y)
-  rail: (x, y, label) =>
+  rail: (x: number, y: number, label: string): string =>
     sch.wire(`${x},${y} ${x},${y - 8}`) +
     sch.wire(`${x - 9},${y - 8} ${x + 9},${y - 8}`) +
     sch.txt(x, y - 13, label, 'middle'),
   // vertical push-button (normally open), terminals at (x,y) and (x,y+40)
-  sw: (x, y, label = '') =>
+  sw: (x: number, y: number, label = ''): string =>
     sch.wire(`${x},${y} ${x},${y + 12}`) +
     sch.wire(`${x},${y + 28} ${x},${y + 40}`) +
     sch.wire(`${x + 9},${y + 12} ${x + 9},${y + 28}`) +
@@ -76,14 +76,14 @@ const sch = {
     `<circle cx="${x}" cy="${y + 12}" r="2"/><circle cx="${x}" cy="${y + 28}" r="2"/>` +
     (label ? sch.txt(x + 22, y + 24, label) : ''),
   // vertical capacitor, terminals at (x,y) and (x,y+len)
-  capV: (x, y, len, label = '') =>
+  capV: (x: number, y: number, len: number, label = ''): string =>
     sch.wire(`${x},${y} ${x},${y + len / 2 - 3}`) +
     sch.wire(`${x - 9},${y + len / 2 - 3} ${x + 9},${y + len / 2 - 3}`) +
     sch.wire(`${x - 9},${y + len / 2 + 3} ${x + 9},${y + len / 2 + 3}`) +
     sch.wire(`${x},${y + len / 2 + 3} ${x},${y + len}`) +
     (label ? sch.txt(x + 13, y + len / 2 + 4, label) : ''),
   // N-channel enhancement MOSFET. Gate terminal at (x,y); drain at (x+42,y-26); source at (x+42,y+26)
-  nmos: (x, y, label = '') =>
+  nmos: (x: number, y: number, label = ''): string =>
     sch.wire(`${x},${y} ${x + 20},${y}`) +
     sch.wire(`${x + 20},${y - 12} ${x + 20},${y + 12}`) +
     sch.wire(`${x + 26},${y - 15} ${x + 26},${y + 15}`) +
@@ -96,7 +96,7 @@ const sch = {
     sch.txt(x + 48, y + 22, 'S') +
     (label ? sch.txt(x + 60, y + 4, label) : ''),
   // DC motor, terminals at (x,y) and (x,y+40)
-  motor: (x, y, label = '') =>
+  motor: (x: number, y: number, label = ''): string =>
     sch.wire(`${x},${y} ${x},${y + 6}`) +
     `<circle cx="${x}" cy="${y + 20}" r="14" fill="var(--surface)"/>` +
     sch.txt(x, y + 24, 'M', 'middle', 'font-weight="600"') +
@@ -105,9 +105,9 @@ const sch = {
 };
 
 // Line reference for a code `explain` entry, found by anchor text so it survives edits to the code.
-const at = (code, a, z) => {
+const at = (code: string, a: string | RegExp, z?: string | RegExp) => {
   const L = code.split('\n');
-  const hit = (l, p) => (p instanceof RegExp ? p.test(l) : l.includes(p));
+  const hit = (l: string, p: string | RegExp) => (p instanceof RegExp ? p.test(l) : l.includes(p));
   const i = L.findIndex((l) => hit(l, a));
   if (i < 0) throw new Error('labs-a: explain anchor not found: ' + a);
   if (z === undefined) return String(i + 1);
@@ -116,7 +116,7 @@ const at = (code, a, z) => {
   return `${i + 1}-${j + 1}`;
 };
 
-const idfRef = (path, title, note) => ({
+const idfRef = (path: string, title: string, note?: string) => ({
   title,
   url: `https://github.com/espressif/esp-idf/blob/v6.1/${path}`,
   ...(note ? { note } : {}),
@@ -1536,7 +1536,7 @@ Fixes: keep the poll at one tick or more; or express the stable time in millisec
           md: "Copies 8 bytes into the queue's storage. If that makes a higher-priority task ready, `woken` is set.",
         },
         {
-          lines: at(P2_FINAL, 'if (woken', /^    }$/),
+          lines: at(P2_FINAL, 'if (woken', /^ {4}}$/),
           md: 'Requests a context switch on the way out of the interrupt, so `button_task` runs immediately instead of at the next tick. Without it, the response is delayed by up to one tick (10 ms).',
         },
         {
@@ -1544,7 +1544,7 @@ Fixes: keep the poll at one tick or more; or express the stable time in millisec
           md: "`portMAX_DELAY` blocks indefinitely. The task is on the queue's wait list and consumes no CPU time.",
         },
         {
-          lines: at(P2_FINAL, 'pdMS_TO_TICKS(DEBOUNCE_MS)', /^        }$/),
+          lines: at(P2_FINAL, 'pdMS_TO_TICKS(DEBOUNCE_MS)', /^ {8}}$/),
           md: 'Each received edge restarts the 30 ms wait. `pdMS_TO_TICKS(30)` is 3 ticks, so the actual quiet period is between 20 and 30 ms depending on where in a tick the last edge fell.',
         },
         {
@@ -2274,7 +2274,7 @@ The fix is the separate motor supply with a bulk capacitor and a common ground. 
           md: 'Starting at duty 0 matters: the motor must not jump when the channel is first connected to the pin.',
         },
         {
-          lines: at(P3_MOTOR, 'soft start', /^        }$/),
+          lines: at(P3_MOTOR, 'soft start', /^ {8}}$/),
           md: 'The soft start limits the start-up current surge. The 400 ms per step is slow enough to observe; a product would ramp in a few hundred milliseconds in total.',
         },
       ],
@@ -2989,7 +2989,7 @@ Both need microsecond timing that a FreeRTOS task with a 10 ms tick cannot produ
           md: 'The `#if` picks the scheme at compile time from capability macros that the calibration header defines per chip. Curve fitting needs the channel because its correction is per channel; line fitting does not. Both read factory values from eFuse and build a conversion function.',
         },
         {
-          lines: at(P4_FINAL, 'for (int i = 0; i < SAMPLES', /^    }$/),
+          lines: at(P4_FINAL, 'for (int i = 0; i < SAMPLES', /^ {4}}$/),
           md: "`adc_oneshot_read` selects the channel in the SAR ADC's multiplexer, starts one conversion, waits for the done flag and returns the code. On chips where ADC2 is shared with Wi-Fi, the driver takes a lock here, which is why a read can fail with a timeout on ADC2 while Wi-Fi is busy.",
         },
         {
@@ -2997,7 +2997,7 @@ Both need microsecond timing that a FreeRTOS task with a 10 ms tick cannot produ
           md: 'Averaging in the raw domain before conversion is deliberate: the calibration function is applied once, to the best estimate of the code.',
         },
         {
-          lines: at(P4_FINAL, 'if (s_cali != NULL)', /^    }$/),
+          lines: at(P4_FINAL, 'if (s_cali != NULL)', /^ {4}}$/),
           md: 'With a calibration handle the result is in millivolts at the pin. The fallback is labelled rough because it assumes an ideal converter.',
         },
         {

@@ -1,7 +1,7 @@
 // Protocols, part C: framing, checksums and CRC, arbitration, troubleshooting.
 
 // Build a test frame for the parser C lab: SOF, LEN, payload, sum8(LEN + payload).
-const frame = (s) => {
+const frame = (s: string) => {
   const body = [s.length, ...[...s].map((c) => c.charCodeAt(0))];
   return (
     '\x7E' +

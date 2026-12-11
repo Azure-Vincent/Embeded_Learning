@@ -1,25 +1,36 @@
 import { h, clear } from '../core/dom.ts';
-import { makeLock, lockAccept } from '../sim/attacks.ts';
+import { makeLock, lockAccept, type LockDefence, type LockMessage } from '../sim/attacks.ts';
+import type { WidgetContext } from './types.ts';
 
 // A key fob and a lock. Messages carry a real HMAC-SHA-256 tag, yet a recorded message can still be
 // re-sent unless the protocol also proves freshness (counter or challenge-response).
 const KEY = new TextEncoder().encode('demo-key-shown-for-teaching-only');
-const hexs = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
-async function mac(text) {
+const hexs = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+async function mac(text: string): Promise<string> {
   const k = await crypto.subtle.importKey('raw', KEY, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return hexs(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(text))).slice(0, 16);
 }
 
-export default function mount(el, props = {}, ctx = {}) {
-  let defence = props.defence || 'none',
+interface Props {
+  /** Protocol version selected when the widget opens. */
+  defence?: LockDefence;
+}
+/** One message on the air. `tag` is added once the MAC over `text` has been computed. */
+interface Frame extends LockMessage {
+  text: string;
+  tag?: string;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  let defence: LockDefence = props.defence || 'none',
     lock = makeLock(defence),
     fobCounter = 0,
-    recorded = [];
+    recorded: Frame[] = [];
   const done = { replayed: false, blocked: false };
   const air = h('div', { class: 'w-term replay-attack-air', tabindex: 0, 'aria-live': 'polite' }),
     msg = h('div', { class: 'w-msg' }),
     rec = h('div', { class: 'row' });
-  const say = (t) => {
+  const say = (t: string) => {
     air.textContent += t + '\n';
     air.scrollTop = 1e6;
   };
@@ -28,7 +39,7 @@ export default function mount(el, props = {}, ctx = {}) {
     {
       'aria-label': 'Protocol',
       onchange: () => {
-        defence = defSel.value;
+        defence = defSel.value as LockDefence;
         lock = makeLock(defence);
         fobCounter = 0;
         recorded = [];
@@ -47,7 +58,7 @@ export default function mount(el, props = {}, ctx = {}) {
 
   async function press() {
     try {
-      let frame;
+      let frame: Frame;
       if (defence === 'none') frame = { text: 'UNLOCK' };
       else if (defence === 'counter') frame = { text: `UNLOCK|ctr=${++fobCounter}`, counter: fobCounter };
       else {
@@ -65,7 +76,7 @@ export default function mount(el, props = {}, ctx = {}) {
       msg.textContent = 'WebCrypto is not available in this context (it needs https or localhost).';
     }
   }
-  async function deliver(frame, isReplay) {
+  async function deliver(frame: Frame, isReplay: boolean) {
     const valid = (await mac(frame.text)) === frame.tag;
     if (isReplay && defence === 'nonce') {
       lock.lastNonce = crypto.getRandomValues(new Uint32Array(1))[0];

@@ -1,45 +1,60 @@
 // SVG schematics for the electronics section. Small drawing kit + the finished figures.
 // Everything uses currentColor / CSS variables so it follows the light and dark themes.
 
+interface WireOpts {
+  c?: string;
+  dash?: number;
+  w?: number;
+}
+interface TxtOpts {
+  c?: string;
+  a?: string;
+  size?: number;
+  b?: number;
+}
+type Draw = (x: number, y: number) => string;
+
 const A = 'stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"';
-const rot = (d, x, y) => (d ? ` transform="rotate(${d} ${x} ${y})"` : '');
-const frame = (w, h, label, body) =>
+const rot = (d: number, x: number, y: number) => (d ? ` transform="rotate(${d} ${x} ${y})"` : '');
+const frame = (w: number, h: number, label: string, body: string) =>
   `<svg viewBox="0 0 ${w} ${h}" width="${w}" role="img" aria-label="${label}" xmlns="http://www.w3.org/2000/svg" font-size="13" font-family="inherit"><g ${A}>${body}</g></svg>`;
-const wire = (d, o = {}) =>
+const wire = (d: string, o: WireOpts = {}) =>
   `<path d="${d}"${o.c ? ` stroke="${o.c}"` : ''}${o.dash ? ' stroke-dasharray="5 5"' : ''}${o.w ? ` stroke-width="${o.w}"` : ''}/>`;
-const dot = (x, y) => `<circle cx="${x}" cy="${y}" r="3.2" fill="currentColor"/>`;
-const txt = (x, y, s, o = {}) =>
+const dot = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="3.2" fill="currentColor"/>`;
+const txt = (x: number, y: number, s: string, o: TxtOpts = {}) =>
   `<text x="${x}" y="${y}" fill="${o.c || 'currentColor'}" stroke="none" text-anchor="${o.a || 'start'}"${o.size ? ` font-size="${o.size}"` : ''}${o.b ? ' font-weight="600"' : ''}>${s}</text>`;
-const res = (x, y, d = 0) => `<path${rot(d, x, y)} d="M${x - 30} ${y}h12l3 -7l6 14l6 -14l6 14l6 -14l6 14l3 -7h12"/>`;
-const cap = (x, y, d = 0) =>
+const res = (x: number, y: number, d = 0) =>
+  `<path${rot(d, x, y)} d="M${x - 30} ${y}h12l3 -7l6 14l6 -14l6 14l6 -14l6 14l3 -7h12"/>`;
+const cap = (x: number, y: number, d = 0) =>
   `<path${rot(d, x, y)} d="M${x - 30} ${y}H${x - 4}M${x - 4} ${y - 11}v22M${x + 4} ${y - 11}v22M${x + 4} ${y}H${x + 30}"/>`;
-const diode = (x, y, d = 0, kind = '') => {
+const diode = (x: number, y: number, d = 0, kind = '') => {
   let p = `M${x - 30} ${y}H${x - 9}M${x - 9} ${y - 9}v18l18 -9zM${x + 9} ${y - 9}v18M${x + 9} ${y}H${x + 30}`;
   if (kind === 'led') p += `M${x - 3} ${y - 13}l6 -8m-4 0h4v4M${x + 6} ${y - 13}l6 -8m-4 0h4v4`;
   if (kind === 'zener') p += `M${x + 9} ${y - 9}l4 -4M${x + 9} ${y + 9}l-4 4`;
   if (kind === 'schottky') p += `M${x + 9} ${y - 9}h4v3M${x + 9} ${y + 9}h-4v-3`;
   return `<path${rot(d, x, y)} d="${p}"/>`;
 };
-const gnd = (x, y) => `<path d="M${x} ${y}v8M${x - 10} ${y + 8}h20M${x - 6} ${y + 12}h12M${x - 2} ${y + 16}h4"/>`;
-const rail = (x, y, label) =>
+const gnd = (x: number, y: number) =>
+  `<path d="M${x} ${y}v8M${x - 10} ${y + 8}h20M${x - 6} ${y + 12}h12M${x - 2} ${y + 16}h4"/>`;
+const rail = (x: number, y: number, label: string) =>
   `<path d="M${x} ${y}v-10M${x - 9} ${y - 10}h18"/>${txt(x, y - 16, label, { a: 'middle' })}`;
-const coil = (x, y, d = 0) =>
+const coil = (x: number, y: number, d = 0) =>
   `<path${rot(d, x, y)} d="M${x - 30} ${y}h10a5 5 0 0 1 10 0a5 5 0 0 1 10 0a5 5 0 0 1 10 0a5 5 0 0 1 10 0h10"/>`;
-const sw = (x, y, d = 0) =>
+const sw = (x: number, y: number, d = 0) =>
   `<g${rot(d, x, y)}><path d="M${x - 30} ${y}H${x - 12}M${x + 12} ${y}H${x + 30}M${x - 13} ${y - 9}h26M${x} ${y - 9}v-8"/><circle cx="${x - 12}" cy="${y}" r="2.5" fill="currentColor"/><circle cx="${x + 12}" cy="${y}" r="2.5" fill="currentColor"/></g>`;
 // N-MOSFET: gate (x-30,y), drain (x+10,y-30), source (x+10,y+30) at 0 degrees
-const nmos = (x, y, d = 0) =>
+const nmos = (x: number, y: number, d = 0) =>
   `<path${rot(d, x, y)} d="M${x - 30} ${y}H${x - 10}M${x - 10} ${y - 12}v24M${x - 4} ${y - 16}v32M${x - 4} ${y - 10}H${x + 10}V${y - 30}M${x - 4} ${y + 10}H${x + 10}V${y + 30}M${x} ${y + 6}l6 4l-6 4"/>`;
 // NPN: base (x-30,y), collector (x+10,y-30), emitter (x+10,y+30)
-const npn = (x, y) =>
+const npn = (x: number, y: number) =>
   `<path d="M${x - 30} ${y}H${x - 6}M${x - 6} ${y - 14}v28M${x - 6} ${y - 6}L${x + 10} ${y - 16}V${y - 30}M${x - 6} ${y + 6}L${x + 10} ${y + 16}V${y + 30}"/><path d="M${x + 10} ${y + 16}L${x + 1.3} ${y + 14.8}L${x + 5.1} ${y + 8.8}z" fill="currentColor"/>`;
-const box = (x, y, w, h, label, o = {}) =>
+const box = (x: number, y: number, w: number, h: number, label: string, o: WireOpts = {}) =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="var(--surface)"${o.c ? ` stroke="${o.c}"` : ''}/>${label ? txt(x + w / 2, y + h / 2 + 5, label, { a: 'middle', b: 1 }) : ''}`;
-const motor = (x, y) =>
+const motor = (x: number, y: number) =>
   `<path d="M${x} ${y - 30}v15M${x} ${y + 15}v15"/><circle cx="${x}" cy="${y}" r="15" fill="var(--surface)"/>${txt(x, y + 5, 'M', { a: 'middle', b: 1 })}`;
-const src = (x, y) =>
+const src = (x: number, y: number) =>
   `<path d="M${x} ${y - 30}v14M${x} ${y + 16}v14"/><circle cx="${x}" cy="${y}" r="16" fill="var(--surface)"/>${txt(x, y - 2, '+', { a: 'middle' })}${txt(x, y + 12, '−', { a: 'middle' })}`;
-function arrow(x1, y1, x2, y2, c = 'var(--sig1)') {
+function arrow(x1: number, y1: number, x2: number, y2: number, c = 'var(--sig1)') {
   const L = Math.hypot(x2 - x1, y2 - y1),
     ux = (x2 - x1) / L,
     uy = (y2 - y1) / L;
@@ -81,7 +96,7 @@ export const figTwoLoop = frame(
     txt(430, 150, 'loop 2', { a: 'middle', c: 'var(--muted)' }),
 );
 
-function wavePath(x0, y0, w, fn) {
+function wavePath(x0: number, y0: number, w: number, fn: (t: number) => number) {
   let d = '';
   for (let i = 0; i <= 120; i++) {
     const t = i / 120;
@@ -89,7 +104,7 @@ function wavePath(x0, y0, w, fn) {
   }
   return d;
 }
-const panel = (x, title, sub, fn, c, zeroAt) =>
+const panel = (x: number, title: string, sub: string, fn: (t: number) => number, c: string, zeroAt: number) =>
   wire(`M${x} 30V170M${x} ${zeroAt}H${x + 140}`, { c: 'var(--line)', w: 1.5 }) +
   wire(wavePath(x, zeroAt, 140, fn), { c }) +
   txt(x + 70, 192, title, { a: 'middle', b: 1 }) +
@@ -181,7 +196,7 @@ export const figLowSide = frame(
     txt(612, 300, 'motor supply ground and MCU ground joined here', { a: 'end', c: 'var(--muted)', size: 12 }),
 );
 
-const odDev = (cx, name) =>
+const odDev = (cx: number, name: string) =>
   wire(`M${cx} 130V160`) +
   dot(cx, 130) +
   nmos(cx - 10, 190) +
@@ -207,7 +222,7 @@ export const figOpenDrain = frame(
     }),
 );
 
-const band = (x, y1, y2, c, label) =>
+const band = (x: number, y1: number, y2: number, c: string, label: string) =>
   `<rect x="${x}" y="${y1}" width="90" height="${y2 - y1}" fill="${c}" fill-opacity="0.28" stroke="none"/>${txt(x + 45, (y1 + y2) / 2 + 4, label, { a: 'middle', size: 12 })}`;
 export const figLogicLevels = frame(
   620,
@@ -302,7 +317,7 @@ export const figAdcInput = frame(
     }),
 );
 
-const pulse = (y, wHigh, label) => {
+const pulse = (y: number, wHigh: number, label: string) => {
   let d = `M60 ${y}`;
   for (const x of [80, 300, 520]) d += `H${x}V${y - 28}H${x + wHigh}V${y}`;
   return wire(d + 'H590', { c: 'var(--sig1)' }) + txt(54, y - 8, label, { a: 'end' });
@@ -326,7 +341,7 @@ export const figServo = frame(
     }),
 );
 
-const cell = (i, name, draw) => {
+const cell = (i: number, name: string, draw: Draw) => {
   const x = 20 + (i % 4) * 160,
     y = 14 + Math.floor(i / 4) * 92;
   return draw(x + 80, y + 26) + txt(x + 80, y + 80, name, { a: 'middle', size: 12 });
@@ -335,42 +350,46 @@ export const figSymbols = frame(
   660,
   384,
   'Chart of common schematic symbols',
-  [
-    ['Resistor', (x, y) => res(x, y)],
-    ['Capacitor', (x, y) => cap(x, y)],
-    ['Polarised capacitor', (x, y) => cap(x, y) + txt(x - 14, y - 6, '+', { a: 'middle' })],
-    ['Inductor / coil', (x, y) => coil(x, y)],
-    ['Diode (current flows →)', (x, y) => diode(x, y)],
-    ['LED', (x, y) => diode(x, y + 4, 0, 'led')],
-    ['Schottky diode', (x, y) => diode(x, y, 0, 'schottky')],
-    ['Zener diode', (x, y) => diode(x, y, 0, 'zener')],
-    ['Push-button', (x, y) => sw(x, y + 6)],
-    ['Ground', (x, y) => gnd(x, y - 6)],
-    ['Supply rail', (x, y) => rail(x, y + 18, '3V3')],
-    ['NPN transistor', (x, y) => npn(x - 4, y + 4)],
-    ['N-channel MOSFET', (x, y) => nmos(x - 4, y + 4)],
-    ['Wires joined (dot)', (x, y) => wire(`M${x - 28} ${y}H${x + 28}M${x} ${y - 20}V${y + 20}`) + dot(x, y)],
-    ['Wires crossing, not joined', (x, y) => wire(`M${x - 28} ${y}H${x + 28}M${x} ${y - 20}V${y + 20}`)],
-    ['Net label', (x, y) => wire(`M${x - 28} ${y + 4}H${x}`) + txt(x + 6, y + 8, 'SDA', { b: 1 })],
-  ]
+  (
+    [
+      ['Resistor', (x, y) => res(x, y)],
+      ['Capacitor', (x, y) => cap(x, y)],
+      ['Polarised capacitor', (x, y) => cap(x, y) + txt(x - 14, y - 6, '+', { a: 'middle' })],
+      ['Inductor / coil', (x, y) => coil(x, y)],
+      ['Diode (current flows →)', (x, y) => diode(x, y)],
+      ['LED', (x, y) => diode(x, y + 4, 0, 'led')],
+      ['Schottky diode', (x, y) => diode(x, y, 0, 'schottky')],
+      ['Zener diode', (x, y) => diode(x, y, 0, 'zener')],
+      ['Push-button', (x, y) => sw(x, y + 6)],
+      ['Ground', (x, y) => gnd(x, y - 6)],
+      ['Supply rail', (x, y) => rail(x, y + 18, '3V3')],
+      ['NPN transistor', (x, y) => npn(x - 4, y + 4)],
+      ['N-channel MOSFET', (x, y) => nmos(x - 4, y + 4)],
+      ['Wires joined (dot)', (x, y) => wire(`M${x - 28} ${y}H${x + 28}M${x} ${y - 20}V${y + 20}`) + dot(x, y)],
+      ['Wires crossing, not joined', (x, y) => wire(`M${x - 28} ${y}H${x + 28}M${x} ${y - 20}V${y + 20}`)],
+      ['Net label', (x, y) => wire(`M${x - 28} ${y + 4}H${x}`) + txt(x + 6, y + 8, 'SDA', { b: 1 })],
+    ] satisfies [string, Draw][]
+  )
     .map(([n, d], i) => cell(i, n, d))
     .join(''),
 );
 
 function breadboard() {
   let o = '';
-  const hole = (x, y) =>
+  const hole = (x: number, y: number) =>
     `<circle cx="${x}" cy="${y}" r="2.6" fill="var(--sunk)" stroke="var(--muted)" stroke-width="1"/>`;
   const cols = 30,
     x0 = 46,
     dx = 19;
   // power rails: split in the middle on this board
-  [
-    [24, 'var(--bad)', '+'],
-    [42, 'var(--link)', '−'],
-    [224, 'var(--bad)', '+'],
-    [242, 'var(--link)', '−'],
-  ].forEach(([y, c, s]) => {
+  (
+    [
+      [24, 'var(--bad)', '+'],
+      [42, 'var(--link)', '−'],
+      [224, 'var(--bad)', '+'],
+      [242, 'var(--link)', '−'],
+    ] satisfies [number, string, string][]
+  ).forEach(([y, c, s]) => {
     o += wire(`M${x0} ${y}H${x0 + 13 * dx}M${x0 + 16 * dx} ${y}H${x0 + 29 * dx}`, { c, w: 5 });
     for (let i = 0; i < cols; i++) if (i < 14 || i > 15) o += hole(x0 + i * dx, y);
     o += txt(x0 - 14, y + 4, s, { a: 'end', c, b: 1 });

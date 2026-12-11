@@ -1,13 +1,16 @@
 // Fetch–decode–execute stepper for the T16 teaching CPU (js/sim/tinycpu.js).
 import { h, s, clear } from '../core/dom.ts';
 import { assemble, createCpu, step, stepInstruction, disasm, PROGRAMS, LED_ADDR, SP_INIT } from '../sim/tinycpu.ts';
+import type { PartId, StepInfo } from '../sim/tinycpu.ts';
+import type { WidgetContext } from './types.ts';
 
 export { PROGRAMS };
-const h2 = (n) => (n & 0xff).toString(16).toUpperCase().padStart(2, '0');
-const h4 = (n) => (n & 0xffff).toString(16).toUpperCase().padStart(4, '0');
+const h2 = (n: number): string => (n & 0xff).toString(16).toUpperCase().padStart(2, '0');
+const h4 = (n: number): string => (n & 0xffff).toString(16).toUpperCase().padStart(4, '0');
 
 // datapath blocks: id -> [x, y, w, h, label]
-const DP = {
+type DpBox = [x: number, y: number, w: number, h: number, label: string];
+const DP: Record<PartId, DpBox> = {
   pc: [10, 14, 74, 34, 'PC'],
   mar: [112, 14, 74, 34, 'address'],
   mem: [224, 14, 104, 96, 'Memory'],
@@ -19,7 +22,7 @@ const DP = {
   alu: [366, 142, 104, 34, 'ALU'],
   flags: [10, 142, 74, 34, 'NZCV'],
 };
-const WIRES = [
+const WIRES: [from: PartId, to: PartId, x1: number, y1: number, x2: number, y2: number][] = [
   // [from, to, x1,y1,x2,y2]
   ['pc', 'mar', 84, 31, 112, 31],
   ['sp', 'mar', 84, 93, 149, 48],
@@ -32,12 +35,17 @@ const WIRES = [
   ['dec', 'flags', 112, 159, 84, 159],
 ];
 
-export default function mount(el, props = {}, ctx) {
-  let progId = PROGRAMS[props.program] ? props.program : 'blink';
+interface Props {
+  /** Id of the bundled program loaded first. */
+  program?: string;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  let progId = props.program != null && PROGRAMS[props.program] ? props.program : 'blink';
   let source = PROGRAMS[progId].source;
   let asm = assemble(source);
   let cpu = createCpu(asm.words);
-  let info = null,
+  let info: StepInfo | null = null,
     dirty = false,
     runNote = '';
   const root = h('div', { class: 'cpu-stepper' });
@@ -61,7 +69,7 @@ export default function mount(el, props = {}, ctx) {
   const stateBox = h('div', {});
   const tabs = h('div', { class: 'w-tabs', role: 'group', 'aria-label': 'Bundled programs' });
 
-  function load(id) {
+  function load(id: string) {
     progId = id;
     source = PROGRAMS[id].source;
     ta.value = source;
@@ -222,7 +230,7 @@ export default function mount(el, props = {}, ctx) {
     });
     for (const [a, b, x1, y1, x2, y2] of WIRES)
       svg.append(s('line', { x1, y1, x2, y2, class: 'cpu-stepper-wire' + (lit.has(a) && lit.has(b) ? ' lit' : '') }));
-    const val = {
+    const val: Partial<Record<PartId, string>> = {
       pc: h2(cpu.pc),
       sp: h2(cpu.sp),
       mar: h2(cpu.mar),
@@ -230,7 +238,8 @@ export default function mount(el, props = {}, ctx) {
       flags: `${cpu.flags.N}${cpu.flags.Z}${cpu.flags.C}${cpu.flags.V}`,
       led: h2(cpu.mem[LED_ADDR]),
     };
-    for (const [id, [x, y, w, hh, label]] of Object.entries(DP)) {
+    // Object.entries widens keys to string; DP's keys are exactly the PartIds.
+    for (const [id, [x, y, w, hh, label]] of Object.entries(DP) as [PartId, DpBox][]) {
       svg.append(
         s(
           'g',
@@ -281,7 +290,7 @@ export default function mount(el, props = {}, ctx) {
 
     // memory listing: assembled words, then the stack area
     const fetchAddr = cpu.phase === 'fetch' ? cpu.pc : (cpu.pc - 1) & 0xff;
-    const rowsFor = (addrs, title) =>
+    const rowsFor = (addrs: number[], title: string) =>
       h(
         'div',
         { class: 'cpu-stepper-memcol', tabindex: 0, role: 'region', 'aria-label': title },
@@ -327,7 +336,7 @@ export default function mount(el, props = {}, ctx) {
       );
     const used = [...asm.used].sort((a, b) => a - b);
     const lowest = Math.min(cpu.sp, SP_INIT - 4);
-    const stackAddrs = [];
+    const stackAddrs: number[] = [];
     for (let a = Math.max(lowest, 0); a <= LED_ADDR; a++) stackAddrs.push(a);
     stateBox.append(
       h(

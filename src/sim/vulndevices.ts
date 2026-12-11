@@ -4,7 +4,7 @@
 
 /* ---------- small synchronous SHA-256 / HMAC (the device models must be synchronous) ---------- */
 const K256 = (() => {
-  const k = [];
+  const k: number[] = [];
   let n = 2;
   while (k.length < 64) {
     let prime = true;
@@ -18,8 +18,8 @@ const K256 = (() => {
   }
   return k;
 })();
-const rotr = (x, n) => (x >>> n) | (x << (32 - n));
-export function sha256(msg) {
+const rotr = (x: number, n: number): number => (x >>> n) | (x << (32 - n));
+export function sha256(msg: Uint8Array | string): Uint8Array {
   const m = msg instanceof Uint8Array ? msg : textBytes(msg);
   const len = m.length,
     total = ((len + 9 + 63) >> 6) << 6;
@@ -69,7 +69,7 @@ export function sha256(msg) {
   H.forEach((x, i) => ov.setUint32(i * 4, x));
   return out;
 }
-export function hmacSha256(key, msg) {
+export function hmacSha256(key: Uint8Array | string, msg: Uint8Array | string): Uint8Array {
   let k = key instanceof Uint8Array ? key : textBytes(key);
   if (k.length > 64) k = sha256(k);
   const ip = new Uint8Array(64).fill(0x36),
@@ -82,20 +82,20 @@ export function hmacSha256(key, msg) {
   const inner = sha256(concat(ip, m));
   return sha256(concat(op, inner));
 }
-function textBytes(t) {
+function textBytes(t: string): Uint8Array {
   const o = new Uint8Array(t.length);
   for (let i = 0; i < t.length; i++) o[i] = t.charCodeAt(i) & 0xff;
   return o;
 }
-function concat(a, b) {
+function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
   const o = new Uint8Array(a.length + b.length);
   o.set(a);
   o.set(b, a.length);
   return o;
 }
-export const toHex = (bytes, sep = '') =>
+export const toHex = (bytes: ArrayLike<number>, sep = ''): string =>
   Array.from(bytes, (x) => x.toString(16).toUpperCase().padStart(2, '0')).join(sep);
-export function fromHex(text) {
+export function fromHex(text: string): Uint8Array | null {
   const t = String(text)
     .replace(/0x/gi, '')
     .replace(/[\s:,]/g, '');
@@ -104,11 +104,11 @@ export function fromHex(text) {
   for (let i = 0; i < o.length; i++) o[i] = parseInt(t.substr(i * 2, 2), 16);
   return o;
 }
-const h8 = (n) => (n >>> 0).toString(16).toUpperCase().padStart(8, '0');
-const h4 = (n) => (n & 0xffff).toString(16).toUpperCase().padStart(4, '0');
+const h8 = (n: number): string => (n >>> 0).toString(16).toUpperCase().padStart(8, '0');
+const h4 = (n: number): string => (n & 0xffff).toString(16).toUpperCase().padStart(4, '0');
 /** 8 bytes per line so it stays readable on a narrow screen. */
-export function hexdump(bytes, base = 0, perLine = 8) {
-  const lines = [];
+export function hexdump(bytes: Uint8Array, base = 0, perLine = 8): string {
+  const lines: string[] = [];
   for (let i = 0; i < bytes.length; i += perLine) {
     const row = Array.from(bytes.slice(i, i + perLine));
     lines.push(
@@ -126,7 +126,15 @@ export function hexdump(bytes, base = 0, perLine = 8) {
 }
 
 /* ---------- flags ---------- */
-const FLAGS = {
+export type DeviceId =
+  | 'debug-backdoor'
+  | 'hardcoded-pin'
+  | 'format-leak'
+  | 'overflow-auth'
+  | 'replay-fob'
+  | 'rollback-updater'
+  | 'weak-prng';
+const FLAGS: Record<DeviceId, string> = {
   'debug-backdoor': 'BENCH{factory_menu_left_in_release}',
   'hardcoded-pin': 'BENCH{one_firmware_one_pin_every_unit}',
   'format-leak': 'BENCH{never_pass_input_as_the_format}',
@@ -135,7 +143,7 @@ const FLAGS = {
   'rollback-updater': 'BENCH{signed_is_not_the_same_as_current}',
   'weak-prng': 'BENCH{uptime_is_not_entropy}',
 };
-export function checkFlag(deviceId, text) {
+export function checkFlag(deviceId: DeviceId, text: string): boolean {
   return !!FLAGS[deviceId] && String(text).trim() === FLAGS[deviceId];
 }
 
@@ -143,23 +151,24 @@ export function checkFlag(deviceId, text) {
 export const LCG_A = 1103515245,
   LCG_C = 12345;
 /** The nonce the weak-prng device issues when `auth` runs at `uptime` seconds. */
-export function lcgNonce(uptime) {
+export function lcgNonce(uptime: number): number {
   return (Math.imul(uptime >>> 0, LCG_A) + LCG_C) >>> 0;
 }
 const PRNG_KEY = textBytes('vaultpad-service-key-7f1c');
 const PRNG_CAPTURE_SEED = 287;
-function prngResponse(nonce) {
+function prngResponse(nonce: number): string {
   return toHex(hmacSha256(PRNG_KEY, new Uint8Array([nonce >>> 24, nonce >>> 16, nonce >>> 8, nonce])).slice(0, 8));
 }
 
 /* ---------- replay-fob constants ---------- */
 const FOB_KEY = textBytes('gatelink-pairing-key-19a4'),
   FOB_ID = [0x3c, 0x7e];
-const fobMac = (cmd) => hmacSha256(FOB_KEY, new Uint8Array([...FOB_ID, cmd])).slice(0, 4);
+const fobMac = (cmd: number): Uint8Array => hmacSha256(FOB_KEY, new Uint8Array([...FOB_ID, cmd])).slice(0, 4);
 
 /* ---------- printf model for format-leak ---------- */
 class Fault extends Error {
-  constructor(addr) {
+  addr: number;
+  constructor(addr: number) {
     super('fault');
     this.addr = addr >>> 0;
   }
@@ -169,12 +178,16 @@ class Fault extends Error {
  * readStr(addr) returns the NUL-terminated bytes at addr or throws Fault. Supports %x %X %d %i %u %p %c %s %% ,
  * width, zero padding and positional %N$x. %n consumes an argument and writes nothing (this libc was built without it).
  */
-export function formatPrintf(format, argWord, readStr) {
+export function formatPrintf(
+  format: string,
+  argWord: (n: number) => number,
+  readStr: (addr: number) => ArrayLike<number>,
+): string {
   let next = 1,
     out = '';
   const re = /%(?:(\d+)\$)?([-0 #+]*)(\d+)?(?:hh|h|ll|l|z)?([a-zA-Z%])/g;
   let last = 0,
-    m;
+    m: RegExpExecArray | null;
   while ((m = re.exec(format))) {
     out += format.slice(last, m.index);
     last = re.lastIndex;
@@ -189,7 +202,7 @@ export function formatPrintf(format, argWord, readStr) {
     }
     const idx = m[1] ? Math.max(1, +m[1]) : next++;
     const w = argWord(idx) >>> 0;
-    let t;
+    let t: string;
     if (conv === 'x') t = w.toString(16);
     else if (conv === 'X') t = w.toString(16).toUpperCase();
     else if (conv === 'd' || conv === 'i') t = String(w | 0);
@@ -213,24 +226,63 @@ export function formatPrintf(format, argWord, readStr) {
   if (out.length <= 600) out += format.slice(last);
   return out;
 }
-const printable = (bytes) =>
+const printable = (bytes: ArrayLike<number>): string =>
   Array.from(bytes, (x) =>
     x >= 0x20 && x < 0x7f ? String.fromCharCode(x) : '\\x' + x.toString(16).padStart(2, '0'),
   ).join('');
 
 /* ---------- device factories ---------- */
-const split = (line) => {
+/** One named field of the structure a device exposes through `memory()`. Offsets are relative to `base`. */
+export interface MemoryField {
+  name: string;
+  off: number;
+  len: number;
+}
+/** A snapshot of device memory for the widget's memory panel. */
+export interface MemoryView {
+  base: number;
+  bytes: Uint8Array;
+  touched: boolean;
+  fields: MemoryField[];
+}
+/** What a device factory builds: the raw state machine, before `create` adds flag tracking. */
+interface DeviceModel {
+  banner: string;
+  send(line: string): string;
+  /** Devices without their own prompt get '> '. */
+  readonly prompt?: string;
+  memory?: () => MemoryView;
+}
+/** A running device as the widget sees it. */
+export interface Device {
+  id: DeviceId;
+  banner: string;
+  readonly solved: boolean;
+  readonly prompt: string;
+  memory: (() => MemoryView) | null;
+  send(line: string): string;
+}
+/** An image on the rollback-updater's update server. */
+interface FirmwareImage {
+  ver: string;
+  date: string;
+  sig: 'valid' | 'test key' | 'none';
+  notes: string;
+}
+type MemoryRegion = [base: number, bytes: Uint8Array];
+
+const split = (line: string): [string, string] => {
   const i = line.search(/\s/);
   return i < 0 ? [line, ''] : [line.slice(0, i), line.slice(i + 1).trim()];
 };
-const unknown = (cmd) => `unknown command '${cmd}' (try 'help')`;
+const unknown = (cmd: string): string => `unknown command '${cmd}' (try 'help')`;
 
-const FACTORIES = {
+const FACTORIES: Record<DeviceId, () => DeviceModel> = {
   'debug-backdoor'() {
     const banner = "Thermo-7 room thermostat  fw 2.4.1 (release)\nservice console, 115200 8N1\ntype 'help'";
     let target = 21.0;
     const nvs = new Uint8Array(96).fill(0xff);
-    const put = (off, t) => {
+    const put = (off: number, t: string) => {
       nvs.set(textBytes(t), off);
       nvs[off + t.length] = 0;
     };
@@ -244,7 +296,7 @@ const FACTORIES = {
     ]);
     const ram = new Uint8Array(32);
     ram.set([0x34, 0x08, 0, 0, 0xd2, 0, 0, 0, 0x01]);
-    const regions = { flash: [0x08000000, flash], ram: [0x20000000, ram], nvs: [0x0803f000, nvs] };
+    const regions: Record<string, MemoryRegion> = { flash: [0x08000000, flash], ram: [0x20000000, ram], nvs: [0x0803f000, nvs] };
     return {
       banner,
       send(line) {
@@ -275,7 +327,7 @@ const FACTORIES = {
             if (sub === 'regions')
               return 'name   base        size   contents\nflash  0x08000000  256K   code\nram    0x20000000  32K    data\nnvs    0x0803F000  4K     settings, wifi credentials, cloud token';
             if (sub === 'dump') {
-              const r = regions[a2];
+              const r: MemoryRegion | undefined = regions[a2];
               if (!r) return 'usage: debug dump <flash|ram|nvs>';
               return `${a2} @ 0x${h8(r[0])} (first ${r[1].length} bytes)\n` + hexdump(r[1], r[0]);
             }
@@ -347,7 +399,7 @@ const FACTORIES = {
     const ram = new Uint8Array(RAM_SIZE),
       rod = new Uint8Array(64);
     const dv = new DataView(ram.buffer);
-    const puts = (mem, off, t) => {
+    const puts = (mem: Uint8Array, off: number, t: string) => {
       mem.set(textBytes(t), off);
       mem[off + t.length] = 0;
     };
@@ -367,13 +419,13 @@ const FACTORIES = {
       dv.setUint32(SP - RAM + 80, 0x08000a41, true); // saved lr (return into the command loop)
     };
     init();
-    const read8 = (addr) => {
+    const read8 = (addr: number): number => {
       if (addr >= RAM && addr < RAM + RAM_SIZE) return ram[addr - RAM];
       if (addr >= ROD && addr < ROD + rod.length) return rod[addr - ROD];
       throw new Fault(addr);
     };
-    const readStr = (addr) => {
-      const o = [];
+    const readStr = (addr: number): number[] => {
+      const o: number[] = [];
       for (let i = 0; i < 96; i++) {
         const b = read8(addr + i);
         if (!b) break;
@@ -404,7 +456,7 @@ const FACTORIES = {
             ram.set(bytes, BUF - RAM);
             dv.setUint32(SP - RAM + 4, bytes.length, true);
             const regs = [BUF, bytes.length, ROD]; // r1, r2, r3 as cmd_name left them
-            const argWord = (n) => {
+            const argWord = (n: number): number => {
               if (n <= 3) return regs[n - 1];
               const addr = SP + 4 * (n - 4);
               if (addr + 4 > RAM + RAM_SIZE) throw new Fault(addr);
@@ -444,7 +496,7 @@ const FACTORIES = {
     };
     init();
     const user = () => {
-      const o = [];
+      const o: number[] = [];
       for (let i = 0; i < mem.length && mem[i]; i++) o.push(mem[i]);
       return printable(o);
     };
@@ -523,7 +575,7 @@ const FACTORIES = {
       ctr = 0x0040,
       last = 0x0040;
     const frameV1 = () => new Uint8Array([0xaa, ...FOB_ID, 0x01, ...fobMac(0x01)]);
-    const frameV2 = (c) => new Uint8Array([0xaa, ...FOB_ID, 0x01, c >> 8, c & 0xff, ...fobMac(0x01)]);
+    const frameV2 = (c: number) => new Uint8Array([0xaa, ...FOB_ID, 0x01, c >> 8, c & 0xff, ...fobMac(0x01)]);
     return {
       banner,
       send(line) {
@@ -577,7 +629,7 @@ const FACTORIES = {
   },
 
   'rollback-updater'() {
-    const CAT = {
+    const CAT: Record<string, FirmwareImage> = {
       'p4-1.0.3.bin': { ver: '1.0.3', date: '2022-03-02', sig: 'valid', notes: 'Initial release.' },
       'p4-1.2.0.bin': {
         ver: '1.2.0',
@@ -632,9 +684,9 @@ const FACTORIES = {
           case 'notes':
             return CAT[arg] ? `${arg} (${CAT[arg].ver})\n${CAT[arg].notes}` : "usage: notes <image>   (see 'catalog')";
           case 'update': {
-            const c = CAT[arg];
+            const c: FirmwareImage | undefined = CAT[arg];
             if (!c) return "usage: update <image>   (see 'catalog')";
-            let o = `downloading ${arg} ... done\nverifying signature with vendor key #1 ... `;
+            const o = `downloading ${arg} ... done\nverifying signature with vendor key #1 ... `;
             if (c.sig !== 'valid')
               return (
                 o +
@@ -664,9 +716,9 @@ const FACTORIES = {
   'weak-prng'() {
     const banner = "VaultPad V2 safe keypad  fw 4.0.2\nservice port: challenge-response authentication\ntype 'help'";
     let t = 2,
-      pending = null,
+      pending: number | null = null,
       lockUntil = 0;
-    const stamp = (s) => `[up ${String(s).padStart(4, '0')} s] `;
+    const stamp = (s: number): string => `[up ${String(s).padStart(4, '0')} s] `;
     return {
       banner,
       get prompt() {
@@ -724,7 +776,7 @@ const FACTORIES = {
 };
 
 /** Build a fresh device. `solved` turns true once the flag has appeared on its console. */
-export function create(deviceId) {
+export function create(deviceId: DeviceId): Device {
   const f = FACTORIES[deviceId];
   if (!f) throw new Error(`unknown device "${deviceId}"`);
   const d = f();
@@ -738,7 +790,7 @@ export function create(deviceId) {
     get prompt() {
       return d.prompt || '> ';
     },
-    memory: d.memory ? () => d.memory() : null,
+    memory: d.memory ? () => d.memory!() : null,
     send(line) {
       const clean = String(line)
         .replace(/[\r\n]+/g, ' ')
@@ -753,8 +805,34 @@ export function create(deviceId) {
 }
 
 /* ---------- briefing, side panels, hints and debrief for each device ---------- */
+export interface DevicePanel {
+  title: string;
+  text: string;
+}
+/** The review shown once a device is solved. */
+export interface DeviceDebrief {
+  what: string;
+  how: string;
+  exploit: string;
+  detect: string;
+  defend: string;
+  verify: string;
+  code?: string;
+}
+/** Catalogue entry for a device. The guided parts are optional: not every device has them written yet. */
+export interface DeviceInfo {
+  title: string;
+  product: string;
+  level: number;
+  difficulty: 'Starter' | 'Intermediate' | 'Advanced';
+  briefing?: string;
+  goal?: string;
+  panels?: DevicePanel[];
+  hints?: string[];
+  debrief?: DeviceDebrief;
+}
 const captureNonce = lcgNonce(PRNG_CAPTURE_SEED);
-export const DEVICES = {
+export const DEVICES: Record<DeviceId, DeviceInfo> = {
   'debug-backdoor': {
     title: 'Thermostat with a factory menu',
     product: 'Thermo-7 room thermostat',

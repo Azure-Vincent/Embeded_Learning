@@ -378,7 +378,7 @@ Compile \`count += 1;\` for a Cortex-M0+ with optimisation and you get something
           },
           {
             lines: '2',
-            md: 'A bus read. If \`count\` were a peripheral register, this read is what the peripheral sees.',
+            md: 'A bus read. If `count` were a peripheral register, this read is what the peripheral sees.',
           },
           { lines: '3', md: 'Pure register arithmetic: no bus activity, cannot be observed from outside the CPU.' },
           { lines: '4', md: 'A bus write. Only now does memory, or a peripheral, change.' },
@@ -412,7 +412,7 @@ Compile \`count += 1;\` for a Cortex-M0+ with optimisation and you get something
           },
         ],
         reveal:
-          'Decisions are always two steps: an instruction that sets flags, then an instruction that tests them. If anything between the two changes the flags (on Arm, most arithmetic with an \`s\` suffix), the branch tests the wrong thing. Compilers get this right; hand-written assembly and fault-injection attacks both exploit the gap.',
+          'Decisions are always two steps: an instruction that sets flags, then an instruction that tests them. If anything between the two changes the flags (on Arm, most arithmetic with an `s` suffix), the branch tests the wrong thing. Compilers get this right; hand-written assembly and fault-injection attacks both exploit the gap.',
       },
 
       `## Function calls
@@ -434,7 +434,7 @@ it back into PC at the end. RISC-V does the same thing with the \`ra\` register 
         t: 'callout',
         kind: 'mistake',
         title: 'Believing one C statement is one indivisible step',
-        md: 'No C statement that touches memory is atomic on a load/store machine unless the hardware gives you a special instruction or you disable interrupts around it. \`flags |= 4;\` is load, OR, store. Treat every read-modify-write as three separate events.',
+        md: 'No C statement that touches memory is atomic on a load/store machine unless the hardware gives you a special instruction or you disable interrupts around it. `flags |= 4;` is load, OR, store. Treat every read-modify-write as three separate events.',
       },
 
       {
@@ -706,11 +706,11 @@ void timer_wait(void)
         explain: [
           {
             lines: '4',
-            md: '\`(volatile uint32_t *)\` converts the integer to "pointer to a 32-bit object that may change behind the compiler\'s back". The leading \`*\` dereferences it, so \`TIM_CTRL\` behaves like a variable located at that address.',
+            md: '`(volatile uint32_t *)` converts the integer to "pointer to a 32-bit object that may change behind the compiler\'s back". The leading `*` dereferences it, so `TIM_CTRL` behaves like a variable located at that address.',
           },
           {
             lines: '7-9',
-            md: 'Masks built with \`1u <<\`. The \`u\` matters: shifting a signed 1 into bit 31 is undefined behaviour.',
+            md: 'Masks built with `1u <<`. The `u` matters: shifting a signed 1 into bit 31 is undefined behaviour.',
           },
           {
             lines: '13',
@@ -718,11 +718,11 @@ void timer_wait(void)
           },
           {
             lines: '18-20',
-            md: 'Each loop iteration performs a real bus read, because the object is \`volatile\`. Without it the compiler may read once and spin forever.',
+            md: 'Each loop iteration performs a real bus read, because the object is `volatile`. Without it the compiler may read once and spin forever.',
           },
           {
             lines: '21',
-            md: 'Plain assignment, not \`|=\`: the field is write-1-to-clear. Writing only the mask clears only that flag.',
+            md: 'Plain assignment, not `|=`: the field is write-1-to-clear. Writing only the mask clears only that flag.',
           },
         ],
       },
@@ -753,7 +753,7 @@ void timer_wait(void)
           },
         ],
         reveal:
-          '\`|=\` on a W1C register clears every flag that happened to be set at the moment of the read. The transmit side then waits forever for an event that has already been erased. The correct form is \`STATUS = RX_DONE;\`.',
+          '`|=` on a W1C register clears every flag that happened to be set at the moment of the read. The transmit side then waits forever for an event that has already been erased. The correct form is `STATUS = RX_DONE;`.',
       },
 
       `## Practise the bit operations
@@ -786,7 +786,7 @@ field = (reg >> p) & MASK;                           /* read the field       */
         t: 'callout',
         kind: 'mistake',
         title: 'Assigning a whole register when you meant to change one bit',
-        md: '\`GPIO_DIR = 1u << 5;\` makes pin 5 an output and **every other pin an input**. Whatever another driver configured is gone. Unless you own the whole register, modify, do not assign.',
+        md: '`GPIO_DIR = 1u << 5;` makes pin 5 an output and **every other pin an input**. Whatever another driver configured is gone. Unless you own the whole register, modify, do not assign.',
       },
 
       {
@@ -863,13 +863,13 @@ int main(void)
             },
           ],
           hints: [
-            'Run the starter and compare the printed DIR with what \`board_init\` wrote. Which bits disappeared?',
-            'A plain \`=\` replaces all 32 bits. You need an operation that keeps the bits you are not naming.',
-            '\`reg |= (1u << 5);\` loads the register, sets bit 5 in the copy, and stores it back.',
+            'Run the starter and compare the printed DIR with what `board_init` wrote. Which bits disappeared?',
+            'A plain `=` replaces all 32 bits. You need an operation that keeps the bits you are not naming.',
+            '`reg |= (1u << 5);` loads the register, sets bit 5 in the copy, and stores it back.',
             'Order matters on real hardware: set the output latch before switching the pin to output, so the pin never drives the wrong level, even briefly.',
           ],
           explain:
-            'The solution writes \`GPIO_OUT\` before \`GPIO_DIR\`. If the direction were switched first, the pin would drive whatever the latch held (low) for a few hundred nanoseconds. For an LED nobody notices; for a reset line or a MOSFET gate, that glitch is a real fault.',
+            'The solution writes `GPIO_OUT` before `GPIO_DIR`. If the direction were switched first, the pin would drive whatever the latch held (low) for a few hundred nanoseconds. For an LED nobody notices; for a reset line or a MOSFET gate, that glitch is a real fault.',
         },
       },
 

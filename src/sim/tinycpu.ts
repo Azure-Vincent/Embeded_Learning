@@ -50,23 +50,48 @@ const OPS = [
   'CALL',
   'RET',
   'NOP',
-];
-const OPCODE = Object.fromEntries(OPS.map((n, i) => [n, i]));
+] as const;
+export type OpName = (typeof OPS)[number];
+/** The operations that go through the ALU. */
+export type AluOp = 'ADD' | 'SUB' | 'AND' | 'OR' | 'XOR' | 'SHL' | 'SHR' | 'CMP';
+const OPCODE: Record<string, number> = Object.fromEntries(OPS.map((n, i) => [n, i]));
 const CONDS = ['B', 'BEQ', 'BNE', 'BCS', 'BCC', 'BMI', 'BPL'];
 const COND_TEXT = ['always', 'Z = 1', 'Z = 0', 'C = 1', 'C = 0', 'N = 1', 'N = 0'];
-const ALU_OPS = new Set(['ADD', 'SUB', 'AND', 'OR', 'XOR', 'SHL', 'SHR', 'CMP']);
-const h2 = (n) => '0x' + (n & 0xff).toString(16).toUpperCase().padStart(2, '0');
-const h4 = (n) => '0x' + (n & 0xffff).toString(16).toUpperCase().padStart(4, '0');
+const ALU_OPS = new Set<string>(['ADD', 'SUB', 'AND', 'OR', 'XOR', 'SHL', 'SHR', 'CMP']);
+const h2 = (n: number): string => '0x' + (n & 0xff).toString(16).toUpperCase().padStart(2, '0');
+const h4 = (n: number): string => '0x' + (n & 0xffff).toString(16).toUpperCase().padStart(4, '0');
 
 // ----------------------------------------------------------------------------------------------- assembler
-function parseNum(tok, syms) {
+/** Names known to the assembler (labels, .equ constants, LED) and their values. */
+export type Symbols = Record<string, number>;
+export interface AsmError {
+  line: number;
+  msg: string;
+}
+/** One memory word the source asks for: an instruction to encode or a literal `.word` value. */
+type AsmItem =
+  | { line: number; addr: number; kind: 'ins'; mn: string; args: string[] }
+  | { line: number; addr: number; kind: 'word'; arg: string };
+export interface Assembly {
+  ok: boolean;
+  words: Uint16Array;
+  errors: AsmError[];
+  labels: Symbols;
+  /** Source line of the instruction at each address. */
+  lineOf: Record<number, number>;
+  /** Addresses the program occupies. */
+  used: Set<number>;
+}
+const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+function parseNum(tok: string, syms: Symbols | null): number {
   let t = tok.trim().replace(/^#/, '');
   let neg = false;
   if (t.startsWith('-')) {
     neg = true;
     t = t.slice(1);
   }
-  let v;
+  let v: number;
   if (/^0x[0-9a-f]+$/i.test(t)) v = parseInt(t.slice(2), 16);
   else if (/^0b[01]+$/i.test(t)) v = parseInt(t.slice(2), 2);
   else if (/^\d+$/.test(t)) v = parseInt(t, 10);
@@ -77,21 +102,21 @@ function parseNum(tok, syms) {
   } else throw new Error(`cannot read "${tok.trim()}" as a number or name`);
   return neg ? -v : v;
 }
-const regNum = (tok) => {
+const regNum = (tok: string): number => {
   const m = /^r([0-7])$/i.exec(tok.trim());
   return m ? +m[1] : -1;
 };
-function needReg(tok, what) {
+function needReg(tok: string | undefined, what: string): number {
   const r = regNum(tok || '');
   if (r < 0) throw new Error(`${what} must be a register r0–r7, found "${(tok || '').trim() || 'nothing'}"`);
   return r;
 }
-function range(v, lo, hi, what) {
+function range(v: number, lo: number, hi: number, what: string): number {
   if (v < lo || v > hi) throw new Error(`${what} ${v} does not fit (allowed ${lo}..${hi})`);
   return v;
 }
-function splitArgs(s) {
-  const out = [];
+function splitArgs(s: string): string[] {
+  const out: string[] = [];
   let depth = 0,
     cur = '';
   for (const ch of s) {
@@ -107,9 +132,9 @@ function splitArgs(s) {
 }
 
 /** Encode one instruction. `syms` null on the first pass (names resolve to 0). */
-function encode(mn, args, syms) {
-  const op = (name, i, rd, operand) => ((OPCODE[name] << 12) | (i << 11) | (rd << 8) | (operand & 0xff)) >>> 0;
-  const argc = (n) => {
+function encode(mn: string, args: string[], syms: Symbols | null): number {
+  const op = (name: string, i: number, rd: number, operand: number): number => ((OPCODE[name] << 12) | (i << 11) | (rd << 8) | (operand & 0xff)) >>> 0;
+  const argc = (n: number): void => {
     if (args.length !== n) throw new Error(`${mn} takes ${n} operand${n === 1 ? '' : 's'}, found ${args.length}`);
   };
   if (mn === 'HALT' || mn === 'RET' || mn === 'NOP') {
@@ -165,13 +190,13 @@ function encode(mn, args, syms) {
  * Syntax: `label:`  `MNEMONIC a, b`  `.word 1, 2, 0x10`  `.org 0x80`  `.equ NAME, value`  comments with `;` or `//`.
  * Returns { ok, words: Uint16Array(256), errors: [{line, msg}], labels, lineOf: {addr: line}, used: Set(addr) }.
  */
-export function assemble(src) {
+export function assemble(src: string): Assembly {
   const lines = String(src).split('\n');
-  const errors = [];
-  const syms = { LED: LED_ADDR };
-  const items = []; // {line, addr, kind:'ins'|'word', mn, args}
+  const errors: AsmError[] = [];
+  const syms: Symbols = { LED: LED_ADDR };
+  const items: AsmItem[] = []; // {line, addr, kind:'ins'|'word', mn, args}
   let addr = 0;
-  const err = (line, msg) => errors.push({ line, msg });
+  const err = (line: number, msg: string) => errors.push({ line, msg });
   lines.forEach((raw, i) => {
     const line = i + 1;
     let t = raw.replace(/(;|\/\/).*$/, '').trim();
@@ -215,12 +240,12 @@ export function assemble(src) {
       }
       if (addr > MEM_SIZE) throw new Error('program does not fit in 256 words of memory');
     } catch (e) {
-      err(line, e.message);
+      err(line, errText(e));
     }
   });
   const words = new Uint16Array(MEM_SIZE);
-  const lineOf = {};
-  const used = new Set();
+  const lineOf: Record<number, number> = {};
+  const used = new Set<number>();
   for (const it of items) {
     try {
       if (it.addr >= MEM_SIZE) continue;
@@ -233,7 +258,7 @@ export function assemble(src) {
       used.add(it.addr);
       if (it.kind === 'ins') lineOf[it.addr] = it.line;
     } catch (e) {
-      if (!errors.some((x) => x.line === it.line)) err(it.line, e.message);
+      if (!errors.some((x) => x.line === it.line)) err(it.line, errText(e));
     }
   }
   errors.sort((a, b) => a.line - b.line);
@@ -241,14 +266,25 @@ export function assemble(src) {
 }
 
 // ----------------------------------------------------------------------------------------------- decode / disassemble
-export function decode(word) {
+/** The fields of one instruction word. */
+export interface Decoded {
+  op: number;
+  name: OpName;
+  I: number;
+  rd: number;
+  operand: number;
+  rs: number;
+  off: number;
+  imm: number;
+}
+export function decode(word: number): Decoded {
   const op = (word >> 12) & 0xf,
     I = (word >> 11) & 1,
     rd = (word >> 8) & 7,
     operand = word & 0xff;
   return { op, name: OPS[op], I, rd, operand, rs: (operand >> 5) & 7, off: operand & 0x1f, imm: operand };
 }
-export function disasm(word) {
+export function disasm(word: number): string {
   const d = decode(word);
   const src = d.I ? '#' + d.imm : 'r' + d.rs;
   switch (d.name) {
@@ -271,7 +307,33 @@ export function disasm(word) {
 }
 
 // ----------------------------------------------------------------------------------------------- machine
-export function createCpu(words) {
+export interface Flags {
+  N: number;
+  Z: number;
+  C: number;
+  V: number;
+}
+export type Phase = 'fetch' | 'decode' | 'execute';
+/** The whole machine state. step() mutates it in place. */
+export interface Cpu {
+  r: Uint16Array;
+  pc: number;
+  sp: number;
+  ir: number;
+  mar: number;
+  flags: Flags;
+  mem: Uint16Array;
+  /** The phase the next step() will perform. */
+  phase: Phase;
+  halted: boolean;
+  error: string | null;
+  cycles: number;
+  instrs: number;
+  ledWrites: number;
+  /** Fields of the instruction in IR, set by the decode phase. */
+  dec: Decoded | null;
+}
+export function createCpu(words?: Uint16Array | number[] | null): Cpu {
   const mem = new Uint16Array(MEM_SIZE);
   if (words) mem.set(words.slice ? words.slice(0, MEM_SIZE) : words);
   return {
@@ -292,18 +354,20 @@ export function createCpu(words) {
   };
 }
 
-function setNZ(c, v) {
-  c.flags.N = (v >> 15) & 1;
-  c.flags.Z = (v & 0xffff) === 0 ? 1 : 0;
-}
-
 /** The ALU alone, so it can be tested: returns {result, N, Z, C, V} (C/V null when the operation leaves them alone). */
-export function alu(name, a, b) {
+export interface AluResult {
+  result: number;
+  N: number;
+  Z: number;
+  C: number | null;
+  V: number | null;
+}
+export function alu(name: AluOp, a: number, b: number): AluResult {
   a &= 0xffff;
   b &= 0xffff;
-  let res,
-    C = null,
-    V = null;
+  let res: number,
+    C: number | null = null,
+    V: number | null = null;
   switch (name) {
     case 'ADD': {
       const s = a + b;
@@ -347,14 +411,24 @@ export function alu(name, a, b) {
   return { result: res, N: (res >> 15) & 1, Z: res === 0 ? 1 : 0, C, V };
 }
 
-const condTrue = (cond, fl) => [true, fl.Z === 1, fl.Z === 0, fl.C === 1, fl.C === 0, fl.N === 1, fl.N === 0][cond];
+const condTrue = (cond: number, fl: Flags): boolean => [true, fl.Z === 1, fl.Z === 0, fl.C === 1, fl.C === 0, fl.N === 1, fl.N === 0][cond];
 
 /**
  * Perform one phase. Returns a description of what happened:
  * { phase, text, parts: [datapath block ids that were active], read: addr|null, write: addr|null }.
  * Datapath ids: pc, mar, mem, ir, dec, regs, alu, flags, sp, led.
  */
-export function step(c) {
+/** Datapath blocks a step can light up. */
+export type PartId = 'pc' | 'mar' | 'mem' | 'ir' | 'dec' | 'regs' | 'alu' | 'flags' | 'sp' | 'led';
+/** What one phase did. */
+export interface StepInfo {
+  phase: Phase | 'halted';
+  text: string;
+  parts: PartId[];
+  read: number | null;
+  write: number | null;
+}
+export function step(c: Cpu): StepInfo {
   if (c.halted)
     return {
       phase: 'halted',
@@ -393,7 +467,7 @@ export function step(c) {
   }
   // execute
   const d = c.dec || decode(c.ir);
-  const out = { phase: 'execute', text: '', parts: [], read: null, write: null };
+  const out: StepInfo = { phase: 'execute', text: '', parts: [], read: null, write: null };
   const x = d.I ? d.imm : c.r[d.rs];
   const xs = d.I ? `#${d.imm}` : `r${d.rs} (${h4(c.r[d.rs])})`;
   c.phase = 'fetch';
@@ -433,7 +507,7 @@ export function step(c) {
           out.text += ' That address is the LED port: the same store instruction that writes memory now changes pins.';
         }
       }
-      out.parts = ['regs', 'mar', 'mem'].concat(ea === LED_ADDR ? ['led'] : [], d.I ? ['ir'] : ['alu']);
+      out.parts = (['regs', 'mar', 'mem'] as PartId[]).concat(ea === LED_ADDR ? ['led'] : [], d.I ? ['ir'] : ['alu']);
       break;
     }
     case 'B': {
@@ -489,7 +563,7 @@ export function step(c) {
           ? 'CMP throws the result away and keeps only the flags. '
           : `r${d.rd} ← ${h4(res.result)}. `) +
         `Flags: N=${c.flags.N} Z=${c.flags.Z} C=${c.flags.C} V=${c.flags.V}.`;
-      out.parts = ['regs', 'alu', 'flags'].concat(d.I ? ['ir'] : []);
+      out.parts = (['regs', 'alu', 'flags'] as PartId[]).concat(d.I ? ['ir'] : []);
     }
   }
   if (!c.halted && c.sp < 0x10) {
@@ -499,15 +573,15 @@ export function step(c) {
 }
 
 /** Run phases until the current instruction completes. Returns the list of phase descriptions. */
-export function stepInstruction(c) {
-  const out = [];
+export function stepInstruction(c: Cpu): StepInfo[] {
+  const out: StepInfo[] = [];
   do {
     out.push(step(c));
   } while (!c.halted && c.phase !== 'fetch');
   return out;
 }
 /** Run until HALT or `maxInstr` instructions. Returns {halted, instrs}. */
-export function run(c, maxInstr = 2000) {
+export function run(c: Cpu, maxInstr = 2000): { halted: boolean; instrs: number } {
   let n = 0;
   while (!c.halted && n < maxInstr) {
     stepInstruction(c);
@@ -517,7 +591,12 @@ export function run(c, maxInstr = 2000) {
 }
 
 // ----------------------------------------------------------------------------------------------- bundled programs
-export const PROGRAMS = {
+export interface CpuProgram {
+  title: string;
+  note: string;
+  source: string;
+}
+export const PROGRAMS: Record<string, CpuProgram> = {
   blink: {
     title: 'blink — toggle a port bit',
     note: 'Runs forever, as firmware does. Watch the store to the LED address: it is the same ST instruction used for memory.',

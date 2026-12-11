@@ -1,5 +1,6 @@
 import { h, clear } from '../core/dom.ts';
-import { WIDTHS, wrap, lengthCheck, allocSize } from '../sim/attacks.ts';
+import { WIDTHS, wrap, lengthCheck, allocSize, type IntType } from '../sim/attacks.ts';
+import type { WidgetContext } from './types.ts';
 
 // Fixed-width arithmetic explorer plus two size checks that look right and are not.
 export const CHALLENGES = {
@@ -7,18 +8,27 @@ export const CHALLENGES = {
   'alloc-size': { title: 'A multiplication that wraps' },
 };
 
-export default function mount(el, props = {}, ctx = {}) {
-  let tab = props.challenge || 'explore';
+export type ChallengeId = keyof typeof CHALLENGES;
+type Tab = 'explore' | ChallengeId;
+interface Props {
+  /** Open on this challenge instead of the arithmetic explorer. */
+  challenge?: ChallengeId;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  let tab: Tab = props.challenge || 'explore';
   const done = { broke: false, fixed: false };
   const body = h('div');
   const tabs = h(
     'div',
     { class: 'w-tabs', role: 'group', 'aria-label': 'View' },
-    [
-      ['explore', 'Arithmetic explorer'],
-      ['length-check', 'Length check'],
-      ['alloc-size', 'Allocation size'],
-    ].map(([k, t]) =>
+    (
+      [
+        ['explore', 'Arithmetic explorer'],
+        ['length-check', 'Length check'],
+        ['alloc-size', 'Allocation size'],
+      ] as const
+    ).map(([k, t]) =>
       h(
         'button',
         {
@@ -34,9 +44,9 @@ export default function mount(el, props = {}, ctx = {}) {
       ),
     ),
   );
-  const num = (v, min = 0, label) =>
+  const num = (v: number, min = 0, label?: string) =>
     h('input', { type: 'number', value: v, min, class: 'mono integer-overflow-num', 'aria-label': label });
-  const bits = (v, n) =>
+  const bits = (v: number, n: number) =>
     (v >>> 0)
       .toString(2)
       .padStart(32, '0')
@@ -61,7 +71,7 @@ export default function mount(el, props = {}, ctx = {}) {
     const calc = () => {
       const x = +a.value || 0,
         y = +b.value || 0,
-        t = type.value;
+        t = type.value as IntType;
       const exact = op.value === '+' ? x + y : op.value === '-' ? x - y : x * y;
       const got = wrap(exact, t),
         n = WIDTHS[t][0];

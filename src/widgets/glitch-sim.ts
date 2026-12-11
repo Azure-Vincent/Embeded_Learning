@@ -1,10 +1,16 @@
 import { h, s, clear } from '../core/dom.ts';
-import { glitchAttempt, glitchSweep } from '../sim/attacks.ts';
+import { glitchAttempt, glitchSweep, type GlitchDefence } from '../sim/attacks.ts';
+import type { WidgetContext } from './types.ts';
 
 // Concept model of fault injection against one boot-time branch, and of the countermeasures.
 // All probabilities are invented for illustration; no real device parameters are represented.
-export default function mount(el, props = {}, ctx = {}) {
-  let defence = props.defence || 'none';
+interface Props {
+  /** Countermeasure selected when the widget opens. */
+  defence?: GlitchDefence;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  let defence: GlitchDefence = props.defence || 'none';
   const done = { bypass: false, defended: false };
   const offset = h('input', { type: 'range', min: 20, max: 60, value: 30, 'aria-label': 'Glitch offset after reset' }),
     width = h('input', { type: 'range', min: 1, max: 12, value: 3, 'aria-label': 'Glitch width' });
@@ -17,7 +23,7 @@ export default function mount(el, props = {}, ctx = {}) {
     {
       'aria-label': 'Countermeasure',
       onchange: () => {
-        defence = defSel.value;
+        defence = defSel.value as GlitchDefence;
         clear(map);
         log.textContent = '';
       },

@@ -1,12 +1,25 @@
 import { h, s, clear } from '../core/dom.ts';
 import { compareTime } from '../sim/attacks.ts';
+import type { WidgetContext } from './types.ts';
 
 // A PIN comparison that returns at the first wrong digit takes longer the more leading digits are right.
 // The learner measures that, then switches to a constant-time comparison and sees the signal vanish.
-export default function mount(el, props = {}, ctx = {}) {
+type Comparison = 'none' | 'constant-time';
+interface Props {
+  /** Comparison selected when the widget opens. */
+  defence?: Comparison;
+}
+/** Measured response time for one candidate digit: mean and standard error over the samples. */
+interface Row {
+  d: number;
+  mean: number;
+  se: number;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   const secret = Array.from({ length: 6 }, () => Math.floor(Math.random() * 10));
-  let defence = props.defence || 'none',
-    known = [],
+  let defence: Comparison = props.defence || 'none',
+    known: number[] = [],
     noise = 6,
     samples = 20,
     total = 0;
@@ -29,7 +42,7 @@ export default function mount(el, props = {}, ctx = {}) {
     {
       'aria-label': 'Comparison',
       onchange: () => {
-        defence = defSel.value;
+        defence = defSel.value as Comparison;
         known = [];
         msg.textContent = '';
         msg.className = 'w-msg';
@@ -59,17 +72,17 @@ export default function mount(el, props = {}, ctx = {}) {
     'aria-label': 'Samples per digit',
     oninput: () => {
       samples = +sampIn.value;
-      sampOut.textContent = samples;
+      sampOut.textContent = String(samples);
     },
   });
   const sampOut = h('output', {}, samples);
 
   function measure() {
     if (known.length >= 6) return;
-    const rows = [];
+    const rows: Row[] = [];
     for (let d = 0; d < 10; d++) {
       const guess = known.concat(d, new Array(5 - known.length).fill(0));
-      const ts = [];
+      const ts: number[] = [];
       for (let i = 0; i < samples; i++)
         ts.push(compareTime(secret, guess, { constantTime: defence === 'constant-time', noise }).time);
       total += samples;
@@ -90,7 +103,7 @@ export default function mount(el, props = {}, ctx = {}) {
     }
     finish();
   }
-  function pick(d) {
+  function pick(d: number) {
     if (defence !== 'none' || known.length >= 6) return;
     known.push(d);
     const right = known.every((x, i) => x === secret[i]);
@@ -109,7 +122,7 @@ export default function mount(el, props = {}, ctx = {}) {
     draw([]);
     finish();
   }
-  function draw(rows) {
+  function draw(rows: Row[]) {
     clear(chart);
     pinView.textContent = known.join('') + '·'.repeat(6 - known.length);
     stat.textContent = `Measurements used: ${total}`;
@@ -121,7 +134,7 @@ export default function mount(el, props = {}, ctx = {}) {
     }
     const lo = Math.min(...rows.map((r) => r.mean - r.se * 2)) - 2,
       hi = Math.max(...rows.map((r) => r.mean + r.se * 2)) + 2;
-    const y = (v) => 140 - ((v - lo) / (hi - lo)) * 120;
+    const y = (v: number) => 140 - ((v - lo) / (hi - lo)) * 120;
     rows.forEach((r, i) => {
       const x = 20 + i * 40;
       const g = s(
@@ -132,7 +145,7 @@ export default function mount(el, props = {}, ctx = {}) {
           class: 'timing-attack-bar',
           'aria-label': `Accept digit ${r.d} (mean ${r.mean.toFixed(1)})`,
           onclick: () => pick(r.d),
-          onkeydown: (e) => {
+          onkeydown: (e: KeyboardEvent) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               pick(r.d);

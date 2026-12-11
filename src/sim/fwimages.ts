@@ -12,7 +12,122 @@
 
 export const TOOLCHAIN = 'Ubuntu clang version 18.1.3 (1ubuntu1)';
 
-export function b64ToBytes(s) {
+/** One section of a linked image. `addr` is the run-time address (VMA), `lma` the load address. */
+export interface ImageSection {
+  name: string;
+  addr: number;
+  lma: number;
+  size: number;
+  /** True for sections such as .bss that occupy memory but have no bytes in the file. */
+  nobits: boolean;
+}
+export type SymbolKind = 'func' | 'object' | 'label';
+/** One ELF symbol of an image. */
+export interface ImageSymbol {
+  name: string;
+  addr: number;
+  size: number;
+  kind: SymbolKind;
+}
+/** What the ELF said about an inspector image; the inspector's tasks are checked against it. */
+export interface ImageTruth {
+  entry: number;
+  sections: ImageSection[];
+  symbols: ImageSymbol[];
+}
+/** An image for the firmware inspector. `bin` and `elf` are base64; `elf` is null when only a raw dump exists. */
+export interface InspectorImage {
+  title: string;
+  blurb: string;
+  sources: string[];
+  bin: string;
+  elf: string | null;
+  truth: ImageTruth;
+}
+export type InspectorImageName = 'demo' | 'lockbox' | 'updater';
+
+/** A global variable from the debug info. `type` is the C type as DWARF names it. */
+export interface DebugGlobal {
+  name: string;
+  type: string;
+  addr: number;
+  file: string;
+}
+/** A local variable or parameter: stored at sp + `sp` while the pc is in [lo, hi). */
+export interface DebugVar {
+  name: string;
+  type: string;
+  sp: number;
+  param: boolean;
+  lo: number;
+  hi: number;
+}
+/** A function from the debug info, covering the addresses [lo, hi). */
+export interface DebugFunc {
+  name: string;
+  lo: number;
+  hi: number;
+  ret: string;
+  file: string;
+  line: number;
+  vars: DebugVar[];
+}
+/** A line-table row: [address, file, line, flags]. Flags: 1 is_stmt, 2 prologue_end, 4 end_sequence. */
+export type LineRow = [addr: number, file: string, line: number, flags: number];
+/** One listing entry: [bytes as hex, instruction text]. */
+export type DisasmEntry = [bytes: string, text: string];
+/** A compiled program for the debug session, with the parts of its debug info the session uses. */
+export interface DebugProgram {
+  file: string;
+  elfName: string;
+  /** Flash contents from the first loadable section on, base64. */
+  bin: string;
+  entry: number;
+  sections: ImageSection[];
+  symbols: ImageSymbol[];
+  globals: DebugGlobal[];
+  funcs: DebugFunc[];
+  /** typedef name -> underlying type */
+  typedefs: Record<string, string>;
+  lines: LineRow[];
+  /** Listing keyed by instruction address (decimal). */
+  disasm: Record<string, DisasmEntry>;
+  /** file name -> source text */
+  sources: Record<string, string>;
+}
+export type DebugProgramName = 'tour' | 'hardfault' | 'stuck' | 'badptr';
+
+/** One line of an objdump listing. */
+export interface DisasmLine {
+  addr: number;
+  bytes: string;
+  text: string;
+}
+export interface DisasmListing {
+  addr: number;
+  lines: DisasmLine[];
+}
+/** A function of the disassembly lab, with the C it was compiled from. */
+export interface DisasmFunction extends DisasmListing {
+  c: string;
+}
+/** A run of image bytes (base64) at an address. */
+export interface DisasmChunk {
+  addr: number;
+  bytes: string;
+}
+export type DisasmFunctionName = 'scale_add' | 'sum_array' | 'led_on' | 'str_equal' | 'check_pin' | 'read_number';
+export type DisasmCalleeName = 'uart_read_line' | 'parse_number';
+/** The disassembly-lab functions compiled for one architecture. */
+export interface DisasmImage {
+  functions: Record<DisasmFunctionName, DisasmFunction>;
+  callees: Record<DisasmCalleeName, DisasmListing>;
+  symbols: ImageSymbol[];
+  chunks: DisasmChunk[];
+}
+export type DisasmArch = 'thumb' | 'riscv';
+
+export function b64ToBytes(s: string): Uint8Array<ArrayBuffer> {
   if (typeof atob === 'function') {
     const b = atob(s);
     const u = new Uint8Array(b.length);
@@ -22,7 +137,7 @@ export function b64ToBytes(s) {
   return new Uint8Array(Buffer.from(s, 'base64'));
 }
 
-export const INSPECTOR_IMAGES = {
+export const INSPECTOR_IMAGES: Record<InspectorImageName, InspectorImage> = {
   demo: {
     title: 'demo.bin',
     blurb: 'A small blink-and-report firmware. The ELF it was converted from is available too.',
@@ -611,7 +726,7 @@ export const INSPECTOR_IMAGES = {
   },
 };
 
-export const DEBUG_PROGRAMS = {
+export const DEBUG_PROGRAMS: Record<DebugProgramName, DebugProgram> = {
   tour: {
     file: 'dbg_tour.c',
     elfName: 'build/tour.elf',
@@ -2282,7 +2397,7 @@ export const DEBUG_PROGRAMS = {
   },
 };
 
-export const DISASM = {
+export const DISASM: Record<DisasmArch, DisasmImage> = {
   thumb: {
     functions: {
       scale_add: {

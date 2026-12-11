@@ -17,12 +17,70 @@
 //   waveBox(minWidth) -> {wrap, svg}   a horizontally scrollable holder so long captures stay legible on phones
 //   onResize(el, fn)                    re-run fn when el changes width (ResizeObserver; dies with the element)
 import { h, s, clear, fmtSI } from '../core/dom.ts';
-import { sample } from '../sim/signals.ts';
+import { sample, type Edge } from '../sim/signals.ts';
+
+/** Part of a trace redrawn in another colour (who drives the line). */
+export interface WaveSpan {
+  t0: number;
+  t1: number;
+  color: string;
+}
+export interface WaveChannel {
+  name: string;
+  edges: Edge[];
+  color?: string;
+  /** RC time constant in seconds: rising edges are drawn as an exponential. */
+  rise?: number;
+  spans?: WaveSpan[];
+}
+/** A channel is referred to by index or by name. */
+export type ChannelRef = number | string;
+export interface WaveCursor {
+  t: number;
+  label?: string;
+  color?: string;
+}
+export interface WaveAnnotation {
+  ch: ChannelRef;
+  t0: number;
+  t1: number;
+  text?: string | number;
+  /** null or absent: the channel's own colour. */
+  color?: string | null;
+  title?: string;
+}
+export interface WaveMarker {
+  ch: ChannelRef;
+  t: number;
+  shape?: 'up' | 'down' | 'dot';
+  color?: string;
+  title?: string;
+}
+export interface WaveOptions {
+  t0?: number;
+  t1?: number;
+  cursors?: (number | WaveCursor)[];
+  annotations?: WaveAnnotation[];
+  markers?: WaveMarker[];
+  /** Trace height per channel, px. */
+  height?: number;
+  /** Default: the svg's rendered width. */
+  width?: number;
+  labelWidth?: number;
+  axis?: boolean;
+}
+/** The time-to-pixel mapping of a drawn waveform. */
+export interface WaveLayout {
+  x(t: number): number;
+  time(px: number): number;
+  width: number;
+  height: number;
+}
 
 const SIG = ['var(--sig1)', 'var(--sig2)', 'var(--sig3)', 'var(--sig4)', 'var(--sig5)', 'var(--sig6)'];
 
 /** Tick spacing: 1, 2 or 5 times a power of ten, giving roughly `target` ticks across `span`. */
-export function niceStep(span, target = 6) {
+export function niceStep(span: number, target = 6): number {
   if (!(span > 0)) return 1;
   const raw = span / Math.max(1, target),
     p = Math.pow(10, Math.floor(Math.log10(raw))),
@@ -32,9 +90,17 @@ export function niceStep(span, target = 6) {
 }
 
 /** SVG path for one trace between ta and tb. Pure string building, exported for tests. */
-export function tracePath(edges, ta, tb, x, yHi, yLo, rise = 0) {
-  const yOf = (v) => (v ? yHi : yLo);
-  const r = (n) => Math.round(n * 100) / 100;
+export function tracePath(
+  edges: readonly Edge[],
+  ta: number,
+  tb: number,
+  x: (t: number) => number,
+  yHi: number,
+  yLo: number,
+  rise = 0,
+): string {
+  const yOf = (v: number): number => (v ? yHi : yLo);
+  const r = (n: number): number => Math.round(n * 100) / 100;
   let y = yOf(sample(edges, ta));
   let d = `M${r(x(ta))} ${r(y)}`;
   const list = edges.filter((e, i) => i > 0 && e.t > ta && e.t < tb);
@@ -59,7 +125,7 @@ export function tracePath(edges, ta, tb, x, yHi, yLo, rise = 0) {
   return d + `H${r(x(tb))}`;
 }
 
-export function drawWaves(svg, channels, opts = {}) {
+export function drawWaves(svg: SVGSVGElement, channels: readonly WaveChannel[], opts: WaveOptions = {}): WaveLayout {
   clear(svg);
   const t0 = opts.t0 ?? 0;
   let t1 = opts.t1;
@@ -75,10 +141,10 @@ export function drawWaves(svg, channels, opts = {}) {
     gap = 8;
   const ann = opts.annotations || [],
     marks = opts.markers || [];
-  const chIndex = (c) => (typeof c === 'number' ? c : channels.findIndex((k) => k.name === c));
-  const x = (t) => lab + ((t - t0) / (t1 - t0)) * (W - lab - padR);
-  const time = (px) => t0 + ((px - lab) / (W - lab - padR)) * (t1 - t0);
-  const cx = (t) => Math.min(W - padR, Math.max(lab, x(t)));
+  const chIndex = (c: ChannelRef): number => (typeof c === 'number' ? c : channels.findIndex((k) => k.name === c));
+  const x = (t: number): number => lab + ((t - t0) / (t1 - t0)) * (W - lab - padR);
+  const time = (px: number): number => t0 + ((px - lab) / (W - lab - padR)) * (t1 - t0);
+  const cx = (t: number): number => Math.min(W - padR, Math.max(lab, x(t)));
 
   let y = 6;
   const rows = channels.map((c, i) => {
@@ -90,8 +156,8 @@ export function drawWaves(svg, channels, opts = {}) {
   const axis = opts.axis !== false;
   const H = y + (axis ? 20 : 0);
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.setAttribute('width', W);
-  svg.setAttribute('height', H);
+  svg.setAttribute('width', String(W));
+  svg.setAttribute('height', String(H));
   svg.setAttribute('role', 'img');
   if (!svg.getAttribute('aria-label'))
     svg.setAttribute('aria-label', 'Waveform: ' + channels.map((c) => c.name).join(', '));
@@ -166,7 +232,7 @@ export function drawWaves(svg, channels, opts = {}) {
     if (!r || m.t < t0 || m.t > t1) continue;
     const px = x(m.t),
       col = m.color || 'var(--ink)';
-    let el;
+    let el: SVGElement;
     if (m.shape === 'dot') el = s('circle', { cx: px, cy: sample(r.c.edges, m.t) ? r.yHi : r.yLo, r: 3 });
     else if (m.shape === 'down') el = s('path', { d: `M${px - 4} ${r.yLo + 1}h8l-4 6z` });
     else el = s('path', { d: `M${px - 4} ${r.yLo + 7}h8l-4 -6z` });
@@ -176,7 +242,7 @@ export function drawWaves(svg, channels, opts = {}) {
     svg.append(el);
   }
   for (const c of opts.cursors || []) {
-    const cur = typeof c === 'number' ? { t: c } : c;
+    const cur: WaveCursor = typeof c === 'number' ? { t: c } : c;
     if (cur.t < t0 || cur.t > t1) continue;
     const px = x(cur.t);
     svg.append(
@@ -208,7 +274,7 @@ export function drawWaves(svg, channels, opts = {}) {
 }
 
 /** A scrollable holder: the svg is at least minWidth px wide, so long captures scroll instead of shrinking. */
-export function waveBox(minWidth = 0, label) {
+export function waveBox(minWidth = 0, label?: string): { wrap: HTMLDivElement; svg: SVGSVGElement } {
   const svg = s('svg', { class: 'w-svg wave-svg', 'aria-label': label || null });
   const wrap = h(
     'div',
@@ -218,13 +284,13 @@ export function waveBox(minWidth = 0, label) {
       role: minWidth ? 'group' : null,
       'aria-label': minWidth ? (label || 'Waveform') + ' (scrolls sideways)' : null,
     },
-    h('div', { style: { minWidth: minWidth ? minWidth + 'px' : null } }, svg),
+    h('div', { style: { minWidth: minWidth ? minWidth + 'px' : '' } }, svg),
   );
   return { wrap, svg };
 }
 
 /** Call fn whenever el's width changes (and once it is laid out). No global listeners are left behind. */
-export function onResize(el, fn) {
+export function onResize(el: Element, fn: () => void): void {
   if (typeof ResizeObserver === 'undefined') {
     fn();
     return;

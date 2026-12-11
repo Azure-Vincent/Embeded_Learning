@@ -2324,7 +2324,7 @@ int main(void)
 `,
       tests: [{ name: 'both labels survive', stdout: 'ID-BEEF ID-0042\n' }],
       hints: [
-        'For each of the two pointers in \`main\`, name the object it points at and say when that object stops existing. Then ask the same question for the \`static\` version: how many buffers are there?',
+        'For each of the two pointers in `main`, name the object it points at and say when that object stops existing. Then ask the same question for the `static` version: how many buffers are there?',
         'With the local array, both pointers refer to a released stack frame. With `static char buf[8]` the storage survives, but there is only one buffer: `a` and `b` are the same address, so both print the last ID.',
         'Change the signature to `void format_id(uint16_t id, char *out, size_t out_size)`, give `main` two arrays, and pass `sizeof` of each.',
       ],

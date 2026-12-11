@@ -10,7 +10,7 @@ const TY = new Set(
     ' ',
   ),
 );
-export function highlight(code, lang = 'c') {
+export function highlight(code: string, lang = 'c'): string {
   if (lang === 'text' || lang === 'none') return esc(code);
   const hash =
     lang === 'sh' ||
@@ -26,7 +26,7 @@ export function highlight(code, lang = 'c') {
     : /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(^[ \t]*#[ \t]*\w+)|(\b0[xX][0-9a-fA-F]+[uUlL]*\b|\b0b[01]+\b|\b\d+(?:\.\d+)?[uUlLfF]*\b)|([A-Za-z_][A-Za-z0-9_]*)/gm;
   let out = '',
     last = 0,
-    m;
+    m: RegExpExecArray | null;
   while ((m = re.exec(code))) {
     out += esc(code.slice(last, m.index));
     const t = m[0];

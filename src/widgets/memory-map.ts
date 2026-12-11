@@ -9,10 +9,32 @@ import {
   regionAt,
   show,
   UNVERIFIED,
+  isPlatformId,
 } from '../sim/platforms.ts';
+import type { PlatformId, RegionKind, RegionRole } from '../sim/platforms.ts';
+import type { WidgetContext } from './types.ts';
+
+/** A C object the quiz can ask about. */
+export interface QuizObject {
+  id: string;
+  code: string;
+  /** What the object is to the linker; the right answer is any region that holds this role. */
+  role: RegionRole;
+  why: string;
+  /** Explanation shown for a wrong pick, by the kind of region picked. */
+  wrong: Partial<Record<RegionKind, string>>;
+}
+/** A posed question: where a C object lives, or which region contains a raw address. */
+export type QuizItem =
+  | (QuizObject & { kind: 'object' })
+  | { id: string; kind: 'address'; addr: number; answer: string; code: string };
+export interface CheckResult {
+  ok: boolean;
+  text: string;
+}
 
 /** C objects the quiz asks about. `role` must match a region's `holds` list. */
-export const QUIZ_ITEMS = [
+export const QUIZ_ITEMS: QuizObject[] = [
   {
     id: 'const-table',
     code: 'static const uint8_t crc_table[256] = { … };',
@@ -91,9 +113,9 @@ export const QUIZ_ITEMS = [
 ];
 
 /** Quiz items a platform can pose: C objects whose role some region holds, plus one raw address per sized region. */
-export function quizFor(platformId) {
+export function quizFor(platformId: string): QuizItem[] {
   const p = getPlatform(platformId);
-  const items = [];
+  const items: QuizItem[] = [];
   for (const q of QUIZ_ITEMS) {
     if (q.role === 'vector' && platformId === 'max78000') continue; // ROM-vs-flash reset path is not verified for this part
     if (p.regions.some((r) => r.holds.includes(q.role))) items.push({ ...q, kind: 'object' });
@@ -107,7 +129,7 @@ export function quizFor(platformId) {
 }
 
 /** Check a clicked region. Returns { ok, text }. */
-export function checkAnswer(platformId, item, regionId) {
+export function checkAnswer(platformId: string, item: QuizItem, regionId: string): CheckResult {
   const p = getPlatform(platformId);
   const r = p.regions.find((x) => x.id === regionId);
   if (!r) return { ok: false, text: 'Pick a region.' };
@@ -151,19 +173,26 @@ export function checkAnswer(platformId, item, regionId) {
 
 const STREAK = 5;
 
-export default function mount(el, props = {}, ctx) {
-  let pid = PLATFORM_IDS.includes(props.platform) ? props.platform : 'generic';
-  let mode = props.mode === 'quiz' ? 'quiz' : 'explore';
-  let sel = null,
+interface Props {
+  /** Platform shown first. */
+  platform?: string;
+  /** 'quiz' opens the quiz; anything else opens the explorer. */
+  mode?: string;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  let pid: PlatformId = isPlatformId(props.platform) ? props.platform : 'generic';
+  let mode: 'explore' | 'quiz' = props.mode === 'quiz' ? 'quiz' : 'explore';
+  let sel: string | null = null,
     streak = 0,
     qi = 0,
-    queue = [],
-    last = null,
+    queue: QuizItem[] = [],
+    last: CheckResult | null = null,
     attempted = false;
   const root = h('div', { class: 'memory-map' });
   el.append(root);
 
-  function shuffle(a) {
+  function shuffle<T>(a: T[]): T[] {
     for (let i = a.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [a[i], a[j]] = [a[j], a[i]];
@@ -209,10 +238,12 @@ export default function mount(el, props = {}, ctx) {
       h(
         'div',
         { class: 'w-tabs', role: 'group', 'aria-label': 'Mode' },
-        [
-          ['explore', 'Explore'],
-          ['quiz', 'Quiz: where does this live?'],
-        ].map(([m, t]) =>
+        (
+          [
+            ['explore', 'Explore'],
+            ['quiz', 'Quiz: where does this live?'],
+          ] as const
+        ).map(([m, t]) =>
           h(
             'button',
             {
@@ -341,7 +372,7 @@ export default function mount(el, props = {}, ctx) {
                 sel = null;
                 attempted = false;
                 draw();
-                root.querySelector('.memory-map-r')?.focus({ preventScroll: true });
+                root.querySelector<HTMLElement>('.memory-map-r')?.focus({ preventScroll: true });
               },
             },
             'Next question',
@@ -374,7 +405,7 @@ export default function mount(el, props = {}, ctx) {
     );
   }
 
-  function pick(id) {
+  function pick(id: string) {
     sel = id;
     if (mode === 'quiz') {
       if (last?.ok) return;
@@ -390,7 +421,7 @@ export default function mount(el, props = {}, ctx) {
       last = res;
     }
     draw();
-    root.querySelector('.memory-map-r.sel')?.focus({ preventScroll: true });
+    root.querySelector<HTMLElement>('.memory-map-r.sel')?.focus({ preventScroll: true });
   }
   draw();
 }

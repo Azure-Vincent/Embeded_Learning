@@ -184,8 +184,8 @@ export const NOT_LOADED = {
 };
 
 /** Inline source link(s): src('linker script', url) -> " ([linker script](url))". */
-export const src = (...pairs) => {
-  const out = [];
+export const src = (...pairs: string[]) => {
+  const out: string[] = [];
   for (let i = 0; i < pairs.length; i += 2) out.push(`[${pairs[i]}](${pairs[i + 1]})`);
   return ` (source: ${out.join(', ')})`;
 };

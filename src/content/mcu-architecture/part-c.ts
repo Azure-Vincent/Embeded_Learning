@@ -777,10 +777,10 @@ script**, which has two parts:
         explain: [
           {
             lines: '2-3',
-            md: 'The application does not start at the beginning of flash. Its vector table will be at \`0x1000E000\`, and every absolute address in the image is computed for that origin.',
+            md: 'The application does not start at the beginning of flash. Its vector table will be at `0x1000E000`, and every absolute address in the image is computed for that origin.',
           },
-          { lines: '3', md: "\`0x38000\` = 224 KB available to the team, out of the chip's 512 KB." },
-          { lines: '6', md: 'All of \`.data\`, \`.bss\`, heap and stack must fit in \`0x20000\` bytes.' },
+          { lines: '3', md: "`0x38000` = 224 KB available to the team, out of the chip's 512 KB." },
+          { lines: '6', md: 'All of `.data`, `.bss`, heap and stack must fit in `0x20000` bytes.' },
         ],
       },
 
@@ -834,11 +834,11 @@ script**, which has two parts:
         explain: [
           {
             lines: '3',
-            md: '\`KEEP\` stops the linker discarding the table as "unreferenced". Nothing in C refers to it; only the CPU does.',
+            md: '`KEEP` stops the linker discarding the table as "unreferenced". Nothing in C refers to it; only the CPU does.',
           },
           {
             lines: '7',
-            md: '\`> FLASH\` places the output section in the FLASH region. The location counter \`.\` advances as input is added.',
+            md: '`> FLASH` places the output section in the FLASH region. The location counter `.` advances as input is added.',
           },
           {
             lines: '9-14',
@@ -851,7 +851,7 @@ script**, which has two parts:
           { lines: '15', md: 'A symbol holding the LMA, so startup code knows where to copy from.' },
           {
             lines: '17',
-            md: '\`NOLOAD\`: the section occupies address space but contributes no bytes to the image. Zeros are not stored in flash.',
+            md: '`NOLOAD`: the section occupies address space but contributes no bytes to the image. Zeros are not stored in flash.',
           },
           { lines: '25', md: 'The initial stack pointer: the first word of the vector table refers to this symbol.' },
         ],
@@ -889,14 +889,14 @@ void Reset_Handler(void)
         explain: [
           {
             lines: '3',
-            md: 'These are not variables. They are symbols whose *addresses* the linker defined; only \`&symbol\` is meaningful.',
+            md: 'These are not variables. They are symbols whose *addresses* the linker defined; only `&symbol` is meaningful.',
           },
           {
             lines: '11-13',
-            md: 'Load from the LMA in flash, store to the VMA in RAM. This is why every byte of \`.data\` costs both flash and RAM.',
+            md: 'Load from the LMA in flash, store to the VMA in RAM. This is why every byte of `.data` costs both flash and RAM.',
           },
-          { lines: '14-16', md: 'Zeroing costs time proportional to the size of \`.bss\` but no flash.' },
-          { lines: '18', md: 'There is nothing to return to. If \`main\` returns, stay here (or reset).' },
+          { lines: '14-16', md: 'Zeroing costs time proportional to the size of `.bss` but no flash.' },
+          { lines: '18', md: 'There is nothing to return to. If `main` returns, stay here (or reset).' },
         ],
       },
 
@@ -998,14 +998,14 @@ size, and every input object's contribution.`,
           },
         ],
         reveal:
-          'An array with even one non-zero initialiser goes entirely into .data. If the table never changes, make it \`const\`: it then lives in .rodata, costs 16 KB of flash and no RAM. If it does change but starts as mostly zero, leave it uninitialised and fill the three entries in code.',
+          'An array with even one non-zero initialiser goes entirely into .data. If the table never changes, make it `const`: it then lives in .rodata, costs 16 KB of flash and no RAM. If it does change but starts as mostly zero, leave it uninitialised and fill the three entries in code.',
       },
 
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Forgetting const on lookup tables',
-        md: 'A non-const table is copied to RAM at every boot and stays there. On a 32 KB part, a 4 KB table of font data or CRC constants that was meant to be read-only is an eighth of all RAM. Check the map file: read-only tables belong under \`.rodata\`.',
+        md: 'A non-const table is copied to RAM at every boot and stays there. On a 32 KB part, a 4 KB table of font data or CRC constants that was meant to be read-only is an eighth of all RAM. Check the map file: read-only tables belong under `.rodata`.',
       },
 
       {
@@ -1019,7 +1019,7 @@ size, and every input object's contribution.`,
         t: 'callout',
         kind: 'security',
         title: 'The linker script decides what an overflow hits',
-        md: 'Section order in RAM determines what lies next to what. A buffer in \`.bss\` that overflows writes into whichever variables the linker placed after it, perhaps a function pointer or an authentication flag. The map file tells you, and tells an attacker with the same build. It is also where you confirm that secrets are not in a section that gets dumped or logged, and that code you believe is read-only is really in a non-writable region.',
+        md: 'Section order in RAM determines what lies next to what. A buffer in `.bss` that overflows writes into whichever variables the linker placed after it, perhaps a function pointer or an authentication flag. The map file tells you, and tells an attacker with the same build. It is also where you confirm that secrets are not in a section that gets dumped or logged, and that code you believe is read-only is really in a non-writable region.',
       },
 
       {

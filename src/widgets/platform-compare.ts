@@ -1,11 +1,20 @@
 // Side-by-side comparison of ESP32 / MAX78000 / MSPM0L2228 on selectable axes. Every cell cites its source.
 import { h, clear } from '../core/dom.ts';
 import { PLATFORMS, AXES, COMPARE, show } from '../sim/platforms.ts';
+import type { AxisId, ComparePlatformId, Fact } from '../sim/platforms.ts';
+import type { WidgetContext } from './types.ts';
 
-export const COMPARE_IDS = Object.keys(COMPARE);
+export const COMPARE_IDS = Object.keys(COMPARE) as ComparePlatformId[];
+
+export interface TransferQuestion {
+  id: string;
+  q: string;
+  /** Model answer, one paragraph per entry. */
+  a: string[];
+}
 
 /** Transfer questions: the learner writes an answer first, then compares with a model answer. */
-export const QUESTIONS = [
+export const QUESTIONS: TransferQuestion[] = [
   {
     id: 'gpio-transfer',
     q: 'You know how to toggle a GPIO on an ESP32 with ESP-IDF. What are the three things you must find out before you can do it on the MSPM0L2228?',
@@ -46,28 +55,40 @@ export const QUESTIONS = [
   },
 ];
 
-export default function mount(el, props = {}, ctx) {
-  let plats = Array.isArray(props.platforms) ? props.platforms.filter((p) => COMPARE[p]) : [...COMPARE_IDS];
+interface Props {
+  /** Platforms to show at first (two or three of the compared chips). */
+  platforms?: string[];
+  /** Axes to show at first. */
+  axes?: string[];
+}
+// Props come from lesson content, so ids are looked up as plain strings before they are trusted.
+const isCompareId = (p: string): p is ComparePlatformId =>
+  Boolean((COMPARE as Partial<Record<string, (typeof COMPARE)[ComparePlatformId]>>)[p]);
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  let plats: ComparePlatformId[] = Array.isArray(props.platforms)
+    ? props.platforms.filter(isCompareId)
+    : [...COMPARE_IDS];
   if (plats.length < 2) plats = [...COMPARE_IDS];
-  let axes = Array.isArray(props.axes)
-    ? props.axes.filter((a) => AXES.some((x) => x.id === a))
+  let axes: AxisId[] = Array.isArray(props.axes)
+    ? props.axes.filter((a): a is AxisId => AXES.some((x) => x.id === a))
     : ['cpu', 'memory', 'debug', 'boot'];
   if (!axes.length) axes = ['cpu', 'memory', 'debug', 'boot'];
-  const answers = {};
-  const shown = new Set();
+  const answers: Record<string, string> = {};
+  const shown = new Set<string>();
   let note = '';
   const root = h('div', { class: 'platform-compare' });
   el.append(root);
   const tableBox = h('div', {});
   const pickBox = h('div', {});
 
-  const cite = (fact) =>
+  const cite = (fact: Fact) =>
     h(
       'a',
       { class: 'platform-compare-src', href: fact.src, target: '_blank', rel: 'noopener', title: fact.src },
       'source',
     );
-  function cell(pid, aid) {
+  function cell(pid: ComparePlatformId, aid: AxisId) {
     const facts = COMPARE[pid][aid] || [];
     return h(
       'ul',
@@ -78,7 +99,7 @@ export default function mount(el, props = {}, ctx) {
 
   function drawPick() {
     clear(pickBox);
-    const chk = (label, on, toggle, disabled) => {
+    const chk = (label: string, on: boolean, toggle: (on: boolean) => void, disabled?: boolean) => {
       const c = h('input', {
         type: 'checkbox',
         checked: on,

@@ -1,13 +1,20 @@
 import { h, clear, hex } from '../core/dom.ts';
 import { stackFrame, unsafeCopy, UNLOCK_ADDR, DENY_ADDR } from '../sim/attacks.ts';
+import type { WidgetContext } from './types.ts';
 
 // Teaching model of a stack buffer overflow and its countermeasures. No real target is involved.
 // The learner writes bytes into an 8-byte buffer and watches them spill into the neighbouring flag and
 // return address, then switches on a stack canary or a bounds check and sees the same input fail.
 
-export default function mount(el, props = {}, ctx = {}) {
-  let mitigation = props.mitigation || 'none';
-  let bytes = [];
+type Mitigation = 'none' | 'canary' | 'bounds';
+interface Props {
+  /** Defence selected when the widget opens. */
+  mitigation?: Mitigation;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  let mitigation: Mitigation = props.mitigation || 'none';
+  let bytes: number[] = [];
   const state = { attackDone: false, defenceDone: false };
 
   const task = h(
@@ -38,7 +45,7 @@ export default function mount(el, props = {}, ctx = {}) {
     {
       'aria-label': 'Defence',
       onchange: () => {
-        mitigation = mitSel.value;
+        mitigation = mitSel.value as Mitigation;
         render();
       },
     },
@@ -99,8 +106,8 @@ export default function mount(el, props = {}, ctx = {}) {
     h('dd', {}, hex(UNLOCK_ADDR)),
   );
 
-  function parseInput(txt) {
-    const out = [];
+  function parseInput(txt: string): number[] {
+    const out: number[] = [];
     for (let i = 0; i < txt.length; i++) {
       if (txt[i] === '\\' && txt[i + 1] === 'x') {
         out.push(parseInt(txt.slice(i + 2, i + 4), 16) & 0xff || 0);

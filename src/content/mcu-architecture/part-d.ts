@@ -168,7 +168,7 @@ the state of the heap, which breaks timing guarantees.`,
           },
         ],
         reveal:
-          "The stack grows down, but buffers fill upward, straight toward the saved return address. That geometry is what makes stack buffer overflows exploitable, and it is the answer to this lesson's opening example in the other direction: text written past the end of some buffer landed on a neighbouring variable. The security section's \`stack-smash\` tool lets you do it deliberately against a simulated target.",
+          "The stack grows down, but buffers fill upward, straight toward the saved return address. That geometry is what makes stack buffer overflows exploitable, and it is the answer to this lesson's opening example in the other direction: text written past the end of some buffer landed on a neighbouring variable. The security section's `stack-smash` tool lets you do it deliberately against a simulated target.",
       },
 
       `### Finding out how much stack you use
@@ -261,7 +261,7 @@ void put_be32(uint8_t *p, uint32_t v)
         t: 'callout',
         kind: 'mistake',
         title: 'Casting a byte buffer to a wider pointer',
-        md: "\`uint32_t v = *(uint32_t *)&rx_buf[3];\` has three bugs in one line: it assumes the CPU's byte order matches the sender's, it may read from an unaligned address (which faults on a Cortex-M0+), and it violates C's aliasing rules, which lets an optimiser break it. Assemble the value from bytes instead.",
+        md: "`uint32_t v = *(uint32_t *)&rx_buf[3];` has three bugs in one line: it assumes the CPU's byte order matches the sender's, it may read from an unaligned address (which faults on a Cortex-M0+), and it violates C's aliasing rules, which lets an optimiser break it. Assemble the value from bytes instead.",
       },
 
       {
@@ -654,7 +654,7 @@ levels must be shared among all interrupts.`,
         t: 'callout',
         kind: 'security',
         title: 'What the architecture gives a defender',
-        md: 'Execute-never RAM regions, a stack guard region, privileged/unprivileged separation with \`svc\` as the only way in, and fault handlers that record PC and LR before resetting. None is enabled by default. Each one you turn on converts a class of silent corruption into an immediate, logged fault. Verify by writing a test that deliberately violates the rule and checking that the fault fires.',
+        md: 'Execute-never RAM regions, a stack guard region, privileged/unprivileged separation with `svc` as the only way in, and fault handlers that record PC and LR before resetting. None is enabled by default. Each one you turn on converts a class of silent corruption into an immediate, logged fault. Verify by writing a test that deliberately violates the rule and checking that the fault fires.',
       },
 
       {
@@ -975,19 +975,19 @@ after it must add the instruction's length to \`mepc\` first: 4 for \`ecall\`, b
         explain: [
           {
             lines: '2-5',
-            md: 'This is the work a Cortex-M does in hardware. Here it is visible, and costs instructions and time. A compiler emits the equivalent for functions marked \`__attribute__((interrupt))\`.',
+            md: 'This is the work a Cortex-M does in hardware. Here it is visible, and costs instructions and time. A compiler emits the equivalent for functions marked `__attribute__((interrupt))`.',
           },
           {
             lines: '7-8',
-            md: 'CSRs are read with \`csrr\` into ordinary registers; they cannot be loaded from an address.',
+            md: 'CSRs are read with `csrr` into ordinary registers; they cannot be loaded from an address.',
           },
           {
             lines: '9',
-            md: 'The C function is a normal function, so it preserves the callee-saved registers \`s0\`–\`s11\` itself. That is why the stub need not save them.',
+            md: 'The C function is a normal function, so it preserves the callee-saved registers `s0`–`s11` itself. That is why the stub need not save them.',
           },
           {
             lines: '15',
-            md: '\`mret\` is the only way back. A plain \`ret\` would jump to whatever \`ra\` holds and leave interrupts disabled.',
+            md: '`mret` is the only way back. A plain `ret` would jump to whatever `ra` holds and leave interrupts disabled.',
           },
         ],
       },
@@ -1047,7 +1047,7 @@ not be read when the facts were checked); look it up before writing code for it.
         t: 'callout',
         kind: 'mistake',
         title: 'Looking for a flags register',
-        md: 'People coming from Arm search a RISC-V register dump for N, Z, C, V. There are none. Comparisons happen inside the branch instruction, and carry is computed explicitly with \`sltu\` when multi-word arithmetic needs it. In disassembly, read the branch itself to see the condition.',
+        md: 'People coming from Arm search a RISC-V register dump for N, Z, C, V. There are none. Comparisons happen inside the branch instruction, and carry is computed explicitly with `sltu` when multi-word arithmetic needs it. In disassembly, read the branch itself to see the condition.',
       },
 
       {

@@ -48,7 +48,225 @@
 //
 // Edge-list helpers: edgesBuilder(initial) -> {set(t, v), edges}; spiSampleLevel(mode).
 
-export function sample(edges, t) {
+/** A logic level, 0 or 1. Kept as `number` because levels come straight out of bit arithmetic. */
+export type Level = number;
+/** One entry of an edge list: from time `t` (seconds) the line has level `v`. */
+export interface Edge {
+  t: number;
+  v: Level;
+}
+export type EdgeList = Edge[];
+export interface EdgesBuilder {
+  edges: Edge[];
+  set(t: number, v: Level): void;
+}
+
+export type Parity = 'N' | 'E' | 'O';
+export interface UartOptions {
+  baud?: number;
+  dataBits?: number;
+  parity?: Parity;
+  stopBits?: number;
+  /** Idle time before the first frame, seconds (default: one bit time). */
+  idleBefore?: number;
+  idleAfter?: number;
+  /** Extra idle time between frames, seconds. */
+  gap?: number;
+}
+export type UartBitKind = 'start' | 'data' | 'parity' | 'stop';
+export interface UartBit {
+  t0: number;
+  t1: number;
+  kind: UartBitKind;
+  v: Level;
+  /** Data bit number (0 = LSB); absent for start, parity and stop. */
+  index?: number;
+}
+export interface UartFrame {
+  t: number;
+  byte: number;
+  bits: UartBit[];
+}
+export interface UartEncoded {
+  edges: Edge[];
+  duration: number;
+  frames: UartFrame[];
+}
+export interface UartDecodeOptions {
+  baud?: number;
+  dataBits?: number;
+  parity?: Parity;
+  stopBits?: number;
+  tEnd?: number;
+}
+export interface UartSample {
+  t: number;
+  v: Level;
+  kind: UartBitKind;
+}
+export interface UartDecoded {
+  t: number;
+  byte: number;
+  framingError: boolean;
+  parityError: boolean;
+  samples: UartSample[];
+}
+
+export type I2cDriver = 'controller' | 'target';
+/** One step of an I2C transaction. Exactly one of start, stop, stretch, addr or byte is present. */
+export type I2cOp =
+  | { start: true; stop?: never; stretch?: never; addr?: never; byte?: never }
+  | { stop: true; start?: never; stretch?: never; addr?: never; byte?: never }
+  | { stretch: number; start?: never; stop?: never; addr?: never; byte?: never }
+  | { addr: number; rw?: number | boolean; ack?: boolean; start?: never; stop?: never; stretch?: never; byte?: never }
+  | { byte: number; ack?: boolean; from?: I2cDriver; start?: never; stop?: never; stretch?: never; addr?: never };
+export interface I2cOptions {
+  freq?: number;
+}
+export type I2cBitKind = 'addr' | 'rw' | 'ack' | 'data';
+export type I2cSegmentKind = 'start' | 'restart' | 'stretch' | 'stop' | I2cBitKind;
+export interface I2cSegment {
+  kind: I2cSegmentKind;
+  t0: number;
+  t1: number;
+  text: string;
+  driver: I2cDriver;
+  value?: number;
+}
+export interface I2cBit {
+  /** Time of the SCL rising edge that clocks this bit. */
+  t: number;
+  v: Level;
+  kind: I2cBitKind;
+  driver: I2cDriver;
+}
+export interface I2cEncoded {
+  scl: Edge[];
+  sda: Edge[];
+  duration: number;
+  segments: I2cSegment[];
+  bits: I2cBit[];
+}
+export interface I2cConditionEvent {
+  type: 'start' | 'restart' | 'stop';
+  t: number;
+}
+export interface I2cAddressEvent {
+  type: 'address';
+  addr: number;
+  rw: number;
+  ack: boolean;
+  t0: number;
+  t1: number;
+}
+export interface I2cDataEvent {
+  type: 'data';
+  byte: number;
+  ack: boolean;
+  t0: number;
+  t1: number;
+}
+export type I2cEvent = I2cConditionEvent | I2cAddressEvent | I2cDataEvent;
+
+/** SPI mode 0..3: bit 1 is CPOL, bit 0 is CPHA. */
+export type SpiMode = number;
+export type BitOrder = 'msb' | 'lsb';
+export interface SpiEncodeOptions {
+  mosi?: number[];
+  miso?: number[];
+  mode?: SpiMode;
+  bitOrder?: BitOrder;
+  freq?: number;
+  /** Output delay after a shift edge, seconds (default: period/20). */
+  tpd?: number;
+}
+export interface SpiSignals {
+  cs: Edge[];
+  sclk: Edge[];
+  mosi: Edge[];
+  miso: Edge[];
+}
+export interface SpiEncoded extends SpiSignals {
+  duration: number;
+  sampleEdges: number[];
+  shiftEdges: number[];
+}
+/** What spiDecode reads: either data line may be missing. */
+export interface SpiDecodeInput {
+  cs: Edge[];
+  sclk: Edge[];
+  mosi?: Edge[];
+  miso?: Edge[];
+}
+export interface SpiDecodeOptions {
+  mode?: SpiMode;
+  bitOrder?: BitOrder;
+  hold?: number;
+}
+export interface SpiDecoded {
+  mosi: number[];
+  miso: number[];
+  extraBits: number;
+  marginal: { mosi: number; miso: number };
+  sampleTimes: number[];
+}
+export interface SpiPeripheralInput {
+  cs: Edge[];
+  sclk: Edge[];
+  mosi: Edge[];
+}
+export interface SpiPeripheralOptions {
+  mode?: SpiMode;
+  bitOrder?: BitOrder;
+  /** Byte to shift out next, given the bytes received so far and the index of the byte about to start. */
+  respond?: (rx: number[], n: number) => number;
+  tpd?: number;
+}
+export interface SpiPeripheralResult {
+  miso: Edge[];
+  rx: number[];
+}
+
+export interface CanArbitrateOptions {
+  rtr?: (number | boolean)[];
+}
+export interface CanArbitrationStep {
+  name: string;
+  /** What each node drives during this bit; null once it has lost arbitration. */
+  sent: (Level | null)[];
+  bus: Level;
+  /** Indexes of the nodes that lose arbitration on this bit. */
+  lost: number[];
+}
+export interface CanArbitration {
+  steps: CanArbitrationStep[];
+  winners: number[];
+}
+export interface CanStuffedBit {
+  v: Level;
+  stuff: boolean;
+}
+export interface CanField {
+  name: string;
+  bits: Level[];
+}
+export interface CanFrameBit extends CanStuffedBit {
+  field: string;
+}
+export interface CanFrameSpec {
+  id?: number;
+  data?: number[];
+  rtr?: boolean;
+}
+export interface CanFrameResult {
+  fields: CanField[];
+  bits: Level[];
+  stuffed: CanFrameBit[];
+  crc: number;
+  stuffCount: number;
+}
+
+export function sample(edges: readonly Edge[] | null | undefined, t: number): Level {
   if (!edges || !edges.length) return 1;
   let v = edges[0].v;
   for (let i = 1; i < edges.length; i++) {
@@ -59,11 +277,11 @@ export function sample(edges, t) {
 }
 
 /** Builds an edge list, dropping entries that do not change the level. */
-export function edgesBuilder(initial = 1, t0 = 0) {
-  const edges = [{ t: t0, v: initial }];
+export function edgesBuilder(initial: Level = 1, t0 = 0): EdgesBuilder {
+  const edges: Edge[] = [{ t: t0, v: initial }];
   return {
     edges,
-    set(t, v) {
+    set(t: number, v: Level): void {
       const last = edges[edges.length - 1];
       if (last.v === v) return;
       if (last.t === t && edges.length > 1) {
@@ -76,25 +294,25 @@ export function edgesBuilder(initial = 1, t0 = 0) {
   };
 }
 
-const parityBit = (byte, dataBits, parity) => {
+const parityBit = (byte: number, dataBits: number, parity: Parity): Level => {
   let ones = 0;
   for (let i = 0; i < dataBits; i++) ones += (byte >> i) & 1;
   return parity === 'E' ? ones & 1 : (ones & 1) ^ 1;
 };
 
 // ---------- UART ----------
-export function uartEncode(bytes, opts = {}) {
+export function uartEncode(bytes: readonly number[], opts: UartOptions = {}): UartEncoded {
   const { baud = 9600, dataBits = 8, parity = 'N', stopBits = 1, gap = 0 } = opts;
   const T = 1 / baud;
   const idleBefore = opts.idleBefore ?? T,
     idleAfter = opts.idleAfter ?? T;
   const b = edgesBuilder(1);
-  const frames = [];
+  const frames: UartFrame[] = [];
   let t = idleBefore;
   for (const raw of bytes) {
     const byte = raw & ((1 << dataBits) - 1);
-    const bits = [];
-    const put = (kind, v, len, index) => {
+    const bits: UartBit[] = [];
+    const put = (kind: UartBitKind, v: Level, len: number, index?: number): void => {
       b.set(t, v);
       bits.push({ t0: t, t1: t + len * T, kind, v, index });
       t += len * T;
@@ -110,13 +328,13 @@ export function uartEncode(bytes, opts = {}) {
   return { edges: b.edges, duration: t - gap * (bytes.length ? 1 : 0) + idleAfter, frames };
 }
 
-export function uartDecode(edges, opts = {}) {
+export function uartDecode(edges: readonly Edge[] | null | undefined, opts: UartDecodeOptions = {}): UartDecoded[] {
   const { baud = 9600, dataBits = 8, parity = 'N', tEnd = Infinity } = opts;
   const T = 1 / baud;
-  const out = [];
+  const out: UartDecoded[] = [];
   if (!edges || !edges.length) return out;
   // next 1 -> 0 transition strictly after tMin
-  const nextFall = (tMin) => {
+  const nextFall = (tMin: number): number | null => {
     let prev = tMin === -Infinity ? edges[0].v : sample(edges, tMin);
     for (const e of edges) {
       if (e.t <= tMin) continue;
@@ -129,8 +347,8 @@ export function uartDecode(edges, opts = {}) {
   for (let guard = 0; guard < 100000; guard++) {
     const ts = nextFall(from);
     if (ts == null || ts >= tEnd) break;
-    const samples = [];
-    const at = (n, kind) => {
+    const samples: UartSample[] = [];
+    const at = (n: number, kind: UartBitKind): Level => {
       const t = ts + (n + 0.5) * T;
       const v = sample(edges, t);
       samples.push({ t, v, kind });
@@ -161,27 +379,27 @@ export function uartDecode(edges, opts = {}) {
 }
 
 // ---------- I2C ----------
-export function i2cEncode(ops, opts = {}) {
+export function i2cEncode(ops: readonly I2cOp[], opts: I2cOptions = {}): I2cEncoded {
   const { freq = 100000 } = opts;
   const T = 1 / freq,
     q = T / 4;
   const scl = edgesBuilder(1),
     sda = edgesBuilder(1);
-  const segments = [],
-    bits = [];
+  const segments: I2cSegment[] = [],
+    bits: I2cBit[] = [];
   let t = 2 * q; // bus idle (both high) for half a period first
   let active = false; // between start and stop; when active, SCL is low at time t
-  const bit = (v, kind, driver) => {
+  const bit = (v: Level, kind: I2cBitKind, driver: I2cDriver): void => {
     sda.set(t + q, v);
     scl.set(t + 2 * q, 1);
     bits.push({ t: t + 2 * q, v, kind, driver });
     scl.set(t + 4 * q, 0);
     t += 4 * q;
   };
-  const byteOut = (value, driver, kind) => {
+  const byteOut = (value: number, driver: I2cDriver, kind: 'addr' | 'data'): void => {
     for (let i = 7; i >= 0; i--) bit((value >> i) & 1, kind === 'addr' && i === 0 ? 'rw' : kind, driver);
   };
-  const other = (d) => (d === 'controller' ? 'target' : 'controller');
+  const other = (d: I2cDriver): I2cDriver => (d === 'controller' ? 'target' : 'controller');
   for (const op of ops) {
     if (op.start) {
       const t0 = t;
@@ -255,10 +473,10 @@ export function i2cEncode(ops, opts = {}) {
   }
   return { scl: scl.edges, sda: sda.edges, duration: t + 2 * q, segments, bits };
 }
-const hex2 = (n) => '0x' + n.toString(16).toUpperCase().padStart(2, '0');
+const hex2 = (n: number): string => '0x' + n.toString(16).toUpperCase().padStart(2, '0');
 
-export function i2cDecode(scl, sda) {
-  const evs = [];
+export function i2cDecode(scl: readonly Edge[], sda: readonly Edge[]): I2cEvent[] {
+  const evs: I2cEvent[] = [];
   const all = [
     ...scl.slice(1).map((e) => ({ ...e, line: 'scl' })),
     ...sda.slice(1).map((e) => ({ ...e, line: 'sda' })),
@@ -314,14 +532,14 @@ export function i2cDecode(scl, sda) {
 
 // ---------- SPI ----------
 /** The SCLK level reached by the edge on which `mode` samples data. Modes 0 and 3: rising. 1 and 2: falling. */
-export const spiSampleLevel = (mode) => {
+export const spiSampleLevel = (mode: SpiMode): Level => {
   const cpol = (mode >> 1) & 1,
     cpha = mode & 1;
   return cpha ? cpol : 1 - cpol;
 };
-const bitAt = (byte, k, order) => (order === 'lsb' ? (byte >> k) & 1 : (byte >> (7 - k)) & 1);
-const packBits = (bits, order) => {
-  const out = [];
+const bitAt = (byte: number, k: number, order: BitOrder): Level => (order === 'lsb' ? (byte >> k) & 1 : (byte >> (7 - k)) & 1);
+const packBits = (bits: readonly Level[], order: BitOrder): number[] => {
+  const out: number[] = [];
   for (let i = 0; i + 8 <= bits.length; i += 8) {
     let v = 0;
     for (let k = 0; k < 8; k++) v |= bits[i + k] << (order === 'lsb' ? k : 7 - k);
@@ -330,7 +548,7 @@ const packBits = (bits, order) => {
   return out;
 };
 
-export function spiEncode(opts = {}) {
+export function spiEncode(opts: SpiEncodeOptions = {}): SpiEncoded {
   const { mosi = [], miso = [], mode = 0, bitOrder = 'msb', freq = 1e6 } = opts;
   const T = 1 / freq,
     hp = T / 2,
@@ -342,12 +560,12 @@ export function spiEncode(opts = {}) {
     sclk = edgesBuilder(cpol),
     mo = edgesBuilder(0),
     mi = edgesBuilder(0);
-  const sampleEdges = [],
-    shiftEdges = [];
+  const sampleEdges: number[] = [],
+    shiftEdges: number[] = [];
   const tcs = hp;
   cs.set(tcs, 0);
-  const bitOf = (arr, i) => bitAt(arr[Math.floor(i / 8)] ?? 0, i % 8, bitOrder);
-  const drive = (t, i) => {
+  const bitOf = (arr: readonly number[], i: number): Level => bitAt(arr[Math.floor(i / 8)] ?? 0, i % 8, bitOrder);
+  const drive = (t: number, i: number): void => {
     mo.set(t, bitOf(mosi, i));
     mi.set(t, bitOf(miso, i));
   };
@@ -382,14 +600,14 @@ export function spiEncode(opts = {}) {
   };
 }
 
-const changesWithin = (edges, t, hold) => edges.some((e, i) => i > 0 && e.t > t && e.t <= t + hold);
+const changesWithin = (edges: readonly Edge[], t: number, hold: number): boolean => edges.some((e, i) => i > 0 && e.t > t && e.t <= t + hold);
 
-export function spiDecode(sig, opts = {}) {
+export function spiDecode(sig: SpiDecodeInput, opts: SpiDecodeOptions = {}): SpiDecoded {
   const { mode = 0, bitOrder = 'msb', hold = 0 } = opts;
   const lvl = spiSampleLevel(mode);
-  const mo = [],
-    mi = [],
-    times = [];
+  const mo: Level[] = [],
+    mi: Level[] = [],
+    times: number[] = [];
   const marginal = { mosi: 0, miso: 0 };
   for (let i = 1; i < sig.sclk.length; i++) {
     const e = sig.sclk[i];
@@ -413,20 +631,20 @@ export function spiDecode(sig, opts = {}) {
   };
 }
 
-export function spiPeripheral(sig, opts = {}) {
+export function spiPeripheral(sig: SpiPeripheralInput, opts: SpiPeripheralOptions = {}): SpiPeripheralResult {
   const { mode = 0, bitOrder = 'msb', respond = () => 0 } = opts;
   const cpol = (mode >> 1) & 1,
     cpha = mode & 1;
   const period = sig.sclk.length > 2 ? Math.abs(sig.sclk[2].t - sig.sclk[1].t) * 2 : 1e-6;
   const tpd = opts.tpd ?? period / 20;
   const mi = edgesBuilder(0);
-  const rxBits = [];
+  const rxBits: Level[] = [];
   const rx = () => packBits(rxBits, bitOrder);
   let nByte = 0,
     k = 0,
     cur = 0,
     selected = false;
-  const present = (t) => mi.set(t, bitAt(cur, k, bitOrder));
+  const present = (t: number): void => mi.set(t, bitAt(cur, k, bitOrder));
   const events = [
     ...sig.cs.slice(1).map((e) => ({ ...e, line: 'cs' })),
     ...sig.sclk.slice(1).map((e) => ({ ...e, line: 'sclk' })),
@@ -466,10 +684,10 @@ export function spiPeripheral(sig, opts = {}) {
 }
 
 // ---------- CAN ----------
-const idBits = (id) => Array.from({ length: 11 }, (_, i) => (id >> (10 - i)) & 1);
+const idBits = (id: number): Level[] => Array.from({ length: 11 }, (_, i) => (id >> (10 - i)) & 1);
 
 /** Bitwise arbitration on a wired-AND bus: 0 is dominant. A node that sends 1 and reads 0 stops transmitting. */
-export function canArbitrate(ids, opts = {}) {
+export function canArbitrate(ids: readonly number[], opts: CanArbitrateOptions = {}): CanArbitration {
   const rtr = opts.rtr || ids.map(() => 0);
   const seqs = ids.map((id, n) => [0, ...idBits(id & 0x7ff), rtr[n] ? 1 : 0]);
   const names = ['SOF', ...Array.from({ length: 11 }, (_, i) => 'ID' + (10 - i)), 'RTR'];
@@ -477,7 +695,7 @@ export function canArbitrate(ids, opts = {}) {
   const steps = names.map((name, i) => {
     const sent = seqs.map((q, n) => (alive[n] ? q[i] : null));
     const bus = sent.some((v) => v === 0) ? 0 : 1;
-    const lost = [];
+    const lost: number[] = [];
     sent.forEach((v, n) => {
       if (v === 1 && bus === 0) {
         alive[n] = false;
@@ -490,7 +708,7 @@ export function canArbitrate(ids, opts = {}) {
 }
 
 /** CAN CRC-15, polynomial x^15+x^14+x^10+x^8+x^7+x^4+x^3+1 (0x4599), over the unstuffed bits SOF..data. */
-export function canCrc15(bits) {
+export function canCrc15(bits: readonly Level[]): number {
   let crc = 0;
   for (const b of bits) {
     const nxt = b ^ ((crc >> 14) & 1);
@@ -501,8 +719,8 @@ export function canCrc15(bits) {
 }
 
 /** After five equal bits in a row the transmitter inserts one bit of the opposite level. */
-export function canStuff(bits) {
-  const out = [];
+export function canStuff(bits: readonly Level[]): CanStuffedBit[] {
+  const out: CanStuffedBit[] = [];
   let run = 0,
     last = -1;
   for (const v of bits) {
@@ -522,10 +740,10 @@ export function canStuff(bits) {
 }
 
 /** A classic CAN 2.0A (11-bit identifier) frame. Stuffing covers SOF through the CRC sequence. */
-export function canFrame({ id = 0, data = [], rtr = false } = {}) {
+export function canFrame({ id = 0, data = [], rtr = false }: CanFrameSpec = {}): CanFrameResult {
   const dlc = Math.min(8, data.length);
-  const toBits = (v, n) => Array.from({ length: n }, (_, i) => (v >> (n - 1 - i)) & 1);
-  const fields = [
+  const toBits = (v: number, n: number): Level[] => Array.from({ length: n }, (_, i) => (v >> (n - 1 - i)) & 1);
+  const fields: CanField[] = [
     { name: 'SOF', bits: [0] },
     { name: 'ID', bits: idBits(id & 0x7ff) },
     { name: 'RTR', bits: [rtr ? 1 : 0] },

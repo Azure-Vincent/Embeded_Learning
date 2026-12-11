@@ -1,8 +1,10 @@
 // Reset → ROM → bootloader → application, one stage at a time, with what each stage verifies. Facts from js/sim/platforms.js.
 import { h, clear } from '../core/dom.ts';
-import { PLATFORMS, PLATFORM_IDS, getPlatform, show } from '../sim/platforms.ts';
+import { PLATFORMS, PLATFORM_IDS, getPlatform, isPlatformId, show } from '../sim/platforms.ts';
+import type { BootStage, PlatformId } from '../sim/platforms.ts';
+import type { WidgetContext } from './types.ts';
 
-const STORAGE = {
+const STORAGE: Record<BootStage['storage'], string> = {
   core: 'CPU hardware',
   rom: 'ROM — fixed at manufacture, cannot be reflashed',
   flash: 'Flash — rewritable',
@@ -10,11 +12,11 @@ const STORAGE = {
 };
 
 /** Index of the first stage an attacker who can rewrite program flash controls. */
-export function firstMutableStage(platformId) {
+export function firstMutableStage(platformId: string): number {
   return getPlatform(platformId).boot.findIndex((b) => b.firstMutable);
 }
 
-const WHY = {
+const WHY: Record<PlatformId, string> = {
   generic:
     'There is no ROM stage in this layout: the vector table itself is in flash. Whoever writes flash chooses the initial stack pointer and the first instruction. Nothing earlier exists to object.',
   esp32:
@@ -25,10 +27,21 @@ const WHY = {
     'The first code in main flash is the first stage a flash writer controls. Note the stage before it: the boot configuration in NONMAIN is also rewritable flash, which is why it has its own static write-protection option. A secure design locks NONMAIN as well as the bootloader.',
 };
 
-export default function mount(el, props = {}, ctx) {
-  let pid = PLATFORM_IDS.includes(props.platform) ? props.platform : 'generic';
+interface Props {
+  /** Platform shown first. */
+  platform?: string;
+}
+/** The learner's pick in the closing question. */
+interface Answer {
+  pick: number;
+  ok: boolean;
+  text: string;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  let pid: PlatformId = isPlatformId(props.platform) ? props.platform : 'generic';
   let i = 0,
-    answer = null;
+    answer: Answer | null = null;
   const root = h('div', { class: 'boot-sequence' });
   el.append(root);
 
@@ -161,7 +174,7 @@ export default function mount(el, props = {}, ctx) {
             onclick: () => {
               i++;
               draw();
-              root.querySelector('.boot-sequence-detail .btn:not(.ghost)')?.focus({ preventScroll: true });
+              root.querySelector<HTMLElement>('.boot-sequence-detail .btn:not(.ghost)')?.focus({ preventScroll: true });
             },
           },
           'Next stage',
@@ -194,7 +207,7 @@ export default function mount(el, props = {}, ctx) {
     );
   }
 
-  function pick(k) {
+  function pick(k: number) {
     const p = getPlatform(pid),
       right = firstMutableStage(pid),
       st = p.boot[k];

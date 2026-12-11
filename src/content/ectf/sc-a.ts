@@ -25,7 +25,7 @@ export const METHOD = `Your work in every scenario has the same five parts:
 5. **Demonstrate** with tests, including negative tests, that every security requirement now holds, and record the evidence.`;
 
 // The step every scenario shares: build and run the insecure reference design with its harness.
-export const refStep = (file, code, out, md) => ({
+export const refStep = (file: string, code: string, out: string, md: string) => ({
   title: 'Build and run the reference design and its test harness',
   md: `${md}
 

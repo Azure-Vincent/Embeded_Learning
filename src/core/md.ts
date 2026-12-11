@@ -2,35 +2,36 @@ import { esc } from './dom.ts';
 import { highlight } from './highlight.ts';
 // Minimal Markdown -> HTML. Supports: #..#### headings, paragraphs, - / 1. lists (one nesting level),
 // ``` fenced code, | tables |, > blockquote, **bold**, *italic*, `code`, [text](url), [[glossary term]].
-export function inline(t) {
-  const codes = [];
-  t = t.replace(/`([^`]+)`/g, (_, c) => {
+// A pattern that can match the empty string always matches, so its result is used without a null check.
+export function inline(t: string): string {
+  const codes: string[] = [];
+  t = t.replace(/`([^`]+)`/g, (_, c: string) => {
     codes.push(c);
     return `\u0000${codes.length - 1}\u0000`;
   });
   t = esc(t);
   t = t.replace(
     /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,
-    (_, term, label) =>
+    (_, term: string, label: string | undefined) =>
       `<a class="gloss" href="#/glossary/${encodeURIComponent(term.toLowerCase())}">${label || term}</a>`,
   );
-  t = t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, a, u) =>
+  t = t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, a: string, u: string) =>
     /^(https?:|#|mailto:)/.test(u)
       ? `<a href="${u}"${u.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${a}</a>`
       : a,
   );
   t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
-  return t.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${esc(codes[+i])}</code>`);
+  return t.replace(/\u0000(\d+)\u0000/g, (_, i: string) => `<code>${esc(codes[+i])}</code>`);
 }
-export function md(src) {
+export function md(src: string | null | undefined): string {
   if (!src) return '';
   const lines = String(src).replace(/\r/g, '').split('\n');
   // strip common indentation so template literals can be indented in source
-  const ind = Math.min(...lines.filter((l) => l.trim()).map((l) => l.match(/^ */)[0].length), 99);
-  const L = lines.map((l) => l.slice(Math.min(ind, l.match(/^ */)[0].length)));
+  const ind = Math.min(...lines.filter((l) => l.trim()).map((l) => l.match(/^ */)![0].length), 99);
+  const L = lines.map((l) => l.slice(Math.min(ind, l.match(/^ */)![0].length)));
   let out = '',
     i = 0;
-  const para = [];
+  const para: string[] = [];
   const flush = () => {
     if (para.length) {
       out += `<p>${inline(para.join(' '))}</p>`;
@@ -39,10 +40,10 @@ export function md(src) {
   };
   while (i < L.length) {
     const l = L[i];
-    let m;
+    let m: RegExpMatchArray | null;
     if ((m = l.match(/^```(\w*)\s*$/))) {
       flush();
-      const buf = [];
+      const buf: string[] = [];
       i++;
       while (i < L.length && !/^```\s*$/.test(L[i])) buf.push(L[i++]);
       i++;
@@ -54,7 +55,7 @@ export function md(src) {
       i++;
     } else if (/^\s*\|.*\|\s*$/.test(l)) {
       flush();
-      const rows = [];
+      const rows: string[][] = [];
       while (i < L.length && /^\s*\|.*\|\s*$/.test(L[i]))
         rows.push(
           L[i++]
@@ -74,12 +75,12 @@ export function md(src) {
     } else if (/^\s*([-*]|\d+\.)\s+/.test(l)) {
       flush();
       const ordered = /^\s*\d+\./.test(l);
-      const base = l.match(/^\s*/)[0].length;
+      const base = l.match(/^\s*/)![0].length;
       out += ordered ? '<ol>' : '<ul>';
       let open = false;
       while (i < L.length && (/^\s*([-*]|\d+\.)\s+/.test(L[i]) || (/^\s{2,}\S/.test(L[i]) && open))) {
         const cur = L[i];
-        const lead = cur.match(/^\s*/)[0].length;
+        const lead = cur.match(/^\s*/)![0].length;
         const li = cur.match(/^\s*([-*]|\d+\.)\s+(.*)$/);
         if (li && lead <= base + 1) {
           if (open) out += '</li>';
@@ -90,7 +91,7 @@ export function md(src) {
           // nested list
           const o2 = /^\s*\d+\./.test(cur);
           out += o2 ? '<ol>' : '<ul>';
-          while (i < L.length && /^\s*([-*]|\d+\.)\s+/.test(L[i]) && L[i].match(/^\s*/)[0].length > base + 1) {
+          while (i < L.length && /^\s*([-*]|\d+\.)\s+/.test(L[i]) && L[i].match(/^\s*/)![0].length > base + 1) {
             out += `<li>${inline(L[i].replace(/^\s*([-*]|\d+\.)\s+/, ''))}</li>`;
             i++;
           }
@@ -104,7 +105,7 @@ export function md(src) {
       out += ordered ? '</ol>' : '</ul>';
     } else if (/^>\s?/.test(l)) {
       flush();
-      const buf = [];
+      const buf: string[] = [];
       while (i < L.length && /^>\s?/.test(L[i])) buf.push(L[i++].replace(/^>\s?/, ''));
       out += `<blockquote>${md(buf.join('\n'))}</blockquote>`;
     } else if (!l.trim()) {

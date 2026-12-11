@@ -8,41 +8,41 @@
 
 // ---- small SVG helpers so every diagram uses the same strokes and theme colours ----
 const FONT = 'font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"';
-const svg = (w, h, body) =>
+const svg = (w: number, h: number, body: string) =>
   `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" role="img" ${FONT} font-size="11" fill="currentColor">${body}</svg>`;
-const col = (n) => (n ? `var(--sig${n})` : 'currentColor');
-const T = (x, y, str, anchor = 'start', extra = '') =>
+const col = (n: number) => (n ? `var(--sig${n})` : 'currentColor');
+const T = (x: number, y: number, str: string, anchor = 'start', extra = '') =>
   `<text x="${x}" y="${y}" text-anchor="${anchor}" ${extra}>${str}</text>`;
-const box = (x, y, w, h, title, sub = '') =>
+const box = (x: number, y: number, w: number, h: number, title: string, sub = '') =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="var(--surface)" stroke="currentColor" stroke-width="1.5"/>` +
   T(x + w / 2, y + 17, title, 'middle', 'font-weight="700"') +
   (sub ? T(x + w / 2, y + 31, sub, 'middle', 'opacity=".7" font-size="10"') : '');
-const wire = (pts, n = 0, dash = false) =>
+const wire = (pts: string, n = 0, dash = false) =>
   `<polyline points="${pts}" fill="none" stroke="${col(n)}" stroke-width="1.6" stroke-linejoin="round"${dash ? ' stroke-dasharray="4 3"' : ''}/>`;
-const dot = (x, y, n = 0) => `<circle cx="${x}" cy="${y}" r="2.6" fill="${col(n)}"/>`;
+const dot = (x: number, y: number, n = 0) => `<circle cx="${x}" cy="${y}" r="2.6" fill="${col(n)}"/>`;
 // arrow from (x1,y1) to (x2,y2) with a filled head
-const arr = (x1, y1, x2, y2, n = 0, dash = false) => {
+const arr = (x1: number, y1: number, x2: number, y2: number, n = 0, dash = false) => {
   const a = Math.atan2(y2 - y1, x2 - x1),
     L = 7,
     W = 3.2;
   const bx = x2 - L * Math.cos(a),
     by = y2 - L * Math.sin(a);
-  const p = (dx, dy) => `${(bx + dx).toFixed(1)},${(by + dy).toFixed(1)}`;
+  const p = (dx: number, dy: number) => `${(bx + dx).toFixed(1)},${(by + dy).toFixed(1)}`;
   return (
     `<line x1="${x1}" y1="${y1}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="${col(n)}" stroke-width="1.6"${dash ? ' stroke-dasharray="4 3"' : ''}/>` +
     `<polygon points="${x2},${y2} ${p(-W * Math.sin(a), W * Math.cos(a))} ${p(W * Math.sin(a), -W * Math.cos(a))}" fill="${col(n)}"/>`
   );
 };
 // horizontal resistor, 30 wide, starting at (x,y)
-const res = (x, y) =>
+const res = (x: number, y: number) =>
   `<polyline points="${x},${y} ${x + 4},${y} ${x + 7},${y - 5} ${x + 12},${y + 5} ${x + 17},${y - 5} ${x + 22},${y + 5} ${x + 25},${y} ${x + 30},${y}" fill="none" stroke="currentColor" stroke-width="1.4"/>`;
 // horizontal LED pointing right (anode at x), 16 wide
-const led = (x, y) =>
+const led = (x: number, y: number) =>
   `<polygon points="${x},${y - 6} ${x},${y + 6} ${x + 11},${y}" fill="none" stroke="currentColor" stroke-width="1.4"/><line x1="${x + 11}" y1="${y - 6}" x2="${x + 11}" y2="${y + 6}" stroke="currentColor" stroke-width="1.6"/><line x1="${x + 11}" y1="${y}" x2="${x + 16}" y2="${y}" stroke="currentColor" stroke-width="1.4"/><path d="M${x + 5},${y - 9} l4,-5 M${x + 10},${y - 9} l4,-5" stroke="currentColor" stroke-width="1" fill="none"/>`;
-const gnd = (x, y) =>
+const gnd = (x: number, y: number) =>
   `<path d="M${x},${y} v6 M${x - 7},${y + 6} h14 M${x - 4},${y + 9} h8 M${x - 1.5},${y + 12} h3" stroke="currentColor" stroke-width="1.4" fill="none"/>`;
 // state bubble
-const state = (x, y, w, h, name, sub = '', n = 0) =>
+const state = (x: number, y: number, w: number, h: number, name: string, sub = '', n = 0) =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="var(--surface)" stroke="${col(n)}" stroke-width="1.8"/>` +
   T(x + w / 2, y + (sub ? h / 2 - 1 : h / 2 + 4), name, 'middle', 'font-weight="700"') +
   (sub ? T(x + w / 2, y + h / 2 + 12, sub, 'middle', 'opacity=".7" font-size="10"') : '');
@@ -102,9 +102,10 @@ const skills = [
   },
 ];
 
-const CMAKE_NOTE = (
-  reqs,
-) => `Create a project from the ESP-IDF \`hello_world\` example or with \`idf.py create-project\`. In \`main/CMakeLists.txt\` list the source files and the components whose headers you include:
+const CMAKE_NOTE = (reqs: {
+  srcs: string;
+  req: string;
+}) => `Create a project from the ESP-IDF \`hello_world\` example or with \`idf.py create-project\`. In \`main/CMakeLists.txt\` list the source files and the components whose headers you include:
 
 \`\`\`
 idf_component_register(SRCS ${reqs.srcs}
@@ -119,25 +120,29 @@ const p6Figure = (() => {
   const outs = ['QA 15', 'QB  1', 'QC  2', 'QD  3', 'QE  4', 'QF  5', 'QG  6', 'QH  7'];
   let b = box(10, 30, 120, 220, 'ESP32 DevKit') + box(270, 30, 130, 262, '74HC595');
   // ESP32 pins
-  [
-    ['3V3', 62],
-    ['GPIO23 MOSI', 100],
-    ['GPIO18 SCLK', 130],
-    ['GPIO4 CS', 160],
-    ['GND', 220],
-  ].forEach(([n, y]) => {
+  (
+    [
+      ['3V3', 62],
+      ['GPIO23 MOSI', 100],
+      ['GPIO18 SCLK', 130],
+      ['GPIO4 CS', 160],
+      ['GND', 220],
+    ] satisfies [string, number][]
+  ).forEach(([n, y]) => {
     b += T(124, y + 4, n, 'end');
   });
   // 595 left pins
-  [
-    ['16 VCC', 62],
-    ['10 SRCLR', 80],
-    ['14 SER', 100],
-    ['11 SRCLK', 130],
-    ['12 RCLK', 160],
-    ['13 OE', 190],
-    [' 8 GND', 220],
-  ].forEach(([n, y]) => {
+  (
+    [
+      ['16 VCC', 62],
+      ['10 SRCLR', 80],
+      ['14 SER', 100],
+      ['11 SRCLK', 130],
+      ['12 RCLK', 160],
+      ['13 OE', 190],
+      [' 8 GND', 220],
+    ] satisfies [string, number][]
+  ).forEach(([n, y]) => {
     b += T(276, y + 4, n);
   });
   b += wire('130,62 270,62') + dot(232, 62) + wire('232,62 232,80 270,80');
@@ -976,11 +981,13 @@ No solution is given. Your evidence is the passing model test, the capture, and 
 // ───────────────────────────── Project 7: UART link ─────────────────────────────
 const p7Figure = (() => {
   let b = box(20, 40, 150, 170, 'Board A', 'ESP32, NODE_ID 1') + box(430, 40, 150, 170, 'Board B', 'ESP32, NODE_ID 2');
-  [
-    ['GPIO25 TX', 100],
-    ['GPIO26 RX', 140],
-    ['GND', 185],
-  ].forEach(([n, y]) => {
+  (
+    [
+      ['GPIO25 TX', 100],
+      ['GPIO26 RX', 140],
+      ['GND', 185],
+    ] satisfies [string, number][]
+  ).forEach(([n, y]) => {
     b += T(164, y + 4, n, 'end') + T(436, y + 4, n);
   });
   // crossover
@@ -999,7 +1006,7 @@ const p7Figure = (() => {
 })();
 
 const p7Frame = (() => {
-  const cells = [
+  const cells: [string, string, number, number][] = [
     ['SOF', '0xA5', 70, 3],
     ['LEN', '0..32', 70, 1],
     ['TYPE', '1 byte', 70, 1],

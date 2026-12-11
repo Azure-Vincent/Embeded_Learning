@@ -3,7 +3,21 @@ import p1 from './ectf/prep.ts';
 import p2 from './ectf/scenarios.ts';
 
 const parts = [p0, p1, p2];
-const cat = (k) => parts.flatMap((p) => p[k] || []);
+type Part = (typeof parts)[number];
+/** Every key that at least one part declares. */
+type PartKey = Part extends infer P ? (P extends Part ? keyof P : never) : never;
+/** The element type of the arrays the parts hold under key K. */
+type PartItem<K extends PartKey> = Part extends infer P
+  ? P extends Partial<Record<K, readonly (infer E)[]>>
+    ? E
+    : never
+  : never;
+// Not every part has every key, so the implementation reads the parts through the common optional shape;
+// the overload gives each call the element type of the key it asks for.
+function cat<K extends PartKey>(k: K): PartItem<K>[];
+function cat(k: string): unknown[] {
+  return parts.flatMap((p: Partial<Record<string, unknown[]>>) => p[k] || []);
+}
 export default {
   id: 'ectf',
   title: 'eCTF Preparation',

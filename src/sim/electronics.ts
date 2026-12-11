@@ -7,19 +7,20 @@ export const E24 = [
   1.0, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2.0, 2.2, 2.4, 2.7, 3.0, 3.3, 3.6, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2,
   9.1,
 ];
-const SERIES = { E12, E24 };
-const sig = (x, n = 6) => +x.toPrecision(n);
+export type ESeries = 'E12' | 'E24';
+const SERIES: Record<ESeries, number[]> = { E12, E24 };
+const sig = (x: number, n = 6): number => +x.toPrecision(n);
 
 /** All values of a series from 10^minExp up to and including 10^maxExp, ascending. */
-export function eSeriesValues(series = 'E12', minExp = 0, maxExp = 6) {
+export function eSeriesValues(series: ESeries = 'E12', minExp = 0, maxExp = 6): number[] {
   const base = SERIES[series] || E12,
-    out = [];
+    out: number[] = [];
   for (let e = minExp; e < maxExp; e++) for (const b of base) out.push(sig(b * 10 ** e));
   out.push(sig(10 ** maxExp));
   return out;
 }
 /** Nearest preferred value (smallest ratio error). */
-export function nearestE(value, series = 'E12') {
+export function nearestE(value: number, series: ESeries = 'E12'): number {
   if (!(value > 0)) return NaN;
   const base = SERIES[series] || E12,
     e = Math.floor(Math.log10(value));
@@ -37,7 +38,7 @@ export function nearestE(value, series = 'E12') {
   return best;
 }
 /** Smallest preferred value that is >= value (the safe direction for a current-limiting resistor). */
-export function nextEUp(value, series = 'E12') {
+export function nextEUp(value: number, series: ESeries = 'E12'): number {
   const base = SERIES[series] || E12,
     e = Math.floor(Math.log10(value));
   for (const d of [e - 1, e, e + 1])
@@ -48,7 +49,7 @@ export function nextEUp(value, series = 'E12') {
   return NaN;
 }
 /** "4.7 kΩ", "220 Ω", "1 MΩ" */
-export function fmtR(r) {
+export function fmtR(r: number): string {
   if (!isFinite(r)) return '∞ Ω';
   const a = Math.abs(r);
   if (a >= 1e6) return sig(r / 1e6, 4) + ' MΩ';
@@ -56,14 +57,15 @@ export function fmtR(r) {
   return sig(r, 4) + ' Ω';
 }
 /** Parse "4k7", "4.7k", "220", "1M", "10 kΩ", "0R47", "470R". Returns NaN when it is not a resistance. */
-export function parseR(text) {
+export function parseR(text: string): number {
   const t = String(text)
     .trim()
     .replace(/\s+/g, '')
     .replace(/[Ωω]|ohms?$/gi, '')
     .replace(/,/g, '.');
   let m = /^(\d+)([RrkKmMgG])(\d+)$/.exec(t);
-  const mult = (c) => ({ r: 1, R: 1, k: 1e3, K: 1e3, M: 1e6, m: 1e6, G: 1e9, g: 1e9 })[c] ?? 1;
+  const mults: Record<string, number> = { r: 1, R: 1, k: 1e3, K: 1e3, M: 1e6, m: 1e6, G: 1e9, g: 1e9 };
+  const mult = (c: string): number => mults[c] ?? 1;
   if (m) return sig(parseFloat(m[1] + '.' + m[3]) * mult(m[2]));
   m = /^(\d*\.?\d+)([RrkKmMgG]?)$/.exec(t);
   if (m) return sig(parseFloat(m[1]) * mult(m[2]));
@@ -71,7 +73,9 @@ export function parseR(text) {
 }
 
 // ---------------------------------------------------------------- colour code
-export const COLOURS = [
+export type Colour =
+  'black' | 'brown' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'violet' | 'grey' | 'white' | 'gold' | 'silver';
+export const COLOURS: Colour[] = [
   'black',
   'brown',
   'red',
@@ -85,7 +89,7 @@ export const COLOURS = [
   'gold',
   'silver',
 ];
-export const MULTIPLIER = {
+export const MULTIPLIER: Record<Colour, number> = {
   black: 1,
   brown: 10,
   red: 100,
@@ -100,14 +104,32 @@ export const MULTIPLIER = {
   silver: 0.01,
 };
 /** Tolerance in percent by band colour (IEC 60062). */
-export const TOLERANCE = { brown: 1, red: 2, green: 0.5, blue: 0.25, violet: 0.1, grey: 0.05, gold: 5, silver: 10 };
-const digitOf = (c) => {
+export const TOLERANCE: Partial<Record<Colour, number>> = {
+  brown: 1,
+  red: 2,
+  green: 0.5,
+  blue: 0.25,
+  violet: 0.1,
+  grey: 0.05,
+  gold: 5,
+  silver: 10,
+};
+const digitOf = (c: Colour): number => {
   const i = COLOURS.indexOf(c);
   return i >= 0 && i <= 9 ? i : NaN;
 };
 
 /** bands: 4 colours (2 digits, multiplier, tolerance) or 5 colours (3 digits, multiplier, tolerance). */
-export function bandsToValue(bands) {
+export interface BandValue {
+  ohms: number;
+  /** Percent. Undefined when the last band is not a tolerance colour. */
+  tolerance: number | undefined;
+  valid: boolean;
+  /** Limits of the tolerance band. Absent when the number of bands is wrong. */
+  min?: number;
+  max?: number;
+}
+export function bandsToValue(bands: Colour[]): BandValue {
   const n = bands.length;
   if (n !== 4 && n !== 5) return { ohms: NaN, tolerance: NaN, valid: false };
   const digits = bands.slice(0, n - 2).map(digitOf);
@@ -115,10 +137,15 @@ export function bandsToValue(bands) {
     tolerance = TOLERANCE[bands[n - 1]];
   const valid = digits.every((d) => !isNaN(d)) && mult != null && tolerance != null;
   const ohms = valid ? sig(digits.reduce((a, d) => a * 10 + d, 0) * mult) : NaN;
-  return { ohms, tolerance, valid, min: ohms * (1 - tolerance / 100), max: ohms * (1 + tolerance / 100) };
+  const tol = tolerance ?? NaN;
+  return { ohms, tolerance, valid, min: ohms * (1 - tol / 100), max: ohms * (1 + tol / 100) };
 }
 /** Colour bands for a value. Returns null when the value cannot be written with that many digit bands. */
-export function valueToBands(ohms, nBands = 4, tolColour = nBands === 5 ? 'brown' : 'gold') {
+export function valueToBands(
+  ohms: number,
+  nBands = 4,
+  tolColour: Colour = nBands === 5 ? 'brown' : 'gold',
+): Colour[] | null {
   const nd = nBands - 2;
   if (!(ohms > 0)) return null;
   let exp = Math.floor(Math.log10(ohms)) - (nd - 1);
@@ -128,7 +155,9 @@ export function valueToBands(ohms, nBands = 4, tolColour = nBands === 5 ? 'brown
     exp++;
   }
   if (Math.abs(mant * 10 ** exp - ohms) > ohms * 1e-6) return null; // needs more significant digits than there are bands
-  const multColour = Object.keys(MULTIPLIER).find((c) => Math.abs(MULTIPLIER[c] - 10 ** exp) < 10 ** exp * 1e-9);
+  const multColour = (Object.keys(MULTIPLIER) as Colour[]).find(
+    (c) => Math.abs(MULTIPLIER[c] - 10 ** exp) < 10 ** exp * 1e-9,
+  );
   if (!multColour) return null;
   const ds = String(mant)
     .padStart(nd, '0')
@@ -139,32 +168,73 @@ export function valueToBands(ohms, nBands = 4, tolColour = nBands === 5 ? 'brown
 
 // ---------------------------------------------------------------- Ohm's law and networks
 /** Given any two of v, i, r returns all of v, i, r, p. */
-export function ohm({ v, i, r }) {
+/** Any two of the three quantities. */
+export type OhmInput =
+  { v: number; r: number; i?: null } | { i: number; r: number; v?: null } | { v: number; i: number; r?: null };
+export interface OhmResult {
+  v: number;
+  i: number;
+  r: number;
+  p: number;
+}
+export function ohm({ v, i, r }: OhmInput): OhmResult {
   if (v != null && r != null) i = r === 0 ? Infinity : v / r;
   else if (i != null && r != null) v = i * r;
   else if (v != null && i != null) r = i === 0 ? Infinity : v / i;
-  return { v, i, r, p: v * i };
+  // OhmInput guarantees two of the three were given, so one of the branches above has filled in the third.
+  return { v: v!, i: i!, r: r!, p: v! * i! };
 }
-export const seriesR = (rs) => rs.reduce((a, b) => a + b, 0);
-export const parallelR = (rs) => (rs.some((r) => r === 0) ? 0 : 1 / rs.reduce((a, r) => a + 1 / r, 0));
+export const seriesR = (rs: number[]): number => rs.reduce((a, b) => a + b, 0);
+export const parallelR = (rs: number[]): number =>
+  rs.some((r) => r === 0) ? 0 : 1 / rs.reduce((a, r) => a + 1 / r, 0);
 
 /** Network tree: {r} | {series:[...]} | {parallel:[...]}. Returns the same shape annotated with req, v, i, p. */
-export function solveNetwork(node, v) {
-  const req = (n) => (n.series ? seriesR(n.series.map(req)) : n.parallel ? parallelR(n.parallel.map(req)) : n.r);
-  const walk = (n, vn) => {
+export type Network =
+  | { r: number; series?: undefined; parallel?: undefined }
+  | { series: Network[]; parallel?: undefined; r?: undefined }
+  | { parallel: Network[]; series?: undefined; r?: undefined };
+/** What solveNetwork adds to every node: equivalent resistance, voltage across, current through, power. */
+export interface Operating {
+  req: number;
+  v: number;
+  i: number;
+  p: number;
+}
+/** The solved tree has the shape of the network N it was computed from. */
+export type Solved<N extends Network = Network> = Operating &
+  (N extends { series: (infer K extends Network)[] }
+    ? { series: Solved<K>[]; parallel?: undefined; r?: undefined }
+    : N extends { parallel: (infer K extends Network)[] }
+      ? { parallel: Solved<K>[]; series?: undefined; r?: undefined }
+      : { r: number; series?: undefined; parallel?: undefined });
+export function solveNetwork<N extends Network>(node: N, v: number): Solved<N>;
+export function solveNetwork(node: Network, v: number): Solved {
+  const req = (n: Network): number =>
+    n.series ? seriesR(n.series.map(req)) : n.parallel ? parallelR(n.parallel.map(req)) : n.r;
+  const walk = (n: Network, vn: number): Solved => {
     const r = req(n),
       i = r === 0 ? Infinity : vn / r;
-    const out = { req: r, v: vn, i, p: vn * i };
-    if (n.series) out.series = n.series.map((k) => walk(k, i * req(k)));
-    else if (n.parallel) out.parallel = n.parallel.map((k) => walk(k, vn));
-    else out.r = n.r;
-    return out;
+    const out: Operating = { req: r, v: vn, i, p: vn * i };
+    if (n.series) return { ...out, series: n.series.map((k) => walk(k, i * req(k))) };
+    else if (n.parallel) return { ...out, parallel: n.parallel.map((k) => walk(k, vn)) };
+    else return { ...out, r: n.r };
   };
   return walk(node, v);
 }
 
 /** Resistive divider, optionally loaded by rload across R2. */
-export function divider(vin, r1, r2, rload = Infinity) {
+export interface DividerResult {
+  vout: number;
+  vUnloaded: number;
+  r2eff: number;
+  iIn: number;
+  iLoad: number;
+  rth: number;
+  pR1: number;
+  pR2: number;
+  sagPct: number;
+}
+export function divider(vin: number, r1: number, r2: number, rload = Infinity): DividerResult {
   const r2eff = isFinite(rload) ? parallelR([r2, rload]) : r2;
   const vUnloaded = (vin * r2) / (r1 + r2);
   const vout = (vin * r2eff) / (r1 + r2eff);
@@ -184,22 +254,37 @@ export function divider(vin, r1, r2, rload = Infinity) {
 
 // ---------------------------------------------------------------- ADC
 /** Ideal unipolar ADC: code = floor(v / vref * 2^bits), clamped to 0 … 2^bits − 1. */
-export function adcCode(v, vref = 3.3, bits = 12) {
+export function adcCode(v: number, vref = 3.3, bits = 12): number {
   const max = 2 ** bits - 1;
   if (!(v > 0)) return 0;
   return Math.min(max, Math.floor((v / vref) * 2 ** bits + 1e-9));
 }
 /** Voltage at the bottom of a code's step. Add lsb/2 for the centre of the step. */
-export const adcVoltage = (code, vref = 3.3, bits = 12) => (code * vref) / 2 ** bits;
-export const adcLsb = (vref = 3.3, bits = 12) => vref / 2 ** bits;
+export const adcVoltage = (code: number, vref = 3.3, bits = 12): number => (code * vref) / 2 ** bits;
+export const adcLsb = (vref = 3.3, bits = 12): number => vref / 2 ** bits;
 /** Frequency a sampled sine appears to have: folds fsig into 0 … fs/2. */
-export function aliasFrequency(fsig, fs) {
+export function aliasFrequency(fsig: number, fs: number): number {
   if (!(fs > 0)) return NaN;
   return Math.abs(fsig - fs * Math.round(fsig / fs));
 }
 /** Sample v(t) = offset + amp·sin(2π f t) at fs for `duration` seconds. Returns [{t, v, code, vq}]. */
-export function sampleSine({ f, fs, amp, offset, vref = 3.3, bits = 12, duration }) {
-  const out = [],
+export interface SineSampling {
+  f: number;
+  fs: number;
+  amp: number;
+  offset: number;
+  vref?: number;
+  bits?: number;
+  duration: number;
+}
+export interface AdcSample {
+  t: number;
+  v: number;
+  code: number;
+  vq: number;
+}
+export function sampleSine({ f, fs, amp, offset, vref = 3.3, bits = 12, duration }: SineSampling): AdcSample[] {
+  const out: AdcSample[] = [],
     n = Math.floor(duration * fs + 1e-9);
   for (let k = 0; k <= n; k++) {
     const t = k / fs,
@@ -211,20 +296,21 @@ export function sampleSine({ f, fs, amp, offset, vref = 3.3, bits = 12, duration
 }
 
 // ---------------------------------------------------------------- RC
-export const rcTau = (r, c) => r * c;
+export const rcTau = (r: number, c: number): number => r * c;
 /** Capacitor voltage t seconds after a step from v0 towards vf. */
-export const rcVoltage = (v0, vf, t, tau) => vf + (v0 - vf) * Math.exp(-t / tau);
+export const rcVoltage = (v0: number, vf: number, t: number, tau: number): number =>
+  vf + (v0 - vf) * Math.exp(-t / tau);
 /** Time for the capacitor to move from v0 to vth while heading for vf. Infinity if it never gets there. */
-export function rcTimeTo(v0, vf, vth, tau) {
+export function rcTimeTo(v0: number, vf: number, vth: number, tau: number): number {
   const a = (vth - vf) / (v0 - vf);
   if (!(a > 0)) return Infinity; // vth is beyond the final value
   if (a >= 1) return 0; // already past it
   return -tau * Math.log(a);
 }
-export const rcCutoff = (r, c) => 1 / (2 * Math.PI * r * c);
+export const rcCutoff = (r: number, c: number): number => 1 / (2 * Math.PI * r * c);
 
 /** Small deterministic PRNG so "random" demos are repeatable and testable. */
-export function prng(seed = 1) {
+export function prng(seed = 1): () => number {
   let a = seed >>> 0 || 1;
   return () => {
     a |= 0;
@@ -235,10 +321,25 @@ export function prng(seed = 1) {
   };
 }
 /** Contact state over time for one press and one release. Returns edge list [{t, closed}] (seconds). */
-export function bounceEdges({ pressAt = 0.005, releaseAt = 0.045, bounceMs = 4, seed = 7 } = {}) {
+export interface BounceOptions {
+  pressAt?: number;
+  releaseAt?: number;
+  bounceMs?: number;
+  seed?: number;
+}
+export interface BounceEdge {
+  t: number;
+  closed: boolean;
+}
+export function bounceEdges({
+  pressAt = 0.005,
+  releaseAt = 0.045,
+  bounceMs = 4,
+  seed = 7,
+}: BounceOptions = {}): BounceEdge[] {
   const rnd = prng(seed),
-    edges = [{ t: 0, closed: false }];
-  const burst = (t0, final) => {
+    edges: BounceEdge[] = [{ t: 0, closed: false }];
+  const burst = (t0: number, final: boolean) => {
     let t = t0,
       st = final;
     const end = t0 + bounceMs / 1000;
@@ -260,6 +361,30 @@ export function bounceEdges({ pressAt = 0.005, releaseAt = 0.045, bounceMs = 4, 
  * Active-low button: pull-up rp to vcc, switch to ground, series r into capacitor c, Schmitt-trigger input.
  * Open: C charges through rp + r. Closed: C discharges through r. Returns sampled traces and edge counts.
  */
+export interface DebounceOptions {
+  r: number;
+  c: number;
+  rp?: number;
+  vcc?: number;
+  vtLow?: number;
+  vtHigh?: number;
+  edges: BounceEdge[];
+  duration?: number;
+  steps?: number;
+}
+export interface DebounceResult {
+  dt: number;
+  /** Switch node, 1 = open (pulled up), one entry per time step. */
+  raw: number[];
+  /** Capacitor voltage per time step. */
+  vc: number[];
+  /** Schmitt-trigger output per time step. */
+  out: number[];
+  rawEdges: number;
+  outEdges: number;
+  /** Time of the first falling output edge, NaN when there is none. */
+  firstOutFall: number;
+}
 export function simulateDebounce({
   r,
   c,
@@ -270,11 +395,11 @@ export function simulateDebounce({
   edges,
   duration = 0.08,
   steps = 1600,
-}) {
+}: DebounceOptions): DebounceResult {
   const dt = duration / steps,
-    raw = [],
-    vc = [],
-    out = [];
+    raw: number[] = [],
+    vc: number[] = [],
+    out: number[] = [];
   let v = vcc,
     logic = 1,
     ei = 0,
@@ -311,7 +436,15 @@ export function simulateDebounce({
 
 // ---------------------------------------------------------------- LED
 /** Constant-forward-voltage LED model in series with r. */
-export function ledCircuit(vsupply, vf, r) {
+export interface LedResult {
+  i: number;
+  headroom: number;
+  vR: number;
+  pR: number;
+  pLed: number;
+  pTotal: number;
+}
+export function ledCircuit(vsupply: number, vf: number, r: number): LedResult {
   const headroom = vsupply - vf;
   const i = headroom <= 0 ? 0 : r <= 0 ? Infinity : headroom / r;
   return {
@@ -323,7 +456,7 @@ export function ledCircuit(vsupply, vf, r) {
     pTotal: vsupply * i,
   };
 }
-export const ledResistorFor = (vsupply, vf, i) => (vsupply - vf) / i;
+export const ledResistorFor = (vsupply: number, vf: number, i: number): number => (vsupply - vf) / i;
 
 // ---------------------------------------------------------------- transistor switches
 /**
@@ -331,9 +464,28 @@ export const ledResistorFor = (vsupply, vf, i) => (vsupply - vf) / i;
  * rdsOn. Between vth and vgsSpec the channel is only partly formed: modelled as a square-law current limit that
  * reaches iSpec at vgsSpec.
  */
-export function nmosSwitch({ vgs, vth, vgsSpec, rdsOn, iSpec = 5, vsupply, rload }) {
+export interface NmosInput {
+  vgs: number;
+  vth: number;
+  vgsSpec: number;
+  rdsOn: number;
+  iSpec?: number;
+  vsupply: number;
+  rload: number;
+}
+export type NmosRegion = 'off' | 'on' | 'partial';
+export interface NmosResult {
+  region: NmosRegion;
+  id: number;
+  vds: number;
+  p: number;
+  iWanted: number;
+  vload: number;
+  guaranteed: boolean;
+}
+export function nmosSwitch({ vgs, vth, vgsSpec, rdsOn, iSpec = 5, vsupply, rload }: NmosInput): NmosResult {
   const iWanted = vsupply / (rload + rdsOn);
-  let region, id;
+  let region: NmosRegion, id: number;
   if (vgs < vth) {
     region = 'off';
     id = 0;
@@ -352,10 +504,30 @@ export function nmosSwitch({ vgs, vth, vgsSpec, rdsOn, iSpec = 5, vsupply, rload
   return { region, id, vds, p: vds * id, iWanted, vload: vsupply - vds, guaranteed: vgs >= vgsSpec };
 }
 /** Low-side NPN switch with base resistor rb driven from vdrive. */
-export function npnSwitch({ vdrive, rb, beta = 100, vsupply, rload, vbe = 0.7, vceSat = 0.2 }) {
+export interface NpnInput {
+  vdrive: number;
+  rb: number;
+  beta?: number;
+  vsupply: number;
+  rload: number;
+  vbe?: number;
+  vceSat?: number;
+}
+export type NpnRegion = 'off' | 'saturated' | 'linear';
+export interface NpnResult {
+  region: NpnRegion;
+  ib: number;
+  ic: number;
+  vce: number;
+  icSat: number;
+  p: number;
+  overdrive: number;
+  forcedBeta: number;
+}
+export function npnSwitch({ vdrive, rb, beta = 100, vsupply, rload, vbe = 0.7, vceSat = 0.2 }: NpnInput): NpnResult {
   const ib = vdrive > vbe ? (vdrive - vbe) / rb : 0;
   const icSat = Math.max(0, (vsupply - vceSat) / rload);
-  let region, ic, vce;
+  let region: NpnRegion, ic: number, vce: number;
   if (ib <= 0) {
     region = 'off';
     ic = 0;
@@ -382,8 +554,55 @@ export function npnSwitch({ vdrive, rb, beta = 100, vsupply, rload, vbe = 0.7, v
 }
 
 // ---------------------------------------------------------------- GPIO pin
-export const GPIO_DEFAULTS = { vdd: 3.3, rOn: 30, rPull: 45e3, vilFrac: 0.3, vihFrac: 0.7 };
-export const GPIO_EXTERNALS = {
+export interface GpioParams {
+  vdd: number;
+  rOn: number;
+  rPull: number;
+  vilFrac: number;
+  vihFrac: number;
+}
+export type GpioMode = 'pp' | 'od' | 'in';
+export type GpioPull = 'none' | 'up' | 'down';
+export type GpioExt =
+  'none' | 'button-gnd' | 'button-vdd' | 'led-gnd' | 'led-vdd' | 'pullup-ext' | 'pullup-5v' | 'drive-5v' | 'short-gnd';
+export interface GpioExternal {
+  title: string;
+  button?: boolean;
+}
+export interface GpioConfig {
+  mode?: GpioMode;
+  level?: 0 | 1;
+  pull?: GpioPull;
+  ext?: GpioExt;
+  pressed?: boolean;
+  ledVf?: number;
+  rLed?: number;
+}
+/** A Thevenin source {v, r} connected to the pin node. `drv` marks the pin's own output transistor. */
+export interface GpioBranch {
+  v: number;
+  r: number;
+  drv?: boolean;
+  name?: string;
+}
+export interface GpioSolution {
+  /** Pin voltage, NaN when floating. */
+  v: number;
+  floating: boolean;
+  weak: boolean;
+  logic: 0 | 1 | 'x' | 'float';
+  /** Amps, positive = out of the pin driver. */
+  iPin: number;
+  iClamp: number;
+  ledOn: boolean;
+  iLed: number;
+  vil: number;
+  vih: number;
+  contention: boolean;
+  branches: GpioBranch[];
+}
+export const GPIO_DEFAULTS: GpioParams = { vdd: 3.3, rOn: 30, rPull: 45e3, vilFrac: 0.3, vihFrac: 0.7 };
+export const GPIO_EXTERNALS: Record<GpioExt, GpioExternal> = {
   none: { title: 'Nothing connected' },
   'button-gnd': { title: 'Push button to GND', button: true },
   'button-vdd': { title: 'Push button to 3.3 V', button: true },
@@ -400,11 +619,11 @@ export const GPIO_EXTERNALS = {
  * Returns { v (NaN when floating), floating, logic: 0|1|'x'|'float', iPin (A, positive = out of the pin driver),
  *           iClamp, contention, branches }.
  */
-export function gpioSolve(cfg, P = GPIO_DEFAULTS) {
+export function gpioSolve(cfg: GpioConfig, P: GpioParams = GPIO_DEFAULTS): GpioSolution {
   const { mode = 'in', level = 0, pull = 'none', ext = 'none', pressed = false, ledVf = 1.8, rLed = 330 } = cfg;
   const { vdd, rOn, rPull } = P;
   // Each branch is a Thevenin source {v, r} to the pin node. `drv` marks the pin's own output transistor.
-  const br = [];
+  const br: GpioBranch[] = [];
   if (mode === 'pp') br.push({ v: level ? vdd : 0, r: rOn, drv: true });
   if (mode === 'od' && !level) br.push({ v: 0, r: rOn, drv: true });
   if (pull === 'up') br.push({ v: vdd, r: rPull, name: 'internal pull-up' });
@@ -415,7 +634,7 @@ export function gpioSolve(cfg, P = GPIO_DEFAULTS) {
   if (ext === 'pullup-5v') br.push({ v: 5, r: 4700, name: 'external pull-up' });
   if (ext === 'drive-5v') br.push({ v: 5, r: 50, name: '5 V driver' });
   if (ext === 'short-gnd') br.push({ v: 0, r: 0.1, name: 'wire' });
-  const solve = (list) => {
+  const solve = (list: GpioBranch[]): number => {
     let g = 0,
       gi = 0;
     for (const b of list) {
@@ -449,8 +668,8 @@ export function gpioSolve(cfg, P = GPIO_DEFAULTS) {
     v = vdd;
     weak = true;
   }
-  let floating = isNaN(v),
-    iClamp = 0;
+  const floating = isNaN(v);
+  let iClamp = 0;
   // Protection diode to VDD: clamps at about VDD + 0.6 V and carries whatever the outside world pushes in.
   if (!floating && v > vdd + 0.6) {
     const vc = vdd + 0.6;
@@ -463,7 +682,7 @@ export function gpioSolve(cfg, P = GPIO_DEFAULTS) {
     vih = P.vihFrac * vdd;
   const logic = floating ? 'float' : v <= vil ? 0 : v >= vih ? 1 : 'x';
   const ledBr = br.find((b) => b.name === 'LED');
-  const iLed = ledOn ? Math.abs((v - ledBr.v) / rLed) : 0;
+  const iLed = ledOn && ledBr ? Math.abs((v - ledBr.v) / rLed) : 0;
   return {
     v,
     floating,
@@ -482,17 +701,23 @@ export function gpioSolve(cfg, P = GPIO_DEFAULTS) {
 
 // ---------------------------------------------------------------- PWM
 /** Largest duty resolution a counter clocked at fclk can give at fpwm: floor(log2(fclk / fpwm)). */
-export function pwmMaxBits(fclk, fpwm) {
+export function pwmMaxBits(fclk: number, fpwm: number): number {
   if (!(fclk > 0) || !(fpwm > 0) || fpwm > fclk) return 0;
   return Math.max(0, Math.floor(Math.log2(fclk / fpwm) + 1e-9));
 }
 /** Highest PWM frequency that still allows `bits` of resolution. */
-export const pwmMaxFreq = (fclk, bits) => fclk / 2 ** bits;
+export const pwmMaxFreq = (fclk: number, bits: number): number => fclk / 2 ** bits;
 /** Quantise a duty fraction to a counter compare value. */
-export function pwmQuantise(duty, bits) {
+export interface PwmQuantised {
+  count: number;
+  steps: number;
+  duty: number;
+  stepPct: number;
+}
+export function pwmQuantise(duty: number, bits: number): PwmQuantised {
   const steps = 2 ** bits,
     count = Math.max(0, Math.min(steps, Math.round(duty * steps)));
   return { count, steps, duty: count / steps, stepPct: 100 / steps };
 }
-export const pwmAverage = (vhigh, duty) => vhigh * duty;
-export const pwmRms = (vhigh, duty) => vhigh * Math.sqrt(duty);
+export const pwmAverage = (vhigh: number, duty: number): number => vhigh * duty;
+export const pwmRms = (vhigh: number, duty: number): number => vhigh * Math.sqrt(duty);

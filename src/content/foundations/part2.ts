@@ -478,7 +478,7 @@ cd ~/esp/esp-idf
         },
         {
           lines: '8',
-          md: `Downloads the cross-compiler and tools for the named chip family into \`~/.espressif\` and creates the Python environment. \Name the chip on **your** board: \`esp32\`, \`esp32s3\`, \`esp32c3\`, \`esp32c6\`, or several separated by commas (\`./install.sh esp32,esp32c3\`); \`all\` covers every supported chip at the cost of a larger download. The script finishes by printing \`All done! You can now run:\` followed by the export command. If it stops earlier, the last lines say why (most often a network failure part-way through a download: run it again, it resumes).`,
+          md: `Downloads the cross-compiler and tools for the named chip family into \`~/.espressif\` and creates the Python environment. Name the chip on **your** board: \`esp32\`, \`esp32s3\`, \`esp32c3\`, \`esp32c6\`, or several separated by commas (\`./install.sh esp32,esp32c3\`); \`all\` covers every supported chip at the cost of a larger download. The script finishes by printing \`All done! You can now run:\` followed by the export command. If it stops earlier, the last lines say why (most often a network failure part-way through a download: run it again, it resumes).`,
         },
         {
           lines: '10',

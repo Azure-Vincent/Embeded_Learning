@@ -1,4 +1,12 @@
 import { loading } from '../core/ui.ts';
+import type { Mount, WidgetContext } from './types.ts';
+
+/** How a tool is listed on the workbench and titled in a lesson. */
+export interface WidgetMeta {
+  title: string;
+  group: string;
+  desc: string;
+}
 // Every interactive tool in the app. Each entry lazy-loads js/widgets/<file>.js, whose default export is
 //   mount(el, props, ctx)   where ctx = { complete(), isDone(), key }
 // Call ctx.complete() when the learner solves the widget's challenge; it feeds the skills matrix.
@@ -245,12 +253,21 @@ export const WIDGETS = {
     group: 'Competition',
     desc: 'Compare ESP32, MAX78000 and MSPM0L2228 side by side, with sources.',
   },
-};
-const cache = {};
+} satisfies Record<string, WidgetMeta>;
+/** The name of a tool: a key of WIDGETS and the file name of its module in this folder. */
+export type WidgetName = keyof typeof WIDGETS;
+/** Narrows a name that comes from a route or from content to a known tool. */
+export const isWidgetName = (name: string): name is WidgetName => Object.hasOwn(WIDGETS, name);
+
+/** What a widget file exports. */
+interface WidgetModule {
+  default: Mount;
+}
+const cache: Partial<Record<WidgetName, WidgetModule>> = {};
 // Interacting with a tool must never move the page. Tools redraw themselves on a click or key press, and a redraw
 // (or moving focus to the redrawn control) makes some browsers scroll the window. Remember where the page was
 // when the interaction started and put it back if the tool, not the reader, moved it.
-function holdScroll(el) {
+function holdScroll(el: HTMLElement): void {
   if (el.dataset.holdScroll) return;
   el.dataset.holdScroll = '1';
   const guard = () => {
@@ -268,30 +285,37 @@ function holdScroll(el) {
   el.addEventListener(
     'keydown',
     (e) => {
-      if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest?.('input, textarea, select, [contenteditable]'))
+      const target = e.target as Element | null;
+      if ((e.key === 'Enter' || e.key === ' ') && !target?.closest?.('input, textarea, select, [contenteditable]'))
         guard();
     },
     true,
   );
 }
 
-export async function mountWidget(el, name, props = {}, ctx = {}) {
+export async function mountWidget(
+  el: HTMLElement,
+  name: string,
+  props: Record<string, unknown> = {},
+  ctx: Partial<WidgetContext> = {},
+): Promise<void> {
   holdScroll(el);
-  const meta = WIDGETS[name];
-  if (!meta) {
+  if (!isWidgetName(name)) {
     el.textContent = `Unknown tool "${name}".`;
     return;
   }
+  const meta = WIDGETS[name];
   const wait = !cache[name] ? loading(`Loading ${meta.title}…`) : null;
   if (wait) el.append(wait);
   try {
-    const mod = cache[name] || (cache[name] = await import(`./${name}.ts`));
+    // The module's shape is the contract in ./types.ts; a dynamic import cannot be checked against it.
+    const mod = cache[name] || (cache[name] = (await import(`./${name}.ts`)) as WidgetModule);
     wait?.remove();
     mod.default(el, props, { complete() {}, isDone: () => false, key: '', ...ctx });
   } catch (e) {
     wait?.remove();
     el.classList.add('widget-missing');
-    el.textContent = `The “${meta.title}” tool failed to load: ${e.message}`;
+    el.textContent = `The “${meta.title}” tool failed to load: ${e instanceof Error ? e.message : String(e)}`;
     console.error(name, e);
   }
 }

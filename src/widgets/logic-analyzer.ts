@@ -1,17 +1,123 @@
 // A small logic-analyser viewer: digital channels, zoom and pan, two cursors, edge stepping, and protocol decoders
 // that only give sense when the learner configures them correctly. Pure logic is exported for tests/logic.test.mjs.
 import { h, clear, append, fmtSI } from '../core/dom.ts';
-import { uartEncode, uartDecode, i2cEncode, i2cDecode, spiEncode, spiDecode } from '../sim/signals.ts';
-import { drawWaves, waveBox, onResize } from './_wave.ts';
+import {
+  uartEncode,
+  uartDecode,
+  i2cEncode,
+  i2cDecode,
+  spiEncode,
+  spiDecode,
+  type Edge,
+  type Level,
+  type Parity,
+  type BitOrder,
+  type I2cEvent,
+} from '../sim/signals.ts';
+import { drawWaves, waveBox, onResize, type WaveChannel, type WaveAnnotation, type WaveLayout } from './_wave.ts';
+import type { WidgetContext } from './types.ts';
+
+export interface UartDecoderConfig {
+  proto: 'uart';
+  /** Channel index of the data line. */
+  ch: number;
+  baud: number;
+  parity?: Parity;
+}
+export interface I2cDecoderConfig {
+  proto: 'i2c';
+  scl: number;
+  sda: number;
+}
+export interface SpiDecoderConfig {
+  proto: 'spi';
+  cs: number;
+  sclk: number;
+  mosi: number;
+  miso: number;
+  mode: number;
+  order?: BitOrder;
+}
+/** Settings for runDecoder. The channel fields are indexes into the capture's channel list. */
+export type DecoderConfig = UartDecoderConfig | I2cDecoderConfig | SpiDecoderConfig | { proto?: 'none' };
+export type LabelFormat = 'hex' | 'ascii';
+/** A decoded item drawn above a channel. */
+export interface DecodeAnnotation extends WaveAnnotation {
+  ch: number;
+  text: string;
+  title: string;
+}
+export interface DecodeResult {
+  annotations: DecodeAnnotation[];
+  bytes: number[];
+  text: string;
+  errors: number;
+  summary: string;
+  /** Set when the decoder could not run at all (channels missing or assigned twice). */
+  problem?: string;
+  /** I2C only: the last address seen, and every bus event. */
+  addr?: number | null;
+  events?: I2cEvent[];
+  /** SPI only. */
+  mosi?: number[];
+  miso?: number[];
+  marginal?: number;
+}
+
+export type CaptureId = 'uart-9600-hello' | 'uart-unknown-baud' | 'i2c-read' | 'spi-mode0' | 'spi-mode3' | 'mystery';
+/** What the learner typed into a capture's answer fields, keyed by field id. */
+export interface CaptureAnswers {
+  text?: string;
+  baud?: string;
+  addr?: string;
+  data?: string;
+  mode?: string;
+  proto?: string;
+}
+export type CaptureField =
+  | { id: keyof CaptureAnswers; label: string; kind: 'text' }
+  | { id: keyof CaptureAnswers; label: string; kind: 'select'; options: string[] };
+export interface CheckResult {
+  ok: boolean;
+  msg: string;
+}
+export interface CaptureSignals {
+  channels: WaveChannel[];
+  duration: number;
+}
+/** The question and answer half of a capture. */
+export interface CaptureDef {
+  title: string;
+  question: string;
+  fields: CaptureField[];
+  check(a: CaptureAnswers): CheckResult;
+}
+export interface Capture extends CaptureDef, CaptureSignals {}
+
+interface Props {
+  /** Show only this capture, without the picker. */
+  capture?: CaptureId;
+}
+type CursorName = 'A' | 'B';
+type UartSettings = { ch: number; baud: number; parity: Parity };
+type I2cSettings = { scl: number; sda: number };
+type SpiSettings = { cs: number; sclk: number; mosi: number; miso: number; mode: number; order: BitOrder };
+/** The decoder panel keeps the settings of all three decoders so switching protocol does not lose them. */
+interface DecoderState {
+  proto: 'none' | 'uart' | 'i2c' | 'spi';
+  uart: UartSettings;
+  i2c: I2cSettings;
+  spi: SpiSettings;
+}
 
 export const BAUDS = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
-const hx = (b) => (b & 0xff).toString(16).toUpperCase().padStart(2, '0');
-const codes = (text) => [...text].map((c) => c.charCodeAt(0));
+const hx = (b: number): string => (b & 0xff).toString(16).toUpperCase().padStart(2, '0');
+const codes = (text: string): number[] => [...text].map((c) => c.charCodeAt(0));
 /** Bytes as a learner would read them off the screen: printable ASCII as characters, the rest as \xNN. */
-export const asText = (bytes) =>
+export const asText = (bytes: readonly number[]): string =>
   bytes.map((b) => (b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '\\x' + hx(b))).join('');
 /** Parse "48 65 6c", "0x48,0x65" ... into bytes; null if it is not hex. */
-export function parseHexBytes(text) {
+export function parseHexBytes(text: string | undefined): number[] | null {
   const parts = String(text)
     .trim()
     .split(/[\s,;]+/)
@@ -20,9 +126,9 @@ export function parseHexBytes(text) {
   if (!parts.length || parts.some((p) => !/^[0-9a-f]{1,2}$/i.test(p))) return null;
   return parts.map((p) => parseInt(p, 16));
 }
-const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => v === b[i]);
-const shift = (edges, dt) => edges.map((e, i) => ({ t: i === 0 ? 0 : e.t + dt, v: e.v }));
-const flat = (v) => [{ t: 0, v }];
+const same = (a: readonly number[] | null, b: readonly number[] | null) => a && b && a.length === b.length && a.every((v, i) => v === b[i]);
+const shift = (edges: readonly Edge[], dt: number): Edge[] => edges.map((e, i) => ({ t: i === 0 ? 0 : e.t + dt, v: e.v }));
+const flat = (v: Level): Edge[] => [{ t: 0, v }];
 
 /**
  * Run a protocol decoder over a capture's channels.
@@ -30,10 +136,14 @@ const flat = (v) => [{ t: 0, v }];
  * Returns { annotations:[{ch, t0, t1, text, color?, title}], bytes, text, errors, summary, problem? }.
  * `fmt` ('hex'|'ascii') only changes annotation labels.
  */
-export function runDecoder(channels, cfg = {}, fmt = 'hex') {
-  const out = { annotations: [], bytes: [], text: '', errors: 0, summary: '' };
-  const lab = (b) => (fmt === 'ascii' && b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : hx(b));
-  const E = (i) => channels[i] && channels[i].edges;
+export function runDecoder(
+  channels: readonly WaveChannel[],
+  cfg: DecoderConfig = {},
+  fmt: LabelFormat = 'hex',
+): DecodeResult {
+  const out: DecodeResult = { annotations: [], bytes: [], text: '', errors: 0, summary: '' };
+  const lab = (b: number): string => (fmt === 'ascii' && b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : hx(b));
+  const E = (i: number): Edge[] | undefined => channels[i] && channels[i].edges;
   if (cfg.proto === 'uart') {
     const edges = E(cfg.ch);
     if (!edges) return { ...out, problem: 'Choose the channel that carries the data.' };
@@ -69,11 +179,11 @@ export function runDecoder(channels, cfg = {}, fmt = 'hex') {
   if (cfg.proto === 'i2c') {
     if (cfg.scl === cfg.sda) return { ...out, problem: 'SCL and SDA must be two different channels.' };
     if (!E(cfg.scl) || !E(cfg.sda)) return { ...out, problem: 'Assign SCL and SDA.' };
-    const evs = i2cDecode(E(cfg.scl), E(cfg.sda));
+    const evs = i2cDecode(E(cfg.scl)!, E(cfg.sda)!);
     const period = 1e-5;
     let cond = 0,
-      addr = null;
-    const parts = [];
+      addr: number | null = null;
+    const parts: string[] = [];
     for (const e of evs) {
       if (e.type === 'address') {
         addr = e.addr;
@@ -125,11 +235,11 @@ export function runDecoder(channels, cfg = {}, fmt = 'hex') {
     if (new Set(ids).size < 4) return { ...out, problem: 'Each SPI signal needs its own channel.' };
     if (ids.some((i) => !E(i))) return { ...out, problem: 'Assign CS, SCLK, MOSI and MISO.' };
     // hold window: a quarter of the shortest gap between clock edges
-    const ck = E(cfg.sclk);
+    const ck = E(cfg.sclk)!;
     let gap = Infinity;
     for (let k = 2; k < ck.length; k++) gap = Math.min(gap, ck[k].t - ck[k - 1].t);
     const r = spiDecode(
-      { cs: E(cfg.cs), sclk: ck, mosi: E(cfg.mosi), miso: E(cfg.miso) },
+      { cs: E(cfg.cs)!, sclk: ck, mosi: E(cfg.mosi), miso: E(cfg.miso) },
       { mode: cfg.mode, bitOrder: cfg.order || 'msb', hold: isFinite(gap) ? gap / 4 : 0 },
     );
     const ts = r.sampleTimes,
@@ -177,8 +287,8 @@ const M3_TEXT = 'CPOL';
 const MYS_ADDR = 0x3c,
   MYS_TEXT = 'OPEN';
 
-function build() {
-  const caps = {};
+function build(): Record<string, CaptureSignals> {
+  const caps: Record<string, CaptureSignals> = {};
   // UART at a known rate
   let u = uartEncode(codes(HELLO), { baud: 9600, idleBefore: 3e-4, idleAfter: 3e-4 });
   caps['uart-9600-hello'] = {
@@ -255,11 +365,11 @@ function build() {
   return caps;
 }
 const SIG = build();
-const decodeText = (id, cfg) => runDecoder(SIG[id].channels, cfg).text;
-const norm = (t) => String(t ?? '').trim();
-const byteList = (a) => a.map(hx).join(' ');
+const decodeText = (id: CaptureId, cfg: DecoderConfig): string => runDecoder(SIG[id].channels, cfg).text;
+const norm = (t: string | undefined): string => String(t ?? '').trim();
+const byteList = (a: readonly number[]): string => a.map(hx).join(' ');
 
-function checkBaud(v, right) {
+function checkBaud(v: string | undefined, right: number): string | null {
   const n = +String(v).replace(/[\s,_]/g, '');
   if (!n) return 'Enter the baud rate as a number, for example 9600.';
   if (n === right) return null;
@@ -272,7 +382,8 @@ function checkBaud(v, right) {
   return `A receiver set to ${n} baud samples at the wrong instants and reports framing errors on this line. Put cursor A and B on the two edges of the narrowest pulse; 1/Δt is the bit rate. Then pick the nearest standard rate.`;
 }
 
-export const CAPTURES = {
+// The question and answer half of each capture. The signals built above are merged in just below.
+const DEFS: Record<CaptureId, CaptureDef> = {
   'uart-9600-hello': {
     title: 'UART at 9600 baud',
     question:
@@ -507,15 +618,17 @@ export const CAPTURES = {
   },
 };
 const CH_COLORS = ['var(--sig1)', 'var(--sig3)', 'var(--sig4)', 'var(--sig6)']; // --sig2 (red) is kept for decode errors
-for (const k of Object.keys(CAPTURES)) {
+for (const k of Object.keys(DEFS) as CaptureId[]) {
   SIG[k].channels.forEach((c, i) => {
     c.color = CH_COLORS[i % 4];
   });
-  Object.assign(CAPTURES[k], SIG[k]);
+  Object.assign(DEFS[k], SIG[k]);
 }
+// Every entry now carries its channels and duration; Object.assign does not show that in the type.
+export const CAPTURES = DEFS as Record<CaptureId, Capture>;
 
 /** Next (dir = 1) or previous (dir = -1) edge of an edge list relative to t; null when there is none. */
-export function stepEdge(edges, t, dir) {
+export function stepEdge(edges: readonly Edge[], t: number, dir: number): number | null {
   const eps = 1e-12;
   if (dir > 0) {
     for (let i = 1; i < edges.length; i++) if (edges[i].t > t + eps) return edges[i].t;
@@ -525,18 +638,34 @@ export function stepEdge(edges, t, dir) {
   return null;
 }
 /** Zoom a [t0, t1] window by `factor` about `centre`, clamped to [0, duration]. */
-export function zoomWindow(t0, t1, factor, centre, duration) {
+export function zoomWindow(
+  t0: number,
+  t1: number,
+  factor: number,
+  centre: number,
+  duration: number,
+): [number, number] {
   const span = Math.min(duration, Math.max(duration / 5000, (t1 - t0) * factor));
   let a = centre - (centre - t0) * (span / (t1 - t0));
   a = Math.max(0, Math.min(duration - span, a));
   return [a, a + span];
 }
 
-export default function mount(el, props = {}, ctx = {}) {
-  const fixed = CAPTURES[props.capture] ? props.capture : null;
-  const solved = {};
-  let id = fixed || 'uart-9600-hello';
-  let cap, view, cur, active, selCh, cfg, fmt, answers, feedback, geom;
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  const fixed = props.capture && CAPTURES[props.capture] ? props.capture : null;
+  const solved: Partial<Record<CaptureId, boolean>> = {};
+  let id: CaptureId = fixed || 'uart-9600-hello';
+  // All of these are set by load(), which runs at the end of mount before any event can arrive.
+  let cap: Capture,
+    view: [number, number],
+    cur: Record<CursorName, number>,
+    active: CursorName,
+    selCh: number,
+    cfg: DecoderState,
+    fmt: LabelFormat,
+    answers: CaptureAnswers,
+    feedback: null,
+    geom: WaveLayout | undefined;
   clear(el);
   el.classList.add('logic-analyzer');
 
@@ -607,11 +736,11 @@ export default function mount(el, props = {}, ctx = {}) {
     ),
   ]);
 
-  const chOptions = (sel) => cap.channels.map((c, i) => h('option', { value: i, selected: i === sel }, c.name));
-  const btn = (label, title, fn, cls = 'btn small ghost') =>
+  const chOptions = (sel: number) => cap.channels.map((c, i) => h('option', { value: i, selected: i === sel }, c.name));
+  const btn = (label: string, title: string, fn: () => void, cls = 'btn small ghost') =>
     h('button', { type: 'button', class: cls, title, 'aria-label': title, onclick: fn }, label);
 
-  function load(next) {
+  function load(next: CaptureId): void {
     id = next;
     cap = CAPTURES[id];
     view = [0, cap.duration];
@@ -628,7 +757,7 @@ export default function mount(el, props = {}, ctx = {}) {
     answers = {};
     feedback = null;
     clear(picker);
-    for (const [k, c] of Object.entries(CAPTURES))
+    for (const [k, c] of Object.entries(CAPTURES) as [CaptureId, Capture][])
       picker.append(
         h(
           'button',
@@ -650,19 +779,19 @@ export default function mount(el, props = {}, ctx = {}) {
     redraw();
   }
 
-  function drawTools() {
+  function drawTools(): void {
     clear(tools);
     const chSel = h(
       'select',
       {
         'aria-label': 'Channel for edge stepping',
         onchange: (e) => {
-          selCh = +e.target.value;
+          selCh = +(e.target as HTMLSelectElement).value;
         },
       },
       chOptions(selCh),
     );
-    const pick = (name) =>
+    const pick = (name: CursorName) =>
       h(
         'button',
         {
@@ -702,24 +831,24 @@ export default function mount(el, props = {}, ctx = {}) {
     ]);
   }
 
-  function zoom(f) {
+  function zoom(f: number): void {
     const c = cur[active] >= view[0] && cur[active] <= view[1] ? cur[active] : (view[0] + view[1]) / 2;
     view = zoomWindow(view[0], view[1], f, c, cap.duration);
     redraw();
   }
-  function pan(frac) {
+  function pan(frac: number): void {
     const span = view[1] - view[0];
     const a = Math.max(0, Math.min(cap.duration - span, view[0] + frac * span));
     view = [a, a + span];
     redraw();
   }
-  function reveal(t) {
+  function reveal(t: number): void {
     if (t >= view[0] && t <= view[1]) return;
     const span = view[1] - view[0],
       a = Math.max(0, Math.min(cap.duration - span, t - span / 2));
     view = [a, a + span];
   }
-  function edge(dir) {
+  function edge(dir: number): void {
     const t = stepEdge(cap.channels[selCh].edges, cur[active], dir);
     if (t == null) {
       feedbackLine(`No ${dir > 0 ? 'later' : 'earlier'} edge on ${cap.channels[selCh].name}.`);
@@ -729,14 +858,25 @@ export default function mount(el, props = {}, ctx = {}) {
     reveal(t);
     redraw();
   }
-  function feedbackLine(text) {
+  function feedbackLine(text: string): void {
     readout.dataset.note = text;
     redraw();
   }
 
-  function redraw() {
+  function redraw(): void {
     if (!el.isConnected && geom) return;
-    const dec = cfg.proto === 'none' ? null : runDecoder(cap.channels, { proto: cfg.proto, ...cfg[cfg.proto] }, fmt);
+    const dec =
+      cfg.proto === 'none'
+        ? null
+        : runDecoder(
+            cap.channels,
+            cfg.proto === 'uart'
+              ? { proto: 'uart', ...cfg.uart }
+              : cfg.proto === 'i2c'
+                ? { proto: 'i2c', ...cfg.i2c }
+                : { proto: 'spi', ...cfg.spi },
+            fmt,
+          );
     geom = drawWaves(svg, cap.channels, {
       t0: view[0],
       t1: view[1],
@@ -749,7 +889,7 @@ export default function mount(el, props = {}, ctx = {}) {
     });
     const dt = cur.B - cur.A;
     clear(readout);
-    const cell = (k, v) => h('div', {}, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v));
+    const cell = (k: string, v: string) => h('div', {}, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v));
     append(readout, [
       cell('Cursor A', fmtSI(+cur.A.toPrecision(6), 's', 5)),
       cell('Cursor B', fmtSI(+cur.B.toPrecision(6), 's', 5)),
@@ -771,15 +911,23 @@ export default function mount(el, props = {}, ctx = {}) {
           (cfg.proto === 'i2c' && dec.bytes.length && !dec.errors ? ` Data as text: "${dec.text}"` : '');
   }
 
-  function drawDecoder() {
+  function drawDecoder(): void {
     clear(decoder);
+    // `num` says whether the setting obj[key] holds a number or one of the option strings.
     const set =
-      (obj, key, num = true) =>
-      (e) => {
-        obj[key] = num ? +e.target.value : e.target.value;
+      <K extends string, T extends Record<K, string | number>>(obj: T, key: K, num = true) =>
+      (e: Event) => {
+        const value = (e.target as HTMLSelectElement).value;
+        obj[key] = (num ? +value : value) as T[K];
         redraw();
       };
-    const sel = (label, obj, key, options, num = true) =>
+    const sel = <K extends string, T extends Record<K, string | number>>(
+      label: string,
+      obj: T,
+      key: K,
+      options: [T[K], string][],
+      num = true,
+    ) =>
       h(
         'label',
         {},
@@ -790,7 +938,7 @@ export default function mount(el, props = {}, ctx = {}) {
           options.map(([v, t]) => h('option', { value: v, selected: obj[key] === v }, t)),
         ),
       );
-    const chs = cap.channels.map((c, i) => [i, c.name]);
+    const chs: [number, string][] = cap.channels.map((c, i) => [i, c.name]);
     const row = h(
       'div',
       { class: 'row' },
@@ -803,7 +951,7 @@ export default function mount(el, props = {}, ctx = {}) {
           {
             'aria-label': 'Protocol decoder',
             onchange: (e) => {
-              cfg.proto = e.target.value;
+              cfg.proto = (e.target as HTMLSelectElement).value as DecoderState['proto'];
               drawDecoder();
               redraw();
             },
@@ -817,7 +965,7 @@ export default function mount(el, props = {}, ctx = {}) {
         ),
       ),
     );
-    const clampCh = (o, keys) =>
+    const clampCh = <K extends string>(o: Record<K, number>, keys: K[]) =>
       keys.forEach((k) => {
         if (o[k] >= cap.channels.length) o[k] = 0;
       });
@@ -887,7 +1035,7 @@ export default function mount(el, props = {}, ctx = {}) {
             'select',
             {
               onchange: (e) => {
-                fmt = e.target.value;
+                fmt = (e.target as HTMLSelectElement).value as LabelFormat;
                 redraw();
               },
             },
@@ -901,7 +1049,7 @@ export default function mount(el, props = {}, ctx = {}) {
     decoder.append(row);
   }
 
-  function drawAnswer() {
+  function drawAnswer(): void {
     clear(answerBox);
     clear(fb);
     const submit = () => {
@@ -912,7 +1060,7 @@ export default function mount(el, props = {}, ctx = {}) {
         solved[id] = true;
         ctx.complete?.();
         [...picker.children].forEach((b, i) => {
-          if (Object.keys(CAPTURES)[i] === id && !b.textContent.endsWith('✓')) b.textContent += ' ✓';
+          if (Object.keys(CAPTURES)[i] === id && !(b.textContent ?? '').endsWith('✓')) b.textContent += ' ✓';
         });
       }
     };
@@ -929,7 +1077,7 @@ export default function mount(el, props = {}, ctx = {}) {
                 'select',
                 {
                   onchange: (e) => {
-                    answers[f.id] = e.target.value;
+                    answers[f.id] = (e.target as HTMLSelectElement).value;
                   },
                 },
                 f.options.map((o) => h('option', { value: o }, o || 'choose…')),
@@ -940,9 +1088,9 @@ export default function mount(el, props = {}, ctx = {}) {
                 spellcheck: 'false',
                 autocomplete: 'off',
                 oninput: (e) => {
-                  answers[f.id] = e.target.value;
+                  answers[f.id] = (e.target as HTMLInputElement).value;
                 },
-                onkeydown: (e) => {
+                onkeydown: (e: KeyboardEvent) => {
                   if (e.key === 'Enter') submit();
                 },
               }),
@@ -954,15 +1102,17 @@ export default function mount(el, props = {}, ctx = {}) {
   }
 
   // pointer: drag a cursor, or click to place the active one; release snaps to a nearby edge
-  const timeAt = (ev) => {
-    const r = svg.getBoundingClientRect();
-    return Math.max(view[0], Math.min(view[1], geom.time((ev.clientX - r.left) * (geom.width / r.width))));
+  const timeAt = (ev: PointerEvent): number => {
+    const r = svg.getBoundingClientRect(),
+      g = geom!;
+    return Math.max(view[0], Math.min(view[1], g.time((ev.clientX - r.left) * (g.width / r.width))));
   };
-  let dragging = null;
+  let dragging: CursorName | null = null;
   svg.addEventListener('pointerdown', (ev) => {
     if (!geom) return;
-    const t = timeAt(ev),
-      px = (x) => Math.abs(geom.x(x) - geom.x(t));
+    const g = geom,
+      t = timeAt(ev),
+      px = (x: number) => Math.abs(g.x(x) - g.x(t));
     const near = px(cur.A) <= px(cur.B) ? 'A' : 'B';
     dragging = px(cur[near]) < 12 ? near : active;
     if (dragging !== active) {
@@ -982,10 +1132,10 @@ export default function mount(el, props = {}, ctx = {}) {
   });
   const drop = () => {
     if (!dragging) return;
-    let best = null;
+    let best: { d: number; t: number } | null = null;
     for (const c of cap.channels)
       for (let i = 1; i < c.edges.length; i++) {
-        const d = Math.abs(geom.x(c.edges[i].t) - geom.x(cur[dragging]));
+        const d = Math.abs(geom!.x(c.edges[i].t) - geom!.x(cur[dragging]));
         if (d < 7 && (best == null || d < best.d)) best = { d, t: c.edges[i].t };
       }
     if (best) cur[dragging] = best.t;

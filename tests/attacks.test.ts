@@ -151,7 +151,7 @@ test('replay: nonce challenge-response', () => {
 });
 
 test('replay: invalid MAC always rejected', () => {
-  for (const d of ['none', 'counter', 'nonce'])
+  for (const d of ['none', 'counter', 'nonce'] as const)
     assert.ok(!A.lockAccept(A.makeLock(d), { counter: 1, nonce: 1 }, false).accepted);
 });
 

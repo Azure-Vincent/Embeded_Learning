@@ -1,28 +1,32 @@
 // Byte order: a 32-bit value in memory, a struct received from a wire, and htonl-style conversion, with quiz tasks.
 import { h, clear, hex } from '../core/dom.ts';
+import type { WidgetContext } from './types.ts';
+
+/** Byte order: little-endian or big-endian. */
+export type ByteOrder = 'le' | 'be';
 
 /** Bytes of a 32-bit value in increasing address order. order: 'le' | 'be'. */
-export function toBytes(value, order = 'le', width = 4) {
-  const out = [];
+export function toBytes(value: number, order: ByteOrder = 'le', width = 4): number[] {
+  const out: number[] = [];
   for (let i = 0; i < width; i++) out.push((value >>> (8 * i)) & 0xff);
   return order === 'le' ? out : out.reverse();
 }
 /** Value read from bytes given in increasing address order. */
-export function fromBytes(bytes, order = 'le') {
+export function fromBytes(bytes: number[], order: ByteOrder = 'le'): number {
   const b = order === 'le' ? bytes : [...bytes].reverse();
   let v = 0;
   for (let i = b.length - 1; i >= 0; i--) v = v * 256 + (b[i] & 0xff);
   return v >>> 0;
 }
-export const bswap32 = (v) => (((v & 0xff) << 24) | ((v & 0xff00) << 8) | ((v >>> 8) & 0xff00) | (v >>> 24)) >>> 0;
-export const bswap16 = (v) => (((v & 0xff) << 8) | ((v >>> 8) & 0xff)) & 0xffff;
+export const bswap32 = (v: number): number => (((v & 0xff) << 24) | ((v & 0xff00) << 8) | ((v >>> 8) & 0xff00) | (v >>> 24)) >>> 0;
+export const bswap16 = (v: number): number => (((v & 0xff) << 8) | ((v >>> 8) & 0xff)) & 0xffff;
 /** htonl on a host of the given byte order: network order is big-endian. */
-export const htonl = (v, host = 'le') => (host === 'le' ? bswap32(v) : v >>> 0);
+export const htonl = (v: number, host: ByteOrder = 'le'): number => (host === 'le' ? bswap32(v) : v >>> 0);
 export const ntohl = htonl;
 
-const b2 = (n) => (n & 0xff).toString(16).toUpperCase().padStart(2, '0');
+const b2 = (n: number): string => (n & 0xff).toString(16).toUpperCase().padStart(2, '0');
 /** Parse "78 56 34 12", "0x78,0x56" or "78563412" into bytes; null if malformed. */
-export function parseBytes(text, count) {
+export function parseBytes(text: string, count?: number | null): number[] | null {
   let t = String(text)
     .trim()
     .replace(/0x/gi, '')
@@ -32,7 +36,7 @@ export function parseBytes(text, count) {
   if (count != null && parts.length !== count) return null;
   return parts.map((p) => parseInt(p, 16));
 }
-export function parseValue(text) {
+export function parseValue(text: string): number | null {
   const t = String(text)
     .trim()
     .replace(/[uUlL]+$/, '');
@@ -44,6 +48,16 @@ export function parseValue(text) {
 // Wire struct for the "struct over a wire" tab: big-endian on the wire, as most network protocols are.
 export const WIRE = [0x02, 0x01, 0x2c, 0x00, 0x01, 0xe2, 0x40];
 // uint8 type = 0x02; uint16 length = 0x012C (300); uint32 id = 0x0001E240 (123456)
+
+interface ChallengeBase {
+  title: string;
+  prompt: string;
+  explain: string;
+}
+/** A quiz task. The answer is either a byte sequence or one number; `diagnose` explains a wrong answer. */
+export type Challenge =
+  | (ChallengeBase & { kind: 'bytes'; answer: number[]; diagnose(b: number[]): string })
+  | (ChallengeBase & { kind: 'value'; answer: number; diagnose(v: number): string });
 
 export const CHALLENGES = {
   'store-le': {
@@ -101,9 +115,27 @@ export const CHALLENGES = {
       return 'length occupies bytes 1 and 2 of the packet, most significant byte first.';
     },
   },
-};
+} satisfies Record<string, Challenge>;
+// The same table, indexable by an id that arrives as a plain string (props, Object.keys).
+const CHALLENGE_BY_ID: Record<string, Challenge> = CHALLENGES;
 
-export default function mount(el, props = {}, ctx) {
+type Tab = 'explore' | 'wire' | 'convert' | 'quiz';
+const isTab = (t: string | undefined): t is Tab => t === 'explore' || t === 'wire' || t === 'convert' || t === 'quiz';
+interface Props {
+  /** Value shown first, as a number or as text such as "0x12345678". */
+  value?: number | string;
+  /** Tab opened first. */
+  tab?: string;
+  /** Id of one quiz task; when given, the widget opens on it and solving it completes the widget. */
+  challenge?: string;
+}
+/** Caption and CSS class for one byte cell. */
+interface CellLabel {
+  t: string;
+  cls: string;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   let value =
     parseValue(
       props.value != null
@@ -112,14 +144,14 @@ export default function mount(el, props = {}, ctx) {
           : props.value
         : '0x12345678',
     ) ?? 0x12345678;
-  let tab = ['explore', 'wire', 'convert', 'quiz'].includes(props.tab) ? props.tab : 'explore';
-  const solved = new Set();
-  const tried = {};
-  let qid = CHALLENGES[props.challenge] ? props.challenge : 'store-le';
+  let tab: Tab = isTab(props.tab) ? props.tab : 'explore';
+  const solved = new Set<string>();
+  const tried: Record<string, boolean> = {};
+  let qid = props.challenge != null && CHALLENGE_BY_ID[props.challenge] ? props.challenge : 'store-le';
   const root = h('div', { class: 'endianness' });
   el.append(root);
 
-  const cells = (bytes, base, labels) =>
+  const cells = (bytes: number[], base?: number | null, labels?: CellLabel[]) =>
     h(
       'div',
       { class: 'endianness-cells' },
@@ -316,7 +348,7 @@ export default function mount(el, props = {}, ctx) {
   }
 
   function quiz() {
-    const c = CHALLENGES[qid];
+    const c = CHALLENGE_BY_ID[qid];
     const inp = h('input', {
       type: 'text',
       class: 'mono',
@@ -327,7 +359,7 @@ export default function mount(el, props = {}, ctx) {
     const check = () => {
       clear(fb);
       let ok = false,
-        msg;
+        msg: string;
       if (c.kind === 'bytes') {
         const b = parseBytes(inp.value, c.answer.length);
         if (!b) {
@@ -408,12 +440,14 @@ export default function mount(el, props = {}, ctx) {
       h(
         'div',
         { class: 'w-tabs', role: 'group', 'aria-label': 'View' },
-        [
-          ['explore', 'A value in memory'],
-          ['wire', 'Struct from a wire'],
-          ['convert', 'htonl / ntohl'],
-          ['quiz', 'Tasks'],
-        ].map(([id, t]) =>
+        (
+          [
+            ['explore', 'A value in memory'],
+            ['wire', 'Struct from a wire'],
+            ['convert', 'htonl / ntohl'],
+            ['quiz', 'Tasks'],
+          ] as const
+        ).map(([id, t]) =>
           h(
             'button',
             {

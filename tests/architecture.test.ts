@@ -200,22 +200,8 @@ test('memory-map quiz answers', () => {
   assert.equal(checkAnswer('generic', by('reset-vector'), 'flash').ok, true);
   assert.equal(checkAnswer('generic', by('global-counter'), 'flash').ok, false);
   assert.ok(!quizFor('max78000').some((x) => x.id === 'reset-vector'));
-  assert.equal(
-    checkAnswer(
-      'esp32',
-      need(quizFor('esp32').find((x) => x.id === 'const-table')),
-      'drom',
-    ).ok,
-    true,
-  );
-  assert.equal(
-    checkAnswer(
-      'esp32',
-      need(quizFor('esp32').find((x) => x.id === 'function-code')),
-      'irom',
-    ).ok,
-    true,
-  );
+  assert.equal(checkAnswer('esp32', need(quizFor('esp32').find((x) => x.id === 'const-table')), 'drom').ok, true);
+  assert.equal(checkAnswer('esp32', need(quizFor('esp32').find((x) => x.id === 'function-code')), 'irom').ok, true);
 });
 
 // ---- interrupt-flow
@@ -337,7 +323,8 @@ test('endianness helpers and challenges', () => {
 // ---- boot-sequence
 test('boot chains', () => {
   assert.equal(PLATFORMS.generic.boot[firstMutableStage('generic')].id, 'vectors');
-  for (const p of ['esp32', 'max78000', 'mspm0l2228'] as const) assert.equal(PLATFORMS[p].boot[firstMutableStage(p)].id, 'bl2');
+  for (const p of ['esp32', 'max78000', 'mspm0l2228'] as const)
+    assert.equal(PLATFORMS[p].boot[firstMutableStage(p)].id, 'bl2');
   const esp = JSON.stringify(PLATFORMS.esp32.boot);
   for (const s of ['0x1000', '0x8000', 'RSA-3072', '0x0 on the ESP32-S3']) assert.ok(esp.includes(s), s);
   assert.ok(show(PLATFORMS.max78000.boot[1].does).includes(UNVERIFIED));

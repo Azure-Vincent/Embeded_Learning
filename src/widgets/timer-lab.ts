@@ -49,7 +49,11 @@ export interface WatchdogChallenge extends WatchdogRun {
 export const COUNTER_MAX = 65535; // the model's counter and divider are 16 bits wide
 
 /** Timer arithmetic. The counter counts 0..reload inclusive, so one period is (reload + 1) counter ticks. */
-export function timerCalc({ clkHz, div, reload }: TimerConfig): { tickHz: number; periodS: number; overflowHz: number } {
+export function timerCalc({ clkHz, div, reload }: TimerConfig): {
+  tickHz: number;
+  periodS: number;
+  overflowHz: number;
+} {
   const tickHz = clkHz / div;
   const periodS = (reload + 1) / tickHz;
   return { tickHz, periodS, overflowHz: 1 / periodS };

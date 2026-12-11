@@ -2,7 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { layout, edgePath } from '../src/core/pathlayout.ts';
 // An empty stand-in for the browser's storage: nothing is saved between runs.
-const noStorage: Storage = { length: 0, clear() {}, key: () => null, getItem: () => null, setItem() {}, removeItem() {} };
+const noStorage: Storage = {
+  length: 0,
+  clear() {},
+  key: () => null,
+  getItem: () => null,
+  setItem() {},
+  removeItem() {},
+};
 globalThis.localStorage = noStorage;
 const C = await import('../src/core/curriculum.ts');
 const nodes = C.sections.map((x) => ({ id: x.id, requires: x.requires || [] }));

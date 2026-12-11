@@ -50,11 +50,7 @@ export interface CodeOptions {
   status?: CodeStatus;
   explain?: CodeExplain[];
 }
-export function codeBlock(
-  code: string,
-  lang = 'c',
-  { caption, status, explain }: CodeOptions = {},
-): HTMLElement {
+export function codeBlock(code: string, lang = 'c', { caption, status, explain }: CodeOptions = {}): HTMLElement {
   const pre = h(
     'pre',
     {
@@ -387,9 +383,7 @@ function exercise(b: ExerciseBlock, ctx?: Partial<WidgetContext>): HTMLDivElemen
       );
       fb.className = 'fb ' + (ok ? 'ok' : 'no');
       fb.innerHTML = md(
-        ok
-          ? '**Correct.** ' + (answer.why || '')
-          : '**Not yet.** ' + (answer.nudge || 'Try again, or take a hint.'),
+        ok ? '**Correct.** ' + (answer.why || '') : '**Not yet.** ' + (answer.nudge || 'Try again, or take a hint.'),
       );
       if (ok) ctx?.complete?.();
     };

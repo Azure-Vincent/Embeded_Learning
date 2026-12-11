@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, shell } from 'electron';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
 
@@ -7,14 +7,42 @@ if (started) {
   app.quit();
 }
 
+/** True for a web address outside the app: anything on http(s) except the Vite dev server the app is loaded from. */
+function isExternal(url: string): boolean {
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    return false;
+  }
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') return false;
+  return !MAIN_WINDOW_VITE_DEV_SERVER_URL || target.origin !== new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL).origin;
+}
+
 const createWindow = () => {
-  // Create the browser window.
+  // Create the browser window. Context isolation stays on and Node integration off, which are the defaults.
   const mainWindow = new BrowserWindow({
-    width: 800,
-    height: 600,
+    title: 'Mitre Prep Tool',
+    width: 1280,
+    height: 860,
+    minWidth: 480,
+    minHeight: 480,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
     },
+  });
+
+  // The window only ever shows the course. Links to web sites (primary sources, datasheets) open in the system
+  // browser, whether they ask for a new window or try to navigate this one.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isExternal(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (isExternal(url)) {
+      event.preventDefault();
+      void shell.openExternal(url);
+    }
   });
 
   // and load the index.html of the app.
@@ -23,9 +51,6 @@ const createWindow = () => {
   } else {
     mainWindow.loadFile(path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`));
   }
-
-  // Open the DevTools.
-  mainWindow.webContents.openDevTools();
 };
 
 // This method will be called when Electron has finished
@@ -51,6 +76,3 @@ app.on('window-all-closed', () => {
     app.quit();
   }
 });
-
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and import them here.

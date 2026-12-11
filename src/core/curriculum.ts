@@ -32,8 +32,7 @@ import type {
 
 /** A lesson or lab found by id, with the section that holds it and the link that opens it. */
 export type UnitHit =
-  | { sec: Section; unit: Lesson; isLab: false; href: string }
-  | { sec: Section; unit: Lab; isLab: true; href: string };
+  { sec: Section; unit: Lesson; isLab: false; href: string } | { sec: Section; unit: Lab; isLab: true; href: string };
 export interface SectionProgress {
   lessons: number;
   mastered: number;
@@ -99,8 +98,10 @@ export const TRACKS: Record<Track, string> = {
   competition: 'Competition',
 };
 export const section = (id: string): Section | undefined => sections.find((x) => x.id === id);
-export const lessonOf = (sid: string, lid: string): Lesson | undefined => (section(sid)?.lessons || []).find((l) => l.id === lid);
-export const labOf = (sid: string, lid: string): Lab | undefined => (section(sid)?.labs || []).find((l) => l.id === lid);
+export const lessonOf = (sid: string, lid: string): Lesson | undefined =>
+  (section(sid)?.lessons || []).find((l) => l.id === lid);
+export const labOf = (sid: string, lid: string): Lab | undefined =>
+  (section(sid)?.labs || []).find((l) => l.id === lid);
 
 /** Find a lesson or lab anywhere in the course by id. Returns { sec, unit, isLab, href } or null. */
 export function findUnit(id: string): UnitHit | null {
@@ -279,4 +280,5 @@ export function checkpointQuestions(sec: Section): QuizQuestion[] {
 }
 export const troubleshooting = (): TroubleshootingItem[] =>
   sections.flatMap((x) => (x.troubleshooting || []).map((g) => ({ ...g, section: x.id, sectionTitle: x.title })));
-export const references = (): ReferenceItem[] => sections.flatMap((x) => (x.refs || []).map((g) => ({ ...g, section: x.title })));
+export const references = (): ReferenceItem[] =>
+  sections.flatMap((x) => (x.refs || []).map((g) => ({ ...g, section: x.title })));

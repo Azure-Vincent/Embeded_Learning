@@ -62,7 +62,8 @@ export function layout(
 
   // transitive reduction: drop a prerequisite that another prerequisite already depends on
   const anc: Record<string, Set<string>> = {};
-  const ancestors = (id: string): Set<string> => anc[id] ?? (anc[id] = new Set(reqs(id).flatMap((r) => [r, ...ancestors(r)])));
+  const ancestors = (id: string): Set<string> =>
+    anc[id] ?? (anc[id] = new Set(reqs(id).flatMap((r) => [r, ...ancestors(r)])));
   const edges: { from: string; to: string }[] = [];
   for (const n of nodes)
     for (const r of reqs(n.id))

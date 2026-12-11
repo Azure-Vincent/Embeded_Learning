@@ -296,7 +296,11 @@ const FACTORIES: Record<DeviceId, () => DeviceModel> = {
     ]);
     const ram = new Uint8Array(32);
     ram.set([0x34, 0x08, 0, 0, 0xd2, 0, 0, 0, 0x01]);
-    const regions: Record<string, MemoryRegion> = { flash: [0x08000000, flash], ram: [0x20000000, ram], nvs: [0x0803f000, nvs] };
+    const regions: Record<string, MemoryRegion> = {
+      flash: [0x08000000, flash],
+      ram: [0x20000000, ram],
+      nvs: [0x0803f000, nvs],
+    };
     return {
       banner,
       send(line) {

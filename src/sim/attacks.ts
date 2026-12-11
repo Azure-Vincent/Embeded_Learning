@@ -388,8 +388,7 @@ export interface BootStage {
 }
 /** Anti-rollback needs a minimum version to compare against, so the two are required together. */
 export type BootConfig = { secureBoot: boolean } & (
-  | { antiRollback?: false; minVersion?: number }
-  | { antiRollback: true; minVersion: number }
+  { antiRollback?: false; minVersion?: number } | { antiRollback: true; minVersion: number }
 );
 export interface BootLogEntry {
   stage: BootStageName;

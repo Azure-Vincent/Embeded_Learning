@@ -1,17 +1,158 @@
 // Virtual breadboard: place parts hole by hole, configure MCU pins, and let the DC solver show what happens.
 import { h, s, clear, fmtSI } from '../core/dom.ts';
-import { solve, ledBrightness, LED_VF, DEFAULTS } from '../sim/circuit.ts';
+import {
+  solve,
+  ledBrightness,
+  LED_VF,
+  type Circuit,
+  type Diagnostic,
+  type DiagnosticCode,
+  type Led,
+  type LedColour,
+  type Pin,
+  type PinMode,
+  type Pot,
+  type Resistor,
+  type ResultMap,
+  type Severity,
+  type SolveResult,
+  type Switch,
+  type VSource,
+  type Wire,
+} from '../sim/circuit.ts';
+import type { WidgetContext } from './types.ts';
+
+// ---------------------------------------------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------------------------------------------
+export type Gpio = 'IO0' | 'IO1' | 'IO2' | 'IO3';
+export type PartType = 'resistor' | 'led' | 'button' | 'wire' | 'pot';
+/** LED colours the palette offers (the solver also knows white). */
+export type BoardLedColour = Exclude<LedColour, 'white'>;
+
+// A part's id is its type's prefix plus a number, so the id alone says which kind of solver result belongs to it.
+export interface ResistorPart {
+  id: `R${number}`;
+  type: 'resistor';
+  holes: string[];
+  r: number;
+}
+export interface LedPart {
+  id: `LED${number}`;
+  type: 'led';
+  /** Anode first, then cathode. */
+  holes: string[];
+  color: BoardLedColour;
+}
+export interface ButtonPart {
+  id: `SW${number}`;
+  type: 'button';
+  holes: string[];
+  pressed: boolean;
+}
+export interface WirePart {
+  id: `W${number}`;
+  type: 'wire';
+  holes: string[];
+}
+export interface PotPart {
+  id: `POT${number}`;
+  type: 'pot';
+  /** End A, wiper, end B. */
+  holes: string[];
+  r: number;
+  pos: number;
+}
+export type Part = ResistorPart | LedPart | ButtonPart | WirePart | PotPart;
+
+export interface BoardState {
+  parts: Part[];
+  pins: Record<Gpio, PinMode>;
+}
+
+/** Values a new part can be given; each part type reads only the fields that apply to it. */
+export interface PartOptions {
+  r?: number;
+  color?: BoardLedColour;
+  pressed?: boolean;
+  pos?: number;
+}
+/** One part in a prepared board: type, holes and options. */
+export type PartSpec = [type: PartType, holes: string[], opts?: PartOptions];
+export type AddPartResult =
+  { ok: true; part: Part; error?: undefined } | { ok: false; error: string; part?: undefined };
+
+export type ParsedHole =
+  | { kind: 'header'; pin: string }
+  | { kind: 'rail'; side: 'L' | 'R'; pol: '+' | '-'; row: number }
+  | { kind: 'strip'; col: string; row: number; side: 'L' | 'R' };
+
+/** Solver components as the board produces them: the two supplies, one per part, and one per connected GPIO. */
+export type BoardComponent =
+  | (VSource & { id: 'V3V3' | 'V5V' })
+  | (Resistor & { id: ResistorPart['id'] })
+  | (Wire & { id: WirePart['id'] })
+  | (Led & { id: LedPart['id'] })
+  | (Switch & { id: ButtonPart['id'] })
+  | (Pot & { id: PotPart['id'] })
+  | (Pin & { id: Gpio });
+export type BoardCircuit = Circuit<BoardComponent[]>;
+/** Results by id. A GPIO has an entry only if something is plugged into its header pin. */
+export type BoardResults = ResultMap<Exclude<BoardComponent, { type: 'pin' }>> &
+  Partial<ResultMap<Extract<BoardComponent, { type: 'pin' }>>>;
+export type BoardResult = SolveResult<BoardResults>;
+
+/** Overrides for one analysis: force every pin to one mode, or set button states by part id. */
+export interface Overrides {
+  pinMode?: PinMode;
+  pressed?: Record<string, boolean>;
+}
+export interface Explanation {
+  severity: Severity;
+  /** Ids of the parts the message is about. */
+  parts: string[];
+  text: string;
+}
+export interface Problem extends Explanation {
+  code: DiagnosticCode;
+}
+export interface Analysis {
+  circuit: BoardCircuit;
+  result: BoardResult;
+  problems: Problem[];
+}
+export interface CheckResult {
+  ok: boolean;
+  msg: string;
+}
+export interface Challenge {
+  title: string;
+  goal: string;
+  check(state: BoardState): CheckResult;
+}
+export type ChallengeId = 'led' | 'button-pullup' | 'divider' | 'two-leds' | 'free';
+export interface BrokenExample {
+  title: string;
+  symptom: string;
+  make(): BoardState;
+}
+type Tool = 'inspect' | PartType;
+interface Props {
+  challenge?: ChallengeId;
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Board model (pure, tested under node)
 // ---------------------------------------------------------------------------------------------------------------
 export const ROWS = 17;
-export const HEADER = ['3V3', 'GND', 'IO0', 'IO1', 'IO2', 'IO3', 'GND2', '5V'];
-export const GPIOS = ['IO0', 'IO1', 'IO2', 'IO3'];
+export const HEADER: string[] = ['3V3', 'GND', 'IO0', 'IO1', 'IO2', 'IO3', 'GND2', '5V'];
+export const GPIOS: Gpio[] = ['IO0', 'IO1', 'IO2', 'IO3'];
+const GPIO_NAMES: readonly string[] = GPIOS;
+const isGpio = (node: string): node is Gpio => GPIO_NAMES.includes(node);
 const COLS = ['L+', 'L-', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'R+', 'R-'];
 export const RESISTORS = [47, 100, 220, 330, 470, 680, 1000, 2200, 3300, 4700, 6800, 10000, 22000, 47000, 100000];
-export const LED_COLOURS = ['red', 'yellow', 'green', 'blue'];
-export const PIN_MODES = {
+export const LED_COLOURS: BoardLedColour[] = ['red', 'yellow', 'green', 'blue'];
+export const PIN_MODES: Record<PinMode, string> = {
   'out-high': 'Output HIGH',
   'out-low': 'Output LOW',
   input: 'Input (no pull)',
@@ -19,27 +160,28 @@ export const PIN_MODES = {
   'input-pulldown': 'Input, pull-down',
   analog: 'Analog input (ADC)',
 };
-const LEGS = {
+const LEGS: Record<PartType, string[]> = {
   resistor: ['leg 1', 'leg 2'],
   led: ['anode (long leg, +)', 'cathode (short leg, −)'],
   button: ['contact 1', 'contact 2'],
   wire: ['end 1', 'end 2'],
   pot: ['end A', 'wiper (middle leg)', 'end B'],
 };
-const PREFIX = { resistor: 'R', led: 'LED', button: 'SW', wire: 'W', pot: 'POT' };
+const PREFIX = { resistor: 'R', led: 'LED', button: 'SW', wire: 'W', pot: 'POT' } as const;
 
 /** Parse a hole id: header pin ('IO0'), rail hole ('L+4') or strip hole ('c12'). Returns null if invalid. */
-export function parseHole(id) {
+export function parseHole(id: string): ParsedHole | null {
   if (HEADER.includes(id)) return { kind: 'header', pin: id };
   let m = /^([LR])([+-])(\d+)$/.exec(id);
-  if (m && +m[3] >= 1 && +m[3] <= ROWS) return { kind: 'rail', side: m[1], pol: m[2], row: +m[3] };
+  if (m && +m[3] >= 1 && +m[3] <= ROWS)
+    return { kind: 'rail', side: m[1] as 'L' | 'R', pol: m[2] as '+' | '-', row: +m[3] }; // the regex allows nothing else
   m = /^([a-j])(\d+)$/.exec(id);
   if (m && +m[2] >= 1 && +m[2] <= ROWS) return { kind: 'strip', col: m[1], row: +m[2], side: m[1] <= 'e' ? 'L' : 'R' };
   return null;
 }
 
 /** The electrical node a hole belongs to. This function *is* the breadboard's internal wiring. */
-export function holeNode(id) {
+export function holeNode(id: string): string {
   const p = parseHole(id);
   if (!p) throw new Error('breadboard: no such hole ' + id);
   if (p.kind === 'header') return p.pin === 'GND2' ? 'GND' : p.pin;
@@ -47,10 +189,10 @@ export function holeNode(id) {
   return 'row' + p.row + p.side; // a–e joined, f–j joined, nothing across the centre gap
 }
 
-export function describeNode(node) {
+export function describeNode(node: string): string {
   if (node === 'GND') return 'GND';
   if (node === '3V3' || node === '5V') return 'the ' + node + ' pin';
-  if (GPIOS.includes(node)) return 'pin ' + node;
+  if (isGpio(node)) return 'pin ' + node;
   let m = /^([LR])([+-])$/.exec(node);
   if (m) return `the ${m[1] === 'L' ? 'left' : 'right'} ${m[2] === '+' ? '+' : '−'} rail`;
   m = /^row(\d+)([LR])$/.exec(node);
@@ -58,11 +200,11 @@ export function describeNode(node) {
   return node;
 }
 
-export function newState() {
+export function newState(): BoardState {
   return { parts: [], pins: { IO0: 'out-high', IO1: 'input', IO2: 'input', IO3: 'input' } };
 }
 
-export function partLabel(p) {
+export function partLabel(p: Part): string {
   if (p.type === 'resistor') return `${p.id} ${fmtSI(p.r, 'Ω')}`;
   if (p.type === 'led') return `${p.id} (${p.color})`;
   if (p.type === 'pot') return `${p.id} ${fmtSI(p.r, 'Ω')}`;
@@ -70,7 +212,7 @@ export function partLabel(p) {
 }
 
 /** Add a part. Returns { ok, part } or { ok:false, error }. A hole takes one leg, as on a real board. */
-export function addPart(state, type, holes, opts = {}) {
+export function addPart(state: BoardState, type: PartType, holes: string[], opts: PartOptions = {}): AddPartResult {
   const need = LEGS[type]?.length;
   if (!need) return { ok: false, error: 'Unknown part type.' };
   if (holes.length !== need || holes.some((x) => !parseHole(x)))
@@ -85,31 +227,30 @@ export function addPart(state, type, holes, opts = {}) {
     };
   let n = 1;
   while (state.parts.some((p) => p.id === PREFIX[type] + n)) n++;
-  const part = { id: PREFIX[type] + n, type, holes: [...holes] };
-  if (type === 'resistor') part.r = opts.r ?? 220;
-  if (type === 'led') part.color = opts.color ?? 'red';
-  if (type === 'button') part.pressed = !!opts.pressed;
-  if (type === 'pot') {
-    part.r = opts.r ?? 10000;
-    part.pos = opts.pos ?? 0.5;
-  }
+  let part: Part;
+  if (type === 'resistor') part = { id: `${PREFIX[type]}${n}`, type, holes: [...holes], r: opts.r ?? 220 };
+  else if (type === 'led') part = { id: `${PREFIX[type]}${n}`, type, holes: [...holes], color: opts.color ?? 'red' };
+  else if (type === 'button') part = { id: `${PREFIX[type]}${n}`, type, holes: [...holes], pressed: !!opts.pressed };
+  else if (type === 'pot')
+    part = { id: `${PREFIX[type]}${n}`, type, holes: [...holes], r: opts.r ?? 10000, pos: opts.pos ?? 0.5 };
+  else part = { id: `${PREFIX[type]}${n}`, type, holes: [...holes] };
   state.parts.push(part);
   return { ok: true, part };
 }
 
-export function occupied(state) {
-  const m = new Map();
+export function occupied(state: BoardState): Map<string, { part: Part; leg: number }> {
+  const m = new Map<string, { part: Part; leg: number }>();
   for (const p of state.parts) p.holes.forEach((x, i) => m.set(x, { part: p, leg: i }));
   return m;
 }
 
 /** Translate the board into a circuit for the solver. `over` can force pin modes or button states. */
-export function buildCircuit(state, over = {}) {
-  const components = [
+export function buildCircuit(state: BoardState, over: Overrides = {}): BoardCircuit {
+  const components: BoardComponent[] = [
     { id: 'V3V3', type: 'vsource', p: '3V3', n: 'GND', v: 3.3 },
     { id: 'V5V', type: 'vsource', p: '5V', n: 'GND', v: 5 },
   ];
-  const usedNodes = new Set();
+  const usedNodes = new Set<string>();
   for (const p of state.parts) {
     const n = p.holes.map(holeNode);
     n.forEach((x) => usedNodes.add(x));
@@ -132,18 +273,18 @@ export function buildCircuit(state, over = {}) {
   return { ground: 'GND', components };
 }
 
-const mA = (i) => fmtSI(Math.abs(i), 'A');
-const volts = (v) => (v == null ? 'floating' : (Math.abs(v) < 0.0005 ? 0 : v).toFixed(2) + ' V');
+const mA = (i: number) => fmtSI(Math.abs(i), 'A');
+const volts = (v: number | null) => (v == null ? 'floating' : (Math.abs(v) < 0.0005 ? 0 : v).toFixed(2) + ' V');
 
 /** Turn one solver diagnostic into a plain-language explanation of what is wrong and why. */
-export function explain(d, state, result) {
+export function explain(d: Diagnostic, state: BoardState, result: Pick<BoardResult, 'floating'>): Explanation {
   const part = state.parts.find((p) => p.id === d.component);
   const name = part ? partLabel(part) : d.component;
-  const railHint = (node) =>
+  const railHint = (node: string) =>
     /^[LR][+-]$/.test(node)
       ? ' A power rail is only a long strip of metal: it carries 3V3 or GND only if you wire it to that header pin, and the left and right rails are not joined to each other.'
       : '';
-  const gapHint = (node) => {
+  const gapHint = (node: string) => {
     const m = /^row(\d+)([LR])$/.exec(node || '');
     if (!m) return '';
     const other = 'row' + m[1] + (m[2] === 'L' ? 'R' : 'L');
@@ -165,11 +306,12 @@ export function explain(d, state, result) {
         text: `Both legs of ${name} are in ${describeNode(d.node)}. Those holes are joined by one metal strip inside the board, so the part is shorted out: both legs sit at the same voltage and no current flows through it. Move one leg to a different row.`,
       };
     case 'dangling': {
+      // The solver reports dangling legs only for passive parts, never for the supplies or pins, so `part` exists.
       const hole = part?.holes[d.term];
       return {
         severity: 'warn',
         parts: [d.component],
-        text: `The ${LEGS[part.type][d.term].replace(/ \(.*/, '')} of ${name} in hole ${hole} is alone in ${describeNode(d.node)}: nothing else is plugged into that strip, so the circuit is open there and no current can flow that way.${railHint(d.node)}${gapHint(d.node)}`,
+        text: `The ${LEGS[part!.type][d.term].replace(/ \(.*/, '')} of ${name} in hole ${hole} is alone in ${describeNode(d.node)}: nothing else is plugged into that strip, so the circuit is open there and no current can flow that way.${railHint(d.node)}${gapHint(d.node)}`,
       };
     }
     case 'floating-node':
@@ -208,10 +350,11 @@ export function explain(d, state, result) {
         text: `${name} carries ${mA(d.i)}, above the ${mA(d.limit)} typical maximum for an indicator LED. An LED does not limit its own current; only the resistance in series with it does. Add a series resistor or increase it.`,
       };
     case 'led-reversed':
+      // Every LED in the circuit is a board part.
       return {
         severity: 'error',
         parts: [d.component],
-        text: `${name} is reverse-biased: its anode (hole ${part.holes[0]}) is ${Math.abs(d.v).toFixed(2)} V below its cathode (hole ${part.holes[1]}). A diode blocks in that direction, so no current flows and it stays dark. Flip it so the anode faces the higher voltage.`,
+        text: `${name} is reverse-biased: its anode (hole ${part!.holes[0]}) is ${Math.abs(d.v).toFixed(2)} V below its cathode (hole ${part!.holes[1]}). A diode blocks in that direction, so no current flows and it stays dark. Flip it so the anode faces the higher voltage.`,
       };
     case 'pin-overcurrent':
       return {
@@ -241,15 +384,15 @@ export function explain(d, state, result) {
       return { severity: 'error', parts: [], text: 'The circuit could not be solved (' + d.code + ').' };
   }
 }
-const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** Solve the board and explain every problem. Returns { circuit, result, problems }. */
-export function analyse(state, over = {}) {
+export function analyse(state: BoardState, over: Overrides = {}): Analysis {
   const circuit = buildCircuit(state, over);
-  const result = solve(circuit);
-  const specific = new Set();
+  const result: BoardResult = solve(circuit);
+  const specific = new Set<string>();
   for (const d of result.diagnostics) if (d.code === 'dangling' || d.code === 'floating-input') specific.add(d.node);
-  const problems = [];
+  const problems: Problem[] = [];
   for (const d of result.diagnostics) {
     if (d.code === 'floating-node' && d.nodes.some((n) => specific.has(n))) continue; // a more specific message covers it
     problems.push({ code: d.code, ...explain(d, state, result) });
@@ -261,9 +404,10 @@ export function analyse(state, over = {}) {
 // ---------------------------------------------------------------------------------------------------------------
 // Challenges
 // ---------------------------------------------------------------------------------------------------------------
-const noPress = (state) => Object.fromEntries(state.parts.filter((p) => p.type === 'button').map((p) => [p.id, false]));
+const noPress = (state: BoardState) =>
+  Object.fromEntries(state.parts.filter((p) => p.type === 'button').map((p) => [p.id, false]));
 
-function ledVerdict(state, a, led) {
+function ledVerdict(state: BoardState, a: Analysis, led: LedPart): string | null {
   const r = a.result.components[led.id],
     own = a.problems.find((p) => p.parts.includes(led.id));
   if (r.i < 5e-5) {
@@ -280,7 +424,7 @@ function ledVerdict(state, a, led) {
   return null;
 }
 
-export const CHALLENGES = {
+export const CHALLENGES: Record<ChallengeId, Challenge> = {
   led: {
     title: 'Light an LED from a GPIO',
     goal: 'Wire an LED so that pin IO0 controls it. Target: 2–15 mA through the LED with IO0 set to Output HIGH, and no problems reported. You need a complete loop: pin → resistor → LED → GND.',
@@ -323,12 +467,14 @@ export const CHALLENGES = {
           ok: false,
           msg: 'No input pin is connected. Run a wire from an IO pin (set to an input mode) to one side of the button.',
         };
-      let fallback = null;
+      let fallback: string | null = null;
+      // `pins` holds only GPIOs that are in the circuit, and pressing a button does not change which ones are, so
+      // each has a result in both `rel` and `prs`.
       for (const g of pins)
         for (const b of buttons) {
           const prs = analyse(state, { pressed: { ...noPress(state), [b.id]: true } });
-          const lr = rel.result.components[g].level,
-            lp = prs.result.components[g].level;
+          const lr = rel.result.components[g]!.level,
+            lp = prs.result.components[g]!.level;
           if (lr === 'high' && lp === 'low') {
             const bad = [...rel.problems, ...prs.problems].find((p) => p.severity === 'error');
             if (bad) {
@@ -349,12 +495,12 @@ export const CHALLENGES = {
               }
               return {
                 ok: true,
-                msg: `Released: your external pull-up holds ${g} at ${volts(rel.result.components[g].v)}, read as 1. Pressed: ${b.id} connects the pin to GND and it reads 0, with ${fmtSI(iPressed, 'A')} through the resistor. This does the same job as the pin's internal pull-up; the internal one saves a part, an external one lets you choose the value.`,
+                msg: `Released: your external pull-up holds ${g} at ${volts(rel.result.components[g]!.v)}, read as 1. Pressed: ${b.id} connects the pin to GND and it reads 0, with ${fmtSI(iPressed, 'A')} through the resistor. This does the same job as the pin's internal pull-up; the internal one saves a part, an external one lets you choose the value.`,
               };
             }
             return {
               ok: true,
-              msg: `Released: the ~45 kΩ pull-up holds ${g} at ${volts(rel.result.components[g].v)}, read as 1. Pressed: ${b.id} connects the pin to GND, which wins easily against 45 kΩ, so it reads 0 while only ${fmtSI(Math.abs(prs.result.components[g].i), 'A')} flows.`,
+              msg: `Released: the ~45 kΩ pull-up holds ${g} at ${volts(rel.result.components[g]!.v)}, read as 1. Pressed: ${b.id} connects the pin to GND, which wins easily against 45 kΩ, so it reads 0 while only ${fmtSI(Math.abs(prs.result.components[g]!.i), 'A')} flows.`,
             };
           }
           if (fallback) continue;
@@ -371,7 +517,7 @@ export const CHALLENGES = {
           } else if (lr === 'low')
             fallback = `${g} reads 0 with the button released, so there is no "1" state to tell apart. ${state.pins[g] === 'input-pulldown' ? 'A pull-down holds the pin low; this task needs the pull-up.' : 'Something is holding the pin at GND all the time.'}`;
           else
-            fallback = `Released, ${g} sits at ${volts(rel.result.components[g].v)}, which is not a clean logic level.`;
+            fallback = `Released, ${g} sits at ${volts(rel.result.components[g]!.v)}, which is not a clean logic level.`;
         }
       return { ok: false, msg: fallback || 'The button does not change what the pin reads.' };
     },
@@ -387,8 +533,9 @@ export const CHALLENGES = {
           ok: false,
           msg: 'No connected pin is set to "Analog input (ADC)". Connect the midpoint of your divider to an IO pin and set that mode.',
         };
-      const g = pins.find((p) => a.result.components[p].v != null) ?? pins[0],
-        v = a.result.components[g].v;
+      // `pins` was filtered to GPIOs that have a result.
+      const g = pins.find((p) => a.result.components[p]!.v != null) ?? pins[0],
+        v = a.result.components[g]!.v;
       if (v == null)
         return { ok: false, msg: a.problems.find((p) => p.parts.includes(g))?.text || `${g} is floating.` };
       const isup = Math.abs(a.result.components.V3V3.i);
@@ -450,7 +597,9 @@ export const CHALLENGES = {
         const bad =
           leds.find((l) => ledVerdict(state, a, l) && !lit.some((k) => k.color === l.color)) ||
           leds.find((l) => ledVerdict(state, a, l));
-        return { ok: false, msg: ledVerdict(state, a, bad) };
+        // Fewer than two colours are lit although the board has two, so at least one LED has a verdict: `bad` exists
+        // and its verdict is a message.
+        return { ok: false, msg: ledVerdict(state, a, bad!)! };
       }
       const off = analyse(state, { pinMode: 'input' });
       const stuck = lit.find((l) => off.result.components[l.id].i > 1e-4);
@@ -484,13 +633,13 @@ export const CHALLENGES = {
   },
 };
 
-const build = (list, pins) => {
+const build = (list: PartSpec[], pins?: Partial<Record<Gpio, PinMode>>): BoardState => {
   const st = newState();
   Object.assign(st.pins, pins || {});
   for (const [t, holes, o] of list) addPart(st, t, holes, o);
   return st;
 };
-export const BROKEN = [
+export const BROKEN: BrokenExample[] = [
   {
     title: 'LED never lights (A)',
     symptom: 'IO0 is driven HIGH and current flows from the pin, yet the LED stays dark.',
@@ -569,7 +718,7 @@ const P = 20,
   H = 440,
   ROW0 = 100,
   HEADER_Y = 36;
-const COLX = {
+const COLX: Record<string, number> = {
   'L+': 18,
   'L-': 38,
   a: 70,
@@ -585,15 +734,20 @@ const COLX = {
   'R+': 302,
   'R-': 322,
 };
-export function holeXY(id) {
-  const p = parseHole(id);
+export function holeXY(id: string): [number, number] {
+  const p = parseHole(id)!; // callers pass ids of holes that exist
   if (p.kind === 'header') return [30 + HEADER.indexOf(id) * 40, HEADER_Y];
   const y = ROW0 + (p.row - 1) * P;
   return [p.kind === 'rail' ? COLX[p.side + p.pol] : COLX[p.col], y];
 }
-const holeAt = (col, row) => (col.length === 2 ? col + row : col + row);
-const LED_FILL = { red: 'var(--sig2)', yellow: 'var(--warn)', green: 'var(--sig3)', blue: 'var(--sig1)' };
-const TOOLS = [
+const holeAt = (col: string, row: number) => (col.length === 2 ? col + row : col + row);
+const LED_FILL: Record<BoardLedColour, string> = {
+  red: 'var(--sig2)',
+  yellow: 'var(--warn)',
+  green: 'var(--sig3)',
+  blue: 'var(--sig1)',
+};
+const TOOLS: [Tool, string][] = [
   ['inspect', 'Inspect'],
   ['wire', 'Wire'],
   ['resistor', 'Resistor'],
@@ -602,19 +756,19 @@ const TOOLS = [
   ['pot', 'Potentiometer'],
 ];
 
-export default function mount(el, props = {}, ctx) {
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   let state = newState();
-  let tool = 'inspect',
-    pending = [],
+  let tool: Tool = 'inspect',
+    pending: string[] = [],
     showInternal = true,
     revealed = true,
     brokenIdx = -1;
   let rValue = 220,
-    ledColour = 'red';
-  let challengeId = CHALLENGES[props.challenge] ? props.challenge : 'free';
+    ledColour: BoardLedColour = 'red';
+  let challengeId: ChallengeId = props.challenge && CHALLENGES[props.challenge] ? props.challenge : 'free';
   let a = analyse(state),
     focusHole = '3V3',
-    lastInspect = null;
+    lastInspect: string | null = null;
 
   clear(el);
   el.classList.add('breadboard');
@@ -633,9 +787,9 @@ export default function mount(el, props = {}, ctx) {
   const pinsBox = h('div', { class: 'breadboard-pins' });
   const partsBox = h('div', { class: 'breadboard-parts' });
   const problemsBox = h('div', { class: 'breadboard-problems', 'aria-live': 'polite' });
-  const pinRead = {},
-    partRead = {};
-  const holeEls = new Map();
+  const pinRead: Partial<Record<Gpio, HTMLSpanElement>> = {},
+    partRead: Record<string, HTMLSpanElement> = {};
+  const holeEls = new Map<string, SVGGElement>();
 
   // ---- task -------------------------------------------------------------------------------------------------
   function drawTask() {
@@ -658,7 +812,7 @@ export default function mount(el, props = {}, ctx) {
             {
               'aria-label': 'Choose a task',
               onchange: (e) => {
-                challengeId = e.target.value;
+                challengeId = (e.target as HTMLSelectElement).value as ChallengeId; // the options are the challenge ids
                 feedback.hidden = true;
                 drawTask();
               },
@@ -712,7 +866,7 @@ export default function mount(el, props = {}, ctx) {
             {
               'data-opt': 'r',
               onchange: (e) => {
-                rValue = +e.target.value;
+                rValue = +(e.target as HTMLSelectElement).value;
               },
             },
             RESISTORS.map((r) => h('option', { value: r, selected: r === rValue }, fmtSI(r, 'Ω'))),
@@ -730,7 +884,7 @@ export default function mount(el, props = {}, ctx) {
             {
               'data-opt': 'colour',
               onchange: (e) => {
-                ledColour = e.target.value;
+                ledColour = (e.target as HTMLSelectElement).value as BoardLedColour; // the options are LED_COLOURS
               },
             },
             LED_COLOURS.map((c) =>
@@ -741,7 +895,7 @@ export default function mount(el, props = {}, ctx) {
       );
     setStatus();
   }
-  function setStatus(msg) {
+  function setStatus(msg?: string) {
     if (msg) {
       status.textContent = msg;
       return;
@@ -751,12 +905,12 @@ export default function mount(el, props = {}, ctx) {
         'Inspect: point at, focus or tap a hole to read its voltage. Pick a part above to place one.';
     else
       status.textContent =
-        `${TOOLS.find((t) => t[0] === tool)[1]}: choose the hole for ${LEGS[tool][pending.length]}` +
+        `${TOOLS.find((t) => t[0] === tool)![1]}: choose the hole for ${LEGS[tool][pending.length]}` +
         (pending.length ? ` (${pending.join(', ')} chosen; Esc cancels).` : '.');
   }
 
   // ---- board ------------------------------------------------------------------------------------------------
-  function holeClick(id) {
+  function holeClick(id: string) {
     focusHole = id;
     if (tool === 'inspect') {
       inspect(id);
@@ -784,9 +938,9 @@ export default function mount(el, props = {}, ctx) {
       `${partLabel(r.part)} placed at ${r.part.holes.join(' – ')}. Choose the next hole to place another, or pick Inspect.`,
     );
   }
-  function moveFocus(id, key) {
-    const p = parseHole(id);
-    let next = null;
+  function moveFocus(id: string, key: string) {
+    const p = parseHole(id)!; // id is the hole that has focus
+    let next: string | null = null;
     if (p.kind === 'header') {
       const i = HEADER.indexOf(id);
       if (key === 'ArrowLeft' && i > 0) next = HEADER[i - 1];
@@ -804,15 +958,15 @@ export default function mount(el, props = {}, ctx) {
     if (!next) return;
     holeEls.get(focusHole)?.setAttribute('tabindex', '-1');
     focusHole = next;
-    const e = holeEls.get(next);
+    const e = holeEls.get(next)!; // every hole on the board was drawn by drawBoard
     e.setAttribute('tabindex', '0');
     e.focus({ preventScroll: true });
   }
-  function inspect(id) {
+  function inspect(id: string) {
     lastInspect = id;
     const node = holeNode(id),
       v = a.result.nodes[node],
-      here = [];
+      here: string[] = [];
     for (const p of state.parts)
       p.holes.forEach((x, i) => {
         if (holeNode(x) === node) here.push(`${p.id} ${LEGS[p.type][i].replace(/ \(.*/, '')}`);
@@ -821,8 +975,8 @@ export default function mount(el, props = {}, ctx) {
     if (node === 'GND') t += '0.00 V (reference)';
     else if (v === undefined) t += 'nothing connected';
     else t += volts(v);
-    const pr = a.result.components[node];
-    if (pr?.type === 'pin') t += ` · ${PIN_MODES[state.pins[node]]}`;
+    // Pins are the only components named after a node, so only a GPIO node can have a pin result.
+    if (isGpio(node) && a.result.components[node]?.type === 'pin') t += ` · ${PIN_MODES[state.pins[node]]}`;
     if (here.length) t += ' · here: ' + here.join(', ');
     readout.textContent = t;
     for (const [hid, e] of holeEls) e.classList.toggle('same', holeNode(hid) === node);
@@ -831,9 +985,9 @@ export default function mount(el, props = {}, ctx) {
     lastInspect = null;
     readout.textContent = '';
   }
-  function mkHole(id) {
+  function mkHole(id: string) {
     const [x, y] = holeXY(id),
-      p = parseHole(id),
+      p = parseHole(id)!, // holeXY has just resolved the same id
       occ = occupied(state).get(id);
     const label =
       (p.kind === 'header'
@@ -859,7 +1013,7 @@ export default function mount(el, props = {}, ctx) {
           focusHole = id;
           inspect(id);
         },
-        onkeydown: (e) => {
+        onkeydown: (e: KeyboardEvent) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             holeClick(id);
@@ -879,15 +1033,15 @@ export default function mount(el, props = {}, ctx) {
     holeEls.set(id, g);
     return g;
   }
-  function wireColour(p) {
+  function wireColour(p: Part) {
     const n = p.holes.map(holeNode);
     if (n.some((x) => x === '3V3' || x === '5V' || /\+$/.test(x))) return 'var(--sig2)';
     if (n.some((x) => x === 'GND' || /^[LR]-$/.test(x))) return 'var(--ink)';
     return ['var(--sig5)', 'var(--sig4)', 'var(--sig3)', 'var(--sig1)'][+p.id.slice(1) % 4];
   }
-  function drawPart(p) {
+  function drawPart(p: Part) {
     const pts = p.holes.map(holeXY),
-      r = a.result.components[p.id] || {};
+      r: { i?: number } = a.result.components[p.id] || {};
     const g = s('g', { class: 'part part-' + p.type + (tool === 'inspect' ? ' live' : ''), 'data-part': p.id });
     const mx = pts.reduce((t, q) => t + q[0], 0) / pts.length,
       my = pts.reduce((t, q) => t + q[1], 0) / pts.length;
@@ -1040,7 +1194,7 @@ export default function mount(el, props = {}, ctx) {
     }
     for (const id of HEADER) svg.append(mkHole(id));
     for (let r = 1; r <= ROWS; r++) for (const c of COLS) svg.append(mkHole(holeAt(c, r)));
-    const order = { resistor: 0, led: 0, button: 0, pot: 0, wire: 1 };
+    const order: Record<PartType, number> = { resistor: 0, led: 0, button: 0, pot: 0, wire: 1 };
     for (const p of state.parts.slice().sort((x, y) => order[x.type] - order[y.type])) svg.append(drawPart(p));
     svg.classList.toggle('placing', tool !== 'inspect');
     if (hadFocus) holeEls.get(focusHole)?.focus({ preventScroll: true });
@@ -1049,13 +1203,15 @@ export default function mount(el, props = {}, ctx) {
   }
 
   // ---- side panels ------------------------------------------------------------------------------------------
-  function partReading(p) {
-    const r = a.result.components[p.id];
-    if (!r) return '';
+  function partReading(p: Part): string {
+    // The result is looked up again once the part's type is known, because the id then selects its result type.
+    const R = a.result.components;
+    if (!R[p.id]) return '';
     if (p.type === 'pot')
-      return `wiper ${volts(a.result.nodes[holeNode(p.holes[1])])} · ${mA(r.i)} · ${fmtSI(r.p, 'W')}`;
-    if (p.type === 'button') return `${p.pressed ? 'pressed' : 'released'} · ${mA(r.i)}`;
-    if (p.type === 'wire') return mA(r.i);
+      return `wiper ${volts(a.result.nodes[holeNode(p.holes[1])])} · ${mA(R[p.id].i)} · ${fmtSI(R[p.id].p, 'W')}`;
+    if (p.type === 'button') return `${p.pressed ? 'pressed' : 'released'} · ${mA(R[p.id].i)}`;
+    if (p.type === 'wire') return mA(R[p.id].i);
+    const r = R[p.id];
     if (p.type === 'led') return `${r.i > 5e-5 ? 'lit' : 'dark'} · ${mA(r.i)} · ${r.v.toFixed(2)} V`;
     return `${mA(r.i)} · ${Math.abs(r.v).toFixed(2)} V · ${fmtSI(r.p, 'W')}`;
   }
@@ -1079,7 +1235,7 @@ export default function mount(el, props = {}, ctx) {
                 'data-pin': g,
                 'aria-label': g + ' mode',
                 onchange: (e) => {
-                  state.pins[g] = e.target.value;
+                  state.pins[g] = (e.target as HTMLSelectElement).value as PinMode; // the options are the keys of PIN_MODES
                   refresh(false);
                 },
               },
@@ -1109,7 +1265,7 @@ export default function mount(el, props = {}, ctx) {
             {
               'aria-label': p.id + ' value',
               onchange: (e) => {
-                p.r = +e.target.value;
+                p.r = +(e.target as HTMLSelectElement).value;
                 refresh(true);
               },
             },
@@ -1159,7 +1315,7 @@ export default function mount(el, props = {}, ctx) {
             value: Math.round(p.pos * 100),
             'aria-label': p.id + ' wiper position',
             oninput: (e) => {
-              p.pos = e.target.value / 100;
+              p.pos = +(e.target as HTMLInputElement).value / 100;
               refresh(false);
             },
           }),
@@ -1203,9 +1359,9 @@ export default function mount(el, props = {}, ctx) {
         continue;
       }
       const out = r.mode.startsWith('out');
-      let t;
+      let t: string;
       if (out) t = `${volts(r.v)} · ${r.i >= 0 ? 'sourcing' : 'sinking'} ${mA(r.i)}`;
-      else if (r.mode === 'analog') t = r.floating ? 'floating: reading is noise' : `ADC sees ${r.v.toFixed(3)} V`;
+      else if (r.mode === 'analog') t = r.floating ? 'floating: reading is noise' : `ADC sees ${r.v!.toFixed(3)} V`;
       else
         t =
           r.level === 'floating'
@@ -1253,7 +1409,7 @@ export default function mount(el, props = {}, ctx) {
           h('div', { class: 'w-msg ' + (p.severity === 'error' ? 'bad' : 'warn'), 'data-code': p.code }, p.text),
         );
   }
-  function refresh(structure) {
+  function refresh(structure: boolean) {
     a = analyse(state);
     drawBoard();
     if (structure) drawParts();
@@ -1278,7 +1434,7 @@ export default function mount(el, props = {}, ctx) {
         checked: showInternal,
         'data-opt': 'internal',
         onchange: (e) => {
-          showInternal = e.target.checked;
+          showInternal = (e.target as HTMLInputElement).checked;
           drawBoard();
         },
       }),

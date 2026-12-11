@@ -1,17 +1,181 @@
 // RTOS scheduler: a Gantt timeline of a small task set run by js/sim/rtos.js, with a prediction question and a
 // task per scenario that the simulator checks.
 import { h, s, clear } from '../core/dom.ts';
-import { simulate } from '../sim/rtos.ts';
+import {
+  simulate,
+  type SchedulerPolicy,
+  type SimConfig,
+  type SimEvent,
+  type SimResult,
+  type Step,
+  type TaskConfig,
+  type WaitInfo,
+} from '../sim/rtos.ts';
+import type { WidgetContext } from './types.ts';
 
-const int = (id, group, label, value, min = 1, max = 9) => ({ id, group, label, type: 'int', value, min, max });
-const bool = (id, group, label, value) => ({ id, group, label, type: 'bool', value });
-const sel = (id, group, label, value, options) => ({ id, group, label, type: 'select', value, options });
-const same = (p, d, ids) => ids.every((id) => p[id] === d[id]);
-const run = (ticks) => ({ op: 'run', ticks });
-const totalMisses = (res) => Object.values(res.stats.tasks).reduce((n, t) => n + t.misses, 0);
-const firstMiss = (res) => res.events.find((e) => e.type === 'miss');
+export type ScenarioId =
+  | 'preemptive'
+  | 'cooperative'
+  | 'round-robin'
+  | 'priority-inversion'
+  | 'priority-inheritance'
+  | 'deadlock'
+  | 'isr-defer'
+  | 'starvation';
+type LockKind = 'binary' | 'mutex';
+/** Order in which a task takes the two mutexes: M1 then M2, or M2 then M1. */
+type LockOrder = '12' | '21';
 
-function inversionCfg(p) {
+/**
+ * The value of every setting any scenario offers, keyed by parameter id. One scenario declares (and reads) only
+ * some of them: those listed in its `params`. The ids starting with `_` are not settings; `check` functions use
+ * them to rebuild a scenario with a different deadline or length.
+ */
+export interface ScenarioValues {
+  // preemptive
+  pS: number;
+  tS: number;
+  cS: number;
+  pC: number;
+  tC: number;
+  cC: number;
+  pL: number;
+  tL: number;
+  cL: number;
+  // cooperative
+  policy: SchedulerPolicy;
+  pU: number;
+  tU: number;
+  cU: number;
+  pK: number;
+  chunk: number;
+  // round-robin
+  slice: boolean;
+  sliceTicks: number;
+  pA: number;
+  cA: number;
+  pB: number;
+  cB: number;
+  // priority inversion and inheritance
+  lock: LockKind;
+  pH: number;
+  pM: number;
+  mrun: number;
+  crit: number;
+  // deadlock
+  startA: number;
+  orderA: LockOrder;
+  orderB: LockOrder;
+  // isr-defer
+  cH: number;
+  pW: number;
+  irqT: number;
+  irqC: number;
+  // starvation
+  pP: number;
+  delay: number;
+  tB: number;
+  _deadline?: number;
+  _duration?: number;
+}
+type IdsOf<T> = { [K in keyof ScenarioValues]-?: ScenarioValues[K] extends T ? K : never }[keyof ScenarioValues];
+type IntParamId = IdsOf<number>;
+type BoolParamId = IdsOf<boolean>;
+type SelectParamId = IdsOf<string>;
+export type ParamId = IntParamId | BoolParamId | SelectParamId;
+type SelectValue = ScenarioValues[SelectParamId];
+
+interface ParamBase {
+  /** Name of the task (or 'Kernel', 'Interrupt') the setting belongs to; settings are shown grouped by it. */
+  group: string;
+  label: string;
+}
+export interface IntParam extends ParamBase {
+  id: IntParamId;
+  type: 'int';
+  value: number;
+  min: number;
+  max: number;
+}
+export interface BoolParam extends ParamBase {
+  id: BoolParamId;
+  type: 'bool';
+  value: boolean;
+}
+export interface SelectParam extends ParamBase {
+  id: SelectParamId;
+  type: 'select';
+  value: SelectValue;
+  /** [value, label] pairs. */
+  options: [SelectValue, string][];
+}
+/** One adjustable setting of a scenario, with its default `value`. */
+export type Param = IntParam | BoolParam | SelectParam;
+
+export interface Prediction {
+  q: string;
+  options: string[];
+  /** Index of the right option. */
+  answer: number;
+  why: string;
+}
+export interface CheckResult {
+  ok: boolean;
+  msg: string;
+}
+/** A simulator configuration as the scenarios build it: always with a task list. */
+export type ScenarioConfig = SimConfig & { tasks: TaskConfig[] };
+export interface Scenario {
+  title: string;
+  framing: string;
+  params: Param[];
+  build(p: ScenarioValues): ScenarioConfig;
+  predict: Prediction;
+  task: string;
+  /** Judge a finished run. `p` are the current settings and `d` the scenario's defaults. */
+  check(p: ScenarioValues, res: SimResult, d: ScenarioValues): CheckResult;
+  code: string;
+}
+/** What describeEvent() says about an event; `bad` marks something that went wrong. */
+export interface EventDescription {
+  api: string;
+  text: string;
+  bad?: boolean;
+}
+interface Props {
+  /** Show only this scenario, without the tabs. */
+  scenario?: ScenarioId;
+}
+
+const int = (id: IntParamId, group: string, label: string, value: number, min = 1, max = 9): IntParam => ({
+  id,
+  group,
+  label,
+  type: 'int',
+  value,
+  min,
+  max,
+});
+const bool = (id: BoolParamId, group: string, label: string, value: boolean): BoolParam => ({
+  id,
+  group,
+  label,
+  type: 'bool',
+  value,
+});
+const sel = (
+  id: SelectParamId,
+  group: string,
+  label: string,
+  value: SelectValue,
+  options: [SelectValue, string][],
+): SelectParam => ({ id, group, label, type: 'select', value, options });
+const same = (p: ScenarioValues, d: ScenarioValues, ids: ParamId[]) => ids.every((id) => p[id] === d[id]);
+const run = (ticks: number): Step => ({ op: 'run', ticks });
+const totalMisses = (res: SimResult) => Object.values(res.stats.tasks).reduce((n, t) => n + t.misses, 0);
+const firstMiss = (res: SimResult) => res.events.find((e) => e.type === 'miss');
+
+function inversionCfg(p: ScenarioValues): ScenarioConfig {
   return {
     duration: p._duration ?? 20,
     inheritance: p.lock === 'mutex',
@@ -34,7 +198,7 @@ function inversionCfg(p) {
     ],
   };
 }
-const inversionParams = (lock) => [
+const inversionParams = (lock: LockKind): Param[] => [
   sel('lock', 'Kernel', 'lock type', lock, [
     ['binary', 'binary semaphore (no inheritance)'],
     ['mutex', 'mutex (priority inheritance)'],
@@ -57,9 +221,9 @@ void low_task(void *arg) {
     vTaskSuspend(NULL);
 }`;
 
-function deadlockCfg(p) {
-  const order = (o) => (o === '12' ? ['M1', 'M2'] : ['M2', 'M1']);
-  const body = (o) => {
+function deadlockCfg(p: ScenarioValues): ScenarioConfig {
+  const order = (o: LockOrder) => (o === '12' ? ['M1', 'M2'] : ['M2', 'M1']);
+  const body = (o: LockOrder): Step[] => {
     const [a, b] = order(o);
     return [
       { op: 'take', mutex: a },
@@ -81,7 +245,7 @@ function deadlockCfg(p) {
   };
 }
 
-export const SCENARIOS = {
+export const SCENARIOS: Record<ScenarioId, Scenario> = {
   preemptive: {
     title: 'Fixed-priority preemption',
     framing:
@@ -546,7 +710,7 @@ void handler_task(void *arg) {
 };
 
 /** FreeRTOS call and a sentence for one simulator event, or null for events that are only drawn. */
-export function describeEvent(e) {
+export function describeEvent(e: SimEvent): EventDescription | null {
   const T = e.task;
   switch (e.type) {
     case 'create':
@@ -633,7 +797,7 @@ export function describeEvent(e) {
   }
 }
 
-const waitText = (on) => {
+const waitText = (on: WaitInfo | null): string => {
   if (!on) return '';
   switch (on.kind) {
     case 'mutex':
@@ -655,35 +819,44 @@ const waitText = (on) => {
   }
 };
 
+/** A row of the Gantt chart: the ISR lane, one lane per task (with its colour index and priority), the idle lane. */
+type Lane =
+  | { kind: 'isr' | 'idle'; label: string; name?: undefined; c?: undefined; prio?: undefined }
+  | { kind: 'task'; label: string; name: string; c: number; prio: number };
+/** How one tick of a lane is drawn. */
+type SegmentKind = 'run' | 'ready' | 'blocked' | 'timed' | 'isr' | 'idle';
+
 let uid = 0;
 const LBL = 104,
   LANE = 22,
   GAP = 8,
   TOP = 22;
 
-export default function mount(el, props = {}, ctx = {}) {
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   const fixed = props.scenario && SCENARIOS[props.scenario] ? props.scenario : null;
   const id = `rtos${++uid}`;
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let key,
-    sc,
-    params,
-    defaults,
-    cfg,
-    res,
-    cur,
-    choice,
-    committed,
-    timer = null,
-    solved;
+  // Everything here is set by load(), which runs before the first render.
+  let key: ScenarioId,
+    sc: Scenario,
+    params: ScenarioValues,
+    defaults: ScenarioValues,
+    cfg: ScenarioConfig,
+    res: SimResult,
+    cur: number,
+    choice: number | null,
+    committed: boolean,
+    timer: ReturnType<typeof setInterval> | null = null,
+    solved: boolean;
 
   const root = h('div', { class: 'rtos-scheduler' });
   clear(el).append(root);
 
-  function load(k) {
+  function load(k: ScenarioId) {
     key = k;
     sc = SCENARIOS[k];
-    defaults = Object.fromEntries(sc.params.map((p) => [p.id, p.value]));
+    // Object.fromEntries loses the link between each id and its value type; the descriptors guarantee it.
+    defaults = Object.fromEntries(sc.params.map((p) => [p.id, p.value])) as ScenarioValues;
     params = { ...defaults };
     choice = null;
     committed = false;
@@ -720,14 +893,15 @@ export default function mount(el, props = {}, ctx = {}) {
   }
 
   // ---- static structure for a scenario ----
-  let ganttBox,
-    stateBox,
-    logBox,
-    statsBox,
-    msgBox,
-    predictBox,
-    btns = {},
-    statusEl;
+  let ganttBox: HTMLDivElement,
+    stateBox: HTMLDivElement,
+    logBox: HTMLOListElement,
+    statsBox: HTMLDivElement,
+    msgBox: HTMLDivElement,
+    predictBox: HTMLDivElement,
+    statusEl: HTMLSpanElement;
+  // build() fills in all four buttons before update() reads any of them.
+  const btns = {} as Record<'step' | 'play' | 'end' | 'reset', HTMLButtonElement>;
   function build() {
     clear(root);
     if (!fixed) {
@@ -735,7 +909,7 @@ export default function mount(el, props = {}, ctx = {}) {
         h(
           'div',
           { class: 'w-tabs', role: 'tablist', 'aria-label': 'Scenario' },
-          Object.entries(SCENARIOS).map(([k, v]) =>
+          (Object.entries(SCENARIOS) as [ScenarioId, Scenario][]).map(([k, v]) =>
             h(
               'button',
               {
@@ -836,14 +1010,14 @@ export default function mount(el, props = {}, ctx = {}) {
   }
 
   function legend() {
-    const sw = (cls, label) =>
+    const sw = (cls: string, label: string) =>
       h(
         'span',
         { class: 'rtos-scheduler-key' },
         h('span', { class: 'rtos-scheduler-sw ' + cls, 'aria-hidden': 'true' }),
         label,
       );
-    const g = (glyph, label, cls = '') =>
+    const g = (glyph: string, label: string, cls = '') =>
       h(
         'span',
         { class: 'rtos-scheduler-key' },
@@ -869,20 +1043,20 @@ export default function mount(el, props = {}, ctx = {}) {
   }
 
   function paramPanel() {
-    const groups = new Map();
+    const groups = new Map<string, Param[]>();
     for (const p of sc.params) {
       if (!groups.has(p.group)) groups.set(p.group, []);
-      groups.get(p.group).push(p);
+      groups.get(p.group)!.push(p);
     }
     const names = cfg.tasks.map((t) => t.name);
-    const set = (pid, v) => {
+    const set = <K extends ParamId>(pid: K, v: ScenarioValues[K]) => {
       params[pid] = v;
       rebuild();
       update();
     };
-    const field = (p) => {
+    const field = (p: Param) => {
       const fid = `${id}-${p.id}`;
-      let input;
+      let input: HTMLInputElement | HTMLSelectElement;
       if (p.type === 'int') {
         input = h('input', {
           id: fid,
@@ -892,10 +1066,11 @@ export default function mount(el, props = {}, ctx = {}) {
           step: 1,
           value: params[p.id],
           onchange: (e) => {
-            let v = Math.round(Number(e.target.value));
+            const target = e.target as HTMLInputElement;
+            let v = Math.round(Number(target.value));
             if (!Number.isFinite(v)) v = params[p.id];
             v = Math.min(p.max, Math.max(p.min, v));
-            e.target.value = v;
+            target.value = String(v);
             set(p.id, v);
           },
         });
@@ -904,12 +1079,13 @@ export default function mount(el, props = {}, ctx = {}) {
           id: fid,
           type: 'checkbox',
           checked: params[p.id],
-          onchange: (e) => set(p.id, e.target.checked),
+          onchange: (e) => set(p.id, (e.target as HTMLInputElement).checked),
         });
       } else {
         input = h(
           'select',
-          { id: fid, onchange: (e) => set(p.id, e.target.value) },
+          // The value of a <select> is always the value of one of the options built below.
+          { id: fid, onchange: (e) => set(p.id, (e.target as HTMLSelectElement).value as SelectValue) },
           p.options.map(([v, l]) => h('option', { value: v, selected: v === params[p.id] }, l)),
         );
       }
@@ -947,7 +1123,7 @@ export default function mount(el, props = {}, ctx = {}) {
               params = { ...defaults };
               rebuild();
               const np = paramPanel();
-              root.querySelector('.rtos-scheduler-params').replaceWith(np);
+              root.querySelector('.rtos-scheduler-params')?.replaceWith(np);
               update();
             },
           },
@@ -962,7 +1138,7 @@ export default function mount(el, props = {}, ctx = {}) {
     clear(predictBox);
     const pr = sc.predict;
     predictBox.append(h('p', {}, h('strong', {}, 'Predict before you run. '), pr.q));
-    const atDefaults = same(params, defaults, Object.keys(defaults));
+    const atDefaults = same(params, defaults, Object.keys(defaults) as ParamId[]);
     if (!committed) {
       const name = `${id}-pred`;
       const lock = h(
@@ -1005,7 +1181,8 @@ export default function mount(el, props = {}, ctx = {}) {
       );
       return;
     }
-    predictBox.append(h('p', {}, 'You predicted: ', h('em', {}, pr.options[choice])));
+    // The button that sets `committed` is disabled until an option is chosen, so `choice` is a number here.
+    predictBox.append(h('p', {}, 'You predicted: ', h('em', {}, pr.options[choice!])));
     if (cur >= res.duration || !atDefaults) {
       const right = choice === pr.answer;
       predictBox.append(
@@ -1022,7 +1199,7 @@ export default function mount(el, props = {}, ctx = {}) {
   function renderGantt() {
     const D = res.duration,
       CW = D <= 20 ? 28 : D <= 32 ? 20 : 16;
-    const lanes = [];
+    const lanes: Lane[] = [];
     if ((cfg.interrupts || []).length) lanes.push({ kind: 'isr', label: 'ISR' });
     cfg.tasks.forEach((t, i) =>
       lanes.push({ kind: 'task', label: t.name, name: t.name, c: (i % 5) + 1, prio: t.priority }),
@@ -1031,8 +1208,8 @@ export default function mount(el, props = {}, ctx = {}) {
     const PAD = 8,
       W = PAD + D * CW + 12,
       H = TOP + lanes.length * (LANE + GAP) + 4;
-    const X = (t) => PAD + t * CW,
-      Y = (i) => TOP + i * (LANE + GAP);
+    const X = (t: number) => PAD + t * CW,
+      Y = (i: number) => TOP + i * (LANE + GAP);
     const svg = s('svg', {
       class: 'w-svg rtos-scheduler-svg',
       viewBox: `0 0 ${W} ${H}`,
@@ -1091,18 +1268,18 @@ export default function mount(el, props = {}, ctx = {}) {
         );
       // merge consecutive ticks in the same drawing state
       let segStart = 0,
-        segKind = null;
-      const kindAt = (t) => {
+        segKind: SegmentKind | null = null;
+      const kindAt = (t: number): SegmentKind | null => {
         const tl = res.timeline[t];
         if (ln.kind === 'isr') return tl.isr ? 'isr' : null;
         if (ln.kind === 'idle') return !tl.isr && tl.run == null ? 'idle' : null;
         if (tl.run === ln.name) return 'run';
         const st = tl.states[ln.name];
         if (st.state === 'Running' || st.state === 'Ready') return 'ready';
-        if (st.state === 'Blocked') return st.on.kind === 'start' ? null : st.on.until != null ? 'timed' : 'blocked';
+        if (st.state === 'Blocked') return st.on?.kind === 'start' ? null : st.on?.until != null ? 'timed' : 'blocked';
         return null;
       };
-      const flush = (end) => {
+      const flush = (end: number) => {
         if (segKind == null) return;
         const x = X(segStart),
           w = (end - segStart) * CW,
@@ -1153,9 +1330,9 @@ export default function mount(el, props = {}, ctx = {}) {
       flush(cur);
     });
     // markers
-    const laneOf = (name) => lanes.findIndex((l) => l.name === name);
+    const laneOf = (name: string) => lanes.findIndex((l) => l.name === name);
     const isrLane = lanes.findIndex((l) => l.kind === 'isr');
-    const mark = (x, y, glyph, cls, title) =>
+    const mark = (x: number, y: number, glyph: string, cls: string, title: string) =>
       svg.append(
         s('text', { x, y, 'text-anchor': 'middle', class: 'rtos-scheduler-mk ' + cls }, glyph, s('title', {}, title)),
       );
@@ -1328,7 +1505,7 @@ export default function mount(el, props = {}, ctx = {}) {
       ctx.complete?.();
     }
     const st = res.stats;
-    const pct = (u) => `${Math.round(u * 100)} %`;
+    const pct = (u: number) => `${Math.round(u * 100)} %`;
     statsBox.append(
       h(
         'div',

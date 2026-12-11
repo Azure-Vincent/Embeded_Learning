@@ -2,11 +2,48 @@
 // The listings are llvm-objdump output for C compiled with clang (see js/sim/fwimages.js); the original C is
 // shown only after the learner has committed to an answer.
 import { h, clear } from '../core/dom.ts';
-import { DISASM, TOOLCHAIN } from '../sim/fwimages.ts';
+import { DISASM, TOOLCHAIN, type DisasmArch, type DisasmFunctionName } from '../sim/fwimages.ts';
+import type { WidgetContext } from './types.ts';
 
-export const ARCHS = { thumb: 'Arm Thumb (Cortex-M)', riscv: 'RISC-V (RV32IM)' };
+export type ChallengeId = 'arithmetic' | 'loop' | 'mmio' | 'strcmp' | 'pin-check' | 'stack-buffer';
+
+export interface CheckResult {
+  ok: boolean;
+  msg: string;
+}
+interface QuestionBase {
+  q: string;
+  hints: string[];
+}
+/** Answered with a number or an address, typed as text. */
+export interface NumQuestion extends QuestionBase {
+  kind: 'num';
+  answer: number;
+  check(t: string): CheckResult;
+}
+/** Multiple choice; `answer` is the index of the right option. `check` takes the picked index, if any. */
+export interface ChoiceQuestion extends QuestionBase {
+  kind: 'choice';
+  options: string[];
+  answer: number;
+  check(i: number | string | null | undefined): CheckResult;
+}
+/** Answered with a word, such as a register name. */
+export interface TextQuestion extends QuestionBase {
+  kind: 'text';
+  answer: string;
+  check(t: string): CheckResult;
+}
+export type Question = NumQuestion | ChoiceQuestion | TextQuestion;
+
+export interface Props {
+  arch?: string;
+  challenge?: string;
+}
+
+export const ARCHS: Record<DisasmArch, string> = { thumb: 'Arm Thumb (Cortex-M)', riscv: 'RISC-V (RV32IM)' };
 /** challenge id -> function in the compiled image */
-export const CHALLENGES = {
+export const CHALLENGES: Record<ChallengeId, DisasmFunctionName> = {
   arithmetic: 'scale_add',
   loop: 'sum_array',
   mmio: 'led_on',
@@ -14,7 +51,7 @@ export const CHALLENGES = {
   'pin-check': 'check_pin',
   'stack-buffer': 'read_number',
 };
-const TITLES = {
+const TITLES: Record<ChallengeId, string> = {
   arithmetic: 'Leaf arithmetic',
   loop: 'Loop over an array',
   mmio: 'Register bit set',
@@ -23,7 +60,7 @@ const TITLES = {
   'stack-buffer': 'Stack buffer',
 };
 
-export const CHEATS = {
+export const CHEATS: Record<DisasmArch, [term: string, meaning: string][]> = {
   thumb: [
     ['r0–r3', 'arguments 1 to 4; r0 also carries the return value. A callee may overwrite them.'],
     ['r4–r11', 'callee-saved: a function that uses them must push them first and pop them before returning.'],
@@ -58,37 +95,51 @@ export const CHEATS = {
   ],
 };
 
-const num = (t) => {
+const num = (t: string): number => {
   const s = String(t).trim().replace(/_/g, '');
   return /^0x[0-9a-f]+$/i.test(s) ? parseInt(s, 16) : /^-?\d+$/.test(s) ? parseInt(s, 10) : NaN;
 };
-const hx = (n) => '0x' + (n >>> 0).toString(16).padStart(8, '0');
-const R = (ok, msg) => ({ ok, msg });
+const hx = (n: number): string => '0x' + (n >>> 0).toString(16).padStart(8, '0');
+const R = (ok: boolean, msg: string): CheckResult => ({ ok, msg });
 
 /** A question answered with a number or address. `near` maps other plausible answers to specific feedback. */
-function numQ(q, answer, okMsg, near = {}, fallback = 'Not that.', hints = []) {
+function numQ(
+  q: string,
+  answer: number,
+  okMsg: string,
+  near: Record<number, string> = {},
+  fallback = 'Not that.',
+  hints: string[] = [],
+): NumQuestion {
   return {
     kind: 'num',
     q,
     answer,
     hints,
-    check(t) {
+    check(t: string) {
       const v = num(t);
       if (isNaN(v)) return R(false, 'Type a number: hex with 0x, or decimal.');
       if (v >>> 0 === answer >>> 0) return R(true, okMsg);
       const k = Object.keys(near).find((x) => Number(x) >>> 0 === v >>> 0);
-      return R(false, k !== undefined ? near[k] : fallback);
+      return R(false, k !== undefined ? near[Number(k)] : fallback);
     },
   };
 }
-function choiceQ(q, options, correct, okMsg, wrong, hints = []) {
+function choiceQ(
+  q: string,
+  options: string[],
+  correct: number,
+  okMsg: string,
+  wrong: Record<number, string>,
+  hints: string[] = [],
+): ChoiceQuestion {
   return {
     kind: 'choice',
     q,
     options,
     answer: correct,
     hints,
-    check(i) {
+    check(i: number | string | null | undefined) {
       if (i === '' || i == null) return R(false, 'Pick one.');
       return +i === correct ? R(true, okMsg) : R(false, wrong[+i] || 'Not that. Trace it with small numbers.');
     },
@@ -96,7 +147,7 @@ function choiceQ(q, options, correct, okMsg, wrong, hints = []) {
 }
 
 /** Per-instruction comments, keyed by address. Shown together with the C source after an answer. */
-export const NOTES = {
+export const NOTES: Record<DisasmArch, Record<DisasmFunctionName, Record<number, string>>> = {
   thumb: {
     scale_add: {
       0x8000100: 'r2 = 5',
@@ -244,7 +295,7 @@ export const NOTES = {
 };
 
 /** Questions for one function on one architecture. */
-export function questionsFor(arch, id) {
+export function questionsFor(arch: DisasmArch, id: ChallengeId): Question[] {
   const T = arch === 'thumb';
   const ret = T ? 'r0' : 'a0';
   switch (id) {
@@ -282,7 +333,7 @@ export function questionsFor(arch, id) {
           q: 'Which register carries the return value?',
           answer: ret,
           hints: ['It is in the calling-convention table.'],
-          check: (t) =>
+          check: (t: string) =>
             t.trim().toLowerCase() === ret
               ? R(
                   true,
@@ -381,7 +432,6 @@ export function questionsFor(arch, id) {
           5,
           'Yes: 0x20 is 1 << 5. In the Bench-MCU map that is GPIO_OUT bit 5. Note that read-modify-write is three instructions: an interrupt that changes the same register between the read and the write has its change overwritten.',
           {
-            0x20: 'That is the mask. Which bit number has the value 0x20?',
             32: 'That is the mask in decimal. Which bit number is it?',
             6: 'Bits are numbered from 0: 0x01 is bit 0.',
           },
@@ -474,7 +524,8 @@ export function questionsFor(arch, id) {
             )
           : numQ(
               'Where is the stored PIN? Give its address.',
-              DISASM.riscv.symbols.find((s) => s.name === 'stored_pin').addr,
+              // stored_pin is a symbol of the generated image (tools/fwimages/src/disasm_funcs.c)
+              DISASM.riscv.symbols.find((s) => s.name === 'stored_pin')!.addr,
               'Yes: lui gives 0x80000000 and addi adds 0x244. Anyone with the image can read the PIN at that address.',
               { 0x80000000: 'That is only the upper part from lui. The addi adds the low 12 bits.' },
               'Not that. Combine the lui and the addi that follows.',
@@ -554,7 +605,6 @@ export function questionsFor(arch, id) {
           T
             ? {
                 24: 'That is the whole local area. The buffer starts 4 bytes into it.',
-                0x18: 'That is the whole local area. The buffer starts 4 bytes into it.',
               }
             : {
                 32: 'That is the whole frame. The buffer starts at sp + 8 and something is saved at sp + 28.',
@@ -589,18 +639,40 @@ export function questionsFor(arch, id) {
 
 /* ------------------------------------------------------------------ UI */
 
-export default function mount(el, props = {}, ctx = { complete() {}, isDone: () => false }) {
+/** True when `key` names an entry of `table`. */
+const hasKey = <K extends string>(table: Record<K, unknown>, key: string | undefined): key is K =>
+  key !== undefined && Boolean((table as Record<string, unknown>)[key]);
+
+/** Progress on one function on one architecture. The records are keyed by question index. */
+interface ChallengeState {
+  solved: Record<number, boolean>;
+  tries: Record<number, number>;
+  hintN: Record<number, number>;
+  msg: Record<number, CheckResult>;
+  /** Current input: the picked option index for a choice, else the typed text. */
+  val: Record<number, string | number>;
+  /** The learner asked to see the C source before answering the first question. */
+  shown: boolean;
+}
+interface State {
+  arch: DisasmArch;
+  id: ChallengeId;
+  /** Keyed by "arch/id". */
+  state: Record<string, ChallengeState>;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   clear(el);
   el.classList.add('disasm-lab');
-  const st = {
-    arch: ARCHS[props.arch] ? props.arch : 'thumb',
-    id: CHALLENGES[props.challenge] ? props.challenge : 'arithmetic',
+  const st: State = {
+    arch: hasKey(ARCHS, props.arch) ? props.arch : 'thumb',
+    id: hasKey(CHALLENGES, props.challenge) ? props.challenge : 'arithmetic',
     state: {},
   };
-  const key = () => st.arch + '/' + st.id;
-  const cur = () => (st.state[key()] ||= { solved: {}, tries: {}, hintN: {}, msg: {}, val: {}, shown: false });
+  const key = (): string => st.arch + '/' + st.id;
+  const cur = (): ChallengeState => (st.state[key()] ||= { solved: {}, tries: {}, hintN: {}, msg: {}, val: {}, shown: false });
 
-  function render() {
+  function render(): void {
     clear(el);
     const fn = DISASM[st.arch].functions[CHALLENGES[st.id]];
     const qs = questionsFor(st.arch, st.id);
@@ -613,7 +685,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
       h(
         'div',
         { class: 'w-tabs', role: 'tablist', 'aria-label': 'Architecture' },
-        Object.entries(ARCHS).map(([a, label]) =>
+        (Object.entries(ARCHS) as [DisasmArch, string][]).map(([a, label]) =>
           h(
             'button',
             {
@@ -632,7 +704,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
       h(
         'div',
         { class: 'w-tabs', role: 'tablist', 'aria-label': 'Function' },
-        Object.keys(CHALLENGES).map((id, i) => {
+        (Object.keys(CHALLENGES) as ChallengeId[]).map((id, i) => {
           const s2 = st.state[st.arch + '/' + id];
           const n = questionsFor(st.arch, id).length;
           const done = s2 && Object.keys(s2.solved).length === n;
@@ -760,7 +832,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
         {},
         q.hints.slice(0, c.hintN[i] || 0).map((x) => h('p', { class: 'w-note' }, 'Hint: ' + x)),
       );
-      let control, read;
+      let control: HTMLElement, check: () => CheckResult;
       if (q.kind === 'choice') {
         const name = `dis-${st.arch}-${st.id}-${i}-${Math.random().toString(36).slice(2, 7)}`;
         control = h(
@@ -784,7 +856,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
             ),
           ),
         );
-        read = () => c.val[i];
+        check = () => q.check(c.val[i]);
       } else {
         const field = h('input', {
           type: 'text',
@@ -793,15 +865,15 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
           autocomplete: 'off',
           spellcheck: 'false',
           value: c.val[i] || '',
-          oninput: (e) => {
-            c.val[i] = e.target.value;
+          oninput: (e: Event) => {
+            c.val[i] = (e.target as HTMLInputElement).value;
           },
         });
         control = field;
-        read = () => field.value;
+        check = () => q.check(field.value);
       }
       const reveal = h('div', {});
-      const showAnswer = () =>
+      const showAnswer = (): void =>
         clear(reveal).append(
           h(
             'p',
@@ -830,14 +902,14 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
           'form',
           {
             class: 'dis-q',
-            onsubmit: (e) => {
+            onsubmit: (e: Event) => {
               e.preventDefault();
-              const r = q.check(read());
+              const r = check();
               c.tries[i] = (c.tries[i] || 0) + 1;
               c.msg[i] = r;
               const was = revealed;
               if (r.ok) c.solved[i] = true;
-              if (qs.every((_, k) => c.solved[k])) ctx.complete();
+              if (qs.every((_, k) => c.solved[k])) ctx.complete?.();
               if ((r.ok && i === 0 && !was) || qs.every((_, k) => c.solved[k]) || i === 0) {
                 render();
                 return;

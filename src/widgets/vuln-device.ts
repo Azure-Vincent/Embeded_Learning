@@ -1,12 +1,18 @@
 import { h, clear } from '../core/dom.ts';
 import { md } from '../core/md.ts';
-import { create, DEVICES } from '../sim/vulndevices.ts';
+import { create, DEVICES, type DeviceId, type DeviceInfo } from '../sim/vulndevices.ts';
 import { store } from '../core/store.ts';
+import type { WidgetContext } from './types.ts';
 export { DEVICES };
 
 // Console to a fictional, intentionally weak device simulated in the page. The point of each device is
 // the review that follows: what class of weakness it was, how to detect it, how to fix it, how to prove the fix.
-const CLASS = {
+interface Props {
+  /** The device to open. Without it the widget shows a picker. */
+  device?: DeviceId;
+}
+
+const CLASS: Record<DeviceId, string> = {
   'debug-backdoor': 'Factory or debug functionality left in a release build',
   'hardcoded-pin': 'One shared secret compiled into every unit',
   'format-leak': 'Untrusted input used as a format string',
@@ -15,7 +21,8 @@ const CLASS = {
   'rollback-updater': 'Signed updates without a minimum-version check',
   'weak-prng': 'Challenge values from a predictable generator',
 };
-const DEFENCE = {
+// 'debug-backdoor' has a full debrief in DEVICES instead
+const DEFENCE: Partial<Record<DeviceId, string>> = {
   'hardcoded-pin':
     'Give each unit its own credential at provisioning, store only a salted hash or keep it in protected key storage, and rate-limit attempts. Check by extracting your own release image and searching it for credentials.',
   'format-leak':
@@ -30,16 +37,18 @@ const DEFENCE = {
     'Draw challenges from the hardware random number generator, never from time or a linear generator, and discard a challenge after one use. Check by collecting many challenges and testing for repeats and predictability across reboots.',
 };
 
-export default function mount(el, props = {}, ctx = {}) {
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   if (!props.device) return picker(el);
-  const meta = DEVICES[props.device];
+  const device = props.device; // a const keeps the narrowed type inside the handlers below
+  const meta = DEVICES[device];
   if (!meta) {
-    el.textContent = `Unknown device "${props.device}".`;
+    el.textContent = `Unknown device "${device}".`;
     return;
   }
-  let dev = create(props.device),
+  const hintList = meta.hints ?? [];
+  let dev = create(device),
     hintIdx = 0;
-  const hist = [];
+  const hist: string[] = [];
   let hi = 0;
   const term = h('div', { class: 'w-term', tabindex: 0, 'aria-live': 'polite' }, dev.banner + '\n');
   const input = h('input', {
@@ -91,24 +100,24 @@ export default function mount(el, props = {}, ctx = {}) {
 - **How to verify the defence.** ${d.verify}`
             : `
 ### Review
-- **Weakness class.** ${CLASS[props.device]}.
-- **Defence and verification.** ${DEFENCE[props.device]}
+- **Weakness class.** ${CLASS[device]}.
+- **Defence and verification.** ${DEFENCE[device]}
 - Write your own notes for the remaining facets (how it works, how to detect it) in the lab notebook.`,
         ),
       }),
-      d?.code ? h('pre', { tabindex: 0, class: 'code' }, d.code) : null,
+      ...(d?.code ? [h('pre', { tabindex: 0, class: 'code' }, d.code)] : []),
     );
   }
-  const hintBtn = meta.hints?.length
+  const hintBtn: HTMLButtonElement | null = hintList.length
     ? h(
         'button',
         {
           type: 'button',
           class: 'btn small ghost',
           onclick: () => {
-            if (hintIdx < meta.hints.length)
-              hints.append(h('div', { class: 'hint', html: md(`**Hint ${hintIdx + 1}.** ` + meta.hints[hintIdx++]) }));
-            if (hintIdx >= meta.hints.length) hintBtn.disabled = true;
+            if (hintIdx < hintList.length)
+              hints.append(h('div', { class: 'hint', html: md(`**Hint ${hintIdx + 1}.** ` + hintList[hintIdx++]) }));
+            if (hintIdx >= hintList.length) hintBtn!.disabled = true; // this handler belongs to hintBtn
           },
         },
         'Give me a hint',
@@ -128,7 +137,7 @@ export default function mount(el, props = {}, ctx = {}) {
         {},
         h('strong', {}, `${meta.product} — ${meta.difficulty}. `),
         meta.briefing ||
-          `Review this device's service console as its own design team would before release. Weakness class to look for: ${CLASS[props.device].toLowerCase()}.`,
+          `Review this device's service console as its own design team would before release. Weakness class to look for: ${CLASS[device].toLowerCase()}.`,
       ),
       h(
         'p',
@@ -169,7 +178,7 @@ export default function mount(el, props = {}, ctx = {}) {
           type: 'button',
           class: 'btn small ghost',
           onclick: () => {
-            dev = create(props.device);
+            dev = create(device);
             term.textContent = dev.banner + '\n';
           },
         },
@@ -178,7 +187,7 @@ export default function mount(el, props = {}, ctx = {}) {
     ),
     hints,
     after,
-    meta.briefing ? null : reviewForm(),
+    ...(meta.briefing ? [] : [reviewForm()]),
   );
 
   // Devices without guided notes are completed by a written design review, which is the skill being practised.
@@ -226,12 +235,12 @@ export default function mount(el, props = {}, ctx = {}) {
     );
   }
 }
-function picker(el) {
+function picker(el: HTMLElement): void {
   const out = h('div');
   const list = h(
     'div',
     { class: 'items' },
-    Object.entries(DEVICES)
+    (Object.entries(DEVICES) as [DeviceId, DeviceInfo][])
       .sort((a, b) => a[1].level - b[1].level)
       .map(([id, d]) =>
         h(

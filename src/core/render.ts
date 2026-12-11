@@ -1,5 +1,5 @@
 // Turns lesson/lab data into DOM. See docs/CONTENT_GUIDE.md for the block schema.
-import { h, clear, append } from './dom.ts';
+import { h, clear, append, type Child } from './dom.ts';
 import { md, inline } from './md.ts';
 import { highlight } from './highlight.ts';
 import { store, PASS } from './store.ts';
@@ -104,7 +104,7 @@ export function codeBlock(
   return fig;
 }
 
-function shuffle<T>(a: readonly T[]): T[] {
+function shuffle<T>(a: T[]): T[] {
   a = a.slice();
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -314,7 +314,7 @@ function exercise(b: ExerciseBlock, ctx?: Partial<WidgetContext>): HTMLDivElemen
             if (hintIdx < b.hints.length)
               hints.append(h('div', { class: 'hint', html: md(`**Hint ${hintIdx + 1}.** ` + b.hints[hintIdx++]) }));
             if (hintIdx >= b.hints.length) {
-              hintBtn.disabled = true;
+              hintBtn!.disabled = true; // this handler belongs to the button
               solBtn.disabled = false;
               solBtn.title = '';
             }
@@ -329,14 +329,14 @@ function exercise(b: ExerciseBlock, ctx?: Partial<WidgetContext>): HTMLDivElemen
     solBtn.title = '';
   };
   let input: HTMLElement;
-  const answer = b.answer;
+  const answer = b.answer; // a local, so that the narrowing by `type` holds inside the handlers below
   if (answer?.type === 'number') {
     const num = h('input', {
       type: 'text',
       inputmode: 'decimal',
       class: 'ans',
       'aria-label': 'Your answer',
-      placeholder: b.answer.unit ? `answer in ${b.answer.unit}` : 'your answer',
+      placeholder: answer.unit ? `answer in ${answer.unit}` : 'your answer',
     });
     const check = () => {
       const v = parseFloat(num.value.replace(',', '.'));
@@ -346,15 +346,15 @@ function exercise(b: ExerciseBlock, ctx?: Partial<WidgetContext>): HTMLDivElemen
         return;
       }
       attempt();
-      const tol = b.answer.tol ?? Math.abs(b.answer.value) * 0.02;
-      if (Math.abs(v - b.answer.value) <= tol + 1e-12) {
+      const tol = answer.tol ?? Math.abs(answer.value) * 0.02;
+      if (Math.abs(v - answer.value) <= tol + 1e-12) {
         fb.className = 'fb ok';
-        fb.innerHTML = md('**Correct.** ' + (b.answer.why || 'Open the solution to compare your method.'));
+        fb.innerHTML = md('**Correct.** ' + (answer.why || 'Open the solution to compare your method.'));
         ctx?.complete?.();
       } else {
         fb.className = 'fb no';
         fb.innerHTML = md(
-          `**Not yet.** ${v > b.answer.value ? 'Too high' : 'Too low'}. Re-check your working${b.hints?.length ? ' or take a hint' : ''}.`,
+          `**Not yet.** ${v > answer.value ? 'Too high' : 'Too low'}. Re-check your working${b.hints?.length ? ' or take a hint' : ''}.`,
         );
       }
     };
@@ -365,22 +365,22 @@ function exercise(b: ExerciseBlock, ctx?: Partial<WidgetContext>): HTMLDivElemen
       'div',
       { class: 'row' },
       num,
-      b.answer.unit ? h('span', { class: 'unit' }, b.answer.unit) : null,
+      answer.unit ? h('span', { class: 'unit' }, answer.unit) : null,
       h('button', { type: 'button', class: 'btn small', onclick: check }, 'Check'),
     );
-  } else if (b.answer?.type === 'text') {
+  } else if (answer?.type === 'text') {
     const field = h('input', {
       type: 'text',
       class: 'ans wide',
       'aria-label': 'Your answer',
-      placeholder: b.answer.placeholder || 'your answer',
+      placeholder: answer.placeholder || 'your answer',
       spellcheck: 'false',
     });
     const check = () => {
       if (!field.value.trim()) return;
       attempt();
       const norm = field.value.trim().replace(/\s+/g, ' ');
-      const ok = b.answer.accept.some(
+      const ok = answer.accept.some(
         (p) =>
           new RegExp('^(?:' + p + ')$', 'i').test(norm) ||
           new RegExp('^(?:' + p + ')$', 'i').test(norm.replace(/\s+/g, '')),
@@ -388,8 +388,8 @@ function exercise(b: ExerciseBlock, ctx?: Partial<WidgetContext>): HTMLDivElemen
       fb.className = 'fb ' + (ok ? 'ok' : 'no');
       fb.innerHTML = md(
         ok
-          ? '**Correct.** ' + (b.answer.why || '')
-          : '**Not yet.** ' + (b.answer.nudge || 'Try again, or take a hint.'),
+          ? '**Correct.** ' + (answer.why || '')
+          : '**Not yet.** ' + (answer.nudge || 'Try again, or take a hint.'),
       );
       if (ok) ctx?.complete?.();
     };
@@ -429,7 +429,7 @@ function exercise(b: ExerciseBlock, ctx?: Partial<WidgetContext>): HTMLDivElemen
   );
 }
 
-function widgetBlock(b, ctx) {
+function widgetBlock(b: WidgetBlock, ctx?: Partial<WidgetContext>): HTMLElement {
   const meta = WIDGETS[b.name];
   const body = h('div', { class: 'widget-body' });
   const fig = h(
@@ -455,7 +455,7 @@ function widgetBlock(b, ctx) {
   return fig;
 }
 
-export function renderBlock(b, ctx) {
+export function renderBlock(b: Block, ctx?: Partial<WidgetContext>): HTMLElement {
   if (typeof b === 'string') return h('div', { class: 'prose', html: md(b) });
   switch (b.t) {
     case 'md':
@@ -520,11 +520,12 @@ export function renderBlock(b, ctx) {
         ),
       );
     default:
-      return h('div', { class: 'prose muted' }, `[unknown block type ${b.t}]`);
+      // content is data: a block written with a type this renderer does not know must still show up
+      return h('div', { class: 'prose muted' }, `[unknown block type ${(b as BlockObject).t}]`);
   }
 }
 
-export function renderBlocks(blocks, keyPrefix) {
+export function renderBlocks(blocks: readonly Block[] | null | undefined, keyPrefix: string): HTMLElement[] {
   const keys = blockKeys(keyPrefix, blocks);
   return (blocks || []).map((b, i) => {
     const key = keys[i];
@@ -554,18 +555,18 @@ export function renderBlocks(blocks, keyPrefix) {
 }
 
 /** Guided laboratory: the ten parts every lab has, with step checkboxes and an honest completion record. */
-export function renderLab(lab, onChange) {
+export function renderLab(lab: Lab, onChange?: () => void): HTMLDivElement {
   const rec = store.lab(lab.id);
-  const sec = (n, title, ...kids) =>
+  const sec = (n: number, title: string, ...kids: Child[]) =>
     h('section', { class: 'labsec' }, h('h2', {}, h('span', { class: 'labn' }, n), title), kids);
-  const list = (items) =>
+  const list = (items: string[] | undefined) =>
     h(
       'ul',
       {},
       (items || []).map((x) => h('li', { html: inline(x) })),
     );
   const out = h('div', { class: 'lab' });
-  const blocks = (v, key) =>
+  const blocks = (v: LabContent | undefined, key: string) =>
     Array.isArray(v) ? renderBlocks(v, `${lab.id}:${key}`) : h('div', { class: 'prose', html: md(v || '') });
 
   if (lab.requirements) {
@@ -620,7 +621,7 @@ export function renderLab(lab, onChange) {
     'ol',
     { class: 'steps' },
     (lab.steps || []).map((st, i) => {
-      const cb = h('input', {
+      const cb: HTMLInputElement = h('input', {
         type: 'checkbox',
         checked: !!rec.steps[i],
         onchange: () => {
@@ -727,7 +728,7 @@ export function renderLab(lab, onChange) {
     done,
   );
 
-  function refresh() {
+  function refresh(): void {
     const stepsOk = (lab.steps || []).every((_, i) => rec.steps[i]);
     const quizOk = !lab.quiz?.length || rec.quiz >= PASS;
     clear(done);
@@ -765,7 +766,7 @@ export function renderLab(lab, onChange) {
         'How did you verify your result? Be honest with yourself — the skills matrix distinguishes hardware evidence from simulation.',
       ),
     );
-    const mk = (mode, label) =>
+    const mk = (mode: LabMode, label: string) =>
       h(
         'button',
         {

@@ -1,43 +1,133 @@
 // I2C transactions against simulated targets, drawn as SCL/SDA with who-drives-what colouring.
 import { h, clear, fmtSI, hex } from '../core/dom.ts';
-import { i2cEncode, i2cDecode } from '../sim/signals.ts';
-import { drawWaves, waveBox, onResize } from './_wave.ts';
+import { i2cEncode, i2cDecode, type I2cOp, type I2cEncoded } from '../sim/signals.ts';
+import { drawWaves, waveBox, onResize, type WaveAnnotation, type WaveSpan } from './_wave.ts';
+import type { WidgetContext } from './types.ts';
 
-export const DEVICES = {
+export type DeviceId = 'tmp102' | 'eeprom' | 'scan';
+/** The tabs of the widget: one per simulated device, plus the decode challenge. */
+export type Tab = DeviceId | 'decode';
+
+/** A simulated target on the bus, as the controller sees it. */
+export interface I2cTarget {
+  /** Called when the target's address is sent; returns whether it ACKs. */
+  select(rw: number): boolean;
+  /** A byte written by the controller; returns whether the target ACKs it. */
+  write(b: number): boolean;
+  read(): number;
+  stop(): void;
+}
+export interface Eeprom extends I2cTarget {
+  mem: Uint8Array;
+  /** Address attempts that will still be NACKed while the write cycle runs. */
+  readonly busy: number;
+}
+/** The targets on the bus, by 7-bit address. */
+export type TargetMap = Record<number, I2cTarget | undefined>;
+
+/** One step of a controller's plan. Exactly one of start, stop, addr, write or read is present. */
+export type PlanStep =
+  | { start: true; stop?: never; addr?: never; write?: never; read?: never }
+  | { stop: true; start?: never; addr?: never; write?: never; read?: never }
+  | { addr: number; rw: number; start?: never; stop?: never; write?: never; read?: never }
+  | { write: number; start?: never; stop?: never; addr?: never; read?: never }
+  | { read: true; last?: boolean; start?: never; stop?: never; addr?: never; write?: never };
+export interface PlanOptions {
+  /** Seconds the target holds SCL low after its address; 0 or absent for none. */
+  stretch?: number;
+}
+export interface PlanResult {
+  /** What actually appears on the wires. */
+  ops: I2cOp[];
+  /** Set when an address was not acknowledged. `present` says whether a (busy) target lives there. */
+  nack: { addr: number; present: boolean } | null;
+  read: number[];
+}
+
+/** The content of a decode-challenge capture, and equally a learner's reading of it. */
+export interface DecodeAnswer {
+  addr: number;
+  rw: number;
+  data: number;
+}
+export interface Challenge {
+  ops: I2cOp[];
+  answer: DecodeAnswer;
+}
+export interface CheckResult {
+  ok: boolean;
+  msg: string;
+}
+
+interface Props {
+  device?: Tab;
+  /** Any truthy value opens the decode challenge. */
+  challenge?: string | boolean;
+}
+type FaultKey = 'pullups' | 'wrongAddr' | 'stretch';
+type ByteKey = 'eeAddr' | 'eeData';
+interface State {
+  tab: Tab;
+  pullups: boolean;
+  wrongAddr: boolean;
+  stretch: boolean;
+  /** Pull-up resistance, ohms. */
+  r: number;
+  /** Bus capacitance, farads. */
+  c: number;
+  freq: number;
+  vdd: number;
+  temp: number;
+  eeAddr: number;
+  eeData: number;
+  /** Scan results by address (as an object key); null until a scan has run. */
+  scan: Record<string, boolean> | null;
+  scanSel: number;
+  last: PlanResult | null;
+  text: string;
+  kind: string;
+  ch: Challenge;
+  chMsg: CheckResult | null;
+  tried: boolean;
+  /** Repeats the last action after a fault switch changes. */
+  again?: (() => void) | null;
+}
+
+export const DEVICES: Record<DeviceId, { title: string }> = {
   tmp102: { title: 'TMP102-style temperature sensor at 0x48' },
   eeprom: { title: '24xx-style EEPROM at 0x50' },
   scan: { title: 'Bus scan: probe every 7-bit address' },
 };
 
 /** 30 % to 70 % rise time of an RC pull-up: ln(0.7/0.3)·R·C. */
-export const riseTime = (r, c) => 0.8473 * r * c;
+export const riseTime = (r: number, c: number): number => 0.8473 * r * c;
 /** Maximum rise time allowed by the I2C specification (NXP UM10204), by bus speed in Hz. */
-export const RISE_LIMIT = { 100000: 1000e-9, 400000: 300e-9 };
+export const RISE_LIMIT: Record<number, number> = { 100000: 1000e-9, 400000: 300e-9 };
 /** Smallest pull-up a 3 mA open-drain output can pull down to 0.4 V (standard/fast mode). */
-export const rMin = (vdd) => (vdd - 0.4) / 0.003;
+export const rMin = (vdd: number): number => (vdd - 0.4) / 0.003;
 
 /** This model's temperature format: 12-bit two's complement, 0.0625 °C per count, left-justified in two bytes. */
-export function tempToBytes(c) {
+export function tempToBytes(c: number): [number, number] {
   const raw = Math.round(c / 0.0625) & 0xfff;
   return [(raw >> 4) & 0xff, (raw << 4) & 0xff];
 }
-export function bytesToTemp(msb, lsb) {
+export function bytesToTemp(msb: number, lsb: number): number {
   let raw = ((msb << 8) | lsb) >> 4;
   if (raw & 0x800) raw -= 0x1000;
   return raw * 0.0625;
 }
 
-export function makeSensor(getTemp = () => 25) {
+export function makeSensor(getTemp: () => number = () => 25): I2cTarget {
   let ptr = 0,
     first = true,
     n = 0;
   return {
-    select(rw) {
+    select(_rw: number) {
       first = true;
       n = 0;
       return true;
     },
-    write(b) {
+    write(b: number) {
       if (first) {
         ptr = b & 3;
         first = false;
@@ -52,7 +142,7 @@ export function makeSensor(getTemp = () => 25) {
   };
 }
 /** 256-byte EEPROM with a one-byte word address. After a write it does not answer for `busyProbes` address attempts. */
-export function makeEeprom(busyProbes = 2) {
+export function makeEeprom(busyProbes = 2): Eeprom {
   const mem = new Uint8Array(256).fill(0xff);
   let ptr = 0,
     first = true,
@@ -72,7 +162,7 @@ export function makeEeprom(busyProbes = 2) {
       wrote = false;
       return true;
     },
-    write(b) {
+    write(b: number) {
       if (first) {
         ptr = b;
         first = false;
@@ -101,10 +191,10 @@ export function makeEeprom(busyProbes = 2) {
  * Run a controller's plan against the targets on the bus and return the ops that actually appear on the wires.
  * plan: {start} | {addr, rw} | {write: byte} | {read: true, last?: bool} | {stop}. A NACK makes the controller stop.
  */
-export function runPlan(targets, plan, opts = {}) {
-  const ops = [];
-  let cur = null,
-    result = { ops, nack: null, read: [] };
+export function runPlan(targets: TargetMap, plan: readonly PlanStep[], opts: PlanOptions = {}): PlanResult {
+  const ops: I2cOp[] = [];
+  let cur: I2cTarget | null | undefined = null;
+  const result: PlanResult = { ops, nack: null, read: [] };
   for (const p of plan) {
     if (p.start) ops.push({ start: true });
     else if (p.stop) {
@@ -134,11 +224,11 @@ export function runPlan(targets, plan, opts = {}) {
   return result;
 }
 
-export function makeChallenge(rnd = Math.random) {
+export function makeChallenge(rnd: () => number = Math.random): Challenge {
   const addr = 0x08 + Math.floor(rnd() * 0x70),
     rw = rnd() < 0.5 ? 1 : 0,
     data = 1 + Math.floor(rnd() * 254);
-  const ops = [
+  const ops: I2cOp[] = [
     { start: true },
     { addr, rw, ack: true },
     { byte: data, ack: rw ? false : true, from: rw ? 'target' : 'controller' },
@@ -146,13 +236,13 @@ export function makeChallenge(rnd = Math.random) {
   ];
   return { ops, answer: { addr, rw, data } };
 }
-const rev = (v, n) => {
+const rev = (v: number, n: number): number => {
   let o = 0;
   for (let i = 0; i < n; i++) o |= ((v >> i) & 1) << (n - 1 - i);
   return o;
 };
 /** Grade a decode attempt with feedback aimed at the usual misreadings. */
-export function checkDecode(ans, g) {
+export function checkDecode(ans: DecodeAnswer, g: DecodeAnswer): CheckResult {
   const first = (ans.addr << 1) | ans.rw;
   if (!Number.isInteger(g.addr) || !Number.isInteger(g.data))
     return { ok: false, msg: 'Enter the address and the data byte in hex, for example 48 and 1F.' };
@@ -205,9 +295,9 @@ export function checkDecode(ans, g) {
 const CTRL = 'var(--sig1)',
   TGT = 'var(--sig4)';
 
-export default function mount(el, props = {}, ctx = {}) {
-  const st = {
-    tab: DEVICES[props.device] ? props.device : 'tmp102',
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  const st: State = {
+    tab: props.device && props.device !== 'decode' && DEVICES[props.device] ? props.device : 'tmp102',
     pullups: true,
     wrongAddr: false,
     stretch: false,
@@ -228,7 +318,7 @@ export default function mount(el, props = {}, ctx = {}) {
     tried: false,
   };
   const eeprom = makeEeprom();
-  const targets = { 0x48: makeSensor(() => st.temp), 0x50: eeprom };
+  const targets: TargetMap = { 0x48: makeSensor(() => st.temp), 0x50: eeprom };
 
   const tabs = h('div', { class: 'w-tabs', role: 'group', 'aria-label': 'Target' });
   const panel = h('div');
@@ -246,7 +336,7 @@ export default function mount(el, props = {}, ctx = {}) {
   const elec = h('div');
   const body = h('div', null, faults, wave.wrap, legend, decoded, msg, elec);
 
-  const check = (label, key) =>
+  const check = (label: string, key: FaultKey) =>
     h(
       'label',
       { class: 'row' },
@@ -254,7 +344,7 @@ export default function mount(el, props = {}, ctx = {}) {
         type: 'checkbox',
         checked: st[key],
         onchange: (e) => {
-          st[key] = e.target.checked;
+          st[key] = (e.target as HTMLInputElement).checked;
           rerun();
         },
       }),
@@ -283,13 +373,13 @@ export default function mount(el, props = {}, ctx = {}) {
     h('option', { value: 100000 }, '100 kHz (standard mode)'),
     h('option', { value: 400000 }, '400 kHz (fast mode)'),
   );
-  const rFromPos = (p) => {
+  const rFromPos = (p: number): number => {
     const v = 470 * Math.pow(100000 / 470, p / 100);
     const m = Math.pow(10, Math.floor(Math.log10(v)));
     return (Math.round((v / m) * 10) / 10) * m;
   };
-  rIn.value = Math.round((100 * Math.log(st.r / 470)) / Math.log(100000 / 470));
-  cIn.value = st.c * 1e12;
+  rIn.value = String(Math.round((100 * Math.log(st.r / 470)) / Math.log(100000 / 470)));
+  cIn.value = String(st.c * 1e12);
   rIn.oninput = () => {
     st.r = rFromPos(+rIn.value);
     drawElec();
@@ -324,8 +414,8 @@ export default function mount(el, props = {}, ctx = {}) {
   );
   el.append(tabs, panel, body, note);
 
-  const byteIn = (label, key) => {
-    const e = h('input', {
+  const byteIn = (label: string, key: ByteKey) => {
+    const e: HTMLInputElement = h('input', {
       type: 'text',
       class: 'mono i2c-visualizer-hex',
       value: st[key].toString(16).toUpperCase().padStart(2, '0'),
@@ -339,8 +429,8 @@ export default function mount(el, props = {}, ctx = {}) {
     });
     return h('label', { class: 'row' }, label, h('span', { class: 'w-mono' }, '0x'), e);
   };
-  const a = (x) => (st.wrongAddr ? x + 1 : x);
-  const opt = () => ({ stretch: st.stretch ? 3 / st.freq : 0 });
+  const a = (x: number): number => (st.wrongAddr ? x + 1 : x);
+  const opt = (): PlanOptions => ({ stretch: st.stretch ? 3 / st.freq : 0 });
 
   const actions = {
     readTemp() {
@@ -400,7 +490,7 @@ export default function mount(el, props = {}, ctx = {}) {
           : `Read ${hex(r.read[0], 2)} from word address ${hex(st.eeAddr, 2)}. Same shape as the sensor read: write the address, repeated start, read.`,
       );
     },
-    probe(addr) {
+    probe(addr: number) {
       const r = runPlan(targets, [{ start: true }, { addr, rw: 0 }, { stop: true }], opt());
       return r;
     },
@@ -410,7 +500,7 @@ export default function mount(el, props = {}, ctx = {}) {
       showProbe(st.scanSel);
     },
   };
-  function showProbe(addr) {
+  function showProbe(addr: number): void {
     st.scanSel = addr;
     const r = actions.probe(addr);
     if (st.scan) st.scan[addr] = !r.nack;
@@ -418,7 +508,7 @@ export default function mount(el, props = {}, ctx = {}) {
     finish(r, r.nack ? null : `${hex(addr, 2)} answered: a target pulled SDA low during the ninth clock.`, true);
     drawPanel();
   }
-  function finish(r, okText, isProbe) {
+  function finish(r: PlanResult, okText: string | null, isProbe?: boolean): void {
     st.last = r;
     if (!st.pullups) {
       st.kind = 'bad';
@@ -431,22 +521,22 @@ export default function mount(el, props = {}, ctx = {}) {
         : `NACK: nobody at ${hex(r.nack.addr, 2)} pulled SDA low in the ninth clock, so the pull-up kept it high. The controller sends a stop. A NACK on the address means wrong address, missing device, unpowered device or broken wiring.`;
     } else {
       st.kind = 'ok';
-      st.text = okText;
+      st.text = okText ?? '';
     }
     draw();
   }
-  function rerun() {
+  function rerun(): void {
     if (st.again && st.tab !== 'decode') st.again();
     else draw();
     drawElec();
   }
-  const act = (name) => () => {
+  const act = (name: 'readTemp' | 'eeWrite' | 'eeRead') => () => {
     st.again = actions[name];
     actions[name]();
     if (st.tab === 'eeprom') drawPanel();
   };
 
-  function drawPanel() {
+  function drawPanel(): void {
     clear(panel);
     if (st.tab === 'tmp102') {
       const out = h('output', null, st.temp.toFixed(1) + ' °C');
@@ -464,7 +554,7 @@ export default function mount(el, props = {}, ctx = {}) {
             value: st.temp,
             'aria-label': 'Simulated temperature',
             oninput: (e) => {
-              st.temp = +e.target.value;
+              st.temp = +(e.target as HTMLInputElement).value;
               out.textContent = st.temp.toFixed(1) + ' °C';
             },
           }),
@@ -532,7 +622,7 @@ export default function mount(el, props = {}, ctx = {}) {
                 'aria-pressed': String(ad === st.scanSel),
                 onclick: () => {
                   showProbe(ad);
-                  panel.querySelector('.sel')?.focus({ preventScroll: true });
+                  panel.querySelector<HTMLElement>('.sel')?.focus({ preventScroll: true });
                 },
               },
               ad.toString(16).toUpperCase().padStart(2, '0'),
@@ -540,7 +630,7 @@ export default function mount(el, props = {}, ctx = {}) {
           );
         }
         const found = Object.keys(st.scan)
-          .filter((k) => st.scan[k])
+          .filter((k) => st.scan![k])
           .map((k) => hex(+k, 2));
         panel.append(
           grid,
@@ -570,7 +660,7 @@ export default function mount(el, props = {}, ctx = {}) {
         h('option', { value: 0 }, 'write (W)'),
         h('option', { value: 1 }, 'read (R)'),
       );
-      const px = (e) => {
+      const px = (e: HTMLInputElement): number => {
         const t = e.value.trim().replace(/^0x/i, '');
         return /^[0-9a-f]{1,2}$/i.test(t) ? parseInt(t, 16) : NaN;
       };
@@ -624,12 +714,12 @@ export default function mount(el, props = {}, ctx = {}) {
     }
   }
 
-  function draw() {
+  function draw(): void {
     const decode = st.tab === 'decode';
     faults.hidden = legend.hidden = decoded.hidden = elec.hidden = decode;
-    let w,
-      ann = [],
-      spans = [],
+    let w: I2cEncoded,
+      ann: WaveAnnotation[] = [],
+      spans: WaveSpan[] = [],
       rise = 0;
     if (decode) {
       w = i2cEncode(st.ch.ops, { freq: 100000 });
@@ -696,7 +786,7 @@ export default function mount(el, props = {}, ctx = {}) {
           : '');
     }
     wave.wrap.hidden = false;
-    wave.wrap.firstChild.style.minWidth = Math.max(decode ? 620 : 560, w.bits.length * 17) + 'px';
+    (wave.wrap.firstChild as HTMLElement).style.minWidth = Math.max(decode ? 620 : 560, w.bits.length * 17) + 'px';
     drawWaves(
       wave.svg,
       [
@@ -707,7 +797,7 @@ export default function mount(el, props = {}, ctx = {}) {
     );
   }
 
-  function drawElec() {
+  function drawElec(): void {
     rOut.textContent = fmtSI(st.r, 'Ω');
     cOut.textContent = fmtSI(st.c, 'F');
     const tr = riseTime(st.r, st.c),
@@ -731,14 +821,14 @@ export default function mount(el, props = {}, ctx = {}) {
         : `Within the ${fmtSI(lim, 's')} limit. The pull-up resistor is the only thing that raises the line, charging the bus capacitance through R; a larger R or more capacitance rounds the rising edges. A smaller R costs more current every time the line is low (${fmtSI(st.vdd / st.r, 'A')} here).`;
   }
 
-  function drawTabs() {
+  function drawTabs(): void {
     clear(tabs);
     for (const [k, label] of [
       ['tmp102', 'Temperature sensor'],
       ['eeprom', 'EEPROM'],
       ['scan', 'Bus scan'],
       ['decode', 'Decode challenge'],
-    ]) {
+    ] satisfies [Tab, string][]) {
       tabs.append(
         h(
           'button',
@@ -753,7 +843,7 @@ export default function mount(el, props = {}, ctx = {}) {
               drawTabs();
               drawPanel();
               start();
-              tabs.querySelector('.on').focus({ preventScroll: true });
+              tabs.querySelector<HTMLElement>('.on')!.focus({ preventScroll: true });
             },
           },
           label,
@@ -761,7 +851,7 @@ export default function mount(el, props = {}, ctx = {}) {
       );
     }
   }
-  function start() {
+  function start(): void {
     if (st.tab === 'tmp102') act('readTemp')();
     else if (st.tab === 'scan') {
       st.scan = null;

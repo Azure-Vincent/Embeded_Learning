@@ -28,6 +28,10 @@ export const REGISTERS = {
   ADC_STATUS: 0x40003004,
   ADC_DATA: 0x40003008,
 };
+/** Name of a memory-mapped register, e.g. 'GPIO_OUT'. */
+export type RegName = keyof typeof REGISTERS;
+/** The value of every register, by name. */
+export type RegMap = Record<RegName, number>;
 const REG_NAME = new Map(Object.entries(REGISTERS).map(([k, v]) => [v, k]));
 export const MAX_CALL_DEPTH = 1000;
 export const UART_TX_BUSY_TICKS = 4,
@@ -40,24 +44,218 @@ const START_RET = FLASH_BASE + 4,
   LIB_BASE = FLASH_BASE + 0xf000;
 
 class CError extends Error {
-  constructor(line, msg) {
+  line: number;
+  constructor(line: number, msg: string) {
     super(msg);
     this.line = line;
   }
 }
+/** Why execution stopped, other than main returning. */
+type HaltKind = 'fault' | 'limit' | 'ticks' | 'break' | 'exit';
 class Halt {
-  constructor(kind, msg, code) {
+  kind: HaltKind;
+  msg: string | null | undefined;
+  code: number | undefined;
+  constructor(kind: HaltKind, msg?: string | null, code?: number) {
     this.kind = kind;
     this.msg = msg;
     this.code = code;
   }
 }
 
-const hex8 = (n) => '0x' + (n >>> 0).toString(16).toUpperCase().padStart(8, '0');
+const hex8 = (n: number): string => '0x' + (n >>> 0).toString(16).toUpperCase().padStart(8, '0');
+
+// ---------------------------------------------------------------- data model
+/** A C type. The field 'k' says which kind it is; any kind can carry the 'const' qualifier. */
+export type CType = VoidType | IntType | PtrType | ArrType | StructType | FuncType;
+export interface VoidType {
+  k: 'void';
+  name: string;
+  size: 0;
+  const?: boolean;
+}
+export interface IntType {
+  k: 'int';
+  name: string;
+  size: number;
+  signed: boolean;
+  /** integer conversion rank: _Bool 0, char 1, short 2, int 3, long 4, long long 5 */
+  rank: number;
+  bool?: boolean;
+  const?: boolean;
+}
+export interface PtrType {
+  k: 'ptr';
+  to: CType;
+  size: 4;
+  const?: boolean;
+}
+export interface ArrType {
+  k: 'arr';
+  of: CType;
+  /** element count; null while the size is still to be taken from an initialiser */
+  n: number | null;
+  const?: boolean;
+}
+export interface StructType {
+  k: 'struct';
+  def: StructDef;
+  const?: boolean;
+}
+export interface FuncType {
+  k: 'func';
+  ret: CType;
+  params: Param[];
+  varargs: boolean;
+  /** declared with an empty parameter list '()', so calls are not checked against it */
+  old: boolean;
+  const?: boolean;
+}
+/** One parameter of a function type. The name is missing in prototypes such as int f(int); */
+export interface Param {
+  name: string | null;
+  ty: CType;
+  wasArray: boolean;
+  line: number;
+}
+/** One member of a struct or union. Anonymous struct/union members have no name. */
+export interface Field {
+  name: string | null;
+  ty: CType;
+  line: number;
+  off: number;
+}
+/** A struct or union tag. It starts incomplete and is filled in when the braces are parsed. */
+export interface StructDef {
+  kind: 'struct';
+  name: string | null;
+  union: boolean;
+  fields: Field[];
+  size: number;
+  align: number;
+  complete: boolean;
+  line: number;
+  packed?: boolean;
+  /** typedef name, for anonymous structs declared as typedef struct { ... } name; */
+  alias?: string;
+}
+/** What an enum tag leaves in the tag scope: only the fact that the name is taken. */
+interface EnumTag {
+  kind: 'enum';
+}
+type Tag = StructDef | EnumTag;
+
+/** Size and alignment of one field, the input of layoutStruct. */
+export interface FieldSize {
+  size: number;
+  align: number;
+}
+export interface StructLayoutResult {
+  offsets: number[];
+  size: number;
+  align: number;
+}
+
+/** Text or raw bytes handed to the machine (stdin, UART receive data, expected memory contents). */
+export type ByteSource = string | ArrayLike<number>;
+
+// Tokens. 't' discriminates: punctuator, identifier/keyword, integer constant, string literal, end of file.
+interface TokBase {
+  /** source line the token is reported on (0 inside the prelude) */
+  line: number;
+  /** logical line: counts only real newlines, so a directive continued with a backslash stays on one */
+  ll: number;
+  /** true when white space came before the token */
+  ws?: boolean;
+  /** the token as written in the source */
+  raw: string;
+  /** macros whose expansion produced this token; they are not expanded again inside it */
+  hs?: Set<string>;
+}
+interface PunctTok extends TokBase {
+  t: 'p';
+  v: string;
+}
+interface IdTok extends TokBase {
+  t: 'id';
+  v: string;
+}
+interface NumTok extends TokBase {
+  t: 'num';
+  v: number | bigint;
+  ty: IntType;
+}
+interface StrTok extends TokBase {
+  t: 'str';
+  /** the bytes of the literal, without the terminating 0 */
+  v: number[];
+}
+interface EofTok {
+  t: 'eof';
+  v: string;
+  raw: string;
+  line: number;
+}
+/** A token of the source text, as the lexer and the preprocessor see it. */
+type SrcTok = PunctTok | IdTok | NumTok | StrTok;
+/** A token of the parser's input: the preprocessed source followed by one end-of-file token. */
+type Tok = SrcTok | EofTok;
+/** A token the preprocessor is still building: mark() adds the position of the macro call. */
+type UnplacedTok<T extends SrcTok = SrcTok> = T extends SrcTok
+  ? Omit<T, 'line' | 'll'> & { line?: number; ll?: number }
+  : never;
+/** The token under construction in the lexer, before its kind is known. */
+interface TokDraft {
+  t: SrcTok['t'];
+  v: string | number | bigint | number[];
+  line: number;
+  ll: number;
+  ws: boolean;
+  ty?: IntType;
+  raw?: string;
+}
+interface ObjectMacro {
+  name: string;
+  params: null;
+  variadic: boolean;
+  body: SrcTok[];
+}
+interface FunctionMacro {
+  name: string;
+  params: string[];
+  variadic: boolean;
+  body: SrcTok[];
+}
+type Macro = ObjectMacro | FunctionMacro;
+/** Where the preprocessor reads from: a token list, a position and a push-back stack. */
+interface TokReader {
+  src: SrcTok[];
+  pos: number;
+  pb: SrcTok[];
+  /** true while expanding a macro argument: '#' is then not a directive */
+  noDir: boolean;
+}
+/** One open #if / #ifdef. */
+interface CondState {
+  active: boolean;
+  taken: boolean;
+  /** false when the enclosing block is itself skipped */
+  parent: boolean;
+  line: number;
+}
 
 // ---------------------------------------------------------------- types
-const mkInt = (name, size, signed, rank) => ({ k: 'int', name, size, signed, rank });
-const T = {
+const mkInt = (name: string, size: number, signed: boolean, rank: number): IntType => ({
+  k: 'int',
+  name,
+  size,
+  signed,
+  rank,
+});
+const T: { void: VoidType } & Record<
+  'bool' | 'char' | 'schar' | 'uchar' | 'short' | 'ushort' | 'int' | 'uint' | 'long' | 'ulong' | 'llong' | 'ullong',
+  IntType
+> = {
   void: { k: 'void', name: 'void', size: 0 },
   bool: { k: 'int', name: '_Bool', size: 1, signed: false, rank: 0, bool: true },
   char: mkInt('char', 1, true, 1),
@@ -72,21 +270,24 @@ const T = {
   llong: mkInt('long long', 8, true, 5),
   ullong: mkInt('unsigned long long', 8, false, 5),
 };
-const ptrTo = (to) => ({ k: 'ptr', to, size: 4 });
-const arrOf = (of, n) => ({ k: 'arr', of, n });
-const isInt = (t) => t.k === 'int';
-const isPtr = (t) => t.k === 'ptr';
-const isScalar = (t) => t.k === 'int' || t.k === 'ptr';
-const is64 = (t) => t.k === 'int' && t.size === 8;
-const constOf = (t) => (t.const ? t : { ...t, const: true });
-const isConstType = (t) => !!t.const || (t.k === 'arr' && isConstType(t.of));
+const ptrTo = (to: CType): PtrType => ({ k: 'ptr', to, size: 4 });
+const arrOf = (of: CType, n: number | null): ArrType => ({ k: 'arr', of, n });
+const isInt = (t: CType): t is IntType => t.k === 'int';
+const isPtr = (t: CType): t is PtrType => t.k === 'ptr';
+const isScalar = (t: CType): t is IntType | PtrType => t.k === 'int' || t.k === 'ptr';
+const is64 = (t: CType): boolean => t.k === 'int' && t.size === 8;
+const constOf = <C extends CType>(t: C): C => (t.const ? t : { ...t, const: true });
+const isConstType = (t: CType): boolean => !!t.const || (t.k === 'arr' && isConstType(t.of));
 
 /** Lay out fields on the Bench-MCU ABI. fields: [{size, align}] -> { offsets, size, align } */
-export function layoutStruct(fields, { union = false, packed = false } = {}) {
+export function layoutStruct(
+  fields: readonly FieldSize[],
+  { union = false, packed = false }: { union?: boolean; packed?: boolean } = {},
+): StructLayoutResult {
   let off = 0,
     align = 1,
     size = 0;
-  const offsets = [];
+  const offsets: number[] = [];
   for (const f of fields) {
     const a = packed ? 1 : Math.max(1, f.align);
     if (a > align) align = a;
@@ -103,7 +304,7 @@ export function layoutStruct(fields, { union = false, packed = false } = {}) {
   size = Math.ceil(size / align) * align;
   return { offsets, size, align };
 }
-function sizeOf(t, line) {
+function sizeOf(t: CType, line?: number): number {
   switch (t.k) {
     case 'arr':
       if (t.n == null) return 0;
@@ -120,7 +321,7 @@ function sizeOf(t, line) {
       return t.size;
   }
 }
-function alignOf(t) {
+function alignOf(t: CType): number {
   switch (t.k) {
     case 'arr':
       return alignOf(t.of);
@@ -133,20 +334,21 @@ function alignOf(t) {
       return t.size;
   }
 }
-function sameType(a, b) {
+function sameType(a: CType, b: CType): boolean {
   if (a === b) return true;
   if (a.k !== b.k) return false;
   switch (a.k) {
     case 'int':
-      return a.size === b.size && a.signed === b.signed && !!a.bool === !!b.bool;
+      return b.k === 'int' && a.size === b.size && a.signed === b.signed && !!a.bool === !!b.bool;
     case 'ptr':
-      return sameType(a.to, b.to);
+      return b.k === 'ptr' && sameType(a.to, b.to);
     case 'arr':
-      return (a.n == null || b.n == null || a.n === b.n) && sameType(a.of, b.of);
+      return b.k === 'arr' && (a.n == null || b.n == null || a.n === b.n) && sameType(a.of, b.of);
     case 'struct':
-      return a.def === b.def;
+      return b.k === 'struct' && a.def === b.def;
     case 'func':
       return (
+        b.k === 'func' &&
         sameType(a.ret, b.ret) &&
         a.params.length === b.params.length &&
         a.params.every((p, i) => sameType(p.ty, b.params[i].ty))
@@ -155,7 +357,7 @@ function sameType(a, b) {
       return true;
   }
 }
-function baseName(t) {
+function baseName(t: VoidType | IntType | StructType): string {
   if (t.k === 'struct')
     return (
       (t.const ? 'const ' : '') + (t.def.alias || `${t.def.union ? 'union' : 'struct'} ${t.def.name || '<anonymous>'}`)
@@ -163,7 +365,7 @@ function baseName(t) {
   return (t.const ? 'const ' : '') + t.name;
 }
 /** C declaration text for a type: typeStr(ptr(char),'p') -> "char *p" */
-export function typeStr(t, name = '') {
+export function typeStr(t: CType, name = ''): string {
   switch (t.k) {
     case 'arr':
       return typeStr(t.of, `${name}[${t.n == null ? '' : t.n}]`);
@@ -184,12 +386,12 @@ export function typeStr(t, name = '') {
 }
 
 // ---------------------------------------------------------------- byte/string helpers
-function toBytes(s) {
+function toBytes(s: ByteSource | null | undefined): number[] {
   if (s == null) return [];
   if (typeof s !== 'string') return Array.from(s, (v) => v & 0xff);
-  const out = [];
+  const out: number[] = [];
   for (const ch of s) {
-    const c = ch.codePointAt(0);
+    const c = ch.codePointAt(0)!;
     if (c < 0x100) out.push(c);
     else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
     else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
@@ -198,19 +400,19 @@ function toBytes(s) {
   return out;
 }
 // Source text -> bytes: non-ASCII characters in string literals become UTF-8.
-function srcBytes(s) {
-  const out = [];
-  for (const ch of s) out.push(...utf8(ch.codePointAt(0)));
+function srcBytes(s: string): number[] {
+  const out: number[] = [];
+  for (const ch of s) out.push(...utf8(ch.codePointAt(0)!));
   return out;
 }
-function utf8(c) {
+function utf8(c: number): number[] {
   if (c < 0x80) return [c];
   if (c < 0x800) return [0xc0 | (c >> 6), 0x80 | (c & 63)];
   if (c < 0x10000) return [0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)];
   return [0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)];
 }
 // Bytes -> display string: valid UTF-8 sequences are decoded, any other byte maps to the same code point.
-function bytesToStr(b) {
+function bytesToStr(b: ArrayLike<number>): string {
   let s = '';
   for (let i = 0; i < b.length; i++) {
     const c = b[i];
@@ -284,18 +486,18 @@ const PUNCT = [
   '}',
   '#',
 ];
-const ESC = { n: 10, t: 9, r: 13, 0: 0, a: 7, b: 8, f: 12, v: 11, e: 27, '\\': 92, "'": 39, '"': 34, '?': 63 };
-function lex(src, fixedLine) {
-  const toks = [],
+const ESC: Record<string, number> = { n: 10, t: 9, r: 13, 0: 0, a: 7, b: 8, f: 12, v: 11, e: 27, '\\': 92, "'": 39, '"': 34, '?': 63 };
+function lex(src: string, fixedLine?: number): SrcTok[] {
+  const toks: SrcTok[] = [],
     n = src.length;
   let i = 0,
     line = 1,
     ll = 0,
     ws = true;
   const L = () => (fixedLine != null ? fixedLine : line);
-  function quoted(q) {
+  function quoted(q: string): number[] {
     // returns bytes of a string/char literal body; i is just after the opening quote
-    const out = [];
+    const out: number[] = [];
     for (;;) {
       if (i >= n || src[i] === '\n')
         throw new CError(
@@ -307,7 +509,7 @@ function lex(src, fixedLine) {
       let c = src[i++];
       if (c === q) return out;
       if (c !== '\\') {
-        const cp = src.codePointAt(i - 1);
+        const cp = src.codePointAt(i - 1)!;
         if (cp > 0xffff) i++;
         out.push(...utf8(cp));
         continue;
@@ -363,7 +565,7 @@ function lex(src, fixedLine) {
       continue;
     }
     const start = i,
-      tok = { t: 'p', v: c, line: L(), ll, ws };
+      tok: TokDraft = { t: 'p', v: c, line: L(), ll, ws };
     ws = false;
     if (/[A-Za-z_]/.test(c)) {
       while (i < n && /\w/.test(src[i])) i++;
@@ -402,11 +604,12 @@ function lex(src, fixedLine) {
       i += pch.length;
     }
     tok.raw = src.slice(start, i);
-    toks.push(tok);
+    // Each branch above set 't' together with the matching 'v' (and 'ty' for numbers), and 'raw' is now filled in.
+    toks.push(tok as SrcTok);
   }
   return toks;
 }
-function number(text, line) {
+function number(text: string, line: number): Pick<NumTok, 't' | 'ty' | 'v'> {
   const m = /^(0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+)([uUlL]*)$/.exec(text);
   if (!m) {
     if (/^[0-9.]/.test(text) && /[.eEfF]/.test(text) && !/^0[xX]/.test(text))
@@ -428,7 +631,7 @@ function number(text, line) {
   const u = suf.includes('u'),
     ls = suf.replace('u', '');
   if (!/^(|l|ll)$/.test(ls) || suf.split('u').length > 2) throw new CError(line, `bad integer suffix in '${text}'`);
-  const cands = [];
+  const cands: IntType[] = [];
   if (ls === '') {
     if (!u) cands.push(T.int);
     if (u || !dec) cands.push(T.uint);
@@ -446,13 +649,13 @@ function number(text, line) {
 }
 
 // ---------------------------------------------------------------- preprocessor
-function preprocess(source, macros) {
-  let R = { src: source, pos: 0, pb: [], noDir: false };
-  const cond = [];
+function preprocess(source: SrcTok[], macros: Map<string, Macro>): SrcTok[] {
+  let R: TokReader = { src: source, pos: 0, pb: [], noDir: false };
+  const cond: CondState[] = [];
   const active = () => cond.length === 0 || cond[cond.length - 1].active;
-  function ppEval(toks, line) {
+  function ppEval(toks: SrcTok[], line: number): number {
     let i = 0;
-    const PREC = {
+    const PREC: Record<string, number> = {
       '||': 1,
       '&&': 2,
       '|': 3,
@@ -472,8 +675,8 @@ function preprocess(source, macros) {
       '/': 10,
       '%': 10,
     };
-    function prim() {
-      const t = toks[i++];
+    function prim(): number {
+      const t: SrcTok | undefined = toks[i++];
       if (!t) throw new CError(line, '#if needs an expression');
       if (t.t === 'num') return Number(t.v);
       if (t.t === 'id') return 0;
@@ -489,12 +692,12 @@ function preprocess(source, macros) {
       if (t.v === '~') return ~prim();
       throw new CError(line, `unexpected '${t.raw}' in #if`);
     }
-    function bin(min) {
+    function bin(min: number): number {
       let a = prim();
       for (;;) {
-        const t = toks[i],
+        const t: SrcTok | undefined = toks[i],
           pr = t && t.t === 'p' ? PREC[t.v] : 0;
-        if (!pr || pr < min) return a;
+        if (!t || !pr || pr < min) return a;
         i++;
         const b = bin(pr + 1);
         switch (t.v) {
@@ -554,7 +757,7 @@ function preprocess(source, macros) {
         }
       }
     }
-    function tern() {
+    function tern(): number {
       const c = bin(1);
       if (toks[i] && toks[i].v === '?') {
         i++;
@@ -570,16 +773,17 @@ function preprocess(source, macros) {
     if (i < toks.length) throw new CError(line, `unexpected '${toks[i].raw}' in #if`);
     return v;
   }
-  function evalIf(toks, line) {
-    const out = [];
+  function evalIf(toks: SrcTok[], line: number): boolean {
+    const out: SrcTok[] = [];
     for (let i = 0; i < toks.length; i++) {
       const t = toks[i];
       if (t.t === 'id' && t.v === 'defined') {
         let j = i + 1;
         const par = toks[j] && toks[j].v === '(';
         if (par) j++;
-        if (!toks[j] || toks[j].t !== 'id') throw new CError(line, "'defined' needs a macro name");
-        out.push({ t: 'num', v: macros.has(toks[j].v) ? 1 : 0, ty: T.int, line, ll: t.ll, raw: '0' });
+        const nm: SrcTok | undefined = toks[j];
+        if (!nm || nm.t !== 'id') throw new CError(line, "'defined' needs a macro name");
+        out.push({ t: 'num', v: macros.has(nm.v) ? 1 : 0, ty: T.int, line, ll: t.ll, raw: '0' });
         i = par ? j + 1 : j;
       } else out.push(t);
     }
@@ -589,7 +793,7 @@ function preprocess(source, macros) {
     const hash = R.src[R.pos],
       ll = hash.ll,
       line = hash.line,
-      toks = [];
+      toks: SrcTok[] = [];
     R.pos++;
     while (R.pos < R.src.length && R.src[R.pos].ll === ll) toks.push(R.src[R.pos++]);
     if (!toks.length) return;
@@ -636,7 +840,7 @@ function preprocess(source, macros) {
       case 'define': {
         const nm = rest[0];
         if (!nm || nm.t !== 'id') throw new CError(line, '#define needs a name');
-        let params = null,
+        let params: string[] | null = null,
           variadic = false,
           k = 1;
         if (rest[1] && rest[1].v === '(' && !rest[1].ws) {
@@ -660,7 +864,7 @@ function preprocess(source, macros) {
         return;
       }
       case 'undef':
-        if (rest[0]) macros.delete(rest[0].v);
+        if (rest[0] && (rest[0].t === 'id' || rest[0].t === 'p')) macros.delete(rest[0].v);
         return;
       case 'include':
       case 'pragma':
@@ -672,7 +876,7 @@ function preprocess(source, macros) {
         throw new CError(line, `unknown preprocessor directive #${name}`);
     }
   }
-  function rawNext() {
+  function rawNext(): SrcTok | null | undefined {
     if (R.pb.length) return R.pb.pop();
     for (;;) {
       if (R.pos >= R.src.length) return null;
@@ -686,17 +890,17 @@ function preprocess(source, macros) {
       return t;
     }
   }
-  function expandList(list) {
+  function expandList(list: SrcTok[]): SrcTok[] {
     const save = R,
-      out = [];
+      out: SrcTok[] = [];
     R = { src: list, pos: 0, pb: [], noDir: true };
     let t;
     while ((t = next())) out.push(t);
     R = save;
     return out;
   }
-  function collectArgs(call, m) {
-    const args = [[]];
+  function collectArgs(call: SrcTok, m: FunctionMacro): SrcTok[][] {
+    const args: SrcTok[][] = [[]];
     let depth = 0;
     for (;;) {
       const t = rawNext();
@@ -720,16 +924,16 @@ function preprocess(source, macros) {
       );
     return args;
   }
-  function substitute(m, args, call) {
-    const out = [],
+  function substitute(m: Macro, args: SrcTok[][] | null, call: SrcTok): SrcTok[] {
+    const out: SrcTok[] = [],
       body = m.body;
-    const mark = (t) => {
+    const mark = (t: UnplacedTok): SrcTok => {
       const hs = new Set(t.hs || []);
       if (call.hs) for (const h of call.hs) hs.add(h);
       hs.add(m.name);
       return { ...t, line: call.line, ll: call.ll, hs };
     };
-    const pidx = (t) => (args && t.t === 'id' ? m.params.indexOf(t.v) : -1);
+    const pidx = (t: SrcTok): number => (args && m.params && t.t === 'id' ? m.params.indexOf(t.v) : -1);
     for (let i = 0; i < body.length; i++) {
       const t = body[i];
       if (args && t.t === 'p' && t.v === '#' && body[i + 1] && pidx(body[i + 1]) >= 0) {
@@ -744,22 +948,22 @@ function preprocess(source, macros) {
         const rhsTok = body[++i];
         if (!rhsTok || !out.length) throw new CError(call.line, `'##' cannot be at the edge of macro ${m.name}`);
         const ri = pidx(rhsTok),
-          rhs = ri >= 0 ? args[ri] : [rhsTok];
-        const lhs = out.pop();
+          rhs = args && ri >= 0 ? args[ri] : [rhsTok];
+        const lhs = out.pop()!;
         const glued = lex((lhs.raw || '') + (rhs[0] ? rhs[0].raw : ''), call.line);
         for (const g of glued) out.push(mark({ ...g, ll: call.ll }));
         for (const r of rhs.slice(1)) out.push(mark(r));
         continue;
       }
       const pi = pidx(t);
-      if (pi >= 0) {
+      if (args && pi >= 0) {
         for (const a of pasteNext || pastePrev ? args[pi] : expandList(args[pi])) out.push(mark(a));
         if (pasteNext && !args[pi].length) out.push(mark({ t: 'p', v: '', raw: '' }));
       } else out.push(mark(t));
     }
     return out.filter((t) => t.raw !== '' || t.t !== 'p');
   }
-  function next() {
+  function next(): SrcTok | null {
     for (;;) {
       const t = rawNext();
       if (!t) return null;
@@ -780,7 +984,7 @@ function preprocess(source, macros) {
       for (let i = exp.length - 1; i >= 0; i--) R.pb.push(exp[i]);
     }
   }
-  const out = [];
+  const out: SrcTok[] = [];
   let t;
   while ((t = next())) out.push(t);
   if (cond.length) throw new CError(cond[cond.length - 1].line, '#if without a matching #endif');
@@ -887,7 +1091,7 @@ int isdigit(int c); int isalpha(int c); int isalnum(int c); int isspace(int c); 
 void irq_attach(int irq, void (*fn)(void)); void irq_enable(void); void irq_disable(void);
 void __assert_fail(const char *expr);
 `;
-let preludeToks = null;
+let preludeToks: SrcTok[] | null = null;
 
 // ---------------------------------------------------------------- compiler + machine
 function compile(source, opts = {}) {

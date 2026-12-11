@@ -1,37 +1,180 @@
 // Firmware image inspector: hex view, vector table, strings, entropy and ELF structure of synthetic images.
 // The images are built by tools/fwimages/build.sh from C sources in this repository (see js/sim/fwimages.js).
-import { h, s, clear, append } from '../core/dom.ts';
-import { INSPECTOR_IMAGES, b64ToBytes, TOOLCHAIN } from '../sim/fwimages.ts';
+import { h, s, clear, append, type Child } from '../core/dom.ts';
+import {
+  INSPECTOR_IMAGES,
+  b64ToBytes,
+  TOOLCHAIN,
+  type ImageSection,
+  type ImageSymbol,
+  type InspectorImageName,
+} from '../sim/fwimages.ts';
+import type { WidgetContext } from './types.ts';
+
+/* ------------------------------------------------------------------ types */
+
+export interface ElfHeader {
+  class: string;
+  data: string;
+  type: number;
+  machine: number;
+  entry: number;
+  phoff: number;
+  shoff: number;
+  flags: number;
+  ehsize: number;
+  phentsize: number;
+  phnum: number;
+  shentsize: number;
+  shnum: number;
+  shstrndx: number;
+}
+/** A program header (segment). */
+export interface ElfSegment {
+  type: number;
+  offset: number;
+  vaddr: number;
+  paddr: number;
+  filesz: number;
+  memsz: number;
+  flags: number;
+  align: number;
+}
+/** A section header, with its name resolved and its load address worked out from the segments. */
+export interface ElfSection {
+  index: number;
+  nameOff: number;
+  type: number;
+  flags: number;
+  addr: number;
+  offset: number;
+  size: number;
+  link: number;
+  info: number;
+  entsize: number;
+  name: string;
+  typeName: string;
+  lma: number;
+}
+export interface ElfSymbol {
+  name: string;
+  value: number;
+  size: number;
+  type: number;
+  bind: number;
+  shndx: number;
+  typeName: string;
+}
+export interface ElfFile {
+  header: ElfHeader;
+  sections: ElfSection[];
+  segments: ElfSegment[];
+  symbols: ElfSymbol[];
+}
+export interface EntropyBlock {
+  off: number;
+  len: number;
+  bits: number;
+  max: number;
+}
+export interface FoundString {
+  off: number;
+  text: string;
+}
+/** One vector-table word. `thumb`, `target` and `inImage` are present only for non-zero handler vectors. */
+export interface Vector {
+  index: number;
+  name: string;
+  value: number;
+  thumb?: boolean;
+  target?: number;
+  inImage?: boolean;
+}
+export interface SearchResult {
+  hits: number[];
+  length: number;
+}
+
+interface FactsBase {
+  bytes: Uint8Array;
+  base: number;
+  sp: number;
+  reset: number;
+  sec(n: string): ImageSection | undefined;
+  sym(n: string): ImageSymbol | undefined;
+}
+export interface DemoFacts extends FactsBase {
+  name: 'demo';
+  varVma: number;
+  varLma: number;
+  varOff: number;
+  bssSize: number;
+}
+export interface LockboxFacts extends FactsBase {
+  name: 'lockbox';
+  credential: string;
+  credOff: number;
+}
+export interface UpdaterFacts extends FactsBase {
+  name: 'updater';
+  version: string;
+  pkeyOff: number;
+  keyOff: number;
+  payloadOff: number;
+  kOff: number;
+}
+export type ImageFacts = DemoFacts | LockboxFacts | UpdaterFacts;
+
+export interface CheckResult {
+  ok: boolean;
+  msg: string;
+}
+export type ViewId = 'hex' | 'vectors' | 'strings' | 'entropy' | 'elf';
+export interface Task {
+  id: string;
+  /** The view in which the answer can be found. */
+  view: ViewId;
+  q: string;
+  hints: string[];
+  /** What one would type against a real dump. */
+  commands: string[];
+  check(text: string): CheckResult;
+  solution: string;
+}
+
+export interface Props {
+  image?: string;
+}
 
 /* ------------------------------------------------------------------ pure logic */
 
-export const hex32 = (n) => '0x' + (n >>> 0).toString(16).padStart(8, '0');
-export const hexN = (n, w = 2) => (n >>> 0).toString(16).padStart(w, '0');
-export const rd32 = (u8, off) => (u8[off] | (u8[off + 1] << 8) | (u8[off + 2] << 16) | (u8[off + 3] << 24)) >>> 0;
-const rd16 = (u8, off) => u8[off] | (u8[off + 1] << 8);
+export const hex32 = (n: number): string => '0x' + (n >>> 0).toString(16).padStart(8, '0');
+export const hexN = (n: number, w = 2): string => (n >>> 0).toString(16).padStart(w, '0');
+export const rd32 = (u8: Uint8Array, off: number): number => (u8[off] | (u8[off + 1] << 8) | (u8[off + 2] << 16) | (u8[off + 3] << 24)) >>> 0;
+const rd16 = (u8: Uint8Array, off: number): number => u8[off] | (u8[off + 1] << 8);
 
 /** Accepts 0x1f8, 0x0800_0000, 08000000h is NOT accepted, plain decimal. Returns NaN when it is not a number. */
-export function parseNum(text) {
+export function parseNum(text: string): number {
   const t = String(text).trim().replace(/_/g, '');
   if (/^0x[0-9a-f]+$/i.test(t)) return parseInt(t, 16);
   if (/^\d+$/.test(t)) return parseInt(t, 10);
   return NaN;
 }
 
-const SECTION_TYPES = { 0: 'NULL', 1: 'PROGBITS', 2: 'SYMTAB', 3: 'STRTAB', 8: 'NOBITS' };
+const SECTION_TYPES: Record<number, string> = { 0: 'NULL', 1: 'PROGBITS', 2: 'SYMTAB', 3: 'STRTAB', 8: 'NOBITS' };
 const SYM_TYPES = ['NOTYPE', 'OBJECT', 'FUNC', 'SECTION', 'FILE'];
-const cstr = (u8, off) => {
+const cstr = (u8: Uint8Array, off: number): string => {
   let e = off;
   while (e < u8.length && u8[e]) e++;
   return String.fromCharCode(...u8.subarray(off, e));
 };
 
 /** Minimal ELF32 little-endian parser: header, section headers, program headers, .symtab. */
-export function parseElf(u8) {
+export function parseElf(u8: Uint8Array): ElfFile {
   if (u8.length < 52 || u8[0] !== 0x7f || u8[1] !== 0x45 || u8[2] !== 0x4c || u8[3] !== 0x46)
     throw new Error('not an ELF file (magic 7f 45 4c 46 missing)');
   if (u8[4] !== 1 || u8[5] !== 1) throw new Error('only 32-bit little-endian ELF is supported');
-  const header = {
+  const header: ElfHeader = {
     class: 'ELF32',
     data: 'little endian',
     type: rd16(u8, 16),
@@ -47,7 +190,7 @@ export function parseElf(u8) {
     shnum: rd16(u8, 48),
     shstrndx: rd16(u8, 50),
   };
-  const segments = [];
+  const segments: ElfSegment[] = [];
   for (let i = 0; i < header.phnum; i++) {
     const o = header.phoff + i * header.phentsize;
     segments.push({
@@ -61,7 +204,7 @@ export function parseElf(u8) {
       align: rd32(u8, o + 28),
     });
   }
-  const sections = [];
+  const sections: ElfSection[] = [];
   for (let i = 0; i < header.shnum; i++) {
     const o = header.shoff + i * header.shentsize;
     sections.push({
@@ -75,6 +218,10 @@ export function parseElf(u8) {
       link: rd32(u8, o + 24),
       info: rd32(u8, o + 28),
       entsize: rd32(u8, o + 36),
+      // filled in below, once the string table section is known
+      name: '',
+      typeName: '',
+      lma: 0,
     });
   }
   const shstr = sections[header.shstrndx];
@@ -94,7 +241,7 @@ export function parseElf(u8) {
       if (seg) sec.lma = (seg.paddr + (sec.addr - seg.vaddr)) >>> 0;
     }
   }
-  const symbols = [];
+  const symbols: ElfSymbol[] = [];
   const symtab = sections.find((x) => x.type === 2);
   if (symtab) {
     const str = sections[symtab.link];
@@ -115,7 +262,7 @@ export function parseElf(u8) {
 }
 
 /** Shannon entropy in bits per byte of a byte array (0 for a constant block, 8 for a uniform one). */
-export function shannon(u8) {
+export function shannon(u8: Uint8Array): number {
   if (!u8.length) return 0;
   const count = new Uint32Array(256);
   for (const b of u8) count[b]++;
@@ -129,8 +276,8 @@ export function shannon(u8) {
 }
 
 /** Entropy of consecutive blocks. A block of N bytes cannot exceed log2(N) bits, hence `max`. */
-export function blockEntropy(u8, block) {
-  const out = [];
+export function blockEntropy(u8: Uint8Array, block: number): EntropyBlock[] {
+  const out: EntropyBlock[] = [];
   for (let off = 0; off < u8.length; off += block) {
     const part = u8.subarray(off, Math.min(off + block, u8.length));
     out.push({ off, len: part.length, bits: shannon(part), max: Math.min(8, Math.log2(part.length || 1)) });
@@ -139,8 +286,8 @@ export function blockEntropy(u8, block) {
 }
 
 /** Like `strings -n minLen -t x`: runs of printable ASCII (0x20-0x7e and tab). */
-export function extractStrings(u8, minLen = 4) {
-  const out = [];
+export function extractStrings(u8: Uint8Array, minLen = 4): FoundString[] {
+  const out: FoundString[] = [];
   let start = -1;
   for (let i = 0; i <= u8.length; i++) {
     const b = i < u8.length ? u8[i] : 0;
@@ -176,15 +323,16 @@ export const VECTOR_NAMES = [
 ];
 
 /** Decode the first 16 words of a Cortex-M image as a vector table. */
-export function decodeVectors(u8, loadAddr = 0) {
-  const out = [];
+export function decodeVectors(u8: Uint8Array, loadAddr = 0): Vector[] {
+  const out: Vector[] = [];
   for (let i = 0; i < 16 && i * 4 + 4 <= u8.length; i++) {
     const value = rd32(u8, i * 4);
-    const v = { index: i, name: VECTOR_NAMES[i], value };
+    const v: Vector = { index: i, name: VECTOR_NAMES[i], value };
     if (i > 0 && value !== 0) {
+      const target = (value & ~1) >>> 0;
       v.thumb = (value & 1) === 1;
-      v.target = (value & ~1) >>> 0;
-      v.inImage = v.target >= loadAddr && v.target < loadAddr + u8.length;
+      v.target = target;
+      v.inImage = target >= loadAddr && target < loadAddr + u8.length;
     }
     out.push(v);
   }
@@ -192,7 +340,7 @@ export function decodeVectors(u8, loadAddr = 0) {
 }
 
 /** Find a byte pattern. `needle` is text, or space-separated hex bytes such as "98 2f 8a 42". */
-export function searchBytes(u8, needle) {
+export function searchBytes(u8: Uint8Array, needle: string): SearchResult {
   const t = needle.trim();
   if (!t) return { hits: [], length: 0 };
   const pat = /^(0x)?[0-9a-f]{2}(\s+[0-9a-f]{2})+$/i.test(t)
@@ -201,7 +349,7 @@ export function searchBytes(u8, needle) {
         .split(/\s+/)
         .map((x) => parseInt(x, 16))
     : [...t].map((c) => c.charCodeAt(0) & 0xff);
-  const hits = [];
+  const hits: number[] = [];
   outer: for (let i = 0; i + pat.length <= u8.length; i++) {
     for (let j = 0; j < pat.length; j++) if (u8[i + j] !== pat[j]) continue outer;
     hits.push(i);
@@ -209,7 +357,7 @@ export function searchBytes(u8, needle) {
   return { hits, length: pat.length };
 }
 
-function findText(u8, text) {
+function findText(u8: Uint8Array, text: string): number {
   outer: for (let i = 0; i + text.length <= u8.length; i++) {
     for (let j = 0; j < text.length; j++) if (u8[i + j] !== text.charCodeAt(j)) continue outer;
     return i;
@@ -218,43 +366,50 @@ function findText(u8, text) {
 }
 
 /** Facts the tasks are checked against, derived from the image bytes and the ELF it was built from. */
-export function imageFacts(name) {
+export function imageFacts(name: 'demo'): DemoFacts;
+export function imageFacts(name: 'lockbox'): LockboxFacts;
+export function imageFacts(name: 'updater'): UpdaterFacts;
+export function imageFacts(name: InspectorImageName): ImageFacts;
+export function imageFacts(name: InspectorImageName): ImageFacts {
   const img = INSPECTOR_IMAGES[name];
   const bytes = b64ToBytes(img.bin);
   const t = img.truth;
   const base = t.sections[0].addr;
-  const sec = (n) => t.sections.find((x) => x.name === n);
-  const sym = (n) => t.symbols.find((x) => x.name === n);
-  const f = { name, bytes, base, sp: rd32(bytes, 0), reset: rd32(bytes, 4), sec, sym };
+  const sec = (n: string) => t.sections.find((x) => x.name === n);
+  const sym = (n: string) => t.symbols.find((x) => x.name === n);
+  const f: FactsBase = { bytes, base, sp: rd32(bytes, 0), reset: rd32(bytes, 4), sec, sym };
+  // The sections and symbols looked up with `!` below are part of the generated images
+  // (tools/fwimages); tests/debugging.test.ts checks the facts for all three.
   if (name === 'demo') {
-    const d = sec('.data');
-    f.varVma = sym('blink_period_ms').addr;
-    f.varLma = (d.lma + (f.varVma - d.addr)) >>> 0;
-    f.varOff = f.varLma - base;
-    f.bssSize = sec('.bss').size;
+    const d = sec('.data')!;
+    const varVma = sym('blink_period_ms')!.addr;
+    const varLma = (d.lma + (varVma - d.addr)) >>> 0;
+    return { name, ...f, varVma, varLma, varOff: varLma - base, bssSize: sec('.bss')!.size };
   }
   if (name === 'lockbox') {
-    f.credential = 'svc:KESTREL-7741-open';
-    f.credOff = findText(bytes, f.credential);
+    const credential = 'svc:KESTREL-7741-open';
+    return { name, ...f, credential, credOff: findText(bytes, credential) };
   }
-  if (name === 'updater') {
-    f.version = '2.4.1';
-    f.pkeyOff = findText(bytes, 'PKEY');
-    f.keyOff = f.pkeyOff + 8;
-    f.payloadOff = sec('.payload').addr - base;
-    f.kOff = searchBytes(bytes, '98 2f 8a 42').hits[0];
-  }
-  return f;
+  const pkeyOff = findText(bytes, 'PKEY');
+  return {
+    name,
+    ...f,
+    version: '2.4.1',
+    pkeyOff,
+    keyOff: pkeyOff + 8,
+    payloadOff: sec('.payload')!.addr - base,
+    kOff: searchBytes(bytes, '98 2f 8a 42').hits[0],
+  };
 }
 
-const R = (ok, msg) => ({ ok, msg });
+const R = (ok: boolean, msg: string): CheckResult => ({ ok, msg });
 const needNum = 'Type a number: hex with a 0x prefix (0x0800) or decimal.';
 
 /** Tasks for an image. check(text) returns { ok, msg } with feedback specific to common wrong answers. */
-export function tasksFor(name) {
+export function tasksFor(name: InspectorImageName): Task[] {
   const f = imageFacts(name);
   const file = name + '.bin';
-  const loadTask = (extra) => ({
+  const loadTask = (extra: string): Task => ({
     id: 'base',
     view: 'vectors',
     q: `At which address must ${file} be loaded so that its own pointers make sense? Work it out from the reset vector.`,
@@ -268,7 +423,7 @@ export function tasksFor(name) {
       `arm-none-eabi-objdump -D -b binary -marm -Mforce-thumb --adjust-vma=<base> ${file}`,
       'Ghidra: File > Import, format "Raw Binary", language ARM:LE:32:Cortex, Options > Base Address = <base>',
     ],
-    check(text) {
+    check(text: string) {
       const v = parseNum(text);
       if (isNaN(v)) return R(false, needNum);
       if (v === f.base)
@@ -302,7 +457,7 @@ export function tasksFor(name) {
     solution: `${hex32(f.base)}`,
   });
 
-  if (name === 'demo') {
+  if (f.name === 'demo') {
     return [
       {
         id: 'sp',
@@ -313,7 +468,7 @@ export function tasksFor(name) {
           'Word 0 is the initial main stack pointer. Mind the byte order: the file is little-endian.',
         ],
         commands: ['xxd -l 16 demo.bin', 'xxd -g4 -e -l 16 demo.bin      # -e prints little-endian words'],
-        check(text) {
+        check(text: string) {
           const v = parseNum(text);
           if (isNaN(v)) return R(false, needNum);
           if (v === f.sp)
@@ -349,7 +504,7 @@ export function tasksFor(name) {
           'arm-none-eabi-objdump -h demo.elf       # shows VMA and LMA side by side',
           'arm-none-eabi-nm -n demo.elf',
         ],
-        check(text) {
+        check(text: string) {
           const v = parseNum(text);
           if (isNaN(v)) return R(false, needNum);
           if (v === f.varLma)
@@ -380,7 +535,7 @@ export function tasksFor(name) {
         q: 'At which offset in demo.bin is that initial value? Check it in the hex view: 250 is fa 00 00 00.',
         hints: ['File offset = flash address − load address of the image.'],
         commands: ['xxd -s <offset> -l 4 demo.bin'],
-        check(text) {
+        check(text: string) {
           const v = parseNum(text);
           if (isNaN(v)) return R(false, needNum);
           if (v === f.varOff)
@@ -403,7 +558,7 @@ export function tasksFor(name) {
         q: `.bss is 0x${hexN(f.bssSize, 1)} bytes long in the section table. How many bytes of demo.bin does it occupy?`,
         hints: ['Look at the section type. PROGBITS means "bytes in the file"; what does NOBITS mean?'],
         commands: ['arm-none-eabi-readelf -S demo.elf', 'arm-none-eabi-size -A demo.elf'],
-        check(text) {
+        check(text: string) {
           const v = parseNum(text);
           if (isNaN(v)) return R(false, needNum);
           if (v === 0)
@@ -422,7 +577,7 @@ export function tasksFor(name) {
       },
     ];
   }
-  if (name === 'lockbox') {
+  if (f.name === 'lockbox') {
     return [
       loadTask(
         'The image does not start at the beginning of flash: something else, typically a bootloader, owns the first 16 KiB.',
@@ -439,7 +594,7 @@ export function tasksFor(name) {
           'strings -n 6 lockbox.bin',
           'strings -n 6 -t x lockbox.bin      # -t x adds the file offset of each string',
         ],
-        check(text) {
+        check(text: string) {
           const t = text.trim();
           if (t === f.credential || t === f.credential.replace(/^svc:/, ''))
             return R(
@@ -469,7 +624,7 @@ export function tasksFor(name) {
           'strings -t x lockbox.bin | grep svc',
           'Ghidra: Search > For Strings, then follow the cross-reference (XREF) to the compare function',
         ],
-        check(text) {
+        check(text: string) {
           const v = parseNum(text);
           if (isNaN(v)) return R(false, needNum);
           if (v === f.base + f.credOff)
@@ -496,7 +651,7 @@ export function tasksFor(name) {
       q: 'Which version of the updater is this? (Known-vulnerable versions are found this way.)',
       hints: ['Version banners are printed at boot, so they are stored as text.'],
       commands: ['strings -n 8 updater.bin | head'],
-      check(text) {
+      check(text: string) {
         const t = text.trim();
         if (t.includes(f.version))
           return R(
@@ -519,7 +674,7 @@ export function tasksFor(name) {
         'Click the tag in the Strings view and read the hex view: the length byte 0x41 is 65.',
       ],
       commands: ['strings -n 4 -t x updater.bin | grep PKEY', 'xxd -s <offset> -l 80 updater.bin'],
-      check(text) {
+      check(text: string) {
         const v = parseNum(text);
         if (isNaN(v)) return R(false, needNum);
         if (v === f.keyOff || v === f.base + f.keyOff)
@@ -549,7 +704,7 @@ export function tasksFor(name) {
         'binwalk -E updater.bin      # entropy plot',
         'binwalk updater.bin         # scans for known signatures such as a zlib header',
       ],
-      check(text) {
+      check(text: string) {
         const v = parseNum(text);
         if (isNaN(v)) return R(false, needNum);
         if (v === f.payloadOff || v === f.base + f.payloadOff)
@@ -586,7 +741,7 @@ export function tasksFor(name) {
         'binwalk -R "\\x98\\x2f\\x8a\\x42" updater.bin',
         'Ghidra: Search > Memory, hex 98 2f 8a 42, then follow the XREF to the compression function',
       ],
-      check(text) {
+      check(text: string) {
         const t = text.toLowerCase().replace(/[\s_-]/g, '');
         if (/sha2?256/.test(t))
           return R(
@@ -608,7 +763,7 @@ export function tasksFor(name) {
 
 /* ------------------------------------------------------------------ UI */
 
-const VIEWS = [
+const VIEWS: [id: ViewId, label: string][] = [
   ['hex', 'Hex'],
   ['vectors', 'Vectors'],
   ['strings', 'Strings'],
@@ -616,11 +771,36 @@ const VIEWS = [
   ['elf', 'ELF'],
 ];
 
-export default function mount(el, props = {}, ctx = { complete() {}, isDone: () => false }) {
+/** True when `key` names an entry of `table`. */
+const hasKey = <K extends string>(table: Record<K, unknown>, key: string | undefined): key is K =>
+  key !== undefined && Boolean((table as Record<string, unknown>)[key]);
+
+interface State {
+  image: InspectorImageName;
+  view: ViewId;
+  /** Load address typed by the learner. */
+  load: number;
+  /** File offset of the hex page shown. */
+  off: number;
+  /** Highlighted byte range [from, to) in the hex view. */
+  hi: [from: number, to: number] | null;
+  minLen: number;
+  block: number;
+  // Per-task state, keyed by task id.
+  solved: Record<string, string>;
+  hintN: Record<string, number>;
+  tried: Record<string, number>;
+  ans: Record<string, string>;
+  msg: Record<string, CheckResult>;
+}
+/** A table row: its cells, and optionally a class for the row. */
+type Row = string[] & { cls?: string };
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   clear(el);
   el.classList.add('firmware-inspector');
-  const st = {
-    image: INSPECTOR_IMAGES[props.image] ? props.image : 'demo',
+  const st: State = {
+    image: hasKey(INSPECTOR_IMAGES, props.image) ? props.image : 'demo',
     view: 'hex',
     load: 0,
     off: 0,
@@ -633,7 +813,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     ans: {},
     msg: {},
   };
-  let bytes, tasks;
+  let bytes: Uint8Array, tasks: Task[];
   const narrow = () => (el.clientWidth || 800) < 620;
   const body = h('div', { class: 'fwi-body' });
   const taskBox = h('div', { class: 'fwi-tasks' });
@@ -649,7 +829,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     ),
   );
 
-  function setImage(name) {
+  function setImage(name: InspectorImageName): void {
     st.image = name;
     bytes = b64ToBytes(INSPECTOR_IMAGES[name].bin);
     tasks = tasksFor(name);
@@ -664,7 +844,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     if (st.view === 'elf' && !INSPECTOR_IMAGES[name].elf) st.view = 'hex';
     render();
   }
-  const goto = (off, len = 1) => {
+  const goto = (off: number, len = 1): void => {
     const per = 256;
     st.off = Math.max(0, Math.min(Math.floor(off / per) * per, Math.floor((bytes.length - 1) / per) * per));
     st.hi = [off, off + len];
@@ -672,13 +852,13 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     render();
   };
 
-  function render() {
+  function render(): void {
     const img = INSPECTOR_IMAGES[st.image];
     clear(head).append(
       h(
         'div',
         { class: 'w-tabs', role: 'tablist', 'aria-label': 'Image' },
-        Object.keys(INSPECTOR_IMAGES).map((n) =>
+        (Object.keys(INSPECTOR_IMAGES) as InspectorImageName[]).map((n) =>
           h(
             'button',
             {
@@ -706,8 +886,8 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
             value: hex32(st.load),
             'aria-label': 'Load address of the image',
             spellcheck: 'false',
-            onchange: (e) => {
-              const v = parseNum(e.target.value);
+            onchange: (e: Event) => {
+              const v = parseNum((e.target as HTMLInputElement).value);
               if (!isNaN(v)) st.load = v >>> 0;
               render();
             },
@@ -744,7 +924,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     renderTasks();
   }
 
-  function viewHex() {
+  function viewHex(): void {
     const per = narrow() ? 8 : 16;
     const page = 256;
     const end = Math.min(st.off + page, bytes.length);
@@ -761,7 +941,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
         h('span', { class: 'fwi-dim' }, hexN(row, 6).padEnd(8) + ' '),
         hexN(st.load + row, 8).padEnd(10) + ' ',
       );
-      const asc = [];
+      const asc: (string | Node)[] = [];
       for (let i = 0; i < per; i++) {
         const o = row + i;
         if (o >= bytes.length) {
@@ -805,7 +985,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
       const from = st.hi ? st.hi[0] : -1;
       const next = r.hits.find((x) => x > from) ?? r.hits[0];
       goto(next, r.length);
-      body.querySelector('.fwi-found').textContent =
+      (body.querySelector('.fwi-found') as HTMLElement).textContent =
         `${r.hits.length} match${r.hits.length > 1 ? 'es' : ''}; showing the one at offset 0x${hexN(next, 1)}.`;
     };
     body.append(
@@ -841,7 +1021,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
           'form',
           {
             class: 'row fwi-inline',
-            onsubmit: (e) => {
+            onsubmit: (e: Event) => {
               e.preventDefault();
               const v = parseNum(jump.value);
               if (!isNaN(v) && v < bytes.length) goto(v);
@@ -856,7 +1036,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
         'form',
         {
           class: 'row fwi-inline',
-          onsubmit: (e) => {
+          onsubmit: (e: Event) => {
             e.preventDefault();
             doSearch();
           },
@@ -874,21 +1054,21 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     );
   }
 
-  function viewVectors() {
+  function viewVectors(): void {
     const vec = decodeVectors(bytes, st.load);
     const rows = vec.map((v) => {
-      let meaning;
+      let meaning: Child;
       if (v.index === 0) meaning = 'loaded into SP (MSP) before any code runs';
       else if (v.value === 0) meaning = 'unused';
       else
         meaning = [
-          `handler at ${hex32(v.target)}`,
+          `handler at ${hex32(v.target ?? 0)}`,
           v.thumb ? '' : ' — bit 0 is clear: taking this exception would fault',
           h(
             'span',
             { class: v.inImage ? 'fwi-in' : 'fwi-out' },
             v.inImage
-              ? `  inside image, offset 0x${hexN(v.target - st.load, 1)}`
+              ? `  inside image, offset 0x${hexN((v.target ?? 0) - st.load, 1)}`
               : '  outside image at this load address',
           ),
         ];
@@ -941,7 +1121,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     );
   }
 
-  function viewStrings() {
+  function viewStrings(): void {
     const list = extractStrings(bytes, st.minLen);
     const out = h('output', {}, String(st.minLen));
     body.append(
@@ -955,11 +1135,11 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
           min: 3,
           max: 12,
           value: st.minLen,
-          oninput: (e) => {
-            out.textContent = e.target.value;
+          oninput: (e: Event) => {
+            out.textContent = (e.target as HTMLInputElement).value;
           },
-          onchange: (e) => {
-            st.minLen = +e.target.value;
+          onchange: (e: Event) => {
+            st.minLen = +(e.target as HTMLInputElement).value;
             render();
           },
         }),
@@ -1007,7 +1187,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     );
   }
 
-  function viewEntropy() {
+  function viewEntropy(): void {
     const blocks = blockEntropy(bytes, st.block);
     const W = 640,
       H = 200,
@@ -1015,7 +1195,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
       B = 22,
       T = 8;
     const bw = (W - L - 4) / blocks.length;
-    const y = (bits) => T + (H - T - B) * (1 - bits / 8);
+    const y = (bits: number): number => T + (H - T - B) * (1 - bits / 8);
     const info = h('p', { class: 'w-mono fwi-einfo', 'aria-live': 'polite' }, 'Hover, focus or click a bar.');
     const svg = s('svg', {
       viewBox: `0 0 ${W} ${H}`,
@@ -1056,7 +1236,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
           onmouseenter: say,
           onfocus: say,
           onclick: () => goto(b.off, b.len),
-          onkeydown: (e) => {
+          onkeydown: (e: KeyboardEvent) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               goto(b.off, b.len);
@@ -1098,8 +1278,8 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
             'select',
             {
               'aria-label': 'Entropy block size',
-              onchange: (e) => {
-                st.block = +e.target.value;
+              onchange: (e: Event) => {
+                st.block = +(e.target as HTMLSelectElement).value;
                 render();
               },
             },
@@ -1118,7 +1298,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     );
   }
 
-  function viewElf() {
+  function viewElf(): void {
     const img = INSPECTOR_IMAGES[st.image];
     if (!img.elf) {
       body.append(
@@ -1132,10 +1312,10 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     }
     const elf = parseElf(b64ToBytes(img.elf));
     const hd = elf.header;
-    const x = (n, w = 8) => hexN(n, w);
-    const flags = (f) => (f & 1 ? 'W' : '') + (f & 2 ? 'A' : '') + (f & 4 ? 'X' : '');
-    const pflags = (f) => (f & 4 ? 'R' : ' ') + (f & 2 ? 'W' : ' ') + (f & 1 ? 'E' : ' ');
-    const tbl = (heads, rows) =>
+    const x = (n: number, w = 8): string => hexN(n, w);
+    const flags = (f: number): string => (f & 1 ? 'W' : '') + (f & 2 ? 'A' : '') + (f & 4 ? 'X' : '');
+    const pflags = (f: number): string => (f & 4 ? 'R' : ' ') + (f & 2 ? 'W' : ' ') + (f & 1 ? 'E' : ' ');
+    const tbl = (heads: string[], rows: Row[]): HTMLElement =>
       h(
         'div',
         { class: 'fwi-scroll' },
@@ -1167,7 +1347,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     const secRows = elf.sections
       .filter((sec) => sec.index)
       .map((sec) => {
-        const r = [
+        const r: Row = [
           String(sec.index),
           sec.name,
           sec.typeName,
@@ -1244,7 +1424,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     );
   }
 
-  function renderTasks() {
+  function renderTasks(): void {
     clear(taskBox);
     const done = tasks.filter((t) => st.solved[t.id]).length;
     taskBox.append(h('h3', {}, `Tasks for ${st.image}.bin (${done} of ${tasks.length} solved)`));
@@ -1262,8 +1442,8 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
         spellcheck: 'false',
         autocomplete: 'off',
         value: st.ans[t.id] || '',
-        oninput: (e) => {
-          st.ans[t.id] = e.target.value;
+        oninput: (e: Event) => {
+          st.ans[t.id] = (e.target as HTMLInputElement).value;
         },
       });
       const hintBox = h(
@@ -1272,7 +1452,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
         (t.hints || []).slice(0, st.hintN[t.id] || 0).map((x) => h('p', { class: 'w-note' }, 'Hint: ' + x)),
       );
       const reveal = h('div', {});
-      const submit = (e) => {
+      const submit = (e: Event): void => {
         e.preventDefault();
         const r = t.check(input.value);
         st.tried[t.id] = (st.tried[t.id] || 0) + 1;
@@ -1282,14 +1462,14 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
         msg.textContent = r.msg;
         if (r.ok) {
           st.solved[t.id] = r.msg;
-          if (tasks.every((k) => st.solved[k.id])) ctx.complete();
-          taskBox.querySelector('h3').textContent =
+          if (tasks.every((k) => st.solved[k.id])) ctx.complete?.();
+          (taskBox.querySelector('h3') as HTMLHeadingElement).textContent =
             `Tasks for ${st.image}.bin (${tasks.filter((k) => st.solved[k.id]).length} of ${tasks.length} solved)`;
         } else if (st.tried[t.id] >= 2 && !reveal.firstChild) {
           addReveal();
         }
       };
-      const addReveal = () => {
+      const addReveal = (): void => {
         {
           reveal.append(
             h(
@@ -1331,13 +1511,13 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
                   {
                     class: 'btn small ghost',
                     type: 'button',
-                    onclick: (e) => {
+                    onclick: (e: Event) => {
                       st.hintN[t.id] = Math.min((st.hintN[t.id] || 0) + 1, t.hints.length);
                       append(
                         clear(hintBox),
                         t.hints.slice(0, st.hintN[t.id]).map((x) => h('p', { class: 'w-note' }, 'Hint: ' + x)),
                       );
-                      if (st.hintN[t.id] >= t.hints.length) e.target.disabled = true;
+                      if (st.hintN[t.id] >= t.hints.length) (e.target as HTMLButtonElement).disabled = true;
                     },
                   },
                   'Hint',
@@ -1354,7 +1534,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
                       render();
                     },
                   },
-                  `Open ${VIEWS.find((v) => v[0] === t.view)[1]} view`,
+                  `Open ${VIEWS.find((v) => v[0] === t.view)?.[1]} view`,
                 )
               : null,
           ),

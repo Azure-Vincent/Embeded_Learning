@@ -1,10 +1,20 @@
 import { h, clear } from '../core/dom.ts';
 import { store } from '../core/store.ts';
 import { toast } from '../core/ui.ts';
+import type { WidgetContext } from './types.ts';
 
 // A worksheet, not a simulator: the learner writes the threat model; the checker only says which
 // standard areas are still unaddressed, never what to write.
-const SECTIONS = [
+type SectionId = 'system' | 'assets' | 'adversaries' | 'entry' | 'threats' | 'mitigations' | 'residual';
+/** What the learner has written so far, one text per section. Also the shape saved to localStorage. */
+type Model = Partial<Record<SectionId, string>>;
+type TemplateId = 'blank' | 'smart-lock' | 'hsm';
+interface Props {
+  /** Starting text for the worksheet. */
+  template?: TemplateId;
+}
+
+const SECTIONS: [id: SectionId, title: string, help: string][] = [
   ['system', 'System', 'What the device does, its parts, and who uses it.'],
   ['assets', 'Assets', 'What is worth protecting, and whether it needs confidentiality, integrity or availability.'],
   [
@@ -29,7 +39,7 @@ const SECTIONS = [
   ],
   ['residual', 'Residual risk', 'What you chose not to defend against, and why that is acceptable.'],
 ];
-const TEMPLATES = {
+const TEMPLATES: Record<TemplateId, Model> = {
   blank: {},
   'smart-lock': {
     system:
@@ -45,7 +55,7 @@ const TEMPLATES = {
   },
 };
 // canonical areas a complete model for these templates would mention; used only to list gaps
-const EXPECT = [
+const EXPECT: [section: SectionId, pattern: RegExp, missing: string][] = [
   ['entry', /uart|serial|console/i, 'a serial console or UART'],
   ['entry', /jtag|swd|debug/i, 'the debug port'],
   ['entry', /flash|memory chip|readout|extract/i, 'reading the flash contents'],
@@ -60,13 +70,15 @@ const EXPECT = [
   ['residual', /\S{8}/, 'residual risk'],
 ];
 
-export default function mount(el, props = {}, ctx = {}) {
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   const key = 'bench.tm.' + (ctx.key || props.template || 'free');
-  let data = {};
+  let data: Model = {};
   try {
-    data = JSON.parse(localStorage.getItem(key) || 'null') || { ...(TEMPLATES[props.template] || {}) };
+    data = (JSON.parse(localStorage.getItem(key) || 'null') as Model | null) || {
+      ...((props.template && TEMPLATES[props.template]) || {}),
+    };
   } catch {
-    data = { ...(TEMPLATES[props.template] || {}) };
+    data = { ...((props.template && TEMPLATES[props.template]) || {}) };
   }
   const gaps = h('div', { class: 'w-msg', 'aria-live': 'polite' });
   const save = () => {

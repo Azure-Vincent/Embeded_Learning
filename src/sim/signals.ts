@@ -147,10 +147,11 @@ export interface I2cEncoded {
   segments: I2cSegment[];
   bits: I2cBit[];
 }
-export interface I2cConditionEvent {
-  type: 'start' | 'restart' | 'stop';
-  t: number;
-}
+/** A bus condition. One member per type, so that checking `type` narrows the whole I2cEvent union. */
+export type I2cConditionEvent =
+  | { type: 'start'; t: number }
+  | { type: 'restart'; t: number }
+  | { type: 'stop'; t: number };
 export interface I2cAddressEvent {
   type: 'address';
   addr: number;

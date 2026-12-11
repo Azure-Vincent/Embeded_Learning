@@ -1,32 +1,52 @@
 import { h, clear } from '../core/dom.ts';
 import { bootChain } from '../sim/attacks.ts';
+import type { WidgetContext } from './types.ts';
 
 // Chain of trust: each stage verifies the next before running it. The learner changes images and
 // settings and sees where boot stops. Hashes are real SHA-256 (WebCrypto); signatures are modelled.
-const LABELS = {
+type Platform = 'generic' | 'esp32';
+interface Props {
+  /** Which chip family's stage names to show. */
+  platform?: Platform;
+}
+/** The boot ROM cannot be changed, so it carries no image state. */
+interface RomStage {
+  name: 'ROM';
+}
+/** A stage held in flash: the learner can modify it, re-sign it or (for the app) change its version. */
+interface ImageStage {
+  name: 'bootloader' | 'app';
+  tampered: boolean;
+  signedWithWrongKey: boolean;
+  version: number;
+  bytes: string;
+}
+type TaskId = 'unsigned' | 'blocked' | 'rollback' | 'norollback';
+
+const LABELS: Record<Platform, string[]> = {
   generic: ['Boot ROM (immutable)', 'Bootloader', 'Application'],
   esp32: ['ROM bootloader (mask ROM)', 'Second-stage bootloader', 'Application image'],
 };
-export default function mount(el, props = {}, ctx = {}) {
-  const names = LABELS[props.platform] || LABELS.generic;
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  const names = (props.platform && LABELS[props.platform]) || LABELS.generic;
   const cfg = { secureBoot: false, antiRollback: false, minVersion: 2, debugLocked: false, flashEnc: false };
-  const st = [
+  const st: [RomStage, ImageStage, ImageStage] = [
     { name: 'ROM' },
     { name: 'bootloader', tampered: false, signedWithWrongKey: false, version: 2, bytes: 'bootloader v2' },
     { name: 'app', tampered: false, signedWithWrongKey: false, version: 2, bytes: 'application v2' },
   ];
-  const done = new Set();
+  const done = new Set<TaskId>();
   const stagesEl = h('div', { class: 'sbc-stages' }),
     logEl = h('ol', { class: 'sbc-log', 'aria-live': 'polite' }),
     msg = h('div', { class: 'w-msg', 'aria-live': 'polite' }),
     tasks = h('ul', { class: 'sbc-tasks' });
-  const TASKS = [
+  const TASKS: [TaskId, string][] = [
     ['unsigned', 'With secure boot off, boot a modified application'],
     ['blocked', 'Turn secure boot on and show the modified application is refused'],
     ['rollback', 'With secure boot on, boot an older, validly signed application'],
     ['norollback', 'Enable anti-rollback and show the old version is refused'],
   ];
-  const sha = async (t) => {
+  const sha = async (t: string): Promise<string> => {
     try {
       const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
       return (
@@ -39,7 +59,7 @@ export default function mount(el, props = {}, ctx = {}) {
       return '(SHA-256 unavailable in this context)';
     }
   };
-  const toggle = (label, obj, key, after) => {
+  const toggle = <K extends string>(label: string, obj: Record<K, boolean>, key: K, after?: () => void) => {
     const cb = h('input', {
       type: 'checkbox',
       checked: obj[key],
@@ -57,7 +77,7 @@ export default function mount(el, props = {}, ctx = {}) {
     for (let i = 0; i < 3; i++) {
       const x = st[i];
       const card = h('div', { class: 'sbc-stage' }, h('h3', {}, names[i]));
-      if (i === 0)
+      if (x.name === 'ROM')
         card.append(
           h(
             'p',

@@ -664,7 +664,6 @@ export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<W
     cfg: DecoderState,
     fmt: LabelFormat,
     answers: CaptureAnswers,
-    feedback: null,
     geom: WaveLayout | undefined;
   clear(el);
   el.classList.add('logic-analyzer');
@@ -755,7 +754,6 @@ export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<W
     };
     fmt = 'hex';
     answers = {};
-    feedback = null;
     clear(picker);
     for (const [k, c] of Object.entries(CAPTURES) as [CaptureId, Capture][])
       picker.append(

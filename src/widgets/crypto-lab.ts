@@ -1,16 +1,26 @@
 import { h, clear } from '../core/dom.ts';
+import type { WidgetContext } from './types.ts';
 
 // Real cryptography through the browser's WebCrypto API. Demo keys only.
-const enc = (t) => new TextEncoder().encode(t);
-const hexs = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
-const TABS = [
+const enc = (t: string) => new TextEncoder().encode(t);
+const hexs = (b: ArrayBuffer | ArrayLike<number>) =>
+  [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+type TabId = 'hash' | 'hmac' | 'sign' | 'aead';
+interface Props {
+  /** Show only this primitive's question as the challenge; without it all four must be answered. */
+  tab?: TabId;
+}
+/** One answer button of a question: its text, whether it is right, and the explanation shown when chosen. */
+type AnswerOption = [text: string, ok: boolean, why: string];
+
+const TABS: [TabId, string][] = [
   ['hash', 'Hash'],
   ['hmac', 'MAC'],
   ['sign', 'Signature'],
   ['aead', 'Authenticated encryption'],
 ];
 
-export default function mount(el, props = {}, ctx = {}) {
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   if (!globalThis.crypto?.subtle) {
     el.append(
       h('div', { class: 'w-msg warn' }, 'WebCrypto is unavailable here. Open the app over https or from localhost.'),
@@ -18,9 +28,9 @@ export default function mount(el, props = {}, ctx = {}) {
     return;
   }
   let tab = props.tab || 'hash';
-  const solved = new Set();
+  const solved = new Set<TabId>();
   const need = props.tab ? [props.tab] : TABS.map((t) => t[0]);
-  const mark = (k) => {
+  const mark = (k: TabId) => {
     solved.add(k);
     if (need.every((x) => solved.has(x))) ctx.complete?.();
   };
@@ -44,10 +54,10 @@ export default function mount(el, props = {}, ctx = {}) {
       ),
     ),
   );
-  const area = (v, rows = 2, label) =>
+  const area = (v: string, rows = 2, label?: string) =>
     h('textarea', { rows, class: 'mono', spellcheck: 'false', 'aria-label': label }, v);
   const out = () => h('pre', { tabindex: 0, class: 'ascii crypto-lab-out', 'aria-live': 'polite' });
-  const ask = (k, q, options, why) => {
+  const ask = (k: TabId, q: string, options: AnswerOption[]) => {
     const fb = h('div', { class: 'fb', 'aria-live': 'polite' });
     return h(
       'div',
@@ -71,7 +81,7 @@ export default function mount(el, props = {}, ctx = {}) {
     );
   };
 
-  const views = {
+  const views: Record<TabId, () => Promise<HTMLElement[]>> = {
     async hash() {
       const a = area('firmware image v1.2', 2, 'Input to hash'),
         o = out();
@@ -145,7 +155,7 @@ export default function mount(el, props = {}, ctx = {}) {
       };
       [key, m].forEach((x) => (x.oninput = run));
       tagIn.oninput = () => {
-        tagIn.dataset.touched = 1;
+        tagIn.dataset.touched = '1';
         run();
       };
       await run();
@@ -163,7 +173,7 @@ export default function mount(el, props = {}, ctx = {}) {
             type: 'button',
             class: 'btn small ghost',
             onclick: () => {
-              tagIn.dataset.touched = 1;
+              tagIn.dataset.touched = '1';
               run();
             },
           },
@@ -195,7 +205,7 @@ export default function mount(el, props = {}, ctx = {}) {
       const other = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
       const img = area('firmware image v1.3', 2, 'Firmware image to sign'),
         o = out();
-      let sig = null,
+      let sig: ArrayBuffer | null = null,
         wrongKey = false;
       const run = async () => {
         if (!sig) {

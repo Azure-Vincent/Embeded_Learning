@@ -352,11 +352,14 @@ test('intended fixes pass and tempting non-fixes are rejected with a reason', ()
 });
 
 // ---- race-condition ----
+const raceScenarios = Object.keys(race.SCENARIOS) as race.RaceScenarioId[];
+const raceVariants = Object.keys(race.VARIANTS) as race.RaceVariant[];
 test('race: unprotected sequences have failing interleavings, but most orders pass', () => {
-  for (const sc of Object.keys(race.SCENARIOS))
-    for (const v of Object.keys(race.VARIANTS)) {
+  for (const sc of raceScenarios)
+    for (const v of raceVariants) {
       const r = race.explore(sc, v, 'none');
       assert.ok(r.buggy > 0 && r.buggy < r.total, `${sc}/${v}: ${r.buggy}/${r.total}`);
+      assert.ok(r.example);
       let st = race.makeRace(sc, v, 'none');
       for (const i of r.example) st = race.step(st, i);
       assert.ok(race.finished(st) && race.outcome(st).bug);
@@ -365,8 +368,8 @@ test('race: unprotected sequences have failing interleavings, but most orders pa
 });
 
 test('race: every offered fix removes all failing interleavings', () => {
-  for (const sc of Object.keys(race.SCENARIOS))
-    for (const v of Object.keys(race.VARIANTS))
+  for (const sc of raceScenarios)
+    for (const v of raceVariants)
       for (const f of race.fixesFor(v)) {
         if (f === 'none') continue;
         const r = race.explore(sc, v, f);

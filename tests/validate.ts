@@ -1,5 +1,11 @@
 // Validates all course content. Usage: node tests/validate.ts
-import { readdirSync, existsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import type { BlockObject, LabContent, QuizQuestion, Section, WidgetProps } from '../src/core/types.ts';
+
+type CInterp = typeof import('../src/sim/cinterp.ts');
+/** One test of a C exercise, as the interpreter's runTest() takes it. */
+type CLabTest = NonNullable<Parameters<CInterp['runTest']>[1]>;
+const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const ids = [
   'foundations',
   'electronics',
@@ -17,27 +23,32 @@ const ids = [
 ];
 const only = process.argv.slice(2);
 const { WIDGETS } = await import('../src/widgets/registry.ts');
-const haveWidget = (n) => existsSync(new URL(`../src/widgets/${n}.ts`, import.meta.url));
-let cinterp = null;
+const haveWidget = (n: string): boolean => existsSync(new URL(`../src/widgets/${n}.ts`, import.meta.url));
+let cinterp: CInterp | null = null;
 try {
   cinterp = await import('../src/sim/cinterp.ts');
 } catch {
   /* interpreter not built yet */
 }
-const errs = [],
-  warns = [],
-  seen = new Set(),
+const errs: string[] = [],
+  warns: string[] = [],
+  seen = new Set<string>(),
   sectionIds = new Set(ids);
-const E = (w, m) => errs.push(`${w}: ${m}`),
-  W = (w, m) => warns.push(`${w}: ${m}`);
-const STATUS = ['host-tested', 'interp', 'idf-built', 'idf-checked', 'reviewed', 'hw', 'pseudo'];
-const CALL = ['why', 'warn', 'mistake', 'note', 'security', 'sim', 'hw', 'decision'];
+const E = (w: string, m: string): void => {
+    errs.push(`${w}: ${m}`);
+  },
+  W = (w: string, m: string): void => {
+    warns.push(`${w}: ${m}`);
+  };
+// Typed as plain strings: these lists check values read from content, which may be anything.
+const STATUS: string[] = ['host-tested', 'interp', 'idf-built', 'idf-checked', 'reviewed', 'hw', 'pseudo'];
+const CALL: string[] = ['why', 'warn', 'mistake', 'note', 'security', 'sim', 'hw', 'decision'];
 let nLessons = 0,
   nLabs = 0,
   nQ = 0,
   nCLab = 0;
 
-function checkQs(where, qs, min) {
+function checkQs(where: string, qs: QuizQuestion[], min: number): void {
   if (!Array.isArray(qs) || qs.length < min)
     return E(where, `needs at least ${min} quiz questions, has ${qs?.length || 0}`);
   qs.forEach((q, i) => {
@@ -52,7 +63,7 @@ function checkQs(where, qs, min) {
     });
   });
 }
-function checkBlocks(where, blocks) {
+function checkBlocks(where: string, blocks: LabContent): void {
   if (typeof blocks === 'string') return;
   if (!Array.isArray(blocks)) return E(where, 'expected markdown string or block array');
   blocks.forEach((b, i) => {
@@ -102,27 +113,30 @@ function checkBlocks(where, blocks) {
         for (const r of b.items || []) if (!/^https:\/\//.test(r.url || '')) E(w, `ref url must be https: ${r.title}`);
         break;
       default:
-        E(w, `unknown block type ${b.t}`);
+        // reached only by content that does not follow the schema, which is what this script is for
+        E(w, `unknown block type ${(b as BlockObject).t}`);
     }
   });
 }
-function checkCLab(w, p) {
+function checkCLab(w: string, p: WidgetProps): void {
   nCLab++;
   for (const k of ['prompt', 'starter', 'solution']) if (!p[k]) E(w, `c-lab missing ${k}`);
   if (!Array.isArray(p.tests) || !p.tests.length) return E(w, 'c-lab needs tests');
   if (!cinterp || !p.solution) return;
-  for (const t of p.tests) {
+  // The props of a widget are declared by the widget. These are run through the interpreter, which defines a test.
+  const tests = p.tests as CLabTest[];
+  for (const t of tests) {
     let r;
     try {
       r = cinterp.runTest(p.solution, t);
     } catch (e) {
-      E(w, `c-lab solution crashed interpreter: ${e.message}`);
+      E(w, `c-lab solution crashed interpreter: ${message(e)}`);
       continue;
     }
     if (!r.pass) E(w, `c-lab solution fails test "${t.name || ''}": ${r.message}`);
     if (p.starter && p.starter !== p.solution) {
       try {
-        if (p.tests.every((tt) => cinterp.runTest(p.starter, tt).pass)) W(w, 'c-lab starter already passes every test');
+        if (tests.every((tt) => cinterp.runTest(p.starter, tt).pass)) W(w, 'c-lab starter already passes every test');
       } catch {
         /* fine */
       }
@@ -131,17 +145,17 @@ function checkCLab(w, p) {
 }
 for (const id of ids) {
   if (only.length && !only.includes(id)) continue;
-  let sec;
+  let sec: Section;
   try {
     sec = (await import(`../src/content/${id}.ts`)).default;
   } catch (e) {
-    E(id, `failed to import: ${e.message}`);
+    E(id, `failed to import: ${message(e)}`);
     continue;
   }
   if (sec.id !== id) E(id, 'id mismatch');
   for (const r of sec.requires || []) if (!sectionIds.has(r)) E(id, `unknown prerequisite ${r}`);
   const skillIds = new Set((sec.skills || []).map((s) => s.id)),
-    used = new Set();
+    used = new Set<string>();
   for (const s of sec.skills || []) {
     if (seen.has('sk:' + s.id)) E(id, `duplicate skill id ${s.id}`);
     seen.add('sk:' + s.id);
@@ -172,9 +186,9 @@ for (const id of ids) {
       used.add(s);
       if (![...seen].includes('sk:' + s) && !skillIds.has(s)) W(w, `skill ${s} not defined (yet)`);
     }
-    for (const k of ['objectives', 'hardware', 'software', 'steps', 'troubleshooting'])
+    for (const k of ['objectives', 'hardware', 'software', 'steps', 'troubleshooting'] as const)
       if (!Array.isArray(l[k]) || !l[k].length) E(w, `lab needs non-empty ${k}`);
-    for (const k of ['background', 'diagram', 'walkthrough', 'testing', 'challenge']) {
+    for (const k of ['background', 'diagram', 'walkthrough', 'testing', 'challenge'] as const) {
       if (!l[k]) E(w, `lab needs ${k}`);
       else checkBlocks(`${w}.${k}`, l[k]);
     }
@@ -198,7 +212,7 @@ for (const id of ids) {
 // Answer-length bias: if the keyed answer is usually the longest option, mastery can be gamed without knowledge.
 if (!only.length) {
   for (const id of ids) {
-    let sec;
+    let sec: Section;
     try {
       sec = (await import(`../src/content/${id}.ts`)).default;
     } catch {

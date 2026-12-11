@@ -1,6 +1,6 @@
 // PWM explorer: waveform, average voltage, and the resolution-versus-frequency trade-off of a counter-based timer.
 import { h, s, clear, fmtSI } from '../core/dom.ts';
-import { pwmMaxBits, pwmMaxFreq, pwmQuantise, pwmAverage } from '../sim/electronics.ts';
+import { pwmMaxBits, pwmMaxFreq, pwmQuantise, pwmAverage, type PwmQuantised } from '../sim/electronics.ts';
 import {
   svg,
   txt,
@@ -14,13 +14,16 @@ import {
   equation,
   messages,
   note,
+  type Message,
+  type Point,
 } from '../sim/electronics-draw.ts';
+import type { WidgetContext } from './types.ts';
 
 const VHIGH = 3.3,
   F_MIN = 1,
   F_MAX = 1e6,
   BITS_MAX = 20;
-export const CLOCKS = [
+export const CLOCKS: [hz: number, label: string][] = [
   [32768, '32.768 kHz (watch crystal)'],
   [1e6, '1 MHz'],
   [8e6, '8 MHz'],
@@ -29,7 +32,24 @@ export const CLOCKS = [
 ];
 
 /** Everything the display needs for one setting. */
-export function pwmPlan({ fclk, freq, bits, duty }) {
+export interface PwmSetting {
+  fclk: number;
+  freq: number;
+  bits: number;
+  duty: number;
+}
+export interface PwmPlan extends PwmQuantised {
+  maxBits: number;
+  ok: boolean;
+  effBits: number;
+  divider: number;
+  vavg: number;
+  period: number;
+  tick: number;
+  fMaxAtBits: number;
+}
+export type PwmLoad = 'led' | 'motor';
+export function pwmPlan({ fclk, freq, bits, duty }: PwmSetting): PwmPlan {
   const maxBits = pwmMaxBits(fclk, freq),
     ok = bits <= maxBits && maxBits >= 1,
     effBits = Math.max(0, Math.min(bits, maxBits));
@@ -47,8 +67,8 @@ export function pwmPlan({ fclk, freq, bits, duty }) {
   };
 }
 /** What the chosen frequency does to a load. Returns [level, text] pairs. */
-export function loadEffects(load, freq) {
-  const out = [];
+export function loadEffects(load: PwmLoad, freq: number): Message[] {
+  const out: Message[] = [];
   if (load === 'led') {
     if (freq < 60)
       out.push([
@@ -82,9 +102,20 @@ export function loadEffects(load, freq) {
   return out;
 }
 
-export default function mount(el, props = {}) {
-  const num = (x, d, lo, hi) => (x == null || isNaN(+x) ? d : Math.min(hi, Math.max(lo, +x)));
-  const st = {
+/** Numbers may arrive as strings when written in lesson content. */
+interface Props {
+  freq?: number | string;
+  bits?: number | string;
+  duty?: number | string;
+}
+interface State extends PwmSetting {
+  load: PwmLoad;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, _ctx: Partial<WidgetContext> = {}): void {
+  const num = (x: number | string | undefined, d: number, lo: number, hi: number): number =>
+    x == null || isNaN(+x) ? d : Math.min(hi, Math.max(lo, +x));
+  const st: State = {
     fclk: 80e6,
     freq: num(props.freq, 5000, F_MIN, F_MAX),
     bits: Math.round(num(props.bits, 10, 1, BITS_MAX)),
@@ -181,7 +212,7 @@ export default function mount(el, props = {}) {
       W = 340;
     // waveform: three periods
     const sc = scale({ x: 40, y: 26, w: 286, h: 96 }, 0, 3, -0.15 * VHIGH, VHIGH * 1.2),
-      pts = [[sc.x(0), sc.y(0)]];
+      pts: Point[] = [[sc.x(0), sc.y(0)]];
     for (let k = 0; k < 3; k++) {
       if (p.duty > 0) pts.push([sc.x(k), sc.y(VHIGH)], [sc.x(k + p.duty), sc.y(VHIGH)]);
       if (p.duty < 1) pts.push([sc.x(k + p.duty), sc.y(0)], [sc.x(k + 1), sc.y(0)]);
@@ -220,9 +251,9 @@ export default function mount(el, props = {}) {
       ),
     );
     // trade-off chart: max bits against frequency
-    const lx = (f) => Math.log10(f),
+    const lx = (f: number) => Math.log10(f),
       sc2 = scale({ x: 40, y: 22, w: 286, h: 120 }, lx(F_MIN), lx(F_MAX), 0, 24);
-    const line = [],
+    const line: Point[] = [],
       N = 240;
     for (let k = 0; k <= N; k++) {
       const f = 10 ** (lx(F_MIN) + ((lx(F_MAX) - lx(F_MIN)) * k) / N),
@@ -301,7 +332,7 @@ export default function mount(el, props = {}) {
       `compare = round(duty × 2^bits) = round(${st.duty.toFixed(3)} × ${p.steps}) = ${p.count}  →  duty = ${p.count}/${p.steps} = ${(p.duty * 100).toFixed(2)} %`,
       `V_avg = duty × V_high = ${p.duty.toFixed(4)} × ${VHIGH} V = ${p.vavg.toFixed(3)} V`,
     ]);
-    const m = [];
+    const m: Message[] = [];
     if (st.freq > st.fclk)
       m.push([
         'bad',

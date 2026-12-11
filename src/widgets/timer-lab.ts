@@ -1,17 +1,62 @@
 // Clock → prescaler → counter → compare/overflow, with a 1 ms tick challenge, and a watchdog timeline with diagnosis tasks.
 import { h, s, clear, fmtSI } from '../core/dom.ts';
+import type { WidgetContext } from './types.ts';
+
+/** A timer configuration: input clock, prescaler divider and reload register. */
+export interface TimerConfig {
+  clkHz: number;
+  div: number;
+  reload: number;
+}
+export interface CheckResult {
+  ok: boolean;
+  text: string;
+}
+/** A watchdog and the times firmware fed it. Times in ms; windowMs 0 (the default) means no window. */
+export interface WatchdogRun {
+  timeoutMs: number;
+  windowMs?: number;
+  feeds: number[];
+  endMs: number;
+}
+export interface WatchdogResult {
+  /** Time of the reset in ms, or null when the watchdog never fired. */
+  resetAt: number | null;
+  reason: 'timeout' | 'early' | null;
+}
+/** A stretch of firmware activity on the timeline. */
+type Task = [name: string, startMs: number, durMs: number];
+/** A call the loop makes each pass, and how long it normally takes. */
+type LoopPart = [name: string, ms: number];
+// blockAt and blockMs come together: in pass `blockAt` the second part takes `blockMs` instead of its usual time.
+type LoopOptions = {
+  /** Feed only in the passes for which this returns true (default: every pass). */
+  feedIf?: (k: number) => boolean;
+  /** Also feed after each part with this name. */
+  extraFeed?: string;
+} & ({ blockAt: number; blockMs: number } | { blockAt?: undefined; blockMs?: undefined });
+/** A watchdog diagnosis task: a trace that ends in a reset and the possible explanations. */
+export interface WatchdogChallenge extends WatchdogRun {
+  title: string;
+  windowMs: number;
+  code: string;
+  tasks: Task[];
+  options: [id: string, text: string, why: string][];
+  /** Id of the correct option. */
+  answer: string;
+}
 
 export const COUNTER_MAX = 65535; // the model's counter and divider are 16 bits wide
 
 /** Timer arithmetic. The counter counts 0..reload inclusive, so one period is (reload + 1) counter ticks. */
-export function timerCalc({ clkHz, div, reload }) {
+export function timerCalc({ clkHz, div, reload }: TimerConfig): { tickHz: number; periodS: number; overflowHz: number } {
   const tickHz = clkHz / div;
   const periodS = (reload + 1) / tickHz;
   return { tickHz, periodS, overflowHz: 1 / periodS };
 }
 
 /** Check a 1 ms tick configuration. Returns { ok, text }. */
-export function checkTick({ clkHz, div, reload }, targetS = 1e-3) {
+export function checkTick({ clkHz, div, reload }: TimerConfig, targetS = 1e-3): CheckResult {
   if (!Number.isInteger(div) || !Number.isInteger(reload))
     return { ok: false, text: 'Divider and reload are register values: whole numbers only.' };
   if (div < 1 || div > COUNTER_MAX + 1)
@@ -48,7 +93,7 @@ export function checkTick({ clkHz, div, reload }, targetS = 1e-3) {
  * Watchdog simulation. feeds: times (ms) at which firmware feeds it. Returns { resetAt, reason } with reason
  * 'timeout' (no feed within timeoutMs), 'early' (windowed watchdog fed before windowMs had passed) or null.
  */
-export function simulateWatchdog({ timeoutMs, windowMs = 0, feeds, endMs }) {
+export function simulateWatchdog({ timeoutMs, windowMs = 0, feeds, endMs }: WatchdogRun): WatchdogResult {
   let last = 0;
   for (const t of [...feeds].sort((a, b) => a - b)) {
     if (t === 0) continue; // the watchdog starts counting at t = 0
@@ -61,14 +106,18 @@ export function simulateWatchdog({ timeoutMs, windowMs = 0, feeds, endMs }) {
 }
 
 // Watchdog diagnosis tasks. tasks: [name, start, duration]; feeds: times in ms.
-function loopTrace(iter, parts, { blockAt, blockMs, feedIf, extraFeed } = {}) {
-  const tasks = [],
-    feeds = [];
+function loopTrace(
+  iter: number,
+  parts: LoopPart[],
+  { blockAt, blockMs, feedIf, extraFeed }: LoopOptions = {},
+): { tasks: Task[]; feeds: number[]; endMs: number } {
+  const tasks: Task[] = [],
+    feeds: number[] = [];
   let t = 0;
   for (let k = 0; k < iter; k++) {
     if (!feedIf || feedIf(k)) feeds.push(t);
     for (const [name, d] of parts) {
-      const dur = k === blockAt && name === parts[1][0] ? blockMs : d;
+      const dur = k === blockAt && name === parts[1][0] ? blockMs! : d; // blockMs is given whenever blockAt is
       tasks.push([name, t, dur]);
       t += dur;
       if (extraFeed && name === extraFeed) feeds.push(t);
@@ -76,7 +125,7 @@ function loopTrace(iter, parts, { blockAt, blockMs, feedIf, extraFeed } = {}) {
   }
   return { tasks, feeds, endMs: t };
 }
-export const CHALLENGES = {
+export const CHALLENGES: Record<string, WatchdogChallenge> = {
   blocking: {
     title: 'Reset during a sensor read',
     timeoutMs: 200,
@@ -176,22 +225,31 @@ export const CHALLENGES = {
 
 const CLOCKS = [8, 16, 32, 48, 80, 100];
 
-export default function mount(el, props = {}, ctx) {
-  let mode = props.mode === 'watchdog' ? 'watchdog' : 'timer';
-  let clkMHz = CLOCKS.includes(props.clockMHz) ? props.clockMHz : 32;
+interface Props {
+  /** 'watchdog' opens the watchdog view; anything else opens the timer. */
+  mode?: string;
+  /** Timer clock in MHz; must be one of the offered clocks. */
+  clockMHz?: number;
+  /** Id of the watchdog task shown first. */
+  challenge?: string;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  let mode: 'timer' | 'watchdog' = props.mode === 'watchdog' ? 'watchdog' : 'timer';
+  let clkMHz = props.clockMHz != null && CLOCKS.includes(props.clockMHz) ? props.clockMHz : 32;
   let div = 1,
     reload = 65535,
     compare = 20000;
-  let tickResult = null,
-    wid = CHALLENGES[props.challenge] ? props.challenge : 'blocking',
-    wAnswer = null,
-    wTimeout = null;
+  let tickResult: CheckResult | null = null,
+    wid = props.challenge != null && CHALLENGES[props.challenge] ? props.challenge : 'blocking',
+    wAnswer: string | null = null,
+    wTimeout: number | null = null;
   const root = h('div', { class: 'timer-lab' });
   el.append(root);
 
   function timerView() {
     const out = h('div', {});
-    const num = (label, val, min, max, set) => {
+    const num = (label: string, val: number, min: number, max: number, set: (v: number) => void) => {
       const inp = h('input', {
         type: 'number',
         min,
@@ -411,7 +469,7 @@ export default function mount(el, props = {}, ctx) {
     });
     const cut = res.resetAt ?? Infinity;
     svg.append(s('text', { x: x0, y: 12, 'font-size': 10 }, 'firmware'));
-    c.tasks.forEach(([name, t, dur], k) => {
+    c.tasks.forEach(([name, t, dur]) => {
       if (t >= cut) return;
       const w = (Math.min(t + dur, cut) - t) * sx;
       svg.append(
@@ -486,7 +544,7 @@ export default function mount(el, props = {}, ctx) {
 
     const fb = h('div', { 'aria-live': 'polite' });
     if (wAnswer) {
-      const o = c.options.find((x) => x[0] === wAnswer);
+      const o = c.options.find((x) => x[0] === wAnswer)!; // wAnswer is always the id of one of this task's options
       const ok = wAnswer === c.answer;
       fb.append(h('p', { class: 'w-msg ' + (ok ? 'ok' : 'bad') }, (ok ? 'Correct. ' : 'No. ') + o[2]));
     }
@@ -503,10 +561,10 @@ export default function mount(el, props = {}, ctx) {
             step: 10,
             value: timeout,
             'aria-label': 'Watchdog timeout in milliseconds',
-            oninput: (e) => {
-              wTimeout = +e.target.value;
+            oninput: (e: Event) => {
+              wTimeout = +(e.target as HTMLInputElement).value;
               draw();
-              root.querySelector('input[type=range]')?.focus({ preventScroll: true });
+              root.querySelector<HTMLElement>('input[type=range]')?.focus({ preventScroll: true });
             },
           }),
           h('output', {}, timeout + ' ms'),
@@ -588,10 +646,12 @@ export default function mount(el, props = {}, ctx) {
       h(
         'div',
         { class: 'w-tabs', role: 'group', 'aria-label': 'Mode' },
-        [
-          ['timer', 'Timer'],
-          ['watchdog', 'Watchdog'],
-        ].map(([id, t]) =>
+        (
+          [
+            ['timer', 'Timer'],
+            ['watchdog', 'Watchdog'],
+          ] as const
+        ).map(([id, t]) =>
           h(
             'button',
             {

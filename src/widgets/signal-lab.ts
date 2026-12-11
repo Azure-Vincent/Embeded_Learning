@@ -1,11 +1,38 @@
 import { h, s, clear } from '../core/dom.ts';
-import { sampleWave, measure, toLogicSingle, toLogicSchmitt, transitions, undefinedFraction } from '../sim/signal.ts';
+import {
+  sampleWave,
+  measure,
+  toLogicSingle,
+  toLogicSchmitt,
+  transitions,
+  undefinedFraction,
+  type WaveShape,
+} from '../sim/signal.ts';
+import type { WidgetContext } from './types.ts';
+
+interface Props {
+  shape?: WaveShape;
+  /** 'clean-edges' starts with a slow, noisy signal and sets the task. */
+  challenge?: string;
+}
+interface State {
+  shape: WaveShape;
+  amp: number;
+  offset: number;
+  freq: number;
+  noise: number;
+  edge: number;
+  schmitt: boolean;
+  vdd: number;
+}
+/** The settings that have a slider. */
+type SliderKey = 'amp' | 'offset' | 'freq' | 'noise' | 'edge';
 
 // An analog voltage against time, the numbers used to describe it, and what a digital input makes of it.
 export const CHALLENGES = { 'clean-edges': { title: 'Get clean edges from a noisy, slow signal' } };
 
-export default function mount(el, props = {}, ctx = {}) {
-  const st = {
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  const st: State = {
     shape: props.shape || (props.challenge ? 'slow' : 'sine'),
     amp: 1.4,
     offset: 1.65,
@@ -26,9 +53,9 @@ export default function mount(el, props = {}, ctx = {}) {
   const read = h('div', { class: 'w-readout' }),
     msg = h('div', { class: 'w-msg' }),
     eq = h('p', { class: 'w-note' });
-  const field = (label, key, min, max, step, unit) => {
+  const field = (label: string, key: SliderKey, min: number, max: number, step: number, unit: string) => {
     const out = h('output');
-    const inp = h('input', {
+    const inp: HTMLInputElement = h('input', {
       type: 'range',
       min,
       max,
@@ -44,12 +71,12 @@ export default function mount(el, props = {}, ctx = {}) {
     inp.addEventListener('input', () => (out.textContent = st[key] + unit));
     return h('div', { class: 'w-field' }, h('label', {}, label), inp, out);
   };
-  const shape = h(
+  const shape: HTMLSelectElement = h(
     'select',
     {
       'aria-label': 'Waveform',
       onchange: () => {
-        st.shape = shape.value;
+        st.shape = shape.value as WaveShape;
         draw();
       },
     },
@@ -60,7 +87,7 @@ export default function mount(el, props = {}, ctx = {}) {
       ['slow', 'Square with slow edges'],
     ].map(([v, t]) => h('option', { value: v, selected: v === st.shape }, t)),
   );
-  const sch = h('input', {
+  const sch: HTMLInputElement = h('input', {
     type: 'checkbox',
     checked: st.schmitt,
     onchange: () => {
@@ -69,11 +96,11 @@ export default function mount(el, props = {}, ctx = {}) {
     },
   });
 
-  function draw() {
+  function draw(): void {
     const v = sampleWave(st, 400),
       m = measure(v);
-    const X = (i) => 46 + (i / 399) * 584,
-      Y = (volts) => 170 - (volts / 4) * 160;
+    const X = (i: number): number => 46 + (i / 399) * 584,
+      Y = (volts: number): number => 170 - (volts / 4) * 160;
     clear(svg);
     // undefined band between VIL and VIH
     svg.append(
@@ -106,7 +133,7 @@ export default function mount(el, props = {}, ctx = {}) {
       }),
     );
     const bits = st.schmitt ? toLogicSchmitt(v, VIL, VIH, v[0] > st.offset ? 1 : 0) : toLogicSingle(v, st.vdd / 2);
-    const LY = (b) => (b ? 215 : 265);
+    const LY = (b: number): number => (b ? 215 : 265);
     svg.append(
       s('text', { x: 40, y: 219, 'font-size': 10, 'text-anchor': 'end' }, '1'),
       s('text', { x: 40, y: 269, 'font-size': 10, 'text-anchor': 'end' }, '0'),

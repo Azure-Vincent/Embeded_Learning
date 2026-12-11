@@ -9,6 +9,7 @@ import {
   simulateDebounce,
   fmtR,
   eSeriesValues,
+  type DebounceResult,
 } from '../sim/electronics.ts';
 import {
   svg,
@@ -30,7 +31,13 @@ import {
   equation,
   messages,
   note,
+  type Message,
+  type MessageKind,
+  type Point,
+  type Scale,
+  type Tick,
 } from '../sim/electronics-draw.ts';
+import type { WidgetContext } from './types.ts';
 
 const VCC = 3.3,
   RP = 10e3,
@@ -38,10 +45,10 @@ const VCC = 3.3,
   VT_HIGH = 0.7 * VCC,
   WINDOW = 0.08,
   PIN_LIMIT = 8e-3;
-const fT = (t) => (isFinite(t) ? fmtSI(t, 's') : 'never');
+const fT = (t: number): string => (isFinite(t) ? fmtSI(t, 's') : 'never');
 
 /** Verdict on a debounce run for one press and one release (two clean edges expected). */
-export function debounceVerdict(sim) {
+export function debounceVerdict(sim: DebounceResult): { level: MessageKind; text: string } {
   if (sim.outEdges === 0)
     return {
       level: 'bad',
@@ -66,9 +73,25 @@ export function debounceVerdict(sim) {
   return { level: 'ok', text: `One press, one clean pair of edges, reported ${fT(delay)} after contact. ` };
 }
 
-export default function mount(el, props = {}) {
-  const num = (x, d) => (x == null || isNaN(+x) ? d : +x);
-  const st = {
+/** Numbers may arrive as strings when written in lesson content. */
+interface Props {
+  mode?: string;
+  r?: number | string;
+  c?: number | string;
+}
+interface State {
+  mode: 'charge' | 'debounce';
+  r: number;
+  c: number;
+  dir: 'charge' | 'discharge';
+  thPct: number;
+  bounce: number;
+  seed: number;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, _ctx: Partial<WidgetContext> = {}): void {
+  const num = (x: number | string | undefined, d: number): number => (x == null || isNaN(+x) ? d : +x);
+  const st: State = {
     mode: props.mode === 'debounce' ? 'debounce' : 'charge',
     r: num(props.r, 10e3),
     c: num(props.c, 100e-9),
@@ -199,7 +222,8 @@ export default function mount(el, props = {}) {
             'ideal source that steps instantly, ideal capacitor (no leakage, no series resistance), nothing connected to the capacitor node. Real capacitors are often ±10 % or ±20 %, so real time constants vary by that much.',
           ),
     );
-    deb ? debounce() : charge();
+    if (deb) debounce();
+    else charge();
   }
 
   function charge() {
@@ -211,7 +235,7 @@ export default function mount(el, props = {}) {
     const tTh = rcTimeTo(v0, vf, vth, tau),
       tEnd = 5 * tau;
     const sc = scale({ x: 44, y: 150, w: 280, h: 120 }, 0, tEnd, 0, VCC * 1.08);
-    const pts = [];
+    const pts: Point[] = [];
     for (let k = 0; k <= 120; k++) {
       const t = (tEnd * k) / 120;
       pts.push([sc.x(t), sc.y(rcVoltage(v0, vf, t, tau))]);
@@ -282,7 +306,7 @@ export default function mount(el, props = {}) {
         ? `t = −τ × ln(1 − Vth/Vs) = −${fT(tau)} × ln(1 − ${vth.toFixed(2)}/3.3) = ${fT(tTh)}`
         : `t = −τ × ln(Vth/Vs) = −${fT(tau)} × ln(${vth.toFixed(2)}/3.3) = ${fT(tTh)}`,
     ]);
-    const m = [];
+    const m: Message[] = [];
     if (VCC / st.r > PIN_LIMIT)
       m.push([
         'warn',
@@ -309,10 +333,10 @@ export default function mount(el, props = {}) {
     });
     const X = { x: 44, w: 270 },
       n = sim.raw.length,
-      tx = (k) => X.x + (k / (n - 1)) * X.w;
-    const row = (y, hgt) => scale({ x: X.x, y, w: X.w, h: hgt }, 0, WINDOW, 0, 1);
-    const digital = (arr, sc0) => {
-      const p = [];
+      tx = (k: number) => X.x + (k / (n - 1)) * X.w;
+    const row = (y: number, hgt: number) => scale({ x: X.x, y, w: X.w, h: hgt }, 0, WINDOW, 0, 1);
+    const digital = (arr: number[], sc0: Scale): Point[] => {
+      const p: Point[] = [];
       let prev = arr[0];
       p.push([tx(0), sc0.y(prev * 0.8 + 0.1)]);
       for (let k = 1; k < n; k++) {
@@ -327,8 +351,8 @@ export default function mount(el, props = {}) {
     const r1 = row(178, 44),
       r2 = scale({ x: X.x, y: 244, w: X.w, h: 84 }, 0, WINDOW, 0, VCC * 1.05),
       r3 = row(350, 44);
-    const ticks = [0, 20, 40, 60, 80].map((ms) => [ms / 1000, ms + ' ms']);
-    const vcPts = [];
+    const ticks = [0, 20, 40, 60, 80].map((ms): Tick => [ms / 1000, ms + ' ms']);
+    const vcPts: Point[] = [];
     for (let k = 0; k < n; k += 2) vcPts.push([tx(k), r2.y(sim.vc[k])]);
     clear(fig).append(
       svg(
@@ -389,7 +413,7 @@ export default function mount(el, props = {}) {
       `falls to 0.3 × VDD after  −τ × ln(0.3) = ${fT(-tauD * Math.log(0.3))} of continuous contact`,
     ]);
     const v = debounceVerdict(sim),
-      m = [
+      m: Message[] = [
         [
           v.level,
           v.text +

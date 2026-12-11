@@ -3,15 +3,174 @@
 // The GDB front end below is a re-implementation of a subset of GDB's commands and output formats: a scripted
 // stand-in for practising the workflow, not GDB itself.
 import { h, clear, append } from '../core/dom.ts';
-import { ArmSim, SCB } from '../sim/armsim.ts';
-import { DEBUG_PROGRAMS, b64ToBytes, TOOLCHAIN } from '../sim/fwimages.ts';
+import { ArmSim } from '../sim/armsim.ts';
+import {
+  DEBUG_PROGRAMS,
+  b64ToBytes,
+  TOOLCHAIN,
+  type DebugFunc,
+  type DebugProgram,
+  type DebugProgramName,
+  type DebugVar,
+  type DisasmEntry,
+} from '../sim/fwimages.ts';
+import type { WidgetContext } from './types.ts';
+
+/* ------------------------------------------------------------------ types */
+
+/** A C type as the expression evaluator sees it. `name` is how gdb prints it. */
+export interface IntType {
+  k: 'int';
+  size: number;
+  /** 1 for signed, 0 for unsigned. */
+  signed: number;
+  /** Printed as a character as well as a number. */
+  char?: boolean;
+  name: string;
+}
+export interface PtrType {
+  k: 'ptr';
+  to: CType;
+  name: string;
+}
+export interface ArrType {
+  k: 'arr';
+  of: CType;
+  n: number;
+  name: string;
+}
+export interface FuncType {
+  k: 'func';
+  name: string;
+}
+export interface VoidType {
+  k: 'void';
+  name: string;
+  /** 1, as in GNU C, so that arithmetic on void pointers works. */
+  size: number;
+}
+export type CType = IntType | PtrType | ArrType | FuncType | VoidType;
+
+/**
+ * The result of evaluating an expression. Scalars carry `v`; arrays and functions carry only `addr`.
+ * `addr` is set when the value lives in memory (an lvalue), `reg` when it is a register (16 = xpsr).
+ */
+export interface Value {
+  t: CType;
+  v?: number;
+  addr?: number;
+  reg?: number;
+  /** An unknown convenience variable such as $foo: gdb prints "void". */
+  voidval?: boolean;
+}
+type Scalar = Value & { v: number };
+const isScalar = (x: Value): x is Scalar => x.v !== undefined;
+
+/** A row of the line table with its flags split out (non-zero means set). */
+interface LineInfo {
+  addr: number;
+  file: string;
+  line: number;
+  stmt: number;
+  pe: number;
+  end: number;
+}
+/** The address range [start, end) of the statement of one source line. */
+export interface StmtRange {
+  file: string;
+  line: number;
+  start: number;
+  end: number;
+}
+/** A stack frame of compiled code. `inner` marks frame #0, where pc is the next instruction to run. */
+export interface CodeFrame {
+  sig?: false;
+  pc: number;
+  sp: number;
+  func: DebugFunc | null;
+  inner: boolean;
+}
+/** The "<signal handler called>" pseudo-frame: an exception frame of 8 words on the stack at `cfa`. */
+export interface SignalFrame {
+  sig: true;
+  cfa: number;
+  frame?: number;
+}
+export type Frame = CodeFrame | SignalFrame;
+
+export interface Breakpoint {
+  kind: 'bp';
+  num: number;
+  addr: number;
+  on: boolean;
+  hits: number;
+  temp: boolean;
+}
+export interface Watchpoint {
+  kind: 'wp';
+  num: number;
+  addr: number;
+  size: number;
+  t: CType;
+  expr: string;
+  on: boolean;
+  hits: number;
+}
+/** Why the target stopped. `done` is a private stop condition of run() being met; `step` a finished step. */
+export type Stop =
+  | { type: 'bp'; bp: Breakpoint }
+  | { type: 'wp'; wp: Watchpoint; old: number | undefined; now: number | undefined }
+  | { type: 'lockup' }
+  | { type: 'sigint' }
+  | { type: 'done' }
+  | { type: 'step' };
+
+/** A resolved location. File and line are absent for *address and null when the address has no line. */
+interface Location {
+  addr: number;
+  file?: string | null;
+  line?: number | null;
+  func?: DebugFunc;
+  star?: boolean;
+}
+interface ListPos {
+  file: string;
+  line: number;
+  centre: boolean;
+}
+
+export type ScenarioName = 'tour' | 'hardfault' | 'stuck-loop' | 'bad-pointer';
+export interface CheckResult {
+  ok: boolean;
+  msg: string;
+}
+export interface ScenarioQuestion {
+  id: string;
+  q: string;
+  hints: string[];
+  check(t: string): CheckResult;
+  answer: string;
+}
+/** A guided step: the session flag that marks it done, its label, and the command that does it. */
+export type ScenarioStep = [flag: string, label: string, command: string];
+export interface ScenarioInfo {
+  title: string;
+  brief: string;
+  steps?: ScenarioStep[];
+  questions: ScenarioQuestion[];
+  wrap: string;
+}
+
+export interface Props {
+  scenario?: string;
+}
 
 /* ------------------------------------------------------------------ helpers */
 
-const hx = (n) => '0x' + (n >>> 0).toString(16);
-const hx8 = (n) => '0x' + (n >>> 0).toString(16).padStart(8, '0');
+const hx = (n: number): string => '0x' + (n >>> 0).toString(16);
+const hx8 = (n: number): string => '0x' + (n >>> 0).toString(16).padStart(8, '0');
 const REG_NAMES = ['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8', 'r9', 'r10', 'r11', 'r12', 'sp', 'lr', 'pc'];
-const BASE_TYPES = {
+const BASE_TYPES: Record<string, [size: number, signed: number]> = {
   'unsigned int': [4, 0],
   int: [4, 1],
   'unsigned char': [1, 0],
@@ -30,22 +189,32 @@ const BASE_TYPES = {
   unsigned: [4, 0],
 };
 const CHARLIKE = new Set(['char', 'unsigned char', 'signed char', 'uint8_t', 'int8_t']);
-const T_INT = { k: 'int', size: 4, signed: 1, name: 'int' };
-const T_UINT = { k: 'int', size: 4, signed: 0, name: 'unsigned int' };
-const T_LONG = { k: 'int', size: 4, signed: 1, name: 'long' };
+const T_INT: IntType = { k: 'int', size: 4, signed: 1, name: 'int' };
+const T_UINT: IntType = { k: 'int', size: 4, signed: 0, name: 'unsigned int' };
+const T_LONG: IntType = { k: 'int', size: 4, signed: 1, name: 'long' };
 
 class GdbError extends Error {}
 
 /** gdb's rendering of a byte inside a string or character literal. */
-function escChar(c, quote) {
-  const named = { 7: '\\a', 8: '\\b', 9: '\\t', 10: '\\n', 11: '\\v', 12: '\\f', 13: '\\r', 27: '\\033', 92: '\\\\' };
+function escChar(c: number, quote: number): string {
+  const named: Record<number, string> = {
+    7: '\\a',
+    8: '\\b',
+    9: '\\t',
+    10: '\\n',
+    11: '\\v',
+    12: '\\f',
+    13: '\\r',
+    27: '\\033',
+    92: '\\\\',
+  };
   if (named[c]) return named[c];
   if (c === quote) return '\\' + String.fromCharCode(c);
   if (c >= 32 && c < 127) return String.fromCharCode(c);
   return '\\' + c.toString(8).padStart(3, '0');
 }
 /** gdb's rendering of a char array: quoted segments, runs longer than 9 collapsed, trailing NULs dropped. */
-export function gdbString(bytes, stopAtNul = false) {
+export function gdbString(bytes: number[] | Uint8Array, stopAtNul = false): string {
   let arr = [...bytes];
   if (stopAtNul) {
     const z = arr.indexOf(0);
@@ -64,7 +233,7 @@ export function gdbString(bytes, stopAtNul = false) {
     arr = arr.slice(0, Math.max(end, arr.length - 1)); // one terminating NUL is implied by the closing quote
     if (tail > 1) arr = [...bytes].slice(0, bytes.length - 1);
   }
-  const parts = [];
+  const parts: string[] = [];
   let cur = '';
   for (let i = 0; i < arr.length;) {
     let j = i;
@@ -87,7 +256,7 @@ export function gdbString(bytes, stopAtNul = false) {
 
 /* ------------------------------------------------------------------ the session */
 
-export const SCENARIO_PROGRAM = {
+export const SCENARIO_PROGRAM: Record<ScenarioName, DebugProgramName> = {
   tour: 'tour',
   hardfault: 'hardfault',
   'stuck-loop': 'stuck',
@@ -108,9 +277,45 @@ const HELP = `[sim] Commands this simulation understands (abbreviations as in GD
 Expressions: variables, $pc $sp $lr $r0.., numbers, casts such as *(uint32_t *)0x40003004, {int}0x20000000, a[i], &x, *p, x@n.
 Not modelled: threads, tbreak conditions, display, python, TUI, flash commands other than load.`;
 
+const isScenario = (name: string): name is ScenarioName =>
+  Boolean((SCENARIO_PROGRAM as Record<string, DebugProgramName | undefined>)[name]);
+
 export class GdbSession {
-  constructor(scenario = 'tour') {
-    this.scenario = SCENARIO_PROGRAM[scenario] ? scenario : 'tour';
+  scenario: ScenarioName;
+  prog: DebugProgram;
+  sim: ArmSim;
+  connected: boolean;
+  /** `load` has written the program to flash. */
+  loaded: boolean;
+  /** The target was resumed and has not stopped: gdb is not reading commands. */
+  running: boolean;
+  bps: (Breakpoint | Watchpoint)[];
+  nextBp: number;
+  /** Value history: $1, $2, ... */
+  hist: Value[];
+  /** Selected frame number. */
+  sel: number;
+  /** What the learner has done so far ('connect', 'load', 'hit:main', ...); the guided steps test these. */
+  flags: Set<string>;
+  /** The last command, repeated by an empty line. */
+  last: string;
+  listPos: ListPos | null;
+  /** Where the next plain `x` continues. */
+  xNext: number | null;
+  xFmt: { n: number; f: string; u: number };
+  /** Lines of the OpenOCD terminal. */
+  ocd: string[];
+  rows: LineInfo[];
+  stmtRows: LineInfo[];
+  /** file name -> source lines */
+  src: Record<string, string[]>;
+  mainFile: string;
+  intro: string;
+  /** Cached backtrace; cleared whenever the target state changes. */
+  _frames: Frame[] | null = null;
+
+  constructor(scenario: string = 'tour') {
+    this.scenario = isScenario(scenario) ? scenario : 'tour';
     this.prog = DEBUG_PROGRAMS[SCENARIO_PROGRAM[this.scenario]];
     this.sim = new ArmSim();
     this.connected = false;
@@ -146,13 +351,13 @@ export class GdbSession {
   }
 
   /* ---------- symbols, lines, types ---------- */
-  funcAt(pc) {
+  funcAt(pc: number): DebugFunc | null {
     return this.prog.funcs.find((f) => pc >= f.lo && pc < f.hi) || null;
   }
-  func(name) {
+  func(name: string): DebugFunc | null {
     return this.prog.funcs.find((f) => f.name === name) || null;
   }
-  sym(addr) {
+  sym(addr: number): string | null {
     addr >>>= 0;
     const f = this.funcAt(addr);
     if (f) return f.name + (addr > f.lo ? '+' + (addr - f.lo) : '');
@@ -161,27 +366,27 @@ export class GdbSession {
     );
     return o ? o.name + (addr > o.addr ? '+' + (addr - o.addr) : '') : null;
   }
-  symTag(addr) {
+  symTag(addr: number): string {
     const s = this.sym(addr);
     return s ? ` <${s}>` : '';
   }
-  stmtAt(pc) {
+  stmtAt(pc: number): StmtRange | null {
     const rs = this.stmtRows;
     let i = -1;
     for (let k = 0; k < rs.length && rs[k].addr <= pc; k++) i = k;
     if (i < 0 || rs[i].end || rs[i].line === 0 || !rs[i + 1]) return null;
     return { file: rs[i].file, line: rs[i].line, start: rs[i].addr, end: rs[i + 1].addr };
   }
-  srcLine(file, line) {
+  srcLine(file: string, line: number): string {
     const l = this.src[file];
     return l && l[line - 1] !== undefined ? `${line}\t${l[line - 1]}` : `${line}\tin ${file}`;
   }
-  afterPrologue(f) {
+  afterPrologue(f: DebugFunc): number {
     const r = this.rows.find((x) => x.addr >= f.lo && x.addr < f.hi && x.pe);
     return r ? r.addr : f.lo;
   }
-  parseType(text) {
-    let t = text
+  parseType(text: string): CType {
+    const t = text
       .replace(/\b(const|volatile)\b/g, '')
       .replace(/\s+/g, ' ')
       .trim()
@@ -189,7 +394,7 @@ export class GdbSession {
       .replace(/\*/g, ' *')
       .replace(/ +/g, ' ');
     const name = text.trim();
-    let m = t.match(/^(.*)\[(\d+)\]$/);
+    const m = t.match(/^(.*)\[(\d+)\]$/);
     if (m) return { k: 'arr', of: this.parseType(m[1]), n: +m[2], name };
     if (/\(\s?\*\)/.test(t)) return { k: 'ptr', to: { k: 'func', name: 'void ()' }, name };
     if (t.endsWith('*')) return { k: 'ptr', to: this.parseType(t.slice(0, -1)), name };
@@ -202,23 +407,23 @@ export class GdbSession {
     }
     throw new GdbError(`No symbol "${t}" in current context.`);
   }
-  sizeOf(t) {
+  sizeOf(t: CType): number {
     return t.k === 'arr' ? t.n * this.sizeOf(t.of) : t.k === 'ptr' ? 4 : t.k === 'func' ? 1 : t.size;
   }
 
   /* ---------- memory ---------- */
-  mem(addr, size) {
+  mem(addr: number, size: number): number {
     const v = this.sim.peek(addr >>> 0, size);
     if (v === undefined) throw new GdbError(`Cannot access memory at address ${hx(addr)}`);
     return v;
   }
-  bytes(addr, n) {
-    const out = [];
+  bytes(addr: number, n: number): number[] {
+    const out: number[] = [];
     for (let i = 0; i < n; i++) out.push(this.mem(addr + i, 1));
     return out;
   }
-  cstring(addr, max = 200) {
-    const out = [];
+  cstring(addr: number, max = 200): number[] {
+    const out: number[] = [];
     for (let i = 0; i < max; i++) {
       const b = this.mem(addr + i, 1);
       if (!b) break;
@@ -228,15 +433,15 @@ export class GdbSession {
   }
 
   /* ---------- frames ---------- */
-  frames() {
+  frames(): Frame[] {
     if (this._frames) return this._frames;
     const s = this.sim,
-      out = [];
+      out: Frame[] = [];
     let pc = s.r[15],
       sp = s.r[13],
       r7 = s.r[7],
-      lr = s.r[14];
-    const p16 = (a) => s.peek(a, 2) ?? 0;
+      lr: number | undefined = s.r[14];
+    const p16 = (a: number): number => s.peek(a, 2) ?? 0;
     for (let level = 0; level < 16; level++) {
       const f = this.funcAt(pc);
       out.push({ pc, sp, func: f, inner: out.length === 0 });
@@ -245,8 +450,8 @@ export class GdbSession {
       const isPush = (i0 & 0xff00) === 0xb500;
       let n = 0;
       for (let b = 0; b < 9; b++) if (i0 & (1 << b)) n++;
-      let ret,
-        cfa,
+      let ret: number,
+        cfa: number,
         r7c = r7;
       try {
         if (isPush) {
@@ -272,15 +477,16 @@ export class GdbSession {
         if (ret === 0xffffffff) break;
         if (ret >>> 28 === 0xf) {
           // EXC_RETURN: the caller is an exception frame on the stack
-          out.push({ sig: true, cfa });
+          const sigFrame: SignalFrame = { sig: true, cfa };
+          out.push(sigFrame);
           pc = this.mem(cfa + 24, 4) & ~1;
           lr = this.mem(cfa + 20, 4);
           sp = cfa + 32 + ((this.mem(cfa + 28, 4) >>> 9) & 1) * 4;
           r7 = r7c;
-          out[out.length - 1].frame = cfa;
+          sigFrame.frame = cfa;
           continue;
         }
-      } catch (e) {
+      } catch {
         break;
       }
       pc = (ret & ~1) >>> 0;
@@ -291,34 +497,34 @@ export class GdbSession {
     this._frames = out;
     return out;
   }
-  frame() {
+  frame(): Frame {
     const fr = this.frames();
     return fr[Math.min(this.sel, fr.length - 1)];
   }
   /** Line lookup for a frame: outer frames hold a return address, so look up the instruction before it. */
-  frameLine(fr) {
+  frameLine(fr: Frame): StmtRange | null {
     return fr.sig ? null : this.stmtAt(fr.inner ? fr.pc : fr.pc - 1);
   }
-  varsOf(fr, params) {
-    if (!fr.func) return [];
+  varsOf(fr: Frame, params: boolean): DebugVar[] {
+    if (fr.sig || !fr.func) return [];
     const at = fr.inner ? fr.pc : fr.pc - 1;
     return fr.func.vars.filter((v) => v.param === params && at >= v.lo && at < v.hi);
   }
-  localValue(fr, v) {
+  localValue(fr: CodeFrame, v: DebugVar): Value {
     const t = this.parseType(v.type);
     return this.load(t, (fr.sp + v.sp) >>> 0);
   }
-  describe(fr, level) {
+  describe(fr: Frame, level?: number): string {
     const tag = level === undefined ? '' : `#${String(level).padEnd(3)}`;
     if (fr.sig) return `${tag}<signal handler called>`;
     if (!fr.func) return `${tag}${hx8(fr.pc)} in ?? ()`;
     const ln = this.frameLine(fr);
     const args = this.varsOf(fr, true)
       .map((v) => {
-        let t;
+        let t: string;
         try {
           t = this.fmt(this.localValue(fr, v), null, false);
-        } catch (e) {
+        } catch {
           t = '<error>';
         }
         return `${v.name}=${t}`;
@@ -328,13 +534,13 @@ export class GdbSession {
     return `${tag}${mid && (level === undefined || level > 0 || (ln && fr.pc !== ln.start) || !ln) ? hx8(fr.pc) + ' in ' : ''}${fr.func.name} (${args})${ln ? ` at src/${ln.file}:${ln.line}` : ''}`;
   }
   /** What gdb prints when the target stops: frame line (if the function changed) and the source line. */
-  where(prevFunc) {
+  where(prevFunc?: DebugFunc | null): string {
     this._frames = null;
     this.sel = 0;
     const fr = this.frames()[0];
     const ln = this.frameLine(fr);
-    if (!fr.func) return this.describe(fr);
-    const lines = [];
+    if (fr.sig || !fr.func) return this.describe(fr);
+    const lines: string[] = [];
     const mid = ln && fr.pc !== ln.start;
     if (fr.func !== prevFunc) lines.push(this.describe(fr));
     if (ln) {
@@ -343,7 +549,7 @@ export class GdbSession {
     }
     return lines.join('\n');
   }
-  ocdHalt(reason) {
+  ocdHalt(reason: string): void {
     const s = this.sim;
     this.ocd.push(
       `target halted due to ${reason}, current mode: ${s.ipsr === 3 ? 'Handler HardFault' : 'Thread'}`,
@@ -352,7 +558,7 @@ export class GdbSession {
   }
 
   /* ---------- values and expressions ---------- */
-  load(t, addr) {
+  load(t: CType, addr: number): Value {
     if (t.k === 'arr' || t.k === 'func') return { t, addr };
     if (t.k === 'void') throw new GdbError('Attempt to take contents of a non-pointer value.');
     let v = this.mem(addr, t.k === 'ptr' ? 4 : t.size);
@@ -362,12 +568,12 @@ export class GdbSession {
     }
     return { t, v, addr };
   }
-  rval(x) {
+  rval(x: Value): Value {
     if (x.t.k === 'arr') return { t: { k: 'ptr', to: x.t.of, name: x.t.of.name + ' *' }, v: x.addr };
     if (x.t.k === 'func') return { t: { k: 'ptr', to: x.t, name: 'void (*)()' }, v: x.addr };
     return x;
   }
-  store(lv, value) {
+  store(lv: Value, value: number): void {
     if (lv.reg !== undefined) {
       if (lv.reg === 16) this.sim.xpsr = value >>> 0;
       else this.sim.r[lv.reg] = lv.reg === 15 ? value & ~1 : value;
@@ -375,7 +581,8 @@ export class GdbSession {
       return;
     }
     if (lv.addr === undefined || lv.t.k === 'arr') throw new GdbError('Left operand of assignment is not an lvalue.');
-    const size = lv.t.k === 'ptr' ? 4 : lv.t.size;
+    // A function has no size: nothing is written.
+    const size = lv.t.k === 'ptr' ? 4 : lv.t.k === 'func' ? 0 : lv.t.size;
     if (!this.sim.poke(lv.addr, size, value >>> 0)) {
       if (this.sim.region(lv.addr))
         throw new GdbError(
@@ -384,14 +591,16 @@ export class GdbSession {
       throw new GdbError(`Cannot access memory at address ${hx(lv.addr)}`);
     }
   }
-  fmt(x, f, top = true) {
+  fmt(x: Value, f: string | null, top = true): string {
     const t = x.t;
+    // Arrays and functions always carry an address; an absent scalar value formats as 0, as it always did.
+    const at = x.addr ?? 0;
     if (t.k === 'arr') {
       const size = this.sizeOf(t.of);
-      if (!f && t.of.k === 'int' && t.of.char) return gdbString(this.bytes(x.addr, t.n));
-      const items = [];
-      for (let i = 0; i < t.n; i++) items.push(this.fmt(this.load(t.of, x.addr + i * size), f, false));
-      const out = [];
+      if (!f && t.of.k === 'int' && t.of.char) return gdbString(this.bytes(at, t.n));
+      const items: string[] = [];
+      for (let i = 0; i < t.n; i++) items.push(this.fmt(this.load(t.of, at + i * size), f, false));
+      const out: string[] = [];
       for (let i = 0; i < items.length;) {
         let j = i;
         while (j < items.length && items[j] === items[i]) j++;
@@ -401,8 +610,8 @@ export class GdbSession {
       }
       return `{${out.join(', ')}}`;
     }
-    if (t.k === 'func') return `{${t.name}} ${hx(x.addr)}${this.symTag(x.addr)}`;
-    const v = x.v;
+    if (t.k === 'func') return `{${t.name}} ${hx(at)}${this.symTag(at)}`;
+    const v = x.v ?? 0;
     if (f === 'x') return hx(v);
     if (f === 'd') return String(v | 0);
     if (f === 'u') return String(v >>> 0);
@@ -414,24 +623,24 @@ export class GdbSession {
       if (t.to.k === 'func')
         return `${top ? `(${t.name}) ` : ''}${hx(u)}${this.symTag(this.funcAt(u & ~1) ? u & ~1 : u)}`;
       if (t.to.k === 'int' && t.to.char) {
-        let str = '';
+        let str: string;
         try {
           str = ' ' + gdbString(this.cstring(u), true);
-        } catch (e) {
+        } catch {
           str = '';
         }
         return `${hx(u)}${this.symTag(u)}${str}`;
       }
       return `${top ? `(${t.name}) ` : ''}${hx(u)}${this.symTag(u)}`;
     }
-    if (t.char) return `${v} '${escChar(v & 0xff, 39)}'`;
-    return String(t.signed ? v | 0 : v >>> 0);
+    if (t.k === 'int' && t.char) return `${v} '${escChar(v & 0xff, 39)}'`;
+    return String(t.k === 'int' && t.signed ? v | 0 : v >>> 0);
   }
 
-  tokens(text) {
-    const out = [];
+  tokens(text: string): string[] {
+    const out: string[] = [];
     const re =
-      /\s*(0x[0-9a-fA-F]+|\d+|\$[A-Za-z_]\w*|\$\$?\d*|[A-Za-z_]\w*|<<|>>|==|!=|<=|>=|&&|\|\||->|[-+*\/%&|^~!<>=()[\]{}@.,])/y;
+      /\s*(0x[0-9a-fA-F]+|\d+|\$[A-Za-z_]\w*|\$\$?\d*|[A-Za-z_]\w*|<<|>>|==|!=|<=|>=|&&|\|\||->|[-+*/%&|^~!<>=()[\]{}@.,])/y;
     let pos = 0;
     while (pos < text.length) {
       if (/^\s*$/.test(text.slice(pos))) break;
@@ -443,36 +652,36 @@ export class GdbSession {
     }
     return out;
   }
-  isTypeWord(w) {
+  isTypeWord(w: string | undefined): boolean {
     return (
       w !== undefined &&
       (w in BASE_TYPES || w in this.prog.typedefs || ['void', 'const', 'volatile', 'signed'].includes(w))
     );
   }
   /** Evaluate a C-like expression in the selected frame. */
-  eval(text) {
+  eval(text: string): Value {
     const tk = this.tokens(text);
     if (!tk.length) throw new GdbError('Argument required (expression to compute).');
     let i = 0;
     const peek = () => tk[i],
       take = () => tk[i++];
-    const expect = (c) => {
+    const expect = (c: string): void => {
       if (take() !== c) throw new GdbError('A syntax error in expression, near `' + tk.slice(i - 1).join(' ') + "'.");
     };
-    const num = (x) => {
+    const num = (x: Value): Scalar => {
       const r = this.rval(x);
-      if (r.v === undefined) throw new GdbError('Attempt to use a non-scalar value in arithmetic.');
+      if (!isScalar(r)) throw new GdbError('Attempt to use a non-scalar value in arithmetic.');
       return r;
     };
-    const arith = (a, b, v) => ({
+    const arith = (a: Value, b: Value, v: number): Value => ({
       t:
         (a.t.k === 'int' && !a.t.signed && a.t.size === 4) || (b.t.k === 'int' && !b.t.signed && b.t.size === 4)
           ? T_UINT
           : T_INT,
       v,
     });
-    const typeName = () => {
-      const words = [];
+    const typeName = (): CType => {
+      const words: string[] = [];
       while (this.isTypeWord(peek())) words.push(take());
       let t = words.join(' ');
       while (peek() === '*') {
@@ -490,7 +699,7 @@ export class GdbSession {
       }
       return this.parseType(t);
     };
-    const primary = () => {
+    const primary = (): Value => {
       const t = take();
       if (t === undefined) throw new GdbError("A syntax error in expression, near `'.");
       if (t === '(') {
@@ -523,26 +732,30 @@ export class GdbSession {
             throw new GdbError(this.hist.length ? `History has not yet reached $${idx}.` : 'History is empty.');
           return this.hist[idx - 1];
         }
-        const alias = { fp: 7, cpsr: 16, xpsr: 16, r13: 13, r14: 14, r15: 15, msp: 13 };
+        const alias: Record<string, number> = { fp: 7, cpsr: 16, xpsr: 16, r13: 13, r14: 14, r15: 15, msp: 13 };
         const r = name in alias ? alias[name] : REG_NAMES.indexOf(name);
-        if (r < 0) return { t: { k: 'void', name: 'void' }, v: undefined, voidval: true };
+        if (r < 0) return { t: { k: 'void', name: 'void', size: 1 }, v: undefined, voidval: true };
         this.needTarget();
         const fr = this.frame();
         const v =
           r === 16
             ? this.sim.xpsr
             : this.sel > 0 && r === 15
-              ? fr.pc
+              ? fr.sig
+                ? undefined
+                : fr.pc
               : this.sel > 0 && r === 13
-                ? fr.sp
+                ? fr.sig
+                  ? undefined
+                  : fr.sp
                 : this.sim.r[r];
-        const ty =
+        const ty: CType =
           r === 15
             ? { k: 'ptr', to: { k: 'func', name: 'void ()' }, name: 'void (*)()' }
             : r === 13
-              ? { k: 'ptr', to: { k: 'void', name: 'void' }, name: 'void *' }
+              ? { k: 'ptr', to: { k: 'void', name: 'void', size: 1 }, name: 'void *' }
               : T_LONG;
-        return { t: ty, v: ty === T_LONG ? v | 0 : v, reg: r };
+        return { t: ty, v: ty === T_LONG ? (v ?? 0) | 0 : v, reg: r };
       }
       if (/^[A-Za-z_]/.test(t)) {
         if (t === 'sizeof') {
@@ -558,7 +771,7 @@ export class GdbSession {
         }
         if (this.connected) {
           const fr = this.frame();
-          if (fr && fr.func) {
+          if (fr && !fr.sig && fr.func) {
             const lv = [...this.varsOf(fr, false), ...this.varsOf(fr, true)].find((v) => v.name === t);
             if (lv) return this.localValue(fr, lv);
           }
@@ -586,7 +799,7 @@ export class GdbSession {
       }
       throw new GdbError('A syntax error in expression, near `' + tk.slice(i - 1).join(' ') + "'.");
     };
-    const postfix = () => {
+    const postfix = (): Value => {
       let v = primary();
       while (peek() === '[') {
         take();
@@ -594,13 +807,13 @@ export class GdbSession {
         expect(']');
         const p = this.rval(v);
         if (p.t.k !== 'ptr') throw new GdbError('cannot subscript something of type `' + v.t.name + "'");
-        v = this.load(p.t.to, (p.v + idx.v * this.sizeOf(p.t.to)) >>> 0);
+        v = this.load(p.t.to, ((p.v ?? 0) + idx.v * this.sizeOf(p.t.to)) >>> 0);
       }
       if (peek() === '.' || peek() === '->')
         throw new GdbError('[sim] struct members are not modelled; the bundled programs have none.');
       return v;
     };
-    const unary = () => {
+    const unary = (): Value => {
       const t = peek();
       if (t === '(' && this.isTypeWord(tk[i + 1])) {
         take();
@@ -619,12 +832,12 @@ export class GdbSession {
       if (t === '-') {
         take();
         const v = num(unary());
-        return { t: v.t.k === 'int' ? v.t : T_INT, v: v.t.signed === 0 ? -v.v >>> 0 : -v.v | 0 };
+        return { t: v.t.k === 'int' ? v.t : T_INT, v: v.t.k === 'int' && v.t.signed === 0 ? -v.v >>> 0 : -v.v | 0 };
       }
       if (t === '~') {
         take();
         const v = num(unary());
-        return { t: v.t, v: v.t.signed === 0 ? ~v.v >>> 0 : ~v.v };
+        return { t: v.t, v: v.t.k === 'int' && v.t.signed === 0 ? ~v.v >>> 0 : ~v.v };
       }
       if (t === '!') {
         take();
@@ -655,7 +868,7 @@ export class GdbSession {
       }
       return postfix();
     };
-    const LEVELS = [
+    const LEVELS: string[][] = [
       ['||'],
       ['&&'],
       ['|'],
@@ -668,7 +881,7 @@ export class GdbSession {
       ['+', '-'],
       ['*', '/', '%'],
     ];
-    const binary = (lvl) => {
+    const binary = (lvl: number): Value => {
       if (lvl === LEVELS.length) return unary();
       let a = binary(lvl + 1);
       while (LEVELS[lvl].includes(peek())) {
@@ -699,7 +912,7 @@ export class GdbSession {
         const uns = arith(x, y, 0).t === T_UINT || x.t.k === 'ptr' || y.t.k === 'ptr';
         const p = uns ? x.v >>> 0 : x.v | 0,
           q = uns ? y.v >>> 0 : y.v | 0;
-        let v;
+        let v: number;
         switch (op) {
           case '+':
             v = p + q;
@@ -759,14 +972,15 @@ export class GdbSession {
       }
       return a;
     };
-    const assign = () => {
+    const assign = (): Value => {
       const a = binary(0);
       if (peek() === '=') {
         take();
         const b = num(assign());
         this.needTarget();
         this.store(a, b.v);
-        return a.reg !== undefined ? { ...a, v: a.reg === 15 ? b.v & ~1 : b.v } : this.load(a.t, a.addr);
+        // store() has thrown unless the target is a register or has an address
+        return a.reg !== undefined ? { ...a, v: a.reg === 15 ? b.v & ~1 : b.v } : this.load(a.t, a.addr!);
       }
       return a;
     };
@@ -775,15 +989,15 @@ export class GdbSession {
     return v;
   }
   /** Numeric value of an address expression (arrays and functions give their address). */
-  addrOf(text) {
+  addrOf(text: string): number {
     const v = this.eval(text);
-    if (v.t.k === 'arr' || v.t.k === 'func') return v.addr >>> 0;
+    if (v.t.k === 'arr' || v.t.k === 'func') return (v.addr ?? 0) >>> 0;
     if (v.v === undefined) throw new GdbError('Attempt to use a void value as an address.');
     return v.v >>> 0;
   }
 
   /* ---------- locations ---------- */
-  resolve(spec) {
+  resolve(spec: string): Location {
     spec = spec.trim();
     if (spec.startsWith('*')) {
       const addr = this.addrOf(spec.slice(1)) & ~1;
@@ -792,13 +1006,14 @@ export class GdbSession {
     let m = spec.match(/^(?:(?:src\/)?([\w.]+):)?(\d+)$/);
     if (m) {
       let file = m[1];
+      const want = +m[2];
       if (!file) {
         const fr = this.connected && !this.sim.lockup ? this.frame() : null;
         const ln = fr && !fr.sig ? this.frameLine(fr) : null;
         file = ln ? ln.file : this.listPos ? this.listPos.file : this.mainFile;
       }
       if (!this.src[file]) throw new GdbError(`No source file named ${m[1]}.`);
-      const cands = this.stmtRows.filter((r) => r.file === file && r.line >= +m[2] && r.line > 0 && !r.end);
+      const cands = this.stmtRows.filter((r) => r.file === file && r.line >= want && r.line > 0 && !r.end);
       if (!cands.length)
         throw new GdbError(`Line ${m[2]} out of range; "src/${file}" has ${this.src[file].length} lines.`);
       const line = Math.min(...cands.map((r) => r.line));
@@ -817,17 +1032,17 @@ export class GdbSession {
       `[sim] Location "${spec}" not understood. Use a function name, a line number, file:line or *address.`,
     );
   }
-  locText(addr) {
+  locText(addr: number): string {
     const ln = this.stmtAt(addr);
     return ln ? `file src/${ln.file}, line ${ln.line}.` : '';
   }
 
   /* ---------- running ---------- */
-  needTarget() {
+  needTarget(): void {
     if (!this.connected)
       throw new GdbError('[sim] Not connected to a target. Start with: target extended-remote :3333');
   }
-  needRunnable() {
+  needRunnable(): void {
     if (!this.connected) throw new GdbError('The program is not being run.');
     if (this.sim.lockup)
       throw new GdbError(
@@ -836,12 +1051,12 @@ export class GdbSession {
           : '[sim] The core is in lockup at 0xfffffffe: flash is erased, so there was no valid vector table to start from. Use load, then monitor reset halt.',
       );
   }
-  bpAt(pc) {
-    return this.bps.find((b) => b.kind === 'bp' && b.on && b.addr === pc);
+  bpAt(pc: number): Breakpoint | undefined {
+    return this.bps.find((b): b is Breakpoint => b.kind === 'bp' && b.on && b.addr === pc);
   }
   /** One instruction. Returns a stop reason for watchpoints and lockup, else null. */
-  stepInsn() {
-    const wps = this.bps.filter((b) => b.kind === 'wp' && b.on);
+  stepInsn(): Stop | null {
+    const wps = this.bps.filter((b): b is Watchpoint => b.kind === 'wp' && b.on);
     const before = wps.map((w) => this.sim.peek(w.addr, w.size));
     this.sim.step();
     this._frames = null;
@@ -852,28 +1067,33 @@ export class GdbSession {
     }
     return null;
   }
-  report(stop, prevFunc) {
+  report(stop: Stop, prevFunc?: DebugFunc | null): string {
     this.running = false;
     if (stop.type === 'bp') {
-      stop.bp.hits++;
+      const bp = stop.bp;
+      bp.hits++;
       this.ocdHalt('breakpoint');
-      const out = `\n${stop.bp.temp ? 'Temporary breakpoint' : 'Breakpoint'} ${stop.bp.num}, ${this.where(null)}`;
-      if (stop.bp.temp) this.bps = this.bps.filter((b) => b !== stop.bp);
+      const out = `\n${bp.temp ? 'Temporary breakpoint' : 'Breakpoint'} ${bp.num}, ${this.where(null)}`;
+      if (bp.temp) this.bps = this.bps.filter((b) => b !== bp);
       const f = this.funcAt(this.sim.r[15]);
       if (f) this.flags.add('hit:' + f.name);
       return out;
     }
     if (stop.type === 'wp') {
-      stop.wp.hits++;
+      const wp = stop.wp;
+      wp.hits++;
       this.ocdHalt('watchpoint');
       this.flags.add('wphit');
-      const show = (v) =>
+      const show = (v: number | undefined): string =>
         this.fmt(
-          { t: stop.wp.t, v: stop.wp.t.signed ? (v << (32 - 8 * stop.wp.size)) >> (32 - 8 * stop.wp.size) : v },
+          {
+            t: wp.t,
+            v: wp.t.k === 'int' && wp.t.signed ? ((v ?? 0) << (32 - 8 * wp.size)) >> (32 - 8 * wp.size) : v,
+          },
           null,
           false,
         );
-      return `\nHardware watchpoint ${stop.wp.num}: ${stop.wp.expr}\n\nOld value = ${show(stop.old)}\nNew value = ${show(stop.now)}\n${this.where(null)}`;
+      return `\nHardware watchpoint ${wp.num}: ${wp.expr}\n\nOld value = ${show(stop.old)}\nNew value = ${show(stop.now)}\n${this.where(null)}`;
     }
     if (stop.type === 'lockup') {
       this.ocdHalt('debug-request');
@@ -887,7 +1107,7 @@ export class GdbSession {
     return this.where(prevFunc);
   }
   /** Run until a breakpoint, watchpoint or the budget. `until(sim)` adds a private stop condition. */
-  run(until, budget = 300000, skipFirst = true) {
+  run(until?: ((sim: ArmSim) => boolean) | null, budget = 300000, skipFirst = true): Stop | null {
     for (let n = 0; n < budget; n++) {
       const pc = this.sim.r[15];
       if (!(n === 0 && skipFirst)) {
@@ -901,12 +1121,12 @@ export class GdbSession {
     if (until && until(this.sim)) return { type: 'done' };
     return null;
   }
-  goRunning() {
+  goRunning(): null {
     this.running = true;
     this.flags.add('ran-away');
     return null;
   }
-  cmdContinue() {
+  cmdContinue(): string {
     this.needRunnable();
     const stop = this.run(null);
     if (!stop) {
@@ -915,15 +1135,15 @@ export class GdbSession {
     }
     return 'Continuing.\n' + this.report(stop);
   }
-  interrupt() {
+  interrupt(): string {
     if (!this.running) return '';
     return this.report({ type: 'sigint' });
   }
-  cmdStepi(over) {
+  cmdStepi(over: boolean): string {
     this.needRunnable();
     const f0 = this.funcAt(this.sim.r[15]);
     const pc = this.sim.r[15];
-    const insn = this.sim.peek(pc, 2);
+    const insn = this.sim.peek(pc, 2) ?? 0;
     let stop = this.stepInsn();
     if (!stop && over && (insn & 0xf800) === 0xf000) {
       // nexti over BL
@@ -941,13 +1161,13 @@ export class GdbSession {
     this.sel = 0;
     const fr = this.frames()[0],
       ln = this.frameLine(fr);
-    if (!fr.func) return this.describe(fr);
+    if (fr.sig || !fr.func) return this.describe(fr);
     if (fr.func !== f0) return this.where(f0);
     this.listPos = ln ? { file: ln.file, line: ln.line, centre: true } : this.listPos;
     return ln ? (fr.pc !== ln.start ? hx8(fr.pc) + '\t' : '') + this.srcLine(ln.file, ln.line) : this.describe(fr);
   }
   /** Source-level step. `over` = next (step over calls). Follows gdb's rules: stop at the start of a different line. */
-  cmdStep(over) {
+  cmdStep(over: boolean): string {
     this.needRunnable();
     const s = this.sim;
     const f0 = this.funcAt(s.r[15]);
@@ -957,7 +1177,7 @@ export class GdbSession {
       startFile = range.file;
     for (let n = 0; n < 300000; n++) {
       const pc = s.r[15],
-        insn = s.peek(pc, 2),
+        insn = s.peek(pc, 2) ?? 0,
         sp = s.r[13];
       let stop = this.stepInsn();
       if (stop) return this.report(stop);
@@ -997,12 +1217,12 @@ export class GdbSession {
     }
     return this.goRunning() || '';
   }
-  cmdFinish() {
+  cmdFinish(): string {
     this.needRunnable();
     const fr = this.frames();
     const cur = fr[this.sel],
       up = fr[this.sel + 1];
-    if (!up || up.sig || !cur.func) throw new GdbError('"finish" not meaningful in the outermost frame.');
+    if (!up || up.sig || cur.sig || !cur.func) throw new GdbError('"finish" not meaningful in the outermost frame.');
     const head = `Run till exit from ${this.describe(cur, this.sel)}`;
     const ret = up.pc,
       sp = up.sp;
@@ -1015,23 +1235,23 @@ export class GdbSession {
     this.flags.add('finish');
     let out = head + '\n' + this.where(null);
     if (cur.func.ret !== 'void') {
-      const v = { t: this.parseType(cur.func.ret), v: this.sim.r[0] };
+      const v: Value = { t: this.parseType(cur.func.ret), v: this.sim.r[0] };
       this.hist.push(v);
-      out += `\nValue returned is $${this.hist.length} = ${this.fmt(v)}`;
+      out += `\nValue returned is $${this.hist.length} = ${this.fmt(v, null)}`;
     }
     return out;
   }
 
   /* ---------- commands ---------- */
-  cmdX(arg) {
+  cmdX(arg: string): string {
     this.needTarget();
-    let m = arg.match(/^\/(\d*)([a-z]*)\s*(.*)$/);
+    const m = arg.match(/^\/(\d*)([a-z]*)\s*(.*)$/);
     let expr = arg;
     if (m) {
       if (m[1]) this.xFmt.n = +m[1];
       else this.xFmt.n = 1;
       for (const c of m[2]) {
-        if ('bhw'.includes(c)) this.xFmt.u = { b: 1, h: 2, w: 4 }[c];
+        if ('bhw'.includes(c)) this.xFmt.u = ({ b: 1, h: 2, w: 4 } as Record<string, number>)[c];
         else if (c === 'g') throw new GdbError('[sim] 8-byte units are not modelled.');
         else if ('xduotcsia'.includes(c)) this.xFmt.f = c;
         else throw new GdbError(`Invalid format letter "${c}".`);
@@ -1041,7 +1261,7 @@ export class GdbSession {
     let addr = expr.trim() ? this.addrOf(expr) : this.xNext;
     if (addr == null) throw new GdbError('Argument required (starting display address).');
     const { n, f, u } = this.xFmt;
-    const lines = [];
+    const lines: string[] = [];
     if (f === 's') {
       for (let k = 0; k < n; k++) {
         const bytes = this.cstring(addr, 400);
@@ -1050,8 +1270,8 @@ export class GdbSession {
       }
     } else if (f === 'i') {
       for (let k = 0; k < n; k++) {
-        const d = this.prog.disasm[addr & ~1];
-        const a = addr & ~1;
+        const d: DisasmEntry | undefined = this.prog.disasm[addr & ~1];
+        const a: number = addr & ~1;
         const mark = this.connected && a === this.sim.r[15] ? '=> ' : '   ';
         if (!d) {
           this.mem(a, 2);
@@ -1065,7 +1285,7 @@ export class GdbSession {
     } else {
       const per = u === 4 ? 4 : 8;
       for (let k = 0; k < n; k += per) {
-        const cells = [];
+        const cells: string[] = [];
         for (let j = k; j < Math.min(n, k + per); j++) {
           const v = this.mem(addr + j * u, u);
           const sh = 32 - 8 * u;
@@ -1092,7 +1312,7 @@ export class GdbSession {
     this.flags.add('x');
     return lines.join('\n');
   }
-  cmdList(arg) {
+  cmdList(arg: string): string {
     arg = arg.trim();
     const span = arg.match(/^(\d+)\s*,\s*(\d+)$/);
     if (span) {
@@ -1100,13 +1320,13 @@ export class GdbSession {
         src = this.src[f];
       if (+span[1] > src.length)
         throw new GdbError(`Line number ${span[1]} out of range; "src/${f}" has ${src.length} lines.`);
-      const out = [];
+      const out: string[] = [];
       for (let l = Math.max(1, +span[1]); l <= Math.min(src.length, +span[2]); l++) out.push(`${l}\t${src[l - 1]}`);
       this.listPos = { file: f, line: Math.min(src.length, +span[2]) + 1, centre: false };
       return out.join('\n');
     }
     if (arg) {
-      const loc = arg.startsWith('*')
+      const loc: Location = arg.startsWith('*')
         ? (() => {
             const a = this.addrOf(arg.slice(1)) & ~1;
             const ln = this.stmtAt(a);
@@ -1114,40 +1334,40 @@ export class GdbSession {
             return { file: ln.file, line: ln.line, addr: a, star: true };
           })()
         : this.resolve(arg);
-      if (!loc.file) throw new GdbError('No line number information for that location.');
+      if (!loc.file || loc.line == null) throw new GdbError('No line number information for that location.');
       const fn = loc.func ? loc.func.line : loc.line;
       this.listPos = { file: loc.file, line: fn, centre: true };
       const head = loc.star
-        ? `${hx(loc.addr)} is in ${this.funcAt(loc.addr) ? this.funcAt(loc.addr).name : '??'} (src/${loc.file}:${loc.line}).\n`
+        ? `${hx(loc.addr)} is in ${this.funcAt(loc.addr)?.name ?? '??'} (src/${loc.file}:${loc.line}).\n`
         : '';
       return head + this.listMore();
     }
     if (!this.listPos) {
-      const f = this.func('main');
+      const f = this.func('main')!; // every bundled program has a main
       this.listPos = { file: f.file, line: f.line, centre: true };
     }
     return this.listMore();
   }
-  listMore() {
-    const p = this.listPos,
+  listMore(): string {
+    const p = this.listPos!, // set by cmdList before every call
       src = this.src[p.file];
-    let first = p.centre ? Math.max(1, p.line - 5) : p.line;
+    const first = p.centre ? Math.max(1, p.line - 5) : p.line;
     if (first > src.length)
       throw new GdbError(`Line number ${first} out of range; "src/${p.file}" has ${src.length} lines.`);
     const last = Math.min(src.length, first + 9);
-    const out = [];
+    const out: string[] = [];
     for (let l = first; l <= last; l++) out.push(`${l}\t${src[l - 1]}`);
     this.listPos = { file: p.file, line: last + 1, centre: false };
     return out.join('\n');
   }
-  cmdInfo(arg) {
+  cmdInfo(arg: string): string {
     const [sub = '', ...rest] = arg.trim().split(/\s+/);
     const tail = rest.join(' ');
-    const is = (name, min = 1) => sub.length >= min && name.startsWith(sub);
+    const is = (name: string, min = 1): boolean => sub.length >= min && name.startsWith(sub);
     if (is('registers') || sub === 'r' || is('all-registers', 2)) {
       this.needTarget();
       const s = this.sim;
-      const row = (name, v, nat) => `${name.padEnd(15)}${hx(v).padEnd(19)}${nat}`;
+      const row = (name: string, v: number, nat: string): string => `${name.padEnd(15)}${hx(v).padEnd(19)}${nat}`;
       const all = REG_NAMES.map((name, i) =>
         row(name, s.r[i], i === 13 ? hx(s.r[i]) : i === 15 ? hx(s.r[i]) + this.symTag(s.r[i]) : String(s.r[i] | 0)),
       );
@@ -1187,7 +1407,7 @@ export class GdbSession {
       return vars
         .slice()
         .reverse()
-        .map((v) => `${v.name} = ${this.fmt(this.localValue(fr, v))}`)
+        .map((v) => `${v.name} = ${this.fmt(this.localValue(fr, v), null)}`)
         .join('\n');
     }
     if (is('symbol', 1)) {
@@ -1198,10 +1418,11 @@ export class GdbSession {
       return `${sm.replace('+', ' + ')} in section ${sec ? sec.name : '?'}`;
     }
     if (is('line', 2)) {
-      let addr, ln;
+      let addr: number, ln: StmtRange | null;
       if (!tail) {
         this.needRunnable();
-        addr = this.frame().pc;
+        const fr = this.frame();
+        addr = fr.sig ? 0 : fr.pc; // a signal frame has no pc: it has always been looked up as address 0
         ln = this.stmtAt(addr);
       } else if (tail.startsWith('*')) {
         addr = this.addrOf(tail.slice(1)) & ~1;
@@ -1240,7 +1461,7 @@ export class GdbSession {
         : '[sim] info needs a subcommand: registers, breakpoints, locals, args, frame, symbol, line.',
     );
   }
-  cmdMonitor(arg) {
+  cmdMonitor(arg: string): string {
     if (!this.connected) throw new GdbError('"monitor" command not supported by this target.');
     const [c, ...a] = arg.trim().split(/\s+/);
     const s = this.sim;
@@ -1274,9 +1495,9 @@ export class GdbSession {
       const addr = Number(a[0]);
       const n = a[1] ? Number(a[1]) : 1;
       if (!a[0] || isNaN(addr) || isNaN(n)) throw new GdbError(`${c} ['phys'] address [count]`);
-      const out = [];
+      const out: string[] = [];
       for (let k = 0; k < n; k += 8) {
-        const cells = [];
+        const cells: string[] = [];
         for (let j = k; j < Math.min(n, k + 8); j++) {
           const v = s.peek(addr + j * size, size);
           if (v === undefined) throw new GdbError(`Failed to read memory at ${hx8(addr + j * size)}`);
@@ -1299,13 +1520,14 @@ export class GdbSession {
     if (c === 'reg') return this.cmdInfo('registers');
     return `invalid command name "${c}"\n[sim] OpenOCD commands modelled here: reset halt, halt, mdw, mdh, mdb, mww.`;
   }
-  cmdBreak(arg, temp) {
+  cmdBreak(arg: string, temp: boolean): string {
     if (!arg.trim()) {
       this.needRunnable();
-      arg = '*' + hx(this.frame().pc);
+      const fr = this.frame();
+      arg = '*' + hx(fr.sig ? 0 : fr.pc);
     }
     const loc = this.resolve(arg);
-    const b = { kind: 'bp', num: this.nextBp++, addr: loc.addr >>> 0, on: true, hits: 0, temp };
+    const b: Breakpoint = { kind: 'bp', num: this.nextBp++, addr: loc.addr >>> 0, on: true, hits: 0, temp };
     this.bps.push(b);
     this.flags.add('break');
     const lt = this.locText(b.addr);
@@ -1313,7 +1535,7 @@ export class GdbSession {
   }
 
   /** Execute one command line; returns the text GDB would print (possibly empty). */
-  exec(line) {
+  exec(line: string): string {
     let text = line.trim();
     if (this.running)
       return '[sim] The target is running, so GDB is not reading commands. Press Ctrl-C to interrupt it.';
@@ -1329,13 +1551,13 @@ export class GdbSession {
       throw e;
     }
   }
-  dispatch(text) {
+  dispatch(text: string): string {
     const m = text.match(/^([A-Za-z-]+)(\/\S*)?\s*(.*)$/);
     if (!m) throw new GdbError(`Undefined command: "${text.split(/\s/)[0]}".  Try "help".`);
     const c = m[1],
       fmt = m[2] || '',
       arg = m[3];
-    const is = (name, min = 1) => c.length >= min && name.startsWith(c);
+    const is = (name: string, min = 1): boolean => c.length >= min && name.startsWith(c);
     if (c === 'target' || is('target', 3)) {
       const t = arg.match(/^(extended-remote|remote)\s+(\S+)$/);
       if (!t) throw new GdbError('[sim] Use: target extended-remote :3333');
@@ -1382,7 +1604,7 @@ export class GdbSession {
             ? 'Cannot watch constant value `' + arg + "'."
             : '[sim] Watch regions larger than 4 bytes are not modelled; watch one element, such as name_buf[0].',
         );
-      const b = {
+      const b: Watchpoint = {
         kind: 'wp',
         num: this.nextBp++,
         addr: v.addr,
@@ -1433,7 +1655,7 @@ export class GdbSession {
       this.flags.add('bt');
       const out = fr.map((f, i) => this.describe(f, i));
       const lastF = fr[fr.length - 1];
-      if (!lastF.func && !lastF.sig)
+      if (!lastF.sig && !lastF.func)
         out.push(
           '[sim] The frame above is the faulting context: the processor tried to execute at that address. Whether a real GDB can unwind further from there varies; read the exception frame on the stack by hand (x/8xw $sp).',
         );
@@ -1482,7 +1704,13 @@ export class GdbSession {
     if (c === 'x') return this.cmdX(fmt + (fmt && arg ? ' ' : '') + arg);
     if (is('list', 1)) return this.cmdList(arg);
     if (is('disassemble', 5)) {
-      const f = arg ? this.func(arg.trim()) || this.funcAt(this.addrOf(arg)) : (this.needRunnable(), this.frame().func);
+      let f: DebugFunc | null;
+      if (arg) f = this.func(arg.trim()) || this.funcAt(this.addrOf(arg));
+      else {
+        this.needRunnable();
+        const fr = this.frame();
+        f = fr.sig ? null : fr.func;
+      }
       if (!f) throw new GdbError('No function contains specified address.');
       const out = [`Dump of assembler code for function ${f.name}:`];
       for (const [a, d] of Object.entries(this.prog.disasm)) {
@@ -1507,18 +1735,21 @@ export class GdbSession {
 
 /* ------------------------------------------------------------------ scenarios */
 
-const num = (t) => {
+const num = (t: string): number => {
   const s = String(t).trim().replace(/_/g, '');
   return /^0x[0-9a-f]+$/i.test(s) ? parseInt(s, 16) : /^-?\d+$/.test(s) ? parseInt(s, 10) : NaN;
 };
-const lineOf = (prog, needle) => prog.sources[prog.file].split('\n').findIndex((l) => l.includes(needle)) + 1;
-const A = (ok, msg) => ({ ok, msg });
+const lineOf = (prog: DebugProgram, needle: string): number =>
+  prog.sources[prog.file].split('\n').findIndex((l) => l.includes(needle)) + 1;
+const A = (ok: boolean, msg: string): CheckResult => ({ ok, msg });
 const SETUP = ['target extended-remote :3333', 'monitor reset halt', 'load', 'monitor reset halt'];
 
 /** Scenario definitions. Expected answers are derived from the compiled programs, not typed in by hand. */
-export function scenarioInfo(name) {
+export function scenarioInfo(name: ScenarioName): ScenarioInfo {
   const prog = DEBUG_PROGRAMS[SCENARIO_PROGRAM[name]];
-  const fn = (n) => prog.funcs.find((f) => f.name === n);
+  // The functions and globals named below belong to the bundled programs (tools/fwimages/src);
+  // tests/debugging.test.ts runs every scenario against them.
+  const fn = (n: string): DebugFunc => prog.funcs.find((f) => f.name === n)!;
   if (name === 'tour') {
     const sum = [12, 7, 30, 5, 9, 21].reduce((a, b) => a + b, 0);
     const callLine = lineOf(prog, 'total = checksum');
@@ -1546,7 +1777,7 @@ export function scenarioInfo(name) {
             'It is word 1 of the vector table with the Thumb bit cleared.',
             'Read the "xPSR: … pc: … msp: …" line.',
           ],
-          check: (t) => {
+          check: (t: string) => {
             const v = num(t);
             if (isNaN(v)) return A(false, 'Type the address, for example 0x08000100.');
             if (v === (prog.entry & ~1))
@@ -1566,7 +1797,7 @@ export function scenarioInfo(name) {
           id: 'ret',
           q: 'What value does checksum return? (finish prints it.)',
           hints: ['finish runs to the end of the current function and prints "Value returned".'],
-          check: (t) => {
+          check: (t: string) => {
             const v = num(t);
             if (v === sum) return A(true, `Yes, ${sum}: the sum of the six table bytes, returned in r0.`);
             if (isNaN(v)) return A(false, 'Type a number.');
@@ -1581,7 +1812,7 @@ export function scenarioInfo(name) {
           id: 'line',
           q: `According to bt, which line of dbg_tour.c called checksum?`,
           hints: ['Frame #1 in the backtrace is the caller; the number after the colon is the line.'],
-          check: (t) => {
+          check: (t: string) => {
             const v = num(t);
             if (v === callLine)
               return A(
@@ -1601,7 +1832,7 @@ export function scenarioInfo(name) {
   if (name === 'hardfault') {
     const d = fn('dispatch');
     const callLine = lineOf(prog, 'fn();');
-    const blx = +Object.keys(prog.disasm).find((a) => +a >= d.lo && +a < d.hi && /^blx/.test(prog.disasm[a][1]));
+    const blx = Number(Object.keys(prog.disasm).find((a) => +a >= d.lo && +a < d.hi && /^blx/.test(prog.disasm[a][1])));
     const lr = (blx + 2) | 1;
     return {
       title: 'HardFault: where did it crash?',
@@ -1615,7 +1846,7 @@ export function scenarioInfo(name) {
             'After the setup commands, continue. Nothing more will happen: press Ctrl-C.',
             'GDB prints the function name after "Program received signal SIGINT".',
           ],
-          check: (t) =>
+          check: (t: string) =>
             /^hardfault(_handler)?(\(\))?$/i.test(t.trim())
               ? A(
                   true,
@@ -1636,7 +1867,7 @@ export function scenarioInfo(name) {
             'The handler has not moved sp, so the frame starts exactly at $sp.',
             'Words are numbered from the lowest address: r0 is first, pc is at $sp+24.',
           ],
-          check: (t) => {
+          check: (t: string) => {
             const v = num(t);
             if (v === 0)
               return A(
@@ -1654,7 +1885,7 @@ export function scenarioInfo(name) {
           id: 'lr',
           q: 'What is the stacked lr (the sixth word)?',
           hints: ['It is at $sp+20.'],
-          check: (t) => {
+          check: (t: string) => {
             const v = num(t);
             if (v === lr)
               return A(
@@ -1683,7 +1914,7 @@ export function scenarioInfo(name) {
             'lr is a return address: it belongs to the instruction after the call. Look up an address inside the call instruction itself, for example lr minus the Thumb bit minus 2.',
             'x/3i with an address a little before lr shows the blx.',
           ],
-          check: (t) => {
+          check: (t: string) => {
             const v = num(t);
             if (v === callLine) return A(true, `Yes, line ${callLine}: fn(). The pointer it called through was null.`);
             if (v === callLine + 1)
@@ -1704,7 +1935,7 @@ export function scenarioInfo(name) {
             'The value has exactly one bit set. Which bit number is it?',
             'Bit 17 is in the UsageFault part of CFSR.',
           ],
-          check: (t) => {
+          check: (t: string) => {
             const s = t.trim().toUpperCase();
             if (s === 'INVSTATE')
               return A(
@@ -1727,7 +1958,7 @@ export function scenarioInfo(name) {
           id: 'event',
           q: 'Which event number has no handler? (Inspect the handlers table.)',
           hints: ['p handlers prints the three function pointers.', 'Array indices start at 0.'],
-          check: (t) =>
+          check: (t: string) =>
             /^(2|ev_uart)$/i.test(t.trim())
               ? A(
                   true,
@@ -1750,7 +1981,7 @@ export function scenarioInfo(name) {
           id: 'func',
           q: 'Let it run and interrupt it. Which function is it stuck in?',
           hints: ['continue, then Ctrl-C. Interrupt a few times: is it always in the same few instructions?'],
-          check: (t) =>
+          check: (t: string) =>
             /^adc_read(\(\))?$/i.test(t.trim())
               ? A(true, 'Yes. Every interrupt lands in the same while loop.')
               : /main/i.test(t)
@@ -1766,7 +1997,7 @@ export function scenarioInfo(name) {
             'The ".word" lines at the end of the function are the literal pool. Follow the ldr that the loop executes.',
             'Or read the source: list adc_read, then p &ADC… does not work because macros are not in the debug info; the address is in bench.h and in the literal pool.',
           ],
-          check: (t) => {
+          check: (t: string) => {
             const v = num(t);
             if (v === 0x40003004) return A(true, 'Yes: 0x40003004, ADC_STATUS in the Bench-MCU register map.');
             if (v === 0x40003000)
@@ -1783,7 +2014,7 @@ export function scenarioInfo(name) {
           id: 'val',
           q: 'What value does that register hold right now?',
           hints: ['x/xw 0x40003004 reads it through the debug probe, or: p/x *(uint32_t *)0x40003004'],
-          check: (t) => {
+          check: (t: string) => {
             const v = num(t);
             if (v === 1)
               return A(
@@ -1802,7 +2033,7 @@ export function scenarioInfo(name) {
             'In the source the mask is ADC_READY. Find its definition with list 1,10.',
             'In the disassembly: lsls r0, r0, #30 moves one bit into the sign position, and bmi branches if it is set. Which bit ends up at bit 31 after a shift left by 30?',
           ],
-          check: (t) => {
+          check: (t: string) => {
             const v = num(t.replace(/^bit\s*/i, ''));
             if (v === 1)
               return A(
@@ -1826,7 +2057,7 @@ export function scenarioInfo(name) {
     };
   }
   const wline = lineOf(prog, 'i <= NAME_LEN');
-  const g = (n) => prog.globals.find((x) => x.name === n).addr;
+  const g = (n: string): number => prog.globals.find((x) => x.name === n)!.addr;
   return {
     title: 'A variable that changes by itself',
     brief:
@@ -1836,7 +2067,7 @@ export function scenarioInfo(name) {
         id: 'addr',
         q: 'Where is door_locked in memory? Give its address.',
         hints: ['p &door_locked'],
-        check: (t) => {
+        check: (t: string) => {
           const v = num(t);
           if (v === g('door_locked'))
             return A(true, `Yes, ${hx8(v)}. Now look at what sits just below it: p &name_buf, p sizeof(name_buf).`);
@@ -1852,7 +2083,7 @@ export function scenarioInfo(name) {
           'watch door_locked, then continue. The first stop is the legitimate assignment in main (0 to 1). Continue again.',
           'GDB prints Old value, New value and the location.',
         ],
-        check: (t) =>
+        check: (t: string) =>
           /^set_name(\(\))?$/i.test(t.trim())
             ? A(
                 true,
@@ -1870,7 +2101,7 @@ export function scenarioInfo(name) {
           'info locals, or p i, while stopped at the watchpoint.',
           'The watchpoint reports after the store, before i is incremented.',
         ],
-        check: (t) => {
+        check: (t: string) => {
           const v = num(t);
           if (v === 8)
             return A(
@@ -1891,7 +2122,7 @@ export function scenarioInfo(name) {
           'The store is correct for indices 0 to 7. Which line lets i reach 8?',
           'Compare the loop condition with the size of the array.',
         ],
-        check: (t) => {
+        check: (t: string) => {
           const v = num(t);
           if (v === wline)
             return A(
@@ -1914,19 +2145,23 @@ export function scenarioInfo(name) {
 
 /* ------------------------------------------------------------------ UI */
 
-const SCENARIOS = ['tour', 'hardfault', 'stuck-loop', 'bad-pointer'];
-const QUICK = {
+const SCENARIOS: ScenarioName[] = ['tour', 'hardfault', 'stuck-loop', 'bad-pointer'];
+const QUICK: Record<ScenarioName, string[]> = {
   tour: ['info registers', 'list', 'step', 'next', 'p total'],
   hardfault: ['continue', 'bt', 'x/8xw $sp', 'p handlers', 'x/xw 0xE000ED28'],
   'stuck-loop': ['continue', 'bt', 'disassemble', 'x/xw 0x40003004'],
   'bad-pointer': ['watch door_locked', 'continue', 'info locals', 'x/12xb &name_buf'],
 };
 
-export default function mount(el, props = {}, ctx = { complete() {}, isDone: () => false }) {
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   clear(el);
   el.classList.add('debug-session');
-  let name = SCENARIOS.includes(props.scenario) ? props.scenario : 'tour';
-  let sess, info, solved, hintN, tries, history, hpos;
+  let name: ScenarioName = SCENARIOS.find((sc) => sc === props.scenario) ?? 'tour';
+  // All of these are set by start(), which runs before anything can read them.
+  let sess: GdbSession, info: ScenarioInfo;
+  // Per-question state, keyed by question id.
+  let solved: Record<string, boolean>, hintN: Record<string, number>, tries: Record<string, number>;
+  let history: string[], hpos: number;
 
   const tabs = h('div', { class: 'w-tabs', role: 'tablist', 'aria-label': 'Scenario' });
   const task = h('div', { class: 'w-task' });
@@ -1958,48 +2193,49 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
   const srcBox = h('details', { class: 'dbg-src' });
   const refBox = h('div', {});
 
-  const print = (text, cls) => {
+  const print = (text: string | null | undefined, cls?: string): void => {
     if (text === '' || text == null) return;
     out.append(h('span', { class: cls || null }, text + '\n'));
     out.scrollTop = out.scrollHeight;
   };
-  const syncOcd = () => {
+  const syncOcd = (): void => {
     clear(ocd);
     ocd.append(sess.ocd.join('\n') + '\n');
     ocd.scrollTop = ocd.scrollHeight;
   };
-  const setRunning = () => {
+  const setRunning = (): void => {
     intBtn.disabled = !sess.running;
     prompt.textContent = sess.running ? '(running)' : '(gdb)';
     el.classList.toggle('dbg-running', sess.running);
   };
 
-  function run(cmd) {
+  function run(cmd: string): void {
     print(`(gdb) ${cmd}`, 'dbg-cmd');
-    let res;
+    let res: string;
     try {
       res = sess.exec(cmd);
     } catch (e) {
-      res = `[sim] internal error: ${e.message}`;
+      // Anything thrown inside the session is an Error; show other values as text, as `.message` never could.
+      res = `[sim] internal error: ${e instanceof Error ? e.message : String(e)}`;
     }
     print(res);
     after();
   }
-  function interrupt() {
+  function interrupt(): void {
     if (!sess.running) return;
     print('^C', 'dbg-cmd');
     print(sess.interrupt());
     after();
     input.focus({ preventScroll: true });
   }
-  function after() {
+  function after(): void {
     syncOcd();
     setRunning();
     renderSteps();
     renderSource();
   }
 
-  function renderSteps() {
+  function renderSteps(): void {
     clear(task).append(h('p', {}, h('strong', {}, info.title + '. '), info.brief));
     if (info.steps) {
       const firstOpen = info.steps.findIndex(([flag]) => !sess.flags.has(flag));
@@ -2021,17 +2257,17 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     }
     checkDone();
   }
-  function checkDone() {
+  function checkDone(): void {
     const stepsOk = !info.steps || info.steps.every(([flag]) => sess.flags.has(flag) || solvedSteps.has(flag));
     if (info.steps) for (const [flag] of info.steps) if (sess.flags.has(flag)) solvedSteps.add(flag);
     if (stepsOk && info.questions.every((q) => solved[q.id])) {
       if (!el.querySelector('.dbg-wrap')) qbox.append(h('p', { class: 'w-msg ok dbg-wrap' }, info.wrap));
-      ctx.complete();
+      ctx.complete?.();
     }
   }
-  let solvedSteps = new Set();
+  let solvedSteps = new Set<string>();
 
-  function renderQuestions() {
+  function renderQuestions(): void {
     clear(qbox).append(h('h3', {}, 'Questions'));
     info.questions.forEach((q, i) => {
       const msg = h('div', { class: 'w-msg', hidden: true, 'aria-live': 'polite' });
@@ -2069,7 +2305,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
             'form',
             {
               class: 'row',
-              onsubmit: (e) => {
+              onsubmit: (e: Event) => {
                 e.preventDefault();
                 const r = q.check(field.value);
                 tries[q.id] = (tries[q.id] || 0) + 1;
@@ -2114,7 +2350,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     });
   }
 
-  function renderSource() {
+  function renderSource(): void {
     const file = sess.prog.file;
     const lines = sess.src[file];
     let cur = 0;
@@ -2142,7 +2378,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     srcBox.open = open;
   }
 
-  function renderRef() {
+  function renderRef(): void {
     clear(refBox);
     if (name === 'hardfault') {
       refBox.append(
@@ -2189,7 +2425,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     }
   }
 
-  function start(n) {
+  function start(n: ScenarioName): void {
     name = n;
     sess = new GdbSession(name);
     info = scenarioInfo(name);
@@ -2198,7 +2434,7 @@ export default function mount(el, props = {}, ctx = { complete() {}, isDone: () 
     tries = {};
     history = [];
     hpos = 0;
-    solvedSteps = new Set();
+    solvedSteps = new Set<string>();
     append(
       clear(tabs),
       SCENARIOS.map((sc) =>

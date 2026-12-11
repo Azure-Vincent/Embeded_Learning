@@ -18,7 +18,8 @@ export function fromBytes(bytes: number[], order: ByteOrder = 'le'): number {
   for (let i = b.length - 1; i >= 0; i--) v = v * 256 + (b[i] & 0xff);
   return v >>> 0;
 }
-export const bswap32 = (v: number): number => (((v & 0xff) << 24) | ((v & 0xff00) << 8) | ((v >>> 8) & 0xff00) | (v >>> 24)) >>> 0;
+export const bswap32 = (v: number): number =>
+  (((v & 0xff) << 24) | ((v & 0xff00) << 8) | ((v >>> 8) & 0xff00) | (v >>> 24)) >>> 0;
 export const bswap16 = (v: number): number => (((v & 0xff) << 8) | ((v >>> 8) & 0xff)) & 0xffff;
 /** htonl on a host of the given byte order: network order is big-endian. */
 export const htonl = (v: number, host: ByteOrder = 'le'): number => (host === 'le' ? bswap32(v) : v >>> 0);
@@ -27,11 +28,11 @@ export const ntohl = htonl;
 const b2 = (n: number): string => (n & 0xff).toString(16).toUpperCase().padStart(2, '0');
 /** Parse "78 56 34 12", "0x78,0x56" or "78563412" into bytes; null if malformed. */
 export function parseBytes(text: string, count?: number | null): number[] | null {
-  let t = String(text)
+  const t = String(text)
     .trim()
     .replace(/0x/gi, '')
     .replace(/[,\s]+/g, ' ');
-  let parts = t.includes(' ') ? t.split(' ') : t.match(/.{1,2}/g) || [];
+  const parts = t.includes(' ') ? t.split(' ') : t.match(/.{1,2}/g) || [];
   if (parts.some((p) => !/^[0-9a-f]{1,2}$/i.test(p))) return null;
   if (count != null && parts.length !== count) return null;
   return parts.map((p) => parseInt(p, 16));
@@ -358,8 +359,7 @@ export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<W
     const fb = h('div', { 'aria-live': 'polite' });
     const check = () => {
       clear(fb);
-      let ok = false,
-        msg: string;
+      let ok: boolean, msg: string;
       if (c.kind === 'bytes') {
         const b = parseBytes(inp.value, c.answer.length);
         if (!b) {

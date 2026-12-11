@@ -1,13 +1,38 @@
 // CAN bitwise arbitration: nodes start together, the wired-AND bus lets dominant (0) overwrite recessive (1),
 // and a node that sends recessive but reads dominant stops transmitting.
 import { h, clear, hex } from '../core/dom.ts';
-import { canArbitrate, canFrame } from '../sim/signals.ts';
+import { canArbitrate, canFrame, type CanArbitration, type CanArbitrationStep } from '../sim/signals.ts';
+import type { WidgetContext } from './types.ts';
+
+interface Props {
+  /** Any truthy value opens the predict-the-winner challenge. */
+  challenge?: string | boolean;
+}
+type Tab = 'explore' | 'challenge';
+/** The verdict on a challenge answer; `pick` is the index of the node that was chosen. */
+interface Feedback {
+  ok: boolean;
+  pick: number;
+  msg: string;
+}
+interface State {
+  tab: Tab;
+  /** Identifiers of nodes A, B and C in explore mode. */
+  ids: number[];
+  three: boolean;
+  /** How many bits of the arbitration have been stepped through. */
+  step: number;
+  data: number;
+  chIds: number[];
+  fb: Feedback | null;
+  answered: boolean;
+}
 
 export const CHALLENGES = { 'predict-winner': { title: 'Predict which node wins arbitration' } };
 const NAMES = ['A', 'B', 'C'];
 
 /** '65A', '0x65a' -> 0x65A; null unless it is an 11-bit hex value. */
-export function parseId(text) {
+export function parseId(text: string): number | null {
   const t = String(text).trim().replace(/^0x/i, '');
   if (!/^[0-9a-f]{1,3}$/i.test(t)) return null;
   const v = parseInt(t, 16);
@@ -15,7 +40,7 @@ export function parseId(text) {
 }
 
 /** One sentence about what happened in a step of canArbitrate(). */
-export function explainStep(step, names = NAMES) {
+export function explainStep(step: CanArbitrationStep, names: readonly string[] = NAMES): string {
   const active = step.sent.map((v, i) => (v === null ? null : names[i])).filter(Boolean);
   if (step.name === 'SOF')
     return 'Start of frame: every node that wants to send pulls the bus dominant (0) at the same moment. From here they send their identifiers MSB first and read the bus back after every bit.';
@@ -28,7 +53,7 @@ export function explainStep(step, names = NAMES) {
   return `${step.name}: only ${active[0]} is still transmitting; the bus follows it.`;
 }
 
-export function makeChallenge(rnd = Math.random) {
+export function makeChallenge(rnd: () => number = Math.random): number[] {
   for (;;) {
     const base = Math.floor(rnd() * 0x800),
       ids = [
@@ -46,8 +71,8 @@ export function makeChallenge(rnd = Math.random) {
   }
 }
 
-export default function mount(el, props = {}, ctx = {}) {
-  const st = {
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  const st: State = {
     tab: props.challenge ? 'challenge' : 'explore',
     ids: [0x65a, 0x652, 0x123],
     three: true,
@@ -86,16 +111,16 @@ export default function mount(el, props = {}, ctx = {}) {
   const ids = () => (st.tab === 'challenge' ? st.chIds : st.three ? st.ids : st.ids.slice(0, 2));
   const result = () => canArbitrate(ids());
   const total = 13;
-  const B = (label, fn, cls = '', dis = false) =>
+  const B = (label: string, fn: () => void, cls = '', dis = false) =>
     h('button', { type: 'button', class: 'btn small ' + cls, disabled: dis, onclick: fn }, label);
 
-  function drawTop() {
+  function drawTop(): void {
     clear(top);
     if (st.tab === 'explore') {
       const row = h('div', { class: 'row' });
       NAMES.forEach((n, i) => {
         if (i === 2 && !st.three) return;
-        const e = h('input', {
+        const e: HTMLInputElement = h('input', {
           type: 'text',
           class: 'mono can-arbitration-id',
           value: st.ids[i].toString(16).toUpperCase().padStart(3, '0'),
@@ -121,7 +146,7 @@ export default function mount(el, props = {}, ctx = {}) {
             type: 'checkbox',
             checked: st.three,
             onchange: (e) => {
-              st.three = e.target.checked;
+              st.three = (e.target as HTMLInputElement).checked;
               st.step = 0;
               drawTop();
               draw();
@@ -171,7 +196,7 @@ export default function mount(el, props = {}, ctx = {}) {
       );
     }
   }
-  function answer(i) {
+  function answer(i: number): void {
     const r = result(),
       c = st.chIds,
       w = r.winners[0];
@@ -185,7 +210,8 @@ export default function mount(el, props = {}, ctx = {}) {
       };
       if (ctx.complete) ctx.complete();
     } else {
-      const at = r.steps.find((s) => s.lost.includes(i));
+      // every node except the winner lost at some step, so this always finds one
+      const at = r.steps.find((s) => s.lost.includes(i))!;
       const why =
         c[i] === Math.max(...c)
           ? 'A higher number is not higher priority on CAN: it is the other way round.'
@@ -201,12 +227,12 @@ export default function mount(el, props = {}, ctx = {}) {
     top.querySelectorAll('button')[i].focus({ preventScroll: true });
   }
 
-  function draw() {
+  function draw(): void {
     clear(tabs);
     for (const [k, label] of [
       ['explore', 'Explore'],
       ['challenge', 'Predict the winner'],
-    ]) {
+    ] satisfies [Tab, string][]) {
       tabs.append(
         h(
           'button',
@@ -219,7 +245,7 @@ export default function mount(el, props = {}, ctx = {}) {
               st.step = st.tab === 'challenge' && st.answered ? total : 0;
               drawTop();
               draw();
-              tabs.querySelector('.on').focus({ preventScroll: true });
+              tabs.querySelector<HTMLElement>('.on')!.focus({ preventScroll: true });
             },
           },
           label,
@@ -236,7 +262,7 @@ export default function mount(el, props = {}, ctx = {}) {
         () => {
           st.step = Math.min(total, st.step + 1);
           draw();
-          btns.firstChild.focus({ preventScroll: true });
+          (btns.firstChild as HTMLElement).focus({ preventScroll: true });
         },
         '',
         st.step >= total,
@@ -337,12 +363,12 @@ export default function mount(el, props = {}, ctx = {}) {
     drawFrame(r, list, hidden);
   }
 
-  function drawFrame(r, list, hidden) {
+  function drawFrame(r: CanArbitration, list: number[], hidden: boolean): void {
     clear(frameBox);
     if (hidden || st.step < total || r.winners.length !== 1) return;
     const w = r.winners[0],
       f = canFrame({ id: list[w], data: [st.data] });
-    const dIn = h('input', {
+    const dIn: HTMLInputElement = h('input', {
       type: 'text',
       class: 'mono can-arbitration-id',
       value: st.data.toString(16).toUpperCase().padStart(2, '0'),
@@ -357,7 +383,7 @@ export default function mount(el, props = {}, ctx = {}) {
     const strip = h('div', { class: 'can-arbitration-frame' });
     let i = 0;
     for (const fld of f.fields) {
-      const cells = [];
+      const cells: HTMLSpanElement[] = [];
       while (i < f.stuffed.length && f.stuffed[i].field === fld.name) {
         const b = f.stuffed[i++];
         cells.push(

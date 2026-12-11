@@ -1,6 +1,18 @@
 // One GPIO pin seen electrically: output driver, pulls, input thresholds and whatever is wired to the pad.
-import { h, s, clear, fmtSI } from '../core/dom.ts';
-import { gpioSolve, GPIO_DEFAULTS, GPIO_EXTERNALS, prng, fmtR } from '../sim/electronics.ts';
+import { h, s, clear, fmtSI, type Child } from '../core/dom.ts';
+import {
+  gpioSolve,
+  GPIO_DEFAULTS,
+  GPIO_EXTERNALS,
+  prng,
+  fmtR,
+  type GpioConfig,
+  type GpioExt,
+  type GpioExternal,
+  type GpioMode,
+  type GpioPull,
+  type GpioSolution,
+} from '../sim/electronics.ts';
 import {
   svg,
   g,
@@ -20,12 +32,14 @@ import {
   equation,
   messages,
   note,
+  type Message,
 } from '../sim/electronics-draw.ts';
+import type { WidgetContext } from './types.ts';
 
 const P = GPIO_DEFAULTS,
   PIN_LIMIT = 8e-3;
 
-export const EXPERIMENTS = {
+export const EXPERIMENTS: Record<string, { title: string }> = {
   floating: { title: 'Read an input that nothing is driving' },
   'pullup-idle': { title: 'Give a button to GND a pull-up: it reads 1 when released' },
   'pullup-pressed': { title: '…and 0 when pressed' },
@@ -33,11 +47,13 @@ export const EXPERIMENTS = {
   'od-pull': { title: 'Write 1 to an open-drain output that has a pull-up' },
   contention: { title: 'Make a push-pull output fight a short (and see the current)' },
 };
-export const CHALLENGES = { experiments: { title: 'Reproduce six GPIO electrical situations' } };
+export const CHALLENGES: Record<string, { title: string }> = {
+  experiments: { title: 'Reproduce six GPIO electrical situations' },
+};
 
 /** Which experiments a configuration demonstrates. Pure, so the checklist logic is testable. */
-export function experimentsHit(cfg, sol = gpioSolve(cfg)) {
-  const hit = [],
+export function experimentsHit(cfg: GpioConfig, sol: GpioSolution = gpioSolve(cfg)): string[] {
+  const hit: string[] = [],
     pulledUp = cfg.pull === 'up' || cfg.ext === 'pullup-ext' || cfg.ext === 'pullup-5v';
   if (cfg.mode === 'in' && sol.floating) hit.push('floating');
   if (cfg.mode === 'in' && cfg.ext === 'button-gnd' && cfg.pull === 'up')
@@ -48,13 +64,27 @@ export function experimentsHit(cfg, sol = gpioSolve(cfg)) {
   return hit;
 }
 /** What sixteen successive reads of the input register return. Floating and in-between voltages give noise. */
-export function sampleReads(sol, seed = 1, n = 16) {
+export function sampleReads(sol: GpioSolution, seed = 1, n = 16): (0 | 1)[] {
   const rnd = prng(seed);
   return Array.from({ length: n }, () => (sol.logic === 0 || sol.logic === 1 ? sol.logic : rnd() < 0.5 ? 0 : 1));
 }
 
-export default function mount(el, props = {}, ctx = {}) {
-  const st = {
+/** This widget takes no props. */
+type Props = Record<string, never>;
+interface State {
+  mode: GpioMode;
+  level: 0 | 1;
+  pull: GpioPull;
+  ext: GpioExt;
+  pressed: boolean;
+  seed: number;
+  /** Ids of the EXPERIMENTS reproduced so far. */
+  done: Set<string>;
+  completed: boolean;
+}
+
+export default function mount(el: HTMLElement, _props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  const st: State = {
     mode: 'in',
     level: 1,
     pull: 'none',
@@ -104,7 +134,7 @@ export default function mount(el, props = {}, ctx = {}) {
   });
   const sExt = select({
     label: 'Outside the chip',
-    options: Object.entries(GPIO_EXTERNALS).map(([k, v]) => [k, v.title]),
+    options: (Object.entries(GPIO_EXTERNALS) as [GpioExt, GpioExternal][]).map(([k, v]) => [k, v.title]),
     value: st.ext,
     onchange: (v) => {
       st.ext = v;
@@ -161,10 +191,10 @@ export default function mount(el, props = {}, ctx = {}) {
     ),
   );
 
-  function external(sol) {
-    const k = [],
+  function external(sol: GpioSolution): Child[] {
+    const k: Child[] = [],
       Y = 100,
-      on = (n) => sol.branches.some((b) => b.name === n);
+      on = (n: string) => sol.branches.some((b) => b.name === n);
     switch (st.ext) {
       case 'none':
         k.push(
@@ -246,8 +276,8 @@ export default function mount(el, props = {}, ctx = {}) {
       bw = 280,
       by = 248,
       vmax = 4.2,
-      px = (v) => bx + Math.min(1, Math.max(0, v / vmax)) * bw;
-    const bar = [
+      px = (v: number) => bx + Math.min(1, Math.max(0, v / vmax)) * bw;
+    const bar: SVGElement[] = [
       s('rect', { x: px(0), y: by, width: px(sol.vil) - px(0), height: 16, class: 'band-fill' }),
       s('rect', { x: px(sol.vil), y: by, width: px(sol.vih) - px(sol.vil), height: 16, class: 'band-warn' }),
       s('rect', { x: px(sol.vih), y: by, width: px(P.vdd) - px(sol.vih), height: 16, class: 'band-ok' }),
@@ -350,7 +380,7 @@ export default function mount(el, props = {}, ctx = {}) {
     }
     eq.set(lines);
     // messages
-    const m = [];
+    const m: Message[] = [];
     if (sol.floating && st.mode === 'in')
       m.push([
         'bad',

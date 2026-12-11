@@ -58,14 +58,15 @@ export interface LastOpened {
   href: string;
   title: string;
 }
+/** Everything saved for the learner. The records are keyed by lesson, lab, item, section and question id. */
 export interface State {
-  lessons: Record<string, LessonRecord | undefined>;
-  labs: Record<string, LabRecord | undefined>;
-  done: Record<string, true | undefined>;
-  checkpoints: Record<string, number | undefined>;
+  lessons: Record<string, LessonRecord>;
+  labs: Record<string, LabRecord>;
+  done: Record<string, true>;
+  checkpoints: Record<string, number>;
   bookmarks: Bookmark[];
   notes: Note[];
-  review: Record<string, ReviewRecord | undefined>;
+  review: Record<string, ReviewRecord>;
   kinds: Partial<Record<QuestionKind, KindStats>>;
   last: LastOpened | null;
   settings: Settings;

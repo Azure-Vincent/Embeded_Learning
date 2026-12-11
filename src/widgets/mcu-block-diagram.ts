@@ -379,7 +379,9 @@ export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<W
                   ti++;
                   if (ti === t.steps.length - 1) ctx?.complete?.();
                   draw();
-                  root.querySelector<HTMLElement>('.mcu-block-diagram-trace .btn:not(.ghost)')?.focus({ preventScroll: true });
+                  root
+                    .querySelector<HTMLElement>('.mcu-block-diagram-trace .btn:not(.ghost)')
+                    ?.focus({ preventScroll: true });
                 },
               },
               'Next step',

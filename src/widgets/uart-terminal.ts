@@ -160,11 +160,11 @@ export function makePeer(kind?: PeerKind): Peer {
 }
 
 const printable = (b: number): boolean => b >= 0x20 && b < 0x7f;
-export const showByte = (b) => (printable(b) ? `'${String.fromCharCode(b)}'` : b === 13 ? 'CR' : b === 10 ? 'LF' : '');
+export const showByte = (b: number): string => (printable(b) ? `'${String.fromCharCode(b)}'` : b === 13 ? 'CR' : b === 10 ? 'LF' : '');
 
 export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   const fmt = parseFormat(props.format);
-  const baud0 = BAUDS.includes(+props.baud!) ? +props.baud! : 9600;
+  const baud0 = BAUDS.includes(Number(props.baud)) ? Number(props.baud) : 9600;
   const st: State = {
     term: { baud: baud0, ...fmt },
     dev: { baud: baud0, ...fmt },

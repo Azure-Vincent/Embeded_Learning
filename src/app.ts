@@ -1,32 +1,34 @@
-import { h, s as svg, clear, append } from './core/dom.ts';
+import { h, s as svg, clear, append, type Child } from './core/dom.ts';
 import { md, inline } from './core/md.ts';
-import { store, PASS, INTERVALS } from './core/store.ts';
+import { store, PASS, INTERVALS, type TextSize, type Theme } from './core/store.ts';
 import * as C from './core/curriculum.ts';
 import { renderBlocks, renderLab, quiz, question } from './core/render.ts';
 import { practiceLabel } from './core/keys.ts';
-import { WIDGETS, mountWidget } from './widgets/registry.ts';
-import { icon, toast, confirmDialog, emptyState } from './core/ui.ts';
+import { WIDGETS, mountWidget, isWidgetName, type WidgetMeta } from './widgets/registry.ts';
+import { icon, toast, confirmDialog, emptyState, type IconName } from './core/ui.ts';
 import { DEFINITION, DOMAINS, TIERS } from './content/defense/map.ts';
 import { layout as layoutPath, edgePath } from './core/pathlayout.ts';
+import type { Block, QuestionKind, Section, Track } from './core/types.ts';
 
-const main = document.getElementById('main');
-const nav = document.getElementById('nav');
-const pct = (x) => Math.round(x * 100) + '%';
-const go = (hash) => (location.hash = hash);
-const meter = (v, label) =>
+// The elements looked up by id or class in this file are part of index.html, so the lookups cannot fail.
+const main = document.getElementById('main') as HTMLElement;
+const nav = document.getElementById('nav') as HTMLElement;
+const pct = (x: number): string => Math.round(x * 100) + '%';
+const go = (hash: string) => (location.hash = hash);
+const meter = (v: number, label?: string) =>
   h(
     'div',
     { class: 'meter', role: 'img', 'aria-label': `${label || ''} ${pct(v)}` },
     h('span', { style: { width: pct(v) } }),
   );
 
-function applyTextSize() {
+function applyTextSize(): void {
   const z = store.s.settings.textSize || 'm';
   if (z === 'm') document.documentElement.removeAttribute('data-text');
   else document.documentElement.dataset.text = z;
 }
-const THEMES = { auto: 'Auto (matches your system)', light: 'Light', dark: 'Dark' };
-function applyTheme() {
+const THEMES: Record<Theme, string> = { auto: 'Auto (matches your system)', light: 'Light', dark: 'Dark' };
+function applyTheme(): void {
   const t = store.s.settings.theme;
   if (t === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.dataset.theme = t;
@@ -37,10 +39,11 @@ function applyTheme() {
     btn.title = `Theme: ${THEMES[t]}`;
   }
 }
-const badge = (text, kind = '', ic = null) =>
+const badge = (text: string, kind = '', ic: IconName | null = null) =>
   h('span', { class: 'badge' + (kind ? ' ' + kind : '') }, ic ? icon(ic) : null, text);
 
-const NAV_GROUPS = [
+type NavItem = [route: string, title: string, icon: IconName, tip: string];
+const NAV_GROUPS: [group: string, items: NavItem[]][] = [
   [
     'Study',
     [
@@ -66,12 +69,12 @@ const NAV_GROUPS = [
     ],
   ],
 ];
-function renderNav() {
+function renderNav(): void {
   const due = C.reviewDue().length;
   const cur = location.hash.split('/')[2],
     route0 = location.hash.split('/')[1] || '';
   const passed = C.sections.filter(C.sectionPassed).length;
-  const link = (href, on, kids, title) =>
+  const link = (href: string, on: boolean, kids: Child, title?: string) =>
     h(
       'a',
       { class: 'navlink' + (on ? ' on' : ''), href, title: title || null, 'aria-current': on ? 'page' : null },
@@ -152,8 +155,9 @@ function renderNav() {
   ]);
 }
 
-function page(title, lead, ...kids) {
-  kids = kids.flat(Infinity).filter((k) => k != null && k !== false);
+function page(title: string, lead: string | null | undefined, ...kids: Child[]): void {
+  // `Infinity as 20`: flat() is typed for a literal depth only; the result has no nested arrays left
+  kids = (kids.flat(Infinity as 20) as Exclude<Child, Child[]>[]).filter((k) => k != null && k !== false);
   // Breadcrumbs belong above the title, so "where am I" is answered before "what is this".
   const crumb = kids[0] instanceof Element && kids[0].matches('nav.crumbs') ? kids.shift() : null;
   main.classList.remove('wide');
@@ -171,7 +175,7 @@ function page(title, lead, ...kids) {
   main.focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
-const crumbs = (...items) =>
+const crumbs = (...items: [label: string, href?: string][]) =>
   h(
     'nav',
     { class: 'crumbs', 'aria-label': 'Breadcrumb' },
@@ -182,7 +186,7 @@ const crumbs = (...items) =>
   );
 
 // ---- Dashboard -----------------------------------------------------------
-function dashboard() {
+function dashboard(): void {
   const next = C.nextUp(),
     prof = C.trackProficiency(),
     ready = C.competitionReadiness();
@@ -247,11 +251,13 @@ function dashboard() {
           { class: 'muted' },
           'Average demonstrated level across each track’s skills. Reading alone does not move these.',
         ),
-        [
-          ['programming', 'Programming'],
-          ['hardware', 'Hardware'],
-          ['security', 'Security'],
-        ].map(([k, t]) =>
+        (
+          [
+            ['programming', 'Programming'],
+            ['hardware', 'Hardware'],
+            ['security', 'Security'],
+          ] satisfies [Track, string][]
+        ).map(([k, t]) =>
           h(
             'div',
             { class: 'profrow' },
@@ -262,13 +268,15 @@ function dashboard() {
         ),
         h('h3', { class: 'subhead' }, 'First-attempt accuracy by question type'),
         Object.keys(store.s.kinds).length
-          ? [
-              ['concept', 'Concepts'],
-              ['code', 'Code reading'],
-              ['circuit', 'Circuit analysis'],
-              ['arch', 'Architecture'],
-              ['security', 'Security reasoning'],
-            ].map(([k, t]) => {
+          ? (
+              [
+                ['concept', 'Concepts'],
+                ['code', 'Code reading'],
+                ['circuit', 'Circuit analysis'],
+                ['arch', 'Architecture'],
+                ['security', 'Security reasoning'],
+              ] satisfies [QuestionKind, string][]
+            ).map(([k, t]) => {
               const v = store.s.kinds[k];
               return h(
                 'div',
@@ -384,7 +392,7 @@ function dashboard() {
 }
 
 /** Prerequisite graph of the sections, laid out by depth, coloured by the learner's state. */
-function pathDiagram() {
+function pathDiagram(): HTMLDivElement {
   const W = 168,
     H = 34;
   const {
@@ -468,7 +476,7 @@ function pathDiagram() {
   return h('div', { class: 'pathwrap' }, el);
 }
 
-function reviewPanel() {
+function reviewPanel(): HTMLElement | null {
   const deck = C.reviewDeck(),
     due = deck.filter((c) => c.due <= Date.now()).length,
     last = store.s.last;
@@ -510,7 +518,7 @@ function reviewPanel() {
 }
 
 /** A short orientation for a first visit. Dismissed for good with one click. */
-function welcomePanel() {
+function welcomePanel(): HTMLElement | null {
   if (store.s.settings.welcomeDone || Object.keys(store.s.lessons).length) return null;
   const el = h(
     'section',
@@ -561,7 +569,7 @@ function welcomePanel() {
 }
 
 // ---- Section ---------------------------------------------------------------
-function sectionView(sid) {
+function sectionView(sid: string): void {
   const sec = C.section(sid);
   if (!sec) return notFound();
   const locked = C.isLocked(sec),
@@ -597,7 +605,7 @@ function sectionView(sid) {
     );
   }
   if (sec.intro) kids.push(h('div', { class: 'prose', html: md(sec.intro) }));
-  const row = (href, title, meta, state, cls) =>
+  const row = (href: string, title: string, meta: string, state?: Child, cls?: string) =>
     locked
       ? h(
           'div',
@@ -733,7 +741,7 @@ function sectionView(sid) {
   );
 }
 
-function toolbar(ref, title) {
+function toolbar(ref: string, title: string): HTMLDivElement {
   const bm = h('button', { type: 'button', class: 'btn small ghost' });
   const set = () => {
     const on = store.isBookmarked(ref);
@@ -767,10 +775,10 @@ function toolbar(ref, title) {
   );
 }
 
-function lessonView(sid, lid, focusKey) {
+function lessonView(sid: string, lid: string, focusKey?: string): void {
   const sec = C.section(sid),
     l = C.lessonOf(sid, lid);
-  if (!l) return notFound();
+  if (!sec || !l) return notFound();
   if (C.isLocked(sec)) return sectionView(sid);
   const idx = sec.lessons.indexOf(l),
     prev = sec.lessons[idx - 1],
@@ -847,7 +855,7 @@ function lessonView(sid, lid, focusKey) {
     if (!bar.isConnected) return window.removeEventListener('scroll', onScroll);
     const r = article.getBoundingClientRect(),
       total = r.height - window.innerHeight * 0.5;
-    bar.firstChild.style.width = Math.max(0, Math.min(1, total > 0 ? -r.top / total : 1)) * 100 + '%';
+    (bar.firstChild as HTMLElement).style.width = Math.max(0, Math.min(1, total > 0 ? -r.top / total : 1)) * 100 + '%';
   };
   window.addEventListener('scroll', onScroll, { passive: true });
   if (focusKey) {
@@ -857,9 +865,17 @@ function lessonView(sid, lid, focusKey) {
 }
 
 /** Headings plus the things to do in a lesson, so a long lesson can be navigated and resumed. */
-function outlineItems(article, quizEl) {
-  const items = [];
-  for (const el of article.children) {
+interface OutlineItem {
+  el: HTMLElement;
+  text: string | null;
+  /** A thing to do (exercise, prediction, tool) and not a heading. */
+  sub: boolean;
+  quiz?: boolean;
+}
+function outlineItems(article: HTMLElement, quizEl: HTMLElement | null): OutlineItem[] {
+  const items: OutlineItem[] = [];
+  // the article holds only what renderBlocks() built, which are HTML elements
+  for (const el of article.children as HTMLCollectionOf<HTMLElement>) {
     if (el.matches('.prose'))
       el.querySelectorAll('h2').forEach((hd) => items.push({ el: hd, text: hd.textContent, sub: false }));
     else if (el.matches('.exercise')) items.push({ el, text: 'Exercise', sub: true });
@@ -870,14 +886,14 @@ function outlineItems(article, quizEl) {
   if (quizEl) items.push({ el: quizEl, text: 'Check your understanding', sub: false, quiz: true });
   return items;
 }
-const jumpTo = (el) => {
+const jumpTo = (el: HTMLElement): void => {
   const y = el.getBoundingClientRect().top + window.scrollY - 72;
   window.scrollTo({ top: y });
   el.setAttribute('tabindex', '-1');
   el.focus({ preventScroll: true });
 };
 /** Collapsible outline shown above the lesson on narrow screens. */
-function outline(items) {
+function outline(items: OutlineItem[]): HTMLDetailsElement | null {
   if (items.length < 4) return null;
   return h(
     'details',
@@ -893,7 +909,7 @@ function outline(items) {
   );
 }
 /** Sticky outline beside the lesson on wide screens, highlighting the part currently on screen. */
-function rail(items) {
+function rail(items: OutlineItem[]): HTMLElement {
   const btns = items.map((it) => h('button', { type: 'button', onclick: () => jumpTo(it.el) }, it.text));
   const nav = h(
     'nav',
@@ -922,7 +938,12 @@ function rail(items) {
   setTimeout(mark, 0);
   return nav;
 }
-function pager(prev, next) {
+interface PagerLink {
+  href: string;
+  title: string;
+  label?: string;
+}
+function pager(prev: PagerLink | undefined, next: PagerLink | undefined): HTMLElement {
   return h(
     'nav',
     { class: 'pager', 'aria-label': 'Lesson navigation' },
@@ -935,12 +956,12 @@ function pager(prev, next) {
   );
 }
 
-function labView(sid, lid) {
+function labView(sid: string, lid: string): void {
   const sec = C.section(sid),
     lab = C.labOf(sid, lid);
-  if (!lab) return notFound();
+  if (!sec || !lab) return notFound();
   if (C.isLocked(sec)) return sectionView(sid);
-  const miss = (lab.requires || []).map(C.section).filter((r) => r && !C.sectionPassed(r));
+  const miss = (lab.requires || []).map(C.section).filter((r): r is Section => !!r && !C.sectionPassed(r));
   const head = [crumbs(['Dashboard', '#/'], [sec.title, '#/section/' + sid], [lab.kind || 'Laboratory'])];
   store.setLast(`#/lab/${sid}/${lid}`, lab.title);
   if (miss.length && !store.s.settings.review) {
@@ -995,7 +1016,7 @@ function labView(sid, lid) {
   );
 }
 
-function checkpointView(sid) {
+function checkpointView(sid: string): void {
   const sec = C.section(sid);
   if (!sec) return notFound();
   const n = C.checkpointQuestions(sec).length;
@@ -1018,7 +1039,7 @@ function checkpointView(sid) {
 }
 
 // ---- Spaced review -----------------------------------------------------------
-function reviewView(mode) {
+function reviewView(mode?: string): void {
   const deck = C.reviewDeck(),
     now = Date.now();
   const due = deck.filter((c) => c.due <= now).sort((a, b) => a.due - b.due);
@@ -1100,13 +1121,13 @@ function reviewView(mode) {
 }
 
 // ---- Practice index ------------------------------------------------------------
-function practiceView(filter) {
+function practiceView(filter?: string): void {
   const only = filter === 'c' ? 'C exercise' : null;
   let total = 0,
     done = 0;
   const secs = C.sections.map((sec) => {
     const locked = C.isLocked(sec);
-    const rows = [];
+    const rows: HTMLElement[] = [];
     for (const l of sec.lessons || [])
       for (const it of C.practiceItems(l)) {
         const kind = practiceLabel(it.b);
@@ -1123,11 +1144,11 @@ function practiceView(filter) {
             : (it.b.props?.title || it.b.title || WIDGETS[it.b.name]?.title || it.b.name) +
               (it.b.name !== 'c-lab'
                 ? ': ' +
-                  (it.b.props.challenge ||
-                    it.b.props.scenario ||
-                    it.b.props.device ||
-                    it.b.props.capture ||
-                    it.b.props.image ||
+                  (it.b.props?.challenge ||
+                    it.b.props?.scenario ||
+                    it.b.props?.device ||
+                    it.b.props?.capture ||
+                    it.b.props?.image ||
                     '')
                 : '');
         rows.push(
@@ -1175,13 +1196,13 @@ function practiceView(filter) {
 }
 
 // ---- Tool pages -----------------------------------------------------------
-function skillsView() {
+function skillsView(): void {
   const skills = C.allSkills();
   const body = Object.entries(C.TRACKS).map(([tk, tname]) => {
     const rows = skills.filter((x) => x.track === tk);
     if (!rows.length) return null;
     const lv = rows.map(C.skillLevel),
-      at = (n) => lv.filter((x) => x >= n).length;
+      at = (n: number) => lv.filter((x) => x >= n).length;
     return h(
       'section',
       {},
@@ -1252,7 +1273,7 @@ function skillsView() {
   );
 }
 
-function notebookView() {
+function notebookView(): void {
   const listEl = h('div', { class: 'notes' });
   const add = () => {
     store.addNote({ title: '' });
@@ -1377,7 +1398,7 @@ function notebookView() {
   );
 }
 
-function bookmarksView() {
+function bookmarksView(): void {
   const list = h('div');
   const draw = () => {
     clear(list).append(
@@ -1418,7 +1439,13 @@ function bookmarksView() {
   page('Bookmarks', 'Pages and terms you marked to come back to.', list);
 }
 
-function filterable(placeholder, items, render, text, initial = '') {
+function filterable<T>(
+  placeholder: string,
+  items: T[],
+  render: (it: T) => Child,
+  text: (it: T) => string,
+  initial = '',
+): [HTMLInputElement, HTMLParagraphElement, HTMLDivElement] {
   const out = h('div', { class: 'flist' });
   const count = h('p', { class: 'count', role: 'status', 'aria-live': 'polite' });
   const input = h('input', {
@@ -1428,7 +1455,7 @@ function filterable(placeholder, items, render, text, initial = '') {
     value: initial,
     'aria-label': placeholder.replace(/…$/, ''),
   });
-  let t;
+  let t: ReturnType<typeof setTimeout> | undefined;
   const draw = () => {
     const q = input.value.trim().toLowerCase();
     clear(out);
@@ -1465,7 +1492,7 @@ function filterable(placeholder, items, render, text, initial = '') {
   return [input, count, out];
 }
 
-function glossaryView(term) {
+function glossaryView(term?: string): void {
   const g = C.glossary();
   const q = term ? decodeURIComponent(term) : '';
   page(
@@ -1476,7 +1503,7 @@ function glossaryView(term) {
       g,
       (it) => {
         const ref = '#/glossary/' + encodeURIComponent(it.term.toLowerCase());
-        const bm = h(
+        const bm: HTMLButtonElement = h(
           'button',
           {
             type: 'button',
@@ -1486,7 +1513,7 @@ function glossaryView(term) {
             onclick: () => {
               const on = store.toggleBookmark(ref, 'Glossary: ' + it.term);
               bm.setAttribute('aria-pressed', String(on));
-              bm.lastChild.textContent = on ? 'Bookmarked' : 'Bookmark';
+              bm.lastChild!.textContent = on ? 'Bookmarked' : 'Bookmark';
               toast(on ? `Bookmarked “${it.term}”.` : 'Bookmark removed.', on ? 'ok' : 'info');
             },
           },
@@ -1513,9 +1540,9 @@ function glossaryView(term) {
 }
 
 /** Clicking a glossary link inside a lesson shows the definition in place instead of leaving the lesson. */
-function glossPopover(a) {
+function glossPopover(a: Element): void {
   document.querySelector('.gloss-pop')?.remove();
-  const term = decodeURIComponent(a.getAttribute('href').split('/').pop());
+  const term = decodeURIComponent((a.getAttribute('href') ?? '').split('/').pop() ?? '');
   const g = C.glossaryLookup(term);
   const pop = h(
     'div',
@@ -1549,13 +1576,14 @@ function glossPopover(a) {
     ) + 'px';
 }
 document.addEventListener('click', (e) => {
-  const a = e.target.closest?.('a.gloss');
+  const target = e.target as Element | null;
+  const a = target?.closest?.('a.gloss');
   if (a && main.contains(a) && !a.closest('.gloss-pop')) {
     e.preventDefault();
     glossPopover(a);
     return;
   }
-  if (!e.target.closest?.('.gloss-pop')) document.querySelector('.gloss-pop')?.remove();
+  if (!target?.closest?.('.gloss-pop')) document.querySelector('.gloss-pop')?.remove();
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -1567,14 +1595,14 @@ document.addEventListener('keydown', (e) => {
     !e.ctrlKey &&
     !e.metaKey &&
     !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') &&
-    !document.activeElement?.isContentEditable
+    !(document.activeElement as HTMLElement | null)?.isContentEditable
   ) {
     e.preventDefault();
     openSearch();
   }
 });
 
-function troubleView() {
+function troubleView(): void {
   page(
     'Troubleshooting',
     'Symptoms first. Find what you are seeing, then check causes in order of likelihood.',
@@ -1596,9 +1624,11 @@ function troubleView() {
 }
 
 // ---- Embedded Defense map ---------------------------------------------------
-function defenseMapView() {
-  const done = (u) => (u.isLab ? C.labDone(u.unit) : C.lessonMastered(u.unit));
-  const item = (id) => {
+/** The keys TIERS lists in content/defense/map.ts, each of which is a list of unit ids on every domain. */
+type Tier = 'base' | 'apply' | 'defend';
+function defenseMapView(): void {
+  const done = (u: C.UnitHit): boolean => (u.isLab ? C.labDone(u.unit) : C.lessonMastered(u.unit));
+  const item = (id: string) => {
     const u = C.findUnit(id);
     if (!u) return null;
     const ok = done(u);
@@ -1627,7 +1657,7 @@ function defenseMapView() {
       ),
     ),
     DOMAINS.map((d, i) => {
-      const units = [...new Set([...d.apply, ...d.defend])].map(C.findUnit).filter(Boolean),
+      const units = [...new Set([...d.apply, ...d.defend])].map(C.findUnit).filter((u) => u !== null),
         n = units.filter(done).length;
       return h(
         'section',
@@ -1655,7 +1685,12 @@ function defenseMapView() {
           'div',
           { class: 'dmap-tiers' },
           TIERS.map(([k, label]) =>
-            h('div', { class: 'dmap-tier t-' + k }, h('h3', {}, label), h('ul', { class: 'plain' }, d[k].map(item))),
+            h(
+              'div',
+              { class: 'dmap-tier t-' + k },
+              h('h3', {}, label),
+              h('ul', { class: 'plain' }, d[k as Tier].map(item)),
+            ),
           ),
         ),
       );
@@ -1663,9 +1698,9 @@ function defenseMapView() {
   );
 }
 
-function referencesView() {
+function referencesView(): void {
   const refs = C.references(),
-    by = {};
+    by: Record<string, C.ReferenceItem[]> = {};
   for (const r of refs) (by[r.org || 'Other'] ||= []).push(r);
   page(
     'Primary sources',
@@ -1694,8 +1729,8 @@ function referencesView() {
   );
 }
 
-function workbenchView(name) {
-  if (name && WIDGETS[name]) {
+function workbenchView(name?: string): void {
+  if (name && isWidgetName(name)) {
     const w = WIDGETS[name],
       body = h('div', { class: 'widget-body' });
     page(
@@ -1721,7 +1756,7 @@ function workbenchView(name) {
     mountWidget(body, name, {}, {});
     return;
   }
-  const groups = {};
+  const groups: Record<string, [string, WidgetMeta][]> = {};
   for (const [k, w] of Object.entries(WIDGETS)) (groups[w.group] ||= []).push([k, w]);
   page(
     'Workbench',
@@ -1743,11 +1778,11 @@ function workbenchView(name) {
   );
 }
 
-function settingsView() {
+function settingsView(): void {
   const seg = h(
     'div',
     { class: 'seg', role: 'group', 'aria-label': 'Theme' },
-    ['auto', 'light', 'dark'].map((t) => {
+    (['auto', 'light', 'dark'] satisfies Theme[]).map((t) => {
       const b = h(
         'button',
         {
@@ -1764,11 +1799,11 @@ function settingsView() {
       return b;
     }),
   );
-  const sizes = { s: 'Small', m: 'Standard', l: 'Large', xl: 'Larger' };
+  const sizes: Record<TextSize, string> = { s: 'Small', m: 'Standard', l: 'Large', xl: 'Larger' };
   const size = h(
     'div',
     { class: 'seg', role: 'group', 'aria-label': 'Text size' },
-    Object.entries(sizes).map(([k, label]) => {
+    (Object.entries(sizes) as [TextSize, string][]).map(([k, label]) => {
       const b = h(
         'button',
         {
@@ -1785,7 +1820,7 @@ function settingsView() {
       return b;
     }),
   );
-  const review = h('input', {
+  const review: HTMLInputElement = h('input', {
     type: 'checkbox',
     id: 'set-review',
     checked: store.s.settings.review,
@@ -1798,12 +1833,12 @@ function settingsView() {
       );
     },
   });
-  const file = h('input', {
+  const file: HTMLInputElement = h('input', {
     type: 'file',
     accept: 'application/json',
     hidden: true,
     onchange: async () => {
-      const f = file.files[0];
+      const f = file.files?.[0];
       file.value = '';
       if (!f) return;
       if (
@@ -1959,15 +1994,45 @@ function settingsView() {
 }
 
 // ---- Search ------------------------------------------------------------------
-let INDEX;
-function buildIndex() {
-  const out = [];
-  const textOf = (blocks) =>
-    (blocks || [])
-      .map((b) =>
-        typeof b === 'string' ? b : [b.md, b.q, b.prompt, b.reveal, b.caption, b.code].filter(Boolean).join(' '),
-      )
-      .join(' ');
+/** What a search result shows and matches. */
+interface IndexEntry {
+  kind: string;
+  title: string;
+  where: string;
+  href: string;
+  text: string;
+}
+/** An entry with its title and text in lower case, for matching. */
+interface SearchDoc extends IndexEntry {
+  lt: string;
+  lx: string;
+}
+interface SearchHit {
+  o: SearchDoc;
+  score: number;
+}
+interface SearchResult {
+  terms: string[];
+  /** Number of matches before the limit was applied. Absent for an empty query. */
+  total?: number;
+  hits: SearchHit[];
+}
+/** A block seen only as the text a search can match. Each block type has some of these fields. */
+interface BlockText {
+  t: string;
+  md?: string;
+  q?: string;
+  prompt?: string;
+  reveal?: string;
+  caption?: string;
+  code?: string;
+}
+let INDEX: SearchDoc[] | undefined;
+function buildIndex(): SearchDoc[] {
+  const out: IndexEntry[] = [];
+  const fields = (b: BlockText) => [b.md, b.q, b.prompt, b.reveal, b.caption, b.code];
+  const textOf = (blocks: readonly Block[] | undefined) =>
+    (blocks || []).map((b) => (typeof b === 'string' ? b : fields(b).filter(Boolean).join(' '))).join(' ');
   for (const sec of C.sections) {
     for (const l of sec.lessons || [])
       out.push({
@@ -2012,7 +2077,7 @@ function buildIndex() {
   return out.map((o) => ({ ...o, lt: o.title.toLowerCase(), lx: o.text.toLowerCase() }));
 }
 /** Rank index entries for a query: every word must appear; title matches count most. */
-function searchIndex(q, limit = 60) {
+function searchIndex(q: string, limit = 60): SearchResult {
   INDEX ||= buildIndex();
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) return { terms, hits: [] };
@@ -2026,18 +2091,18 @@ function searchIndex(q, limit = 60) {
     }
     return { o, score };
   })
-    .filter(Boolean)
+    .filter((x) => x !== null)
     .sort((a, b) => b.score - a.score);
   return { terms, total: hits.length, hits: hits.slice(0, limit) };
 }
-function searchView(q) {
+function searchView(q?: string): void {
   q = decodeURIComponent(q || '').trim();
   const { terms, total = 0, hits } = searchIndex(q);
-  const snip = (o) => {
+  const snip = (o: SearchDoc): string => {
     const i = o.lx.indexOf(terms[0]);
     return i < 0 ? '' : '…' + o.text.slice(Math.max(0, i - 60), i + 100).replace(/[`*#|\n]+/g, ' ') + '…';
   };
-  const input = document.getElementById('q');
+  const input = document.getElementById('q') as HTMLInputElement | null;
   if (input && input.value !== q) input.value = q;
   page(
     q ? `Results for “${q}”` : 'Search',
@@ -2068,7 +2133,7 @@ function searchView(q) {
   );
 }
 
-function notFound() {
+function notFound(): void {
   page(
     'Page not found',
     'That address does not match anything in the course. The link may be from an older version.',
@@ -2084,46 +2149,45 @@ function notFound() {
   );
 }
 
-function route() {
+function route(): void {
   const [, r, a, b, c] = location.hash.split('/');
   document.querySelector('.gloss-pop')?.remove();
   closeNav(false);
   closeSuggest();
   document.body.classList.remove('searchopen');
   if (r !== 'search' && document.activeElement !== qInput) qInput.value = '';
-  (
-    ({
-      '': dashboard,
-      section: () => sectionView(a),
-      lesson: () => lessonView(a, b, c),
-      review: () => reviewView(a),
-      practice: () => practiceView(a),
-      lab: () => labView(a, b),
-      checkpoint: () => checkpointView(a),
-      skills: skillsView,
-      notebook: notebookView,
-      bookmarks: bookmarksView,
-      glossary: () => glossaryView(a),
-      troubleshooting: troubleView,
-      references: referencesView,
-      defense: defenseMapView,
-      workbench: () => workbenchView(a),
-      settings: settingsView,
-      search: () => searchView(a),
-    })[r || ''] || notFound
-  )();
+  const views: Record<string, (() => void) | undefined> = {
+    '': dashboard,
+    section: () => sectionView(a),
+    lesson: () => lessonView(a, b, c),
+    review: () => reviewView(a),
+    practice: () => practiceView(a),
+    lab: () => labView(a, b),
+    checkpoint: () => checkpointView(a),
+    skills: skillsView,
+    notebook: notebookView,
+    bookmarks: bookmarksView,
+    glossary: () => glossaryView(a),
+    troubleshooting: troubleView,
+    references: referencesView,
+    defense: defenseMapView,
+    workbench: () => workbenchView(a),
+    settings: settingsView,
+    search: () => searchView(a),
+  };
+  (views[r || ''] || notFound)();
   renderNav();
 }
 
 // ---- Mobile navigation drawer --------------------------------------------------
-const menuBtn = document.getElementById('menu');
-function openNav() {
+const menuBtn = document.getElementById('menu') as HTMLElement;
+function openNav(): void {
   document.body.classList.add('navopen');
   menuBtn.setAttribute('aria-expanded', 'true');
   menuBtn.setAttribute('aria-label', 'Close navigation');
-  (nav.querySelector('.navlink.on') || nav.querySelector('.navlink'))?.focus();
+  (nav.querySelector<HTMLElement>('.navlink.on') || nav.querySelector<HTMLElement>('.navlink'))?.focus();
 }
-function closeNav(returnFocus = true) {
+function closeNav(returnFocus = true): void {
   if (!document.body.classList.contains('navopen')) return;
   document.body.classList.remove('navopen');
   menuBtn.setAttribute('aria-expanded', 'false');
@@ -2131,28 +2195,28 @@ function closeNav(returnFocus = true) {
   if (returnFocus) menuBtn.focus();
 }
 menuBtn.addEventListener('click', () => (document.body.classList.contains('navopen') ? closeNav() : openNav()));
-document.querySelector('.backdrop').addEventListener('click', () => closeNav());
+document.querySelector('.backdrop')!.addEventListener('click', () => closeNav());
 
 // ---- Header search with live suggestions -----------------------------------------
-const qInput = document.getElementById('q'),
-  suggest = document.getElementById('suggest'),
-  searchForm = document.getElementById('search');
-const searchToggle = document.getElementById('search-toggle');
+const qInput = document.getElementById('q') as HTMLInputElement,
+  suggest = document.getElementById('suggest') as HTMLElement,
+  searchForm = document.getElementById('search') as HTMLFormElement;
+const searchToggle = document.getElementById('search-toggle') as HTMLElement;
 let sel = -1,
-  sugTimer;
-function openSearch() {
+  sugTimer: ReturnType<typeof setTimeout> | undefined;
+function openSearch(): void {
   document.body.classList.add('searchopen');
   searchToggle.setAttribute('aria-expanded', 'true');
   qInput.focus();
   qInput.select();
 }
-function closeSuggest() {
+function closeSuggest(): void {
   suggest.hidden = true;
   qInput.setAttribute('aria-expanded', 'false');
   qInput.removeAttribute('aria-activedescendant');
   sel = -1;
 }
-function drawSuggest() {
+function drawSuggest(): void {
   const q = qInput.value.trim();
   if (q.length < 2) return closeSuggest();
   const { total = 0, hits } = searchIndex(q, 7);
@@ -2185,7 +2249,7 @@ function drawSuggest() {
   qInput.setAttribute('aria-expanded', 'true');
   sel = -1;
 }
-function moveSel(d) {
+function moveSel(d: number): void {
   const opts = [...suggest.querySelectorAll('[role=option]')];
   if (!opts.length) return;
   sel = (sel + d + opts.length) % opts.length;
@@ -2224,7 +2288,8 @@ searchForm.addEventListener('submit', (e) => {
   const q = qInput.value.trim();
   closeSuggest();
   qInput.blur();
-  if (opt) location.hash = opt.querySelector('a').getAttribute('href');
+  // every option drawSuggest() builds is a list item around a link with an href
+  if (opt) location.hash = opt.querySelector('a')!.getAttribute('href')!;
   else if (q) go('#/search/' + encodeURIComponent(q));
 });
 suggest.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus in the field while choosing
@@ -2233,7 +2298,8 @@ suggest.addEventListener('click', () => {
   qInput.blur();
 });
 document.addEventListener('click', (e) => {
-  if (!searchForm.contains(e.target) && e.target !== searchToggle && !searchToggle.contains(e.target)) {
+  const target = e.target as Node | null;
+  if (!searchForm.contains(target) && target !== searchToggle && !searchToggle.contains(target)) {
     closeSuggest();
     document.body.classList.remove('searchopen');
     searchToggle.setAttribute('aria-expanded', 'false');
@@ -2246,8 +2312,8 @@ searchToggle.addEventListener('click', () =>
 );
 
 // ---- Theme switch: auto → light → dark ------------------------------------------------
-document.getElementById('theme-toggle').addEventListener('click', () => {
-  const order = ['auto', 'light', 'dark'],
+document.getElementById('theme-toggle')!.addEventListener('click', () => {
+  const order: Theme[] = ['auto', 'light', 'dark'],
     t = order[(order.indexOf(store.s.settings.theme) + 1) % 3];
   store.set('theme', t);
   applyTheme();

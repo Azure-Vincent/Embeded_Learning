@@ -1,20 +1,66 @@
 // Step through interrupt entry and return on Cortex-M and on RISC-V machine mode, watching registers and the stack.
 import { h, clear, hex } from '../core/dom.ts';
+import type { WidgetContext } from './types.ts';
 
-export const SCENARIOS = {
+/** One word on the stack: where it is, which register it holds, and whose register that was. */
+export interface StackWord<L extends string = string> {
+  addr: number;
+  label: L;
+  val: number;
+  owner: string;
+}
+/** A snapshot of the machine after one step, as the UI shows it, whichever architecture produced it. */
+export interface Step {
+  title: string;
+  text: string;
+  /** Who performed the step. */
+  what: 'hardware' | 'software';
+  regs: Record<string, number>;
+  /** RISC-V only. */
+  csr?: Record<string, number>;
+  sp: number;
+  mode: string;
+  running: string;
+  /** Interrupt sources waiting: IRQ numbers on Cortex-M, source names on RISC-V. */
+  pending: (number | string)[];
+  /** Interrupt sources whose handlers are active, outermost first. */
+  active: (number | string)[];
+  /** Lowest address first. */
+  stack: StackWord[];
+  mainProgress: number;
+  isrRuns: number;
+}
+type CortexRegs = { R0: number; R1: number; R2: number; R3: number; R12: number; LR: number; PC: number; xPSR: number };
+export interface CortexStep extends Step {
+  regs: CortexRegs;
+  pending: number[];
+  active: number[];
+  stack: StackWord<keyof CortexRegs>[];
+}
+type TrapKind = 'timer' | 'external';
+type RiscvCsrs = { 'mstatus.MIE': number; 'mstatus.MPIE': number; mepc: number; mcause: number; mtvec: number };
+export interface RiscvStep extends Step {
+  csr: RiscvCsrs;
+  pending: TrapKind[];
+  active: TrapKind[];
+}
+/** The machine state a step builder mutates; each snapshot is a deep copy of it. */
+type StateOf<S extends Step> = Omit<S, 'title' | 'text' | 'what'>;
+
+export const SCENARIOS: Record<string, { title: string }> = {
   basic: { title: 'One interrupt' },
   nested: { title: 'Preemption by a more urgent interrupt' },
   stuck: { title: 'The ISR never clears the flag' },
 };
-export const ARCHS = { 'cortex-m': 'Arm Cortex-M', riscv: 'RISC-V (machine mode)' };
+export const ARCHS: Record<string, string> = { 'cortex-m': 'Arm Cortex-M', riscv: 'RISC-V (machine mode)' };
 
 const SP0 = 0x20001000;
-const clone = (o) => JSON.parse(JSON.stringify(o));
+const clone = <T>(o: T): T => JSON.parse(JSON.stringify(o)) as T;
 
 // ------------------------------------------------------------------------------------------------ Cortex-M
-const FRAME = ['R0', 'R1', 'R2', 'R3', 'R12', 'LR', 'PC', 'xPSR']; // lowest address first
-function cortexSteps(scenario) {
-  const st = {
+const FRAME: (keyof CortexRegs)[] = ['R0', 'R1', 'R2', 'R3', 'R12', 'LR', 'PC', 'xPSR']; // lowest address first
+function cortexSteps(scenario: string): CortexStep[] {
+  const st: StateOf<CortexStep> = {
     regs: { R0: 0x11, R1: 0x22, R2: 0x33, R3: 0x44, R12: 0xcc, LR: 0x00000301, PC: 0x00000324, xPSR: 0x61000000 },
     sp: SP0,
     mode: 'Thread',
@@ -25,9 +71,10 @@ function cortexSteps(scenario) {
     mainProgress: 0,
     isrRuns: 0,
   };
-  const steps = [];
-  const snap = (title, text, what = 'software') => steps.push({ title, text, what, ...clone(st) });
-  const push = (owner) => {
+  const steps: CortexStep[] = [];
+  const snap = (title: string, text: string, what: Step['what'] = 'software') =>
+    steps.push({ title, text, what, ...clone(st) });
+  const push = (owner: string) => {
     st.sp -= 0x20;
     FRAME.slice()
       .reverse()
@@ -37,7 +84,7 @@ function cortexSteps(scenario) {
     for (const w of st.stack.splice(0, 8)) st.regs[w.label] = w.val;
     st.sp += 0x20;
   };
-  const enter = (irq, handler, fromHandler) => {
+  const enter = (irq: number, handler: number, fromHandler: boolean) => {
     st.regs.LR = fromHandler ? 0xfffffff1 : 0xfffffff9;
     st.regs.PC = handler;
     st.regs.xPSR = (0x01000000 | (16 + irq)) >>> 0;
@@ -189,8 +236,8 @@ function cortexSteps(scenario) {
 
 // ------------------------------------------------------------------------------------------------ RISC-V
 const SAVED = ['ra', 't0', 't1', 't2', 'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 't3', 't4', 't5', 't6'];
-function riscvSteps(scenario) {
-  const st = {
+function riscvSteps(scenario: string): RiscvStep[] {
+  const st: StateOf<RiscvStep> = {
     regs: { pc: 0x00000324, ra: 0x00000300, sp: SP0, a0: 0x11, a1: 0x22, t0: 0x44 },
     csr: { 'mstatus.MIE': 1, 'mstatus.MPIE': 1, mepc: 0, mcause: 0, mtvec: 0x00000200 },
     sp: SP0,
@@ -202,13 +249,13 @@ function riscvSteps(scenario) {
     mainProgress: 0,
     isrRuns: 0,
   };
-  const steps = [];
-  const snap = (title, text, what = 'software') => {
+  const steps: RiscvStep[] = [];
+  const snap = (title: string, text: string, what: Step['what'] = 'software') => {
     st.regs.sp = st.sp;
     steps.push({ title, text, what, ...clone(st) });
   };
   const CAUSE = { timer: 0x80000007, external: 0x8000000b };
-  const trap = (kind) => {
+  const trap = (kind: TrapKind) => {
     st.csr.mepc = st.regs.pc;
     st.csr.mcause = CAUSE[kind];
     st.csr['mstatus.MPIE'] = st.csr['mstatus.MIE'];
@@ -218,7 +265,7 @@ function riscvSteps(scenario) {
     st.active.push(kind);
     st.running = 'trap handler';
   };
-  const saveRegs = (owner) => {
+  const saveRegs = (owner: string) => {
     st.sp -= 64;
     SAVED.slice()
       .reverse()
@@ -335,7 +382,7 @@ function riscvSteps(scenario) {
     );
     st.csr['mstatus.MIE'] = 0;
     const w = st.stack.splice(0, 2);
-    st.csr.mepc = w.find((x) => x.label === 'mepc').val;
+    st.csr.mepc = w.find((x) => x.label === 'mepc')!.val; // pushed four steps earlier, with mstatus
     st.sp += 8;
     st.csr['mstatus.MPIE'] = 1;
     st.regs.pc = 0x00000288;
@@ -375,19 +422,31 @@ function riscvSteps(scenario) {
 }
 
 /** All steps of a scenario; each step is a full snapshot of registers, CSRs and stack. */
-export function buildSteps(arch = 'cortex-m', scenario = 'basic') {
+export function buildSteps(arch: 'riscv', scenario?: string): RiscvStep[];
+export function buildSteps(arch?: 'cortex-m', scenario?: string): CortexStep[];
+export function buildSteps(arch: string, scenario?: string): Step[];
+export function buildSteps(arch = 'cortex-m', scenario = 'basic'): Step[] {
   if (!SCENARIOS[scenario]) scenario = 'basic';
   return arch === 'riscv' ? riscvSteps(scenario) : cortexSteps(scenario);
 }
 
-export default function mount(el, props = {}, ctx) {
-  let arch = props.arch === 'riscv' ? 'riscv' : 'cortex-m';
-  let scenario = SCENARIOS[props.scenario] ? props.scenario : 'basic';
-  let steps = buildSteps(arch, scenario),
+interface Props {
+  /** 'riscv' or 'cortex-m' (the default). */
+  arch?: string;
+  /** Id of the scenario shown first. */
+  scenario?: string;
+}
+// Row labels of the CPU table double as Step field names for the "changed" mark; other labels read as undefined.
+const field = (st: Step, k: string): unknown => (st as Step & Record<string, unknown>)[k];
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  let arch: string = props.arch === 'riscv' ? 'riscv' : 'cortex-m';
+  let scenario = props.scenario != null && SCENARIOS[props.scenario] ? props.scenario : 'basic';
+  let steps: Step[] = buildSteps(arch, scenario),
     i = 0;
   const root = h('div', { class: 'interrupt-flow' });
   el.append(root);
-  const set = (a, sc) => {
+  const set = (a: string, sc: string) => {
     arch = a;
     scenario = sc;
     steps = buildSteps(arch, scenario);
@@ -481,7 +540,7 @@ export default function mount(el, props = {}, ctx) {
               i++;
               if (i === steps.length - 1) ctx?.complete?.();
               draw();
-              root.querySelector('.row .btn:not(.ghost)')?.focus({ preventScroll: true });
+              root.querySelector<HTMLElement>('.row .btn:not(.ghost)')?.focus({ preventScroll: true });
             },
           },
           'Next step',
@@ -502,8 +561,8 @@ export default function mount(el, props = {}, ctx) {
       ),
     );
 
-    const changed = (group, k) => prev && prev[group] && prev[group][k] !== cur[group][k];
-    const kv = (group, title) =>
+    const changed = (group: 'regs' | 'csr', k: string) => prev && prev[group] && prev[group][k] !== cur[group]?.[k];
+    const kv = (group: 'regs' | 'csr', title: string) =>
       h(
         'div',
         {},
@@ -514,7 +573,7 @@ export default function mount(el, props = {}, ctx) {
           h(
             'tbody',
             {},
-            Object.entries(cur[group]).map(([k, v]) =>
+            Object.entries(cur[group] ?? {}).map(([k, v]) =>
               h(
                 'tr',
                 { class: changed(group, k) ? 'chg' : '' },
@@ -550,14 +609,15 @@ export default function mount(el, props = {}, ctx) {
             ['handler entries', String(cur.active.length ? Math.max(cur.isrRuns, 0) : cur.isrRuns)],
             ['main() progressed', cur.mainProgress ? 'yes' : 'no'],
           ]
-            .filter(Boolean)
+            .filter((row): row is string[] => Boolean(row))
             .map(([k, v]) =>
               h(
                 'tr',
                 {
                   class:
                     prev &&
-                    JSON.stringify(prev[k === 'SP' ? 'sp' : k]) !== JSON.stringify(cur[k === 'SP' ? 'sp' : k]) &&
+                    JSON.stringify(field(prev, k === 'SP' ? 'sp' : k)) !==
+                      JSON.stringify(field(cur, k === 'SP' ? 'sp' : k)) &&
                     ['running', 'mode', 'SP', 'pending', 'active'].includes(k)
                       ? 'chg'
                       : '',

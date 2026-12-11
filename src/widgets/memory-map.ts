@@ -26,8 +26,7 @@ export interface QuizObject {
 }
 /** A posed question: where a C object lives, or which region contains a raw address. */
 export type QuizItem =
-  | (QuizObject & { kind: 'object' })
-  | { id: string; kind: 'address'; addr: number; answer: string; code: string };
+  (QuizObject & { kind: 'object' }) | { id: string; kind: 'address'; addr: number; answer: string; code: string };
 export interface CheckResult {
   ok: boolean;
   text: string;

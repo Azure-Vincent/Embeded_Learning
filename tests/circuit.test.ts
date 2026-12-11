@@ -10,6 +10,9 @@ import {
   ledBrightness,
   LED_VF,
   DEFAULTS,
+  type Component,
+  type Diagnostic,
+  type PinMode,
 } from '../src/sim/circuit.ts';
 import {
   holeNode,
@@ -20,14 +23,21 @@ import {
   analyse,
   CHALLENGES,
   BROKEN,
+  type BoardState,
+  type Gpio,
+  type Part,
+  type PartSpec,
+  type PartType,
 } from '../src/widgets/breadboard.ts';
-import { SCENARIOS, reading } from '../src/widgets/circuit-debug.ts';
+import { SCENARIOS, reading, type ScenarioId, type ScenarioState } from '../src/widgets/circuit-debug.ts';
 
-const near = (got, want, tol = 1e-6, msg = '') =>
-  assert.ok(Math.abs(got - want) <= tol, `${msg} got ${got}, want ${want} ± ${tol}`);
-const rail = { id: 'V', type: 'vsource', p: 'VCC', n: 'GND', v: 3.3 };
-const codes = (r) => r.diagnostics.map((d) => d.code).sort();
-const C = (...components) => ({ ground: 'GND', components });
+/** A node voltage is null when the node floats; that never counts as near a number. */
+const near = (got: number | null, want: number, tol = 1e-6, msg = '') =>
+  assert.ok(got !== null && Math.abs(got - want) <= tol, `${msg} got ${got}, want ${want} ± ${tol}`);
+const rail = { id: 'V', type: 'vsource', p: 'VCC', n: 'GND', v: 3.3 } as const;
+const codes = (r: { diagnostics: Diagnostic[] }) => r.diagnostics.map((d) => d.code).sort();
+// `const` keeps each component's literal id and type, so solve() can say which result belongs to which id.
+const C = <const T extends readonly Component[]>(...components: T) => ({ ground: 'GND', components });
 
 // ---- linear circuits -----------------------------------------------------------------------------------------
 test("single resistor: Ohm's law and source current", () => {
@@ -99,7 +109,7 @@ test('potentiometer as a divider follows the wiper position', () => {
 });
 
 test('wires and closed switches are near-ideal; an open switch carries nothing', () => {
-  const mk = (closed) =>
+  const mk = (closed: boolean) =>
     solve(
       C(
         rail,
@@ -162,7 +172,7 @@ test('reversed LED blocks, takes the full voltage and is diagnosed', () => {
 
 test('two LEDs in series need both knee voltages', () => {
   // red + red = 3.6 V > 3.3 V: dark. At 5 V: (5 - 3.6) / (100 + 20)
-  const mk = (v) =>
+  const mk = (v: number) =>
     solve(
       C(
         { id: 'V', type: 'vsource', p: 'VCC', n: 'GND', v },
@@ -202,7 +212,7 @@ test('parallel LEDs of different colours: the lower Vf hogs all the current', ()
   );
   near(r.components.RED.i, 1.5 / 230, 1e-9);
   assert.equal(r.components.BLUE.i, 0);
-  assert.ok(r.nodes.A < LED_VF.blue);
+  assert.ok(r.v('A') < LED_VF.blue);
 });
 
 test('parallel LEDs each with their own resistor are independent', () => {
@@ -283,7 +293,7 @@ test('LED straight from a pin overloads the pin and the LED', () => {
   near(r.components.IO.i, 1.5 / 40, 1e-9); // 37.5 mA
   near(r.components.IO.v, 3.3 - (30 * 1.5) / 40, 1e-9);
   assert.deepEqual(codes(r), ['over-current', 'pin-overcurrent']);
-  assert.equal(r.diagnostics.find((d) => d.code === 'pin-overcurrent').direction, 'source');
+  assert.equal(r.diagnostics.find((d) => d.code === 'pin-overcurrent')?.direction, 'source');
 });
 
 test('output pin shorted to ground is a sink/source over-current', () => {
@@ -309,7 +319,7 @@ test('floating input: no DC path, reads unpredictably, is diagnosed', () => {
 });
 
 test('pull-up with a button to ground: 1 released, 0 pressed', () => {
-  const mk = (closed) =>
+  const mk = (closed: boolean) =>
     solve(
       C(
         { id: 'IO', type: 'pin', node: 'P', mode: 'input-pullup' },
@@ -417,7 +427,9 @@ test('a leg that goes nowhere is reported as dangling', () => {
   const r = solve(C(rail, { id: 'R', type: 'resistor', a: 'VCC', b: 'X', r: 330 }));
   near(r.nodes.X, 3.3, 1e-9); // no current, so no drop
   assert.deepEqual(codes(r), ['dangling']);
-  assert.equal(r.diagnostics[0].term, 1);
+  const d = r.diagnostics[0];
+  assert.ok(d.code === 'dangling');
+  assert.equal(d.term, 1);
 });
 
 test('an island with no ground reference floats', () => {
@@ -430,12 +442,14 @@ test('an island with no ground reference floats', () => {
   );
   assert.equal(r.nodes.X, null);
   assert.equal(r.nodes.Y, null);
-  assert.deepEqual(r.diagnostics.find((d) => d.code === 'floating-node').nodes.sort(), ['X', 'Y']);
+  assert.deepEqual(r.diagnostics.find((d) => d.code === 'floating-node')?.nodes.sort(), ['X', 'Y']);
 });
 
 test('bad input is rejected', () => {
   assert.throws(() => solve(C({ id: 'R', type: 'resistor', a: 'A', b: 'GND', r: 0 })));
-  assert.throws(() => solve(C({ id: 'R', type: 'mystery', a: 'A', b: 'GND' })));
+  // A description from untyped data can name a component type the solver does not know.
+  const mystery: unknown = { id: 'R', type: 'mystery', a: 'A', b: 'GND' };
+  assert.throws(() => solve(C(mystery as Component)));
   assert.throws(() => solve(C(rail, { ...rail })));
 });
 
@@ -506,11 +520,17 @@ test('breadboard internal wiring', () => {
   assert.throws(() => holeNode('z9'));
 });
 
-const board = (list, pins) => {
+const board = (list: PartSpec[], pins?: Partial<Record<Gpio, PinMode>>): BoardState => {
   const st = newState();
   Object.assign(st.pins, pins || {});
   for (const [t, holes, o] of list) assert.ok(addPart(st, t, holes, o).ok, 'place ' + t + ' ' + holes);
   return st;
+};
+/** The first part of the given type on the board. */
+const partOf = <T extends PartType>(st: BoardState, type: T): Extract<Part, { type: T }> => {
+  const p = st.parts.find((x): x is Extract<Part, { type: T }> => x.type === type);
+  assert.ok(p, 'the board has a ' + type);
+  return p;
 };
 const goodLed = () =>
   board([
@@ -522,8 +542,8 @@ const goodLed = () =>
 
 test('addPart: ids, one leg per hole, validation', () => {
   const st = newState();
-  assert.equal(addPart(st, 'resistor', ['a1', 'a5']).part.id, 'R1');
-  assert.equal(addPart(st, 'resistor', ['b1', 'b5']).part.id, 'R2');
+  assert.equal(addPart(st, 'resistor', ['a1', 'a5']).part?.id, 'R1');
+  assert.equal(addPart(st, 'resistor', ['b1', 'b5']).part?.id, 'R2');
   assert.equal(addPart(st, 'led', ['a1', 'c9']).ok, false); // a1 is taken
   assert.equal(addPart(st, 'led', ['c9', 'c9']).ok, false);
   assert.equal(addPart(st, 'pot', ['c9', 'c10']).ok, false); // needs three holes
@@ -542,13 +562,13 @@ test('breadboard: LED from IO0 lights and the led challenge passes', () => {
 test('led challenge: specific feedback for each mistake', () => {
   assert.match(CHALLENGES.led.check(newState()).msg, /no LED/);
   const rev = goodLed();
-  rev.parts.find((p) => p.type === 'led').holes.reverse();
+  partOf(rev, 'led').holes.reverse();
   assert.match(CHALLENGES.led.check(rev).msg, /reverse-biased/);
   const big = goodLed();
-  big.parts.find((p) => p.type === 'resistor').r = 47;
+  partOf(big, 'resistor').r = 47;
   assert.match(CHALLENGES.led.check(big).msg, /above the 15 mA/);
   const dim = goodLed();
-  dim.parts.find((p) => p.type === 'resistor').r = 10000;
+  partOf(dim, 'resistor').r = 10000;
   assert.match(CHALLENGES.led.check(dim).msg, /dim/);
   const low = goodLed();
   low.pins.IO0 = 'out-low';
@@ -571,7 +591,7 @@ test('led challenge: specific feedback for each mistake', () => {
 });
 
 test('button-pullup challenge', () => {
-  const mk = (mode, to = 'L-12') =>
+  const mk = (mode: PinMode, to = 'L-12') =>
     board(
       [
         ['wire', ['IO1', 'a10']],
@@ -584,7 +604,7 @@ test('button-pullup challenge', () => {
     );
   assert.equal(CHALLENGES['button-pullup'].check(mk('input-pullup')).ok, true);
   const pressed = mk('input-pullup');
-  pressed.parts.find((p) => p.type === 'button').pressed = true;
+  partOf(pressed, 'button').pressed = true;
   assert.equal(
     CHALLENGES['button-pullup'].check(pressed).ok,
     true,
@@ -599,7 +619,7 @@ test('button-pullup challenge', () => {
 });
 
 test('divider challenge', () => {
-  const mk = (r1, r2, mode = 'analog') =>
+  const mk = (r1: number, r2: number, mode: PinMode = 'analog') =>
     board(
       [
         ['wire', ['3V3', 'L+1']],
@@ -708,6 +728,25 @@ test('unused GPIOs are left out of the circuit', () => {
 });
 
 // ---- troubleshooting scenarios -------------------------------------------------------------------------------
+/** The nodes a component's terminals are on. */
+const terminals = (c: Component): string[] => {
+  switch (c.type) {
+    case 'vsource':
+      return [c.p, c.n];
+    case 'isource':
+      return [c.from, c.to];
+    case 'pot':
+      return [c.a, c.w, c.b];
+    case 'led':
+    case 'diode':
+      return [c.a, c.k];
+    case 'pin':
+      return [c.node];
+    default:
+      return [c.a, c.b];
+  }
+};
+
 test('scenarios: catalogue is complete and well formed', () => {
   assert.deepEqual(Object.keys(SCENARIOS), [
     'led-reversed',
@@ -722,19 +761,16 @@ test('scenarios: catalogue is complete and well formed', () => {
     assert.equal(sc.diagnoses.filter((d) => d.correct).length, 1, id + ' diagnoses');
     assert.equal(sc.fixes.filter((d) => d.correct).length, 1, id + ' fixes');
     for (const d of [...sc.diagnoses, ...sc.fixes]) assert.ok(d.text && d.feedback, id + ' option text and feedback');
-    const nodes = new Set(
-      sc
-        .circuit({})
-        .components.flatMap((c) => [c.a, c.b, c.k, c.p, c.n, c.node, c.w])
-        .filter(Boolean),
-    );
+    const nodes = new Set(sc.circuit({}).components.flatMap(terminals));
     for (const tp of sc.points) assert.ok(nodes.has(tp.node), `${id}: test point ${tp.id} is on a real node`);
     assert.ok(solve(sc.circuit({})).ok);
   }
 });
 
-const V = (id, red, black, st = {}) => reading(SCENARIOS[id], 'v', red, black, st).value;
-const ohm = (id, red, black, st = {}) => reading(SCENARIOS[id], 'c', red, black, st);
+const V = (id: ScenarioId, red: string, black: string, st: ScenarioState = {}) =>
+  reading(SCENARIOS[id], 'v', red, black, st).value;
+const ohm = (id: ScenarioId, red: string, black: string, st: ScenarioState = {}) =>
+  reading(SCENARIOS[id], 'c', red, black, st);
 
 test('scenario readings are the evidence the diagnosis rests on', () => {
   // reversed LED: pin is high, nothing dropped across the resistor, ground is fine

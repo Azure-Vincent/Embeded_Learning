@@ -1,7 +1,8 @@
 // Pure-logic tests for the architecture widgets and their simulation modules. Run: node --test tests/architecture.test.ts
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PLATFORMS, COMPARE, AXES, regionAt, show, UNVERIFIED, fmtSize } from '../src/sim/platforms.ts';
+import { PLATFORMS, PLATFORM_IDS, COMPARE, AXES, regionAt, show, UNVERIFIED, fmtSize } from '../src/sim/platforms.ts';
+import type { Fact, PlatformId, Region } from '../src/sim/platforms.ts';
 import {
   assemble,
   createCpu,
@@ -29,12 +30,20 @@ import {
 } from '../src/widgets/endianness.ts';
 import { firstMutableStage } from '../src/widgets/boot-sequence.ts';
 import { timerCalc, checkTick, simulateWatchdog, CHALLENGES as WD } from '../src/widgets/timer-lab.ts';
-import { run, checkChallenge, CHALLENGES as RB } from '../src/widgets/register-bits.ts';
+import { run, checkChallenge, CHALLENGES as RB, type Env } from '../src/widgets/register-bits.ts';
 import { QUESTIONS, COMPARE_IDS } from '../src/widgets/platform-compare.ts';
+
+/** The value, after asserting that a lookup found one. */
+function need<T>(v: T | null | undefined): T {
+  assert.ok(v != null, 'expected a value, found ' + v);
+  return v;
+}
+const last = <T>(a: T[]): T => need(a.at(-1));
 
 // ---- platforms
 test('platform memory facts match docs/FACTS.md', () => {
-  const r = (p, id) => PLATFORMS[p].regions.find((x) => x.id === id);
+  const r = (p: PlatformId, id: string): Region => need(PLATFORMS[p].regions.find((x) => x.id === id));
+  const size = (p: PlatformId, id: string): number => need(r(p, id).size);
   assert.equal(r('mspm0l2228', 'sram').base, 0x20200000);
   assert.equal(r('mspm0l2228', 'sram').size, 32 * 1024);
   assert.equal(r('mspm0l2228', 'flash').base, 0);
@@ -45,25 +54,28 @@ test('platform memory facts match docs/FACTS.md', () => {
   assert.equal(r('max78000', 'sram').base, 0x20000000);
   assert.equal(r('max78000', 'sram').size, 128 * 1024);
   assert.equal(r('esp32', 'drom').base, 0x3f400000);
-  assert.equal(r('esp32', 'drom').base + r('esp32', 'drom').size, 0x3f800000);
+  assert.equal(r('esp32', 'drom').base + size('esp32', 'drom'), 0x3f800000);
   assert.equal(r('esp32', 'dram').base, 0x3ffae000);
-  assert.equal(r('esp32', 'dram').base + r('esp32', 'dram').size, 0x40000000);
-  assert.equal(r('esp32', 'rom').base + r('esp32', 'rom').size, 0x40070000);
-  assert.equal(r('esp32', 'iram').base + r('esp32', 'iram').size, 0x400aa000);
+  assert.equal(r('esp32', 'dram').base + size('esp32', 'dram'), 0x40000000);
+  assert.equal(r('esp32', 'rom').base + size('esp32', 'rom'), 0x40070000);
+  assert.equal(r('esp32', 'iram').base + size('esp32', 'iram'), 0x400aa000);
   assert.equal(r('esp32', 'irom').base, 0x400d0000);
   assert.equal(PLATFORMS.generic.illustrative, true);
 });
 test('every fact carries a source URL and unverified facts never print a value', () => {
-  const walk = (o, path) => {
+  // The walk visits every object in the data; these recognise the two shapes that must cite a source.
+  const isFact = (o: object): o is Fact => 'v' in o;
+  const isRegion = (o: object): o is Region => 'base' in o && 'kind' in o;
+  const walk = (o: unknown, path: string): void => {
     if (!o || typeof o !== 'object') return;
     if (Array.isArray(o)) return o.forEach((x, i) => walk(x, path + '[' + i + ']'));
-    if ('v' in o || ('base' in o && 'kind' in o))
+    if (isFact(o) || isRegion(o))
       assert.match(
         o.src || '',
         /^https:\/\/(github\.com|www\.ti\.com|www\.espressif\.com|docs\.espressif\.com|rules\.ectf\.mitre\.org)\//,
         path,
       );
-    if ('v' in o && o.v == null) assert.ok(show(o).includes(UNVERIFIED), path);
+    if (isFact(o) && o.v == null) assert.ok(show(o).includes(UNVERIFIED), path);
     for (const [k, v] of Object.entries(o)) walk(v, path + '.' + k);
   };
   walk(PLATFORMS, 'PLATFORMS');
@@ -72,14 +84,14 @@ test('every fact carries a source URL and unverified facts never print a value',
   assert.ok(!/github\.com\/ectf\//.test(JSON.stringify([PLATFORMS, COMPARE])));
 });
 test('regionAt, sizes, compare axes complete', () => {
-  assert.equal(regionAt('mspm0l2228', 0x20200010).id, 'sram');
+  assert.equal(regionAt('mspm0l2228', 0x20200010)?.id, 'sram');
   // One 32 KB SRAM, three views (SLASF94A Table 8-4): ECC-checked, parity-checked, unchecked.
-  assert.equal(regionAt('mspm0l2228', 0x20000010).id, 'sram_ecc');
-  assert.equal(regionAt('mspm0l2228', 0x20100010).id, 'sram_par');
+  assert.equal(regionAt('mspm0l2228', 0x20000010)?.id, 'sram_ecc');
+  assert.equal(regionAt('mspm0l2228', 0x20100010)?.id, 'sram_par');
   assert.equal(regionAt('mspm0l2228', 0x20008000), null); // 32 KB only: nothing just past the end of a view
   assert.equal(regionAt('mspm0l2228', 0x20208000), null);
   for (const id of ['sram_ecc', 'sram_par']) {
-    const a = PLATFORMS.mspm0l2228.regions.find((x) => x.id === id);
+    const a = need(PLATFORMS.mspm0l2228.regions.find((x) => x.id === id));
     assert.equal(a.size, 32 * 1024);
     assert.equal(a.aliasOf, 'sram');
     assert.match(a.src, /ti\.com/);
@@ -93,9 +105,9 @@ test('regionAt, sizes, compare axes complete', () => {
       [0x20200000, 'unchecked'],
     ],
   );
-  assert.equal(regionAt('max78000', 0x1007ffff).id, 'flash');
+  assert.equal(regionAt('max78000', 0x1007ffff)?.id, 'flash');
   assert.equal(regionAt('max78000', 0x10080000), null);
-  assert.equal(regionAt('esp32', 0x40000400).id, 'rom');
+  assert.equal(regionAt('esp32', 0x40000400)?.id, 'rom');
   assert.equal(fmtSize(512 * 1024), '512 KB');
   for (const p of COMPARE_IDS) for (const a of AXES) assert.ok(COMPARE[p][a.id]?.length > 0, p + '/' + a.id);
   assert.equal(AXES.length, 10);
@@ -121,7 +133,7 @@ test('bundled programs assemble and behave', () => {
   assert.equal(c.sp, SP_INIT);
   assert.equal(minSp, SP_INIT - 2);
   c = createCpu(assemble(PROGRAMS.blink.source).words);
-  const seen = [];
+  const seen: number[] = [];
   for (let i = 0; i < 60; i++) {
     stepInstruction(c);
     seen.push(c.mem[LED_ADDR] & 1);
@@ -170,7 +182,7 @@ test('assembler reports errors with line numbers', () => {
 
 // ---- memory-map
 test('memory-map quiz answers', () => {
-  for (const p of Object.keys(PLATFORMS)) {
+  for (const p of PLATFORM_IDS) {
     const items = quizFor(p);
     assert.ok(items.length >= 5, p);
     for (const it of items)
@@ -180,7 +192,7 @@ test('memory-map quiz answers', () => {
       );
   }
   const g = quizFor('generic');
-  const by = (id) => g.find((x) => x.id === id);
+  const by = (id: string) => need(g.find((x) => x.id === id));
   assert.equal(checkAnswer('generic', by('const-table'), 'flash').ok, true);
   assert.equal(checkAnswer('generic', by('const-table'), 'sram').ok, false);
   assert.equal(checkAnswer('generic', by('local-array'), 'sram').ok, true);
@@ -191,7 +203,7 @@ test('memory-map quiz answers', () => {
   assert.equal(
     checkAnswer(
       'esp32',
-      quizFor('esp32').find((x) => x.id === 'const-table'),
+      need(quizFor('esp32').find((x) => x.id === 'const-table')),
       'drom',
     ).ok,
     true,
@@ -199,7 +211,7 @@ test('memory-map quiz answers', () => {
   assert.equal(
     checkAnswer(
       'esp32',
-      quizFor('esp32').find((x) => x.id === 'function-code'),
+      need(quizFor('esp32').find((x) => x.id === 'function-code')),
       'irom',
     ).ok,
     true,
@@ -209,7 +221,7 @@ test('memory-map quiz answers', () => {
 // ---- interrupt-flow
 test('Cortex-M entry stacks 8 words and sets EXC_RETURN', () => {
   const s = buildSteps('cortex-m', 'basic');
-  const stacked = s.find((x) => x.title === 'Stacking');
+  const stacked = need(s.find((x) => x.title === 'Stacking'));
   assert.equal(stacked.sp, 0x20001000 - 0x20);
   assert.deepEqual(
     stacked.stack.map((w) => w.label),
@@ -217,12 +229,12 @@ test('Cortex-M entry stacks 8 words and sets EXC_RETURN', () => {
   );
   assert.equal(stacked.stack[0].addr, stacked.sp);
   assert.equal(stacked.stack[6].val, 0x324);
-  const v = s.find((x) => x.title === 'Vector fetch');
+  const v = need(s.find((x) => x.title === 'Vector fetch'));
   assert.equal(v.regs.LR, 0xfffffff9);
   assert.equal(v.regs.PC, 0x410);
   assert.equal(v.regs.xPSR & 0x1ff, 21);
   assert.equal(v.mode, 'Handler');
-  const end = s.at(-1);
+  const end = last(s);
   assert.equal(end.sp, 0x20001000);
   assert.equal(end.stack.length, 0);
   assert.equal(end.regs.R0, 0x11);
@@ -232,16 +244,16 @@ test('Cortex-M nesting and stuck flag', () => {
   const n = buildSteps('cortex-m', 'nested');
   assert.equal(Math.min(...n.map((x) => x.sp)), 0x20001000 - 0x40);
   assert.ok(n.some((x) => x.regs.LR === 0xfffffff1 && x.active.length === 2));
-  assert.equal(n.at(-1).stack.length, 0);
-  assert.equal(n.at(-1).regs.R1, 0x22);
+  assert.equal(last(n).stack.length, 0);
+  assert.equal(last(n).regs.R1, 0x22);
   const st = buildSteps('cortex-m', 'stuck');
-  assert.equal(st.at(-1).mainProgress, 0);
-  assert.ok(st.at(-1).isrRuns >= 3);
-  assert.equal(st.at(-1).stack.length, 8);
+  assert.equal(last(st).mainProgress, 0);
+  assert.ok(last(st).isrRuns >= 3);
+  assert.equal(last(st).stack.length, 8);
 });
 test('RISC-V trap entry and mret', () => {
   const s = buildSteps('riscv', 'basic');
-  const t = s.find((x) => x.title === 'Trap entry');
+  const t = need(s.find((x) => x.title === 'Trap entry'));
   assert.equal(t.csr.mepc, 0x324);
   assert.equal(t.csr.mcause, 0x8000000b);
   assert.equal(t.csr['mstatus.MIE'], 0);
@@ -249,17 +261,17 @@ test('RISC-V trap entry and mret', () => {
   assert.equal(t.regs.pc, t.csr.mtvec);
   assert.equal(t.stack.length, 0);
   assert.equal(t.sp, 0x20001000);
-  assert.equal(s.find((x) => x.stack.length === 16).sp, 0x20001000 - 64);
-  const end = s.at(-1);
+  assert.equal(need(s.find((x) => x.stack.length === 16)).sp, 0x20001000 - 64);
+  const end = last(s);
   assert.equal(end.csr['mstatus.MIE'], 1);
   assert.equal(end.stack.length, 0);
   assert.equal(end.regs.a0, 0x11);
   const n = buildSteps('riscv', 'nested');
   assert.equal(Math.max(...n.map((x) => x.stack.length)), 34);
-  assert.equal(n.at(-1).stack.length, 0);
-  assert.equal(n.at(-1).sp, 0x20001000);
-  assert.equal(n.at(-2).csr.mepc, 0x324);
-  assert.equal(buildSteps('riscv', 'stuck').at(-1).mainProgress, 0);
+  assert.equal(last(n).stack.length, 0);
+  assert.equal(last(n).sp, 0x20001000);
+  assert.equal(need(n.at(-2)).csr.mepc, 0x324);
+  assert.equal(last(buildSteps('riscv', 'stuck')).mainProgress, 0);
   for (const a of ['cortex-m', 'riscv'])
     for (const sc of Object.keys(IRQ_SCENARIOS)) assert.ok(buildSteps(a, sc).length >= 6);
 });
@@ -288,16 +300,16 @@ test('stack-heap scenarios', () => {
   }
   const n = runProgram('nested');
   assert.equal(Math.max(...n.map((x) => x.frames.length)), 3);
-  assert.equal(n.at(-1).frames[0].slots.find((x) => x.name === 'result').value, 300);
-  assert.equal(n.at(-1).statics.find((x) => x.name === 'samples_taken').value, 1);
+  assert.equal(need(last(n).frames[0].slots.find((x) => x.name === 'result')).value, 300);
+  assert.equal(need(last(n).statics.find((x) => x.name === 'samples_taken')).value, 1);
   const r = runProgram('recursion');
   assert.ok(r.findIndex((x) => x.pastLimit) < r.findIndex((x) => x.corrupt.length));
-  assert.ok(r.at(-1).corrupt.length);
+  assert.ok(last(r).corrupt.length);
   const f = runProgram('fragmentation');
   assert.ok(f.some((x) => x.failed));
-  assert.equal(f.at(-1).frames[0].slots.find((x) => x.name === 'big').value, 'NULL');
+  assert.equal(need(last(f).frames[0].slots.find((x) => x.name === 'big')).value, 'NULL');
   const d = runProgram('dangling');
-  assert.equal(d.at(-1).frames[0].slots.find((x) => x.name === 'v').value, 0xdead);
+  assert.equal(need(last(d).frames[0].slots.find((x) => x.name === 'v')).value, 0xdead);
 });
 
 // ---- endianness
@@ -325,12 +337,12 @@ test('endianness helpers and challenges', () => {
 // ---- boot-sequence
 test('boot chains', () => {
   assert.equal(PLATFORMS.generic.boot[firstMutableStage('generic')].id, 'vectors');
-  for (const p of ['esp32', 'max78000', 'mspm0l2228']) assert.equal(PLATFORMS[p].boot[firstMutableStage(p)].id, 'bl2');
+  for (const p of ['esp32', 'max78000', 'mspm0l2228'] as const) assert.equal(PLATFORMS[p].boot[firstMutableStage(p)].id, 'bl2');
   const esp = JSON.stringify(PLATFORMS.esp32.boot);
   for (const s of ['0x1000', '0x8000', 'RSA-3072', '0x0 on the ESP32-S3']) assert.ok(esp.includes(s), s);
   assert.ok(show(PLATFORMS.max78000.boot[1].does).includes(UNVERIFIED));
-  assert.match(PLATFORMS.generic.boot[0].does.v, /Word 0 becomes the initial stack pointer/);
-  assert.match(PLATFORMS.generic.boot[2].does.v, /\.data.*\.bss/);
+  assert.match(need(PLATFORMS.generic.boot[0].does.v), /Word 0 becomes the initial stack pointer/);
+  assert.match(need(PLATFORMS.generic.boot[2].does.v), /\.data.*\.bss/);
 });
 
 // ---- timer-lab
@@ -357,7 +369,7 @@ test('watchdog simulation', () => {
     resetAt: 30,
     reason: 'early',
   });
-  const r = (id) => simulateWatchdog(WD[id]);
+  const r = (id: string) => simulateWatchdog(WD[id]);
   assert.equal(r('blocking').reason, 'timeout');
   assert.equal(r('blocking').resetAt, 288);
   assert.equal(r('conditional').reason, 'timeout');
@@ -367,7 +379,7 @@ test('watchdog simulation', () => {
 
 // ---- register-bits
 test('expression evaluator: 32-bit unsigned semantics', () => {
-  const ev = (s, env) => run(s, { reg: 0, x: 0, ...env });
+  const ev = (s: string, env?: Env) => run(s, { reg: 0, x: 0, ...env });
   assert.equal(ev('reg |= (1u << 5);').env.reg, 0x20);
   assert.equal(ev('reg &= ~(0x7u << 4);', { reg: 0xffffffff }).env.reg, 0xffffff8f);
   assert.equal(ev('reg = (reg & ~MASK) | (val << POS);', { reg: 0xff, MASK: 0x70, POS: 4, val: 2 }).env.reg, 0xaf);
@@ -379,11 +391,11 @@ test('expression evaluator: 32-bit unsigned semantics', () => {
   assert.equal(ev('x = 6 & 3 == 3').env.x, 0);
   assert.equal(ev('uint32_t y = 0b101; x = (uint8_t)(y + 0x1FF)').env.x, 4);
   assert.equal(ev('0xF0 >> 4').env._, 0xf);
-  assert.match(ev('reg = 1 << 32').error, /undefined behaviour/);
-  assert.match(ev('reg = foo').error, /unknown name/);
-  assert.match(ev('reg = (1 << 2').error, /missing/);
-  assert.match(ev('reg = 1 2').error, /unexpected/);
-  assert.match(ev('x = 1 / 0').error, /zero/);
+  assert.match(need(ev('reg = 1 << 32').error), /undefined behaviour/);
+  assert.match(need(ev('reg = foo').error), /unknown name/);
+  assert.match(need(ev('reg = (1 << 2').error), /missing/);
+  assert.match(need(ev('reg = 1 2').error), /unexpected/);
+  assert.match(need(ev('x = 1 / 0').error), /zero/);
   assert.equal(ev('reg = 5; alert(1)').error != null, true);
   assert.equal(ev('reg = 7 $ 1').error != null, true);
   assert.equal(ev('reg |= 1').stmts[0].readsTarget, true);

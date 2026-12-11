@@ -174,7 +174,7 @@ export function skillLevel(skill: SkillEntry): number {
   // labs in other sections may also exercise this skill
   for (const o of sections)
     if (o !== sec) for (const lab of o.labs || []) if ((lab.skills || []).includes(skill.id)) labs.push(lab);
-  if (labs.some((l) => labDone(l) && store.s.labs[l.id]?.mode === 'hardware')) return 4;
+  if (labs.some((l) => labDone(l) && store.s.labs[l.id].mode === 'hardware')) return 4;
   if (labs.some(labDone)) return 3;
   const mastered = ls.filter(lessonMastered);
   if (ls.length && mastered.length === ls.length && ls.every(practiceComplete)) return 2;

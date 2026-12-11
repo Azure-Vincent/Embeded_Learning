@@ -11,18 +11,22 @@ import {
   parseR,
   eSeriesValues,
   prng,
+  type Colour,
 } from '../sim/electronics.ts';
-import { tabs, readout, equation, messages, note, task } from '../sim/electronics-draw.ts';
+import { tabs, readout, equation, messages, note, task, type Message } from '../sim/electronics-draw.ts';
+import type { WidgetContext } from './types.ts';
 
-export const CHALLENGES = { quiz: { title: 'Read and write five resistor colour codes in a row' } };
+export const CHALLENGES: Record<string, { title: string }> = {
+  quiz: { title: 'Read and write five resistor colour codes in a row' },
+};
 const DIGITS = COLOURS.slice(0, 10),
-  MULTS = Object.keys(MULTIPLIER),
-  TOLS = Object.keys(TOLERANCE);
-const cap = (c) => c[0].toUpperCase() + c.slice(1);
-const fmtMult = (m) => (m >= 1e6 ? '×' + m / 1e6 + 'M' : m >= 1e3 ? '×' + m / 1e3 + 'k' : '×' + m);
+  MULTS = Object.keys(MULTIPLIER) as Colour[],
+  TOLS = Object.keys(TOLERANCE) as Colour[];
+const cap = (c: string) => c[0].toUpperCase() + c.slice(1);
+const fmtMult = (m: number) => (m >= 1e6 ? '×' + m / 1e6 + 'M' : m >= 1e3 ? '×' + m / 1e3 + 'k' : '×' + m);
 
 /** Explain a wrong reading of a resistor whose true value is `truth` ohms. Pure, so it is unit-tested. */
-export function diagnoseReading(truth, answer) {
+export function diagnoseReading(truth: number, answer: number): string {
   if (!(answer > 0)) return 'That is not a resistance. Write it like 4.7k, 4k7, 220 or 1M.';
   const ratio = answer / truth,
     dec = Math.log10(ratio);
@@ -31,7 +35,7 @@ export function diagnoseReading(truth, answer) {
     const n = Math.round(dec);
     return `Right digits, wrong multiplier: your value is ${n > 0 ? 10 ** n + '× too large' : 10 ** -n + '× too small'}. The multiplier band is the number of zeros to append (gold = ÷10, silver = ÷100).`;
   }
-  const digits = (x) => String(Math.round(x / 10 ** (Math.floor(Math.log10(x)) - 2))).replace(/0+$/, '');
+  const digits = (x: number) => String(Math.round(x / 10 ** (Math.floor(Math.log10(x)) - 2))).replace(/0+$/, '');
   const a = digits(answer),
     t = digits(truth);
   if (a.length === t.length && a.split('').reverse().join('') === t)
@@ -40,14 +44,24 @@ export function diagnoseReading(truth, answer) {
 }
 
 /** A quiz question from a seeded generator. kind 'read' = bands shown, 'write' = value shown. */
-export function makeQuestion(rnd, nBands) {
+export interface Question {
+  kind: 'read' | 'write';
+  ohms: number;
+  bands: Colour[];
+  nBands: number;
+}
+/** A band that may not have been chosen yet. */
+type Band = Colour | null;
+const allPicked = (bands: Band[]): bands is Colour[] => !bands.some((c) => !c);
+export function makeQuestion(rnd: () => number, nBands: number): Question {
   const pool = eSeriesValues(nBands === 5 ? 'E24' : 'E12', nBands === 5 ? 1 : 0, 6);
   const ohms = pool[Math.floor(rnd() * (pool.length - 1))];
-  const tol = nBands === 5 ? (rnd() < 0.7 ? 'brown' : 'red') : rnd() < 0.8 ? 'gold' : 'silver';
-  return { kind: rnd() < 0.5 ? 'read' : 'write', ohms, bands: valueToBands(ohms, nBands, tol), nBands };
+  const tol: Colour = nBands === 5 ? (rnd() < 0.7 ? 'brown' : 'red') : rnd() < 0.8 ? 'gold' : 'silver';
+  // Every value in the pool has at most as many significant digits as there are digit bands, so bands exist.
+  return { kind: rnd() < 0.5 ? 'read' : 'write', ohms, bands: valueToBands(ohms, nBands, tol)!, nBands };
 }
 
-function drawResistor(bands, sel = -1, onpick) {
+function drawResistor(bands: Band[], sel = -1, onpick?: (i: number) => void): SVGSVGElement {
   const n = bands.length,
     xs = n === 5 ? [92, 116, 140, 164, 214] : [98, 126, 154, 210];
   return s(
@@ -79,7 +93,13 @@ function drawResistor(bands, sel = -1, onpick) {
     ),
   );
 }
-function swatches(label, colours, current, onpick, hint) {
+function swatches(
+  label: string,
+  colours: Colour[],
+  current: Band,
+  onpick: (c: Colour) => void,
+  hint?: (c: Colour) => string,
+): HTMLDivElement {
   return h(
     'div',
     { class: 'resistor-code-row' },
@@ -105,8 +125,26 @@ function swatches(label, colours, current, onpick, hint) {
   );
 }
 
-export default function mount(el, props = {}, ctx = {}) {
-  const st = {
+interface Props {
+  mode?: string;
+}
+interface State {
+  mode: 'explore' | 'quiz';
+  /** Number of bands, 4 or 5. */
+  n: number;
+  bands: Colour[];
+  streak: number;
+  done: boolean;
+  q: Question | null;
+  /** The learner's choice in a 'write' question. */
+  pick: Band[];
+  seed: number;
+  /** Set once the current question has been answered correctly. */
+  answered?: boolean;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  const st: State = {
     mode: props.mode === 'quiz' ? 'quiz' : 'explore',
     n: 4,
     bands: ['yellow', 'violet', 'red', 'gold'],
@@ -168,7 +206,8 @@ export default function mount(el, props = {}, ctx = {}) {
 
   function render() {
     clear(body);
-    st.mode === 'explore' ? explore() : quiz();
+    if (st.mode === 'explore') explore();
+    else quiz();
   }
 
   function explore() {
@@ -190,9 +229,11 @@ export default function mount(el, props = {}, ctx = {}) {
       const series = st.n === 5 ? 'E24' : 'E12',
         near = nearestE(v, series),
         exact = valueToBands(v, st.n, st.bands[st.n - 1]);
-      st.bands = exact || valueToBands(near, st.n, st.bands[st.n - 1]);
+      const bands = exact || valueToBands(near, st.n, st.bands[st.n - 1]);
+      if (!bands) return msg.set([['bad', 'Outside what the colour code can express.']]);
+      st.bands = bands;
       render();
-      const m2 = body.querySelector('.el-msgs');
+      const m2 = body.querySelector('.el-msgs') as HTMLElement;
       m2.append(
         h(
           'div',
@@ -252,13 +293,13 @@ export default function mount(el, props = {}, ctx = {}) {
     ro.set([
       ['Value', fmtR(info.ohms)],
       ['Tolerance', '±' + info.tolerance + ' %'],
-      ['Could measure', `${fmtR(info.min)} – ${fmtR(info.max)}`],
+      ['Could measure', `${fmtR(info.min ?? NaN)} – ${fmtR(info.max ?? NaN)}`],
     ]);
     eq.set([
       `${st.bands.slice(0, nd).map(cap).join(' ')} → digits ${digs};  ${cap(st.bands[nd])} → ${fmtMult(MULTIPLIER[st.bands[nd]])}`,
       `R = ${+digs} × ${MULTIPLIER[st.bands[nd]]} = ${fmtR(info.ohms)}  ±${info.tolerance} %`,
     ]);
-    const m = [];
+    const m: Message[] = [];
     if (st.bands[0] === 'black')
       m.push([
         'warn',
@@ -301,6 +342,7 @@ export default function mount(el, props = {}, ctx = {}) {
     const q = st.q,
       nd = st.n - 2,
       msg = messages();
+    if (!q) return;
     const score = h(
       'div',
       { class: 'resistor-code-score' },
@@ -318,11 +360,11 @@ export default function mount(el, props = {}, ctx = {}) {
       },
       'Next resistor',
     );
-    const finish = (ok, text) => {
+    const finish = (ok: boolean, text: string) => {
       st.streak = ok ? st.streak + 1 : 0;
       st.answered = ok;
       score.textContent = `Streak ${st.streak} / 5`;
-      const list = [[ok ? 'ok' : 'bad', text]];
+      const list: Message[] = [[ok ? 'ok' : 'bad', text]];
       if (ok && st.streak >= 5 && !st.done) {
         st.done = true;
         ctx.complete?.();
@@ -392,7 +434,7 @@ export default function mount(el, props = {}, ctx = {}) {
       };
       const check = () => {
         if (st.answered) return;
-        if (st.pick.some((c) => !c)) return msg.set([['warn', 'Choose a colour for every band first.']]);
+        if (!allPicked(st.pick)) return msg.set([['warn', 'Choose a colour for every band first.']]);
         const got = bandsToValue(st.pick).ohms,
           d = diagnoseReading(q.ohms, got);
         if (!d) finish(true, `Correct: ${st.pick.map(cap).join(', ')}.`);

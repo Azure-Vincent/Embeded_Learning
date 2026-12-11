@@ -1,21 +1,78 @@
 // Race condition stepper: the learner is the scheduler and chooses which context executes its next micro-step.
 import { h, clear } from '../core/dom.ts';
+import type { WidgetContext } from './types.ts';
 
-export const SCENARIOS = {
+export type RaceScenarioId = 'counter' | 'check-then-act';
+export type RaceVariant = 'tasks' | 'isr';
+export type RaceFix = 'none' | 'mutex' | 'irq-off' | 'atomic';
+/** One micro-step a context can execute. */
+export type RaceStepId =
+  'LOAD' | 'ADD' | 'STORE' | 'ATOMIC_ADD' | 'CHECK' | 'SET' | 'USE' | 'TAS' | 'LOCK' | 'UNLOCK' | 'IRQ_OFF' | 'IRQ_ON';
+
+/** One of the two contexts: its program, how far it has got, and its private register. */
+export interface RaceActor {
+  name: string;
+  steps: RaceStepId[];
+  pc: number;
+  reg: number | null;
+}
+export interface RaceHistoryEntry {
+  /** Index of the actor that ran. */
+  actor: number;
+  id: RaceStepId;
+  note: string;
+}
+export interface RaceState {
+  scenario: RaceScenarioId;
+  variant: RaceVariant;
+  fix: RaceFix;
+  shared: { counter: number; busy: number; claims: number };
+  /** Index of the actor holding the mutex, or null when it is free. */
+  lock: number | null;
+  irqOff: boolean;
+  actors: RaceActor[];
+  history: RaceHistoryEntry[];
+}
+export interface Enabled {
+  ok: boolean;
+  /** Why the step is refused; empty when `ok`. */
+  why: string;
+}
+export interface RaceOutcome {
+  bug: boolean;
+  text: string;
+}
+export interface ExploreResult {
+  total: number;
+  buggy: number;
+  /** Actor indices of one buggy schedule, or null when there is none. */
+  example: number[] | null;
+}
+interface Props {
+  scenario?: RaceScenarioId;
+  variant?: RaceVariant;
+}
+interface Message {
+  cls: 'ok' | 'bad' | 'warn';
+  text: string;
+}
+
+export const SCENARIOS: Record<RaceScenarioId, { title: string }> = {
   counter: { title: 'Lost update: counter++' },
   'check-then-act': { title: 'Check-then-act on a flag' },
 };
-export const VARIANTS = { tasks: 'Two tasks', isr: 'Main loop and interrupt' };
-export const FIXES = {
+export const VARIANTS: Record<RaceVariant, string> = { tasks: 'Two tasks', isr: 'Main loop and interrupt' };
+export const FIXES: Record<RaceFix, string> = {
   none: 'No protection',
   mutex: 'Mutex around the sequence',
   'irq-off': 'Disable interrupts around the sequence',
   atomic: 'Atomic operation',
 };
 /** Fixes that make sense for a variant. An ISR cannot block, so it cannot take a mutex. */
-export const fixesFor = (variant) => (variant === 'isr' ? ['none', 'irq-off', 'atomic'] : ['none', 'mutex', 'atomic']);
+export const fixesFor = (variant: RaceVariant): RaceFix[] =>
+  variant === 'isr' ? ['none', 'irq-off', 'atomic'] : ['none', 'mutex', 'atomic'];
 
-const STEP = {
+const STEP: Record<RaceStepId, { code: string; asm: string }> = {
   LOAD: { code: 'tmp = counter;', asm: 'LOAD  r0 ← [counter]' },
   ADD: { code: 'tmp = tmp + 1;', asm: 'ADD   r0 ← r0 + 1' },
   STORE: { code: 'counter = tmp;', asm: 'STORE [counter] ← r0' },
@@ -31,9 +88,9 @@ const STEP = {
 };
 
 /** Step ids one context executes. `actor` is 0 or 1; in the isr variant 0 is the main loop and 1 the ISR. */
-export function program(scenario, variant, fix, actor) {
+export function program(scenario: RaceScenarioId, variant: RaceVariant, fix: RaceFix, actor: number): RaceStepId[] {
   const isIsr = variant === 'isr' && actor === 1;
-  const body = scenario === 'counter' ? ['LOAD', 'ADD', 'STORE'] : ['CHECK', 'SET', 'USE'];
+  const body: RaceStepId[] = scenario === 'counter' ? ['LOAD', 'ADD', 'STORE'] : ['CHECK', 'SET', 'USE'];
   if (fix === 'atomic') return scenario === 'counter' ? ['ATOMIC_ADD'] : ['TAS', 'USE'];
   if (fix === 'mutex' && variant === 'tasks')
     return scenario === 'counter' ? ['LOCK', ...body, 'UNLOCK'] : ['LOCK', 'CHECK', 'SET', 'UNLOCK', 'USE'];
@@ -42,7 +99,11 @@ export function program(scenario, variant, fix, actor) {
   return body;
 }
 
-export function makeRace(scenario = 'counter', variant = 'tasks', fix = 'none') {
+export function makeRace(
+  scenario: RaceScenarioId = 'counter',
+  variant: RaceVariant = 'tasks',
+  fix: RaceFix = 'none',
+): RaceState {
   if (!SCENARIOS[scenario]) scenario = 'counter';
   if (!VARIANTS[variant]) variant = 'tasks';
   if (!fixesFor(variant).includes(fix)) fix = 'none';
@@ -58,11 +119,11 @@ export function makeRace(scenario = 'counter', variant = 'tasks', fix = 'none') 
     history: [],
   };
 }
-const done = (a) => a.pc >= a.steps.length;
-export const finished = (st) => st.actors.every(done);
+const done = (a: RaceActor) => a.pc >= a.steps.length;
+export const finished = (st: RaceState) => st.actors.every(done);
 
 /** Can context i execute its next step now? Returns { ok, why }. */
-export function enabled(st, i) {
+export function enabled(st: RaceState, i: number): Enabled {
   const a = st.actors[i],
     o = st.actors[1 - i];
   if (done(a)) return { ok: false, why: `${a.name} has finished.` };
@@ -87,26 +148,26 @@ export function enabled(st, i) {
 }
 
 /** Execute context i's next step. Returns a new state; the input is not modified. Throws if not enabled. */
-export function step(st, i) {
+export function step(st: RaceState, i: number): RaceState {
   const en = enabled(st, i);
   if (!en.ok) throw new Error(en.why);
   const n = { ...st, shared: { ...st.shared }, actors: st.actors.map((a) => ({ ...a })), history: st.history.slice() };
   const a = n.actors[i],
     id = a.steps[a.pc],
     sh = n.shared;
-  let note = '';
+  let note: string;
   switch (id) {
     case 'LOAD':
       a.reg = sh.counter;
       note = `reads counter = ${a.reg}`;
       break;
     case 'ADD':
-      a.reg += 1;
+      a.reg = (a.reg ?? 0) + 1;
       note = `its private copy is now ${a.reg}`;
       break;
     case 'STORE':
       note = `writes ${a.reg} over counter = ${sh.counter}`;
-      sh.counter = a.reg;
+      sh.counter = a.reg!; // STORE only ever follows LOAD in program(), so the register is set
       break;
     case 'ATOMIC_ADD':
       sh.counter += 1;
@@ -158,7 +219,7 @@ export function step(st, i) {
 }
 
 /** Verdict on a finished run. */
-export function outcome(st) {
+export function outcome(st: RaceState): RaceOutcome {
   if (st.scenario === 'counter') {
     const bug = st.shared.counter !== 2;
     return {
@@ -178,11 +239,11 @@ export function outcome(st) {
 }
 
 /** Enumerate every schedule the model allows. Returns { total, buggy, example } (example: actor indices of one buggy schedule). */
-export function explore(scenario, variant, fix) {
+export function explore(scenario: RaceScenarioId, variant: RaceVariant, fix: RaceFix): ExploreResult {
   let total = 0,
     buggy = 0,
-    example = null;
-  (function walk(st, path) {
+    example: number[] | null = null;
+  (function walk(st: RaceState, path: number[]) {
     if (finished(st)) {
       total++;
       if (outcome(st).bug) {
@@ -196,7 +257,7 @@ export function explore(scenario, variant, fix) {
   return { total, buggy, example };
 }
 
-const FIX_NOTE = {
+const FIX_NOTE: Record<RaceFix, string> = {
   mutex:
     'A mutex makes the other task Block at its own xSemaphoreTake() until the holder is finished. Use it between tasks. Never in an ISR: an interrupt handler has nothing to block on.',
   'irq-off':
@@ -207,28 +268,28 @@ const FIX_NOTE = {
 };
 
 let uid = 0;
-export default function mount(el, props = {}, ctx = {}) {
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   const id = `race${++uid}`;
-  let scenario = SCENARIOS[props.scenario] ? props.scenario : 'counter';
-  let variant = VARIANTS[props.variant] ? props.variant : 'tasks';
-  let fix = 'none';
-  let st,
-    msg = null,
+  let scenario: RaceScenarioId = props.scenario && SCENARIOS[props.scenario] ? props.scenario : 'counter';
+  let variant: RaceVariant = props.variant && VARIANTS[props.variant] ? props.variant : 'tasks';
+  let fix: RaceFix = 'none';
+  let st: RaceState, // set by reset() before the first render
+    msg: Message | null = null,
     refused = false,
     foundBug = false,
     verified = false,
     completed = false,
-    sweep = null;
+    sweep: ExploreResult | null = null;
   const root = h('div', { class: 'race-condition' });
   clear(el).append(root);
 
-  const reset = (keepMsg) => {
+  const reset = (keepMsg?: boolean) => {
     st = makeRace(scenario, variant, fix);
     refused = false;
     if (!keepMsg) msg = null;
     sweep = null;
   };
-  const setAll = (sc, v, f) => {
+  const setAll = (sc: RaceScenarioId, v: RaceVariant, f: RaceFix) => {
     scenario = sc;
     variant = v;
     fix = fixesFor(v).includes(f) ? f : 'none';
@@ -236,7 +297,7 @@ export default function mount(el, props = {}, ctx = {}) {
     render();
   };
 
-  function act(i) {
+  function act(i: number) {
     const en = enabled(st, i);
     if (!en.ok) {
       refused = true;
@@ -277,9 +338,15 @@ export default function mount(el, props = {}, ctx = {}) {
     render(i);
   }
 
-  function render(focusActor) {
+  function render(focusActor?: number) {
     clear(root);
-    const tabs = (label, map, cur, on, keys = Object.keys(map)) =>
+    const tabs = <K extends string>(
+      label: string,
+      map: Record<K, string | { title: string }>,
+      cur: K,
+      on: (k: K) => void,
+      keys: K[] = Object.keys(map) as K[],
+    ) =>
       h(
         'div',
         { class: 'w-tabs', role: 'group', 'aria-label': label },
@@ -292,7 +359,7 @@ export default function mount(el, props = {}, ctx = {}) {
               'aria-pressed': k === cur ? 'true' : 'false',
               onclick: () => on(k),
             },
-            map[k].title || map[k],
+            typeof map[k] === 'string' ? map[k] : map[k].title,
           ),
         ),
       );
@@ -305,7 +372,7 @@ export default function mount(el, props = {}, ctx = {}) {
       scenario === 'counter'
         ? 'Each context runs counter++ once, so counter should end at 2. Find an order of steps that leaves it at 1.'
         : 'The flag is supposed to let only one context use the radio. Find an order of steps in which both use it.';
-    const tick = (ok) => h('span', { class: ok ? 'ok' : 'muted' }, ok ? '✓ ' : '○ ');
+    const tick = (ok: boolean) => h('span', { class: ok ? 'ok' : 'muted' }, ok ? '✓ ' : '○ ');
     root.append(
       h(
         'div',
@@ -388,7 +455,7 @@ export default function mount(el, props = {}, ctx = {}) {
         : null,
     );
 
-    const col = (i) => {
+    const col = (i: number) => {
       const a = st.actors[i],
         en = enabled(st, i),
         fin = a.pc >= a.steps.length;
@@ -527,8 +594,8 @@ export default function mount(el, props = {}, ctx = {}) {
       ),
     );
     if (focusActor != null) {
-      const b = root.querySelector(`#${id}-b${focusActor}`);
-      const other = root.querySelector(`#${id}-b${1 - focusActor}`);
+      const b = root.querySelector<HTMLButtonElement>(`#${id}-b${focusActor}`);
+      const other = root.querySelector<HTMLButtonElement>(`#${id}-b${1 - focusActor}`);
       (b && !b.disabled ? b : other && !other.disabled ? other : null)?.focus({ preventScroll: true });
     }
   }

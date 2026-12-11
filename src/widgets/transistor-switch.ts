@@ -1,9 +1,8 @@
 // Low-side transistor switch: a GPIO pin controls a load that needs more voltage or current than the pin can give.
-import { h, clear, fmtSI } from '../core/dom.ts';
-import { nmosSwitch, npnSwitch, fmtR, eSeriesValues } from '../sim/electronics.ts';
+import { h, clear, fmtSI, type Child } from '../core/dom.ts';
+import { nmosSwitch, npnSwitch, fmtR, eSeriesValues, type NmosRegion, type NpnRegion } from '../sim/electronics.ts';
 import {
   svg,
-  g,
   wire,
   resistor,
   diode,
@@ -27,17 +26,33 @@ import {
   messages,
   note,
   task,
+  type Message,
 } from '../sim/electronics-draw.ts';
+import type { WidgetContext } from './types.ts';
 
-export const MOSFETS = {
+export interface Mosfet {
+  title: string;
+  vth: number;
+  vgsSpec: number;
+  rdsOn: number;
+}
+export interface Bjt {
+  title: string;
+  beta: number;
+}
+export interface Load {
+  title: string;
+  inductive: boolean;
+}
+export const MOSFETS: Record<string, Mosfet> = {
   logic: { title: 'Logic-level MOSFET (RDS(on) specified at VGS = 2.5 V)', vth: 1.2, vgsSpec: 2.5, rdsOn: 0.05 },
   standard: { title: 'Standard MOSFET (RDS(on) specified at VGS = 10 V)', vth: 3.0, vgsSpec: 10, rdsOn: 0.05 },
 };
-export const BJTS = {
+export const BJTS: Record<string, Bjt> = {
   small: { title: 'Small-signal NPN, gain about 100', beta: 100 },
   power: { title: 'Power NPN, gain about 40', beta: 40 },
 };
-export const LOADS = {
+export const LOADS: Record<string, Load> = {
   motor: { title: 'DC motor', inductive: true },
   relay: { title: 'Relay coil', inductive: true },
   lamp: { title: 'Resistive load (heater, LED strip)', inductive: false },
@@ -47,7 +62,59 @@ const PIN_LIMIT = 8e-3,
   RG = 100,
   RPD = 100e3;
 
-export const CHALLENGES = {
+export interface Challenge {
+  title: string;
+  brief: string[];
+  vdrive: number;
+  vsupply: number;
+  iLoad: number;
+  /** Key of LOADS. */
+  load: string;
+}
+export interface Verdict {
+  ok: boolean;
+  text: string;
+}
+export type SwitchType = 'nmos' | 'npn';
+/** 'reset' = the pin is high-impedance. */
+export type PinState = 'high' | 'low' | 'reset';
+export interface SwitchConfig {
+  type: SwitchType;
+  state?: PinState;
+  vdrive?: number;
+  vsupply?: number;
+  iLoad?: number;
+  /** Key of MOSFETS or BJTS, matching `type`. An unknown key falls back to the first entry. */
+  device?: string;
+  rb?: number;
+  pulldown?: boolean;
+  flyback?: boolean;
+}
+interface EvaluationBase {
+  rload: number;
+  /** VGS for a MOSFET, VBE for an NPN. */
+  vctl: number;
+  floating: boolean;
+  /** NaN while the gate floats. */
+  iLoad: number;
+  vsw: number;
+  p: number;
+  iPin: number;
+}
+export interface NmosEvaluation extends EvaluationBase {
+  type: 'nmos';
+  region: NmosRegion | 'undefined';
+  dev: Mosfet;
+}
+export interface NpnEvaluation extends EvaluationBase {
+  type: 'npn';
+  region: NpnRegion;
+  overdrive: number;
+  icSat: number;
+  dev: Bjt;
+}
+export type Evaluation = NmosEvaluation | NpnEvaluation;
+export const CHALLENGES: Record<string, Challenge> = {
   motor: {
     title: 'Switch a 12 V, 500 mA motor from a 3.3 V GPIO',
     brief: [
@@ -62,7 +129,7 @@ export const CHALLENGES = {
 };
 
 /** Operating point for a configuration. state: 'high' | 'low' | 'reset' (pin high-impedance). */
-export function evaluate(cfg) {
+export function evaluate(cfg: SwitchConfig): Evaluation {
   const {
     type = 'nmos',
     state = 'high',
@@ -75,7 +142,7 @@ export function evaluate(cfg) {
   } = cfg;
   const rload = vsupply / iLoad;
   if (type === 'nmos') {
-    const d = MOSFETS[device] || MOSFETS.logic;
+    const d = (device ? MOSFETS[device] : undefined) || MOSFETS.logic;
     const floating = state === 'reset' && !pulldown;
     const vgs = state === 'high' ? vdrive * (pulldown ? RPD / (RPD + RG) : 1) : 0;
     const r = nmosSwitch({ vgs, vth: d.vth, vgsSpec: d.vgsSpec, rdsOn: d.rdsOn, vsupply, rload });
@@ -92,7 +159,7 @@ export function evaluate(cfg) {
       dev: d,
     };
   }
-  const d = BJTS[device] || BJTS.small;
+  const d = (device ? BJTS[device] : undefined) || BJTS.small;
   const r = npnSwitch({ vdrive: state === 'high' ? vdrive : 0, rb, beta: d.beta, vsupply, rload });
   return {
     type,
@@ -111,12 +178,12 @@ export function evaluate(cfg) {
 }
 
 /** Judge a design for a challenge: checks the on state, switch-off and reset behaviour. */
-export function checkChallenge(id, cfg) {
+export function checkChallenge(id: string, cfg: SwitchConfig): Verdict {
   const c = CHALLENGES[id];
   if (!c) return { ok: false, text: 'Unknown challenge.' };
   const base = { ...cfg, vdrive: c.vdrive, vsupply: c.vsupply, iLoad: c.iLoad };
   const on = evaluate({ ...base, state: 'high' });
-  if (cfg.type === 'nmos') {
+  if (on.type === 'nmos') {
     if (on.region === 'off')
       return {
         ok: false,
@@ -160,10 +227,29 @@ export function checkChallenge(id, cfg) {
   };
 }
 
-export default function mount(el, props = {}, ctx = {}) {
-  const ch = CHALLENGES[props.challenge] ? props.challenge : null,
+interface Props {
+  challenge?: string;
+  type?: string;
+}
+interface State {
+  type: SwitchType;
+  state: PinState;
+  vdrive: number;
+  vsupply: number;
+  iLoad: number;
+  /** Keys of LOADS, MOSFETS and BJTS. */
+  load: string;
+  mos: string;
+  bjt: string;
+  rb: number;
+  flyback: boolean;
+  pulldown: boolean;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  const ch = props.challenge != null && CHALLENGES[props.challenge] ? props.challenge : null,
     c = ch ? CHALLENGES[ch] : null;
-  const st = {
+  const st: State = {
     type: props.type === 'npn' ? 'npn' : 'nmos',
     state: 'high',
     vdrive: 3.3,
@@ -338,7 +424,7 @@ export default function mount(el, props = {}, ctx = {}) {
     ),
   );
 
-  const cfg = () => ({
+  const cfg = (): SwitchConfig => ({
     type: st.type,
     state: st.state,
     vdrive: st.vdrive,
@@ -350,6 +436,7 @@ export default function mount(el, props = {}, ctx = {}) {
     flyback: st.flyback,
   });
   function check() {
+    if (!ch) return;
     const r = checkChallenge(ch, cfg());
     verdict.set([[r.ok ? 'ok' : 'bad', r.text]]);
     if (r.ok) ctx.complete?.();
@@ -372,7 +459,7 @@ export default function mount(el, props = {}, ctx = {}) {
           : st.load === 'relay'
             ? coil(X, 44, 'relay coil')
             : loadBox(X, 44, 'load');
-    const kids = [
+    const kids: Child[] = [
       rail(X, 44, `+${st.vsupply} V`),
       loadSym,
       wire([X, 94], [X, 126]),
@@ -441,7 +528,7 @@ export default function mount(el, props = {}, ctx = {}) {
       ['Load looks like', fmtR(+e.rload.toPrecision(3))],
     ]);
     eq.set(
-      mos
+      e.type === 'nmos'
         ? [
             `VGS = ${e.floating ? 'undefined (nothing sets the gate voltage)' : e.vctl.toFixed(2) + ' V'};  threshold ${e.dev.vth} V;  RDS(on) guaranteed from ${e.dev.vgsSpec} V`,
             e.region === 'on'
@@ -459,13 +546,13 @@ export default function mount(el, props = {}, ctx = {}) {
       msg.set([]);
       return;
     }
-    const m = [];
+    const m: Message[] = [];
     if (e.floating)
       m.push([
         'bad',
         'During reset the pin is high-impedance and nothing defines the gate voltage. The gate is a tiny capacitor that holds whatever charge it picks up, so the load may be off, on, or half on and heating. Fit the pull-down.',
       ]);
-    if (mos && st.state === 'high' && e.region === 'off')
+    if (e.type === 'nmos' && st.state === 'high' && e.region === 'off')
       m.push([
         'bad',
         `The gate threshold (${e.dev.vth} V) is not reached at ${e.vctl.toFixed(2)} V. The load stays off.`,

@@ -13,12 +13,34 @@ import {
   equation,
   messages,
   note,
+  type Message,
+  type Point,
 } from '../sim/electronics-draw.ts';
+import type { WidgetContext } from './types.ts';
 
 const WINDOW = 0.5; // seconds of signal shown
 
 /** Summary of a sampling set-up. */
-export function samplingPlan({ f, fs, bits, vref, amp, offset }) {
+export interface SamplingSetup {
+  f: number;
+  fs: number;
+  bits: number;
+  vref: number;
+  amp: number;
+  offset: number;
+}
+export interface SamplingPlan {
+  nyquist: number;
+  aliased: boolean;
+  fApparent: number;
+  fSigned: number;
+  perCycle: number;
+  lsb: number;
+  levels: number;
+  clipsHigh: boolean;
+  clipsLow: boolean;
+}
+export function samplingPlan({ f, fs, bits, vref, amp, offset }: SamplingSetup): SamplingPlan {
   const nyquist = fs / 2,
     aliased = f > nyquist,
     fApparent = aliasFrequency(f, fs);
@@ -37,8 +59,15 @@ export function samplingPlan({ f, fs, bits, vref, amp, offset }) {
   };
 }
 
-export default function mount(el, props = {}) {
-  const num = (x, d, lo, hi) => (x == null || isNaN(+x) ? d : Math.min(hi, Math.max(lo, +x)));
+/** Numbers may arrive as strings when written in lesson content. */
+interface Props {
+  bits?: number | string;
+  vref?: number | string;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, _ctx: Partial<WidgetContext> = {}): void {
+  const num = (x: number | string | undefined, d: number, lo: number, hi: number): number =>
+    x == null || isNaN(+x) ? d : Math.min(hi, Math.max(lo, +x));
   const st = {
     bits: Math.round(num(props.bits, 4, 1, 16)),
     vref: num(props.vref, 3.3, 0.5, 5.5),
@@ -47,7 +76,7 @@ export default function mount(el, props = {}) {
     ampPct: 40,
     vin: 1.2,
   };
-  const vrefs = [
+  const vrefs: [number, string][] = [
     [1.1, '1.1 V'],
     [2.5, '2.5 V'],
     [3.3, '3.3 V'],
@@ -134,6 +163,7 @@ export default function mount(el, props = {}) {
     value: 0,
     'aria-label': 'ADC code to convert to a voltage',
   });
+  const codeOut = h('output', {});
   codeIn.addEventListener('input', () => renderConv(true));
   const legend = h('div', { class: 'adc-lab-legend' }),
     fig = h('div'),
@@ -173,7 +203,7 @@ export default function mount(el, props = {}) {
           'div',
           { class: 'w-controls' },
           sVin.el,
-          h('div', { class: 'w-field adc-lab-code' }, h('label', {}, 'Code → voltage'), codeIn, h('output', {})),
+          h('div', { class: 'w-field adc-lab-code' }, h('label', {}, 'Code → voltage'), codeIn, codeOut),
         ),
         msg2.el,
       ),
@@ -194,8 +224,8 @@ export default function mount(el, props = {}) {
       p = samplingPlan({ f: st.f, fs: st.fs, bits: st.bits, vref: st.vref, amp, offset });
     const top = st.vref * 1.25,
       sc = scale({ x: 40, y: 22, w: 288, h: 170 }, 0, WINDOW, -0.08 * st.vref, top);
-    const curve = (fn, n = 400) => {
-      const pts = [];
+    const curve = (fn: (t: number) => number, n = 400): Point[] => {
+      const pts: Point[] = [];
       for (let k = 0; k <= n; k++) {
         const t = (WINDOW * k) / n;
         pts.push([sc.x(t), sc.y(fn(t))]);
@@ -203,7 +233,7 @@ export default function mount(el, props = {}) {
       return pts;
     };
     const samples = sampleSine({ f: st.f, fs: st.fs, amp, offset, vref: st.vref, bits: st.bits, duration: WINDOW });
-    const stair = [];
+    const stair: Point[] = [];
     samples.forEach((q, i) => {
       const tn = Math.min(WINDOW, i + 1 < samples.length ? samples[i + 1].t : WINDOW);
       stair.push([sc.x(q.t), sc.y(q.vq)], [sc.x(tn), sc.y(q.vq)]);
@@ -273,7 +303,7 @@ export default function mount(el, props = {}) {
         ? `apparent f = |f − fs × round(f / fs)| = |${st.f} − ${fmtSI(st.fs, 'Hz').replace(' Hz', '')} × ${Math.round(st.f / st.fs)}| = ${fmtSI(p.fApparent, 'Hz')}`
         : `apparent f = ${st.f} Hz (the real one)`,
     ]);
-    const m = [];
+    const m: Message[] = [];
     if (p.aliased)
       m.push([
         'bad',
@@ -298,21 +328,21 @@ export default function mount(el, props = {}) {
     msg.set(m);
   }
 
-  function renderConv(fromCode) {
+  function renderConv(fromCode: boolean) {
     const n = 2 ** st.bits,
       lsb = adcLsb(st.vref, st.bits),
       code = adcCode(st.vin, st.vref, st.bits),
       over = st.vin > st.vref;
-    codeIn.max = n - 1;
-    if (!fromCode) codeIn.value = code;
+    codeIn.max = String(n - 1);
+    if (!fromCode) codeIn.value = String(code);
     const c2 = Math.max(0, Math.min(n - 1, Math.round(+codeIn.value || 0))),
       v2 = adcVoltage(c2, st.vref, st.bits);
-    codeIn.nextSibling.textContent = `${v2.toFixed(4)} V`;
+    codeOut.textContent = `${v2.toFixed(4)} V`;
     // number line: zoom on the steps around the input when there are too many to draw
     const span = st.bits <= 4 ? n : 8,
       first = st.bits <= 4 ? 0 : Math.max(0, Math.min(n - span, code - 3));
     const sc = scale({ x: 20, y: 30, w: 300, h: 26 }, first * lsb, (first + span) * lsb, 0, 1),
-      kids = [];
+      kids: SVGElement[] = [];
     for (let k = 0; k < span; k++) {
       const cdn = first + k,
         x0 = sc.x(cdn * lsb),
@@ -343,7 +373,7 @@ export default function mount(el, props = {}) {
       `V = code × Vref / 2^n = ${c2} × ${st.vref} / ${n} = ${v2.toFixed(4)} V   (bottom of the step; the step is ${fmtSI(lsb, 'V')} wide)`,
       `in C, without floats:  mv = (uint32_t)code * ${Math.round(st.vref * 1000)} / ${n};   // ${Math.floor((c2 * Math.round(st.vref * 1000)) / n)} mV`,
     ]);
-    const m = [];
+    const m: Message[] = [];
     if (over)
       m.push([
         'bad',

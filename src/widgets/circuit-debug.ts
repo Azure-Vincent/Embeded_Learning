@@ -2,13 +2,78 @@
 // multimeter, then names the fault and the fix. All readings come from the DC solver, including the meter's own
 // 10 MΩ loading of the circuit.
 import { h, s, clear, fmtSI } from '../core/dom.ts';
-import { measureVoltage, resistanceBetween } from '../sim/circuit.ts';
+import { measureVoltage, resistanceBetween, type Circuit, type VSource } from '../sim/circuit.ts';
+import type { WidgetContext } from './types.ts';
 
-const V3 = { id: 'V3', type: 'vsource', p: 'V', n: 'G', v: 3.3 };
+// ---- types ---------------------------------------------------------------------------------------------------
+/** The conditions a learner can switch while measuring. */
+export type ToggleKey = 'pressed' | 'motor';
+export type ScenarioState = Partial<Record<ToggleKey, boolean>>;
+export interface Toggle {
+  key: ToggleKey;
+  label: string;
+}
+/** A place on the schematic where a probe can be put. `lx`/`ly` offset the label from the dot. */
+export interface TestPoint {
+  id: string;
+  label: string;
+  /** The circuit node this point measures. */
+  node: string;
+  x: number;
+  y: number;
+  lx: number;
+  ly: number;
+}
+/** One multiple-choice answer for a diagnosis or a fix. */
+export interface Option {
+  text: string;
+  feedback: string;
+  correct?: boolean;
+}
+type SymbolKind = 'res' | 'led' | 'sw' | 'motor' | 'src';
+/** One schematic drawing instruction, discriminated on its first element. */
+export type DrawItem =
+  | [kind: 'chip', x: number, y: number, width: number, height: number, label: string]
+  | [kind: 'pin', x: number, y: number, label: string]
+  | [kind: 'pinv', x: number, y: number, label: string]
+  | [kind: 'rail', x: number, y: number, label: string]
+  | [kind: 'wire', points: [x: number, y: number][]]
+  | [kind: 'gnd', x: number, y: number]
+  | [kind: 'dot', x: number, y: number]
+  | [kind: 'text', x: number, y: number, text: string, cls?: string]
+  // A two-terminal symbol between two points. `toggle` (switches only) names the state that closes it.
+  | [kind: SymbolKind, x1: number, y1: number, x2: number, y2: number, label: string, toggle?: ToggleKey];
+export interface Scenario {
+  title: string;
+  symptom: string;
+  toggles?: Toggle[];
+  /** The schematic as designed. */
+  draw: DrawItem[];
+  points: TestPoint[];
+  /** The circuit as actually built, for the given toggle state. */
+  circuit(st: ScenarioState): Circuit;
+  diagnoses: Option[];
+  fixes: Option[];
+  explain: string;
+}
+export type ScenarioId =
+  'led-reversed' | 'missing-ground' | 'floating-input' | 'no-current-limit' | 'brownout' | 'wrong-rail';
+export type MeterMode = 'v' | 'c';
+export interface Reading {
+  /** Volts, or ohms (Infinity for an open circuit). */
+  value: number;
+  text: string;
+  beep: boolean;
+}
+interface Props {
+  scenario?: ScenarioId;
+}
+
+const V3: VSource = { id: 'V3', type: 'vsource', p: 'V', n: 'G', v: 3.3 };
 const BEEP_BELOW = 50; // ohms
 
 // Schematic of the LED circuits (as designed): IO0 → R1 → LED1 → GND.
-const LED_DRAW = [
+const LED_DRAW: DrawItem[] = [
   ['chip', 20, 60, 90, 110, 'MCU'],
   ['pin', 110, 90, 'IO0'],
   ['pinv', 60, 60, '3V3'],
@@ -49,14 +114,14 @@ const LED_DRAW = [
   ],
   ['gnd', 230, 210],
 ];
-const LED_POINTS = [
+const LED_POINTS: TestPoint[] = [
   { id: 'V', label: '3V3', node: 'V', x: 60, y: 46, lx: 12, ly: 4 },
   { id: 'A', label: 'A', node: 'A', x: 136, y: 90, lx: 0, ly: -10 },
   { id: 'B', label: 'B', node: 'B', x: 262, y: 90, lx: 0, ly: -10 },
   { id: 'C', label: 'C', node: 'C', x: 400, y: 150, lx: 12, ly: 4 },
   { id: 'G', label: 'GND', node: 'G', x: 60, y: 192, lx: 14, ly: 4 },
 ];
-const pinNotDriven = (extra) => ({
+const pinNotDriven = (extra: string): Option => ({
   text: 'IO0 is not being driven high (wrong pin number, or the pin was left as an input).',
   feedback:
     'If the pin were not driven, test point A would sit near 0 V. Put the red probe on A and the black probe on GND: it reads ' +
@@ -64,7 +129,7 @@ const pinNotDriven = (extra) => ({
     ', so the pin is doing its job and the fault is further along.',
 });
 
-export const SCENARIOS = {
+export const SCENARIOS: Record<ScenarioId, Scenario> = {
   'led-reversed': {
     title: 'The LED that stays dark',
     symptom: 'Firmware sets IO0 high. LED1 stays dark.',
@@ -557,8 +622,15 @@ export const SCENARIOS = {
 };
 
 /** One meter reading. mode 'v' = volts red→black, 'c' = continuity/resistance with the circuit unpowered. */
-export function reading(sc, mode, redId, blackId, st = {}) {
-  const node = (id) => sc.points.find((p) => p.id === id).node;
+export function reading(
+  sc: Scenario,
+  mode: MeterMode,
+  redId: string,
+  blackId: string,
+  st: ScenarioState = {},
+): Reading {
+  // Probe ids are ids of this scenario's own test points.
+  const node = (id: string) => sc.points.find((p) => p.id === id)!.node;
   const c = sc.circuit(st),
     a = node(redId),
     b = node(blackId);
@@ -574,12 +646,20 @@ export function reading(sc, mode, redId, blackId, st = {}) {
 }
 
 // ---- schematic drawing ---------------------------------------------------------------------------------------
-function symbol(kind, x1, y1, x2, y2, st, key) {
+function symbol(
+  kind: SymbolKind,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  st: ScenarioState,
+  key: ToggleKey | undefined,
+): SVGGElement {
   const len = Math.hypot(x2 - x1, y2 - y1),
     ang = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI,
     c = len / 2;
   const g = s('g', { transform: `translate(${x1} ${y1}) rotate(${ang})` });
-  const lead = (a, b) => g.append(s('line', { class: 'w', x1: a, y1: 0, x2: b, y2: 0 }));
+  const lead = (a: number, b: number) => g.append(s('line', { class: 'w', x1: a, y1: 0, x2: b, y2: 0 }));
   if (kind === 'res') {
     lead(0, c - 15);
     lead(c + 15, len);
@@ -598,7 +678,7 @@ function symbol(kind, x1, y1, x2, y2, st, key) {
     );
   }
   if (kind === 'sw') {
-    const closed = !!st[key];
+    const closed = !!(key && st[key]);
     lead(0, c - 12);
     lead(c + 12, len);
     g.append(
@@ -622,27 +702,41 @@ function symbol(kind, x1, y1, x2, y2, st, key) {
   }
   return g;
 }
-function drawSchematic(svg, sc, st) {
+function drawSchematic(svg: SVGSVGElement, sc: Scenario, st: ScenarioState): void {
   for (const d of sc.draw) {
-    const [k, a, b, c, e, f, g2] = d;
-    if (k === 'wire') svg.append(s('polyline', { class: 'w', points: a.map((p) => p.join(',')).join(' ') }));
-    else if (k === 'chip')
+    // Each branch unpacks `d` only after its kind is known, so the elements have that kind's types.
+    if (d[0] === 'wire') {
+      const [, a] = d;
+      svg.append(s('polyline', { class: 'w', points: a.map((p) => p.join(',')).join(' ') }));
+    } else if (d[0] === 'chip') {
+      const [, a, b, c, e, f] = d;
       svg.append(
         s('rect', { class: 'chip', x: a, y: b, width: c, height: e, rx: 3 }),
         s('text', { x: a + c / 2, y: b + e / 2 + 4, 'text-anchor': 'middle' }, f),
       );
-    else if (k === 'pin') svg.append(s('text', { class: 'dim', x: a - 5, y: b + 3.5, 'text-anchor': 'end' }, c));
-    else if (k === 'pinv')
+    } else if (d[0] === 'pin') {
+      const [, a, b, c] = d;
+      svg.append(s('text', { class: 'dim', x: a - 5, y: b + 3.5, 'text-anchor': 'end' }, c));
+    } else if (d[0] === 'pinv') {
+      const [, a, b, c] = d;
       svg.append(s('text', { class: 'dim', x: a, y: b + (b > 120 ? -5 : 12), 'text-anchor': 'middle' }, c));
-    else if (k === 'rail')
+    } else if (d[0] === 'rail') {
+      const [, a, b, c] = d;
       svg.append(
         s('line', { class: 'w', x1: a - 9, y1: b, x2: a + 9, y2: b }),
         s('text', { x: a, y: b - 5, 'text-anchor': 'middle' }, c),
       );
-    else if (k === 'gnd') svg.append(s('path', { class: 'w', d: `M${a} ${b} v8 m-10 0 h20 m-16 4 h12 m-8 4 h4` }));
-    else if (k === 'dot') svg.append(s('circle', { class: 'fillink', cx: a, cy: b, r: 2.5 }));
-    else if (k === 'text') svg.append(s('text', { class: e || '', x: a, y: b }, c));
-    else {
+    } else if (d[0] === 'gnd') {
+      const [, a, b] = d;
+      svg.append(s('path', { class: 'w', d: `M${a} ${b} v8 m-10 0 h20 m-16 4 h12 m-8 4 h4` }));
+    } else if (d[0] === 'dot') {
+      const [, a, b] = d;
+      svg.append(s('circle', { class: 'fillink', cx: a, cy: b, r: 2.5 }));
+    } else if (d[0] === 'text') {
+      const [, a, b, c, e] = d;
+      svg.append(s('text', { class: e || '', x: a, y: b }, c));
+    } else {
+      const [k, a, b, c, e, f, g2] = d;
       svg.append(symbol(k, a, b, c, e, st, g2));
       const vert = Math.abs(c - a) < 1,
         mx = (a + c) / 2,
@@ -663,10 +757,10 @@ function drawSchematic(svg, sc, st) {
 }
 
 // ---- widget --------------------------------------------------------------------------------------------------
-export default function mount(el, props = {}, ctx) {
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   clear(el);
   el.classList.add('circuit-debug');
-  if (SCENARIOS[props.scenario]) return run(el, props.scenario, ctx, null);
+  if (props.scenario && SCENARIOS[props.scenario]) return run(el, props.scenario, ctx, null);
   const picker = () => {
     clear(el);
     el.append(
@@ -681,7 +775,7 @@ export default function mount(el, props = {}, ctx) {
         Object.entries(SCENARIOS).map(([id, sc]) =>
           h(
             'button',
-            { type: 'button', 'data-scenario': id, onclick: () => run(el, id, ctx, picker) },
+            { type: 'button', 'data-scenario': id, onclick: () => run(el, id as ScenarioId, ctx, picker) }, // Object.entries widens the keys to string
             h('strong', {}, sc.title),
             h('span', {}, sc.symptom.split('. ').slice(0, 2).join('. ').replace(/\.?$/, '.')),
           ),
@@ -692,16 +786,15 @@ export default function mount(el, props = {}, ctx) {
   picker();
 }
 
-function run(el, id, ctx, back) {
+function run(el: HTMLElement, id: ScenarioId, ctx: Partial<WidgetContext>, back: (() => void) | null): void {
   const sc = SCENARIOS[id];
-  const st = {};
-  let mode = 'v',
-    red = null,
-    black = null,
-    next = 'red',
+  const st: ScenarioState = {};
+  let mode: MeterMode = 'v',
+    red: string | null = null,
+    black: string | null = null,
+    next: 'red' | 'black' = 'red',
     count = 0,
-    wrong = 0,
-    stage = 'diagnose';
+    wrong = 0;
   clear(el);
   const svg = s('svg', {
     class: 'w-svg circuit-debug-svg',
@@ -715,7 +808,7 @@ function run(el, id, ctx, back) {
   const counter = h('span', { class: 'w-mono', 'data-count': '' }, '0 measurements');
   const hint = h('p', { class: 'w-note', role: 'status' });
   const answer = h('div', {});
-  const pt = (pid) => sc.points.find((p) => p.id === pid);
+  const pt = (pid: string) => sc.points.find((p) => p.id === pid)!; // probes only ever sit on sc.points
 
   function draw() {
     clear(svg);
@@ -733,7 +826,7 @@ function run(el, id, ctx, back) {
             (red === p.id ? ', red probe here' : '') +
             (black === p.id ? ', black probe here' : ''),
           onclick: () => place(p.id),
-          onkeydown: (e) => {
+          onkeydown: (e: KeyboardEvent) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               place(p.id);
@@ -782,7 +875,7 @@ function run(el, id, ctx, back) {
         ? `Select a test point on the schematic to place the ${next} probe.`
         : 'Both probes placed. Press Measure, or select a test point to move the ' + next + ' probe.';
   }
-  function place(pid) {
+  function place(pid: string) {
     const focusId = pid;
     if (next === 'red') {
       red = pid;
@@ -793,7 +886,7 @@ function run(el, id, ctx, back) {
     }
     lcd.textContent = '—';
     draw();
-    svg.querySelector(`[data-tp="${focusId}"]`)?.focus({ preventScroll: true });
+    svg.querySelector<SVGGElement>(`[data-tp="${focusId}"]`)?.focus({ preventScroll: true });
   }
   function measure() {
     if (!red || !black) {
@@ -819,7 +912,7 @@ function run(el, id, ctx, back) {
     if (red === black) hint.textContent = 'Both probes are on the same point, so the meter reads nothing useful.';
     drawAnswer();
   }
-  function question(name, legend, opts, onRight) {
+  function question(name: string, legend: string, opts: Option[], onRight: () => void): HTMLFieldSetElement {
     const fb = h('div', { class: 'w-msg', hidden: true, role: 'status', 'data-fb': name });
     const btn = h(
       'button',
@@ -829,7 +922,7 @@ function run(el, id, ctx, back) {
         'data-act': 'submit-' + name,
         disabled: count === 0,
         onclick: () => {
-          const pick = answer.querySelector(`input[name="cd-${name}"]:checked`);
+          const pick = answer.querySelector<HTMLInputElement>(`input[name="cd-${name}"]:checked`);
           if (!pick) {
             fb.hidden = false;
             fb.className = 'w-msg warn';
@@ -864,20 +957,19 @@ function run(el, id, ctx, back) {
       fb,
     );
   }
-  let diagEl = null,
-    fixEl = null,
-    doneEl = null;
+  let diagEl: HTMLFieldSetElement | null = null,
+    fixEl: HTMLFieldSetElement | null = null,
+    doneEl: HTMLDivElement | null = null;
   function drawAnswer() {
     // Only rebuild what the measurement count unlocks; keep answered questions and their feedback on screen.
     if (!diagEl || (diagEl.dataset.locked === '1' && count > 0)) {
       const fresh = question('diag', 'What is wrong with this build?', sc.diagnoses, () => {
-        stage = 'fix';
-        fresh.querySelectorAll('input,button').forEach((x) => {
+        fresh.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input,button').forEach((x) => {
           x.disabled = true;
         });
         fixEl = question('fix', 'What is the right fix?', sc.fixes, () => {
-          stage = 'done';
-          fixEl.querySelectorAll('input,button').forEach((x) => {
+          // This callback belongs to the fieldset being assigned to fixEl and runs only after it is on the page.
+          fixEl!.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input,button').forEach((x) => {
             x.disabled = true;
           });
           doneEl = h(
@@ -905,10 +997,11 @@ function run(el, id, ctx, back) {
   const modeTabs = h('div', { class: 'w-tabs', role: 'group', 'aria-label': 'Meter mode' });
   const drawModes = () => {
     clear(modeTabs);
-    for (const [k, label] of [
+    const modes: [MeterMode, string][] = [
       ['v', 'Voltage (V)'],
       ['c', 'Continuity / Ω'],
-    ])
+    ];
+    for (const [k, label] of modes)
       modeTabs.append(
         h(
           'button',
@@ -935,7 +1028,7 @@ function run(el, id, ctx, back) {
         type: 'checkbox',
         'data-toggle': t.key,
         onchange: (e) => {
-          st[t.key] = e.target.checked;
+          st[t.key] = (e.target as HTMLInputElement).checked;
           lcd.textContent = '—';
           draw();
         },
@@ -945,17 +1038,20 @@ function run(el, id, ctx, back) {
   );
 
   el.append(
-    back
-      ? h(
-          'div',
-          { class: 'row' },
+    // Spread, because the native append() turns a null argument into the text "null".
+    ...(back
+      ? [
           h(
-            'button',
-            { type: 'button', class: 'btn small ghost', 'data-act': 'back', onclick: back },
-            '← All scenarios',
+            'div',
+            { class: 'row' },
+            h(
+              'button',
+              { type: 'button', class: 'btn small ghost', 'data-act': 'back', onclick: back },
+              '← All scenarios',
+            ),
           ),
-        )
-      : null,
+        ]
+      : []),
     h(
       'div',
       { class: 'w-task' },

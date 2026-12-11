@@ -1,13 +1,130 @@
 import { h, s, clear } from '../core/dom.ts';
 import { highlight } from '../core/highlight.ts';
+import type { WidgetContext } from './types.ts';
 
 // Firmware state machines, stepped one event at a time. Each machine is a table of transitions
 // { from, on, to, guard, act, label, note }; the first transition whose state, event and guard match is taken.
 // The C shown beside the diagram is the same logic written as a switch on the state variable.
 
-const hx = (b) => '0x' + b.toString(16).toUpperCase().padStart(2, '0');
+export type MachineId = 'debounce' | 'uart-parser' | 'door-lock';
+/** An event is a name, or for the UART parser the received byte. */
+export type MachineEvent = string | number;
 
-export const MACHINES = {
+/**
+ * One row of a transition table. `V` is the machine's variables, `E` its events and `S` its state names.
+ * The first row whose `from`, `on` and `guard` match is taken; `act` then updates the variables.
+ */
+export interface Transition<V, E, S extends string = string> {
+  from: S;
+  /** The event, a list of events, or '*' for any event. */
+  on: '*' | E | E[];
+  to: S;
+  guard?(v: V, e: E): boolean;
+  act?(v: V, e: E): void;
+  label: string;
+  note?: string;
+}
+export interface MachineEventDef<E> {
+  id: E;
+  label: string;
+}
+export interface MachinePreset<E> {
+  label: string;
+  events: E[];
+}
+/**
+ * A state machine definition. The functions over `V` and `E` are declared as methods on purpose: method parameters
+ * are compared bivariantly, so a machine with its own variable and event types can be stored in MACHINES as a
+ * plain `Machine` and run by the generic step() below. An instance's `id` keeps its variables with its machine.
+ */
+export interface Machine<V = MachineVars, E = MachineEvent, S extends string = string> {
+  title: string;
+  intro: string;
+  goal: string;
+  /** Centre of each state's box in the 680 x 390 diagram. */
+  states: Record<S, [number, number]>;
+  initial: S;
+  vars(): V;
+  events: MachineEventDef<E>[];
+  /** Offer a text field for sending any byte value. */
+  freeByte?: boolean;
+  presets: MachinePreset<E>[];
+  transitions: Transition<V, E, S>[];
+  done(v: V): boolean;
+  doneText: string;
+  showVars(v: V): string;
+  code: string;
+}
+
+export interface DebounceVars {
+  count: number;
+  presses: number;
+  releases: number;
+  bounces: number;
+}
+type DebounceEvent = 'low' | 'high';
+type DebounceState = 'RELEASED' | 'MAYBE_PRESSED' | 'PRESSED' | 'MAYBE_RELEASED';
+export interface ParserVars {
+  len: number;
+  idx: number;
+  sum: number;
+  accepted: number;
+  rejected: number;
+  badLen: number;
+}
+type ParserState = 'WAIT_START' | 'READ_LEN' | 'READ_PAYLOAD' | 'READ_CHECKSUM';
+export interface LockVars {
+  buf: string;
+  fails: number;
+  unlocks: number;
+  lockouts: number;
+}
+type LockEvent = 'k4' | 'k2' | 'k7' | 'enter' | 'timeout' | 'lock';
+type LockState = 'LOCKED' | 'ENTERING' | 'UNLOCKED' | 'LOCKOUT';
+/** The variables of any of the machines. */
+export type MachineVars = DebounceVars | ParserVars | LockVars;
+
+/** A running machine: which one, its current state and its variables. */
+export interface MachineInstance {
+  id: MachineId;
+  state: string;
+  vars: MachineVars;
+}
+/** The instance after one event, with what happened. */
+export interface StepResult extends MachineInstance {
+  from: string;
+  to: string;
+  /** Index of the transition taken, or -1 when the event was ignored. */
+  transition: number;
+  label: string;
+  note: string;
+  ignored: boolean;
+}
+/** All transitions between one pair of states, drawn as a single arrow. */
+export interface Edge {
+  from: string;
+  to: string;
+  labels: string[];
+  /** Indices into the machine's `transitions`. */
+  idx: number[];
+}
+interface LogEntry {
+  n: number;
+  ev: string;
+  from: string;
+  to: string;
+  label: string;
+  note: string;
+  ignored: boolean;
+}
+interface Props {
+  /** Show only this machine, without the tabs. */
+  machine?: MachineId;
+}
+
+const hx = (b: number) => '0x' + b.toString(16).toUpperCase().padStart(2, '0');
+
+export const MACHINES: Record<MachineId, Machine> = {
   debounce: {
     title: 'Button debounce',
     intro:
@@ -136,7 +253,7 @@ void debounce_tick(bool pin_low) {       /* called from a periodic timer */
         break;
     }
 }`,
-  },
+  } satisfies Machine<DebounceVars, DebounceEvent, DebounceState>,
   'uart-parser': {
     title: 'UART frame parser',
     intro:
@@ -254,7 +371,7 @@ void parser_feed(uint8_t b) {            /* called for every received byte */
         break;
     }
 }`,
-  },
+  } satisfies Machine<ParserVars, number, ParserState>,
   'door-lock': {
     title: 'Door lock',
     intro:
@@ -382,11 +499,11 @@ void lock_event(event_t ev, char key) {
         break;                     /* every other event is ignored */
     }
 }`,
-  },
+  } satisfies Machine<LockVars, LockEvent, LockState>,
 };
 
 /** A fresh machine instance: { id, state, vars }. */
-export function create(id) {
+export function create(id: MachineId): MachineInstance {
   const m = MACHINES[id] || MACHINES.debounce;
   return { id: MACHINES[id] ? id : 'debounce', state: m.initial, vars: m.vars() };
 }
@@ -394,7 +511,7 @@ export function create(id) {
  * Apply one event. Returns { state, vars, from, to, transition (index or -1), label, note, ignored }.
  * The input instance is not modified.
  */
-export function step(inst, event) {
+export function step(inst: MachineInstance, event: MachineEvent): StepResult {
   const m = MACHINES[inst.id],
     vars = { ...inst.vars };
   const idx = m.transitions.findIndex(
@@ -430,11 +547,11 @@ export function step(inst, event) {
   };
 }
 /** Run a list of events from a fresh instance; returns the final instance. */
-export function runEvents(id, events) {
-  return events.reduce((inst, e) => step(inst, e), create(id));
+export function runEvents(id: MachineId, events: MachineEvent[]): MachineInstance {
+  return events.reduce<MachineInstance>((inst, e) => step(inst, e), create(id));
 }
 /** 0-based [first, last] line range of `case STATE:` in a machine's C code. */
-export function caseRange(code, state) {
+export function caseRange(code: string, state: string): [number, number] | null {
   const lines = code.split('\n'),
     a = lines.findIndex((l) => new RegExp(`^\\s*case ${state}:`).test(l));
   if (a < 0) return null;
@@ -443,8 +560,8 @@ export function caseRange(code, state) {
   return [a, b - 1];
 }
 /** Distinct from->to edges with their combined labels, for drawing. */
-export function edges(id) {
-  const out = [];
+export function edges(id: MachineId): Edge[] {
+  const out: Edge[] = [];
   MACHINES[id].transitions.forEach((t, i) => {
     let e = out.find((x) => x.from === t.from && x.to === t.to);
     if (!e) {
@@ -459,7 +576,7 @@ export function edges(id) {
 
 const BW = 150,
   BH = 44;
-function rim(cx, cy, tx, ty) {
+function rim(cx: number, cy: number, tx: number, ty: number): [number, number] {
   // point where the line from the box centre towards (tx,ty) leaves the box
   const dx = tx - cx,
     dy = ty - cy,
@@ -467,13 +584,13 @@ function rim(cx, cy, tx, ty) {
   return [cx + dx * k, cy + dy * k];
 }
 
-export default function mount(el, props = {}, ctx = {}) {
-  let id = MACHINES[props.machine] ? props.machine : 'debounce';
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  let id: MachineId = props.machine && MACHINES[props.machine] ? props.machine : 'debounce';
   let inst = create(id),
-    log = [],
-    last = null,
+    log: LogEntry[] = [],
+    last: StepResult | null = null,
     solved = !!(ctx.isDone && ctx.isDone()),
-    timer = null;
+    timer: ReturnType<typeof setTimeout> | null = null;
   const uid = 'sm' + Math.random().toString(36).slice(2, 8);
   clear(el);
   el.classList.add('state-machine');
@@ -484,7 +601,7 @@ export default function mount(el, props = {}, ctx = {}) {
       : h(
           'div',
           { class: 'w-tabs' },
-          Object.entries(MACHINES).map(([k, m]) =>
+          (Object.entries(MACHINES) as [MachineId, Machine][]).map(([k, m]) =>
             h(
               'button',
               {
@@ -510,7 +627,7 @@ export default function mount(el, props = {}, ctx = {}) {
     last = null;
     render();
   }
-  function fire(ev, label) {
+  function fire(ev: MachineEvent, label: string) {
     const r = step(inst, ev);
     last = r;
     inst = { id, state: r.state, vars: r.vars };
@@ -530,21 +647,21 @@ export default function mount(el, props = {}, ctx = {}) {
     }
     render();
   }
-  function play(events) {
+  function play(events: MachineEvent[]) {
     if (timer) clearTimeout(timer);
     const m = MACHINES[id],
       q = [...events];
     const next = () => {
       timer = null;
       if (!el.isConnected || !q.length) return;
-      const e = q.shift(),
+      const e = q.shift()!,
         def = m.events.find((x) => x.id === e);
-      fire(e, def ? def.label : `byte ${hx(e)}`);
+      fire(e, def ? def.label : `byte ${typeof e === 'number' ? hx(e) : e}`);
       if (q.length) timer = setTimeout(next, 450);
     };
     next();
   }
-  function diagram(m) {
+  function diagram(m: Machine) {
     const svg = s(
       'svg',
       {
@@ -588,7 +705,7 @@ export default function mount(el, props = {}, ctx = {}) {
       const on = last && !last.ignored && e.idx.includes(last.transition);
       const [ax, ay] = m.states[e.from],
         [bx, by] = m.states[e.to];
-      let d, lx, ly;
+      let d: string, lx: number, ly: number;
       if (e.from === e.to) {
         const up = ay < 195,
           yy = up ? ay - BH / 2 : ay + BH / 2,
@@ -660,7 +777,7 @@ export default function mount(el, props = {}, ctx = {}) {
   }
   function render() {
     const m = MACHINES[id];
-    if (tabs) for (const b of tabs.children) b.classList.toggle('on', b.dataset.m === id);
+    if (tabs) for (const b of tabs.children) b.classList.toggle('on', (b as HTMLElement).dataset.m === id);
     clear(body);
     const range = caseRange(m.code, inst.state);
     const code = h(
@@ -670,19 +787,18 @@ export default function mount(el, props = {}, ctx = {}) {
         tabindex: '0',
         'aria-label': `C implementation; the case for ${inst.state} is highlighted`,
       },
-      m.code
-        .split('\n')
-        .map((line, i) =>
-          h('span', {
-            class: 'state-machine-line' + (range && i >= range[0] && i <= range[1] ? ' on' : ''),
-            html: highlight(line, 'c') || ' ',
-          }),
-        ),
+      m.code.split('\n').map((line, i) =>
+        h('span', {
+          class: 'state-machine-line' + (range && i >= range[0] && i <= range[1] ? ' on' : ''),
+          html: highlight(line, 'c') || ' ',
+        }),
+      ),
     );
     const byteIn = m.freeByte
       ? h('input', { type: 'text', class: 'mono', size: 6, placeholder: '0x41', 'aria-label': 'Any byte value' })
       : null;
     const sendByte = () => {
+      if (!byteIn) return;
       const n = Number(byteIn.value.trim());
       if (Number.isInteger(n) && n >= 0 && n <= 255) fire(n, `byte ${hx(n)}`);
       else byteIn.focus({ preventScroll: true });

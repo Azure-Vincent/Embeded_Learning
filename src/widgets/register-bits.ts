@@ -1,5 +1,6 @@
 // A 32-bit register with clickable bits and a C-expression box. Challenges must be solved with an expression.
 import { h, clear, hex } from '../core/dom.ts';
+import type { WidgetContext } from './types.ts';
 
 // ------------------------------------------------------------------------------------------------ evaluator
 // A small evaluator for C integer statements with 32-bit unsigned semantics. No eval(), no Function().
@@ -8,8 +9,25 @@ const OPS3 = ['<<=', '>>='];
 const OPS2 = ['<<', '>>', '|=', '&=', '^=', '+=', '-=', '*=', '==', '!=', '<=', '>=', '&&', '||'];
 const ASSIGN = new Set(['=', '|=', '&=', '^=', '+=', '-=', '*=', '<<=', '>>=']);
 
-export function tokenize(src) {
-  const out = [];
+/** A lexical token: a number, a name, or an operator / punctuation mark. */
+export type Token = { t: 'num'; v: number } | { t: 'id'; v: string } | { t: 'op'; v: string };
+/** Variable values by name. Every value is a uint32_t. `_` holds the value of a bare expression. */
+export type Env = Record<string, number>;
+/** One executed statement: what it assigned to (null for a bare expression) and how. */
+export interface Stmt {
+  target: string | null;
+  op: string | null;
+  /** True when the new value depends on the target's old value. */
+  readsTarget: boolean;
+}
+export interface RunResult {
+  env: Env;
+  error: string | null;
+  stmts: Stmt[];
+}
+
+export function tokenize(src: string): Token[] {
+  const out: Token[] = [];
   let i = 0;
   while (i < src.length) {
     const ch = src[i];
@@ -27,9 +45,9 @@ export function tokenize(src) {
       continue;
     }
     if (/[0-9]/.test(ch)) {
-      const m = /^(0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+)([uUlL]*)/.exec(src.slice(i));
+      const m = /^(0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+)([uUlL]*)/.exec(src.slice(i))!; // ch is a digit, so it matches
       const body = m[1];
-      let v;
+      let v: number;
       if (/^0[xX]/.test(body)) v = parseInt(body.slice(2), 16);
       else if (/^0[bB]/.test(body)) v = parseInt(body.slice(2), 2);
       else v = parseInt(body, 10);
@@ -41,7 +59,7 @@ export function tokenize(src) {
       continue;
     }
     if (/[A-Za-z_]/.test(ch)) {
-      const m = /^[A-Za-z_]\w*/.exec(src.slice(i));
+      const m = /^[A-Za-z_]\w*/.exec(src.slice(i))!; // ch is a letter or _, so it matches
       out.push({ t: 'id', v: m[0] });
       i += m[0].length;
       continue;
@@ -80,7 +98,7 @@ const BIN = [
   ['+', '-'],
   ['*', '/', '%'],
 ];
-function binop(op, a, b) {
+function binop(op: string, a: number, b: number): number {
   switch (op) {
     case '||':
       return a || b ? 1 : 0;
@@ -126,25 +144,32 @@ function binop(op, a, b) {
  * Run statements such as `reg |= (1u << 5); x = (reg >> 8) & 0xF;` against `env` (name → number).
  * Returns { env, error, stmts: [{ target, op, readsTarget }] }. All arithmetic is uint32_t.
  */
-export function run(src, env0 = {}) {
+export function run(src: string, env0: Env = {}): RunResult {
   const env = { ...env0 };
-  const stmts = [];
+  const stmts: Stmt[] = [];
   try {
     const toks = tokenize(String(src));
     let p = 0,
-      reads;
+      reads: Set<string>;
     const peek = () => toks[p];
-    const isOp = (v) => toks[p] && toks[p].t === 'op' && toks[p].v === v;
-    const expr = (lvl = 0) => {
+    const isOp = (v: string) => toks[p] && toks[p].t === 'op' && toks[p].v === v;
+    /** True when the token at position i is a name that is a C type keyword. */
+    const isTypeAt = (i: number) => {
+      const t = toks[i];
+      return t && t.t === 'id' && TYPES.has(t.v);
+    };
+    const expr = (lvl = 0): number => {
       if (lvl === BIN.length) return unary();
       let a = expr(lvl + 1);
-      while (peek() && peek().t === 'op' && BIN[lvl].includes(peek().v)) {
-        const op = toks[p++].v;
-        a = binop(op, a, expr(lvl + 1));
+      let t = peek();
+      while (t && t.t === 'op' && BIN[lvl].includes(t.v)) {
+        p++;
+        a = binop(t.v, a, expr(lvl + 1));
+        t = peek();
       }
       return a;
     };
-    const unary = () => {
+    const unary = (): number => {
       if (isOp('~')) {
         p++;
         return ~unary() >>> 0;
@@ -163,7 +188,7 @@ export function run(src, env0 = {}) {
       }
       return primary();
     };
-    const primary = () => {
+    const primary = (): number => {
       const t = toks[p];
       if (!t) throw new Error('the expression ends too early');
       if (t.t === 'num') {
@@ -179,10 +204,10 @@ export function run(src, env0 = {}) {
       }
       if (t.v === '(') {
         p++;
-        if (toks[p] && toks[p].t === 'id' && TYPES.has(toks[p].v)) {
+        if (isTypeAt(p)) {
           // a cast
           let mask = 0xffffffff;
-          while (toks[p] && toks[p].t === 'id' && TYPES.has(toks[p].v)) {
+          while (isTypeAt(p)) {
             if (toks[p].v === 'uint8_t') mask = 0xff;
             if (toks[p].v === 'uint16_t') mask = 0xffff;
             p++;
@@ -204,10 +229,12 @@ export function run(src, env0 = {}) {
         continue;
       }
       reads = new Set();
-      while (toks[p] && toks[p].t === 'id' && TYPES.has(toks[p].v) && toks[p + 1] && toks[p + 1].t === 'id') p++; // optional declaration type
-      if (toks[p].t === 'id' && toks[p + 1] && toks[p + 1].t === 'op' && ASSIGN.has(toks[p + 1].v)) {
-        const target = toks[p].v,
-          op = toks[p + 1].v;
+      while (isTypeAt(p) && toks[p + 1] && toks[p + 1].t === 'id') p++; // optional declaration type
+      const t0 = toks[p],
+        t1 = toks[p + 1];
+      if (t0.t === 'id' && t1 && t1.t === 'op' && ASSIGN.has(t1.v)) {
+        const target = t0.v,
+          op = t1.v;
         p += 2;
         if (TYPES.has(target)) throw new Error(`"${target}" is a type name`);
         const rhs = expr();
@@ -223,13 +250,32 @@ export function run(src, env0 = {}) {
     }
     return { env, error: null, stmts };
   } catch (e) {
-    return { env: { ...env0 }, error: e.message, stmts };
+    return { env: { ...env0 }, error: e instanceof Error ? e.message : String(e), stmts };
   }
 }
 
 // ------------------------------------------------------------------------------------------------ challenges
 const TESTS = [0xa5a50f5a, 0x00000000, 0xffffffff, 0x12345678];
-export const CHALLENGES = {
+export interface Challenge {
+  title: string;
+  /** Named constants the statement may use. */
+  consts: Env;
+  /** Value of `val` for each test value, for challenges that use it. */
+  vals?: number[];
+  target?: string;
+  prompt: string;
+  /** The variables that must result from starting value `r` (and environment `e`). */
+  expect(r: number, e: Env): Env;
+  /** An explanation for a recognised wrong result `got`, or null. */
+  diagnose(r: number, got: Env, e: Env): string | null;
+}
+export interface ChallengeResult {
+  ok: boolean;
+  text: string;
+  /** The environment after the first test, for display. */
+  shown: Env | null;
+}
+export const CHALLENGES: Record<string, Challenge> = {
   'set-bit': {
     title: 'Set a bit',
     consts: {},
@@ -321,12 +367,12 @@ export const CHALLENGES = {
 };
 
 /** Check a learner's statement against every test value. Returns { ok, text, shown } where `shown` is the env for the first test. */
-export function checkChallenge(id, src) {
+export function checkChallenge(id: string, src: string): ChallengeResult {
   const c = CHALLENGES[id];
-  let shown = null;
+  let shown: Env | null = null;
   for (let i = 0; i < TESTS.length; i++) {
     const r = TESTS[i];
-    const e0 = { reg: r, x: 0, ...c.consts, ...(c.vals ? { val: c.vals[i] } : {}) };
+    const e0: Env = { reg: r, x: 0, ...c.consts, ...(c.vals ? { val: c.vals[i] } : {}) };
     const res = run(src, e0);
     if (i === 0) shown = res.env;
     if (res.error) return { ok: false, text: 'That does not parse as a C statement: ' + res.error + '.', shown: null };
@@ -337,7 +383,7 @@ export function checkChallenge(id, src) {
         shown,
       };
     const want = c.expect(r, e0);
-    const got = { reg: res.env.reg >>> 0, x: (res.env.x ?? 0) >>> 0 };
+    const got: Env = { reg: res.env.reg >>> 0, x: (res.env.x ?? 0) >>> 0 };
     const bad = Object.keys(want).some((k) => got[k] !== want[k]);
     if (bad) {
       const d = c.diagnose(r, got, e0);
@@ -356,14 +402,27 @@ export function checkChallenge(id, src) {
 }
 
 // ------------------------------------------------------------------------------------------------ UI
-const md = (t) => t.replace(/`([^`]+)`/g, '<code>$1</code>');
+const md = (t: string): string => t.replace(/`([^`]+)`/g, '<code>$1</code>');
 
-export default function mount(el, props = {}, ctx) {
-  const fixed = CHALLENGES[props.challenge] ? props.challenge : null;
+const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
+
+interface Props {
+  /** Id of one challenge to pin the widget to; without it the learner can switch freely. */
+  challenge?: string;
+}
+/** Feedback under the input box. */
+interface Message {
+  cls: string;
+  text: string;
+  retry?: boolean;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  const fixed = props.challenge != null && CHALLENGES[props.challenge] ? props.challenge : null;
   let cid = fixed; // null = free play
-  let env = { reg: TESTS[0], x: 0 };
-  let msg = null;
-  const solved = new Set();
+  let env: Env = { reg: TESTS[0], x: 0 };
+  let msg: Message | null = null;
+  const solved = new Set<string>();
   const root = h('div', { class: 'register-bits' });
   el.append(root);
   const input = h('input', {
@@ -379,7 +438,7 @@ export default function mount(el, props = {}, ctx) {
   });
   const view = h('div', {});
 
-  function setChallenge(id) {
+  function setChallenge(id: string | null) {
     cid = id;
     msg = null;
     input.value = '';
@@ -479,7 +538,7 @@ export default function mount(el, props = {}, ctx) {
                 env.reg = (reg ^ (1 << b)) >>> 0;
                 msg = null;
                 draw();
-                view.querySelector(`[data-bit="${b}"]`)?.focus({ preventScroll: true });
+                view.querySelector<HTMLElement>(`[data-bit="${b}"]`)?.focus({ preventScroll: true });
               },
               'data-bit': b,
             },
@@ -544,7 +603,7 @@ export default function mount(el, props = {}, ctx) {
         h('p', {
           class: 'w-msg ' + msg.cls,
           'aria-live': 'polite',
-          html: md(msg.text.replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch])),
+          html: md(msg.text.replace(/[&<>]/g, (ch) => HTML_ESCAPES[ch])),
         }),
       );
     if (!c)

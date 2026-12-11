@@ -172,7 +172,6 @@ const sel = (
 ): SelectParam => ({ id, group, label, type: 'select', value, options });
 const same = (p: ScenarioValues, d: ScenarioValues, ids: ParamId[]) => ids.every((id) => p[id] === d[id]);
 const run = (ticks: number): Step => ({ op: 'run', ticks });
-const totalMisses = (res: SimResult) => Object.values(res.stats.tasks).reduce((n, t) => n + t.misses, 0);
 const firstMiss = (res: SimResult) => res.events.find((e) => e.type === 'miss');
 
 function inversionCfg(p: ScenarioValues): ScenarioConfig {
@@ -709,6 +708,14 @@ void handler_task(void *arg) {
   },
 };
 
+/** The settings a scenario starts with: the `value` of each of its parameters, keyed by parameter id. */
+export function defaultValues(sc: Scenario): ScenarioValues {
+  // Double cast: Object.fromEntries returns a plain string-keyed record, which loses the link between each id and
+  // its value type (the descriptor types guarantee it), and one scenario fills in only its own ids (see
+  // ScenarioValues).
+  return Object.fromEntries(sc.params.map((p) => [p.id, p.value])) as unknown as ScenarioValues;
+}
+
 /** FreeRTOS call and a sentence for one simulator event, or null for events that are only drawn. */
 export function describeEvent(e: SimEvent): EventDescription | null {
   const T = e.task;
@@ -821,7 +828,8 @@ const waitText = (on: WaitInfo | null): string => {
 
 /** A row of the Gantt chart: the ISR lane, one lane per task (with its colour index and priority), the idle lane. */
 type Lane =
-  | { kind: 'isr' | 'idle'; label: string; name?: undefined; c?: undefined; prio?: undefined }
+  | { kind: 'isr'; label: string; name?: undefined; c?: undefined; prio?: undefined }
+  | { kind: 'idle'; label: string; name?: undefined; c?: undefined; prio?: undefined }
   | { kind: 'task'; label: string; name: string; c: number; prio: number };
 /** How one tick of a lane is drawn. */
 type SegmentKind = 'run' | 'ready' | 'blocked' | 'timed' | 'isr' | 'idle';
@@ -855,8 +863,7 @@ export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<W
   function load(k: ScenarioId) {
     key = k;
     sc = SCENARIOS[k];
-    // Object.fromEntries loses the link between each id and its value type; the descriptors guarantee it.
-    defaults = Object.fromEntries(sc.params.map((p) => [p.id, p.value])) as ScenarioValues;
+    defaults = defaultValues(sc);
     params = { ...defaults };
     choice = null;
     committed = false;

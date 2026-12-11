@@ -16,9 +16,11 @@ import {
   equation,
   messages,
   note,
+  type Message,
 } from '../sim/electronics-draw.ts';
+import type { WidgetContext } from './types.ts';
 
-export const RATINGS = [
+export const RATINGS: [watts: number, label: string][] = [
   [0.0625, '1/16 W (0402 SMD)'],
   [0.125, '1/8 W (0805 SMD)'],
   [0.25, '1/4 W (common through-hole)'],
@@ -28,13 +30,36 @@ export const RATINGS = [
 ];
 
 /** Classify dissipation against a rating. Resistors are normally run at half their rating or less. */
-export function powerVerdict(p, rating) {
+export interface PowerVerdict {
+  frac: number;
+  level: 'bad' | 'warn' | 'ok';
+}
+export function powerVerdict(p: number, rating: number): PowerVerdict {
   const frac = p / rating;
   return { frac, level: frac > 1 ? 'bad' : frac > 0.5 ? 'warn' : 'ok' };
 }
 
-export default function mount(el, props = {}) {
-  const st = { find: 'i', v: clampNum(props.v, 0, 24, 5), r: clampNum(props.r, 1, 1e6, 220), i: 0.02, rating: 0.25 };
+/** Numbers may arrive as strings when written in lesson content. */
+interface Props {
+  v?: number | string;
+  r?: number | string;
+}
+interface State {
+  find: 'i' | 'v' | 'r';
+  v: number;
+  r: number;
+  i: number;
+  rating: number;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, _ctx: Partial<WidgetContext> = {}): void {
+  const st: State = {
+    find: 'i',
+    v: clampNum(props.v, 0, 24, 5),
+    r: clampNum(props.r, 1, 1e6, 220),
+    i: 0.02,
+    rating: 0.25,
+  };
   st.i = Math.min(2, Math.max(1e-4, st.v / st.r)) || 0.02;
   const rList = eSeriesValues('E12', 0, 6);
   const sV = slider({
@@ -97,7 +122,8 @@ export default function mount(el, props = {}) {
     ro = readout(),
     eq = equation(),
     msg = messages();
-  const bar = h('div', { class: 'ohms-law-bar' }, h('i')),
+  const fill = h('i'),
+    bar = h('div', { class: 'ohms-law-bar' }, fill),
     barLab = h('div', { class: 'ohms-law-barlab' });
 
   clear(el).append(
@@ -165,12 +191,12 @@ export default function mount(el, props = {}) {
     lines.push(`P = V × I = ${fmtSI(v, 'V')} × ${fmtSI(i, 'A')} = ${fmtSI(p, 'W')}   (also I²R and V²/R)`);
     eq.set(lines);
     bar.className = 'ohms-law-bar ' + pv.level;
-    bar.firstChild.style.width = Math.min(100, pv.frac * 100) + '%';
+    fill.style.width = Math.min(100, pv.frac * 100) + '%';
     clear(barLab).append(
       h('span', {}, 'Power vs rating'),
       h('span', {}, isFinite(pv.frac) ? (pv.frac * 100).toPrecision(3) + ' % of ' + fmtSI(st.rating, 'W') : 'no limit'),
     );
-    const m = [];
+    const m: Message[] = [];
     if (pv.level === 'bad')
       m.push([
         'bad',
@@ -193,7 +219,7 @@ export default function mount(el, props = {}) {
   }
   render();
 }
-function clampNum(x, lo, hi, dflt) {
+function clampNum(x: number | string | undefined, lo: number, hi: number, dflt: number): number {
   const n = Number(x);
   return x == null || isNaN(n) ? dflt : Math.min(hi, Math.max(lo, n));
 }

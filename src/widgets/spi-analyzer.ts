@@ -1,9 +1,93 @@
 // SPI transaction between a controller and a simulated peripheral, each with its own idea of the mode.
 import { h, clear, hex } from '../core/dom.ts';
-import { spiEncode, spiDecode, spiPeripheral, spiSampleLevel } from '../sim/signals.ts';
-import { drawWaves, waveBox, onResize } from './_wave.ts';
+import {
+  spiEncode,
+  spiDecode,
+  spiPeripheral,
+  spiSampleLevel,
+  type BitOrder,
+  type SpiSignals,
+  type SpiEncoded,
+} from '../sim/signals.ts';
+import { drawWaves, waveBox, onResize, type WaveAnnotation, type WaveMarker } from './_wave.ts';
+import type { WidgetContext } from './types.ts';
 
-export const MODES = [0, 1, 2, 3].map((m) => ({
+type ClockEdge = 'rising' | 'falling';
+export interface ModeInfo {
+  mode: number;
+  cpol: number;
+  cpha: number;
+  /** Clock level while CS is high. */
+  idle: 'high' | 'low';
+  /** The edge on which data is sampled, and the one on which it changes. */
+  sample: ClockEdge;
+  shift: ClockEdge;
+}
+export type DeviceId = 'id' | 'reg';
+export interface SpiDevice {
+  title: string;
+  /** What the controller clocks out. */
+  tx: number[];
+  /** What a correctly addressed peripheral answers after the command byte. */
+  reply: number[];
+  respond: (rx: number[], n: number) => number;
+}
+export interface TransactOptions {
+  device?: DeviceId;
+  ctrlMode?: number;
+  periMode?: number;
+  ctrlOrder?: BitOrder;
+  periOrder?: BitOrder;
+  freq?: number;
+}
+export interface Transaction {
+  sig: SpiSignals;
+  duration: number;
+  sent: number[];
+  /** What the peripheral received, decoded in its own mode. */
+  periRx: number[];
+  /** What the controller read back, and what a matching pair would have given. */
+  read: number[];
+  expected: number[];
+  sampleEdges: number[];
+  shiftEdges: number[];
+  sampleTimes: number[];
+  /** Samples taken while the sampled line was changing, per side. */
+  marginal: { ctrl: number; peri: number };
+  ok: boolean;
+}
+export interface SpiCapture {
+  mode: number;
+  mosi: number[];
+  miso: number[];
+  sig: SpiEncoded;
+}
+export interface Feedback {
+  ok: boolean;
+  msg: string;
+}
+
+interface Props {
+  mode?: number | string;
+  /** Any truthy value opens the identify-the-mode challenge. */
+  challenge?: string | boolean;
+}
+type Tab = 'explore' | 'challenge';
+interface State {
+  tab: Tab;
+  device: DeviceId;
+  ctrlMode: number;
+  periMode: number;
+  ctrlOrder: BitOrder;
+  periOrder: BitOrder;
+  cap: SpiCapture;
+  fb: Feedback | null;
+  guess: number | null;
+}
+/** The settings that have a drop-down. */
+type SelectKey = 'device' | 'ctrlMode' | 'periMode' | 'ctrlOrder' | 'periOrder';
+
+export const MODES: ModeInfo[] = [0, 1, 2, 3].map((m) => ({
   mode: m,
   cpol: (m >> 1) & 1,
   cpha: m & 1,
@@ -13,7 +97,7 @@ export const MODES = [0, 1, 2, 3].map((m) => ({
 }));
 
 /** Simulated peripherals. The ID and register values are made up for this model. */
-export const DEVICES = {
+export const DEVICES: Record<DeviceId, SpiDevice> = {
   id: {
     title: 'Read ID: command 0x9F, then three ID bytes',
     tx: [0x9f, 0, 0, 0],
@@ -24,7 +108,7 @@ export const DEVICES = {
     title: 'Read register: 0x80 | address, then one data byte',
     tx: [0x8f, 0],
     reply: [0x5a],
-    respond: (rx, n) => (n === 1 && rx.length && rx[0] & 0x80 ? ({ 0x0f: 0x5a, 0x10: 0x3c }[rx[0] & 0x7f] ?? 0) : 0),
+    respond: (rx, n) => (n === 1 && rx.length && rx[0] & 0x80 ? (({ 0x0f: 0x5a, 0x10: 0x3c } as Record<number, number | undefined>)[rx[0] & 0x7f] ?? 0) : 0),
   },
 };
 export const CHALLENGES = { 'identify-mode': { title: 'Identify the SPI mode from an unlabelled capture' } };
@@ -37,7 +121,7 @@ export function transact({
   ctrlOrder = 'msb',
   periOrder = 'msb',
   freq = 1e6,
-} = {}) {
+}: TransactOptions = {}): Transaction {
   const dev = DEVICES[device] || DEVICES.id;
   const w = spiEncode({ mosi: dev.tx, miso: [], mode: ctrlMode, bitOrder: ctrlOrder, freq });
   const p = spiPeripheral(w, { mode: periMode, bitOrder: periOrder, respond: dev.respond });
@@ -61,15 +145,15 @@ export function transact({
   };
 }
 
-export function makeCapture(rnd = Math.random) {
-  const pick = (a) => a[Math.floor(rnd() * a.length)];
+export function makeCapture(rnd: () => number = Math.random): SpiCapture {
+  const pick = <T>(a: T[]): T => a[Math.floor(rnd() * a.length)];
   const mode = Math.floor(rnd() * 4);
   const mosi = [pick([0xa5, 0x96, 0xb4, 0xd2]), pick([0x5a, 0x69, 0x4b, 0x2d])],
     miso = [pick([0xc3, 0x9c, 0xe1]), pick([0x36, 0x1e, 0x72])];
   return { mode, mosi, miso, sig: spiEncode({ mosi, miso, mode, freq: 1e6 }) };
 }
 /** Feedback for a wrong guess that points at what to look at without naming the answer. */
-export function modeFeedback(answer, guess) {
+export function modeFeedback(answer: number, guess: number): Feedback {
   if (guess === answer) {
     const m = MODES[answer];
     return {
@@ -90,11 +174,11 @@ export function modeFeedback(answer, guess) {
   };
 }
 
-const bytesText = (a) => (a.length ? a.map((b) => hex(b, 2)).join(' ') : '(nothing)');
+const bytesText = (a: readonly number[]): string => (a.length ? a.map((b) => hex(b, 2)).join(' ') : '(nothing)');
 
-export default function mount(el, props = {}, ctx = {}) {
-  const m0 = [0, 1, 2, 3].includes(+props.mode) ? +props.mode : 0;
-  const st = {
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  const m0 = [0, 1, 2, 3].includes(Number(props.mode)) ? Number(props.mode) : 0;
+  const st: State = {
     tab: props.challenge ? 'challenge' : 'explore',
     device: 'id',
     ctrlMode: m0,
@@ -107,13 +191,14 @@ export default function mount(el, props = {}, ctx = {}) {
   };
 
   const tabs = h('div', { class: 'w-tabs', role: 'group', 'aria-label': 'View' });
-  const sel = (label, opts, key, num) => {
-    const e = h(
+  // `num` says whether st[key] holds a number or one of the option strings.
+  const sel = <K extends SelectKey>(label: string, opts: [State[K], string][], key: K, num?: boolean) => {
+    const e: HTMLSelectElement = h(
       'select',
       {
         'aria-label': label,
         onchange: () => {
-          st[key] = num ? +e.value : e.value;
+          st[key] = (num ? +e.value : e.value) as State[K];
           draw();
         },
       },
@@ -121,8 +206,8 @@ export default function mount(el, props = {}, ctx = {}) {
     );
     return h('label', { class: 'w-field' }, h('span', null, label), e, h('span'));
   };
-  const modeOpts = MODES.map((m) => [m.mode, `mode ${m.mode} (CPOL=${m.cpol}, CPHA=${m.cpha})`]);
-  const orderOpts = [
+  const modeOpts: [number, string][] = MODES.map((m) => [m.mode, `mode ${m.mode} (CPOL=${m.cpol}, CPHA=${m.cpha})`]);
+  const orderOpts: [BitOrder, string][] = [
     ['msb', 'MSB first'],
     ['lsb', 'LSB first'],
   ];
@@ -134,7 +219,7 @@ export default function mount(el, props = {}, ctx = {}) {
       { class: 'w-controls' },
       sel(
         'Transaction',
-        Object.entries(DEVICES).map(([k, d]) => [k, d.title]),
+        (Object.entries(DEVICES) as [DeviceId, SpiDevice][]).map(([k, d]) => [k, d.title]),
         'device',
       ),
       sel('Controller mode', modeOpts, 'ctrlMode', true),
@@ -167,7 +252,7 @@ export default function mount(el, props = {}, ctx = {}) {
   );
   el.append(tabs, controls, table, task, wave.wrap, legend, readout, msg, note);
 
-  function drawTable() {
+  function drawTable(): void {
     clear(table).append(
       h(
         'table',
@@ -198,12 +283,12 @@ export default function mount(el, props = {}, ctx = {}) {
     );
   }
 
-  function draw() {
+  function draw(): void {
     clear(tabs);
     for (const [k, label] of [
       ['explore', 'Explore'],
       ['challenge', 'Identify the mode'],
-    ]) {
+    ] satisfies [Tab, string][]) {
       tabs.append(
         h(
           'button',
@@ -214,7 +299,7 @@ export default function mount(el, props = {}, ctx = {}) {
             onclick: () => {
               st.tab = k;
               draw();
-              tabs.querySelector('.on').focus({ preventScroll: true });
+              tabs.querySelector<HTMLElement>('.on')!.focus({ preventScroll: true });
             },
           },
           label,
@@ -290,7 +375,7 @@ export default function mount(el, props = {}, ctx = {}) {
           labelWidth: 46,
           height: 32,
           markers: solved
-            ? c.sig.sampleEdges.map((t) => ({ ch: 1, t, shape: 'up', color: 'var(--copper)', title: 'sample' }))
+            ? c.sig.sampleEdges.map((t): WaveMarker => ({ ch: 1, t, shape: 'up', color: 'var(--copper)', title: 'sample' }))
             : [],
           annotations: solved
             ? byteAnn(c.sig.sampleEdges, c.mosi, 2).concat(byteAnn(c.sig.sampleEdges, c.miso, 3))
@@ -329,14 +414,14 @@ export default function mount(el, props = {}, ctx = {}) {
         labelWidth: 46,
         height: 32,
         markers: [
-          ...r.sampleTimes.map((t) => ({
+          ...r.sampleTimes.map((t): WaveMarker => ({
             ch: 3,
             t,
             shape: 'up',
             color: 'var(--copper)',
             title: 'controller samples MISO',
           })),
-          ...periTimes.map((t) => ({ ch: 2, t, shape: 'up', color: 'var(--sig2)', title: 'peripheral samples MOSI' })),
+          ...periTimes.map((t): WaveMarker => ({ ch: 2, t, shape: 'up', color: 'var(--sig2)', title: 'peripheral samples MOSI' })),
         ],
         annotations: [
           ...byteAnn(r.sampleTimes, r.periRx, 2, 'var(--sig2)', periTimes),
@@ -344,7 +429,7 @@ export default function mount(el, props = {}, ctx = {}) {
         ],
       },
     );
-    const row = (k, v, bad) => [h('dt', null, k), h('dd', { class: bad ? 'spi-analyzer-bad' : null }, v)];
+    const row = (k: string, v: string, bad?: boolean) => [h('dt', null, k), h('dd', { class: bad ? 'spi-analyzer-bad' : null }, v)];
     clear(readout).append(
       ...row('Controller sent', bytesText(r.sent)),
       ...row('Peripheral received', bytesText(r.periRx), r.periRx.join() !== r.sent.join()),
@@ -356,7 +441,7 @@ export default function mount(el, props = {}, ctx = {}) {
     const orderBad = st.ctrlOrder !== st.periOrder;
     const cm = MODES[st.ctrlMode],
       pm = MODES[st.periMode];
-    let t;
+    let t: string;
     if (st.ctrlMode === st.periMode && !orderBad)
       t = `Both sides use mode ${st.ctrlMode}: each output changes on the ${cm.shift} edge and is sampled half a clock later on the ${cm.sample} edge, with the most margin on both sides of the sample. The first byte read back is a placeholder, because the peripheral cannot answer a command it has not finished receiving.`;
     else if (orderBad && st.ctrlMode === st.periMode)
@@ -372,9 +457,15 @@ export default function mount(el, props = {}, ctx = {}) {
     if (orderBad && st.ctrlMode !== st.periMode) t += ' The bit order differs as well, so bytes are also bit-reversed.';
     msg.textContent = t;
   }
-  function byteAnn(times, bytes, ch, color, own) {
+  function byteAnn(
+    times: number[],
+    bytes: number[],
+    ch: number,
+    color?: string,
+    own?: number[],
+  ): WaveAnnotation[] {
     const ts = own || times,
-      out = [];
+      out: WaveAnnotation[] = [];
     for (let i = 0; i < bytes.length && i * 8 + 7 < ts.length; i++) {
       const half = (ts[1] - ts[0]) / 2;
       out.push({ ch, t0: ts[i * 8] - half, t1: ts[i * 8 + 7] + half, text: hex(bytes[i], 2), color });

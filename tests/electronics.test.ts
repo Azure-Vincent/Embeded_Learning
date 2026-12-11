@@ -8,12 +8,18 @@ import { analyse, expression } from '../src/widgets/series-parallel.ts';
 import { checkChallenge as divCheck, CHALLENGES as DIV } from '../src/widgets/voltage-divider.ts';
 import { debounceVerdict } from '../src/widgets/rc-circuit.ts';
 import { checkChallenge as ledCheck, CHALLENGES as LED } from '../src/widgets/led-resistor.ts';
-import { evaluate, checkChallenge as trCheck, CHALLENGES as TR } from '../src/widgets/transistor-switch.ts';
+import {
+  evaluate,
+  checkChallenge as trCheck,
+  CHALLENGES as TR,
+  type SwitchConfig,
+} from '../src/widgets/transistor-switch.ts';
 import { experimentsHit, sampleReads, EXPERIMENTS, CHALLENGES as GP } from '../src/widgets/gpio-electrical.ts';
 import { pwmPlan, loadEffects } from '../src/widgets/pwm-lab.ts';
 import { samplingPlan } from '../src/widgets/adc-lab.ts';
 
-const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} ≉ ${b}`);
+const near = (a: number, b: number, tol = 1e-6) =>
+  assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} ≉ ${b}`);
 
 test('E-series values and nearest value', () => {
   assert.equal(E.E12.length, 12);
@@ -26,7 +32,7 @@ test('E-series values and nearest value', () => {
   assert.equal(E.nextEUp(330), 330);
 });
 test('resistance parsing and formatting', () => {
-  for (const [t, v] of [
+  const cases: [text: string, ohms: number][] = [
     ['4k7', 4700],
     ['4.7k', 4700],
     ['220', 220],
@@ -35,8 +41,8 @@ test('resistance parsing and formatting', () => {
     ['0R47', 0.47],
     ['470R', 470],
     ['2M2', 2.2e6],
-  ])
-    assert.equal(E.parseR(t), v, t);
+  ];
+  for (const [t, v] of cases) assert.equal(E.parseR(t), v, t);
   assert.ok(isNaN(E.parseR('abc')));
   assert.equal(E.fmtR(4700), '4.7 kΩ');
   assert.equal(E.fmtR(220), '220 Ω');
@@ -53,8 +59,11 @@ test('colour code both ways', () => {
   assert.deepEqual(E.valueToBands(4990, 5), ['yellow', 'white', 'white', 'brown', 'brown']);
   assert.equal(E.valueToBands(4990, 4), null);
   for (const n of [4, 5])
-    for (const v of E.eSeriesValues(n === 5 ? 'E24' : 'E12', 0, 6))
-      assert.equal(E.bandsToValue(E.valueToBands(v, n)).ohms, v, `${n} bands ${v}`);
+    for (const v of E.eSeriesValues(n === 5 ? 'E24' : 'E12', 0, 6)) {
+      const bands = E.valueToBands(v, n);
+      assert.ok(bands, `${n} bands ${v}`);
+      assert.equal(E.bandsToValue(bands).ohms, v, `${n} bands ${v}`);
+    }
 });
 test('resistor quiz diagnosis and questions', () => {
   assert.equal(diagnoseReading(4700, 4700), '');
@@ -101,7 +110,7 @@ test('divider, loaded and unloaded', () => {
 });
 test('voltage-divider challenges', () => {
   assert.deepEqual(Object.keys(DIV), ['level-shift-5v-3v3', 'adc-battery', 'loaded']);
-  const L = (r1, r2) => divCheck('level-shift-5v-3v3', { r1, r2 });
+  const L = (r1: number, r2: number) => divCheck('level-shift-5v-3v3', { r1, r2 });
   assert.ok(L(10e3, 18e3).ok);
   assert.ok(L(1e3, 1.8e3).ok); // 1.79 mA is inside the 2.5 mA budget
   assert.match(L(10e3, 20e3).text, /above the 3.3 V rail/);
@@ -110,12 +119,12 @@ test('voltage-divider challenges', () => {
   assert.match(L(10e3, 4.7e3).text, /below the typical input-high/);
   assert.match(L(100, 180).text, /draws/);
   assert.match(L(100e3, 180e3).text, /source/);
-  const B = (r1, r2) => divCheck('adc-battery', { r1, r2 });
+  const B = (r1: number, r2: number) => divCheck('adc-battery', { r1, r2 });
   assert.ok(B(200e3, 100e3).ok);
   assert.match(B(10e3, 10e3).text, /absolute maximum/);
   assert.match(B(2e3, 1e3).text, /budget/);
   assert.match(B(100e3, 10e3).text, /throwing away/);
-  const D = (r1, r2) => divCheck('loaded', { r1, r2 });
+  const D = (r1: number, r2: number) => divCheck('loaded', { r1, r2 });
   assert.equal(D(10e3, 10e3).ok, false);
   assert.ok(D(1e3, 1e3).ok);
   assert.ok(D(3.3e3, 10e3).ok);
@@ -159,7 +168,7 @@ test('debounce simulation', () => {
   const edges = E.bounceEdges({ bounceMs: 4, seed: 7 });
   assert.ok(edges.length > 6);
   assert.equal(edges[edges.length - 1].closed, false);
-  const run = (r, c) => E.simulateDebounce({ r, c, edges });
+  const run = (r: number, c: number) => E.simulateDebounce({ r, c, edges });
   const good = run(10e3, 100e-9),
     none = run(100, 1e-9),
     huge = run(1e6, 1e-6);
@@ -201,7 +210,8 @@ test('transistor switch models and motor challenge', () => {
   assert.ok(lin.p > 1);
   assert.equal(evaluate({ type: 'npn', device: 'small', rb: 100 }).region, 'saturated');
   assert.ok(TR.motor.title);
-  const C = (o) => trCheck('motor', { type: 'nmos', device: 'logic', flyback: true, pulldown: true, rb: 1000, ...o });
+  const C = (o: Partial<SwitchConfig>) =>
+    trCheck('motor', { type: 'nmos', device: 'logic', flyback: true, pulldown: true, rb: 1000, ...o });
   assert.ok(C({}).ok);
   assert.match(C({ device: 'standard' }).text, /Threshold is where/);
   assert.match(C({ flyback: false }).text, /inductor/);

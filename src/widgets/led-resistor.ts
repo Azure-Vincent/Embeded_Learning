@@ -19,9 +19,17 @@ import {
   messages,
   note,
   task,
+  type Message,
 } from '../sim/electronics-draw.ts';
+import type { WidgetContext } from './types.ts';
 
-export const LEDS = {
+export interface LedType {
+  /** Typical forward voltage. */
+  vf: number;
+  /** CSS custom property holding the colour it is drawn in. */
+  css: string;
+}
+export const LEDS: Record<string, LedType> = {
   red: { vf: 1.8, css: '--sig2' },
   yellow: { vf: 2.0, css: '--warn' },
   green: { vf: 2.1, css: '--sig3' },
@@ -32,7 +40,21 @@ const R_PIN = 30,
   LED_MAX = 20e-3,
   RATING = 0.25;
 
-export const CHALLENGES = {
+export interface Challenge {
+  title: string;
+  brief: string[];
+  vsupply: number;
+  vf: number;
+  pinLimit: number;
+  /** Accepted LED current range, amps. */
+  lo: number;
+  hi: number;
+}
+export interface Verdict {
+  ok: boolean;
+  text: string;
+}
+export const CHALLENGES: Record<string, Challenge> = {
   'gpio-3v3-red': {
     title: 'Drive a red indicator LED from a 3.3 V GPIO',
     brief: [
@@ -48,7 +70,7 @@ export const CHALLENGES = {
 };
 
 /** Judge a resistor choice for a challenge. `r` of 0 means the learner left the resistor out. */
-export function checkChallenge(id, r) {
+export function checkChallenge(id: string, r: number): Verdict {
   const c = CHALLENGES[id];
   if (!c) return { ok: false, text: 'Unknown challenge.' };
   if (!(r > 0))
@@ -84,10 +106,17 @@ export function checkChallenge(id, r) {
   };
 }
 
-export default function mount(el, props = {}, ctx = {}) {
-  const ch = CHALLENGES[props.challenge] ? props.challenge : null,
+/** Numbers may arrive as strings when written in lesson content. */
+interface Props {
+  challenge?: string;
+  vsupply?: number | string;
+  vf?: number | string;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  const ch = props.challenge != null && CHALLENGES[props.challenge] ? props.challenge : null,
     c = ch ? CHALLENGES[ch] : null;
-  const num = (x, d) => (x == null || isNaN(+x) ? d : +x);
+  const num = (x: number | string | undefined, d: number): number => (x == null || isNaN(+x) ? d : +x);
   const st = {
     vs: c ? c.vsupply : num(props.vsupply, 3.3),
     vf: c ? c.vf : num(props.vf, 1.8),
@@ -209,6 +238,7 @@ export default function mount(el, props = {}, ctx = {}) {
   );
 
   function check() {
+    if (!ch) return;
     const r = checkChallenge(ch, st.noR ? 0 : st.r);
     verdict.set([[r.ok ? 'ok' : 'bad', r.text]]);
     if (r.ok) ctx.complete?.();
@@ -226,7 +256,7 @@ export default function mount(el, props = {}, ctx = {}) {
       bx = 30,
       bw = 280,
       by = 150,
-      px = (a) => bx + Math.min(1, a / iMax) * bw;
+      px = (a: number) => bx + Math.min(1, a / iMax) * bw;
     const fig1 = svg(
       340,
       206,
@@ -299,7 +329,7 @@ export default function mount(el, props = {}, ctx = {}) {
       msg.set([]);
       return;
     }
-    const m = [];
+    const m: Message[] = [];
     if (k.headroom <= 0)
       m.push([
         'bad',

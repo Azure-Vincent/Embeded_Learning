@@ -112,18 +112,7 @@ export const rangeText = (r: Pick<Region, 'base' | 'size'>): string =>
 // Region `holds` roles are used by the memory-map quiz:
 // vector, code, rodata, data (initialised globals), bss, heap, stack, periph, system, rom, config
 export type RegionRole =
-  | 'vector'
-  | 'code'
-  | 'rodata'
-  | 'data'
-  | 'bss'
-  | 'heap'
-  | 'stack'
-  | 'periph'
-  | 'system'
-  | 'rom'
-  | 'config'
-  | 'ramcode';
+  'vector' | 'code' | 'rodata' | 'data' | 'bss' | 'heap' | 'stack' | 'periph' | 'system' | 'rom' | 'config' | 'ramcode';
 export type RegionKind = 'flash' | 'ram' | 'periph' | 'system' | 'rom' | 'config';
 
 /** One range of a platform's address space. */
@@ -1047,16 +1036,7 @@ export function regionAt(platformId: string, addr: number): Region | null {
 // ---------------------------------------------------------------------------------------------------------------
 // Comparison axes for the platform comparison lab. Each cell is a list of facts.
 export type AxisId =
-  | 'cpu'
-  | 'isa'
-  | 'memory'
-  | 'peripherals'
-  | 'debug'
-  | 'devenv'
-  | 'rtos'
-  | 'security'
-  | 'boot'
-  | 'attack';
+  'cpu' | 'isa' | 'memory' | 'peripherals' | 'debug' | 'devenv' | 'rtos' | 'security' | 'boot' | 'attack';
 export interface Axis {
   id: AxisId;
   title: string;

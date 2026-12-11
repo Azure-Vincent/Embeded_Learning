@@ -133,7 +133,8 @@ function splitArgs(s: string): string[] {
 
 /** Encode one instruction. `syms` null on the first pass (names resolve to 0). */
 function encode(mn: string, args: string[], syms: Symbols | null): number {
-  const op = (name: string, i: number, rd: number, operand: number): number => ((OPCODE[name] << 12) | (i << 11) | (rd << 8) | (operand & 0xff)) >>> 0;
+  const op = (name: string, i: number, rd: number, operand: number): number =>
+    ((OPCODE[name] << 12) | (i << 11) | (rd << 8) | (operand & 0xff)) >>> 0;
   const argc = (n: number): void => {
     if (args.length !== n) throw new Error(`${mn} takes ${n} operand${n === 1 ? '' : 's'}, found ${args.length}`);
   };
@@ -411,7 +412,8 @@ export function alu(name: AluOp, a: number, b: number): AluResult {
   return { result: res, N: (res >> 15) & 1, Z: res === 0 ? 1 : 0, C, V };
 }
 
-const condTrue = (cond: number, fl: Flags): boolean => [true, fl.Z === 1, fl.Z === 0, fl.C === 1, fl.C === 0, fl.N === 1, fl.N === 0][cond];
+const condTrue = (cond: number, fl: Flags): boolean =>
+  [true, fl.Z === 1, fl.Z === 0, fl.C === 1, fl.C === 0, fl.N === 1, fl.N === 0][cond];
 
 /**
  * Perform one phase. Returns a description of what happened:

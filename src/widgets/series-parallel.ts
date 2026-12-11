@@ -14,20 +14,42 @@ import {
   equation,
   messages,
   note,
+  type Message,
 } from '../sim/electronics-draw.ts';
+import type { Child } from '../core/dom.ts';
 
 export const MAX_STAGES = 3,
   MAX_BRANCHES = 3,
   RATING = 0.25;
 
 /** stages: [[r, r…], …] → network tree for solveNetwork. */
-export const toTree = (stages) => ({
+export type Stages = number[][];
+/** One series stage as a solveNetwork node: a single resistor or a parallel group of them. */
+type StageNode = { r: number } | { parallel: { r: number }[] };
+/** One resistor of the network with its operating point. */
+export interface Row {
+  name: string;
+  stage: number;
+  r: number;
+  v: number;
+  i: number;
+  p: number;
+}
+export interface Analysis {
+  rows: Row[];
+  req: number;
+  i: number;
+  p: number;
+  stageV: number[];
+  stageR: number[];
+}
+export const toTree = (stages: Stages): { series: StageNode[] } => ({
   series: stages.map((b) => (b.length === 1 ? { r: b[0] } : { parallel: b.map((r) => ({ r })) })),
 });
 /** Flat per-resistor results: [{name, stage, r, v, i, p}] plus totals. */
-export function analyse(stages, v) {
+export function analyse(stages: Stages, v: number): Analysis {
   const sol = solveNetwork(toTree(stages), v),
-    rows = [];
+    rows: Row[] = [];
   let n = 0;
   sol.series.forEach((st, si) => {
     const kids = st.parallel || [st];
@@ -43,7 +65,7 @@ export function analyse(stages, v) {
   };
 }
 /** Symbolic expression such as "R1 + (R2 ∥ R3)". */
-export function expression(stages, label = (n) => 'R' + n) {
+export function expression(stages: Stages, label = (n: number) => 'R' + n): string {
   let n = 0;
   return stages
     .map((b) => {
@@ -53,8 +75,8 @@ export function expression(stages, label = (n) => 'R' + n) {
     .join(' + ');
 }
 
-export default function mount(el) {
-  const st = { v: 5, stages: [[220], [1000, 1000]] };
+export default function mount(el: HTMLElement): void {
+  const st: { v: number; stages: Stages } = { v: 5, stages: [[220], [1000, 1000]] };
   const values = eSeriesValues('E12', 1, 6);
   const sV = slider({
     label: 'Source voltage',
@@ -195,7 +217,7 @@ export default function mount(el) {
       H = 232,
       top = 46,
       bot = 206;
-    const kids = [
+    const kids: Child[] = [
       wire([54, 106], [54, top], [80, top]),
       wire([54, 146], [54, bot], [xr, bot], [xr, top]),
       battery(54, 106, fmtSI(st.v, 'V')),
@@ -285,7 +307,7 @@ export default function mount(el) {
         ),
       ),
     );
-    const out = [];
+    const out: Message[] = [];
     const hot = a.rows.filter((r) => r.p > RATING);
     if (hot.length)
       out.push([

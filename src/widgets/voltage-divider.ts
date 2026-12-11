@@ -17,7 +17,10 @@ import {
   messages,
   note,
   task,
+  type Message,
 } from '../sim/electronics-draw.ts';
+import type { Child } from '../core/dom.ts';
+import type { WidgetContext } from './types.ts';
 
 const VDD = 3.3,
   VIH = 0.7 * VDD,
@@ -25,7 +28,21 @@ const VDD = 3.3,
   RATING = 0.25,
   BITS = 12;
 
-export const CHALLENGES = {
+export interface Challenge {
+  title: string;
+  brief: string[];
+  vin: number;
+  /** Starting values shown to the learner. */
+  r1: number;
+  r2: number;
+  /** Load across R2 in ohms, Infinity for none. */
+  load: number;
+}
+export interface Verdict {
+  ok: boolean;
+  text: string;
+}
+export const CHALLENGES: Record<string, Challenge> = {
   'level-shift-5v-3v3': {
     title: 'Shift a 5 V logic output down for a 3.3 V input',
     brief: [
@@ -62,11 +79,11 @@ export const CHALLENGES = {
 };
 
 /** Judge a design. Returns { ok, text } where text says what the attempt would do on real hardware. */
-export function checkChallenge(id, { r1, r2 }) {
+export function checkChallenge(id: string, { r1, r2 }: { r1: number; r2: number }): Verdict {
   const c = CHALLENGES[id];
   if (!c) return { ok: false, text: 'Unknown challenge.' };
   const d = divider(c.vin, r1, r2, c.load),
-    V = (v) => v.toFixed(2) + ' V';
+    V = (v: number) => v.toFixed(2) + ' V';
   if (id === 'level-shift-5v-3v3') {
     if (d.vout > ABS_MAX)
       return {
@@ -158,11 +175,20 @@ export function checkChallenge(id, { r1, r2 }) {
   };
 }
 
-export default function mount(el, props = {}, ctx = {}) {
-  const ch = CHALLENGES[props.challenge] ? props.challenge : null,
+/** Numbers may arrive as strings when written in lesson content. */
+interface Props {
+  challenge?: string;
+  vin?: number | string;
+  r1?: number | string;
+  r2?: number | string;
+  load?: number | string;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  const ch = props.challenge != null && CHALLENGES[props.challenge] ? props.challenge : null,
     c = ch ? CHALLENGES[ch] : null;
   const rList = eSeriesValues('E24', 2, 6);
-  const num = (x, d) => (x == null || isNaN(+x) ? d : +x);
+  const num = (x: number | string | undefined, d: number): number => (x == null || isNaN(+x) ? d : +x);
   const st = {
     vin: c ? c.vin : num(props.vin, 5),
     r1: c ? c.r1 : num(props.r1, 10000),
@@ -265,6 +291,7 @@ export default function mount(el, props = {}, ctx = {}) {
   );
 
   function check() {
+    if (!ch) return;
     const r = checkChallenge(ch, st);
     verdict.set([[r.ok ? 'ok' : 'bad', r.text]]);
     if (r.ok) ctx.complete?.();
@@ -277,7 +304,7 @@ export default function mount(el, props = {}, ctx = {}) {
       code = adcCode(d.vout, VDD, BITS);
     const over = d.vout > VDD,
       danger = d.vout > ABS_MAX;
-    const kids = [
+    const kids: Child[] = [
       rail(110, 34, 'Vin ' + st.vin.toFixed(1) + ' V'),
       resistor(110, 34, 'v', 'R1', fmtR(st.r1), d.pR1 > RATING ? 'hot' : ''),
       wire([110, 94], [110, 126]),
@@ -343,7 +370,7 @@ export default function mount(el, props = {}, ctx = {}) {
       msg.set([]);
       return;
     } // in a challenge the learner gets feedback only when they commit to a design
-    const m = [];
+    const m: Message[] = [];
     if (danger)
       m.push([
         'bad',

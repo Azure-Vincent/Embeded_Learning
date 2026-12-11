@@ -1,22 +1,121 @@
 // Step small C programs and watch .data/.bss, heap blocks and stack frames in a deliberately tiny RAM.
 // The programs are scripted (each step is a hand-written machine operation), not compiled or interpreted.
 import { h, clear, hex } from '../core/dom.ts';
+import type { WidgetContext } from './types.ts';
+
+/** What a variable shows: a number, or text such as '?' (unassigned), 'NULL' or a hex address. */
+export type SlotValue = number | string;
+export interface HeapBlock {
+  /** Address of the block's header. */
+  addr: number;
+  /** Bytes including the header. */
+  size: number;
+  free: boolean;
+  name: string;
+  /** Bytes the caller asked for. */
+  req?: number;
+}
+export interface Heap {
+  blocks: HeapBlock[];
+  /** End of the used part of the heap. */
+  readonly brk: number;
+  /** Address of the new block's payload, or 0 when nothing fits. */
+  malloc(n: number, name: string): number;
+  /** False when `ptr` is not a live block. */
+  free(ptr: number): boolean;
+  freeBytes(): number;
+  largestFree(): number;
+}
+export interface StaticVar {
+  name: string;
+  sect: '.data' | '.bss';
+  size: number;
+  value: SlotValue;
+}
+/** A local to reserve in a new frame. */
+type LocalDecl = [name: string, size: number, value: SlotValue];
+interface ScriptBase {
+  /** Source line the step belongs to. */
+  line: number;
+  text: string;
+}
+/** One hand-written machine operation of a program. */
+export type ScriptStep = ScriptBase &
+  (
+    | { op: 'call'; fn: string; locals: LocalDecl[]; also?: { name: string; value: SlotValue } }
+    | { op: 'ret'; ret?: { name: string; valueOf: string } }
+    | { op: 'set' | 'static'; name: string; value: SlotValue }
+    | { op: 'malloc'; into: string; size: number; name: string; isStatic?: boolean }
+    | { op: 'free'; ptr: string }
+    | { op: 'deref'; into: string; ptr: string }
+    | { op: 'note' }
+  );
+export interface Program {
+  title: string;
+  heapSize: number;
+  statics: StaticVar[];
+  source: string;
+  script: ScriptStep[];
+}
+export interface Slot {
+  name: string;
+  addr: number;
+  size: number;
+  value: SlotValue;
+}
+export interface Frame {
+  fn: string;
+  /** SP before the call. */
+  base: number;
+  /** SP inside the function. */
+  sp: number;
+  size: number;
+  slots: Slot[];
+}
+/** Extra facts about one step, for the UI. */
+interface SnapExtra {
+  /** malloc returned NULL in this step. */
+  failed?: boolean;
+  /** Address a dereference read in this step. */
+  readAddr?: number;
+}
+/** The whole of RAM after one step. */
+export interface Snapshot extends SnapExtra {
+  line: number;
+  text: string;
+  sp: number;
+  top: number;
+  heapStart: number;
+  heapLimit: number;
+  brk: number;
+  statics: (StaticVar & { addr: number })[];
+  frames: Frame[];
+  /** The most recently released frame, whose bytes are still in memory. */
+  ghost: Frame | null;
+  blocks: HeapBlock[];
+  freeBytes: number;
+  largestFree: number;
+  /** SP is below the area reserved for the stack. */
+  pastLimit: boolean;
+  /** Addresses of live heap blocks the stack now overlaps. */
+  corrupt: number[];
+}
 
 export const RAM_BASE = 0x20000000;
 export const RAM_SIZE = 0x200; // 512 bytes: small enough that problems show up within a few steps
 const HDR = 8; // allocator bookkeeping per block in this model
-const up8 = (n) => (n + 7) & ~7;
+const up8 = (n: number): number => (n + 7) & ~7;
 
 /** First-fit heap with splitting and coalescing over [start, limit). Exported for tests. */
-export function createHeap(start, limit) {
-  const blocks = []; // {addr (of header), size (incl. header), free, name}
+export function createHeap(start: number, limit: number): Heap {
+  const blocks: HeapBlock[] = []; // {addr (of header), size (incl. header), free, name}
   let brk = start;
   return {
     blocks,
     get brk() {
       return brk;
     },
-    malloc(n, name) {
+    malloc(n: number, name: string) {
       const need = up8(n) + HDR;
       for (const b of blocks) {
         if (!b.free || b.size < need) continue;
@@ -34,7 +133,7 @@ export function createHeap(start, limit) {
       brk += need;
       return brk - need + HDR;
     },
-    free(ptr) {
+    free(ptr: number) {
       const b = blocks.find((x) => x.addr + HDR === ptr && !x.free);
       if (!b) return false;
       b.free = true;
@@ -62,7 +161,7 @@ export function createHeap(start, limit) {
 }
 
 // Each program: C source (shown as-is), statics, heap size, and a script of operations tied to source lines.
-export const PROGRAMS = {
+export const PROGRAMS: Record<string, Program> = {
   nested: {
     title: 'Nested calls',
     heapSize: 0x40,
@@ -187,7 +286,7 @@ int main(void) {
         name: 'log buffer',
         text: 'malloc(64) takes 72 bytes from the heap (64 plus an 8-byte header in this model) and returns the address just past the header.',
       },
-      ...[1, 2, 3, 4, 5, 6].map((n) => ({
+      ...[1, 2, 3, 4, 5, 6].map((n): ScriptStep => ({
         line: 4,
         op: 'call',
         fn: `walk(${n})`,
@@ -349,10 +448,10 @@ int main(void) {
 };
 
 /** Run a program's script; returns one snapshot per step (index 0 = before main). */
-export function runProgram(id) {
+export function runProgram(id: string): Snapshot[] {
   const prog = PROGRAMS[id] || PROGRAMS.nested;
   let a = RAM_BASE;
-  const statics = [];
+  const statics: Snapshot['statics'] = [];
   for (const sect of ['.data', '.bss'])
     for (const sv of prog.statics.filter((x) => x.sect === sect)) {
       statics.push({ ...sv, addr: a });
@@ -363,21 +462,21 @@ export function runProgram(id) {
   const heap = createHeap(heapStart, heapLimit);
   const top = RAM_BASE + RAM_SIZE;
   let sp = top;
-  const frames = [];
-  let ghost = null;
-  const snaps = [];
-  const findLocal = (name) => {
+  const frames: Frame[] = [];
+  let ghost: Frame | null = null;
+  const snaps: Snapshot[] = [];
+  const findLocal = (name: string): Slot | null => {
     for (let i = frames.length - 1; i >= 0; i--) {
       const sl = frames[i].slots.find((x) => x.name === name);
       if (sl) return sl;
     }
     return null;
   };
-  const setVar = (name, value, isStatic) => {
+  const setVar = (name: string, value: SlotValue, isStatic?: boolean) => {
     const t = isStatic ? statics.find((x) => x.name === name) : findLocal(name);
     if (t) t.value = value;
   };
-  const snap = (step, extra = {}) => {
+  const snap = (step: ScriptBase, extra: SnapExtra = {}) => {
     const corrupt = heap.blocks.filter((b) => !b.free && sp < b.addr + b.size).map((b) => b.addr);
     snaps.push(
       JSON.parse(
@@ -398,8 +497,8 @@ export function runProgram(id) {
           pastLimit: sp < heapLimit,
           corrupt,
           ...extra,
-        }),
-      ),
+        } satisfies Snapshot),
+      ) as Snapshot,
     );
   };
   snap({
@@ -407,13 +506,13 @@ export function runProgram(id) {
     text: 'Before main(): start-up code has initialised .data and .bss. The stack pointer is at the top of RAM and the heap is empty.',
   });
   for (const st of prog.script) {
-    const extra = {};
+    const extra: SnapExtra = {};
     if (st.op === 'call') {
       const size = up8(8 + st.locals.reduce((n, l) => n + up8(l[1]) / (l[1] <= 4 ? 2 : 1), 0));
       const base = sp;
       sp -= size;
       let at = base - 8;
-      const slots = [{ name: 'saved LR, FP', addr: base - 8, size: 8, value: '' }];
+      const slots: Slot[] = [{ name: 'saved LR, FP', addr: base - 8, size: 8, value: '' }];
       for (const [name, sz, value] of st.locals) {
         at -= sz <= 4 ? 4 : up8(sz);
         slots.push({ name, addr: at, size: sz, value });
@@ -422,12 +521,14 @@ export function runProgram(id) {
       if (ghost && ghost.sp >= sp) ghost = null;
       if (st.also) setVar(st.also.name, st.also.value, true);
     } else if (st.op === 'ret') {
-      const fr = frames.pop();
-      let retVal;
-      if (st.ret) retVal = fr.slots.find((x) => x.name === st.ret.valueOf).addr;
+      // The scripts are written by hand: every 'ret' follows its 'call', and the names they mention exist.
+      const fr = frames.pop()!;
+      const ret = st.ret;
+      let retVal = 0;
+      if (ret) retVal = fr.slots.find((x) => x.name === ret.valueOf)!.addr;
       sp = fr.base;
       ghost = fr;
-      if (st.ret) setVar(st.ret.name, hex(retVal));
+      if (ret) setVar(ret.name, hex(retVal));
     } else if (st.op === 'set') setVar(st.name, st.value);
     else if (st.op === 'static') setVar(st.name, st.value, true);
     else if (st.op === 'malloc') {
@@ -436,9 +537,9 @@ export function runProgram(id) {
       extra.failed = !p;
     } else if (st.op === 'free') {
       const sl = findLocal(st.ptr);
-      heap.free(parseInt(sl.value, 16));
+      heap.free(parseInt(String(sl!.value), 16));
     } else if (st.op === 'deref') {
-      const addr = parseInt(findLocal(st.ptr).value, 16);
+      const addr = parseInt(String(findLocal(st.ptr)!.value), 16);
       const src = (ghost ? ghost.slots : []).concat(...frames.map((f) => f.slots)).find((x) => x.addr === addr);
       setVar(st.into, src ? src.value : '?');
       extra.readAddr = addr;
@@ -448,10 +549,15 @@ export function runProgram(id) {
   return snaps;
 }
 
-const fmtVal = (v) => (typeof v === 'number' ? (v > 255 ? hex(v, 1) : String(v)) : String(v));
+const fmtVal = (v: SlotValue): string => (typeof v === 'number' ? (v > 255 ? hex(v, 1) : String(v)) : String(v));
 
-export default function mount(el, props = {}, ctx) {
-  let pid = PROGRAMS[props.program] ? props.program : 'nested';
+interface Props {
+  /** Id of the program shown first. */
+  program?: string;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  let pid = props.program != null && PROGRAMS[props.program] ? props.program : 'nested';
   let snaps = runProgram(pid),
     i = 0;
   const root = h('div', { class: 'stack-heap' });
@@ -501,7 +607,7 @@ export default function mount(el, props = {}, ctx) {
     );
 
     const mem = h('div', { class: 'stack-heap-mem' });
-    const head = (t, sub) =>
+    const head = (t: string, sub?: string) =>
       h('div', { class: 'stack-heap-h' }, h('span', {}, t), sub ? h('span', { class: 'w-mono' }, sub) : null);
     mem.append(head('Stack — grows down', 'top of RAM ' + hex(sn.top)));
     for (const f of sn.frames) {
@@ -600,7 +706,7 @@ export default function mount(el, props = {}, ctx) {
         ),
       );
 
-    const flags = [];
+    const flags: HTMLElement[] = [];
     if (sn.failed) flags.push(h('p', { class: 'w-msg bad' }, 'malloc returned NULL.'));
     if (sn.corrupt.length)
       flags.push(h('p', { class: 'w-msg bad' }, 'Stack overflow: the current frame overlaps live heap data.'));
@@ -647,7 +753,7 @@ export default function mount(el, props = {}, ctx) {
                   i++;
                   if (i === snaps.length - 1) ctx?.complete?.();
                   draw();
-                  root.querySelector('.row .btn:not(.ghost)')?.focus({ preventScroll: true });
+                  root.querySelector<HTMLElement>('.row .btn:not(.ghost)')?.focus({ preventScroll: true });
                 },
               },
               'Step',

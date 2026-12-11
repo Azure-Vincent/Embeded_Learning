@@ -1,0 +1,11 @@
+# build output and generated files
+node_modules/
+.vite/
+out/
+build/
+dist/
+desktop/site/
+package-lock.json
+# C sources, firmware images and their tooling follow their own conventions
+examples/
+tools/

@@ -4,3 +4,7 @@ node_modules/
 build/
 *.o
 dist/*arm64*
+
+# Electron Forge and Vite output
+.vite/
+out/

@@ -4,6 +4,9 @@
 // against the v6.1 headers. Nothing here was run on a board.
 
 /* ---------- small schematic-drawing helpers (inline SVG strings) ---------- */
+import type { GlossaryTerm, Lab, RefItem, Reference, Skill, TroubleshootingEntry } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
 const sch = {
   open: (w: number, h: number, label: string): string =>
     `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" font-family="system-ui, sans-serif" font-size="11">`,
@@ -116,7 +119,7 @@ const at = (code: string, a: string | RegExp, z?: string | RegExp) => {
   return `${i + 1}-${j + 1}`;
 };
 
-const idfRef = (path: string, title: string, note?: string) => ({
+const idfRef = (path: string, title: string, note?: string): RefItem => ({
   title,
   url: `https://github.com/espressif/esp-idf/blob/v6.1/${path}`,
   ...(note ? { note } : {}),
@@ -126,7 +129,7 @@ const PORTING = `**Other boards.** The pin numbers here are for the original ESP
 
 const CURRENT_NOTE = `The ESP32 datasheet (v5.3, Table 5-3 *DC Characteristics*) gives only *typical* drive capability, about 40 mA sourcing and 28 mA sinking with the drive strength at maximum; it gives no recommended per-pin working current. It also has no 5 V-tolerance statement: an input may not go above VDD + 0.3 V. Keeping each GPIO to a few mA and using a transistor for anything heavier is conservative practice, not a datasheet number.`;
 
-const skills = [
+const skills: Skill[] = [
   {
     id: 'esp-pa-idf-project',
     name: 'Create, build, flash and monitor an ESP-IDF project from the command line',
@@ -319,7 +322,7 @@ const P1_FIG =
   sch.txt(200, 114, 'I ≈ 4 mA', 'middle', 'font-size="10"') +
   sch.close;
 
-const p1 = {
+const p1: Lab = {
   id: 'esp-p1',
   title: 'Project 1: LED control and GPIO fundamentals',
   kind: 'Project',
@@ -1190,7 +1193,7 @@ const P2_FIG =
   sch.gnd(300, 200) +
   sch.close;
 
-const p2 = {
+const p2: Lab = {
   id: 'esp-p2',
   title: 'Project 2: Button input and debouncing',
   kind: 'Project',
@@ -1940,7 +1943,7 @@ const P3_FIG =
   sch.txt(330, 232, 'common ground: logic GND and motor supply −', 'start', 'font-size="10"') +
   sch.close;
 
-const p3 = {
+const p3: Lab = {
   id: 'esp-p3',
   title: 'Project 3: PWM-controlled LED and motor',
   kind: 'Project',
@@ -2685,7 +2688,7 @@ const P4_FIG =
   sch.gnd(480, 200) +
   sch.close;
 
-const p4 = {
+const p4: Lab = {
   id: 'esp-p4',
   title: 'Project 4: Temperature and environmental sensor',
   kind: 'Project',
@@ -3483,7 +3486,7 @@ const P5_FIG =
   sch.dot(340, 200) +
   sch.close;
 
-const p5 = {
+const p5: Lab = {
   id: 'esp-p5',
   title: 'Project 5: I2C sensor integration',
   kind: 'Project',
@@ -4096,7 +4099,7 @@ int32_t  x  = (int32_t)t3;`,
 const LABS = [p1, p2, p3, p4, p5];
 
 /* ---------- section-level material contributed by these projects ---------- */
-const glossary = [
+const glossary: GlossaryTerm[] = [
   {
     term: 'Push-pull output',
     def: 'An output stage with one transistor to the supply and one to ground, so the pin is actively driven both high and low.',
@@ -4151,7 +4154,7 @@ const glossary = [
   },
 ];
 
-const troubleshooting = [
+const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'Board will not flash or boot once a circuit is attached',
     area: 'GPIO',
@@ -4192,7 +4195,7 @@ const troubleshooting = [
   },
 ];
 
-const refs = [
+const refs: Reference[] = [
   idfRef(
     'docs/en/api-reference/peripherals/gpio/esp32.inc',
     'ESP-IDF: GPIO summary for the original ESP32',
@@ -4242,4 +4245,4 @@ const refs = [
   },
 ].map((r) => ({ org: 'Espressif', ...r }));
 
-export default { skills, lessons: [], labs: LABS, glossary, troubleshooting, refs };
+export default { skills, lessons: [], labs: LABS, glossary, troubleshooting, refs } satisfies SectionPart;

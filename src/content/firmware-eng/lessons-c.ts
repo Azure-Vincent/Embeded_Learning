@@ -1,11 +1,12 @@
 // Firmware engineering, part C: build pipeline and debugging tools, cross toolchains, testing.
 // Tool output quoted in these lessons was produced with GCC 13.3 / Binutils 2.42 on x86-64 Linux in this repository.
 import { clSanitizerFix, clParseTests } from './clabs.ts';
+import type { Lesson } from '../../core/types.ts';
 
 const C = String.raw;
 
 /* ============================================================== 7. Compile, link, debug */
-const build = {
+const build: Lesson = {
   id: 'fw-build',
   title: 'Compilation, linking and the tools that inspect the result',
   minutes: 75,
@@ -735,7 +736,7 @@ For (2): the storage array grows from 64 to 256 bytes, so the object's \`.bss\` 
 };
 
 /* ============================================================== 8. Cross-compilation */
-const cross = {
+const cross: Lesson = {
   id: 'fw-cross',
   title: 'Cross-compilation, toolchains and reproducible builds',
   minutes: 60,
@@ -1266,7 +1267,7 @@ Then test it against this section's host example: clone the repository into a fr
 };
 
 /* ============================================================== 9. Testing */
-const testing = {
+const testing: Lesson = {
   id: 'fw-testing',
   title: 'Testing firmware',
   minutes: 55,

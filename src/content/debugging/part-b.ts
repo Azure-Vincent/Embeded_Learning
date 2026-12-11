@@ -1,7 +1,10 @@
 // Debugging, part B: debug interfaces, probes, OpenOCD, GDB and post-mortem analysis.
 // Nothing here was run on physical hardware. GDB output marked host-tested is from an x86-64 host session.
 
-const skills = [
+import type { GlossaryTerm, Lesson, Reference, Skill, TroubleshootingEntry } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
+const skills: Skill[] = [
   {
     id: 'dbg-jtag-swd-id',
     name: 'Explain what JTAG and SWD carry, identify their pins and read an IDCODE or DPIDR',
@@ -25,7 +28,7 @@ const skills = [
   },
 ];
 
-const lessons = [
+const lessons: Lesson[] = [
   // ------------------------------------------------------------------ 5
   {
     id: 'dbg-jtag-swd',
@@ -1950,7 +1953,7 @@ The middle row shows the general point: on a chip with memory mapped at address 
   },
 ];
 
-const glossary = [
+const glossary: GlossaryTerm[] = [
   {
     term: 'JTAG',
     def: 'IEEE 1149.1: a four-wire serial interface (TCK, TMS, TDI, TDO) for shifting bits through registers in a chip. Used for board test and for debug.',
@@ -2058,7 +2061,7 @@ const glossary = [
   },
 ];
 
-const troubleshooting = [
+const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'OpenOCD cannot find the probe',
     area: 'Debug probe',
@@ -2123,7 +2126,7 @@ const troubleshooting = [
   },
 ];
 
-const refs = [
+const refs: Reference[] = [
   {
     org: 'OpenOCD',
     title: 'OpenOCD source, configuration scripts and flash drivers',
@@ -2180,4 +2183,4 @@ const refs = [
   },
 ];
 
-export default { skills, lessons, labs: [], glossary, troubleshooting, refs };
+export default { skills, lessons, labs: [], glossary, troubleshooting, refs } satisfies SectionPart;

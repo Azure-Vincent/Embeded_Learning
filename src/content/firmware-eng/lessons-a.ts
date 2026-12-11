@@ -10,11 +10,12 @@ import {
   clLineReceiver,
   clTableFsm,
 } from './clabs.ts';
+import type { Lesson } from '../../core/types.ts';
 
 const C = String.raw;
 
 /* ============================================================== 1. Buffer management */
-const buffers = {
+const buffers: Lesson = {
   id: 'fw-buffers',
   title: 'Buffer management: FIFOs, framing and bounds',
   minutes: 55,
@@ -439,7 +440,7 @@ void on_frame(const uint8_t *in, uint8_t n)   /* n bytes received */
 };
 
 /* ============================================================== 2. Stack usage */
-const stack = {
+const stack: Lesson = {
   id: 'fw-stack',
   title: 'Stack usage: budgeting the memory you cannot see',
   minutes: 50,
@@ -840,7 +841,7 @@ A bare-metal firmware has a main loop whose deepest path is 380 bytes (from \`.s
 };
 
 /* ============================================================== 3. State machines */
-const fsm = {
+const fsm: Lesson = {
   id: 'fw-fsm',
   title: 'State machines: firmware that never waits',
   minutes: 70,

@@ -1,9 +1,10 @@
 // Embedded C, part B: registers, structs/unions/enums, volatile and const, static vs dynamic allocation.
 import { C, clab, code } from './util.ts';
 import { fieldLab, walkLab, dispatchLab } from './labs-extra.ts';
+import type { Lesson } from '../../core/types.ts';
 
 /* ------------------------------------------------------------------ lesson 5 */
-const registers = {
+const registers: Lesson = {
   id: 'ec-registers',
   title: 'Bit masking and register manipulation',
   minutes: 80,
@@ -815,7 +816,7 @@ discards a byte, and a debugger's live register view can do the same. Not every 
 };
 
 /* ------------------------------------------------------------------ lesson 6 */
-const structs = {
+const structs: Lesson = {
   id: 'ec-structs-unions-enums',
   title: 'Structs, unions and enums',
   minutes: 85,
@@ -1548,7 +1549,7 @@ or is stored for another system to read.`,
 };
 
 /* ------------------------------------------------------------------ lesson 7 */
-const volatileConst = {
+const volatileConst: Lesson = {
   id: 'ec-volatile-const',
   title: 'volatile and const',
   minutes: 55,
@@ -2068,7 +2069,7 @@ missing \`volatile\` and undefined behaviour.`,
 };
 
 /* ------------------------------------------------------------------ lesson 8 */
-const allocation = {
+const allocation: Lesson = {
   id: 'ec-static-vs-dynamic',
   title: 'Static allocation versus dynamic allocation',
   minutes: 55,

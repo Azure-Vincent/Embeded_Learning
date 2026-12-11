@@ -1,4 +1,5 @@
 import { C, code, widget, SCOPE } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const UPDATE_CHECK = C`
 #include <stdbool.h>
@@ -468,5 +469,5 @@ For the 2026 eCTF reference design, the linker script places a MITRE bootloader 
       ],
     },
   ],
-};
+} satisfies Lesson;
 export const TESTED = { UPDATE_CHECK, BOOT_FIXED };

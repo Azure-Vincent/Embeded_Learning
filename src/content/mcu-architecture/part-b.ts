@@ -1,4 +1,6 @@
 // Microcontroller architecture, part B: GPIO, clocks, interrupts, timers and watchdogs.
+import type { Lesson } from '../../core/types.ts';
+
 const R = String.raw;
 
 export default [
@@ -1595,4 +1597,4 @@ erase routine: that removes the protection during exactly the operation most lik
       },
     ],
   },
-];
+] satisfies Lesson[];

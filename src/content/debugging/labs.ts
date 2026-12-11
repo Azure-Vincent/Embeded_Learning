@@ -1,6 +1,6 @@
 // Debugging labs. Nothing here was run on physical hardware; board steps say what you should see and how to check.
 
-const labs = [
+const labs: Lab[] = [
   // ------------------------------------------------------------------ Lab A
   {
     id: 'dbg-lab-first-session',
@@ -634,7 +634,7 @@ Write the same report about your own work. Most people find at least one of: a d
   },
 ];
 
-const troubleshooting = [
+const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'Every debug attempt fails after enabling a security setting',
     area: 'Locks',
@@ -643,4 +643,7 @@ const troubleshooting = [
   },
 ];
 
-export default { skills: [], lessons: [], labs, glossary: [], troubleshooting, refs: [] };
+export default { skills: [], lessons: [], labs, glossary: [], troubleshooting, refs: [] } satisfies SectionPart;import type { Lab, TroubleshootingEntry } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
+

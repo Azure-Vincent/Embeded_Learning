@@ -1,5 +1,5 @@
 // Capstone 3: RTOS-based application with measured timing.
-const lab = {
+const lab: Lab = {
   id: 'cap-3',
   title: 'Capstone 3: an RTOS application with measured timing',
   kind: 'Capstone',
@@ -355,4 +355,7 @@ Present jitter as a histogram. A test with no numbers attached does not count as
   ],
 };
 
-export default { skills: [], lessons: [], labs: [lab], glossary: [], troubleshooting: [], refs: [] };
+export default { skills: [], lessons: [], labs: [lab], glossary: [], troubleshooting: [], refs: [] } satisfies SectionPart;import type { Lab } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
+

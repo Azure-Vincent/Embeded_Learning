@@ -1,6 +1,8 @@
 // Skills, glossary, troubleshooting and references for Defense in Depth part A (hardware security).
 
-export const skills = [
+import type { GlossaryTerm, Reference, Skill, TroubleshootingEntry } from '../../../core/types.ts';
+
+export const skills: Skill[] = [
   {
     id: 'def-a-rot-inventory',
     name: 'Identify each root of trust in a design and state what it is trusted for and what it leaves unprotected',
@@ -48,7 +50,7 @@ export const skills = [
   },
 ];
 
-export const glossary = [
+export const glossary: GlossaryTerm[] = [
   {
     term: 'TPM',
     def: 'Trusted Platform Module. A security chip (or a firmware implementation inside a trusted execution environment) with the standard command set of the TCG TPM 2.0 specification: protected keys, platform configuration registers, sealing and signed quotes. A discrete TPM is reached over SPI or I2C; that bus and the reset line need protection.',
@@ -103,7 +105,7 @@ export const glossary = [
   },
 ];
 
-export const troubleshooting = [
+export const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'A key written to fuses or a key store during provisioning can be read back by application code',
     area: 'Roots of trust',
@@ -141,7 +143,7 @@ export const troubleshooting = [
   },
 ];
 
-export const refs = [
+export const refs: Reference[] = [
   {
     org: 'NIST',
     title: 'SP 800-193: Platform Firmware Resiliency Guidelines',

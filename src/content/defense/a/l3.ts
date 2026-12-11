@@ -1,4 +1,5 @@
 import { widget, FICTIONAL } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const KESTREL = String.raw`
                           KESTREL FC-1  (fictional flight controller)
@@ -531,4 +532,4 @@ Redraw the block diagram and the boundary. Decide whether the companion computer
       ],
     },
   ],
-};
+} satisfies Lesson;

@@ -1,4 +1,5 @@
 import { C, code, widget, SCOPE } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const COUNTER = C`
 #include <stdbool.h>
@@ -580,5 +581,5 @@ In the 2025 eCTF the reference decoder handles frames that carry a 64-bit timest
       ],
     },
   ],
-};
+} satisfies Lesson;
 export const TESTED = { COUNTER, DOOR_FIXED };

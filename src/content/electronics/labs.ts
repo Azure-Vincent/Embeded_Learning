@@ -1,5 +1,6 @@
 // Electronics labs: first circuits, and a fault-finding lab.
 import { figButtonPullup } from './figures.ts';
+import type { Lab } from '../../core/types.ts';
 
 export default [
   /* ------------------------------------------------------------------ A */
@@ -683,4 +684,4 @@ For each card: log three or more measurements, state the hypothesis and the pred
       },
     ],
   },
-];
+] satisfies Lab[];

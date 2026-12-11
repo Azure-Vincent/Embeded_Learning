@@ -1,4 +1,5 @@
 import { CMD_H, REVIEW_ME } from './lab-src.ts';
+import type { Lab } from '../../../core/types.ts';
 
 const FINDING_TEMPLATE = `Finding <n>: <short title>
 Location:     file, function, line(s)
@@ -437,4 +438,4 @@ These results were produced on the host with GCC 13 when this lab was written. N
         'States what was not verified: target timing, counter persistence, the real MAC, fault and physical attacks.',
     },
   ],
-};
+} satisfies Lab;

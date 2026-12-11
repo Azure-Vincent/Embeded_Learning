@@ -2,8 +2,9 @@
 // Every hardware / tooling / year statement is taken from docs/FACTS.md (round 2) or from the primary document cited
 // next to it (TI datasheet SLASF94A, TRM SLAU847F, the 2026 rules pages and reference repository). Nothing was run on hardware.
 import { S, NOT_LOADED as N, src } from './src.ts';
+import type { Lesson } from '../../../core/types.ts';
 
-const mspm0 = {
+const mspm0: Lesson = {
   id: 'ectf-plat-mspm0',
   title: 'Texas Instruments MSPM0L2228 (eCTF 2026)',
   minutes: 65,
@@ -674,7 +675,7 @@ The MAX78000 design you might be porting from had 128 KB of RAM, a hardware FPU,
   ],
 };
 
-const compare = {
+const compare: Lesson = {
   id: 'ectf-plat-compare',
   title: 'Cross-platform comparison laboratory: similar architecture is not equivalent hardware',
   minutes: 50,
@@ -960,7 +961,7 @@ Pick one defence from the security section of this course — a constant-time PI
   ],
 };
 
-const docs = {
+const docs: Lesson = {
   id: 'ectf-plat-docs',
   title: 'Reading competition documentation like an engineer',
   minutes: 45,

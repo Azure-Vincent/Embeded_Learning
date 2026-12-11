@@ -1,6 +1,8 @@
 // Skills, glossary, troubleshooting and references for part e: monitoring, detection and incident response.
 
-export const skills = [
+import type { GlossaryTerm, Reference, Skill, TroubleshootingEntry } from '../../../core/types.ts';
+
+export const skills: Skill[] = [
   {
     id: 'def-e-event-selection',
     name: 'Choose the security events a constrained device should record and justify each by the question it answers',
@@ -63,7 +65,7 @@ export const skills = [
   },
 ];
 
-export const glossary = [
+export const glossary: GlossaryTerm[] = [
   {
     term: 'Security event log',
     def: "A persistent, ordered record of the events that change or test a device's security state: boots and reset causes, verification failures, update attempts, authentication results, configuration changes, tamper and fault events. Distinct from a debug trace, which explains how code ran to its author.",
@@ -114,7 +116,7 @@ export const glossary = [
   },
 ];
 
-export const troubleshooting = [
+export const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'Every boot record shows several reset causes at once',
     area: 'Logging',
@@ -159,7 +161,7 @@ export const troubleshooting = [
   },
 ];
 
-export const refs = [
+export const refs: Reference[] = [
   {
     org: 'IETF',
     title: 'RFC 9334: Remote ATtestation procedureS (RATS) Architecture',

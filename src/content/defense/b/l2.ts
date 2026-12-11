@@ -1,4 +1,5 @@
 import { C, code, SCOPE } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const AUDIT = C`
 # 1. Who is running, and as which user?
@@ -696,4 +697,4 @@ An adversary cannot change the root filesystem. Describe, at mechanism level, ho
       ],
     },
   ],
-};
+} satisfies Lesson;

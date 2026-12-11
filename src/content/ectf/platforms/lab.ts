@@ -2,8 +2,9 @@
 // A documentation laboratory. Nothing in it was run on hardware; facts are from docs/FACTS.md (round 2) and the
 // primary documents cited inline.
 import { S, src } from './src.ts';
+import type { Lab } from '../../../core/types.ts';
 
-const lab = {
+const lab: Lab = {
   id: 'ectf-plat-lab-first-day',
   title: 'First day on an unfamiliar competition board',
   kind: 'Laboratory',

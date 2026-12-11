@@ -1,7 +1,10 @@
 // Real-time systems, part B: context switching, interrupts, queues and semaphores, races and critical sections.
+import type { Lesson } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
 const C = String.raw;
 
-const lessons = [
+const lessons: Lesson[] = [
   // ───────────────────────────────────────────────────────────────── 5
   {
     id: 'rtos-context-switch',
@@ -1632,4 +1635,4 @@ void control_step(void)
   },
 ];
 
-export default { lessons };
+export default { lessons } satisfies SectionPart;

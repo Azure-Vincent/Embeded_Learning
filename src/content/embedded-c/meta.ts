@@ -1,5 +1,7 @@
 // Embedded C: section intro, skills, glossary, troubleshooting and references.
 
+import type { GlossaryTerm, Reference, Skill, TroubleshootingEntry } from '../../core/types.ts';
+
 export const intro = `Knowing Python, JavaScript or Java does not mean knowing C on a microcontroller. The syntax looks familiar, but the
 model underneath is different: a variable is a fixed number of bytes at an address, arithmetic happens at fixed widths,
 nothing checks an array index, and the "objects" you manipulate most are hardware registers that change on their own.
@@ -18,7 +20,7 @@ State machines, hardware abstraction layers, build systems and linker scripts ar
 section. The memory-safety bugs introduced here are attacked and defended in the security section.`;
 
 const P = 'programming';
-export const skills = [
+export const skills: Skill[] = [
   { id: 'ec-fixed-width', name: 'Choose fixed-width integer types for registers, protocol fields and sizes', track: P },
   {
     id: 'ec-predict-conversions',
@@ -97,7 +99,7 @@ export const skills = [
   },
 ];
 
-export const glossary = [
+export const glossary: GlossaryTerm[] = [
   {
     term: 'Translation unit',
     def: 'One `.c` file after the preprocessor has pasted in all its `#include`s and expanded its macros. The compiler processes one translation unit at a time and knows nothing about the others.',
@@ -348,7 +350,7 @@ export const glossary = [
   },
 ];
 
-export const troubleshooting = [
+export const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: "Linker: `undefined reference to 'uart_init'`",
     area: 'Build',
@@ -476,7 +478,7 @@ export const troubleshooting = [
   },
 ];
 
-export const refs = [
+export const refs: Reference[] = [
   {
     org: 'ISO/IEC JTC1/SC22/WG14',
     title: 'N1570: committee draft of ISO/IEC 9899:2011 (C11)',

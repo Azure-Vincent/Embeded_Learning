@@ -1,4 +1,5 @@
 import { OWN } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const CUSTODY = `EVIDENCE RECORD                                  Case: ____________   Item no.: ____
 Item:            make, model, hardware revision, serial number, label text
@@ -501,4 +502,4 @@ Write the plan. State what you would record and collect in the two hours and in 
       ],
     },
   ],
-};
+} satisfies Lesson;

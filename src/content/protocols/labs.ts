@@ -1,7 +1,9 @@
 // Protocols: the two labs.
 import { BF_PART1, BF_PART2, BF_PART3, BF_PART4 } from './bframe-src.ts';
+import type { Lab } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
 
-const labs = [
+const labs: Lab[] = [
   // ------------------------------------------------------------------ Lab A
   {
     id: 'proto-lab-decode',
@@ -699,4 +701,4 @@ On hardware you should additionally see, with a logic analyser on the requester'
   },
 ];
 
-export default { labs };
+export default { labs } satisfies SectionPart;

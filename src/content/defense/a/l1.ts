@@ -1,4 +1,5 @@
 import { C, code, widget } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const LC_DECODE = C`
 #include <stdbool.h>
@@ -549,5 +550,5 @@ raw & LC_MASK == 0x0B        /* binary 1011 */`,
       ],
     },
   ],
-};
+} satisfies Lesson;
 export const TESTED = { LC_DECODE };

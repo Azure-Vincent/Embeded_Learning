@@ -2789,25 +2789,25 @@ function compile(source: string, opts: CompileOptions = {}): Program {
   }
 
   // ------------------------------------------------ expressions
-  const num = (ty, v) => ({ ty, k: v, ev: () => v });
-  function lval(ty, addr, line, extra) {
-    const n = { ty, addr, lv: true, line, ...extra };
+  const num = (ty: IntType, v: Scalar): ConstIntExpr => ({ ty, k: v, ev: () => v });
+  function lval(ty: CType, addr: NumEv, line: number, extra?: Partial<Expr>): Expr {
+    const n: Expr = { ty, addr, lv: true, line, ...extra };
     if (ty.k !== 'arr' && ty.k !== 'func' && ty.k !== 'void') {
       const L = loader(ty, line);
       n.ev = () => L(addr());
     }
     return n;
   }
-  function rv(n) {
-    // array and function designators decay to pointers
-    if (n.ty.k === 'arr') return { ty: ptrTo(n.ty.of), ev: n.addr, strlit: n.strlit, line: n.line };
-    if (n.ty.k === 'func') return { ty: ptrTo(n.ty), ev: n.addr, fn: n.fn, line: n.line };
-    if (!n.ev) err('this expression has no value', n.line);
+  function rv(n: Expr): RValue {
+    // array and function designators decay to pointers (every expression of those types carries its address)
+    if (n.ty.k === 'arr') return { ty: ptrTo(n.ty.of), ev: n.addr!, strlit: n.strlit, line: n.line };
+    if (n.ty.k === 'func') return { ty: ptrTo(n.ty), ev: n.addr!, fn: n.fn, line: n.line };
+    if (!hasValue(n)) err('this expression has no value', n.line);
     return n;
   }
-  const promT = (t) => (t.rank < 3 ? T.int : t.const ? { ...t, const: false } : t);
-  const promote = (n) => (n.ty.rank < 3 ? { ...n, ty: T.int, lv: false, addr: undefined } : n);
-  function common(a, b) {
+  const promT = (t: IntType): IntType => (t.rank < 3 ? T.int : t.const ? { ...t, const: false } : t);
+  const promote = (n: IntExpr): IntExpr => (n.ty.rank < 3 ? { ...n, ty: T.int, lv: false, addr: undefined } : n);
+  function common(a: IntType, b: IntType): IntType {
     a = promT(a);
     b = promT(b);
     if (a.signed === b.signed) return a.rank >= b.rank ? a : b;
@@ -2817,19 +2817,19 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     if (s.size > u.size) return s;
     return s.size === 8 ? T.ullong : T.ulong;
   }
-  function conv(n, to) {
+  function conv<C extends CType>(n: TypedVal, to: C): Valued & { ty: C } {
     // value conversion without diagnostics
     const c = cv(n.ty, to);
     if (!c) return { ...n, ty: to, lv: false, addr: undefined };
     const e = n.ev,
-      r = { ty: to, ev: () => c(e()), line: n.line };
+      r: Valued & { ty: C } = { ty: to, ev: () => c(e()), line: n.line };
     if (n.k !== undefined) {
       r.k = c(n.k);
       r.ev = () => r.k;
     }
     return r;
   }
-  function fold(n, a, b) {
+  function fold(n: IntExpr, a: Expr, b?: Expr): IntExpr {
     if (a.k !== undefined && (!b || b.k !== undefined)) {
       try {
         const k = n.ev();
@@ -2841,17 +2841,18 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     }
     return n;
   }
-  const truth = (n) => {
-    n = rv(n);
+  const truth = (n0: Expr): (() => boolean) => {
+    const n = rv(n0);
     if (!isScalar(n.ty)) err(`a ${typeStr(n.ty)} cannot be used as a condition`, n.line);
     const e = n.ev;
     return is64(n.ty) ? () => e() !== 0n : () => e() !== 0;
   };
-  const toNumEv = (n) => {
+  const toNumEv = (n: IntExpr): NumEv => {
     const e = n.ev;
-    return is64(n.ty) ? () => Number(asI(64, e())) : e;
+    // is64 tells which representation the integer has: bigint for 64 bits, number otherwise
+    return is64(n.ty) ? () => Number(asI(64, e() as bigint)) : (e as NumEv);
   };
-  function ovf(line, x, op, y, r) {
+  function ovf<R extends Scalar>(line: number, x: Scalar, op: string, y: Scalar, r: R): R {
     warn(
       line,
       `signed integer overflow: ${x} ${op} ${y} does not fit in a ${typeof r === 'bigint' ? 'long long' : 'int'} and wraps to ${r}. This is undefined behaviour in C; a real compiler may assume it never happens`,
@@ -2859,93 +2860,96 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     );
     return r;
   }
-  const divZero = () => fault('division by zero');
-  function opFn(op, ct, line) {
-    const cmp = {
+  const divZero = (): never => fault('division by zero');
+  function opFn(op: string, ct: IntType, line: number): BinFn {
+    const cmps: Record<string, ((x: Scalar, y: Scalar) => number) | undefined> = {
       '<': (x, y) => (x < y ? 1 : 0),
       '>': (x, y) => (x > y ? 1 : 0),
       '<=': (x, y) => (x <= y ? 1 : 0),
       '>=': (x, y) => (x >= y ? 1 : 0),
       '==': (x, y) => (x === y ? 1 : 0),
       '!=': (x, y) => (x !== y ? 1 : 0),
-    }[op];
-    if (cmp) return cmp;
+    };
+    const cmp = cmps[op];
+    if (cmp) return scalarOp(cmp);
     if (ct.size === 8) {
       const w = ct.signed ? asI : asU,
         s = ct.signed,
         MIN = -(1n << 63n),
         MAX = (1n << 63n) - 1n;
-      const chk = (x, sym, y, r) => (s && (r > MAX || r < MIN) ? ovf(line, x, sym, y, w(64, r)) : w(64, r));
+      const chk = (x: bigint, sym: string, y: bigint, r: bigint): bigint =>
+        s && (r > MAX || r < MIN) ? ovf(line, x, sym, y, w(64, r)) : w(64, r);
       switch (op) {
         case '+':
-          return (x, y) => chk(x, '+', y, x + y);
+          return bigOp((x, y) => chk(x, '+', y, x + y));
         case '-':
-          return (x, y) => chk(x, '-', y, x - y);
+          return bigOp((x, y) => chk(x, '-', y, x - y));
         case '*':
-          return (x, y) => chk(x, '*', y, x * y);
+          return bigOp((x, y) => chk(x, '*', y, x * y));
         case '/':
-          return (x, y) => (y === 0n ? divZero() : chk(x, '/', y, x / y));
+          return bigOp((x, y) => (y === 0n ? divZero() : chk(x, '/', y, x / y)));
         case '%':
-          return (x, y) => (y === 0n ? divZero() : w(64, x % y));
+          return bigOp((x, y) => (y === 0n ? divZero() : w(64, x % y)));
         case '&':
-          return (x, y) => w(64, x & y);
+          return bigOp((x, y) => w(64, x & y));
         case '|':
-          return (x, y) => w(64, x | y);
+          return bigOp((x, y) => w(64, x | y));
         default:
-          return (x, y) => w(64, x ^ y);
+          return bigOp((x, y) => w(64, x ^ y));
       }
     }
     if (ct.signed)
       switch (op) {
         case '+':
-          return (x, y) => {
+          return numOp((x, y) => {
             const r = x + y;
             return r > 2147483647 || r < -2147483648 ? ovf(line, x, '+', y, r | 0) : r;
-          };
+          });
         case '-':
-          return (x, y) => {
+          return numOp((x, y) => {
             const r = x - y;
             return r > 2147483647 || r < -2147483648 ? ovf(line, x, '-', y, r | 0) : r;
-          };
+          });
         case '*':
-          return (x, y) => {
+          return numOp((x, y) => {
             const r = x * y;
             return r > 2147483647 || r < -2147483648 ? ovf(line, x, '*', y, Math.imul(x, y)) : r;
-          };
+          });
         case '/':
-          return (x, y) =>
-            y === 0 ? divZero() : y === -1 && x === -2147483648 ? ovf(line, x, '/', y, x) : (x / y) | 0;
+          return numOp((x, y) =>
+            y === 0 ? divZero() : y === -1 && x === -2147483648 ? ovf(line, x, '/', y, x) : (x / y) | 0,
+          );
         case '%':
-          return (x, y) => (y === 0 ? divZero() : (x % y) | 0);
+          return numOp((x, y) => (y === 0 ? divZero() : (x % y) | 0));
         case '&':
-          return (x, y) => x & y;
+          return numOp((x, y) => x & y);
         case '|':
-          return (x, y) => x | y;
+          return numOp((x, y) => x | y);
         default:
-          return (x, y) => x ^ y;
+          return numOp((x, y) => x ^ y);
       }
     switch (op) {
       case '+':
-        return (x, y) => (x + y) >>> 0;
+        return numOp((x, y) => (x + y) >>> 0);
       case '-':
-        return (x, y) => (x - y) >>> 0;
+        return numOp((x, y) => (x - y) >>> 0);
       case '*':
-        return (x, y) => Math.imul(x, y) >>> 0;
+        return numOp((x, y) => Math.imul(x, y) >>> 0);
       case '/':
-        return (x, y) => (y === 0 ? divZero() : Math.floor(x / y));
+        return numOp((x, y) => (y === 0 ? divZero() : Math.floor(x / y)));
       case '%':
-        return (x, y) => (y === 0 ? divZero() : x % y);
+        return numOp((x, y) => (y === 0 ? divZero() : x % y));
       case '&':
-        return (x, y) => (x & y) >>> 0;
+        return numOp((x, y) => (x & y) >>> 0);
       case '|':
-        return (x, y) => (x | y) >>> 0;
+        return numOp((x, y) => (x | y) >>> 0);
       default:
-        return (x, y) => (x ^ y) >>> 0;
+        return numOp((x, y) => (x ^ y) >>> 0);
     }
   }
-  function shiftFn(op, rt, line) {
+  function shiftFn(op: string, rt: IntType, line: number): ShiftFn {
     const bits = rt.size * 8;
-    const bad = (n) =>
+    const bad = (n: number): never =>
       fault(
         n < 0
           ? `undefined behaviour: shift count ${n} is negative. Real hardware gives different results on different CPUs`
@@ -2954,13 +2958,13 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     if (rt.size === 8) {
       const w = rt.signed ? asI : asU;
       return op === '<<'
-        ? (x, n) => (n < 0 || n >= 64 ? bad(n, 0n) : w(64, x << BigInt(n)))
-        : (x, n) => (n < 0 || n >= 64 ? bad(n, 0n) : x >> BigInt(n));
+        ? bigShift((x, n) => (n < 0 || n >= 64 ? bad(n) : w(64, x << BigInt(n))))
+        : bigShift((x, n) => (n < 0 || n >= 64 ? bad(n) : x >> BigInt(n)));
     }
     if (rt.signed)
       return op === '<<'
-        ? (x, n) => {
-            if (n < 0 || n >= 32) return bad(n, 0);
+        ? numShift((x, n) => {
+            if (n < 0 || n >= 32) return bad(n);
             const r = x << n;
             if (x < 0 || r >> n !== x)
               warn(
@@ -2969,25 +2973,26 @@ function compile(source: string, opts: CompileOptions = {}): Program {
                 'shl',
               );
             return r;
-          }
-        : (x, n) => (n < 0 || n >= 32 ? bad(n, x < 0 ? -1 : 0) : x >> n);
+          })
+        : numShift((x, n) => (n < 0 || n >= 32 ? bad(n) : x >> n));
     return op === '<<'
-      ? (x, n) => (n < 0 || n >= 32 ? bad(n, 0) : (x << n) >>> 0)
-      : (x, n) => (n < 0 || n >= 32 ? bad(n, 0) : x >>> n);
+      ? numShift((x, n) => (n < 0 || n >= 32 ? bad(n) : (x << n) >>> 0))
+      : numShift((x, n) => (n < 0 || n >= 32 ? bad(n) : x >>> n));
   }
-  function pointee(t, line) {
+  function pointee(t: PtrType, line: number): number {
     const s = t.to.k === 'void' || t.to.k === 'func' ? 1 : sizeOf(t.to, line);
     return s || 1;
   }
-  function binary(op, a, b, line) {
-    a = rv(a);
-    b = rv(b);
+  function binary(op: string, a0: Expr, b0: Expr, line: number): IntExpr | PtrExpr {
+    const a = rv(a0),
+      b = rv(b0);
+    const rel = op === '<' || op === '>' || op === '<=' || op === '>=' || op === '==' || op === '!=';
+    // not scalar: a struct or void operand
+    if (!isScalarExpr(a) || !isScalarExpr(b))
+      return err(`operator '${op}' cannot be applied to '${typeStr(a.ty)}' and '${typeStr(b.ty)}'`, line);
     const A = a.ty,
-      B = b.ty,
-      rel = op === '<' || op === '>' || op === '<=' || op === '>=' || op === '==' || op === '!=';
-    if (A.k === 'struct' || B.k === 'struct' || A.k === 'void' || B.k === 'void')
-      err(`operator '${op}' cannot be applied to '${typeStr(A)}' and '${typeStr(B)}'`, line);
-    if (isInt(A) && isInt(B)) {
+      B = b.ty;
+    if (isIntExpr(a) && isIntExpr(b)) {
       if (op === '<<' || op === '>>') {
         const pa = promote(a),
           f = shiftFn(op, pa.ty, line),
@@ -2995,7 +3000,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
           c = toNumEv(b);
         return fold({ ty: promT(pa.ty), ev: () => f(x(), c()), line }, a, b);
       }
-      const ct = common(A, B),
+      const ct = common(a.ty, b.ty),
         ca = conv(a, ct),
         cb = conv(b, ct),
         f = opFn(op, ct, line);
@@ -3003,7 +3008,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
         y = cb.ev;
       if (rel && !ct.signed) {
         // a negative signed operand silently becomes a huge unsigned value
-        const wrapChk = (n, e) => {
+        const wrapChk = (n: IntExpr, e: Ev): Ev => {
           if (!promT(n.ty).signed || n.k !== undefined) return e;
           const c = cv(promT(n.ty), ct),
             raw = promote(n).ev;
@@ -3023,8 +3028,8 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       }
       return fold({ ty: rel ? T.int : ct, ev: () => f(x(), y()), line }, a, b);
     }
-    const x = isPtr(A) ? a.ev : toNumEv(a),
-      y = isPtr(B) ? b.ev : toNumEv(b);
+    const x = isPtrExpr(a) ? a.ev : toNumEv(a),
+      y = isPtrExpr(b) ? b.ev : toNumEv(b);
     if (rel) {
       if (isPtr(A) && isPtr(B)) {
         if (!sameType(A.to, B.to) && A.to.k !== 'void' && B.to.k !== 'void')
@@ -3039,7 +3044,8 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       return { ty: T.int, ev: () => f(xu(), yu()), line };
     }
     if (op === '+' && isPtr(A) !== isPtr(B)) {
-      const pt = isPtr(A) ? A : B,
+      // exactly one of the two operands is the pointer
+      const pt = isPtr(A) ? A : (B as PtrType),
         pe = isPtr(A) ? x : y,
         ie = isPtr(A) ? y : x,
         sz = pointee(pt, line);
@@ -3058,7 +3064,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     return err(`operator '${op}' cannot be applied to '${typeStr(A)}' and '${typeStr(B)}'`, line);
   }
   // Implicit conversion as in assignment, argument passing, return and initialisation. Returns an evaluator.
-  function coerce(n, to, what, line) {
+  function coerce(n: TypedVal, to: CType, what: string, line: number): Ev {
     const from = n.ty;
     if (from.k === 'void') err(`a void value cannot be used in ${what}`, line);
     if (to.k === 'struct' || from.k === 'struct') {
@@ -3074,7 +3080,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
         warn(line, `${what} from incompatible pointer type: '${typeStr(from)}' used as '${typeStr(to)}'`);
       else if (isConstType(from.to) && !isConstType(to.to) && from.to.k !== 'func')
         warn(line, `${what} discards 'const': '${typeStr(from)}' used as '${typeStr(to)}'`);
-    } else if (from.k === 'ptr' && !to.bool)
+    } else if (from.k === 'ptr' && !(to.k === 'int' && to.bool))
       warn(line, `${what} makes an integer ('${typeStr(to)}') from a pointer without a cast`);
     if (to.k === 'int' && !to.bool && n.k !== undefined && from.k === 'int') {
       const c = cv(from, to),
@@ -3084,7 +3090,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     }
     return conv(n, to).ev;
   }
-  function modifiable(n, line, what) {
+  function modifiable(n: Expr, line: number, what: string): asserts n is LValue {
     if (!n.addr || !n.lv)
       err(`${what} needs something that can be assigned to (a variable, *pointer, array[i] or struct.field)`, line);
     if (n.ty.k === 'arr') err('an array cannot be assigned to as a whole; copy its elements (memcpy or strcpy)', line);
@@ -3095,7 +3101,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
   // A read-modify-write of an object in memory is load / modify / store on a real CPU, and an interrupt can be
   // taken between the load and the store. `rmw` marks an '=' whose right-hand side reads the object it writes.
   // Plain locals (and members/elements of local aggregates accessed directly) are exempt: no handler can name them.
-  function assign(op, lhs, rhs, line, post, rmw) {
+  function assign(op: string, lhs: Expr, rhs: Expr, line: number, post: boolean, rmw?: boolean): Valued {
     modifiable(lhs, line, op === '=' ? 'assignment' : `'${op}'`);
     const st = storer(lhs.ty, line),
       la = lhs.addr;
@@ -3127,7 +3133,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       };
     }
     if (!isScalar(lhs.ty)) err(`'${op}' cannot be applied to '${typeStr(lhs.ty)}'`, line);
-    let cur;
+    let cur: Val;
     const L = loader(lhs.ty, line),
       r = binary(op.slice(0, -1), { ty: lhs.ty, ev: () => cur, line }, rhs, line);
     const back = conv({ ty: r.ty, ev: r.ev }, lhs.ty).ev;
@@ -3185,25 +3191,25 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     };
   }
   const W1C_REG = REGISTERS.TIM_STATUS;
-  function w1c(line) {
+  function w1c(line: number): void {
     warn(
       line,
       'TIM_STATUS is write-1-to-clear, and this statement reads it and writes the value back (a read-modify-write). That clears every flag that happened to be set, not only the one you meant. Write just the bit: TIM_STATUS = TIM_EXPIRED;',
       'w1c',
     );
   }
-  function findField(def, name) {
+  function findField(def: StructDef, name: string): { ty: CType; off: number } | null {
     for (const f of def.fields) {
       if (f.name === name) return { ty: f.ty, off: f.off };
-      if (f.name === null) {
+      if (f.name === null && f.ty.k === 'struct') {
         const r = findField(f.ty.def, name);
         if (r) return { ty: r.ty, off: r.off + f.off };
       }
     }
     return null;
   }
-  function member(base, name, line, arrow) {
-    let st = base.ty;
+  function member(base: Expr, name: string, line: number, arrow: boolean): Expr {
+    let st: CType = base.ty;
     if (arrow) {
       base = rv(base);
       st = base.ty;
@@ -3228,33 +3234,34 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     const fty = st.const && !isConstType(f.ty) ? constOf(f.ty) : f.ty,
       off = f.off;
     if (arrow) {
-      const be = base.ev;
+      const be = base.ev as NumEv; // base is the pointer rvalue made by rv() above
       return lval(fty, off ? () => (be() + off) >>> 0 : be, line, { name });
     }
     if (base.addr) {
       const ba = base.addr;
       return lval(fty, off ? () => ba() + off : ba, line, { name, lv: base.lv, localRoot: base.localRoot });
     }
-    const be = base.ev,
+    // base is a struct value without an address (st.k === 'struct' was checked above): its value is the bytes
+    const be = base.ev as () => Uint8Array,
       g = fromBuf(fty, line);
     return { ty: fty, ev: () => g(be(), off), line };
   }
-  function call(fnNode, args, line) {
+  function call(fnNode: Expr, args: Expr[], line: number): Valued {
     if (inConstInit)
       err(
         'the initialiser of a global or static variable must be a constant; a function call is not allowed here (assign it inside main instead)',
         line,
       );
-    let fty,
-      direct = null,
-      target = null;
+    let fty: FuncType,
+      direct: Fn | null = null,
+      target: NumEv | null = null;
     if (fnNode.ty.k === 'func') {
       fty = fnNode.ty;
       direct = fnNode.fn || null;
-      target = fnNode.addr;
+      target = fnNode.addr!; // a function designator always carries its address
     } else {
       const r = rv(fnNode);
-      if (r.ty.k !== 'ptr' || r.ty.to.k !== 'func')
+      if (!isPtrExpr(r) || r.ty.to.k !== 'func')
         err(`${fnNode.name ? `'${fnNode.name}'` : 'this expression'} is not a function and cannot be called`, line);
       fty = r.ty.to;
       target = r.ev;
@@ -3266,15 +3273,15 @@ function compile(source: string, opts: CompileOptions = {}): Program {
         `${direct ? `'${name}'` : name} takes ${ps.length} argument${ps.length === 1 ? '' : 's'}${fty.varargs ? ' or more' : ''}, but ${args.length} ${args.length === 1 ? 'was' : 'were'} given`,
         line,
       );
-    const tys = [],
-      evs = args.map((a, i) => {
-        a = rv(a);
+    const tys: CType[] = [],
+      evs = args.map((arg, i): Ev => {
+        let a = rv(arg);
         if (i < ps.length) {
           tys.push(ps[i].ty);
           return coerce(a, ps[i].ty, `argument ${i + 1} of ${direct ? name : 'the call'}`, line);
         }
         if (a.ty.k === 'struct') err('a struct cannot be passed to a variadic function', line);
-        a = isInt(a.ty) ? promote(a) : a;
+        a = isIntExpr(a) ? promote(a) : a;
         tys.push(a.ty);
         return a.ev;
       });
@@ -3285,18 +3292,18 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       ty: fty.ret,
       line,
       ev: () => {
-        const vals = new Array(n);
+        const vals: Val[] = new Array(n);
         for (let i = 0; i < n; i++) vals[i] = evs[i]();
         const f = direct || fnAt(target());
         const r = f.native
-          ? f.native(vals, tys, line)
+          ? f.native(vals as number[], tys, line) // see Native for why these are numbers
           : callUser(f, vals, caller ? caller.addr + 4 + 4 * site : START_RET);
         curLine = line;
         return r;
       },
     };
   }
-  function primary() {
+  function primary(): Expr {
     const t = peek(),
       line = t.line;
     if (t.t === 'num') {
@@ -3304,8 +3311,11 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       return { ...num(t.ty, t.v), line };
     }
     if (t.t === 'str') {
-      let bytes = [];
-      while (peek().t === 'str') bytes = bytes.concat(toks[p++].v);
+      let bytes: number[] = [];
+      for (let s = peek(); s.t === 'str'; s = peek()) {
+        bytes = bytes.concat(s.v);
+        p++;
+      }
       const s = internString(bytes);
       return { ty: arrOf(T.char, bytes.length + 1), addr: () => s.addr, strlit: bytes, line };
     }
@@ -3322,10 +3332,10 @@ function compile(source: string, opts: CompileOptions = {}): Program {
         const ty = typeName();
         expect(',');
         if (ty.k !== 'struct') err('offsetof needs a struct or union type', line);
-        let f = findField(ty.def, ident('a field name')),
-          off;
-        if (!f) err(`'${typeStr(ty)}' has no such field`, line);
-        off = f.off;
+        const f0 = findField(ty.def, ident('a field name'));
+        if (!f0) err(`'${typeStr(ty)}' has no such field`, line);
+        let f: { ty: CType } = f0,
+          off = f0.off;
         while (isP('.') || isP('[')) {
           if (accept('.')) {
             if (f.ty.k !== 'struct') err('not a struct', line);
@@ -3370,7 +3380,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     }
     return err(`expected an expression but found ${show(t)}`);
   }
-  function postfix() {
+  function postfix(): Expr {
     let n = primary();
     for (;;) {
       const line = peek().line;
@@ -3380,7 +3390,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
         let a = rv(n),
           b = rv(i);
         if (!isPtr(a.ty) && isPtr(b.ty)) [a, b] = [b, a];
-        if (!isPtr(a.ty) || !isInt(b.ty))
+        if (!isPtrExpr(a) || !isIntExpr(b))
           err(
             `'[...]' needs an array or pointer and an integer index, not '${typeStr(n.ty)}' and '${typeStr(i.ty)}'`,
             line,
@@ -3397,7 +3407,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
           { name: n.name, localRoot: n.ty.k === 'arr' && n.localRoot },
         );
       } else if (accept('(')) {
-        const args = [];
+        const args: Expr[] = [];
         if (!isP(')'))
           for (;;) {
             args.push(assignExpr());
@@ -3408,12 +3418,13 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       } else if (accept('.')) n = member(n, ident('a field name'), line, false);
       else if (accept('->')) n = member(n, ident('a field name'), line, true);
       else if (isP('++') || isP('--')) {
-        const op = toks[p++].v;
-        n = assign(op[0] + '=', n, num(T.int, 1), line, true);
+        const op = isP('++') ? '+=' : '-=';
+        p++;
+        n = assign(op, n, num(T.int, 1), line, true);
       } else return n;
     }
   }
-  function unary() {
+  function unary(): Expr {
     const t = peek(),
       line = t.line;
     if (t.t === 'p')
@@ -3434,7 +3445,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
         case '*': {
           p++;
           const n = rv(castExpr());
-          if (!isPtr(n.ty)) err(`'*' needs a pointer, but this is '${typeStr(n.ty)}'`, line);
+          if (!isPtrExpr(n)) err(`'*' needs a pointer, but this is '${typeStr(n.ty)}'`, line);
           if (n.ty.to.k === 'void') err('cannot dereference a void*; cast it to a real pointer type first', line);
           if (n.ty.to.k === 'func') return { ty: n.ty.to, addr: n.ev, line };
           return lval(n.ty.to, n.ev, line);
@@ -3444,20 +3455,24 @@ function compile(source: string, opts: CompileOptions = {}): Program {
         case '~': {
           p++;
           const n0 = rv(castExpr());
-          if (!isInt(n0.ty)) err(`unary '${t.v}' needs an integer, not '${typeStr(n0.ty)}'`, line);
+          if (!isIntExpr(n0)) err(`unary '${t.v}' needs an integer, not '${typeStr(n0.ty)}'`, line);
           const n = promote(n0),
             e = n.ev,
             ty = promT(n.ty);
           if (t.v === '+') return { ...n, ty, line };
-          let f;
+          let f: Conv;
           if (ty.size === 8) {
             const w = ty.signed ? asI : asU;
             f =
               t.v === '-'
-                ? (x) => (ty.signed && x === -(1n << 63n) ? ovf(line, 0, '-', x, x) : w(64, -x))
-                : (x) => w(64, ~x);
-          } else if (ty.signed) f = t.v === '-' ? (x) => (x === -2147483648 ? ovf(line, 0, '-', x, x) : -x) : (x) => ~x;
-          else f = t.v === '-' ? (x) => -x >>> 0 : (x) => ~x >>> 0;
+                ? bigConv((x) => (ty.signed && x === -(1n << 63n) ? ovf(line, 0, '-', x, x) : w(64, -x)))
+                : bigConv((x) => w(64, ~x));
+          } else if (ty.signed)
+            f =
+              t.v === '-'
+                ? numConv((x) => (x === -2147483648 ? ovf(line, 0, '-', x, x) : -x))
+                : numConv((x) => ~x);
+          else f = t.v === '-' ? numConv((x) => -x >>> 0) : numConv((x) => ~x >>> 0);
           return fold({ ty, ev: () => f(e()), line }, n);
         }
         case '!': {
@@ -3469,7 +3484,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       }
     if (isId('sizeof') || isId('_Alignof') || isId('__alignof__')) {
       p++;
-      let ty;
+      let ty: CType;
       if (isP('(') && isTypeStart(1)) {
         p++;
         ty = typeName();
@@ -3493,7 +3508,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     }
     return postfix();
   }
-  function castExpr() {
+  function castExpr(): Expr {
     if (isP('(') && isTypeStart(1)) {
       const line = peek().line;
       p++;
@@ -3524,7 +3539,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     }
     return unary();
   }
-  const BIN_PREC = {
+  const BIN_PREC: Record<string, number> = {
     '*': 10,
     '/': 10,
     '%': 10,
@@ -3544,12 +3559,12 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     '&&': 2,
     '||': 1,
   };
-  function binExpr(min) {
+  function binExpr(min: number): Expr {
     let a = castExpr();
     for (;;) {
       const t = peek(),
         pr = t.t === 'p' ? BIN_PREC[t.v] : 0;
-      if (!pr || pr < min) return a;
+      if (t.t !== 'p' || !pr || pr < min) return a;
       p++;
       const b = binExpr(pr + 1),
         line = t.line;
@@ -3572,15 +3587,15 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       }
     }
   }
-  function condExpr() {
+  function condExpr(): Expr {
     const c = binExpr(1);
     if (!isP('?')) return c;
     const line = toks[p++].line,
       ct = truth(c);
-    let a = rv(expression());
+    let a: TypedVal = rv(expression());
     expect(':', "in the '?:' expression");
-    let b = rv(condExpr());
-    let ty;
+    let b: TypedVal = rv(condExpr());
+    let ty: CType;
     if (isInt(a.ty) && isInt(b.ty)) {
       ty = common(a.ty, b.ty);
       a = conv(a, ty);
@@ -3593,7 +3608,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     else err(`the two branches of '?:' have incompatible types ('${typeStr(a.ty)}' and '${typeStr(b.ty)}')`, line);
     const x = a.ev,
       y = b.ev;
-    const n = { ty, ev: () => (ct() ? x() : y()), line };
+    const n: Valued = { ty, ev: () => (ct() ? x() : y()), line };
     if (c.k !== undefined && a.k !== undefined && b.k !== undefined) {
       n.k = (is64(c.ty) ? c.k !== 0n : c.k !== 0) ? a.k : b.k;
       n.ev = () => n.k;
@@ -3601,7 +3616,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     return n;
   }
   const ASSIGN_OPS = new Set(['=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>=']);
-  function assignExpr() {
+  function assignExpr(): Expr {
     const l0 = p,
       lhs = condExpr(),
       t = peek();
@@ -3611,7 +3626,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       let rmw = false;
       if (t.v === '=') {
         // does the right-hand side mention the same lvalue (token for token)?
-        const text = (a, b) =>
+        const text = (a: number, b: number): string =>
           '\u0001' +
           toks
             .slice(a, b)
@@ -3624,7 +3639,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     }
     return lhs;
   }
-  function expression() {
+  function expression(): Expr {
     let a = assignExpr();
     while (isP(',')) {
       const line = toks[p++].line;
@@ -3642,7 +3657,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     }
     return a;
   }
-  function constExpr() {
+  function constExpr(): number {
     const line = peek().line,
       e = condExpr();
     if (e.k === undefined || !isInt(e.ty)) err('a constant integer expression is needed here', line);

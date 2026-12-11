@@ -1,9 +1,10 @@
 // Embedded C, part A: the language model, pointers, pointer arithmetic, bitwise operators.
 import { C, clab, code } from './util.ts';
 import { insertLab } from './labs-extra.ts';
+import type { Lesson } from '../../core/types.ts';
 
 /* ------------------------------------------------------------------ lesson 1 */
-const cModel = {
+const cModel: Lesson = {
   id: 'ec-c-model',
   title: 'C for people who already program',
   minutes: 60,
@@ -648,7 +649,7 @@ printf("%d\n", x);`,
 };
 
 /* ------------------------------------------------------------------ lesson 2 */
-const pointers = {
+const pointers: Lesson = {
   id: 'ec-pointers',
   title: 'Pointers and memory addresses',
   minutes: 55,
@@ -1242,7 +1243,7 @@ void task(void)
 };
 
 /* ------------------------------------------------------------------ lesson 3 */
-const ptrArith = {
+const ptrArith: Lesson = {
   id: 'ec-pointer-arithmetic',
   title: 'Pointer arithmetic and arrays',
   minutes: 65,
@@ -1894,7 +1895,7 @@ void show(uint16_t table[8])
 };
 
 /* ------------------------------------------------------------------ lesson 4 */
-const bitwise = {
+const bitwise: Lesson = {
   id: 'ec-bitwise',
   title: 'Bitwise operations',
   minutes: 50,

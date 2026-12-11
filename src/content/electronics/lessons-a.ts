@@ -1,5 +1,6 @@
 // Electronics lessons 1-6: quantities, circuit laws, signals, passives, diodes, transistors.
 import { figTwoLoop, figWaveforms, figFlyback, figReverseProtect, figLowSide, figNpn } from './figures.ts';
+import type { Lesson } from '../../core/types.ts';
 
 export default [
   /* ------------------------------------------------------------------ 1 */
@@ -1871,4 +1872,4 @@ characteristics table (look for "hysteresis" or VT+ / VT−).`,
       },
     ],
   },
-];
+] satisfies Lesson[];

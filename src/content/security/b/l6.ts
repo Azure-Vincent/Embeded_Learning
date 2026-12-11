@@ -1,4 +1,5 @@
 import { C, code, widget, SCOPE } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const CT_SELECT = C`
 #include <stddef.h>
@@ -408,5 +409,5 @@ bool check(const uint8_t *in, const uint8_t *key, size_t n)   /* 1 */
       ],
     },
   ],
-};
+} satisfies Lesson;
 export const TESTED = { CT_SELECT, VERIFY_FIXED };

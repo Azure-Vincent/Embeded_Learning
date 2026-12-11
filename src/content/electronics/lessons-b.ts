@@ -11,6 +11,7 @@ import {
   figLdo,
   figCommonGround,
 } from './figures.ts';
+import type { Lesson } from '../../core/types.ts';
 
 export default [
   /* ------------------------------------------------------------------ 7 */
@@ -2421,4 +2422,4 @@ export default [
       },
     ],
   },
-];
+] satisfies Lesson[];

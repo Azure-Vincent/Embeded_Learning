@@ -1,4 +1,6 @@
 // Microcontroller architecture, part D: stack/heap/static memory and endianness, Arm Cortex-M, RISC-V.
+import type { Lesson } from '../../core/types.ts';
+
 const R = String.raw;
 
 export default [
@@ -1248,4 +1250,4 @@ interrupt handler.`,
       },
     ],
   },
-];
+] satisfies Lesson[];

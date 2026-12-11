@@ -3,6 +3,8 @@
 // The pyserial script was run against a pseudo-terminal (Python's pty module), not against a board.
 // Nothing here was run on physical hardware.
 
+import type { Lesson } from '../../core/types.ts';
+
 const BLINK_H = String.raw`#ifndef BLINK_MATH_H
 #define BLINK_MATH_H
 #include <stdint.h>
@@ -126,7 +128,7 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         sys.exit(0)`;
 
-const toolchains = {
+const toolchains: Lesson = {
   id: 'fnd-toolchains',
   title: 'Toolchains and build systems',
   minutes: 60,
@@ -821,7 +823,7 @@ You have just extracted four hardware facts from a command line. This is why bei
   ],
 };
 
-const tools = {
+const tools: Lesson = {
   id: 'fnd-tools',
   title: 'Supporting tools: Git, Docker, Python and serial terminals',
   minutes: 55,
@@ -1312,7 +1314,7 @@ way.`,
   ],
 };
 
-const measuring = {
+const measuring: Lesson = {
   id: 'fnd-measure',
   title: 'Measuring before guessing',
   minutes: 45,

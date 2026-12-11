@@ -1,4 +1,5 @@
 import { LOGCHECK_C } from './src.ts';
+import type { Lab } from '../../../core/types.ts';
 
 const FICTIONAL = `Tarn Hydrometrics, the RG-200 gateway, unit 0417, every address, date, log record and SHA-256 value in this lab are invented for the exercise. The digests are consistent within the lab but are not hashes of any real firmware; do not expect to reproduce them.`;
 
@@ -716,4 +717,4 @@ If you built the optional program, you should see the line \`gap: 7 record(s) mi
         'One page, follows the template, readable without the exhibits; unknowns listed; recommendations each have an owner and trace to a finding.',
     },
   ],
-};
+} satisfies Lab;

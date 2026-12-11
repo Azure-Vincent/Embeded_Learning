@@ -4,8 +4,9 @@ import lessonsB from './firmware-eng/lessons-b.ts';
 import lessonsC from './firmware-eng/lessons-c.ts';
 import labs from './firmware-eng/lab.ts';
 import { glossary, troubleshooting, refs } from './firmware-eng/reference.ts';
+import type { Section } from '../core/types.ts';
 
-export default {
+const section: Section = {
   id: 'firmware-eng',
   title: 'Firmware Engineering',
   track: 'programming',
@@ -73,3 +74,4 @@ Almost every exercise here is code you read, write, change or debug in the C lab
   troubleshooting,
   refs,
 };
+export default section;

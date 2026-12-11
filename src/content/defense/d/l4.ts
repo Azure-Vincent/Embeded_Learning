@@ -1,4 +1,5 @@
 import { C, PAPER } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const TREE = C`
 GOAL: run attacker-chosen firmware on a customer's Skylark flight controller
@@ -590,4 +591,4 @@ Build the analysis for the objective *"a malicious or faulty payload causes the 
       ],
     },
   ],
-};
+} satisfies Lesson;

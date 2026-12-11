@@ -1,6 +1,8 @@
 // Firmware engineering: glossary, troubleshooting and references.
 
-export const glossary = [
+import type { GlossaryTerm, Reference, TroubleshootingEntry } from '../../core/types.ts';
+
+export const glossary: GlossaryTerm[] = [
   {
     term: 'Ring buffer',
     def: 'A fixed-size array used as a FIFO with a write index (head) and a read index (tail) that wrap around the end. Data is never moved; only the indices advance. Also called a circular buffer.',
@@ -241,7 +243,7 @@ export const glossary = [
   },
 ];
 
-export const troubleshooting = [
+export const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'Link fails with "undefined reference to `some_function`"',
     area: 'Build',
@@ -356,7 +358,7 @@ export const troubleshooting = [
   },
 ];
 
-export const refs = [
+export const refs: Reference[] = [
   {
     org: 'GNU',
     title: 'GNU ld manual',

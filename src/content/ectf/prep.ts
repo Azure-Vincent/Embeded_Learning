@@ -2,6 +2,7 @@
 // Lessons live in prep-a.js (1-3) and prep-b.js (4-6); shared C sources in code.js.
 import a from './prep-a.ts';
 import b from './prep-b.ts';
+import type { SectionPart } from '../part.ts';
 
 export default {
   skills: [
@@ -205,4 +206,4 @@ export default {
       note: 'Not load-tested from this environment.',
     },
   ],
-};
+} satisfies SectionPart;

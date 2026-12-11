@@ -1,9 +1,10 @@
 // Firmware engineering lab: a portable, tested firmware module.
 import { clPortBench } from './clabs.ts';
+import type { Lab } from '../../core/types.ts';
 
 const C = String.raw;
 
-const lab = {
+const lab: Lab = {
   id: 'fw-lab-portable',
   title: 'Lab: a portable, tested firmware module',
   kind: 'Guided lab',

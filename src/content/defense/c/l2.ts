@@ -1,5 +1,6 @@
 import { C, code, SCOPE } from './util.ts';
 import { CERT_TIME } from './code.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const MBEDTLS_CFG = C`
 /* The bring-up shortcut that shipped: the handshake completes with any peer. */
@@ -493,4 +494,4 @@ if (ret != 0) { goto fail; }`,
       ],
     },
   ],
-};
+} satisfies Lesson;

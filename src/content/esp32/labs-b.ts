@@ -7,6 +7,9 @@
 // compiled with gcc -Wall -Wextra -std=c11 and run with the test main shown beside it.
 
 // ---- small SVG helpers so every diagram uses the same strokes and theme colours ----
+import type { GlossaryTerm, Lab, Reference, Skill, TroubleshootingEntry } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
 const FONT = 'font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"';
 const svg = (w: number, h: number, body: string) =>
   `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" role="img" ${FONT} font-size="11" fill="currentColor">${body}</svg>`;
@@ -49,7 +52,7 @@ const state = (x: number, y: number, w: number, h: number, name: string, sub = '
 
 const IDF = 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/';
 
-const skills = [
+const skills: Skill[] = [
   {
     id: 'esp-pb-spi-txn',
     name: 'Configure an SPI master transaction (mode, bit order, chip select) and verify it on a capture',
@@ -185,7 +188,7 @@ MOSI    ____/‾‾‾‾‾\\___________________________________/‾‾‾‾�
 After 8 clocks:  b7 is in QH, b0 is in QA.  0x81 lights D7 and D0.
 `;
 
-const p6 = {
+const p6: Lab = {
   id: 'esp-p6',
   title: 'Project 6: SPI peripheral communication',
   kind: 'Project',
@@ -1031,7 +1034,7 @@ const p7Frame = (() => {
   return svg(540, 146, b);
 })();
 
-const p7 = {
+const p7: Lab = {
   id: 'esp-p7',
   title: 'Project 7: UART communication between two microcontrollers',
   kind: 'Project',
@@ -2028,7 +2031,7 @@ const p8Arch = (() => {
   return svg(640, 268, b);
 })();
 
-const p8 = {
+const p8: Lab = {
   id: 'esp-p8',
   title: 'Project 8: Wi-Fi-connected embedded device',
   kind: 'Project',
@@ -2925,7 +2928,7 @@ const p9Figure = (() => {
   return svg(640, 322, b);
 })();
 
-const p9 = {
+const p9: Lab = {
   id: 'esp-p9',
   title: 'Project 9: FreeRTOS multitasking application',
   kind: 'Project',
@@ -3757,7 +3760,7 @@ const p10States = (() => {
   return svg(560, 256, b);
 })();
 
-const p10 = {
+const p10: Lab = {
   id: 'esp-p10',
   title: 'Project 10: Custom embedded device combining multiple peripherals',
   kind: 'Project',
@@ -4807,7 +4810,7 @@ No solution is given. The deliverable is the updated design document, the soak-t
 };
 
 // ───────────────────────────── section-level material ─────────────────────────────
-const glossary = [
+const glossary: GlossaryTerm[] = [
   {
     term: 'SPI mode',
     def: 'One of four combinations of clock polarity (CPOL, the level SCLK rests at) and clock phase (CPHA, whether data is sampled on the first or second edge). Controller and peripheral must use a mode in which data changes on the edge opposite to the one it is sampled on.',
@@ -4898,7 +4901,7 @@ const glossary = [
   },
 ];
 
-const troubleshooting = [
+const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'SPI peripheral gives no sign of life although the function calls return ESP_OK',
     area: 'SPI',
@@ -4979,7 +4982,7 @@ const troubleshooting = [
   },
 ];
 
-const refs = [
+const refs: Reference[] = [
   {
     org: 'Espressif',
     title: 'ESP-IDF v6.1: SPI master driver',
@@ -5058,4 +5061,4 @@ const refs = [
   { org: 'sigrok', title: 'PulseView logic analyser software', url: 'https://github.com/sigrokproject/pulseview' },
 ];
 
-export default { skills, lessons: [], labs: [p6, p7, p8, p9, p10], glossary, troubleshooting, refs };
+export default { skills, lessons: [], labs: [p6, p7, p8, p9, p10], glossary, troubleshooting, refs } satisfies SectionPart;

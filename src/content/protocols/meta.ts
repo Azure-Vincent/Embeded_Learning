@@ -1,6 +1,9 @@
 // Protocols: skills, glossary, troubleshooting table and references.
 
-const skills = [
+import type { GlossaryTerm, Reference, Skill, TroubleshootingEntry } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
+const skills: Skill[] = [
   {
     id: 'proto-line-states',
     name: 'Classify a link (serial or parallel, clocked or not, duplex, output type) and state its idle level',
@@ -75,7 +78,7 @@ const skills = [
   },
 ];
 
-const glossary = [
+const glossary: GlossaryTerm[] = [
   {
     term: 'ACK',
     def: 'Acknowledge. On I2C, the receiver of a byte pulls SDA low on the ninth clock. On CAN, any node that received a frame correctly drives the ACK slot dominant. In a message protocol, a reply confirming receipt.',
@@ -307,7 +310,7 @@ const glossary = [
   },
 ];
 
-const troubleshooting = [
+const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'UART: nothing received in either direction',
     area: 'UART',
@@ -488,7 +491,7 @@ const troubleshooting = [
   },
 ];
 
-const refs = [
+const refs: Reference[] = [
   {
     org: 'NXP',
     title: 'UM10204: I2C-bus specification and user manual',
@@ -548,4 +551,4 @@ const refs = [
   },
 ];
 
-export default { skills, glossary, troubleshooting, refs };
+export default { skills, glossary, troubleshooting, refs } satisfies SectionPart;

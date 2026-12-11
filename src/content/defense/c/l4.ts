@@ -1,5 +1,6 @@
 import { code, widget, SCOPE } from './util.ts';
 import { TOKEN_BUCKET } from './code.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const INVENTORY = String.raw`# 1. On the device itself (embedded Linux): every listening TCP and UDP socket,
 #    the address it is bound to, and the process that owns it.
@@ -551,4 +552,4 @@ Produce: (a) the inventory you would *expect* to find, as a table like the one i
       ],
     },
   ],
-};
+} satisfies Lesson;

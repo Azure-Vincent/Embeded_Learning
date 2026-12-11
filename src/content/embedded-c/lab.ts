@@ -1,5 +1,6 @@
 // Embedded C lab: a register-level GPIO and UART driver for Bench-MCU, built in five tested steps.
 import { C, clab, code } from './util.ts';
+import type { Lab } from '../../core/types.ts';
 
 /* Shared source fragments, so each step starts from the previous step's finished code. */
 const GPIO_TYPES = C`
@@ -868,4 +869,4 @@ here.`,
       },
     ],
   },
-];
+] satisfies Lab[];

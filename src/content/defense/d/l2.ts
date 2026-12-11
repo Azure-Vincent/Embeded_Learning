@@ -1,4 +1,5 @@
 import { C, code, PAPER } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const GATE_BAD = C`
 #include <stdint.h>
@@ -753,6 +754,6 @@ int32_t v = p[0] << 24;`,
       ],
     },
   ],
-};
+} satisfies Lesson;
 
 export const TESTED = { GATE_BAD, GATE_FIXED };

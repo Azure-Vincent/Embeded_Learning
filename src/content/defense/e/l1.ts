@@ -1,5 +1,6 @@
 import { code, OWN } from './util.ts';
 import { EVLOG_C } from './src.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 export default {
   id: 'def-e-logging-telemetry',
@@ -522,4 +523,4 @@ D  CONFIG       setting=14  iface=1`,
       ],
     },
   ],
-};
+} satisfies Lesson;

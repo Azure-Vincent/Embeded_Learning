@@ -1,5 +1,5 @@
 // Capstone 1: smart embedded device.
-const lab = {
+const lab: Lab = {
   id: 'cap-1',
   title: 'Capstone 1: a smart embedded device',
   kind: 'Capstone',
@@ -357,4 +357,7 @@ export default {
       url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/gpio/esp32.inc',
     },
   ],
-};
+} satisfies SectionPart;import type { Lab } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
+

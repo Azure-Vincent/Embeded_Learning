@@ -1,7 +1,10 @@
 // Real-time systems, part A: bare-metal structures, scheduling models, FreeRTOS architecture, task scheduling.
+import type { Lesson } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
 const C = String.raw;
 
-const lessons = [
+const lessons: Lesson[] = [
   // ───────────────────────────────────────────────────────────────── 1
   {
     id: 'rtos-baremetal',
@@ -1547,4 +1550,4 @@ A task must send a heartbeat packet every 500 ms. The send normally takes 20 ms 
   },
 ];
 
-export default { lessons };
+export default { lessons } satisfies SectionPart;

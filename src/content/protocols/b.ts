@@ -1,6 +1,9 @@
 // Protocols, part B: SPI, CAN, USB, roles and terminology.
 
-const lessons = [
+import type { Lesson } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
+const lessons: Lesson[] = [
   // ------------------------------------------------------------------ 5
   {
     id: 'proto-spi',
@@ -1257,4 +1260,4 @@ The component cannot start a transfer. The application processor must poll each 
   },
 ];
 
-export default { lessons };
+export default { lessons } satisfies SectionPart;

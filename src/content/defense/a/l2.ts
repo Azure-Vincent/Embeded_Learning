@@ -1,4 +1,5 @@
 import { C, code } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const NS_RANGE = C`
 #include <stdbool.h>
@@ -623,5 +624,5 @@ get_pubkey_entry(uint32_t slot, uint8_t *out, const uint32_t *out_len)
       ],
     },
   ],
-};
+} satisfies Lesson;
 export const TESTED = { NS_RANGE };

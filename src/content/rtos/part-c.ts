@@ -1,7 +1,10 @@
 // Real-time systems, part C: mutexes and priority inversion, deadlock, real-time scheduling, inter-task design.
+import type { Lesson } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
 const C = String.raw;
 
-const lessons = [
+const lessons: Lesson[] = [
   // ───────────────────────────────────────────────────────────────── 9
   {
     id: 'rtos-mutex-inversion',
@@ -1451,4 +1454,4 @@ static void process_task(void *arg)
   },
 ];
 
-export default { lessons };
+export default { lessons } satisfies SectionPart;

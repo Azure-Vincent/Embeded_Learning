@@ -2,25 +2,18 @@ import a from './rtos/part-a.ts';
 import b from './rtos/part-b.ts';
 import c from './rtos/part-c.ts';
 import d from './rtos/part-d.ts';
+import type { Section } from '../core/types.ts';
+import type { SectionPart } from './part.ts';
 
-const parts = [a, b, c, d];
-type Part = (typeof parts)[number];
-/** Every key that at least one part declares. */
-type PartKey = Part extends infer P ? (P extends Part ? keyof P : never) : never;
-/** The element type of the arrays the parts hold under key K. */
-type PartItem<K extends PartKey> = Part extends infer P
-  ? P extends Partial<Record<K, readonly (infer E)[]>>
-    ? E
-    : never
-  : never;
-// Not every part has every key, so the implementation reads the parts through the common optional shape;
-// the overload gives each call the element type of the key it asks for.
-function cat<K extends PartKey>(k: K): PartItem<K>[];
-function cat(k: string): unknown[] {
-  return parts.flatMap((p: Partial<Record<string, unknown[]>>) => p[k] || []);
+const parts: SectionPart[] = [a, b, c, d];
+// Not every part has every list, so the implementation reads the parts through the common optional shape;
+// the overload gives each call the list type of the key it asks for.
+function cat<K extends keyof SectionPart>(k: K): NonNullable<SectionPart[K]>;
+function cat(k: keyof SectionPart): unknown[] {
+  return parts.flatMap((p: Partial<Record<keyof SectionPart, unknown[]>>) => p[k] || []);
 }
 
-export default {
+const section: Section = {
   id: 'rtos',
   title: 'Real-Time Systems',
   track: 'programming',
@@ -35,3 +28,4 @@ export default {
   troubleshooting: cat('troubleshooting'),
   refs: cat('refs'),
 };
+export default section;

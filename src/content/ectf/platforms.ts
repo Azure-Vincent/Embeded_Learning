@@ -5,8 +5,10 @@ import lessonsA from './platforms/lessons-a.ts';
 import lessonsB from './platforms/lessons-b.ts';
 import labs from './platforms/lab.ts';
 import { S, NOT_LOADED as N } from './platforms/src.ts';
+import type { GlossaryTerm, Reference, Skill, TroubleshootingEntry } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
 
-const skills = [
+const skills: Skill[] = [
   {
     id: 'ectf-plat-year-map',
     name: 'Identify the MCU, board and build tooling of a given eCTF year from its reference repository',
@@ -44,7 +46,7 @@ const skills = [
   },
 ];
 
-const glossary = [
+const glossary: GlossaryTerm[] = [
   {
     term: 'eCTF',
     def: `MITRE's Embedded Capture the Flag competition. Teams build a secure design on specified hardware from a functional specification and security requirements, then attack other teams' designs. The rules for a given year are the authority: [rules.ectf.mitre.org](${S.rules}) hosts 2026 and, as archived reference, 2024 and 2025.`,
@@ -211,7 +213,7 @@ const glossary = [
   },
 ];
 
-const troubleshooting = [
+const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'ESP32-C3 / S3 / C6 does not boot after flashing with offsets copied from an original-ESP32 project',
     area: 'ESP32 flashing',
@@ -305,7 +307,7 @@ const troubleshooting = [
   },
 ];
 
-const refs = [
+const refs: Reference[] = [
   {
     org: 'MITRE',
     title: 'eCTF reference designs 2016–2025 (mitre-cyber-academy organisation)',
@@ -459,4 +461,4 @@ export default {
   glossary,
   troubleshooting,
   refs,
-};
+} satisfies SectionPart;

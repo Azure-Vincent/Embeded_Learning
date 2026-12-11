@@ -9,8 +9,9 @@ import {
   CLAB_LEN_STARTER,
   CLAB_LEN_SOLUTION,
 } from './code.ts';
+import type { Lesson } from '../../../core/types.ts';
 
-const dataAtRest = {
+const dataAtRest: Lesson = {
   id: 'sec-a-data-at-rest',
   title: 'Flash encryption and protecting data at rest',
   minutes: 45,
@@ -345,7 +346,7 @@ Carry the reasoning to a part that executes from **internal** flash, such as the
   ],
 };
 
-const secureUpdate = {
+const secureUpdate: Lesson = {
   id: 'sec-a-secure-update',
   title: 'Secure firmware updates and anti-rollback',
   minutes: 60,
@@ -803,7 +804,7 @@ In this case updates are delivered by a phone app over BLE, and the adversary co
   ],
 };
 
-const debugAndMemory = {
+const debugAndMemory: Lesson = {
   id: 'sec-a-debug-memory-protection',
   title: 'Debug port protection and memory protection',
   minutes: 60,
@@ -1202,7 +1203,7 @@ The 2026 eCTF reference design holds files with per-group permissions behind a P
   ],
 };
 
-const lifecycle = {
+const lifecycle: Lesson = {
   id: 'sec-a-security-lifecycle',
   title: 'A security lifecycle for a product',
   minutes: 55,

@@ -1,6 +1,8 @@
 // Skills, glossary, troubleshooting and references for Defense in Depth part B (embedded operating system security).
 
-export const skills = [
+import type { GlossaryTerm, Reference, Skill, TroubleshootingEntry } from '../../../core/types.ts';
+
+export const skills: Skill[] = [
   {
     id: 'def-b-partition-domains',
     name: 'Partition an RTOS firmware into privilege domains and decide which task may touch which memory region',
@@ -48,7 +50,7 @@ export const skills = [
   },
 ];
 
-export const glossary = [
+export const glossary: GlossaryTerm[] = [
   {
     term: 'System call',
     def: 'The controlled entry point through which less privileged code asks the kernel for a service. The processor switches privilege level through an exception (SVC on Cortex-M, a trap instruction on application processors); the kernel must treat every argument as untrusted input.',
@@ -99,7 +101,7 @@ export const glossary = [
   },
 ];
 
-export const troubleshooting = [
+export const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'A task takes a memory-management fault as soon as it is made unprivileged',
     area: 'RTOS isolation',
@@ -144,7 +146,7 @@ export const troubleshooting = [
   },
 ];
 
-export const refs = [
+export const refs: Reference[] = [
   {
     org: 'FreeRTOS',
     title: 'FreeRTOS documentation (memory protection unit support, stack overflow detection, configuration)',

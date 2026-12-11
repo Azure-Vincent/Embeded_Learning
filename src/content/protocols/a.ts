@@ -1,6 +1,9 @@
 // Protocols, part A: serial basics, UART, baud rates and clocks, I2C.
 
 // ---- small helpers that draw digital waveforms as inline SVG ----
+import type { Lesson } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
 const CELL = 44;
 function trace(levels: number[], yHigh: number, yLow: number, x0 = 70, cell = CELL) {
   let d = `M${x0} ${levels[0] ? yHigh : yLow}`;
@@ -37,7 +40,7 @@ const i2cSvg = `<svg viewBox="0 0 640 170" role="img" aria-label="I2C start cond
   ${txt(320, 14, 'SDA may change only while SCL is low; it is read while SCL is high')}
 </svg>`;
 
-const lessons = [
+const lessons: Lesson[] = [
   // ------------------------------------------------------------------ 1
   {
     id: 'proto-basics',
@@ -1509,4 +1512,4 @@ Work out the likely causes before reading on. "Every address ACKs" means SDA is 
   },
 ];
 
-export default { lessons };
+export default { lessons } satisfies SectionPart;

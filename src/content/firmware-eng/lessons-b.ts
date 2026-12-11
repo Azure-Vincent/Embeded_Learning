@@ -1,11 +1,12 @@
 // Firmware engineering, part B: hardware abstraction, drivers, architecture.
 // Code blocks marked host-tested are verbatim copies of files that were compiled and run (see examples/firmware-eng).
 import { clFakeHal, clTimeout, clUartTx, clI2cSensor, clImageHeader } from './clabs.ts';
+import type { Lesson } from '../../core/types.ts';
 
 const C = String.raw;
 
 /* ============================================================== 4. HAL */
-const hal = {
+const hal: Lesson = {
   id: 'fw-hal',
   title: 'Hardware abstraction layers',
   minutes: 50,
@@ -460,7 +461,7 @@ Things to check in your answer: Did "I2C" appear in the application-facing inter
 };
 
 /* ============================================================== 5. Drivers */
-const drivers = {
+const drivers: Lesson = {
   id: 'fw-drivers',
   title: 'Device drivers',
   minutes: 65,
@@ -893,7 +894,7 @@ Check your design against these questions. Is erase blocking for hundreds of mil
 };
 
 /* ============================================================== 6. Architecture */
-const arch = {
+const arch: Lesson = {
   id: 'fw-arch',
   title: 'Modular firmware architecture',
   minutes: 60,

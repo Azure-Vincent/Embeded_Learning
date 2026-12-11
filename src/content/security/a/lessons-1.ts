@@ -1,7 +1,8 @@
 // Security part A, lessons 1-4: threat modelling, crypto building blocks, secure boot, key management.
 import { CT_EQUAL, CLAB_CT_STARTER, CLAB_CT_SOLUTION } from './code.ts';
+import type { Lesson } from '../../../core/types.ts';
 
-const threatModel = {
+const threatModel: Lesson = {
   id: 'sec-a-threat-model',
   title: 'Embedded threat modelling',
   minutes: 45,
@@ -313,7 +314,7 @@ Open the worksheet below and model it. Use the capability table: in a competitio
   ],
 };
 
-const cryptoBlocks = {
+const cryptoBlocks: Lesson = {
   id: 'sec-a-crypto-blocks',
   title: 'Cryptographic building blocks for firmware engineers',
   minutes: 60,
@@ -774,7 +775,7 @@ The sketch to review is a proposed protocol for the lock: "The phone sends \`AES
   ],
 };
 
-const secureBoot = {
+const secureBoot: Lesson = {
   id: 'sec-a-secure-boot',
   title: 'Secure boot and the chain of trust',
   minutes: 55,
@@ -1197,7 +1198,7 @@ Ask the same questions: what is immutable, where is the anchor, who verifies eac
   ],
 };
 
-const keyManagement = {
+const keyManagement: Lesson = {
   id: 'sec-a-key-management',
   title: 'Key management and secure key storage',
   minutes: 50,

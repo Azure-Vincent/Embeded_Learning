@@ -1,5 +1,7 @@
 // Skills, glossary, troubleshooting and references for security part A (protective mechanisms).
-export const skills = [
+import type { GlossaryTerm, Reference, Skill, TroubleshootingEntry } from '../../../core/types.ts';
+
+export const skills: Skill[] = [
   {
     id: 'sec-a-threat-model',
     name: 'Write a threat model for an embedded product: assets, adversaries, entry points, priorities',
@@ -47,7 +49,7 @@ export const skills = [
   },
 ];
 
-export const glossary = [
+export const glossary: GlossaryTerm[] = [
   {
     term: 'Asset',
     def: "Something in a product worth protecting: a key, user data, the ability to command an actuator, the firmware itself, the vendor's reputation. A threat model starts from assets, not from attacks.",
@@ -227,7 +229,7 @@ export const glossary = [
   },
 ];
 
-export const troubleshooting = [
+export const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'Device will not boot after enabling secure boot on a development board',
     area: 'Secure boot',
@@ -321,7 +323,7 @@ export const troubleshooting = [
   },
 ];
 
-export const refs = [
+export const refs: Reference[] = [
   {
     org: 'Espressif',
     title: 'ESP-IDF security overview (docs source)',

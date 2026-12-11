@@ -1,4 +1,5 @@
 import { C, code, widget, SCOPE } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const RANGE_OK = C`
 #include <stdbool.h>
@@ -520,5 +521,5 @@ printf("%d %d\n", a + b, c);`,
       ],
     },
   ],
-};
+} satisfies Lesson;
 export const TESTED = { RANGE_OK, BUILTINS, PARSE_FIXED };

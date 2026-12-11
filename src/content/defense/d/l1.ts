@@ -1,4 +1,5 @@
 import { C, PAPER } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const SBOM_SKETCH = C`
 {
@@ -540,4 +541,4 @@ Write the questions you would need answered before agreeing, covering at least: 
       ],
     },
   ],
-};
+} satisfies Lesson;

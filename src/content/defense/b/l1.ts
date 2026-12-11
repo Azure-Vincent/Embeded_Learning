@@ -1,4 +1,5 @@
 import { C, code, SCOPE } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const SYSCALL_CHECK = C`
 #include <stdbool.h>
@@ -646,5 +647,5 @@ For each requirement, decide: which domain the new code runs in; which regions a
       ],
     },
   ],
-};
+} satisfies Lesson;
 export const TESTED = { SYSCALL_CHECK };

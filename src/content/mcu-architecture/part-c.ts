@@ -1,4 +1,6 @@
 // Microcontroller architecture, part C: DMA and data converters, boot, memory maps and linker scripts.
+import type { Lesson } from '../../core/types.ts';
+
 const R = String.raw;
 
 export default [
@@ -1201,4 +1203,4 @@ compiler or linker catch for you, and which fail silently at run time?`,
       },
     ],
   },
-];
+] satisfies Lesson[];

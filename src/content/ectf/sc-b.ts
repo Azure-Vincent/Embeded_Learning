@@ -13,8 +13,9 @@ import {
   KEYKEEPER_REF,
   KEYKEEPER_REF_OUT,
 } from './code.ts';
+import type { Lab } from '../../core/types.ts';
 
-const relay = {
+const relay: Lab = {
   id: 'ectf-sc-relay',
   title: 'Scenario 3: Relay, firmware update and provisioning',
   kind: 'Scenario',
@@ -467,7 +468,7 @@ If you prefer a separate packaging tool (Python with a maintained cryptography l
   ],
 };
 
-const fieldbus = {
+const fieldbus: Lab = {
   id: 'ectf-sc-fieldbus',
   title: 'Scenario 4: Fieldbus, protected communication between nodes',
   kind: 'Scenario',
@@ -890,7 +891,7 @@ On boards you own, the same files sit on top of the I2C driver. Keep the interru
   ],
 };
 
-const keykeeper = {
+const keykeeper: Lab = {
   id: 'ectf-sc-keykeeper',
   title: 'Scenario 5: Keykeeper, a small key-handling device',
   kind: 'Scenario',

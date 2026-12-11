@@ -1,5 +1,6 @@
 import { C, code, SCOPE } from './util.ts';
 import { DRV_VULN, DRV_FIXED } from './driver-src.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const NODE_AUDIT = C`
 # Device nodes that every user may open for writing
@@ -520,5 +521,5 @@ Treat that service as this lesson treated the driver. List every argument and th
       ],
     },
   ],
-};
+} satisfies Lesson;
 export const TESTED = { DRV_VULN, DRV_FIXED };

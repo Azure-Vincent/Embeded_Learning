@@ -1,5 +1,5 @@
 // Capstone 5: reverse engineering an intentionally vulnerable image supplied by the course.
-const lab = {
+const lab: Lab = {
   id: 'cap-5',
   title: 'Capstone 5: embedded device reverse engineering',
   kind: 'Capstone',
@@ -355,4 +355,7 @@ For the fixes, link back to your own work: which of the tests from capstone 4 wo
   ],
 };
 
-export default { skills: [], lessons: [], labs: [lab], glossary: [], troubleshooting: [], refs: [] };
+export default { skills: [], lessons: [], labs: [lab], glossary: [], troubleshooting: [], refs: [] } satisfies SectionPart;import type { Lab } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
+

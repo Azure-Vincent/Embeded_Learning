@@ -1,7 +1,9 @@
 // Skills, glossary, troubleshooting and references for part D: secure development and supply chain;
 // threat modelling and defensive analysis.
 
-export const skills = [
+import type { GlossaryTerm, Reference, Skill, TroubleshootingEntry } from '../../../core/types.ts';
+
+export const skills: Skill[] = [
   {
     id: 'def-d-component-inventory',
     name: 'Build a component inventory for a firmware image and label entries that are unpinned, unverifiable or unowned',
@@ -64,7 +66,7 @@ export const skills = [
   },
 ];
 
-export const glossary = [
+export const glossary: GlossaryTerm[] = [
   {
     term: 'Binary blob',
     def: "Prebuilt code delivered without source, such as a radio stack or co-processor firmware. It cannot be reviewed, rebuilt or patched by the product team; it is identified by its hash and trusted on the supplier's word.",
@@ -115,7 +117,7 @@ export const glossary = [
   },
 ];
 
-export const troubleshooting = [
+export const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'A release branch from two years ago no longer builds',
     area: 'Supply chain',
@@ -173,7 +175,7 @@ export const troubleshooting = [
   },
 ];
 
-export const refs = [
+export const refs: Reference[] = [
   {
     org: 'NTIA',
     title: 'Software Bill of Materials (minimum elements and related documents)',

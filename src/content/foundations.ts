@@ -3,8 +3,9 @@
 import part1 from './foundations/part1.ts';
 import part2 from './foundations/part2.ts';
 import lab from './foundations/lab.ts';
+import type { Section } from '../core/types.ts';
 
-export default {
+const section: Section = {
   id: 'foundations',
   title: 'Foundations',
   track: 'foundations',
@@ -475,3 +476,4 @@ documentation and from tests on a PC where that was possible, and each code bloc
     { org: 'Analog Devices', title: 'MSDK (MAX78000 SDK)', url: 'https://github.com/analogdevicesinc/msdk' },
   ],
 };
+export default section;

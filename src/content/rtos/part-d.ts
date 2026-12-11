@@ -1,7 +1,10 @@
 // Real-time systems, part D: the lab, skills, glossary, troubleshooting, references.
+import type { GlossaryTerm, Lab, Reference, Skill, TroubleshootingEntry } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
 const C = String.raw;
 
-const skills = [
+const skills: Skill[] = [
   {
     id: 'rtos-sk-superloop',
     name: 'Structure bare-metal firmware as a superloop or time-triggered loop and say where it stops being enough',
@@ -67,7 +70,7 @@ const skills = [
   },
 ];
 
-const labs = [
+const labs: Lab[] = [
   {
     id: 'rtos-lab-multitask',
     title: 'Design, build and measure a multitasking system',
@@ -721,7 +724,7 @@ For each row write the measured number next to the expectation. Where they diffe
   },
 ];
 
-const glossary = [
+const glossary: GlossaryTerm[] = [
   {
     term: 'Superloop',
     def: 'A bare-metal program structure: one infinite loop in `main()` calling each job in turn. The worst-case wait for any job is one full pass of the loop.',
@@ -953,7 +956,7 @@ const glossary = [
   },
 ];
 
-const troubleshooting = [
+const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'ESP-IDF prints `task_wdt: Task watchdog got triggered` naming IDLE0 or IDLE1',
     area: 'Scheduling',
@@ -1079,7 +1082,7 @@ const troubleshooting = [
   },
 ];
 
-const refs = [
+const refs: Reference[] = [
   {
     org: 'FreeRTOS',
     title: 'Mastering the FreeRTOS Real Time Kernel (book source and PDF releases)',
@@ -1162,4 +1165,4 @@ const refs = [
   { org: 'sigrok', title: 'PulseView logic analyser software', url: 'https://github.com/sigrokproject/pulseview' },
 ];
 
-export default { skills, labs, glossary, troubleshooting, refs };
+export default { skills, labs, glossary, troubleshooting, refs } satisfies SectionPart;

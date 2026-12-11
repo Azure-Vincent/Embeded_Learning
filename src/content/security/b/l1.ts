@@ -1,4 +1,5 @@
 import { C, code, widget, SCOPE } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const BOUNDED_COPY = C`
 #include <stdbool.h>
@@ -530,5 +531,5 @@ memcpy(name, &pkt[2], len);`,
       ],
     },
   ],
-};
+} satisfies Lesson;
 export const TESTED = { BOUNDED_COPY, LINE_FIXED };

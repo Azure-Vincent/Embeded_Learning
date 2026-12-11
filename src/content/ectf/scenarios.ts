@@ -4,6 +4,7 @@
 // Scenarios live in sc-a.js (1-2) and sc-b.js (3-5); shared C sources in code.js.
 import a from './sc-a.ts';
 import b from './sc-b.ts';
+import type { SectionPart } from '../part.ts';
 
 export default {
   skills: [
@@ -154,4 +155,4 @@ export default {
       note: 'For the optional builds on an ESP32 you own.',
     },
   ],
-};
+} satisfies SectionPart;

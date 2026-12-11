@@ -10,5 +10,6 @@ import l6 from './b/l6.ts';
 import l7 from './b/l7.ts';
 import l8 from './b/l8.ts';
 import lab from './b/lab.ts';
+import type { SectionPart } from '../part.ts';
 
-export default { skills, lessons: [l1, l2, l3, l4, l5, l6, l7, l8], labs: [lab], glossary, troubleshooting, refs };
+export default { skills, lessons: [l1, l2, l3, l4, l5, l6, l7, l8], labs: [lab], glossary, troubleshooting, refs } satisfies SectionPart;

@@ -1,14 +1,15 @@
 // eCTF preparation, lessons 1-3: workflow, architecture, defensive building blocks.
 import { FRESH_SOL, FRESH_START } from './code.ts';
+import type { CalloutBlock, Lesson } from '../../core/types.ts';
 
-export const FRAMING = {
+export const FRAMING: CalloutBlock = {
   t: 'callout',
   kind: 'note',
   title: 'What this track is, and is not',
   md: `This is secure-design preparation modelled on the *shape* of MITRE eCTF work: build a system to a functional and security specification, then review designs for weaknesses so they can be fixed. Every exercise is original to this course, runs against the course's own in-browser simulations or hardware you own, and is **not** an official MITRE challenge. No competition material is reproduced here. For the real rules, requirements and schedule of any year, read that year's official eCTF documentation.`,
 };
 
-const workflow = {
+const workflow: Lesson = {
   id: 'ectf-prep-workflow',
   title: 'How the work is organised: specification, design, review',
   minutes: 40,
@@ -277,7 +278,7 @@ Resolve it the way an engineer would: decide which operation each number applies
   ],
 };
 
-const architecture = {
+const architecture: Lesson = {
   id: 'ectf-prep-architecture',
   title: 'Designing a secure embedded architecture',
   minutes: 55,
@@ -574,7 +575,7 @@ It runs between the two, and data crosses it in the *reverse* direction from the
   ],
 };
 
-const blocks3 = {
+const blocks3: Lesson = {
   id: 'ectf-prep-building-blocks',
   title: 'Defensive building blocks and how to verify them',
   minutes: 75,

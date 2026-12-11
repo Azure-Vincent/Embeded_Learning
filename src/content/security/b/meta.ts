@@ -1,6 +1,8 @@
 // Skills, glossary, troubleshooting and references for the weakness-class half of the security section.
 
-export const skills = [
+import type { GlossaryTerm, Reference, Skill, TroubleshootingEntry } from '../../../core/types.ts';
+
+export const skills: Skill[] = [
   {
     id: 'sec-b-find-overflow',
     name: 'Find an out-of-bounds write in a C function and state its consequence from the memory layout',
@@ -73,7 +75,7 @@ export const skills = [
   },
 ];
 
-export const glossary = [
+export const glossary: GlossaryTerm[] = [
   {
     term: 'Buffer overflow',
     def: 'A write or read past the end of the memory an object owns. In C nothing checks the bound, so the neighbouring object is overwritten or disclosed. CWE-120, CWE-787, CWE-125.',
@@ -245,7 +247,7 @@ export const glossary = [
   },
 ];
 
-export const troubleshooting = [
+export const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'Device resets or behaves oddly only when a long line or large packet is received',
     area: 'Memory safety',
@@ -356,7 +358,7 @@ export const troubleshooting = [
   },
 ];
 
-export const refs = [
+export const refs: Reference[] = [
   {
     org: 'SEI / Carnegie Mellon',
     title: 'SEI CERT C Coding Standard',

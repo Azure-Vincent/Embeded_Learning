@@ -1,4 +1,5 @@
 import { C, code, widget, SCOPE } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const SECURE_ZERO = C`
 #include <stddef.h>
@@ -420,5 +421,5 @@ void sign(const uint8_t *msg, size_t n, uint8_t *sig)
       ],
     },
   ],
-};
+} satisfies Lesson;
 export const TESTED = { SECURE_ZERO, DERIVE_FIXED };

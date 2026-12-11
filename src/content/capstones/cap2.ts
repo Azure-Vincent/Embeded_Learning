@@ -1,4 +1,7 @@
 // Capstone 2: multi-microcontroller communication.
+import type { Lab } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
 const FRAME_C = String.raw`#include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -48,7 +51,7 @@ int frame_decode(const uint8_t *in, size_t n, uint8_t *seq,
     return 1;
 }`;
 
-const lab = {
+const lab: Lab = {
   id: 'cap-2',
   title: 'Capstone 2: multi-microcontroller communication',
   kind: 'Capstone',
@@ -399,4 +402,4 @@ uint32_t link_port_now_ms(void);`,
   ],
 };
 
-export default { skills: [], lessons: [], labs: [lab], glossary: [], troubleshooting: [], refs: [] };
+export default { skills: [], lessons: [], labs: [lab], glossary: [], troubleshooting: [], refs: [] } satisfies SectionPart;

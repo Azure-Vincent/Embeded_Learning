@@ -1,7 +1,9 @@
 // Opening lesson of Defense in Depth: defines the field and gives the learner the map.
 import { DEFINITION } from './map.ts';
+import type { Lesson } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
 
-const lesson = {
+const lesson: Lesson = {
   id: 'def-intro-field',
   title: 'Embedded defense: the field and its seven domains',
   minutes: 35,
@@ -347,4 +349,4 @@ export default {
       url: 'https://csrc.nist.gov/pubs/ir/8259/final',
     },
   ],
-};
+} satisfies SectionPart;

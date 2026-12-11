@@ -5,25 +5,18 @@ import cap3 from './capstones/cap3.ts';
 import cap4 from './capstones/cap4.ts';
 import cap5 from './capstones/cap5.ts';
 import cap6 from './capstones/cap6.ts';
+import type { Section } from '../core/types.ts';
+import type { SectionPart } from './part.ts';
 
-const parts = [intro, cap1, cap2, cap3, cap4, cap5, cap6];
-type Part = (typeof parts)[number];
-/** Every key that at least one part declares. */
-type PartKey = Part extends infer P ? (P extends Part ? keyof P : never) : never;
-/** The element type of the arrays the parts hold under key K. */
-type PartItem<K extends PartKey> = Part extends infer P
-  ? P extends Partial<Record<K, readonly (infer E)[]>>
-    ? E
-    : never
-  : never;
-// Not every part has every key, so the implementation reads the parts through the common optional shape;
-// the overload gives each call the element type of the key it asks for.
-function cat<K extends PartKey>(k: K): PartItem<K>[];
-function cat(k: string): unknown[] {
-  return parts.flatMap((p: Partial<Record<string, unknown[]>>) => p[k] || []);
+const parts: SectionPart[] = [intro, cap1, cap2, cap3, cap4, cap5, cap6];
+// Not every part has every list, so the implementation reads the parts through the common optional shape;
+// the overload gives each call the list type of the key it asks for.
+function cat<K extends keyof SectionPart>(k: K): NonNullable<SectionPart[K]>;
+function cat(k: keyof SectionPart): unknown[] {
+  return parts.flatMap((p: Partial<Record<keyof SectionPart, unknown[]>>) => p[k] || []);
 }
 
-export default {
+const section: Section = {
   id: 'capstones',
   title: 'Capstone Projects',
   track: 'competition',
@@ -40,3 +33,4 @@ Work in order if you can. Capstone 1 integrates a device; 2 and 3 add real commu
   troubleshooting: cat('troubleshooting'),
   refs: cat('refs'),
 };
+export default section;

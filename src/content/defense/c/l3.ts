@@ -1,4 +1,5 @@
 import { C, code, widget, SCOPE } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const WIFI_STA = C`
 wifi_config_t wifi_cfg = {
@@ -497,4 +498,4 @@ Design the security: (a) which pairing model the lock will end up with and what 
       ],
     },
   ],
-};
+} satisfies Lesson;

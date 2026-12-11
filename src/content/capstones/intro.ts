@@ -1,7 +1,10 @@
 // Capstone section: shared skills, the "how to run a project" intro lesson,
 // and section-level glossary / troubleshooting / refs.
 
-const skills = [
+import type { GlossaryTerm, Lesson, Reference, Skill, TroubleshootingEntry } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
+const skills: Skill[] = [
   { id: 'cap-method', name: 'Turn an open brief into requirements, milestones and a test plan', track: 'competition' },
   {
     id: 'cap-blockdiagram',
@@ -50,7 +53,7 @@ const skills = [
   },
 ];
 
-const introLesson = {
+const introLesson: Lesson = {
   id: 'cap-intro',
   title: 'How to run an open-ended project',
   minutes: 40,
@@ -345,7 +348,7 @@ Apply step 1 only, without designing anything yet. Separate the functional requi
   ],
 };
 
-const glossary = [
+const glossary: GlossaryTerm[] = [
   {
     term: 'Functional requirement',
     def: 'A testable statement of what the system must *do* (e.g. "reports a reading at least once per minute"). Distinguished from a security requirement, which states what an attacker must *not* be able to do.',
@@ -384,7 +387,7 @@ const glossary = [
   },
 ];
 
-const troubleshooting = [
+const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'Two peripherals work alone but not together once integrated.',
     area: 'Integration',
@@ -415,7 +418,7 @@ const troubleshooting = [
   },
 ];
 
-const refs = [
+const refs: Reference[] = [
   {
     org: 'MITRE',
     title: 'eCTF reference designs (mitre-cyber-academy, 2016–2025)',
@@ -454,4 +457,4 @@ const refs = [
   },
 ];
 
-export default { skills, lessons: [introLesson], labs: [], glossary, troubleshooting, refs };
+export default { skills, lessons: [introLesson], labs: [], glossary, troubleshooting, refs } satisfies SectionPart;

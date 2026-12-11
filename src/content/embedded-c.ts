@@ -4,8 +4,9 @@ import lessonsB from './embedded-c/lessons-b.ts';
 import lessonsC from './embedded-c/lessons-c.ts';
 import labs from './embedded-c/lab.ts';
 import { intro, skills, glossary, troubleshooting, refs } from './embedded-c/meta.ts';
+import type { Section } from '../core/types.ts';
 
-export default {
+const section: Section = {
   id: 'embedded-c',
   title: 'Embedded C',
   track: 'programming',
@@ -20,3 +21,4 @@ export default {
   troubleshooting,
   refs,
 };
+export default section;

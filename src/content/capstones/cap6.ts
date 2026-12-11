@@ -1,5 +1,5 @@
 // Capstone 6: eCTF-style secure hardware system (final integrative project).
-const lab = {
+const lab: Lab = {
   id: 'cap-6',
   title: 'Capstone 6: an eCTF-style secure hardware system',
   kind: 'Capstone',
@@ -520,4 +520,7 @@ export default {
       note: "A real reference design of similar shape; read it for structure, not as a source of this project's requirements.",
     },
   ],
-};
+} satisfies SectionPart;import type { Lab } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
+

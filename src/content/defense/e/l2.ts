@@ -1,4 +1,5 @@
 import { C, code, widget, OWN } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const SELF_CHECK = C`
 /* Illustrative fragment. Names are placeholders, not a vendor API. */
@@ -558,4 +559,4 @@ Propose a detection design within these limits. State what the meter itself chec
       ],
     },
   ],
-};
+} satisfies Lesson;

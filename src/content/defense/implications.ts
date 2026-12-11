@@ -6,7 +6,9 @@
 //
 // { lessonId: { md: 'the implication', see: ['lesson ids that teach it properly'] } }
 
-export default {
+import type { Implication } from '../../core/types.ts';
+
+const implications: Record<string, Implication> = {
   // ---- Foundations ----
   'fnd-toolchains': {
     md: `The compiler, linker and SDK decide what bytes end up in the device, so they are part of what you must trust. A build that fetches "the latest" toolchain or library can change without anyone on the team changing a line. Record exact versions, and check what you download against a published hash or signature.`,
@@ -145,3 +147,5 @@ export default {
     see: ['dbg-uart-recon', 'sec-b-boot-update-debug'],
   },
 };
+
+export default implications;

@@ -1,6 +1,8 @@
 // Skills, glossary, troubleshooting and references for part c: communication and network security.
 
-export const skills = [
+import type { GlossaryTerm, Reference, Skill, TroubleshootingEntry } from '../../../core/types.ts';
+
+export const skills: Skill[] = [
   {
     id: 'def-c-bus-threats',
     name: 'State what a party on a UART, I2C, SPI, CAN or USB link can observe, inject and impersonate, and decide which board-level links need authentication or encryption',
@@ -63,7 +65,7 @@ export const skills = [
   },
 ];
 
-export const glossary = [
+export const glossary: GlossaryTerm[] = [
   {
     term: 'Tamper boundary',
     def: 'The physical boundary an adversary in your threat model cannot cross without detection or great effort. Often a single chip package; an ordinary enclosure is not one. Links that leave it need protection according to what they carry.',
@@ -114,7 +116,7 @@ export const glossary = [
   },
 ];
 
-export const troubleshooting = [
+export const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'Authenticated CAN frames are rejected after the receiver was powered off for a while',
     area: 'Bus security',
@@ -172,7 +174,7 @@ export const troubleshooting = [
   },
 ];
 
-export const refs = [
+export const refs: Reference[] = [
   {
     org: 'IETF',
     title: 'RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3',

@@ -8,8 +8,9 @@ import {
   GATEKEEPER_REF,
   GATEKEEPER_REF_OUT,
 } from './code.ts';
+import type { CalloutBlock, Lab, LabStep } from '../../core/types.ts';
 
-export const SCENARIO_NOTE = {
+export const SCENARIO_NOTE: CalloutBlock = {
   t: 'callout',
   kind: 'note',
   title: 'An original course exercise',
@@ -25,7 +26,7 @@ export const METHOD = `Your work in every scenario has the same five parts:
 5. **Demonstrate** with tests, including negative tests, that every security requirement now holds, and record the evidence.`;
 
 // The step every scenario shares: build and run the insecure reference design with its harness.
-export const refStep = (file: string, code: string, out: string, md: string) => ({
+export const refStep = (file: string, code: string, out: string, md: string): LabStep => ({
   title: 'Build and run the reference design and its test harness',
   md: `${md}
 
@@ -58,7 +59,7 @@ Before reading the code, predict from the reference-design table which tests wil
   ],
 });
 
-const storage = {
+const storage: Lab = {
   id: 'ectf-sc-strongbox',
   title: 'Scenario 1: Strongbox, a secure storage device',
   kind: 'Scenario',
@@ -492,7 +493,7 @@ The harness in step 2 automates T-F3, T-F4, T-S1-1, T-S1-2, T-S2-1, T-S2-2, T-S4
   ],
 };
 
-const gatekeeper = {
+const gatekeeper: Lab = {
   id: 'ectf-sc-gatekeeper',
   title: 'Scenario 2: Gatekeeper, a credential and a reader',
   kind: 'Scenario',

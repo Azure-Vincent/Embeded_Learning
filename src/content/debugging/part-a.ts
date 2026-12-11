@@ -1,7 +1,10 @@
 // Debugging, part A: bench instruments and the debug UART.
 // Nothing here was run on physical hardware. Host programs marked host-tested were compiled and run with gcc.
 
-const skills = [
+import type { GlossaryTerm, Lesson, Reference, Skill, TroubleshootingEntry } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
+const skills: Skill[] = [
   {
     id: 'dbg-dmm-use',
     name: 'Choose the right multimeter mode and interpret what the reading does and does not prove',
@@ -20,7 +23,7 @@ const skills = [
   { id: 'dbg-uart-find', name: 'Find and safely connect to the debug UART of an unfamiliar board', track: 'hardware' },
 ];
 
-const lessons = [
+const lessons: Lesson[] = [
   // ------------------------------------------------------------------ 1
   {
     id: 'dbg-multimeter',
@@ -1231,7 +1234,7 @@ Physical obscurity, such as leaving a header unpopulated or removing silkscreen,
   },
 ];
 
-const glossary = [
+const glossary: GlossaryTerm[] = [
   {
     term: 'Burden voltage',
     def: "The voltage dropped across a multimeter's internal shunt when it measures current. It is subtracted from what the circuit under test receives.",
@@ -1270,7 +1273,7 @@ const glossary = [
   },
 ];
 
-const troubleshooting = [
+const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'Multimeter reads a correct rail voltage but the board resets under load',
     area: 'Power',
@@ -1317,7 +1320,7 @@ const troubleshooting = [
   },
 ];
 
-const refs = [
+const refs: Reference[] = [
   {
     org: 'sigrok',
     title: 'PulseView (logic analyser and scope GUI)',
@@ -1332,4 +1335,4 @@ const refs = [
   },
 ];
 
-export default { skills, lessons, labs: [], glossary, troubleshooting, refs };
+export default { skills, lessons, labs: [], glossary, troubleshooting, refs } satisfies SectionPart;

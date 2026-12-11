@@ -1,4 +1,5 @@
 import { C, code, widget, SCOPE } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const CT_EQUAL = C`
 #include <stdbool.h>
@@ -468,5 +469,5 @@ if (!pin_ok(input)) {
       ],
     },
   ],
-};
+} satisfies Lesson;
 export const TESTED = { CT_EQUAL, AUTH_TRY, PIN_CMP_FIXED };

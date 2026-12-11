@@ -1,7 +1,8 @@
 // eCTF preparation, lessons 4-6: reproducible builds and documentation, design review, readiness.
 import { FRAMING } from './prep-a.ts';
+import type { Lesson } from '../../core/types.ts';
 
-const builds = {
+const builds: Lesson = {
   id: 'ectf-prep-builds',
   title: 'Reproducible builds, testing and security documentation',
   minutes: 50,
@@ -345,7 +346,7 @@ Write down the path a secret takes from the secrets step to the flash image, as 
   ],
 };
 
-const review = {
+const review: Lesson = {
   id: 'ectf-prep-review',
   title: 'Reviewing a design for weaknesses',
   minutes: 90,
@@ -677,7 +678,7 @@ No handler is wrong. The weakness is in a build-time script, and its class is a 
   ],
 };
 
-const readiness = {
+const readiness: Lesson = {
   id: 'ectf-prep-readiness',
   title: 'Readiness: a checklist and a plan for the design phase',
   minutes: 35,

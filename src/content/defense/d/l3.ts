@@ -1,4 +1,5 @@
 import { C, PAPER } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const SECURITY_TXT = C`
 # Served at https://www.example.com/.well-known/security.txt
@@ -520,4 +521,4 @@ Decide what you owe to the users of the old product, and write the advisory text
       ],
     },
   ],
-};
+} satisfies Lesson;

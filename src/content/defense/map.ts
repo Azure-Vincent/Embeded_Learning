@@ -7,13 +7,23 @@ export const DEFINITION = `**Embedded Defense** is the application of cybersecur
 //   base   - embedded systems fundamentals the domain rests on (no security content is forced into these)
 //   apply  - where those fundamentals become security-relevant
 //   defend - specialised defensive techniques
-export const TIERS = [
+/** The keys of a domain that hold unit ids, in the order the map shows them. */
+export type Tier = 'base' | 'apply' | 'defend';
+/** One of the seven domains of the map. Each tier is a list of lesson and lab ids from any section. */
+export interface Domain extends Record<Tier, string[]> {
+  id: string;
+  title: string;
+  summary: string;
+  covers: string[];
+}
+
+export const TIERS: [Tier, string][] = [
   ['base', 'Fundamentals it rests on'],
   ['apply', 'Where it becomes a security question'],
   ['defend', 'Defensive techniques'],
 ];
 
-export const DOMAINS = [
+export const DOMAINS: Domain[] = [
   {
     id: 'hardware',
     title: 'Hardware security',

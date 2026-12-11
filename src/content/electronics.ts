@@ -3,8 +3,9 @@
 import lessonsA from './electronics/lessons-a.ts';
 import lessonsB from './electronics/lessons-b.ts';
 import labs from './electronics/labs.ts';
+import type { Section } from '../core/types.ts';
 
-export default {
+const section: Section = {
   id: 'electronics',
   title: 'Electronics',
   track: 'hardware',
@@ -729,3 +730,4 @@ export default {
     },
   ],
 };
+export default section;

@@ -1,7 +1,9 @@
 // Foundations, lessons 1-3: how the course works, the bench, Linux and serial devices.
 // Nothing here was run on physical hardware. Shell transcripts are representative, not captured from a board.
 
-const learning = {
+import type { Lesson } from '../../core/types.ts';
+
+const learning: Lesson = {
   id: 'fnd-how-to-learn',
   title: 'How this course works and how engineers learn',
   minutes: 35,
@@ -381,7 +383,7 @@ could be out of date.`,
   ],
 };
 
-const bench = {
+const bench: Lesson = {
   id: 'fnd-bench',
   title: 'Your hardware bench in three tiers',
   minutes: 45,
@@ -691,7 +693,7 @@ There is no single correct answer. A good answer names the observation each tool
   ],
 };
 
-const linux = {
+const linux: Lesson = {
   id: 'fnd-linux',
   title: 'Linux command line and Ubuntu setup for embedded work',
   minutes: 50,

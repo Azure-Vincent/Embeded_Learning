@@ -2,9 +2,12 @@
 // ESP-IDF listings: every complete program (a listing with app_main) is `idf-built`: compiled and linked for
 // the esp32 target with ESP-IDF v6.1 by tools/idf-check. Fragments are `idf-checked`: compiled inside a scratch
 // component against the v6.1 headers. Nothing here was run on a board.
+import type { GlossaryTerm, Lesson, Reference, Skill, TroubleshootingEntry } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
 const R = String.raw;
 
-const skills = [
+const skills: Skill[] = [
   { id: 'esp-choose-chip', name: 'Choose an ESP32 variant and module for a set of requirements', track: 'programming' },
   {
     id: 'esp-pin-plan',
@@ -71,7 +74,7 @@ const skills = [
   { id: 'esp-size', name: 'Analyse firmware size and fit an application into its partition', track: 'programming' },
 ];
 
-const lessons = [];
+const lessons: Lesson[] = [];
 
 // ───────────────────────────────────────────────────────────── 1. Architecture and variants
 lessons.push({
@@ -5424,7 +5427,7 @@ In any working project, add a function that writes through a NULL struct pointer
 });
 
 // ───────────────────────────────────────────────────────────── Glossary
-const glossary = [
+const glossary: GlossaryTerm[] = [
   {
     term: 'ESP-IDF',
     def: 'Espressif IoT Development Framework: the official SDK for ESP32-family chips, comprising a CMake build system, a FreeRTOS port, drivers and network stacks.',
@@ -5682,7 +5685,7 @@ const glossary = [
 ];
 
 // ───────────────────────────────────────────────────────────── Troubleshooting
-const troubleshooting = [
+const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'esptool: "Failed to connect ... No serial data received"',
     area: 'Flashing',
@@ -5890,7 +5893,7 @@ const troubleshooting = [
 // ───────────────────────────────────────────────────────────── References
 // docs.espressif.com and www.espressif.com URLs follow Espressif's standard documentation layout but could not be
 // load-tested from the authoring environment (see docs/FACTS.md, UNVERIFIED item 9); github.com URLs were reachable.
-const refs = [
+const refs: Reference[] = [
   {
     org: 'Espressif',
     title: 'ESP-IDF Programming Guide (stable, ESP32)',
@@ -6072,4 +6075,4 @@ const refs = [
   { org: 'FreeRTOS', title: 'FreeRTOS Kernel source', url: 'https://github.com/FreeRTOS/FreeRTOS-Kernel' },
 ];
 
-export default { skills, lessons, labs: [], glossary, troubleshooting, refs };
+export default { skills, lessons, labs: [], glossary, troubleshooting, refs } satisfies SectionPart;

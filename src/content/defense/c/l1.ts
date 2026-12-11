@@ -1,5 +1,6 @@
 import { code, widget, SCOPE } from './util.ts';
 import { CAN_AUTH } from './code.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const USB_AUTH = String.raw`# Embedded Linux host. Run as root on a device you own; paths depend on the bus topology.
 
@@ -487,4 +488,4 @@ Write down: (a) what an adversary who compromises the module can now do on the b
       ],
     },
   ],
-};
+} satisfies Lesson;

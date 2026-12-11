@@ -1,7 +1,8 @@
 // Security part A lab: harden a design on paper and in code.
 import { LAB_SKELETON, LAB_SOLUTION } from './code.ts';
+import type { Lab } from '../../../core/types.ts';
 
-const lab = {
+const lab: Lab = {
   id: 'sec-a-lab-harden',
   title: 'Harden a design on paper and in code',
   kind: 'Guided laboratory',

@@ -1,8 +1,9 @@
 // eCTF platforms track, lessons 1-3: year-by-year hardware, ESP32 as the learning platform, MAX78000FTHR.
 // Every hardware / tooling / year statement is taken from docs/FACTS.md. Nothing here was run on hardware.
 import { S, NOT_LOADED as N, src } from './src.ts';
+import type { Lesson } from '../../../core/types.ts';
 
-const history = {
+const history: Lesson = {
   id: 'ectf-plat-history',
   title: 'What MITRE eCTF is and how its hardware has changed',
   minutes: 35,
@@ -303,7 +304,7 @@ Task: assume next year's kit is announced with only a part number you have never
   ],
 };
 
-const esp32 = {
+const esp32: Lesson = {
   id: 'ectf-plat-esp32',
   title: 'ESP32 as the introductory platform',
   minutes: 40,
@@ -741,7 +742,7 @@ Take the table "why it is not a substitute" and turn each row into a question yo
   ],
 };
 
-const max78000 = {
+const max78000: Lesson = {
   id: 'ectf-plat-max78000',
   title: 'Analog Devices MAX78000FTHR (eCTF 2024 and 2025)',
   minutes: 50,

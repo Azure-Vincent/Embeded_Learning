@@ -1,4 +1,6 @@
 // Microcontroller architecture: guided laboratory.
+import type { Lab } from '../../core/types.ts';
+
 const R = String.raw;
 
 export default [
@@ -441,4 +443,4 @@ provided; a good answer is one a sceptical reviewer cannot poke holes in.`,
       },
     ],
   },
-];
+] satisfies Lab[];

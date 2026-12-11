@@ -1,6 +1,9 @@
 // Protocols, part C: framing, checksums and CRC, arbitration, troubleshooting.
 
 // Build a test frame for the parser C lab: SOF, LEN, payload, sum8(LEN + payload).
+import type { Lesson } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
 const frame = (s: string) => {
   const body = [s.length, ...[...s].map((c) => c.charCodeAt(0))];
   return (
@@ -203,7 +206,7 @@ int main(void)
 }
 `;
 
-const lessons = [
+const lessons: Lesson[] = [
   // ------------------------------------------------------------------ 9
   {
     id: 'proto-framing',
@@ -1737,4 +1740,4 @@ Walk the ladder with the known facts. Power: is the sensor's supply dipping when
   },
 ];
 
-export default { lessons };
+export default { lessons } satisfies SectionPart;

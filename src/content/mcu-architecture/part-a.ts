@@ -1,4 +1,6 @@
 // Microcontroller architecture, part A: what an MCU is, CPU execution, memory-mapped registers, memory types.
+import type { Lesson } from '../../core/types.ts';
+
 const R = String.raw;
 
 export default [
@@ -1342,4 +1344,4 @@ for security-critical firmware revisions, not for every build. Real anti-rollbac
       },
     ],
   },
-];
+] satisfies Lesson[];

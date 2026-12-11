@@ -1,6 +1,8 @@
 // Foundations lab: bring up the bench. Commands are written against the ESP-IDF v6.1 documentation sources.
 // None of this was run against a physical board; ESP-IDF itself was not installed in the authoring environment.
 
+import type { Lab } from '../../core/types.ts';
+
 export default {
   id: 'fnd-lab-bench',
   title: 'Lab: bring up your bench',
@@ -461,4 +463,4 @@ A board connected through the chip's own USB Serial/JTAG port (ESP32-S3, C3, C6)
       ],
     },
   ],
-};
+} satisfies Lab;

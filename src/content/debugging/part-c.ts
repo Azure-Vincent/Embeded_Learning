@@ -2,7 +2,10 @@
 // Tool output marked host-tested comes from examples/debugging/elfdemo, an x86-64 host ELF.
 // Thumb and RISC-V listings are from this app's bundled synthetic images (tools/fwimages), built with clang.
 
-const skills = [
+import type { GlossaryTerm, Lesson, Reference, Skill, TroubleshootingEntry } from '../../core/types.ts';
+import type { SectionPart } from '../part.ts';
+
+const skills: Skill[] = [
   {
     id: 'dbg-elf-inspect',
     name: 'Inspect an ELF with readelf, objdump, nm and size, and convert it to bin, hex and S-record',
@@ -30,7 +33,7 @@ const skills = [
   },
 ];
 
-const lessons = [
+const lessons: Lesson[] = [
   // ------------------------------------------------------------------ 10
   {
     id: 'dbg-formats-elf',
@@ -1719,7 +1722,7 @@ For every cell, record your evidence: a line in a linker script, a vendor docume
   },
 ];
 
-const glossary = [
+const glossary: GlossaryTerm[] = [
   {
     term: 'ELF',
     def: 'Executable and Linkable Format: the build output that holds code, data, load addresses, symbols and debug information.',
@@ -1829,7 +1832,7 @@ const glossary = [
   },
 ];
 
-const troubleshooting = [
+const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'Firmware crashes immediately after flashing a .bin',
     area: 'Firmware files',
@@ -1878,7 +1881,7 @@ const troubleshooting = [
   },
 ];
 
-const refs = [
+const refs: Reference[] = [
   {
     org: 'NSA',
     title: 'Ghidra software reverse engineering suite',
@@ -1931,4 +1934,4 @@ const refs = [
   },
 ];
 
-export default { skills, lessons, labs: [], glossary, troubleshooting, refs };
+export default { skills, lessons, labs: [], glossary, troubleshooting, refs } satisfies SectionPart;

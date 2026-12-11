@@ -1,9 +1,10 @@
 // Embedded C, part C: interrupt-safe programming, memory alignment, defensive C.
 import { C, clab, code } from './util.ts';
 import { writerLab, copyLab } from './labs-extra.ts';
+import type { Lesson } from '../../core/types.ts';
 
 /* ------------------------------------------------------------------ lesson 9 */
-const isrSafe = {
+const isrSafe: Lesson = {
   id: 'ec-interrupt-safe',
   title: 'Interrupt-safe programming',
   minutes: 65,
@@ -890,7 +891,7 @@ test-then-set itself.) The RTOS section extends this to tasks, where waiting *is
 };
 
 /* ------------------------------------------------------------------ lesson 10 */
-const alignment = {
+const alignment: Lesson = {
   id: 'ec-alignment',
   title: 'Memory alignment',
   minutes: 70,
@@ -1596,7 +1597,7 @@ code and enforced by the toolchain.`,
 };
 
 /* ------------------------------------------------------------------ lesson 11 */
-const defensive = {
+const defensive: Lesson = {
   id: 'ec-defensive-c',
   title: 'Defensive C',
   minutes: 70,

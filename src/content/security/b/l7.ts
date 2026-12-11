@@ -1,4 +1,5 @@
 import { C, code, widget, SCOPE } from './util.ts';
+import type { Lesson } from '../../../core/types.ts';
 
 const HARDENED = C`
 #include <stddef.h>
@@ -498,5 +499,5 @@ if (ok) {
       ],
     },
   ],
-};
+} satisfies Lesson;
 export const TESTED = { HARDENED, BOOT_FIXED };

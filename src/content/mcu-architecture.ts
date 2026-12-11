@@ -4,8 +4,9 @@ import partB from './mcu-architecture/part-b.ts';
 import partC from './mcu-architecture/part-c.ts';
 import partD from './mcu-architecture/part-d.ts';
 import labs from './mcu-architecture/lab.ts';
+import type { Section } from '../core/types.ts';
 
-export default {
+const section: Section = {
   id: 'mcu-architecture',
   title: 'Microcontroller Architecture',
   track: 'hardware',
@@ -686,3 +687,4 @@ datasheet, the text says so and tells you where to look. Nothing here was measur
     },
   ],
 };
+export default section;

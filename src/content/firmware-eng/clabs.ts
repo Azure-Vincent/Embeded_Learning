@@ -51,7 +51,9 @@ export const clRingPutGet = {
 - Indices wrap with \`& RB_MASK\`. Only \`rb_put\` may write \`rb_head\`; only \`rb_get\` may write \`rb_tail\`.
 
 \`main\` is the test bench: do not change it.`,
-  starter: rbHead + C`
+  starter:
+    rbHead +
+    C`
 /* Store one byte. Return false if the FIFO is full. */
 bool rb_put(uint8_t b)
 {
@@ -68,8 +70,11 @@ bool rb_get(uint8_t *b)
     (void)b;
     return false;
 }
-` + rbMain,
-  solution: rbHead + C`
+` +
+    rbMain,
+  solution:
+    rbHead +
+    C`
 /* Store one byte. Return false if the FIFO is full. */
 bool rb_put(uint8_t b)
 {
@@ -90,7 +95,8 @@ bool rb_get(uint8_t *b)
     rb_tail = (uint16_t)((tail + 1u) & RB_MASK);
     return true;
 }
-` + rbMain,
+` +
+    rbMain,
   tests: [{ name: 'fill, drain, wrap', stdout: 'accepted=7\nabc\ndefgXYZ\nempty=1 b=?\nhead=2 tail=2\n' }],
   hints: [
     'Empty is `head == tail`. If "full" were also `head == tail` you could not tell them apart, which is why one slot is sacrificed.',
@@ -159,7 +165,9 @@ export const clRingOffByOne = {
 Run the program. Scenario A stores 9 bytes into a FIFO that holds 7. Expected: 7 accepted, data \`1234567\`. Scenario B stores 3 bytes across the end of the array and expects \`count=3\`.
 
 There are **two** bugs, both in the two short helper functions at the top. Find and fix them. Do not change \`rb_put\`, \`rb_get\` or \`main\`.`,
-  starter: obHead + C`
+  starter:
+    obHead +
+    C`
 static bool rb_full(void)
 {
     return rb_head + 1u == rb_tail;
@@ -169,8 +177,11 @@ static int rb_count(void)
 {
     return rb_head - rb_tail;
 }
-` + obTail,
-  solution: obHead + C`
+` +
+    obTail,
+  solution:
+    obHead +
+    C`
 static bool rb_full(void)
 {
     return ((rb_head + 1u) & RB_MASK) == rb_tail;
@@ -180,8 +191,11 @@ static int rb_count(void)
 {
     return (int)((rb_head - rb_tail) & RB_MASK);
 }
-` + obTail,
-  tests: [{ name: 'burst and wrapped count', stdout: 'A: accepted=7 count=7\nA: data=1234567\nB: head=1 tail=6 count=3\n' }],
+` +
+    obTail,
+  tests: [
+    { name: 'burst and wrapped count', stdout: 'A: accepted=7 count=7\nA: data=1234567\nB: head=1 tail=6 count=3\n' },
+  ],
   hints: [
     'Trace scenario A by hand: after 7 puts, `head` is 7 and `tail` is 0. What does `rb_head + 1u == rb_tail` evaluate to?',
     '`7 + 1` is 8, and no index is ever 8. The comparison must use the *wrapped* next index. After the bad eighth put, head wraps to 0 = tail, which is the definition of empty: seven good bytes vanish.',
@@ -245,7 +259,9 @@ Fix \`frame_parse\` so that it returns \`false\` **without writing anything** to
 3. the checksum is wrong.
 
 A frame of exactly \`PAYLOAD_MAX\` bytes is legal. The test bench checks that the session still holds the last *good* frame after every rejected one.`,
-  starter: frHead + C`
+  starter:
+    frHead +
+    C`
 static bool frame_parse(session_t *s, const uint8_t *in, size_t n)
 {
     uint8_t len = in[0];
@@ -257,8 +273,11 @@ static bool frame_parse(session_t *s, const uint8_t *in, size_t n)
     for (i = 0; i < len; i++) sum = (uint8_t)(sum + in[1 + i]);
     return sum == in[1 + len];
 }
-` + frMain,
-  solution: frHead + C`
+` +
+    frMain,
+  solution:
+    frHead +
+    C`
 static bool frame_parse(session_t *s, const uint8_t *in, size_t n)
 {
     uint8_t len;
@@ -277,8 +296,14 @@ static bool frame_parse(session_t *s, const uint8_t *in, size_t n)
     s->len = len;
     return true;
 }
-` + frMain,
-  tests: [{ name: 'good, oversized, truncated, bad checksum, maximum', stdout: 'good=1 len=3\nevil=0\ntrunc=0\ncut=0\nnone=0\nbadsum=0\nkept: len=3 payload=abc\nfull=1\nis_admin=0\n' }],
+` +
+    frMain,
+  tests: [
+    {
+      name: 'good, oversized, truncated, bad checksum, maximum',
+      stdout: 'good=1 len=3\nevil=0\ntrunc=0\ncut=0\nnone=0\nbadsum=0\nkept: len=3 payload=abc\nfull=1\nis_admin=0\n',
+    },
+  ],
   hints: [
     'There are two different bounds: the size of the *destination* (`PAYLOAD_MAX`) and the number of bytes actually *received* (`n`). A parser has to check the length field against both.',
     'A frame with `len` payload bytes occupies `len + 2` bytes in total. Compare that with `n` before reading `in[1 + len]`.',
@@ -334,7 +359,9 @@ export const clStackPaint = {
 - \`stack_high_water()\` returns how many words have **never been written**: count from index 0 upward while the word still equals \`PAINT\`, and stop at the first word that differs.
 
 The stack is used from the top index downward, so untouched words are at the low indices.`,
-  starter: spHead + C`
+  starter:
+    spHead +
+    C`
 void stack_paint(void)
 {
     /* TODO */
@@ -346,8 +373,11 @@ uint32_t stack_high_water(void)
     /* TODO */
     return 0;
 }
-` + spMain,
-  solution: spHead + C`
+` +
+    spMain,
+  solution:
+    spHead +
+    C`
 void stack_paint(void)
 {
     uint32_t i;
@@ -361,8 +391,14 @@ uint32_t stack_high_water(void)
     while (n < STACK_WORDS && task_stack[n] == PAINT) n++;
     return n;
 }
-` + spMain,
-  tests: [{ name: 'high-water mark only ever shrinks', stdout: 'fresh: free=64\nafter 10: free=54\nafter 40: free=24\nafter 5: free=24\nafter 64: free=0\n' }],
+` +
+    spMain,
+  tests: [
+    {
+      name: 'high-water mark only ever shrinks',
+      stdout: 'fresh: free=64\nafter 10: free=54\nafter 40: free=24\nafter 5: free=24\nafter 64: free=0\n',
+    },
+  ],
   hints: [
     'Painting is a plain loop over all `STACK_WORDS` entries.',
     'Scan from index 0. The loop needs two conditions: still inside the array, and the word still equals `PAINT`.',
@@ -398,14 +434,19 @@ export const clRecursion = {
   prompt: `\`sum_samples\` adds up a buffer recursively: one stack frame per sample. With 10 samples that is harmless. With 12000 samples it needs 12000 frames, and Bench-MCU has 64 KiB of RAM for *everything*.
 
 Run it and read the failure. Then rewrite \`sum_samples\` so that its stack use does not depend on \`n\`. Keep the signature.`,
-  starter: rcHead + C`
+  starter:
+    rcHead +
+    C`
 uint32_t sum_samples(const uint8_t *p, uint32_t n)
 {
     if (n == 0u) return 0u;
     return p[0] + sum_samples(p + 1, n - 1u);    /* one frame per element */
 }
-` + rcMain,
-  solution: rcHead + C`
+` +
+    rcMain,
+  solution:
+    rcHead +
+    C`
 uint32_t sum_samples(const uint8_t *p, uint32_t n)
 {
     uint32_t sum = 0u;
@@ -413,7 +454,8 @@ uint32_t sum_samples(const uint8_t *p, uint32_t n)
     for (i = 0u; i < n; i++) sum += p[i];        /* one frame, whatever n is */
     return sum;
 }
-` + rcMain,
+` +
+    rcMain,
   tests: [{ name: 'small and large buffers', stdout: 'sum(10)=45\nsum(all)=90000\n' }],
   hints: [
     'Each call pushes at least a return address, a saved frame pointer and the two arguments. Multiply by 12000 and compare with 64 KiB.',
@@ -468,7 +510,9 @@ export const clDebounce = {
 | \`BTN_MAYBE_UP\` | raw 1 | back to \`BTN_DOWN\` |
 
 Anything not listed: stay. The test bench prints one letter per tick for the state after the step.`,
-  starter: dbHead + C`
+  starter:
+    dbHead +
+    C`
 /* Advance the machine by one sample. Returns 1 when a press is confirmed. */
 int debounce_step(int raw)
 {
@@ -489,8 +533,11 @@ int debounce_step(int raw)
     (void)raw;
     return 0;
 }
-` + dbMain,
-  solution: dbHead + C`
+` +
+    dbMain,
+  solution:
+    dbHead +
+    C`
 /* Advance the machine by one sample. Returns 1 when a press is confirmed. */
 int debounce_step(int raw)
 {
@@ -520,7 +567,8 @@ int debounce_step(int raw)
     }
     return 0;
 }
-` + dbMain,
+` +
+    dbMain,
   tests: [{ name: 'bouncy press, glitch, second press', stdout: 'uududduddDDDDDUDUUDUUuuuudduuuuddDDUU\npresses=2\n' }],
   hints: [
     'Each `case` only needs to look at `raw` and at `btn_count`. Nothing waits: the function returns immediately every time.',
@@ -557,7 +605,9 @@ Rewrite the loop body so that it **never waits**. Each pass should
 2. call \`poll_button()\`.
 
 The test passes when all 6 toggles happen *and* the button was polled at least 5 times per toggle.`,
-  starter: nbHead + C`
+  starter:
+    nbHead +
+    C`
 int main(void)
 {
     uint32_t toggles = 0;
@@ -581,7 +631,9 @@ int main(void)
     return 0;
 }
 `,
-  solution: nbHead + C`
+  solution:
+    nbHead +
+    C`
 int main(void)
 {
     uint32_t toggles = 0;
@@ -603,7 +655,13 @@ int main(void)
     return 0;
 }
 `,
-  tests: [{ name: 'six toggles, button polled throughout', stdout: 'toggles=6 responsive=1\n', regs: { GPIO_DIR: 1, GPIO_OUT: 0 } }],
+  tests: [
+    {
+      name: 'six toggles, button polled throughout',
+      stdout: 'toggles=6 responsive=1\n',
+      regs: { GPIO_DIR: 1, GPIO_OUT: 0 },
+    },
+  ],
   hints: [
     'The inner `while` is the problem: it is a delay, just spelled differently.',
     'Turn "wait until the flag is set" into "if the flag is set, handle it". An `if` instead of a `while`.',
@@ -656,7 +714,9 @@ export const clLineReceiver = {
 - In \`LINE_DISCARD\`: throw bytes away until \`'\\n'\`, then go back to \`LINE_COLLECT\` (returning \`false\`: the damaged line is never reported).
 
 A line of exactly 16 characters must be accepted. \`main\` is the test bench.`,
-  starter: lrHead + C`
+  starter:
+    lrHead +
+    C`
 /* Feed one byte. Returns true when a complete line is ready in line_buf. */
 bool line_feed(uint8_t c)
 {
@@ -664,8 +724,11 @@ bool line_feed(uint8_t c)
     (void)c;
     return false;
 }
-` + lrMain,
-  solution: lrHead + C`
+` +
+    lrMain,
+  solution:
+    lrHead +
+    C`
 /* Feed one byte. Returns true when a complete line is ready in line_buf. */
 bool line_feed(uint8_t c)
 {
@@ -694,10 +757,19 @@ bool line_feed(uint8_t c)
     }
     return false;
 }
-` + lrMain,
+` +
+    lrMain,
   tests: [
-    { name: 'two endings, an over-long line, recovery', uartRx: 'LOCK\r\nSTATUS\nTHIS LINE IS MUCH TOO LONG TO FIT\nOK\n', stdout: '[LOCK]\n[STATUS]\n[OK]\noverlong=1\n' },
-    { name: 'exactly 16 characters is accepted', uartRx: '0123456789ABCDEF\n0123456789ABCDEFG\n\nPIN 4921\n', stdout: '[0123456789ABCDEF]\n[]\n[PIN 4921]\noverlong=1\n' },
+    {
+      name: 'two endings, an over-long line, recovery',
+      uartRx: 'LOCK\r\nSTATUS\nTHIS LINE IS MUCH TOO LONG TO FIT\nOK\n',
+      stdout: '[LOCK]\n[STATUS]\n[OK]\noverlong=1\n',
+    },
+    {
+      name: 'exactly 16 characters is accepted',
+      uartRx: '0123456789ABCDEF\n0123456789ABCDEFG\n\nPIN 4921\n',
+      stdout: '[0123456789ABCDEF]\n[]\n[PIN 4921]\noverlong=1\n',
+    },
   ],
   hints: [
     'Handle `\\r` first with an early return, then `switch (line_state)`.',
@@ -758,7 +830,9 @@ Fill in \`next_state\` and write \`fsm_step\`.
 | LOCKOUT | stay | stay | LOCKED0 | stay |
 
 \`fsm_step\` must return the current state unchanged if either index is out of range. Input letters: \`g\` good PIN, \`b\` bad PIN, \`t\` timeout, \`l\` lock. The test bench also sends \`?\` (an event number outside the table) and \`#\` (it calls \`fsm_step\` with state 7 and prints \`k\` if 7 comes back).`,
-  starter: tdHead + C`
+  starter:
+    tdHead +
+    C`
 /* Row = current state, column = event. */
 static const uint8_t next_state[N_STATES][N_EVENTS] = {
     /*               GOOD_PIN     BAD_PIN      TIMEOUT      LOCK        */
@@ -775,8 +849,11 @@ state_t fsm_step(state_t st, event_t ev)
     (void)ev;
     return st;
 }
-` + tdMain,
-  solution: tdHead + C`
+` +
+    tdMain,
+  solution:
+    tdHead +
+    C`
 /* Row = current state, column = event. */
 static const uint8_t next_state[N_STATES][N_EVENTS] = {
     /*               GOOD_PIN     BAD_PIN      TIMEOUT      LOCK        */
@@ -792,7 +869,8 @@ state_t fsm_step(state_t st, event_t ev)
     if ((unsigned)st >= N_STATES || (unsigned)ev >= N_EVENTS) return st;
     return (state_t)next_state[st][ev];
 }
-` + tdMain,
+` +
+    tdMain,
   tests: [
     { name: 'two bad PINs then a good one', stdin: 'bbg', stdout: '12U\n' },
     { name: 'lockout ignores the right PIN until timeout', stdin: 'bbbgltg', stdout: '12XXX0U\n' },
@@ -887,7 +965,9 @@ Complete the **fake backend**:
 - \`fake_hal\` must point at these two functions.
 
 The test bench runs 2.6 simulated seconds and prints every LED write the application made. It then runs on to 20 s, which is more writes than the log can hold: the fake must stop recording at 31 entries and must not damage the variables next to the log.`,
-  starter: fhHead + C`
+  starter:
+    fhHead +
+    C`
 static void fake_led_write(int on)
 {
     /* TODO: record the call */
@@ -905,8 +985,11 @@ static uint32_t todo_millis(void) { return 0; }
 
 /* TODO: make this table point at the fake functions */
 static const hal_t fake_hal = { todo_led, todo_millis };
-` + fhMain,
-  solution: fhHead + C`
+` +
+    fhMain,
+  solution:
+    fhHead +
+    C`
 static void fake_led_write(int on)
 {
     if (fake_log_len < sizeof fake_log - 1u) {
@@ -921,8 +1004,14 @@ static uint32_t fake_millis(void)
 }
 
 static const hal_t fake_hal = { fake_led_write, fake_millis };
-` + fhMain,
-  tests: [{ name: 'LED writes over 2.6 simulated seconds', stdout: 'led calls: 010101\ncount=6\nafter 20 s: count=31 now=20000\n' }],
+` +
+    fhMain,
+  tests: [
+    {
+      name: 'LED writes over 2.6 simulated seconds',
+      stdout: 'led calls: 010101\ncount=6\nafter 20 s: count=31 now=20000\n',
+    },
+  ],
   hints: [
     'The fake does not *do* anything with the LED. It only remembers that it was asked.',
     'The initialiser order follows the struct: `{ fake_led_write, fake_millis }`.',
@@ -961,7 +1050,9 @@ export const clTimeout = {
 Give the wait a budget. \`uart_getc(out, max_polls)\` must
 - return \`DRV_OK\` and store the byte in \`*out\` as soon as \`RX_AVAIL\` is set,
 - return \`DRV_TIMEOUT\` (leaving \`*out\` alone) after checking the status \`max_polls\` times without success.`,
-  starter: toHead + C`
+  starter:
+    toHead +
+    C`
 drv_status_t uart_getc(uint8_t *out, uint32_t max_polls)
 {
     (void)max_polls;
@@ -971,8 +1062,11 @@ drv_status_t uart_getc(uint8_t *out, uint32_t max_polls)
     *out = (uint8_t)UART_DATA;
     return DRV_OK;
 }
-` + toMain,
-  solution: toHead + C`
+` +
+    toMain,
+  solution:
+    toHead +
+    C`
 drv_status_t uart_getc(uint8_t *out, uint32_t max_polls)
 {
     while ((UART_STATUS & UART_RX_AVAIL) == 0u) {
@@ -982,7 +1076,8 @@ drv_status_t uart_getc(uint8_t *out, uint32_t max_polls)
     *out = (uint8_t)UART_DATA;
     return DRV_OK;
 }
-` + toMain,
+` +
+    toMain,
   tests: [
     { name: 'two bytes, then silence', uartRx: 'AB', stdout: 'got A\ngot B\ntimeout, c=?\n' },
     { name: 'nothing connected at all', uartRx: '', stdout: 'timeout, c=?\ntimeout, c=?\ntimeout, c=?\n' },
@@ -1031,7 +1126,9 @@ export const clUartTx = {
 - \`uart_putc(byte)\` waits until \`TX_READY\` is set in \`UART_STATUS\`, then writes the byte to \`UART_DATA\` and returns \`DRV_OK\`. If \`TX_READY\` has not appeared after \`TX_POLL_LIMIT\` checks it returns \`DRV_TIMEOUT\` without writing.
 
 The starter "works" in the sense that it compiles and returns OK. Run it and look at what actually comes out of the UART. Then add \`uart_init\` only and run again before you fix \`uart_putc\`: which characters arrive?`,
-  starter: txHead + C`
+  starter:
+    txHead +
+    C`
 void uart_init(void)
 {
     /* TODO */
@@ -1042,8 +1139,11 @@ drv_status_t uart_putc(uint8_t byte)
     UART_DATA = byte;        /* fires bytes at the transmitter without asking if it is ready */
     return DRV_OK;
 }
-` + txMain,
-  solution: txHead + C`
+` +
+    txMain,
+  solution:
+    txHead +
+    C`
 void uart_init(void)
 {
     UART_CTRL |= UART_ENABLE;
@@ -1059,7 +1159,8 @@ drv_status_t uart_putc(uint8_t byte)
     UART_DATA = byte;                                /* this write starts the transmission */
     return DRV_OK;
 }
-` + txMain,
+` +
+    txMain,
   tests: [{ name: 'every byte arrives, in order', uartTx: 'T=2A\r\n', stdout: 'failed=0\n' }],
   hints: [
     'Set a bit without disturbing the others: `UART_CTRL |= UART_ENABLE;`',
@@ -1149,7 +1250,9 @@ The temperature is a **12-bit two's-complement number, left-justified** in the 1
 - \`tsense_read_millic(bus, addr, out)\`: read the two temperature bytes and store the temperature in thousandths of a degree in \`*out\`. On any error return the code and **leave \`*out\` unchanged**. A NULL \`bus\` or \`out\` is \`TS_ERR_ARG\`.
 
 The driver must use only \`bus->write_read\`. It has no idea which pins or which I2C peripheral are underneath.`,
-  starter: i2Head + C`
+  starter:
+    i2Head +
+    C`
 int tsense_init(const i2c_bus_t *bus, uint8_t addr)
 {
     /* TODO */
@@ -1163,8 +1266,11 @@ int tsense_read_millic(const i2c_bus_t *bus, uint8_t addr, int32_t *out)
     (void)bus; (void)addr; (void)out;
     return TS_OK;
 }
-` + i2Main,
-  solution: i2Head + C`
+` +
+    i2Main,
+  solution:
+    i2Head +
+    C`
 int tsense_init(const i2c_bus_t *bus, uint8_t addr)
 {
     uint8_t reg = TSENSE_REG_ID;
@@ -1191,8 +1297,15 @@ int tsense_read_millic(const i2c_bus_t *bus, uint8_t addr, int32_t *out)
     *out = counts * 625 / 10;                            /* 62.5 m°C per count, integer maths  */
     return TS_OK;
 }
-` + i2Main,
-  tests: [{ name: 'identify, positive, negative, missing device, wrong chip', stdout: 'init=0\ninit wrong addr=-1\nrc=0 mC=25500\nrc=0 mC=-250\nrc=-1 mC=777\nnull out=-3\nnull bus=-3 mC=777 init=-3\ninit wrong id=-2\n' }],
+` +
+    i2Main,
+  tests: [
+    {
+      name: 'identify, positive, negative, missing device, wrong chip',
+      stdout:
+        'init=0\ninit wrong addr=-1\nrc=0 mC=25500\nrc=0 mC=-250\nrc=-1 mC=777\nnull out=-3\nnull bus=-3 mC=777 init=-3\ninit wrong id=-2\n',
+    },
+  ],
   hints: [
     'A register read is one transaction: send 1 byte (the register number), then read N bytes. That is exactly what `write_read` offers.',
     'Combine the bytes as `((uint16_t)rx[0] << 8) | rx[1]`, then cast to `int16_t` so that a set top bit becomes a negative number.',
@@ -1260,15 +1373,20 @@ export const clImageHeader = {
 4. \`ver_major\` is at least \`min_major\`, else \`IMG_ERR_ROLLBACK\`.
 
 Copy the header out of the byte buffer with \`memcpy\` rather than casting the pointer: the buffer may not be aligned for a \`uint32_t\`. Watch the arithmetic in check 3: the image called \`huge\` claims a length of \`0xFFFFFFF8\`.`,
-  starter: ihHead + C`
+  starter:
+    ihHead +
+    C`
 int image_check(const uint8_t *img, uint32_t avail, uint16_t min_major)
 {
     /* TODO */
     (void)img; (void)avail; (void)min_major;
     return IMG_OK;
 }
-` + ihMain,
-  solution: ihHead + C`
+` +
+    ihMain,
+  solution:
+    ihHead +
+    C`
 int image_check(const uint8_t *img, uint32_t avail, uint16_t min_major)
 {
     image_header_t h;
@@ -1281,8 +1399,15 @@ int image_check(const uint8_t *img, uint32_t avail, uint16_t min_major)
     if (h.ver_major < min_major) return IMG_ERR_ROLLBACK;
     return IMG_OK;
 }
-` + ihMain,
-  tests: [{ name: 'good, short, bad magic, rollback, too long, wrapping length, check order', stdout: 'good=0\nshort=-1\nshort, bad magic=-1\nmagic=-2\nrollback=-4\nlonger=-3\nold and longer=-3\nhuge=-3\nheader only=-3\nzero length=0\n' }],
+` +
+    ihMain,
+  tests: [
+    {
+      name: 'good, short, bad magic, rollback, too long, wrapping length, check order',
+      stdout:
+        'good=0\nshort=-1\nshort, bad magic=-1\nmagic=-2\nrollback=-4\nlonger=-3\nold and longer=-3\nhuge=-3\nheader only=-3\nzero length=0\n',
+    },
+  ],
   hints: [
     'Declare a local `image_header_t h;` and `memcpy(&h, img, sizeof h);` after you know there are at least 16 bytes.',
     'The obvious length check is `sizeof h + h.length > avail`. Work out `16 + 0xFFFFFFF8` in 32-bit arithmetic.',
@@ -1340,7 +1465,9 @@ space for an object of type 'char'
 Here the same code runs on Bench-MCU with a flag placed right after the buffer, so you can see what the stray write does. Run it: \`unlocked\` ends up non-zero although nothing in the program ever sets it.
 
 Fix \`line_feed\`. Requirements: at most \`LINE_CAP - 1\` characters are stored (the last byte of \`buf\` is for the terminator); a line that does not fit is dropped entirely, including its tail; the following line must still be received. The test bench sends the 30-character line, then a 23-character line (must be kept), a 24-character line (must be dropped) and \`STATUS\`.`,
-  starter: saHead + C`
+  starter:
+    saHead +
+    C`
 static bool discarding;
 
 static bool line_feed(console_t *con, uint8_t c)
@@ -1358,8 +1485,11 @@ static bool line_feed(console_t *con, uint8_t c)
     (void)discarding;
     return false;
 }
-` + saMain,
-  solution: saHead + C`
+` +
+    saMain,
+  solution:
+    saHead +
+    C`
 static bool discarding;
 
 static bool line_feed(console_t *con, uint8_t c)
@@ -1381,8 +1511,14 @@ static bool line_feed(console_t *con, uint8_t c)
     con->buf[con->len++] = (char)c;
     return false;
 }
-` + saMain,
-  tests: [{ name: 'over-long lines dropped, longest legal line kept, neighbour intact', stdout: 'line: 12345678901234567890123\nline: STATUS\nlines=2 unlocked=0\n' }],
+` +
+    saMain,
+  tests: [
+    {
+      name: 'over-long lines dropped, longest legal line kept, neighbour intact',
+      stdout: 'line: 12345678901234567890123\nline: STATUS\nlines=2 unlocked=0\n',
+    },
+  ],
   hints: [
     '`buf` has indices 0 to 23. With the check `len > LINE_CAP`, what is the largest `len` at which a byte is still stored?',
     'It stores at index 24, which is `unlocked`. The check has to stop storing while there is still one byte left for `\\0`: `len >= LINE_CAP - 1u`.',
@@ -1438,7 +1574,9 @@ export const clParseTests = {
 Fourteen unit tests are already written in \`main\`. Run them and read which ones fail. Fix \`parse_u8\` until the last line reads \`14 passed, 0 failed\`.
 
 Contract: return \`true\` and store the value only if the string is one or more decimal digits and the value is 0–255. Otherwise return \`false\` and do not write to \`*out\`.`,
-  starter: puHead + C`
+  starter:
+    puHead +
+    C`
 bool parse_u8(const char *s, uint8_t *out)
 {
     uint8_t value = 0;
@@ -1450,8 +1588,11 @@ bool parse_u8(const char *s, uint8_t *out)
     *out = value;
     return true;
 }
-` + puMain,
-  solution: puHead + C`
+` +
+    puMain,
+  solution:
+    puHead +
+    C`
 bool parse_u8(const char *s, uint8_t *out)
 {
     uint32_t value = 0;                        /* wider than the result, so overflow is visible */
@@ -1465,7 +1606,8 @@ bool parse_u8(const char *s, uint8_t *out)
     *out = (uint8_t)value;
     return true;
 }
-` + puMain,
+` +
+    puMain,
   tests: [{ name: 'all fourteen unit tests pass', stdout: '14 passed, 0 failed\n' }],
   hints: [
     'Six tests fail, with two different causes. Start with `""`: how many times does the loop body run?',
@@ -1659,7 +1801,9 @@ Write the Bench-MCU HAL above it: the five functions declared at the top.
 Register names and bit meanings are in the Bench-MCU reference (\`docs/BENCH_MCU.md\`).
 
 The tests check the UART replies, the pin directions, that the latch is **still open** 250 000 simulator ticks after a correct PIN (2500 timer periods: a \`hal_millis\` that counts calls instead of timer expiries has relocked by then) and that it **does close** once 5000 ms have been counted. If the simulator stops with "probably an infinite loop", your \`hal_millis\` is not advancing.`,
-  starter: ptHead + C`
+  starter:
+    ptHead +
+    C`
 /* ======================= Your port: the HAL for Bench-MCU ================================== */
 static uint32_t s_ms;
 
@@ -1692,8 +1836,11 @@ void hal_gpio_write(hal_pin_t pin, bool level)
     /* TODO */
     (void)pin; (void)level;
 }
-` + ptApp,
-  solution: ptHead + C`
+` +
+    ptApp,
+  solution:
+    ptHead +
+    C`
 /* ======================= Your port: the HAL for Bench-MCU ================================== */
 static uint32_t s_ms;
 
@@ -1736,15 +1883,38 @@ void hal_gpio_write(hal_pin_t pin, bool level)
     uint32_t bit = (pin == HAL_PIN_LATCH) ? PIN_LATCH_BIT : PIN_LED_BIT;
     if (level) GPIO_SET = bit; else GPIO_CLR = bit;
 }
-` + ptApp,
+` +
+    ptApp,
   tests: [
-    { name: 'status, wrong PIN, right PIN: latch high and still high 2500 timer periods later', uartRx: 'STATUS\nPIN 0000\nPIN 4921\nSTATUS\n', ticks: 250000, uartTx: 'LOCKED\nDENIED\nOK\nUNLOCKED\n', regs: { GPIO_OUT: 0x10, GPIO_DIR: { value: 0x30, mask: 0x30 } } },
-    { name: 'the latch closes by itself once 5000 ms have been counted', uartRx: 'PIN 4921\n', uartTx: 'OK\n', gpioTrace: { mask: 0x30, values: [0x10, 0x00] }, regs: { GPIO_OUT: 0x00 } },
-    { name: 'three wrong PINs: lockout LED on, right PIN refused', uartRx: 'PIN 1\r\nPIN 2\r\nPIN 3\r\nPIN 4921\r\n', uartTx: 'DENIED\nDENIED\nLOCKOUT\nLOCKOUT\n', regs: { GPIO_OUT: 0x20 } },
-    { name: 'unlock then explicit lock: both pins low', uartRx: 'PIN 4921\nLOCK\nBOGUS\n', uartTx: 'OK\nOK\nERR\n', regs: { GPIO_OUT: 0x00 } },
+    {
+      name: 'status, wrong PIN, right PIN: latch high and still high 2500 timer periods later',
+      uartRx: 'STATUS\nPIN 0000\nPIN 4921\nSTATUS\n',
+      ticks: 250000,
+      uartTx: 'LOCKED\nDENIED\nOK\nUNLOCKED\n',
+      regs: { GPIO_OUT: 0x10, GPIO_DIR: { value: 0x30, mask: 0x30 } },
+    },
+    {
+      name: 'the latch closes by itself once 5000 ms have been counted',
+      uartRx: 'PIN 4921\n',
+      uartTx: 'OK\n',
+      gpioTrace: { mask: 0x30, values: [0x10, 0x00] },
+      regs: { GPIO_OUT: 0x00 },
+    },
+    {
+      name: 'three wrong PINs: lockout LED on, right PIN refused',
+      uartRx: 'PIN 1\r\nPIN 2\r\nPIN 3\r\nPIN 4921\r\n',
+      uartTx: 'DENIED\nDENIED\nLOCKOUT\nLOCKOUT\n',
+      regs: { GPIO_OUT: 0x20 },
+    },
+    {
+      name: 'unlock then explicit lock: both pins low',
+      uartRx: 'PIN 4921\nLOCK\nBOGUS\n',
+      uartTx: 'OK\nOK\nERR\n',
+      regs: { GPIO_OUT: 0x00 },
+    },
   ],
   hints: [
-    'Start with `hal_uart_read` and `hal_uart_write`: with those two alone the first test\'s UART output appears.',
+    "Start with `hal_uart_read` and `hal_uart_write`: with those two alone the first test's UART output appears.",
     '`hal_uart_write` is the same counted wait for `TX_READY` you wrote in the UART driver exercise.',
     '`hal_gpio_write`: map the pin enum to its bit, then write that bit to `GPIO_SET` or `GPIO_CLR`. Writing to `GPIO_OUT` directly would also work but needs a read-modify-write.',
     'Do not forget `GPIO_DIR` in `hal_init`: a pin that is not an output does not drive, whatever you write to the latch.',
@@ -1756,6 +1926,21 @@ Two honest limitations of this port. \`hal_millis\` only notices one timer expir
 };
 
 export const ALL_CLABS = {
-  clRingPutGet, clRingOffByOne, clFrameBounds, clStackPaint, clRecursion, clDebounce, clNonBlocking, clLineReceiver,
-  clTableFsm, clFakeHal, clTimeout, clUartTx, clI2cSensor, clImageHeader, clSanitizerFix, clParseTests, clPortBench,
+  clRingPutGet,
+  clRingOffByOne,
+  clFrameBounds,
+  clStackPaint,
+  clRecursion,
+  clDebounce,
+  clNonBlocking,
+  clLineReceiver,
+  clTableFsm,
+  clFakeHal,
+  clTimeout,
+  clUartTx,
+  clI2cSensor,
+  clImageHeader,
+  clSanitizerFix,
+  clParseTests,
+  clPortBench,
 };

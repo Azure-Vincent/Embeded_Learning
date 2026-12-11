@@ -7,7 +7,8 @@ export default [
     id: 'mcu-gpio-arch',
     title: 'GPIO architecture',
     minutes: 40,
-    summary: 'What sits between a register bit and a package pin: direction, output latch, input synchroniser, the pin multiplexer, pulls and drive strength.',
+    summary:
+      'What sits between a register bit and a package pin: direction, output latch, input synchroniser, the pin multiplexer, pulls and drive strength.',
     skills: ['mcu-sk-gpio', 'mcu-sk-bitops'],
     blocks: [
       `## What the GPIO block does
@@ -23,7 +24,10 @@ motor misses a step. The cause is explained under "Why set and clear registers e
 
 The electronics section covered the pin's output transistors and input thresholds. Here is the digital logic behind them.`,
 
-      { t: 'figure', caption: 'One GPIO pin, simplified. Real chips add analogue switches, wake-up logic and interrupt edge detectors.',
+      {
+        t: 'figure',
+        caption:
+          'One GPIO pin, simplified. Real chips add analogue switches, wake-up logic and interrupt edge detectors.',
         svg: `<svg viewBox="0 0 660 300" xmlns="http://www.w3.org/2000/svg" font-family="monospace" font-size="12" fill="currentColor" stroke="currentColor">
   <g fill="none" stroke-width="1.5">
     <rect x="10" y="30" width="130" height="34" rx="4"/><rect x="10" y="84" width="130" height="34" rx="4"/>
@@ -48,7 +52,8 @@ The electronics section covered the pin's output transistors and input threshold
     <text x="352" y="210" fill="var(--sig2)">Schmitt input</text><text x="258" y="252">2-FF sync</text>
     <text x="150" y="290">input path also feeds peripherals and the interrupt edge detector</text>
   </g>
-</svg>` },
+</svg>`,
+      },
 
       `**Registers you will find on every MCU, under different names:**
 
@@ -129,22 +134,46 @@ the function, the peripheral is running but connected to nothing.
   faster edges and more current, but more ringing, EMI and supply noise. Use the lowest setting that meets your timing.
 - **Open-drain mode**: only the low-side transistor is used. Required for shared lines such as I2C.`,
 
-      { t: 'predict',
+      {
+        t: 'predict',
         q: 'Pin 4 is configured as an output and firmware writes 1 to its output latch. The pin is accidentally shorted to ground on the PCB. What do the output register and the input register read?',
         choices: [
-          { t: 'Both read 1', why: 'One of these registers is a flip-flop your code wrote; the other reports a voltage. Which voltage is on the pin?' },
-          { t: 'Output register 1, input register 0', ok: true, why: 'The latch still holds what was written; the input path samples the real pin, which the short holds low.' },
-          { t: 'Both read 0, because the short forces the latch low', why: 'A pin cannot write back into the output flip-flop; there is no path from pad to latch.' },
+          {
+            t: 'Both read 1',
+            why: 'One of these registers is a flip-flop your code wrote; the other reports a voltage. Which voltage is on the pin?',
+          },
+          {
+            t: 'Output register 1, input register 0',
+            ok: true,
+            why: 'The latch still holds what was written; the input path samples the real pin, which the short holds low.',
+          },
+          {
+            t: 'Both read 0, because the short forces the latch low',
+            why: 'A pin cannot write back into the output flip-flop; there is no path from pad to latch.',
+          },
         ],
-        reveal: 'This difference is a free diagnostic. After driving a pin, read it back through the input register: a mismatch means a short, contention with another driver, or a pin that is not muxed to GPIO at all. Also note the output transistor is now sourcing its short-circuit current; that is how pins get damaged.' },
+        reveal:
+          'This difference is a free diagnostic. After driving a pin, read it back through the input register: a mismatch means a short, contention with another driver, or a pin that is not muxed to GPIO at all. Also note the output transistor is now sourcing its short-circuit current; that is how pins get damaged.',
+      },
 
-      { t: 'callout', kind: 'mistake', title: 'Configuring the peripheral but not the pin',
-        md: 'The UART is enabled, the baud rate is right, the transmit register accepts bytes, and the scope shows a flat line. The peripheral is working; its TX signal was never routed to the pin. On every chip, "bring up a peripheral" has three separate steps: enable its clock (and power, on MSPM0), select the pin function, then configure the peripheral.' },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'Configuring the peripheral but not the pin',
+        md: 'The UART is enabled, the baud rate is right, the transmit register accepts bytes, and the scope shows a flat line. The peripheral is working; its TX signal was never routed to the pin. On every chip, "bring up a peripheral" has three separate steps: enable its clock (and power, on MSPM0), select the pin function, then configure the peripheral.',
+      },
 
-      { t: 'callout', kind: 'decision', title: 'Internal pull-up or external resistor?',
-        md: 'Use the internal pull for buttons and for defining unused inputs: it costs nothing. Use an external resistor when the value matters (I2C rise time, a defined level *before* firmware runs, for example on a MOSFET gate or a strapping pin) because internal pulls are off at reset on most chips and their value is loosely specified.' },
+      {
+        t: 'callout',
+        kind: 'decision',
+        title: 'Internal pull-up or external resistor?',
+        md: 'Use the internal pull for buttons and for defining unused inputs: it costs nothing. Use an external resistor when the value matters (I2C rise time, a defined level *before* firmware runs, for example on a MOSFET gate or a strapping pin) because internal pulls are off at reset on most chips and their value is loosely specified.',
+      },
 
-      { t: 'widget', name: 'c-lab', title: 'C lab: change outputs with no read-modify-write',
+      {
+        t: 'widget',
+        name: 'c-lab',
+        title: 'C lab: change outputs with no read-modify-write',
         props: {
           title: 'Atomic set, clear and toggle',
           prompt: `Bench-MCU has write-only \`GPIO_SET\` (offset \`0x0C\`), \`GPIO_CLR\` (\`0x10\`) and \`GPIO_TOGGLE\` (\`0x14\`) registers. The predefined header already declares them.
@@ -200,28 +229,47 @@ int main(void)
 }
 `,
           tests: [
-            { name: 'pin 5 set, pin 0 cleared, pin 9 toggled, others unchanged', regs: { GPIO_OUT: 0x0332, GPIO_DIR: 0x0333 }, stdoutIncludes: 'OUT=332', noWarning: 'write-only' },
-            { name: 'the latch changes in three single-pin steps: set 5, clear 0, toggle 9', gpioTrace: [0x0113, 0x0133, 0x0132, 0x0332] },
+            {
+              name: 'pin 5 set, pin 0 cleared, pin 9 toggled, others unchanged',
+              regs: { GPIO_OUT: 0x0332, GPIO_DIR: 0x0333 },
+              stdoutIncludes: 'OUT=332',
+              noWarning: 'write-only',
+            },
+            {
+              name: 'the latch changes in three single-pin steps: set 5, clear 0, toggle 9',
+              gpioTrace: [0x0113, 0x0133, 0x0132, 0x0332],
+            },
           ],
           hints: [
             'Work out the expected result by hand first: start \`0x0113\`, set bit 5, clear bit 0, toggle bit 9. Which register does each of those three jobs?',
             'Each of the three registers takes a mask: a 1 means "act on this pin", a 0 means "leave it". So each statement names exactly one pin.',
             'These registers are write-only. Use \`=\`, never \`|=\`: an OR would first read a register that has no meaningful read value. The first statement is \`GPIO_SET = (1u << 5);\`.',
           ],
-          explain: 'Each statement compiles to a single store. An interrupt can arrive between any two of them, change other pins of the port, and nothing is lost, because no statement carries a stale copy of the latch.',
-        } },
+          explain:
+            'Each statement compiles to a single store. An interrupt can arrive between any two of them, change other pins of the port, and nothing is lost, because no statement carries a stale copy of the latch.',
+        },
+      },
 
-      { t: 'exercise',
+      {
+        t: 'exercise',
         prompt: `Main code runs \`GPIO_OUT ^= 0x08;\` (toggle pin 3). \`GPIO_OUT\` is \`0x00\` beforehand. An interrupt handler that executes \`GPIO_OUT |= 0x80;\` (set pin 7) runs after main's load and before main's store. What is \`GPIO_OUT\` after both have finished? Answer in hex.`,
         hints: [
           'Each of the two statements is three steps: load, modify, store. Write the six steps in the order they really execute.',
-          'Main\'s load happened before the interrupt. Does anything refresh main\'s copy after the handler has run?',
+          "Main's load happened before the interrupt. Does anything refresh main's copy after the handler has run?",
           'The handler makes the latch 0x80. Main then computes its new value from the copy it loaded earlier (0x00), not from 0x80, and stores that.',
         ],
-        answer: { type: 'text', accept: ['^\\s*(0x)?0?8h?\\s*$'], nudge: 'Which copy of the register does main store back?' },
-        solution: `Main loads \`0x00\`. The handler sets the latch to \`0x80\`. Main stores \`0x00 ^ 0x08 = 0x08\`. Final value **0x08**: pin 7 is low again and the step pulse lasted only as long as the gap between handler exit and main's store, perhaps a hundred nanoseconds. With \`GPIO_TOGGLE = 0x08\` and \`GPIO_SET = 0x80\` the result would be \`0x88\`.` },
+        answer: {
+          type: 'text',
+          accept: ['^\\s*(0x)?0?8h?\\s*$'],
+          nudge: 'Which copy of the register does main store back?',
+        },
+        solution: `Main loads \`0x00\`. The handler sets the latch to \`0x80\`. Main stores \`0x00 ^ 0x08 = 0x08\`. Final value **0x08**: pin 7 is low again and the step pulse lasted only as long as the gap between handler exit and main's store, perhaps a hundred nanoseconds. With \`GPIO_TOGGLE = 0x08\` and \`GPIO_SET = 0x80\` the result would be \`0x88\`.`,
+      },
 
-      { t: 'widget', name: 'c-lab', title: 'C lab: catch the lost update, then remove it',
+      {
+        t: 'widget',
+        name: 'c-lab',
+        title: 'C lab: catch the lost update, then remove it',
         props: {
           title: 'A read-modify-write that loses step edges',
           prompt: `Now make the bug from the opening problem happen. A timer interrupt produces one edge on the stepper STEP pin (pin 7) per period and checks, each time it runs, that the pin is still in the state it left it in. Main code blinks the status LED on pin 3 two hundred times.
@@ -337,15 +385,21 @@ int main(void)
 }
 `,
           tests: [
-            { name: 'the LED still toggles 200 times, the stepper keeps stepping, and no edge is lost', stdoutIncludes: 'led_ok=1 stepping=1 lost=0', noWarning: 'write-only' },
+            {
+              name: 'the LED still toggles 200 times, the stepper keeps stepping, and no edge is lost',
+              stdoutIncludes: 'led_ok=1 stepping=1 lost=0',
+              noWarning: 'write-only',
+            },
           ],
           hints: [
             'Run the starter first. \`lost\` is not zero. Between which two of the three statements in \`led_toggle()\` must the handler run for an edge to be undone?',
             'The damage is done by the STORE: it writes back a copy of the whole port taken before the handler changed pin 7. Which Bench-MCU register changes pin 3 without needing a copy of the port at all?',
             'Replace the three statements with one write of the pin-3 mask to \`GPIO_TOGGLE\`.',
           ],
-          explain: 'With \`GPIO_TOGGLE = (1u << 3);\` main never holds a copy of the port, so there is nothing stale to write back; the handler can run before or after that single store and both changes survive. Disabling interrupts around the three statements would also work, at the cost of interrupt latency. In the starter the handler lands in the gap dozens of times in 200 passes only because the simulated timer is absurdly fast compared with the loop; on a real board the same bug might show once an hour, which makes it far harder to find.',
-        } },
+          explain:
+            'With \`GPIO_TOGGLE = (1u << 3);\` main never holds a copy of the port, so there is nothing stale to write back; the handler can run before or after that single store and both changes survive. Disabling interrupts around the three statements would also work, at the cost of interrupt latency. In the starter the handler lands in the gap dozens of times in 200 passes only because the simulated timer is absurdly fast compared with the loop; on a real board the same bug might show once an hour, which makes it far harder to find.',
+        },
+      },
 
       `## Harder application
 
@@ -356,36 +410,120 @@ of these moments, and whether anything conflicts: (a) during reset, (b) in the R
 general lesson: a pin has a life before \`main()\`, and external parts see all of it.`,
     ],
     quiz: [
-      { q: 'Why does writing a mask to a "set" register avoid the race that `OUT |= mask` has?', kind: 'arch', choices: [
-        { t: 'It is one store with no preceding load, so no stale copy exists', ok: true, why: 'The hardware performs the OR inside the peripheral in the same clock cycle as the write.' },
-        { t: 'The set register disables interrupts while it is written', why: 'No masking takes place; the benefit comes from removing the software read step.' },
-        { t: 'The compiler emits an atomic instruction for that register', why: 'The compiler emits an ordinary store. Atomicity comes from how the register is implemented in hardware.' },
-      ] },
-      { q: 'A pin is an input with no pull and nothing connected. Reading it returns:', kind: 'circuit', choices: [
-        { t: 'An unpredictable level that can change with nearby signals', ok: true, why: 'A floating CMOS input has no defined voltage; it follows leakage and coupled noise.' },
-        { t: '0, because with nothing driving the pin there is no voltage on it', why: '"Not driven" is not the same as "driven low"; no current path defines the voltage.' },
-        { t: '1, because CMOS inputs default high when left open', why: 'A default high level requires a pull-up, which is not enabled here.' },
-      ] },
-      { q: 'A UART transmits correctly according to its status flags, but the TX pin never moves. What is the first thing to check?', kind: 'arch', choices: [
-        { t: 'Whether the pin\'s function select routes UART TX to it', ok: true, why: 'Without the mux setting the pin remains a GPIO or high-impedance, whatever the UART does.' },
-        { t: 'Whether the baud rate divisor is correct, since a wrong one stops the output', why: 'A wrong divisor still produces edges on the pin, only at the wrong rate.' },
-        { t: 'Whether the receive FIFO is full, which pauses the transmitter', why: 'Receive state does not gate the transmitter\'s pin.' },
-      ] },
-      { q: 'What does the Schmitt trigger on a digital input provide?', kind: 'circuit', choices: [
-        { t: 'Separate rising and falling thresholds, so a slow edge gives one transition', ok: true, why: 'Hysteresis stops the input from chattering while the voltage passes through the threshold region.' },
-        { t: 'Protection of the pin against voltages above the supply rail', why: 'Over-voltage is handled (to a limited extent) by clamp structures, not by the input buffer\'s thresholds.' },
-        { t: 'Removal of mechanical switch bounce, so buttons need no debouncing', why: 'Bounce is a real, full-swing series of edges lasting milliseconds; hysteresis of a few hundred millivolts does not hide it.' },
-      ] },
-      { q: 'On the original ESP32, a design needs an output with an internal pull-up on GPIO35. What is the problem?', kind: 'circuit', choices: [
-        { t: 'GPIO34–39 are input-only and have no internal pulls', ok: true, why: 'These pads lack output drivers and pull resistors; no register setting changes that.' },
-        { t: 'GPIO35 is connected to the module flash', why: 'The flash pins on the module are a different group of pins.' },
-        { t: 'GPIO35 is a strapping pin, so its level is fixed by the boot mode', why: 'The strapping pins on this chip are a different set; check the list in the pin documentation.' },
-      ] },
-      { q: 'Why choose a lower drive-strength setting when the timing budget allows it?', kind: 'circuit', choices: [
-        { t: 'Slower edges reduce ringing, radiated noise and supply bounce', ok: true, why: 'Edge rate, not frequency, determines the high-frequency content of a signal.' },
-        { t: 'It lowers the output high voltage, which protects whatever the pin drives', why: 'Drive strength changes available current and edge speed, not the logic-high voltage into a light load.' },
-        { t: 'It makes the pin 5 V tolerant', why: 'Voltage tolerance is a property of the pad structure and is not changed by drive settings.' },
-      ] },
+      {
+        q: 'Why does writing a mask to a "set" register avoid the race that `OUT |= mask` has?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'It is one store with no preceding load, so no stale copy exists',
+            ok: true,
+            why: 'The hardware performs the OR inside the peripheral in the same clock cycle as the write.',
+          },
+          {
+            t: 'The set register disables interrupts while it is written',
+            why: 'No masking takes place; the benefit comes from removing the software read step.',
+          },
+          {
+            t: 'The compiler emits an atomic instruction for that register',
+            why: 'The compiler emits an ordinary store. Atomicity comes from how the register is implemented in hardware.',
+          },
+        ],
+      },
+      {
+        q: 'A pin is an input with no pull and nothing connected. Reading it returns:',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'An unpredictable level that can change with nearby signals',
+            ok: true,
+            why: 'A floating CMOS input has no defined voltage; it follows leakage and coupled noise.',
+          },
+          {
+            t: '0, because with nothing driving the pin there is no voltage on it',
+            why: '"Not driven" is not the same as "driven low"; no current path defines the voltage.',
+          },
+          {
+            t: '1, because CMOS inputs default high when left open',
+            why: 'A default high level requires a pull-up, which is not enabled here.',
+          },
+        ],
+      },
+      {
+        q: 'A UART transmits correctly according to its status flags, but the TX pin never moves. What is the first thing to check?',
+        kind: 'arch',
+        choices: [
+          {
+            t: "Whether the pin's function select routes UART TX to it",
+            ok: true,
+            why: 'Without the mux setting the pin remains a GPIO or high-impedance, whatever the UART does.',
+          },
+          {
+            t: 'Whether the baud rate divisor is correct, since a wrong one stops the output',
+            why: 'A wrong divisor still produces edges on the pin, only at the wrong rate.',
+          },
+          {
+            t: 'Whether the receive FIFO is full, which pauses the transmitter',
+            why: "Receive state does not gate the transmitter's pin.",
+          },
+        ],
+      },
+      {
+        q: 'What does the Schmitt trigger on a digital input provide?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'Separate rising and falling thresholds, so a slow edge gives one transition',
+            ok: true,
+            why: 'Hysteresis stops the input from chattering while the voltage passes through the threshold region.',
+          },
+          {
+            t: 'Protection of the pin against voltages above the supply rail',
+            why: "Over-voltage is handled (to a limited extent) by clamp structures, not by the input buffer's thresholds.",
+          },
+          {
+            t: 'Removal of mechanical switch bounce, so buttons need no debouncing',
+            why: 'Bounce is a real, full-swing series of edges lasting milliseconds; hysteresis of a few hundred millivolts does not hide it.',
+          },
+        ],
+      },
+      {
+        q: 'On the original ESP32, a design needs an output with an internal pull-up on GPIO35. What is the problem?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'GPIO34–39 are input-only and have no internal pulls',
+            ok: true,
+            why: 'These pads lack output drivers and pull resistors; no register setting changes that.',
+          },
+          {
+            t: 'GPIO35 is connected to the module flash',
+            why: 'The flash pins on the module are a different group of pins.',
+          },
+          {
+            t: 'GPIO35 is a strapping pin, so its level is fixed by the boot mode',
+            why: 'The strapping pins on this chip are a different set; check the list in the pin documentation.',
+          },
+        ],
+      },
+      {
+        q: 'Why choose a lower drive-strength setting when the timing budget allows it?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'Slower edges reduce ringing, radiated noise and supply bounce',
+            ok: true,
+            why: 'Edge rate, not frequency, determines the high-frequency content of a signal.',
+          },
+          {
+            t: 'It lowers the output high voltage, which protects whatever the pin drives',
+            why: 'Drive strength changes available current and edge speed, not the logic-high voltage into a light load.',
+          },
+          {
+            t: 'It makes the pin 5 V tolerant',
+            why: 'Voltage tolerance is a property of the pad structure and is not changed by drive settings.',
+          },
+        ],
+      },
     ],
   },
 
@@ -394,7 +532,8 @@ general lesson: a pin has a life before \`main()\`, and external parts see all o
     id: 'mcu-clocks',
     title: 'Clock systems and oscillators',
     minutes: 40,
-    summary: 'Every flip-flop in the chip waits for a clock edge. Where those edges come from, how accurate they are, and what happens to a peripheral whose clock is off.',
+    summary:
+      'Every flip-flop in the chip waits for a clock edge. Where those edges come from, how accurate they are, and what happens to a peripheral whose clock is off.',
     skills: ['mcu-sk-clock'],
     blocks: [
       `## What the clock system does
@@ -432,7 +571,9 @@ Sources feed a multiplexer that selects the **system clock**; dividers derive th
 peripheral bus clocks; each peripheral then has a **clock gate**, an enable bit that passes or blocks the clock to
 that peripheral's flip-flops.`,
 
-      { t: 'ascii', caption: 'A generic clock tree. Draw this for any new chip before writing a driver.',
+      {
+        t: 'ascii',
+        caption: 'A generic clock tree. Draw this for any new chip before writing a driver.',
         text: R`  internal RC ──┐
   crystal ──────┼─► [ MUX ] ─► SYSCLK ─► [ /div ] ─► CPU clock
   crystal ─► PLL┘                 │
@@ -440,7 +581,8 @@ that peripheral's flip-flops.`,
                                   │                                     ├─[gate]─► TIMER0
                                   │                                     └─[gate]─► ADC
   32.768 kHz crystal ─────────────┴─► RTC, low-power timers
-  low-power RC ─────────────────────► watchdog, wake-up timer` },
+  low-power RC ─────────────────────► watchdog, wake-up timer`,
+      },
 
       `### A peripheral with its clock off ignores you
 
@@ -490,14 +632,27 @@ Peripheral clocks are enabled and held in reset through system-level registers; 
 the CPU clock is switched below 80 MHz to save power, the APB clock follows the CPU clock, and with it every
 baud rate and timer period derived from it: the driver must be told.`,
 
-      { t: 'predict',
+      {
+        t: 'predict',
         q: 'A driver for TIMER0 writes its reload register, then enables the timer clock gate, then starts the timer. The reload value was 1000. What period does the timer run with?',
         choices: [
-          { t: '1000 counts: the write was stored and took effect once the clock arrived', why: 'Storing a value needs a clock edge at the register. Was there one at the time of the write?' },
-          { t: 'Whatever the reload register\'s reset value gives', ok: true, why: 'With the gate closed the register never clocked the data in. Only accesses after the gate opens count.' },
-          { t: 'The timer does not run at all, because its configuration is incomplete', why: 'The start command came after the gate was opened, so it does take effect; it is the earlier write that vanished.' },
+          {
+            t: '1000 counts: the write was stored and took effect once the clock arrived',
+            why: 'Storing a value needs a clock edge at the register. Was there one at the time of the write?',
+          },
+          {
+            t: "Whatever the reload register's reset value gives",
+            ok: true,
+            why: 'With the gate closed the register never clocked the data in. Only accesses after the gate opens count.',
+          },
+          {
+            t: 'The timer does not run at all, because its configuration is incomplete',
+            why: 'The start command came after the gate was opened, so it does take effect; it is the earlier write that vanished.',
+          },
         ],
-        reveal: 'Order matters: clock (and power), then reset release if the chip has one, then configuration, then enable. A driver that "sometimes works" depending on what ran before it usually has this ordering wrong and is being rescued by another driver that shares the same gate.' },
+        reveal:
+          'Order matters: clock (and power), then reset release if the chip has one, then configuration, then enable. A driver that "sometimes works" depending on what ran before it usually has this ordering wrong and is being rescued by another driver that shares the same gate.',
+      },
 
       `## Worked example: is the internal oscillator good enough?
 
@@ -514,16 +669,29 @@ ceiling, before any cable effects. Marginal, and it will fail first when the two
 temperatures. Fit a crystal, lower the baud rate tolerance requirement with a protocol that resynchronises more
 often, or calibrate the RC oscillator against a known reference.`,
 
-      { t: 'callout', kind: 'mistake', title: 'Changing the system clock and forgetting everything derived from it',
-        md: 'Baud divisors, timer prescalers, ADC sample times, flash wait states and the SysTick reload were all computed for the old frequency. Switching the clock source without recomputing them breaks every one at once. Keep one function that owns the clock configuration, and derive the rest from a single \`system_clock_hz\` value.' },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'Changing the system clock and forgetting everything derived from it',
+        md: 'Baud divisors, timer prescalers, ADC sample times, flash wait states and the SysTick reload were all computed for the old frequency. Switching the clock source without recomputing them breaks every one at once. Keep one function that owns the clock configuration, and derive the rest from a single \`system_clock_hz\` value.',
+      },
 
-      { t: 'callout', kind: 'decision', title: 'RC or crystal?',
-        md: `Choose the internal RC when cost, board area, start-up time and sleep current dominate and the only timing-sensitive interface is a UART to a crystal-clocked partner. Choose a crystal when the chip has a radio, USB or CAN, when two RC-clocked devices must talk at high baud rates, or when you keep wall-clock time. Many designs use both: RC for a fast wake, crystal once it has stabilised.` },
+      {
+        t: 'callout',
+        kind: 'decision',
+        title: 'RC or crystal?',
+        md: `Choose the internal RC when cost, board area, start-up time and sleep current dominate and the only timing-sensitive interface is a UART to a crystal-clocked partner. Choose a crystal when the chip has a radio, USB or CAN, when two RC-clocked devices must talk at high baud rates, or when you keep wall-clock time. Many designs use both: RC for a fast wake, crystal once it has stabilised.`,
+      },
 
-      { t: 'callout', kind: 'security', title: 'The clock is an attack surface',
-        md: 'An attacker who controls an external clock input can insert one short cycle (a clock glitch) so that an instruction is fetched or executed incorrectly, for instance skipping the branch after a signature check. Internal oscillators are harder to glitch than an external clock pin. The fault-injection material in the security section builds on this lesson\'s clock tree.' },
+      {
+        t: 'callout',
+        kind: 'security',
+        title: 'The clock is an attack surface',
+        md: "An attacker who controls an external clock input can insert one short cycle (a clock glitch) so that an instruction is fetched or executed incorrectly, for instance skipping the branch after a signature check. Internal oscillators are harder to glitch than an external clock pin. The fault-injection material in the security section builds on this lesson's clock tree.",
+      },
 
-      { t: 'exercise',
+      {
+        t: 'exercise',
         prompt: `A UART divides its clock by an integer divisor: baud = f_clk / divisor. With f_clk = 8,000,000 Hz and a target of 115,200 baud, choose the nearest integer divisor and give the resulting baud-rate error in percent (sign not required, one decimal place).`,
         hints: [
           'What divisor would give exactly 115,200 baud? It will not be a whole number; the register only holds whole numbers.',
@@ -531,7 +699,8 @@ often, or calibrate the RC oscillator against a known reference.`,
           'Actual baud = 8,000,000 / 69. Error = (actual − target) / target, as a percentage.',
         ],
         answer: { type: 'number', value: 0.6, tol: 0.1, unit: '%' },
-        solution: `Divisor 69 → 8,000,000 / 69 = 115,942 baud. Error = (115,942 − 115,200) / 115,200 = **+0.64 %**. That leaves about 1.3 % of the ±2 % budget for the oscillator itself.` },
+        solution: `Divisor 69 → 8,000,000 / 69 = 115,942 baud. Error = (115,942 − 115,200) / 115,200 = **+0.64 %**. That leaves about 1.3 % of the ±2 % budget for the oscillator itself.`,
+      },
 
       `## Harder application
 
@@ -543,36 +712,120 @@ the window must cover about ±3.5 s. Radio protocols resynchronise on every exch
 and the energy spent listening, small.)`,
     ],
     quiz: [
-      { q: 'A register write to a peripheral has no effect and reads back zero. The address is correct. What is the most likely cause?', kind: 'arch', choices: [
-        { t: 'The peripheral\'s clock gate or power enable is off', ok: true, why: 'Without a clock the register flip-flops cannot capture the written value.' },
-        { t: 'The register is volatile, so the value written was not retained', why: 'That is a C type qualifier affecting the compiler, not a hardware property that discards writes.' },
-        { t: 'The CPU is running too fast for the peripheral to capture the write', why: 'The bus protocol handles speed differences with wait states; writes are not silently dropped for being fast.' },
-      ] },
-      { q: 'Why can a UART link fail when one end heats up, although both ends are set to the same baud rate?', kind: 'circuit', choices: [
-        { t: 'An RC oscillator drifts with temperature, so the bit times stop matching', ok: true, why: 'The configured divisor is the same, but the clock it divides has changed.' },
-        { t: 'Heat raises the resistance of the wire enough to attenuate the signal', why: 'Copper resistance changes by a fraction of an ohm over this range, far too little to affect logic levels.' },
-        { t: 'The divisor register loses its value at high temperature', why: 'Registers hold their contents across the whole operating range; it is the analogue oscillator that moves.' },
-      ] },
-      { q: 'What does a PLL do to the accuracy of its reference?', kind: 'concept', choices: [
-        { t: 'It preserves it: the output has the same fractional error', ok: true, why: 'The loop locks output to a ratio of the reference, so ppm error carries through unchanged.' },
-        { t: 'It improves it, because the loop filter removes the error', why: 'The loop filters short-term jitter, but a reference that is 1 % fast produces an output that is 1 % fast.' },
-        { t: 'It multiplies the fractional error by the multiplication factor', why: 'The absolute error in hertz scales, but the fractional error, which is what baud rates care about, does not.' },
-      ] },
-      { q: 'Why is 32.768 kHz used for real-time clock crystals?', kind: 'concept', choices: [
-        { t: 'It is 2^15 Hz, so a 15-stage binary divider yields exactly 1 Hz', ok: true, why: 'A power-of-two frequency needs only a ripple counter to produce seconds.' },
-        { t: 'It is the lowest frequency at which a quartz crystal can be made to oscillate', why: 'Lower-frequency resonators exist; this value was chosen for the divider arithmetic and low power.' },
-        { t: 'It divides exactly into the common UART baud rates', why: 'Standard baud rates are multiples of 300, which do not divide evenly from this frequency.' },
-      ] },
-      { q: 'Firmware lowers the CPU clock from 80 MHz to 20 MHz to save power, and the UART output becomes garbage. Why?', kind: 'code', choices: [
-        { t: 'The baud divisor was computed for the old clock and not recalculated', ok: true, why: 'Baud rate is clock divided by divisor; a quarter of the clock with the same divisor gives a quarter of the baud rate.' },
-        { t: 'UARTs cannot run from a clock below 80 MHz', why: 'A UART needs only a clock comfortably above the baud rate; 20 MHz is ample for 115,200.' },
-        { t: 'The transmit pin loses its function select when the clock changes', why: 'Pin multiplexing is independent of clock frequency.' },
-      ] },
-      { q: 'Which peripheral is most reasonably clocked from a separate low-power RC oscillator rather than the main system clock?', kind: 'arch', choices: [
-        { t: 'The watchdog', ok: true, why: 'It must keep running if the main clock fails or the system clock is misconfigured, and in sleep modes.' },
-        { t: 'The USB interface', why: 'USB requires timing accuracy of a small fraction of a percent, far beyond a low-power RC.' },
-        { t: 'The CPU core', why: 'Running the CPU at tens of kilohertz is possible but is a deliberate low-power mode, not the normal arrangement.' },
-      ] },
+      {
+        q: 'A register write to a peripheral has no effect and reads back zero. The address is correct. What is the most likely cause?',
+        kind: 'arch',
+        choices: [
+          {
+            t: "The peripheral's clock gate or power enable is off",
+            ok: true,
+            why: 'Without a clock the register flip-flops cannot capture the written value.',
+          },
+          {
+            t: 'The register is volatile, so the value written was not retained',
+            why: 'That is a C type qualifier affecting the compiler, not a hardware property that discards writes.',
+          },
+          {
+            t: 'The CPU is running too fast for the peripheral to capture the write',
+            why: 'The bus protocol handles speed differences with wait states; writes are not silently dropped for being fast.',
+          },
+        ],
+      },
+      {
+        q: 'Why can a UART link fail when one end heats up, although both ends are set to the same baud rate?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'An RC oscillator drifts with temperature, so the bit times stop matching',
+            ok: true,
+            why: 'The configured divisor is the same, but the clock it divides has changed.',
+          },
+          {
+            t: 'Heat raises the resistance of the wire enough to attenuate the signal',
+            why: 'Copper resistance changes by a fraction of an ohm over this range, far too little to affect logic levels.',
+          },
+          {
+            t: 'The divisor register loses its value at high temperature',
+            why: 'Registers hold their contents across the whole operating range; it is the analogue oscillator that moves.',
+          },
+        ],
+      },
+      {
+        q: 'What does a PLL do to the accuracy of its reference?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'It preserves it: the output has the same fractional error',
+            ok: true,
+            why: 'The loop locks output to a ratio of the reference, so ppm error carries through unchanged.',
+          },
+          {
+            t: 'It improves it, because the loop filter removes the error',
+            why: 'The loop filters short-term jitter, but a reference that is 1 % fast produces an output that is 1 % fast.',
+          },
+          {
+            t: 'It multiplies the fractional error by the multiplication factor',
+            why: 'The absolute error in hertz scales, but the fractional error, which is what baud rates care about, does not.',
+          },
+        ],
+      },
+      {
+        q: 'Why is 32.768 kHz used for real-time clock crystals?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'It is 2^15 Hz, so a 15-stage binary divider yields exactly 1 Hz',
+            ok: true,
+            why: 'A power-of-two frequency needs only a ripple counter to produce seconds.',
+          },
+          {
+            t: 'It is the lowest frequency at which a quartz crystal can be made to oscillate',
+            why: 'Lower-frequency resonators exist; this value was chosen for the divider arithmetic and low power.',
+          },
+          {
+            t: 'It divides exactly into the common UART baud rates',
+            why: 'Standard baud rates are multiples of 300, which do not divide evenly from this frequency.',
+          },
+        ],
+      },
+      {
+        q: 'Firmware lowers the CPU clock from 80 MHz to 20 MHz to save power, and the UART output becomes garbage. Why?',
+        kind: 'code',
+        choices: [
+          {
+            t: 'The baud divisor was computed for the old clock and not recalculated',
+            ok: true,
+            why: 'Baud rate is clock divided by divisor; a quarter of the clock with the same divisor gives a quarter of the baud rate.',
+          },
+          {
+            t: 'UARTs cannot run from a clock below 80 MHz',
+            why: 'A UART needs only a clock comfortably above the baud rate; 20 MHz is ample for 115,200.',
+          },
+          {
+            t: 'The transmit pin loses its function select when the clock changes',
+            why: 'Pin multiplexing is independent of clock frequency.',
+          },
+        ],
+      },
+      {
+        q: 'Which peripheral is most reasonably clocked from a separate low-power RC oscillator rather than the main system clock?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'The watchdog',
+            ok: true,
+            why: 'It must keep running if the main clock fails or the system clock is misconfigured, and in sleep modes.',
+          },
+          {
+            t: 'The USB interface',
+            why: 'USB requires timing accuracy of a small fraction of a percent, far beyond a low-power RC.',
+          },
+          {
+            t: 'The CPU core',
+            why: 'Running the CPU at tens of kilohertz is possible but is a deliberate low-power mode, not the normal arrangement.',
+          },
+        ],
+      },
     ],
   },
 
@@ -581,7 +834,8 @@ and the energy spent listening, small.)`,
     id: 'mcu-interrupts',
     title: 'Interrupts and interrupt service routines',
     minutes: 50,
-    summary: 'How hardware forces the CPU to stop what it is doing, what it saves for you, what it does not, and the rules that keep handlers from breaking the rest of the program.',
+    summary:
+      'How hardware forces the CPU to stop what it is doing, what it saves for you, what it does not, and the rules that keep handlers from breaking the rest of the program.',
     skills: ['mcu-sk-irq'],
     blocks: [
       `## Why polling is not enough
@@ -675,10 +929,21 @@ The same event on a RISC-V core in machine mode, interrupted at \`pc = 0x4200_1A
 
 Both architectures get the same detail in their own lessons at the end of this section.`,
 
-      { t: 'widget', name: 'interrupt-flow', props: { arch: 'cortex-m' }, title: 'Interrupt on a Cortex-M',
-        caption: 'Step from the pending request to the first handler instruction. Count the memory writes that happen before any of your code runs.' },
-      { t: 'widget', name: 'interrupt-flow', props: { arch: 'riscv' }, title: 'The same event on RISC-V',
-        caption: 'Compare: which registers did hardware save this time, and where?' },
+      {
+        t: 'widget',
+        name: 'interrupt-flow',
+        props: { arch: 'cortex-m' },
+        title: 'Interrupt on a Cortex-M',
+        caption:
+          'Step from the pending request to the first handler instruction. Count the memory writes that happen before any of your code runs.',
+      },
+      {
+        t: 'widget',
+        name: 'interrupt-flow',
+        props: { arch: 'riscv' },
+        title: 'The same event on RISC-V',
+        caption: 'Compare: which registers did hardware save this time, and where?',
+      },
 
       `### Latency
 
@@ -710,7 +975,11 @@ chip maker.
    can change between two instructions of the main code. Declare it \`volatile\` so the compiler re-reads it; that
    alone does not make multi-step updates safe.`,
 
-      { t: 'code', lang: 'c', status: 'reviewed', caption: 'The standard shape: the handler captures, the main loop processes',
+      {
+        t: 'code',
+        lang: 'c',
+        status: 'reviewed',
+        caption: 'The standard shape: the handler captures, the main loop processes',
         code: R`#include <stdint.h>
 #include <stdbool.h>
 
@@ -741,28 +1010,63 @@ bool uart_get(uint8_t *out)
     return true;
 }`,
         explain: [
-          { lines: '6-8', md: 'A ring buffer with one writer per index. The ISR only writes \`rx_head\`; main only writes \`rx_tail\`. Each index is a single aligned 32-bit word, which a 32-bit CPU loads or stores in one instruction, so neither side ever sees a half-updated index.' },
-          { lines: '12', md: 'Reading the data register pops the byte and, on most UARTs, removes the interrupt request. Do it first.' },
-          { lines: '15-18', md: 'The data byte is stored *before* the index is advanced. Main code cannot see the new slot until it is filled.' },
-          { lines: '23-28', md: 'Main reads \`rx_head\` once. If the ISR runs right after, main simply sees the extra byte on its next call.' },
-        ] },
-
-      { t: 'predict',
-        q: 'A timer handler does its work but does not clear the timer\'s EXPIRED flag. The timer is in auto-reload mode with a 1 s period. What does the system do after the first expiry?',
-        choices: [
-          { t: 'The handler runs once per second as intended; flags clear on exit', why: 'What clears a flag in a peripheral register? Check the access type the register table gives it.' },
-          { t: 'The handler is re-entered immediately on every return; main code stalls', ok: true, why: 'The request line stays asserted, so the interrupt is pending again the moment the handler returns.' },
-          { t: 'The handler runs once and never again', why: 'For it to never run again the request would have to go away; here it never goes away.' },
+          {
+            lines: '6-8',
+            md: 'A ring buffer with one writer per index. The ISR only writes \`rx_head\`; main only writes \`rx_tail\`. Each index is a single aligned 32-bit word, which a 32-bit CPU loads or stores in one instruction, so neither side ever sees a half-updated index.',
+          },
+          {
+            lines: '12',
+            md: 'Reading the data register pops the byte and, on most UARTs, removes the interrupt request. Do it first.',
+          },
+          {
+            lines: '15-18',
+            md: 'The data byte is stored *before* the index is advanced. Main code cannot see the new slot until it is filled.',
+          },
+          {
+            lines: '23-28',
+            md: 'Main reads \`rx_head\` once. If the ISR runs right after, main simply sees the extra byte on its next call.',
+          },
         ],
-        reveal: 'This is the most common first-interrupt bug. The symptom looks like a hang: the debugger always halts inside the handler. A stuck handler also starves the watchdog feed in main code, so the next thing you see may be a watchdog reset loop.' },
+      },
 
-      { t: 'callout', kind: 'mistake', title: 'printf in a handler',
-        md: 'Formatted output can take milliseconds, may take a lock that the interrupted code already holds, and usually depends on another interrupt (UART TX) that cannot run while your handler does. It works on the bench and deadlocks in the field. Set a flag and print from main code.' },
+      {
+        t: 'predict',
+        q: "A timer handler does its work but does not clear the timer's EXPIRED flag. The timer is in auto-reload mode with a 1 s period. What does the system do after the first expiry?",
+        choices: [
+          {
+            t: 'The handler runs once per second as intended; flags clear on exit',
+            why: 'What clears a flag in a peripheral register? Check the access type the register table gives it.',
+          },
+          {
+            t: 'The handler is re-entered immediately on every return; main code stalls',
+            ok: true,
+            why: 'The request line stays asserted, so the interrupt is pending again the moment the handler returns.',
+          },
+          {
+            t: 'The handler runs once and never again',
+            why: 'For it to never run again the request would have to go away; here it never goes away.',
+          },
+        ],
+        reveal:
+          'This is the most common first-interrupt bug. The symptom looks like a hang: the debugger always halts inside the handler. A stuck handler also starves the watchdog feed in main code, so the next thing you see may be a watchdog reset loop.',
+      },
 
-      { t: 'callout', kind: 'decision', title: 'Interrupt or polling?',
-        md: 'Use an interrupt when the event is rare relative to the main loop or must be answered faster than the loop period. Poll when the event rate is high and regular (a tight sampling loop) or when the code must be simple enough to verify by inspection, as in a small bootloader: no interrupts means no concurrency bugs.' },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'printf in a handler',
+        md: 'Formatted output can take milliseconds, may take a lock that the interrupted code already holds, and usually depends on another interrupt (UART TX) that cannot run while your handler does. It works on the bench and deadlocks in the field. Set a flag and print from main code.',
+      },
 
-      { t: 'exercise',
+      {
+        t: 'callout',
+        kind: 'decision',
+        title: 'Interrupt or polling?',
+        md: 'Use an interrupt when the event is rare relative to the main loop or must be answered faster than the loop period. Poll when the event rate is high and regular (a tight sampling loop) or when the code must be simple enough to verify by inspection, as in a small bootloader: no interrupts means no concurrency bugs.',
+      },
+
+      {
+        t: 'exercise',
         prompt: `A system has three interrupt sources. Their handlers take: A (highest priority) 20 µs, B 150 µs, C (lowest) 400 µs. Main code masks all interrupts for at most 50 µs. Hardware entry time is negligible. What is the worst-case delay, in µs, from B's request to the *start* of B's handler? Assume A can occur at most once in that interval, and that a lower-priority handler is preempted by a higher-priority request.`,
         hints: [
           'For each of the four items (A, C, the masked section, B itself) ask: can it be running, and unstoppable by B, at the moment B is requested?',
@@ -770,7 +1074,8 @@ bool uart_get(uint8_t *out)
           'Two things can delay B: the longest masked section, and the higher-priority handler A running first. In the worst case both happen, one after the other.',
         ],
         answer: { type: 'number', value: 70, tol: 0, unit: 'µs' },
-        solution: `B waits for the masked section (up to 50 µs) and for A if A becomes pending in the same window (20 µs). C does not delay B because B preempts it. Worst case **70 µs**. If priorities were all equal, B could also wait for all of C: 470 µs.` },
+        solution: `B waits for the masked section (up to 50 µs) and for A if A becomes pending in the same window (20 µs). C does not delay B because B preempts it. Worst case **70 µs**. If priorities were all equal, B could also wait for all of C: 470 µs.`,
+      },
 
       `## Harder application
 
@@ -782,37 +1087,121 @@ around the read, or read high, low, high again and retry if the high words diffe
 in its smallest form; the RTOS section generalises it.)`,
     ],
     quiz: [
-      { q: 'A UART receive handler never runs. In the debugger you find: the UART\'s RX flag is set, its receive interrupt-enable bit is set, the interrupt is **not** shown as pending in the interrupt controller, and the global mask is clear. Where is the chain broken?', kind: 'arch', choices: [
-        { t: 'Peripheral to controller: the code enabled a different interrupt number', ok: true, why: 'Flag and local enable together assert the request line. If the controller does not see it pending on the line you are watching, you are watching (and have enabled) the wrong line.' },
-        { t: 'At the CPU: a higher-priority handler must be running and holding this one off', why: 'A request held off by priority still shows as pending in the controller while it waits. Here it is not pending at all.' },
-        { t: 'In the handler: it does not clear the flag, so the controller ignores new requests', why: 'A handler that fails to clear its flag runs continuously. This one has not been entered even once.' },
-        { t: 'In the vector table: the entry points at the wrong function', why: 'A wrong vector means the wrong code runs when the interrupt is taken. Here nothing is taken, because nothing is pending.' },
-      ] },
-      { q: 'On a Cortex-M, why can an interrupt handler be written as a plain C function?', kind: 'arch', choices: [
-        { t: 'Hardware stacks exactly the registers a C function may overwrite', ok: true, why: 'r0–r3, r12, LR, PC and the status word are saved on entry and restored on return, matching the caller-saved set.' },
-        { t: 'The compiler detects handlers by name and adds save code', why: 'Names are only a link-time convention for filling the vector table; no extra code is generated for them.' },
-        { t: 'Handlers run on a separate CPU core', why: 'The same core runs them; it borrows the current context and puts it back afterwards.' },
-      ] },
-      { q: 'What must a RISC-V trap handler do that a Cortex-M handler does not?', kind: 'arch', choices: [
-        { t: 'Save and restore, in software, the registers it uses', ok: true, why: 'RISC-V hardware records only PC and cause in CSRs; the integer registers are untouched.' },
-        { t: 'Look up its own address in the vector table before it can start', why: 'By the time the handler is running, the jump to it has already happened.' },
-        { t: 'Re-enable the peripheral clock, which trap entry switches off', why: 'Clock gating is unaffected by taking an interrupt on either architecture.' },
-      ] },
-      { q: 'Which is the best division of work for a UART receive interrupt?', kind: 'code', choices: [
-        { t: 'Handler copies the byte to a ring buffer; main code parses messages', ok: true, why: 'The handler stays short and bounded, and parsing can take as long as it needs without blocking other interrupts.' },
-        { t: 'Handler parses the complete message and calls the command function', why: 'Command execution time is unbounded and would hold off every equal- or lower-priority interrupt.' },
-        { t: 'Handler disables the UART until main code has time to read the byte', why: 'Bytes that arrive while the UART is disabled are lost, which is the problem the interrupt was meant to solve.' },
-      ] },
-      { q: 'A flag `volatile bool ready` is set in a handler. Main code does `if (ready) { ready = false; process(); }`. What can go wrong?', kind: 'code', choices: [
-        { t: 'An event arriving between the test and the clear is lost', ok: true, why: 'The clear overwrites a flag that was set again in the gap; one event is lost. A counter or queue avoids it.' },
-        { t: 'Nothing: `volatile` makes the test and the clear one atomic step', why: 'The qualifier forces real loads and stores; it does not join them into one indivisible step.' },
-        { t: 'The compiler removes the test because the flag is never set in main code', why: 'That is the failure when the qualifier is missing; here it is present, so the load is kept.' },
-      ] },
-      { q: 'What usually dominates worst-case interrupt latency in a real firmware project?', kind: 'concept', choices: [
-        { t: 'The longest stretch of code that runs with interrupts masked', ok: true, why: 'Hardware entry is a fixed handful of cycles; software masking can be arbitrarily long.' },
-        { t: 'The time to fetch the vector from flash', why: 'That is one memory read, a tiny fixed cost.' },
-        { t: 'The size of the vector table, which the core must search', why: 'The table is indexed directly; its size has no effect on lookup time.' },
-      ] },
+      {
+        q: "A UART receive handler never runs. In the debugger you find: the UART's RX flag is set, its receive interrupt-enable bit is set, the interrupt is **not** shown as pending in the interrupt controller, and the global mask is clear. Where is the chain broken?",
+        kind: 'arch',
+        choices: [
+          {
+            t: 'Peripheral to controller: the code enabled a different interrupt number',
+            ok: true,
+            why: 'Flag and local enable together assert the request line. If the controller does not see it pending on the line you are watching, you are watching (and have enabled) the wrong line.',
+          },
+          {
+            t: 'At the CPU: a higher-priority handler must be running and holding this one off',
+            why: 'A request held off by priority still shows as pending in the controller while it waits. Here it is not pending at all.',
+          },
+          {
+            t: 'In the handler: it does not clear the flag, so the controller ignores new requests',
+            why: 'A handler that fails to clear its flag runs continuously. This one has not been entered even once.',
+          },
+          {
+            t: 'In the vector table: the entry points at the wrong function',
+            why: 'A wrong vector means the wrong code runs when the interrupt is taken. Here nothing is taken, because nothing is pending.',
+          },
+        ],
+      },
+      {
+        q: 'On a Cortex-M, why can an interrupt handler be written as a plain C function?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'Hardware stacks exactly the registers a C function may overwrite',
+            ok: true,
+            why: 'r0–r3, r12, LR, PC and the status word are saved on entry and restored on return, matching the caller-saved set.',
+          },
+          {
+            t: 'The compiler detects handlers by name and adds save code',
+            why: 'Names are only a link-time convention for filling the vector table; no extra code is generated for them.',
+          },
+          {
+            t: 'Handlers run on a separate CPU core',
+            why: 'The same core runs them; it borrows the current context and puts it back afterwards.',
+          },
+        ],
+      },
+      {
+        q: 'What must a RISC-V trap handler do that a Cortex-M handler does not?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'Save and restore, in software, the registers it uses',
+            ok: true,
+            why: 'RISC-V hardware records only PC and cause in CSRs; the integer registers are untouched.',
+          },
+          {
+            t: 'Look up its own address in the vector table before it can start',
+            why: 'By the time the handler is running, the jump to it has already happened.',
+          },
+          {
+            t: 'Re-enable the peripheral clock, which trap entry switches off',
+            why: 'Clock gating is unaffected by taking an interrupt on either architecture.',
+          },
+        ],
+      },
+      {
+        q: 'Which is the best division of work for a UART receive interrupt?',
+        kind: 'code',
+        choices: [
+          {
+            t: 'Handler copies the byte to a ring buffer; main code parses messages',
+            ok: true,
+            why: 'The handler stays short and bounded, and parsing can take as long as it needs without blocking other interrupts.',
+          },
+          {
+            t: 'Handler parses the complete message and calls the command function',
+            why: 'Command execution time is unbounded and would hold off every equal- or lower-priority interrupt.',
+          },
+          {
+            t: 'Handler disables the UART until main code has time to read the byte',
+            why: 'Bytes that arrive while the UART is disabled are lost, which is the problem the interrupt was meant to solve.',
+          },
+        ],
+      },
+      {
+        q: 'A flag `volatile bool ready` is set in a handler. Main code does `if (ready) { ready = false; process(); }`. What can go wrong?',
+        kind: 'code',
+        choices: [
+          {
+            t: 'An event arriving between the test and the clear is lost',
+            ok: true,
+            why: 'The clear overwrites a flag that was set again in the gap; one event is lost. A counter or queue avoids it.',
+          },
+          {
+            t: 'Nothing: `volatile` makes the test and the clear one atomic step',
+            why: 'The qualifier forces real loads and stores; it does not join them into one indivisible step.',
+          },
+          {
+            t: 'The compiler removes the test because the flag is never set in main code',
+            why: 'That is the failure when the qualifier is missing; here it is present, so the load is kept.',
+          },
+        ],
+      },
+      {
+        q: 'What usually dominates worst-case interrupt latency in a real firmware project?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'The longest stretch of code that runs with interrupts masked',
+            ok: true,
+            why: 'Hardware entry is a fixed handful of cycles; software masking can be arbitrarily long.',
+          },
+          { t: 'The time to fetch the vector from flash', why: 'That is one memory read, a tiny fixed cost.' },
+          {
+            t: 'The size of the vector table, which the core must search',
+            why: 'The table is indexed directly; its size has no effect on lookup time.',
+          },
+        ],
+      },
     ],
   },
 
@@ -821,7 +1210,8 @@ in its smallest form; the RTOS section generalises it.)`,
     id: 'mcu-timers-watchdog',
     title: 'Timers, counters and watchdogs',
     minutes: 50,
-    summary: 'A timer is a counter with a clock. From that one idea come delays, PWM, input measurement, the system tick, and the supervisor that resets a hung system.',
+    summary:
+      'A timer is a counter with a clock. From that one idea come delays, PWM, input measurement, the system tick, and the supervisor that resets a hung system.',
     skills: ['mcu-sk-timer', 'mcu-sk-wdt'],
     blocks: [
       `## What a timer peripheral is for
@@ -873,8 +1263,14 @@ same purpose. On the original ESP32, ESP-IDF's default FreeRTOS tick source is o
 timers; on the S3, C3 and C6 it is a peripheral called SYSTIMER (see the tick-timer options in the FreeRTOS component's
 Kconfig).`,
 
-      { t: 'widget', name: 'timer-lab', props: { mode: 'timer' }, title: 'Clock, prescaler, counter, compare',
-        caption: 'Set up a 1 ms update period from the given clock. Then find a second prescaler/reload pair that gives the same period and say which you would prefer, and why.' },
+      {
+        t: 'widget',
+        name: 'timer-lab',
+        props: { mode: 'timer' },
+        title: 'Clock, prescaler, counter, compare',
+        caption:
+          'Set up a 1 ms update period from the given clock. Then find a second prescaler/reload pair that gives the same period and say which you would prefer, and why.',
+      },
 
       `## Worked example
 
@@ -889,7 +1285,10 @@ Clock 32 MHz (the CPU clock used by the 2026 eCTF reference design), 16-bit time
 Always check the +1s and the register widths against the reference manual; they are the usual source of periods that
 are off by one count or one factor of two.`,
 
-      { t: 'widget', name: 'c-lab', title: 'C lab: poll a timer flag',
+      {
+        t: 'widget',
+        name: 'c-lab',
+        title: 'C lab: poll a timer flag',
         props: {
           title: 'Three timer periods, by polling',
           prompt: `Use Bench-MCU TIMER0 (base \`0x4000_2000\`; the predefined header declares \`TIM_CTRL\`, \`TIM_LOAD\`, \`TIM_COUNT\`, \`TIM_STATUS\`).
@@ -969,8 +1368,17 @@ int main(void)
 }
 `,
           tests: [
-            { name: 'waits for three real expiries and leaves pin 0 high', regs: { GPIO_OUT: 0x0001 }, stdoutIncludes: 'toggles=3 waited=1', noWarning: 'write-1-to-clear' },
-            { name: 'stopped after 105 ticks: only two 40-tick periods have passed, so pin 0 has toggled twice and is low', ticks: 105, regs: { GPIO_OUT: 0x0000 } },
+            {
+              name: 'waits for three real expiries and leaves pin 0 high',
+              regs: { GPIO_OUT: 0x0001 },
+              stdoutIncludes: 'toggles=3 waited=1',
+              noWarning: 'write-1-to-clear',
+            },
+            {
+              name: 'stopped after 105 ticks: only two 40-tick periods have passed, so pin 0 has toggled twice and is low',
+              ticks: 105,
+              regs: { GPIO_OUT: 0x0000 },
+            },
           ],
           hints: [
             'What does the hardware change when the period ends, and where can your code see it? What must your code do so that the *next* period can be told apart from this one?',
@@ -978,8 +1386,10 @@ int main(void)
             'Put \`polls++\` in the loop body. The final \`waited=1\` is only printed if the three waits together polled at least 30 times, which they cannot do unless each wait really spans a timer period.',
             'To clear a write-1-to-clear bit, assign the mask: \`TIM_STATUS = TIM_EXPIRED;\`. Writing 0 does nothing.',
           ],
-          explain: 'With a 40-tick period and three waits, a correct program polls far more than 30 times, and the second test stops the simulation part-way to check that the toggles really are a period apart. If the flag is never cleared, only the first wait blocks. On real hardware the same bug shows as a "delay" that works once and then returns instantly. \`TIM_STATUS |= TIM_EXPIRED;\` is rejected by the first test: it happens to work on this register, which has a single flag, but a read-modify-write of a W1C register writes back every flag that was set and clears them all.',
-        } },
+          explain:
+            'With a 40-tick period and three waits, a correct program polls far more than 30 times, and the second test stops the simulation part-way to check that the toggles really are a period apart. If the flag is never cleared, only the first wait blocks. On real hardware the same bug shows as a "delay" that works once and then returns instantly. \`TIM_STATUS |= TIM_EXPIRED;\` is rejected by the first test: it happens to work on this register, which has a single flag, but a read-modify-write of a W1C register writes back every flag that was set and clears them all.',
+        },
+      },
 
       `## The watchdog
 
@@ -999,17 +1409,36 @@ The MAX78000 has two watchdog instances; the MSPM0L2228 has a windowed watchdog 
 interrupt watchdog and a task watchdog on top of hardware timers. Timeout ranges and lock behaviour differ per chip:
 read the watchdog chapter of the reference manual before relying on it.`,
 
-      { t: 'widget', name: 'timer-lab', props: { mode: 'watchdog' }, title: 'Watchdog timeline',
-        caption: 'Make the system hang at different points and see when the reset comes. Then try feeding too early with the window enabled.' },
+      {
+        t: 'widget',
+        name: 'timer-lab',
+        props: { mode: 'watchdog' },
+        title: 'Watchdog timeline',
+        caption:
+          'Make the system hang at different points and see when the reset comes. Then try feeding too early with the window enabled.',
+      },
 
-      { t: 'predict',
+      {
+        t: 'predict',
         q: 'To make sure the watchdog is fed reliably, a developer moves the feed into a 10 ms timer interrupt. The main loop later deadlocks waiting on an I2C device. What happens?',
         choices: [
-          { t: 'The watchdog resets the system within one timeout period', why: 'The watchdog only fires if feeding stops. What is still running while the main loop is stuck?' },
-          { t: 'Nothing: the interrupt keeps feeding and the system stays hung', ok: true, why: 'Interrupts continue to run when main code is stuck in a loop, so the watchdog sees a healthy system.' },
-          { t: 'The timer interrupt stops because main code is blocked', why: 'Interrupts preempt main code regardless of what it is doing; that is their purpose.' },
+          {
+            t: 'The watchdog resets the system within one timeout period',
+            why: 'The watchdog only fires if feeding stops. What is still running while the main loop is stuck?',
+          },
+          {
+            t: 'Nothing: the interrupt keeps feeding and the system stays hung',
+            ok: true,
+            why: 'Interrupts continue to run when main code is stuck in a loop, so the watchdog sees a healthy system.',
+          },
+          {
+            t: 'The timer interrupt stops because main code is blocked',
+            why: 'Interrupts preempt main code regardless of what it is doing; that is their purpose.',
+          },
         ],
-        reveal: 'A feed must be evidence that the thing you care about is making progress. A timer interrupt proves only that the timer works. This is the classic watchdog anti-pattern.' },
+        reveal:
+          'A feed must be evidence that the thing you care about is making progress. A timer interrupt proves only that the timer works. This is the classic watchdog anti-pattern.',
+      },
 
       `### Feeding strategy
 
@@ -1021,13 +1450,22 @@ read the watchdog chapter of the reference manual before relying on it.`,
 - Do not feed inside long blocking loops "to keep it happy". Give those loops their own timeout and error path.
 - On every boot, read the reset cause. Count watchdog resets; a product that silently reboots daily has a bug.`,
 
-      { t: 'callout', kind: 'mistake', title: 'Disabling the watchdog "for now" during development',
-        md: 'Code written without a watchdog accumulates long blocking calls. Turning it on a week before release produces dozens of resets and no time to fix their causes. Keep it enabled from the first day, with a generous timeout, and pause it only while halted in the debugger (most chips have a debug-freeze option for exactly this).' },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'Disabling the watchdog "for now" during development',
+        md: 'Code written without a watchdog accumulates long blocking calls. Turning it on a week before release produces dozens of resets and no time to fix their causes. Keep it enabled from the first day, with a generous timeout, and pause it only while halted in the debugger (most chips have a debug-freeze option for exactly this).',
+      },
 
-      { t: 'callout', kind: 'security', title: 'A watchdog reset is also an attacker\'s tool',
-        md: 'A reset restarts the boot sequence, which is the favourite target for glitching, and leaves RAM contents intact. An attacker who can cause hangs can cause unlimited boot attempts. Count consecutive abnormal resets in non-volatile storage and slow down or lock out after too many; verify by forcing resets and checking that the delay really increases.' },
+      {
+        t: 'callout',
+        kind: 'security',
+        title: "A watchdog reset is also an attacker's tool",
+        md: 'A reset restarts the boot sequence, which is the favourite target for glitching, and leaves RAM contents intact. An attacker who can cause hangs can cause unlimited boot attempts. Count consecutive abnormal resets in non-volatile storage and slow down or lock out after too many; verify by forcing resets and checking that the delay really increases.',
+      },
 
-      { t: 'exercise',
+      {
+        t: 'exercise',
         prompt: `A 16-bit timer is clocked at 48 MHz. You need a PWM frequency of exactly 25 kHz with no prescaler (PSC = 0). What value goes in the auto-reload register, given that the counter counts from 0 to ARR inclusive?`,
         hints: [
           'How many counter ticks fit into one PWM period at this clock?',
@@ -1035,7 +1473,8 @@ read the watchdog chapter of the reference manual before relying on it.`,
           'Counting 0…ARR is ARR + 1 counts, so ARR is one less than the number of counts per period.',
         ],
         answer: { type: 'number', value: 1919, tol: 0 },
-        solution: `48,000,000 / 25,000 = 1920 counts per period, so **ARR = 1919**. That gives 1920 duty steps (almost 11 bits). Writing 1920 would give 24,987 Hz: a 0.05 % error that nobody notices on a motor and that breaks a protocol expecting exact timing.` },
+        solution: `48,000,000 / 25,000 = 1920 counts per period, so **ARR = 1919**. That gives 1920 duty steps (almost 11 bits). Writing 1920 would give 24,987 Hz: a 0.05 % error that nobody notices on a motor and that breaks a protocol expecting exact timing.`,
+      },
 
       `## Harder application
 
@@ -1047,36 +1486,113 @@ lengthen the timeout only for that phase, restoring it afterwards. What you must
 erase routine: that removes the protection during exactly the operation most likely to hang.)`,
     ],
     quiz: [
-      { q: 'A timer has f_clk = 1 MHz, PSC = 9, ARR = 999, counting 0 to ARR. What is the update period?', kind: 'code', choices: [
-        { t: '10 ms', ok: true, why: '(9 + 1) × (999 + 1) / 1,000,000 = 10,000 / 1,000,000 s.' },
-        { t: '8.991 ms', why: 'This multiplies the raw register values without the +1 on each; both the prescaler and the counter include the zero count.' },
-        { t: '1 ms', why: 'This ignores the prescaler, which divides the clock by ten before the counter sees it.' },
-      ] },
-      { q: 'Why does input capture give a more accurate timestamp than reading the counter in a GPIO interrupt handler?', kind: 'arch', choices: [
-        { t: 'Hardware latches the count at the edge, whatever the interrupt latency', ok: true, why: 'The software can read the capture register late; the number it reads is still the count at the edge.' },
-        { t: 'Capture uses a faster clock than the counter, which adds resolution', why: 'Capture copies the same counter, at the same clock; no extra resolution is created.' },
-        { t: 'Capture interrupts always have the highest priority', why: 'Priority is configurable and is not what makes the timestamp exact.' },
-      ] },
-      { q: 'You raise a PWM frequency by a factor of 10 while keeping the same counter clock. What happens to duty-cycle resolution?', kind: 'concept', choices: [
-        { t: 'It drops by a factor of 10: a period holds a tenth of the counts', ok: true, why: 'Resolution equals the number of counter ticks per period.' },
-        { t: 'It is unchanged, because resolution depends only on the register width', why: 'Register width is an upper limit; the usable steps are set by the reload value.' },
-        { t: 'It increases, because edges occur more often', why: 'More frequent edges do not add counter states within each period.' },
-      ] },
-      { q: 'Which watchdog feed location gives the most meaningful protection in a single-loop firmware?', kind: 'code', choices: [
-        { t: 'Once, at the end of the main loop, after the pass\'s work is done', ok: true, why: 'The feed then proves that every part of the loop ran to completion.' },
-        { t: 'In the periodic tick interrupt, so feeding is always on time', why: 'The tick keeps running when main code is stuck, so the hang would go undetected.' },
-        { t: 'Before and after every function call, to be safe', why: 'Feeds scattered everywhere mean a loop stuck in almost any small region still feeds, hiding the hang.' },
-      ] },
-      { q: 'What extra fault does a *windowed* watchdog detect compared with a simple one?', kind: 'concept', choices: [
-        { t: 'Firmware that feeds too often, such as a runaway loop', ok: true, why: 'An early feed violates the window and causes a reset, so "too fast" becomes detectable as well as "too slow".' },
-        { t: 'Failure of the main oscillator, because the window is timed by a second clock', why: 'That is addressed by giving the watchdog an independent clock, with or without a window.' },
-        { t: 'A stack overflow, because the window check also inspects the stack pointer', why: 'Neither kind of watchdog observes memory; overflow is detected only indirectly if it causes a hang.' },
-      ] },
-      { q: 'Two capture values from a 16-bit free-running counter are 0xFFF0 (rising edge) and 0x0010 (falling edge). The counter ticks at 1 MHz and wrapped once at most. What is the pulse width?', kind: 'code', choices: [
-        { t: '32 µs', ok: true, why: '(uint16_t)(0x0010 − 0xFFF0) = 0x0020 = 32 counts; unsigned subtraction absorbs the wrap.' },
-        { t: '65,504 µs', why: 'That is the result of subtracting the other way round; the falling edge came after the rising edge.' },
-        { t: 'It cannot be determined because the counter wrapped', why: 'A single wrap is handled exactly by modular arithmetic of the counter\'s width.' },
-      ] },
+      {
+        q: 'A timer has f_clk = 1 MHz, PSC = 9, ARR = 999, counting 0 to ARR. What is the update period?',
+        kind: 'code',
+        choices: [
+          { t: '10 ms', ok: true, why: '(9 + 1) × (999 + 1) / 1,000,000 = 10,000 / 1,000,000 s.' },
+          {
+            t: '8.991 ms',
+            why: 'This multiplies the raw register values without the +1 on each; both the prescaler and the counter include the zero count.',
+          },
+          { t: '1 ms', why: 'This ignores the prescaler, which divides the clock by ten before the counter sees it.' },
+        ],
+      },
+      {
+        q: 'Why does input capture give a more accurate timestamp than reading the counter in a GPIO interrupt handler?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'Hardware latches the count at the edge, whatever the interrupt latency',
+            ok: true,
+            why: 'The software can read the capture register late; the number it reads is still the count at the edge.',
+          },
+          {
+            t: 'Capture uses a faster clock than the counter, which adds resolution',
+            why: 'Capture copies the same counter, at the same clock; no extra resolution is created.',
+          },
+          {
+            t: 'Capture interrupts always have the highest priority',
+            why: 'Priority is configurable and is not what makes the timestamp exact.',
+          },
+        ],
+      },
+      {
+        q: 'You raise a PWM frequency by a factor of 10 while keeping the same counter clock. What happens to duty-cycle resolution?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'It drops by a factor of 10: a period holds a tenth of the counts',
+            ok: true,
+            why: 'Resolution equals the number of counter ticks per period.',
+          },
+          {
+            t: 'It is unchanged, because resolution depends only on the register width',
+            why: 'Register width is an upper limit; the usable steps are set by the reload value.',
+          },
+          {
+            t: 'It increases, because edges occur more often',
+            why: 'More frequent edges do not add counter states within each period.',
+          },
+        ],
+      },
+      {
+        q: 'Which watchdog feed location gives the most meaningful protection in a single-loop firmware?',
+        kind: 'code',
+        choices: [
+          {
+            t: "Once, at the end of the main loop, after the pass's work is done",
+            ok: true,
+            why: 'The feed then proves that every part of the loop ran to completion.',
+          },
+          {
+            t: 'In the periodic tick interrupt, so feeding is always on time',
+            why: 'The tick keeps running when main code is stuck, so the hang would go undetected.',
+          },
+          {
+            t: 'Before and after every function call, to be safe',
+            why: 'Feeds scattered everywhere mean a loop stuck in almost any small region still feeds, hiding the hang.',
+          },
+        ],
+      },
+      {
+        q: 'What extra fault does a *windowed* watchdog detect compared with a simple one?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Firmware that feeds too often, such as a runaway loop',
+            ok: true,
+            why: 'An early feed violates the window and causes a reset, so "too fast" becomes detectable as well as "too slow".',
+          },
+          {
+            t: 'Failure of the main oscillator, because the window is timed by a second clock',
+            why: 'That is addressed by giving the watchdog an independent clock, with or without a window.',
+          },
+          {
+            t: 'A stack overflow, because the window check also inspects the stack pointer',
+            why: 'Neither kind of watchdog observes memory; overflow is detected only indirectly if it causes a hang.',
+          },
+        ],
+      },
+      {
+        q: 'Two capture values from a 16-bit free-running counter are 0xFFF0 (rising edge) and 0x0010 (falling edge). The counter ticks at 1 MHz and wrapped once at most. What is the pulse width?',
+        kind: 'code',
+        choices: [
+          {
+            t: '32 µs',
+            ok: true,
+            why: '(uint16_t)(0x0010 − 0xFFF0) = 0x0020 = 32 counts; unsigned subtraction absorbs the wrap.',
+          },
+          {
+            t: '65,504 µs',
+            why: 'That is the result of subtracting the other way round; the falling edge came after the rising edge.',
+          },
+          {
+            t: 'It cannot be determined because the counter wrapped',
+            why: "A single wrap is handled exactly by modular arithmetic of the counter's width.",
+          },
+        ],
+      },
     ],
   },
 ];

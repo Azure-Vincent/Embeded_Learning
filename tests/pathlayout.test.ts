@@ -14,15 +14,20 @@ test('every section has a box and boxes in a row do not overlap', () => {
 });
 
 test('no arrow passes behind a box it does not start or end at', () => {
-  for (const e of L.edges) for (let i = 1; i < e.points.length; i++) {
-    const [x1, y1] = e.points[i - 1], [x2, y2] = e.points[i];
-    for (const [id, b] of Object.entries(L.boxes)) {
-      if (id === e.from || id === e.to) continue;
-      // a segment only shares a row's vertical band with a box when it is a straight lane segment
-      const overlapsBand = Math.min(y1, y2) < b.y + b.h && Math.max(y1, y2) > b.y;
-      if (overlapsBand) { assert.equal(x1, x2, `${e.from}->${e.to} bends inside the row of ${id}`); assert.ok(x1 < b.x || x1 > b.x + b.w, `${e.from}->${e.to} runs behind ${id}`); }
+  for (const e of L.edges)
+    for (let i = 1; i < e.points.length; i++) {
+      const [x1, y1] = e.points[i - 1],
+        [x2, y2] = e.points[i];
+      for (const [id, b] of Object.entries(L.boxes)) {
+        if (id === e.from || id === e.to) continue;
+        // a segment only shares a row's vertical band with a box when it is a straight lane segment
+        const overlapsBand = Math.min(y1, y2) < b.y + b.h && Math.max(y1, y2) > b.y;
+        if (overlapsBand) {
+          assert.equal(x1, x2, `${e.from}->${e.to} bends inside the row of ${id}`);
+          assert.ok(x1 < b.x || x1 > b.x + b.w, `${e.from}->${e.to} runs behind ${id}`);
+        }
+      }
     }
-  }
 });
 
 test('implied prerequisites are not drawn, direct ones are', () => {
@@ -30,7 +35,8 @@ test('implied prerequisites are not drawn, direct ones are', () => {
   assert.ok(!has('esp32', 'capstones'), 'esp32 -> capstones is implied by protocols');
   assert.ok(has('protocols', 'capstones'));
   assert.ok(has('rtos', 'defense') && has('security', 'defense'));
-  for (const n of nodes) for (const r of n.requires) assert.ok(L.boxes[r].y < L.boxes[n.id].y, `${r} must sit above ${n.id}`);
+  for (const n of nodes)
+    for (const r of n.requires) assert.ok(L.boxes[r].y < L.boxes[n.id].y, `${r} must sit above ${n.id}`);
 });
 
 test('the arrangement keeps crossings low and paths are valid', () => {

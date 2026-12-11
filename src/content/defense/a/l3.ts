@@ -53,7 +53,8 @@ export default {
   id: 'def-a-board-surface',
   title: 'Hardware trust boundaries and the board as attack surface',
   minutes: 55,
-  summary: 'Read a circuit board as components and the wires between them. Enumerate every place an adversary can observe, modify or interrupt a signal, draw the trust boundary where it really is, and give each item a control.',
+  summary:
+    'Read a circuit board as components and the wires between them. Enumerate every place an adversary can observe, modify or interrupt a signal, draw the trust boundary where it really is, and give each item a control.',
   skills: ['def-a-board-enumerate', 'def-a-board-boundary', 'def-a-board-controls'],
   blocks: [
     `## What a board-level attack surface is
@@ -164,19 +165,47 @@ Controls: buy through authorised channels with traceability, inspect incoming pa
 The order of the table is roughly the order of preference. An interface that does not exist needs no further thought. Encryption without authentication protects secrecy only, as Embedded Security stressed. "Accept" is a legitimate entry when it is written down with a reason; an item missing from the table is not accepted, only unexamined.
 
 ## Worked example: Kestrel FC-1`,
-    { t: 'callout', kind: 'note', md: FICTIONAL + ` Kestrel FC-1 is invented for this lesson and does not describe any real flight controller.` },
-    { t: 'ascii', text: KESTREL, caption: 'Block diagram of the fictional Kestrel FC-1. The trust boundary is drawn around two packages only: U1 (the MCU) and U6 (the secure element). Every line in the diagram crosses it.' },
+    {
+      t: 'callout',
+      kind: 'note',
+      md: FICTIONAL + ` Kestrel FC-1 is invented for this lesson and does not describe any real flight controller.`,
+    },
+    {
+      t: 'ascii',
+      text: KESTREL,
+      caption:
+        'Block diagram of the fictional Kestrel FC-1. The trust boundary is drawn around two packages only: U1 (the MCU) and U6 (the secure element). Every line in the diagram crosses it.',
+    },
     `**Assets** (from the product's threat model): control of the aircraft; the geofence and mission; the firmware's integrity; the device identity key in U6; flight logs, which contain positions.
 
 **Adversaries:** someone who recovers a crashed or stolen aircraft; someone near the aircraft in flight; a repair shop; a parts supplier.
 
 **Boundary:** U1 and U6 are the only packages that hold secrets or make decisions. The IMU, barometer, flash, card and every connector are outside. Before reading the table, test your reading of the diagram.`,
-    { t: 'predict', q: 'The secure element U6 shares bus I2C1 with the barometer, and I2C1 also runs up the mast cable to the external compass on J3. What does that give a person who can plug a small device into the J3 cable, without opening the enclosure?', choices: [
-      { t: 'A position on the secure element\'s bus: its traffic can be seen and disturbed', ok: true, why: 'Every device on an I2C bus sees all traffic and can drive the lines. Routing the bus to an external connector moves the secure element\'s interface outside the enclosure.' },
-      { t: 'Nothing new, because the secure element only answers commands sent to its own address', why: 'Addressing selects the responder; it does not hide the bytes. Anything on the wires can read traffic to any address and can send to that address too.' },
-      { t: 'Access to the compass only, because connector pins are isolated from on-board devices', why: 'A connector is a continuation of the net. Unless a separate bus or a bus switch is fitted, the pins are electrically the same wire.' },
-      { t: 'The identity key, because I2C devices return their memory contents to any controller', why: 'A secure element exports no private key over any bus. The exposure is of the commands and replies, and of the bus\'s availability.' },
-    ], reveal: 'This is found from the schematic alone, before any firmware exists, and the fix is free at design time: give U6 its own bus, or put the external compass on a separate one. It is a *lock by design*: remove the path. If the board is already built, the fallback is to authenticate and encrypt the U6 session and to accept that the external device can stall the bus.' },
+    {
+      t: 'predict',
+      q: 'The secure element U6 shares bus I2C1 with the barometer, and I2C1 also runs up the mast cable to the external compass on J3. What does that give a person who can plug a small device into the J3 cable, without opening the enclosure?',
+      choices: [
+        {
+          t: "A position on the secure element's bus: its traffic can be seen and disturbed",
+          ok: true,
+          why: "Every device on an I2C bus sees all traffic and can drive the lines. Routing the bus to an external connector moves the secure element's interface outside the enclosure.",
+        },
+        {
+          t: 'Nothing new, because the secure element only answers commands sent to its own address',
+          why: 'Addressing selects the responder; it does not hide the bytes. Anything on the wires can read traffic to any address and can send to that address too.',
+        },
+        {
+          t: 'Access to the compass only, because connector pins are isolated from on-board devices',
+          why: 'A connector is a continuation of the net. Unless a separate bus or a bus switch is fitted, the pins are electrically the same wire.',
+        },
+        {
+          t: 'The identity key, because I2C devices return their memory contents to any controller',
+          why: "A secure element exports no private key over any bus. The exposure is of the commands and replies, and of the bus's availability.",
+        },
+      ],
+      reveal:
+        'This is found from the schematic alone, before any firmware exists, and the fix is free at design time: give U6 its own bus, or put the external compass on a separate one. It is a *lock by design*: remove the path. If the board is already built, the fallback is to authenticate and encrypt the U6 session and to accept that the external device can stall the bus.',
+    },
     `| # | Item | Observe / modify / interrupt gives | Control | Verified by |
 |---|---|---|---|---|
 | 1 | U2 SPI flash (parameters, geofence, mission) | Read mission and geofence; **modify geofence or tuning**; swap chip | **Authenticate:** MAC over each record with a device key, plus a version counter in U1. **Encrypt** mission data. | Alter one byte on a development unit: record rejected, safe defaults loaded, event logged |
@@ -202,25 +231,54 @@ The three entry points of a feature-list model ("firmware update", "telemetry ra
 Row 1 has the largest consequence. Secure boot protects the firmware, but the *data* steering the firmware (geofence, tuning) sits in an unauthenticated chip, and a correct program faithfully executes a modified geofence.
 
 "Accept" appears four times, each with a reason tied to what the adversary must already have. A blank row carries no such reason.`,
-    { t: 'callout', kind: 'mistake', title: 'Common mistake: drawing the trust boundary around the enclosure', md: `"It is inside the box" is the reasoning behind unauthenticated parameter storage, plain buses to security chips and live debug pads. The enclosure belongs in the threat model as a *delay* and, with a tamper switch, as a *detector*. It is never the reason a wire needs no control. A related mistake is trusting a component because it is on your own board: a radio module, a GNSS receiver and a display controller all run firmware you did not write and cannot verify, so they sit outside the boundary and what they send is input.` },
-    { t: 'callout', kind: 'decision', title: 'Design decision: authenticate the stored parameters, or move them inside?', md: `For row 1 there were three candidates. **Move the parameters into internal flash:** the boundary then covers them and the item disappears, which is the strongest answer; it was rejected here only because the mission store exceeds the internal flash that is free. **Encrypt the external flash:** hides the mission, but a modified ciphertext still decrypts to *something*, and an old valid copy can be written back. **MAC each record with a device-unique key and keep a version counter inside U1:** modification and transplanting between aircraft are detected, and rollback is detected by the counter. The design uses the third for integrity and adds encryption for the mission's secrecy. The small safety-critical subset (geofence limits, failsafe settings) is additionally mirrored in internal flash. The general rule: first try to remove the crossing, then authenticate, then add encryption if there is something to hide.` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Common mistake: drawing the trust boundary around the enclosure',
+      md: `"It is inside the box" is the reasoning behind unauthenticated parameter storage, plain buses to security chips and live debug pads. The enclosure belongs in the threat model as a *delay* and, with a tamper switch, as a *detector*. It is never the reason a wire needs no control. A related mistake is trusting a component because it is on your own board: a radio module, a GNSS receiver and a display controller all run firmware you did not write and cannot verify, so they sit outside the boundary and what they send is input.`,
+    },
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Design decision: authenticate the stored parameters, or move them inside?',
+      md: `For row 1 there were three candidates. **Move the parameters into internal flash:** the boundary then covers them and the item disappears, which is the strongest answer; it was rejected here only because the mission store exceeds the internal flash that is free. **Encrypt the external flash:** hides the mission, but a modified ciphertext still decrypts to *something*, and an old valid copy can be written back. **MAC each record with a device-unique key and keep a version counter inside U1:** modification and transplanting between aircraft are detected, and rollback is detected by the counter. The design uses the third for integrity and adds encryption for the mission's secrecy. The small safety-critical subset (geofence limits, failsafe settings) is additionally mirrored in internal flash. The general rule: first try to remove the crossing, then authenticate, then add encryption if there is something to hide.`,
+    },
     `## Your turn: Tidewater PC-2`,
-    { t: 'ascii', text: TIDEWATER, caption: 'Component list of the fictional Tidewater PC-2. It switches a pump on a schedule and on remote command, and stops the pump if pressure exceeds a limit.' },
-    { t: 'exercise', prompt: `Start with one focused question. The over-pressure stop is the product's safety function. Which **single component** on the list could be replaced or rewritten, with the firmware untouched and still passing secure boot, to raise the pressure at which the pump stops? Answer with its reference designator.`, hints: [
-      'Secure boot protects the code. Where does the code get the number it compares the pressure against?',
-      'Look for a memory device outside the MCU package.',
-    ], answer: { type: 'text', accept: ['.*\\bu2\\b.*', '.*eeprom.*'], nudge: 'Find the part that stores the limit. It is not inside U1.' }, solution: `**U2**, the I2C EEPROM. It holds the maximum-pressure limit and the sensor calibration, both of which change when the pump stops. An eight-pin SOIC can be rewritten in circuit through its own pins or swapped. (J3 is a good second thought: a false 4-20 mA signal also defeats the stop, and that is a sensor-input problem with a different control.)` },
-    { t: 'exercise', prompt: `Now do the full enumeration for Tidewater PC-2. Assume the adversary is (a) a person with a few minutes at the cabinet and (b) a person who takes a unit away for a week.
+    {
+      t: 'ascii',
+      text: TIDEWATER,
+      caption:
+        'Component list of the fictional Tidewater PC-2. It switches a pump on a schedule and on remote command, and stops the pump if pressure exceeds a limit.',
+    },
+    {
+      t: 'exercise',
+      prompt: `Start with one focused question. The over-pressure stop is the product's safety function. Which **single component** on the list could be replaced or rewritten, with the firmware untouched and still passing secure boot, to raise the pressure at which the pump stops? Answer with its reference designator.`,
+      hints: [
+        'Secure boot protects the code. Where does the code get the number it compares the pressure against?',
+        'Look for a memory device outside the MCU package.',
+      ],
+      answer: {
+        type: 'text',
+        accept: ['.*\\bu2\\b.*', '.*eeprom.*'],
+        nudge: 'Find the part that stores the limit. It is not inside U1.',
+      },
+      solution: `**U2**, the I2C EEPROM. It holds the maximum-pressure limit and the sensor calibration, both of which change when the pump stops. An eight-pin SOIC can be rewritten in circuit through its own pins or swapped. (J3 is a good second thought: a false 4-20 mA signal also defeats the stop, and that is a sensor-input problem with a different control.)`,
+    },
+    {
+      t: 'exercise',
+      prompt: `Now do the full enumeration for Tidewater PC-2. Assume the adversary is (a) a person with a few minutes at the cabinet and (b) a person who takes a unit away for a week.
 
 1. Draw the trust boundary: which packages are inside?
 2. List every item of surface. Aim for at least twelve.
 3. For each, write the consequence of observe / modify / interrupt in one line, assign lock, authenticate, encrypt, detect or accept, and state the verification.
-4. Mark the three items you would fix first and say why.`, hints: [
-      'Work down the component list in order and do not skip the ones that seem dull (J1, Y1, the enclosure).',
-      'U3 runs someone else\'s firmware and has its own strap and UART pads. Is it inside your boundary? What does U1 accept from it?',
-      'Which items can be reached with the service door open and the main enclosure closed? Those matter most for adversary (a).',
-      'Trace the safety function end to end: sensor, calibration, limit, comparison, relay. Each hop is a row.',
-    ], solution: `One reasonable answer. Yours may differ in controls; it should not be missing rows.
+4. Mark the three items you would fix first and say why.`,
+      hints: [
+        'Work down the component list in order and do not skip the ones that seem dull (J1, Y1, the enclosure).',
+        "U3 runs someone else's firmware and has its own strap and UART pads. Is it inside your boundary? What does U1 accept from it?",
+        'Which items can be reached with the service door open and the main enclosure closed? Those matter most for adversary (a).',
+        'Trace the safety function end to end: sensor, calibration, limit, comparison, relay. Each hop is a row.',
+      ],
+      solution: `One reasonable answer. Yours may differ in controls; it should not be missing rows.
 
 **Boundary:** U1 only. U3 is a separate computer with its own firmware and its own exposed boot interface, so it is outside, along with U2 and everything on a connector.
 
@@ -242,8 +300,14 @@ Row 1 has the largest consequence. Secure boot protects the firmware, but the *d
 | 14 | Enclosure and service door | Access to items 8 to 10 (screws) and 11 (latch) | **Detect:** door and lid switches logged and reported; a lock on the door | Opening is reported to the server |
 | 15 | Component substitution | Altered U2, cloned U1 or U3 | **Detect:** authorised sourcing; identifier checks in production test | Test log per unit |
 
-**Fix first:** row 1 (the safety limit is modifiable without touching firmware), row 11 (reachable in seconds through an unlocked door) and row 10 or 8 (whichever leaves U1's flash open, since every MAC key lives there). Row 3 comes next: a sensor input cannot be authenticated, so the fault-range checks and an independent interlock carry the safety case.` },
-    widget('threat-model', { template: 'blank' }, 'Optional: record your Tidewater PC-2 table here. Put each surface item under entry points, with its control as the mitigation, and export it to your notebook. The worksheet is a note-taking aid; it does not grade the content.', 'Worksheet: Tidewater PC-2 surface'),
+**Fix first:** row 1 (the safety limit is modifiable without touching firmware), row 11 (reachable in seconds through an unlocked door) and row 10 or 8 (whichever leaves U1's flash open, since every MAC key lives there). Row 3 comes next: a sensor input cannot be authenticated, so the fault-range checks and an independent interlock carry the safety case.`,
+    },
+    widget(
+      'threat-model',
+      { template: 'blank' },
+      'Optional: record your Tidewater PC-2 table here. Put each surface item under entry points, with its control as the mitigation, and export it to your notebook. The worksheet is a note-taking aid; it does not grade the content.',
+      'Worksheet: Tidewater PC-2 surface',
+    ),
     `## How you detect gaps in someone else's enumeration
 
 - Count components on the bill of materials and rows in the table. Every part with a data or control pin should be traceable to a row or covered by one.
@@ -262,59 +326,209 @@ The table's last column is a test plan. Run it on development units you own and 
 Kestrel FC-1 gains a companion computer: a Linux single-board computer on a second PCB, connected to U1 by a UART and powered from the same battery, which runs a camera and computes navigation corrections that it sends to the flight controller. It has its own SD card, USB ports, Wi-Fi and a debug console.
 
 Redraw the block diagram and the boundary. Decide whether the companion computer is inside or outside the flight controller's trust boundary and defend the choice. List what U1 should accept from it, with what limits, and what should never be delegated to it. Identify which rows of the original table change and which new rows appear. Finally, state how the previous lesson's two-world idea could reduce what must be trusted on each side of that UART.`,
-    { t: 'refs', items: [
-      { title: 'MITRE EMB3D: threat model for embedded devices', url: 'https://emb3d.mitre.org/', note: 'Threats organised by device properties, with mitigations' },
-      { title: 'CWE-1299: Missing Protection Mechanism for Alternate Hardware Interface', url: 'https://cwe.mitre.org/data/definitions/1299.html' },
-      { title: 'CWE-1191: On-Chip Debug and Test Interface With Improper Access Control', url: 'https://cwe.mitre.org/data/definitions/1191.html' },
-      { title: 'CWE-1263: Improper Physical Access Control', url: 'https://cwe.mitre.org/data/definitions/1263.html' },
-      { title: 'CWE-1357: Reliance on Insufficiently Trustworthy Component', url: 'https://cwe.mitre.org/data/definitions/1357.html' },
-      { title: 'CWE-345: Insufficient Verification of Data Authenticity', url: 'https://cwe.mitre.org/data/definitions/345.html' },
-      { title: 'MITRE ATT&CK for ICS', url: 'https://attack.mitre.org/matrices/ics/', note: 'Adversary techniques against control systems, for the sensor and actuator rows' },
-      { title: 'SAE AS5553: Counterfeit Electrical, Electronic, and Electromechanical (EEE) Parts; Avoidance, Detection, Mitigation, and Disposition', url: 'https://www.sae.org/', note: 'Standard title; search the SAE site for the current revision' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'MITRE EMB3D: threat model for embedded devices',
+          url: 'https://emb3d.mitre.org/',
+          note: 'Threats organised by device properties, with mitigations',
+        },
+        {
+          title: 'CWE-1299: Missing Protection Mechanism for Alternate Hardware Interface',
+          url: 'https://cwe.mitre.org/data/definitions/1299.html',
+        },
+        {
+          title: 'CWE-1191: On-Chip Debug and Test Interface With Improper Access Control',
+          url: 'https://cwe.mitre.org/data/definitions/1191.html',
+        },
+        {
+          title: 'CWE-1263: Improper Physical Access Control',
+          url: 'https://cwe.mitre.org/data/definitions/1263.html',
+        },
+        {
+          title: 'CWE-1357: Reliance on Insufficiently Trustworthy Component',
+          url: 'https://cwe.mitre.org/data/definitions/1357.html',
+        },
+        {
+          title: 'CWE-345: Insufficient Verification of Data Authenticity',
+          url: 'https://cwe.mitre.org/data/definitions/345.html',
+        },
+        {
+          title: 'MITRE ATT&CK for ICS',
+          url: 'https://attack.mitre.org/matrices/ics/',
+          note: 'Adversary techniques against control systems, for the sensor and actuator rows',
+        },
+        {
+          title:
+            'SAE AS5553: Counterfeit Electrical, Electronic, and Electromechanical (EEE) Parts; Avoidance, Detection, Mitigation, and Disposition',
+          url: 'https://www.sae.org/',
+          note: 'Standard title; search the SAE site for the current revision',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'Where does the hardware trust boundary of a typical microcontroller product run?', kind: 'arch', choices: [
-      { t: 'Around each package that holds secrets or makes security decisions', ok: true, why: 'Inside a package, signals are not practically reachable; between packages they are on copper. The boundary follows that physical fact.' },
-      { t: 'Around the enclosure, because nothing inside can be reached without opening it', why: 'Opening an enclosure takes minutes and changes nothing about what the wires carry. It is a delay and possibly a detector.' },
-      { t: 'Around the PCB edge, because all on-board nets belong to one design team', why: 'Ownership of the design does not protect a trace. Any on-board net can be observed and driven by someone holding the board.' },
-      { t: 'Around the firmware image, because hardware carries no trust by itself', why: 'Firmware runs on hardware and reads from it. The image boundary ignores the stored data, buses and pins that the code depends on.' },
-    ] },
-    { q: 'A product verifies its signed application at boot from external SPI flash, then executes it in place from that flash. What residual weakness should the review raise?', kind: 'security', choices: [
-      { t: 'The bytes executed later may differ from the bytes that were verified', ok: true, why: 'Verification and use are separate reads of a device outside the boundary. The defence is to use the verified copy or to re-verify what is fetched.' },
-      { t: 'None, because a valid signature proves the flash chip is genuine and unmodified', why: 'The signature covers the bytes returned during that read. It says nothing about what the same pins return on a later read.' },
-      { t: 'Signature checks are too slow for SPI flash, so the boot time will exceed requirements', why: 'That is a performance concern, and hashing a few megabytes is routine. The question is about what the check actually covers.' },
-      { t: 'The public key in the image can be read from the flash by anyone with a clip', why: 'Public keys are not secret; reading one enables nothing. The anchor that matters is the key digest held inside the MCU.' },
-    ] },
-    { q: 'Why can a sensor reading not be protected with a MAC in the way a telemetry message can?', kind: 'concept', choices: [
-      { t: 'The adversary can alter the physical quantity itself, before any chip sees it', ok: true, why: 'A MAC proves which device produced a value. A sensor honestly reporting a manipulated environment produces a perfectly authentic wrong value.' },
-      { t: 'Sensors are too small to compute a MAC, since they have no processor', why: 'Some sensors can authenticate their output, and that protects the wire. It still does not make the measured quantity truthful.' },
-      { t: 'Sensor data changes too quickly for a MAC to be computed in time', why: 'MACs are fast compared with sensor sample rates. Speed is not the obstacle.' },
-      { t: 'A MAC would add noise to the analogue measurement and reduce accuracy', why: 'A MAC is computed over digital data and appended to it; it does not alter the value it covers.' },
-    ] },
-    { q: 'Debug is disabled by fuse on a board. A test pad remains on the strap-pin net, and the ROM download mode has not been restricted. What is the state of the device?', kind: 'circuit', choices: [
-      { t: 'Open through the ROM loader, selected by driving the pad at reset', ok: true, why: 'Debug lock and download mode are separate controls on most chips. The strap chooses the loader, and the loader\'s permissions come from fuses that were left at default.' },
-      { t: 'Closed, because disabling debug also disables every ROM service on all chips', why: 'On many parts these are independent settings. Assuming one implies the other is how devices ship with a loader that reads flash.' },
-      { t: 'Closed, because strap pins are only sampled at the first power-up after manufacture', why: 'Straps are sampled at every reset. Anyone who can drive the pad and cause a reset selects the mode.' },
-      { t: 'Open only to the manufacturer, because the loader protocol is confidential', why: 'ROM loader protocols are documented or easily observed, and vendor tools implement them. Secrecy of a protocol is not a control.' },
-    ] },
-    { q: 'For the stored geofence in external flash, the team chooses encryption only. Which attack still works?', kind: 'security', choices: [
-      { t: 'Writing back an older, valid encrypted copy of the parameters', ok: true, why: 'Old ciphertext decrypts correctly under the same key. Without a MAC and a version counter inside the MCU, the device cannot tell stale from current.' },
-      { t: 'Reading the geofence coordinates directly with a flash programmer', why: 'That is the one thing encryption does prevent: the reader obtains ciphertext without the key.' },
-      { t: 'Recovering the encryption key from the ciphertext by frequency analysis', why: 'Modern ciphers in a proper mode do not yield keys to statistical analysis of ciphertext. The gap lies in integrity and freshness.' },
-      { t: 'None; encrypted data cannot be changed without the device noticing', why: 'Unauthenticated ciphertext can be altered or replaced and will decrypt to something. Detection needs an integrity check.' },
-    ] },
-    { q: 'Which entry is a properly recorded "accept" decision?', kind: 'concept', choices: [
-      { t: 'Motor lines can be driven externally; this needs hands on the airframe, which already gives control', ok: true, why: 'It names the item, the consequence and the precondition that makes further control pointless. A reviewer can disagree with it, which is the purpose of writing it down.' },
-      { t: 'Motor lines: not applicable, because the firmware never reads them back', why: 'Whether firmware reads a net has no bearing on whether someone else can drive it. This dismisses the item without examining it.' },
-      { t: 'Motor lines: low risk, since no attack has been reported against this product so far', why: 'Absence of reports about a new product is not evidence. The entry gives no reasoning about what the adversary needs.' },
-      { t: 'Motor lines: accepted for now, to be reviewed once more of the schedule becomes free', why: 'That is a deferral with no stated consequence or owner. It will still read "accepted" when the product ships.' },
-    ] },
-    { q: 'Production test reads the JEDEC ID of the SPI flash on every board and compares it with the expected value. What does this check establish?', kind: 'circuit', choices: [
-      { t: 'That the fitted part reports the expected identity; not that it is genuine', ok: true, why: 'It catches wrong-part and crude substitution errors cheaply. A clone or a purpose-built device can return any identifier it likes.' },
-      { t: 'That the part is authentic, because JEDEC IDs are cryptographically signed by the maker', why: 'The identifier is a few fixed bytes returned by a command. There is no signature or secret behind it.' },
-      { t: 'That the flash contents are intact, because the ID is computed from the stored data', why: 'The ID identifies manufacturer and device type. It is unrelated to what has been programmed into the array.' },
-      { t: 'Nothing useful, because identifiers are easy to copy and so should not be read at all', why: 'A check that can be defeated by a determined adversary still removes the common cases of error and low-effort substitution.' },
-    ] },
+    {
+      q: 'Where does the hardware trust boundary of a typical microcontroller product run?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Around each package that holds secrets or makes security decisions',
+          ok: true,
+          why: 'Inside a package, signals are not practically reachable; between packages they are on copper. The boundary follows that physical fact.',
+        },
+        {
+          t: 'Around the enclosure, because nothing inside can be reached without opening it',
+          why: 'Opening an enclosure takes minutes and changes nothing about what the wires carry. It is a delay and possibly a detector.',
+        },
+        {
+          t: 'Around the PCB edge, because all on-board nets belong to one design team',
+          why: 'Ownership of the design does not protect a trace. Any on-board net can be observed and driven by someone holding the board.',
+        },
+        {
+          t: 'Around the firmware image, because hardware carries no trust by itself',
+          why: 'Firmware runs on hardware and reads from it. The image boundary ignores the stored data, buses and pins that the code depends on.',
+        },
+      ],
+    },
+    {
+      q: 'A product verifies its signed application at boot from external SPI flash, then executes it in place from that flash. What residual weakness should the review raise?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'The bytes executed later may differ from the bytes that were verified',
+          ok: true,
+          why: 'Verification and use are separate reads of a device outside the boundary. The defence is to use the verified copy or to re-verify what is fetched.',
+        },
+        {
+          t: 'None, because a valid signature proves the flash chip is genuine and unmodified',
+          why: 'The signature covers the bytes returned during that read. It says nothing about what the same pins return on a later read.',
+        },
+        {
+          t: 'Signature checks are too slow for SPI flash, so the boot time will exceed requirements',
+          why: 'That is a performance concern, and hashing a few megabytes is routine. The question is about what the check actually covers.',
+        },
+        {
+          t: 'The public key in the image can be read from the flash by anyone with a clip',
+          why: 'Public keys are not secret; reading one enables nothing. The anchor that matters is the key digest held inside the MCU.',
+        },
+      ],
+    },
+    {
+      q: 'Why can a sensor reading not be protected with a MAC in the way a telemetry message can?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'The adversary can alter the physical quantity itself, before any chip sees it',
+          ok: true,
+          why: 'A MAC proves which device produced a value. A sensor honestly reporting a manipulated environment produces a perfectly authentic wrong value.',
+        },
+        {
+          t: 'Sensors are too small to compute a MAC, since they have no processor',
+          why: 'Some sensors can authenticate their output, and that protects the wire. It still does not make the measured quantity truthful.',
+        },
+        {
+          t: 'Sensor data changes too quickly for a MAC to be computed in time',
+          why: 'MACs are fast compared with sensor sample rates. Speed is not the obstacle.',
+        },
+        {
+          t: 'A MAC would add noise to the analogue measurement and reduce accuracy',
+          why: 'A MAC is computed over digital data and appended to it; it does not alter the value it covers.',
+        },
+      ],
+    },
+    {
+      q: 'Debug is disabled by fuse on a board. A test pad remains on the strap-pin net, and the ROM download mode has not been restricted. What is the state of the device?',
+      kind: 'circuit',
+      choices: [
+        {
+          t: 'Open through the ROM loader, selected by driving the pad at reset',
+          ok: true,
+          why: "Debug lock and download mode are separate controls on most chips. The strap chooses the loader, and the loader's permissions come from fuses that were left at default.",
+        },
+        {
+          t: 'Closed, because disabling debug also disables every ROM service on all chips',
+          why: 'On many parts these are independent settings. Assuming one implies the other is how devices ship with a loader that reads flash.',
+        },
+        {
+          t: 'Closed, because strap pins are only sampled at the first power-up after manufacture',
+          why: 'Straps are sampled at every reset. Anyone who can drive the pad and cause a reset selects the mode.',
+        },
+        {
+          t: 'Open only to the manufacturer, because the loader protocol is confidential',
+          why: 'ROM loader protocols are documented or easily observed, and vendor tools implement them. Secrecy of a protocol is not a control.',
+        },
+      ],
+    },
+    {
+      q: 'For the stored geofence in external flash, the team chooses encryption only. Which attack still works?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Writing back an older, valid encrypted copy of the parameters',
+          ok: true,
+          why: 'Old ciphertext decrypts correctly under the same key. Without a MAC and a version counter inside the MCU, the device cannot tell stale from current.',
+        },
+        {
+          t: 'Reading the geofence coordinates directly with a flash programmer',
+          why: 'That is the one thing encryption does prevent: the reader obtains ciphertext without the key.',
+        },
+        {
+          t: 'Recovering the encryption key from the ciphertext by frequency analysis',
+          why: 'Modern ciphers in a proper mode do not yield keys to statistical analysis of ciphertext. The gap lies in integrity and freshness.',
+        },
+        {
+          t: 'None; encrypted data cannot be changed without the device noticing',
+          why: 'Unauthenticated ciphertext can be altered or replaced and will decrypt to something. Detection needs an integrity check.',
+        },
+      ],
+    },
+    {
+      q: 'Which entry is a properly recorded "accept" decision?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Motor lines can be driven externally; this needs hands on the airframe, which already gives control',
+          ok: true,
+          why: 'It names the item, the consequence and the precondition that makes further control pointless. A reviewer can disagree with it, which is the purpose of writing it down.',
+        },
+        {
+          t: 'Motor lines: not applicable, because the firmware never reads them back',
+          why: 'Whether firmware reads a net has no bearing on whether someone else can drive it. This dismisses the item without examining it.',
+        },
+        {
+          t: 'Motor lines: low risk, since no attack has been reported against this product so far',
+          why: 'Absence of reports about a new product is not evidence. The entry gives no reasoning about what the adversary needs.',
+        },
+        {
+          t: 'Motor lines: accepted for now, to be reviewed once more of the schedule becomes free',
+          why: 'That is a deferral with no stated consequence or owner. It will still read "accepted" when the product ships.',
+        },
+      ],
+    },
+    {
+      q: 'Production test reads the JEDEC ID of the SPI flash on every board and compares it with the expected value. What does this check establish?',
+      kind: 'circuit',
+      choices: [
+        {
+          t: 'That the fitted part reports the expected identity; not that it is genuine',
+          ok: true,
+          why: 'It catches wrong-part and crude substitution errors cheaply. A clone or a purpose-built device can return any identifier it likes.',
+        },
+        {
+          t: 'That the part is authentic, because JEDEC IDs are cryptographically signed by the maker',
+          why: 'The identifier is a few fixed bytes returned by a command. There is no signature or secret behind it.',
+        },
+        {
+          t: 'That the flash contents are intact, because the ID is computed from the stored data',
+          why: 'The ID identifies manufacturer and device type. It is unrelated to what has been programmed into the array.',
+        },
+        {
+          t: 'Nothing useful, because identifiers are easy to copy and so should not be read at all',
+          why: 'A check that can be defeated by a determined adversary still removes the common cases of error and low-effort substitution.',
+        },
+      ],
+    },
   ],
 };

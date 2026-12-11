@@ -8,10 +8,13 @@ const run = (ticks) => ({ op: 'run', ticks });
 const lane = (res) => res.timeline.map((t) => (t.isr ? '!' : t.run ? t.run[0] : '.')).join('');
 
 test('preemption: a higher-priority release takes the CPU immediately and the lower task resumes afterwards', () => {
-  const res = simulate({ duration: 8, tasks: [
-    { name: 'Low', priority: 1, script: [run(5)] },
-    { name: 'High', priority: 3, start: 2, script: [run(2)] },
-  ] });
+  const res = simulate({
+    duration: 8,
+    tasks: [
+      { name: 'Low', priority: 1, script: [run(5)] },
+      { name: 'High', priority: 3, start: 2, script: [run(2)] },
+    ],
+  });
   assert.equal(lane(res), 'LLHHLLL.');
   assert.equal(res.timeline[2].states.Low.state, STATE.READY);
   assert.equal(res.timeline[0].states.High.state, STATE.BLOCKED);
@@ -26,7 +29,10 @@ test('round-robin: equal priorities rotate every slice; without slicing the firs
   const tasks = ['A', 'B', 'C'].map((name) => ({ name, priority: 2, script: [run(4)] }));
   const rr = simulate({ duration: 13, tasks });
   assert.equal(lane(rr), 'ABCABCABCABC.');
-  assert.deepEqual(['A', 'B', 'C'].map((n) => rr.stats.tasks[n].finishedAt), [10, 11, 12]);
+  assert.deepEqual(
+    ['A', 'B', 'C'].map((n) => rr.stats.tasks[n].finishedAt),
+    [10, 11, 12],
+  );
   assert.equal(lane(simulate({ duration: 13, timeSlice: false, tasks })), 'AAAABBBBCCCC.');
   assert.equal(lane(simulate({ duration: 13, sliceTicks: 2, tasks })), 'AABBCCAABBCC.');
 });
@@ -46,28 +52,50 @@ test('cooperative: a task that never yields starves a higher-priority task; pree
 });
 
 test('cooperative: the switch happens at taskYIELD and goes to the highest-priority Ready task', () => {
-  const res = simulate({ duration: 12, policy: 'cooperative', tasks: [
-    { name: 'Work', priority: 1, loop: true, script: [run(4), { op: 'yield' }] },
-    { name: 'Ui', priority: 3, start: 1, script: [run(1)] },
-  ] });
+  const res = simulate({
+    duration: 12,
+    policy: 'cooperative',
+    tasks: [
+      { name: 'Work', priority: 1, loop: true, script: [run(4), { op: 'yield' }] },
+      { name: 'Ui', priority: 3, start: 1, script: [run(1)] },
+    ],
+  });
   assert.equal(lane(res), 'WWWWUWWWWWWW');
 });
 
 test('taskYIELD does not let a lower-priority task run; vTaskDelay does', () => {
-  const mk = (tail) => ({ duration: 12, tasks: [
-    { name: 'Poll', priority: 2, loop: true, script: [run(1), tail] },
-    { name: 'Bg', priority: 1, script: [run(3)] },
-  ] });
+  const mk = (tail) => ({
+    duration: 12,
+    tasks: [
+      { name: 'Poll', priority: 2, loop: true, script: [run(1), tail] },
+      { name: 'Bg', priority: 1, script: [run(3)] },
+    ],
+  });
   assert.equal(simulate(mk({ op: 'yield' })).stats.tasks.Bg.run, 0);
   const d = simulate(mk({ op: 'delay', ticks: 2 }));
   assert.equal(lane(d), 'PBBPB.P..P..');
 });
 
-const inversion = (inheritance, medium = 6) => simulate({ duration: 40, inheritance, mutexes: ['m'], tasks: [
-  { name: 'H', priority: 3, start: 2, script: [run(1), { op: 'take', mutex: 'm' }, run(2), { op: 'give', mutex: 'm' }] },
-  { name: 'M', priority: 2, start: 3, script: [run(medium)] },
-  { name: 'L', priority: 1, script: [run(1), { op: 'take', mutex: 'm' }, run(4), { op: 'give', mutex: 'm' }, run(1)] },
-] });
+const inversion = (inheritance, medium = 6) =>
+  simulate({
+    duration: 40,
+    inheritance,
+    mutexes: ['m'],
+    tasks: [
+      {
+        name: 'H',
+        priority: 3,
+        start: 2,
+        script: [run(1), { op: 'take', mutex: 'm' }, run(2), { op: 'give', mutex: 'm' }],
+      },
+      { name: 'M', priority: 2, start: 3, script: [run(medium)] },
+      {
+        name: 'L',
+        priority: 1,
+        script: [run(1), { op: 'take', mutex: 'm' }, run(4), { op: 'give', mutex: 'm' }, run(1)],
+      },
+    ],
+  });
 
 test('priority inversion: without inheritance H waits for the rest of the critical section plus all of M', () => {
   const res = inversion(false);
@@ -92,10 +120,38 @@ test('priority inheritance: the wait is bounded by the critical section, whateve
 });
 
 test('deadlock: opposite lock order is detected as a cycle; the same order is not', () => {
-  const mk = (bOrder) => simulate({ duration: 14, mutexes: ['M1', 'M2'], tasks: [
-    { name: 'A', priority: 2, start: 1, script: [{ op: 'take', mutex: 'M1' }, run(2), { op: 'take', mutex: 'M2' }, run(1), { op: 'give', mutex: 'M2' }, { op: 'give', mutex: 'M1' }] },
-    { name: 'B', priority: 1, script: [{ op: 'take', mutex: bOrder[0] }, run(2), { op: 'take', mutex: bOrder[1] }, run(1), { op: 'give', mutex: bOrder[1] }, { op: 'give', mutex: bOrder[0] }] },
-  ] });
+  const mk = (bOrder) =>
+    simulate({
+      duration: 14,
+      mutexes: ['M1', 'M2'],
+      tasks: [
+        {
+          name: 'A',
+          priority: 2,
+          start: 1,
+          script: [
+            { op: 'take', mutex: 'M1' },
+            run(2),
+            { op: 'take', mutex: 'M2' },
+            run(1),
+            { op: 'give', mutex: 'M2' },
+            { op: 'give', mutex: 'M1' },
+          ],
+        },
+        {
+          name: 'B',
+          priority: 1,
+          script: [
+            { op: 'take', mutex: bOrder[0] },
+            run(2),
+            { op: 'take', mutex: bOrder[1] },
+            run(1),
+            { op: 'give', mutex: bOrder[1] },
+            { op: 'give', mutex: bOrder[0] },
+          ],
+        },
+      ],
+    });
   const bad = mk(['M2', 'M1']);
   assert.equal(bad.deadlock.t, 4);
   assert.deepEqual([...bad.deadlock.tasks].sort(), ['A', 'B']);
@@ -107,15 +163,23 @@ test('deadlock: opposite lock order is detected as a cycle; the same order is no
 });
 
 test('deferred interrupt: the ISR preempts everything and the handler latency depends on its priority', () => {
-  const mk = (prio, policy) => simulate({ duration: 20, policy, semaphores: ['sem'],
-    interrupts: [{ name: 'IRQ', at: 4, duration: 1, give: 'sem' }],
-    tasks: [
-      { name: 'Handler', priority: prio, loop: true, script: [{ op: 'semTake', sem: 'sem' }, run(2)] },
-      { name: 'Worker', priority: 2, script: [run(8)] },
-    ] });
+  const mk = (prio, policy) =>
+    simulate({
+      duration: 20,
+      policy,
+      semaphores: ['sem'],
+      interrupts: [{ name: 'IRQ', at: 4, duration: 1, give: 'sem' }],
+      tasks: [
+        { name: 'Handler', priority: prio, loop: true, script: [{ op: 'semTake', sem: 'sem' }, run(2)] },
+        { name: 'Worker', priority: 2, script: [run(8)] },
+      ],
+    });
   const hi = mk(3);
   assert.equal(lane(hi).slice(0, 12), 'WWWW!HHWWWW.');
-  assert.deepEqual(hi.isrWakes.map((w) => [w.at, w.exit, w.ranAt, w.latency]), [[4, 5, 5, 1]]);
+  assert.deepEqual(
+    hi.isrWakes.map((w) => [w.at, w.exit, w.ranAt, w.latency]),
+    [[4, 5, 5, 1]],
+  );
   assert.equal(hi.timeline[4].states.Worker.interrupted, true);
   assert.equal(hi.stats.isr, 1);
   const lo = mk(1); // Worker runs first, so Handler only reaches xSemaphoreTake after it; the give is latched
@@ -126,17 +190,32 @@ test('deferred interrupt: the ISR preempts everything and the handler latency de
 });
 
 test('binary semaphore latches one event: a second give from the ISR before it is taken is lost', () => {
-  const res = simulate({ duration: 20, semaphores: ['sem'], interrupts: [{ name: 'IRQ', at: 2, period: 4, give: 'sem' }],
-    tasks: [{ name: 'Busy', priority: 2, loop: true, script: [run(50)] }, { name: 'Handler', priority: 1, loop: true, script: [{ op: 'semTake', sem: 'sem' }, run(1)] }] });
+  const res = simulate({
+    duration: 20,
+    semaphores: ['sem'],
+    interrupts: [{ name: 'IRQ', at: 2, period: 4, give: 'sem' }],
+    tasks: [
+      { name: 'Busy', priority: 2, loop: true, script: [run(50)] },
+      { name: 'Handler', priority: 1, loop: true, script: [{ op: 'semTake', sem: 'sem' }, run(1)] },
+    ],
+  });
   assert.equal(res.events.filter((e) => e.type === 'isr-give').length, 5);
   assert.equal(res.events.filter((e) => e.type === 'lost').length, 4);
 });
 
 test('queues block the receiver when empty and the sender when full', () => {
-  const res = simulate({ duration: 12, queues: [{ name: 'q', length: 1 }], tasks: [
-    { name: 'Consumer', priority: 2, loop: true, script: [{ op: 'recv', queue: 'q' }, run(2)] },
-    { name: 'Producer', priority: 1, script: [run(1), { op: 'send', queue: 'q' }, { op: 'send', queue: 'q' }, { op: 'send', queue: 'q' }, run(1)] },
-  ] });
+  const res = simulate({
+    duration: 12,
+    queues: [{ name: 'q', length: 1 }],
+    tasks: [
+      { name: 'Consumer', priority: 2, loop: true, script: [{ op: 'recv', queue: 'q' }, run(2)] },
+      {
+        name: 'Producer',
+        priority: 1,
+        script: [run(1), { op: 'send', queue: 'q' }, { op: 'send', queue: 'q' }, { op: 'send', queue: 'q' }, run(1)],
+      },
+    ],
+  });
   // Producer's first send wakes Consumer (preempts); later sends fill the queue and then block.
   assert.equal(lane(res), 'PCCCCCCP....');
   const types = res.events.map((e) => e.type);
@@ -151,7 +230,10 @@ test('periodic tasks: deadlines, response times and utilisation', () => {
   ];
   const res = simulate({ duration: 20, tasks });
   assert.equal(res.stats.tasks.Fast.misses, 1);
-  assert.deepEqual(res.events.filter((e) => e.type === 'miss').map((e) => [e.task, e.deadline]), [['Fast', 5]]);
+  assert.deepEqual(
+    res.events.filter((e) => e.type === 'miss').map((e) => [e.task, e.deadline]),
+    [['Fast', 5]],
+  );
   assert.equal(res.stats.tasks.Fast.wcrt, 7);
   assert.ok(Math.abs(utilisation(tasks) - 0.5) < 1e-9);
   const total = Object.values(res.stats.tasks).reduce((n, t) => n + t.run, 0) + res.stats.idle + res.stats.isr;
@@ -159,19 +241,39 @@ test('periodic tasks: deadlines, response times and utilisation', () => {
 });
 
 test('determinism and error reporting', () => {
-  const cfg = SCENARIOS['isr-defer'].build(Object.fromEntries(SCENARIOS['isr-defer'].params.map((p) => [p.id, p.value])));
+  const cfg = SCENARIOS['isr-defer'].build(
+    Object.fromEntries(SCENARIOS['isr-defer'].params.map((p) => [p.id, p.value])),
+  );
   assert.deepEqual(simulate(cfg), simulate(cfg));
   const spin = simulate({ duration: 5, tasks: [{ name: 'Spin', priority: 1, loop: true, script: [{ op: 'yield' }] }] });
   assert.equal(spin.errors.length, 1);
-  assert.throws(() => simulate({ tasks: [{ name: 'X', priority: 1, script: [{ op: 'take', mutex: 'nope' }] }] }), /unknown mutex/);
+  assert.throws(
+    () => simulate({ tasks: [{ name: 'X', priority: 1, script: [{ op: 'take', mutex: 'nope' }] }] }),
+    /unknown mutex/,
+  );
 });
 
 // ---- scenarios of the rtos-scheduler widget ----
 const defaults = (sc) => Object.fromEntries(sc.params.map((p) => [p.id, p.value]));
-const check = (id, change = {}) => { const sc = SCENARIOS[id], d = defaults(sc), p = { ...d, ...change }; const res = simulate(sc.build(p)); return { ...sc.check(p, res, d), res }; };
+const check = (id, change = {}) => {
+  const sc = SCENARIOS[id],
+    d = defaults(sc),
+    p = { ...d, ...change };
+  const res = simulate(sc.build(p));
+  return { ...sc.check(p, res, d), res };
+};
 
 test('every scenario is well formed, unsolved by default, and every event has a description', () => {
-  assert.deepEqual(Object.keys(SCENARIOS), ['preemptive', 'cooperative', 'round-robin', 'priority-inversion', 'priority-inheritance', 'deadlock', 'isr-defer', 'starvation']);
+  assert.deepEqual(Object.keys(SCENARIOS), [
+    'preemptive',
+    'cooperative',
+    'round-robin',
+    'priority-inversion',
+    'priority-inheritance',
+    'deadlock',
+    'isr-defer',
+    'starvation',
+  ]);
   for (const [id, sc] of Object.entries(SCENARIOS)) {
     assert.ok(sc.title && sc.framing && sc.task && sc.code, id);
     assert.ok(sc.predict.answer >= 0 && sc.predict.answer < sc.predict.options.length, id);
@@ -179,15 +281,24 @@ test('every scenario is well formed, unsolved by default, and every event has a 
     assert.equal(r.ok, false, `${id} must not be solved by default`);
     assert.ok(r.msg.length > 20, id);
     assert.equal(r.res.errors.length, 0, id);
-    for (const e of r.res.events) { const d = describeEvent(e); if (d) assert.ok(typeof d.text === 'string' && !/undefined|null/.test(d.text), `${id}: ${e.type}: ${d.text}`); }
+    for (const e of r.res.events) {
+      const d = describeEvent(e);
+      if (d) assert.ok(typeof d.text === 'string' && !/undefined|null/.test(d.text), `${id}: ${e.type}: ${d.text}`);
+    }
     for (const p of sc.params) if (p.type === 'int') assert.ok(p.value >= p.min && p.value <= p.max, `${id}.${p.id}`);
   }
 });
 
 test('the facts quoted in the prediction answers match the simulator', () => {
   assert.equal(check('preemptive').res.stats.tasks.Sensor.firstRun, 9);
-  assert.equal(check('cooperative').res.timeline.findIndex((t, i) => i > 0 && t.run === 'UI'), 9);
-  assert.deepEqual(['A', 'B', 'C'].map((n) => check('round-robin').res.stats.tasks[n].finishedAt), [10, 11, 12]);
+  assert.equal(
+    check('cooperative').res.timeline.findIndex((t, i) => i > 0 && t.run === 'UI'),
+    9,
+  );
+  assert.deepEqual(
+    ['A', 'B', 'C'].map((n) => check('round-robin').res.stats.tasks[n].finishedAt),
+    [10, 11, 12],
+  );
   assert.equal(check('priority-inversion').res.timeline[3].run, 'Medium');
   assert.equal(check('priority-inheritance').res.timeline[3].states.Low.eff, 3);
   const dl = check('deadlock').res;
@@ -226,23 +337,26 @@ test('intended fixes pass and tempting non-fixes are rejected with a reason', ()
 
 // ---- race-condition ----
 test('race: unprotected sequences have failing interleavings, but most orders pass', () => {
-  for (const sc of Object.keys(race.SCENARIOS)) for (const v of Object.keys(race.VARIANTS)) {
-    const r = race.explore(sc, v, 'none');
-    assert.ok(r.buggy > 0 && r.buggy < r.total, `${sc}/${v}: ${r.buggy}/${r.total}`);
-    let st = race.makeRace(sc, v, 'none');
-    for (const i of r.example) st = race.step(st, i);
-    assert.ok(race.finished(st) && race.outcome(st).bug);
-  }
+  for (const sc of Object.keys(race.SCENARIOS))
+    for (const v of Object.keys(race.VARIANTS)) {
+      const r = race.explore(sc, v, 'none');
+      assert.ok(r.buggy > 0 && r.buggy < r.total, `${sc}/${v}: ${r.buggy}/${r.total}`);
+      let st = race.makeRace(sc, v, 'none');
+      for (const i of r.example) st = race.step(st, i);
+      assert.ok(race.finished(st) && race.outcome(st).bug);
+    }
   assert.deepEqual(race.explore('counter', 'tasks', 'none'), { total: 20, buggy: 18, example: [0, 0, 1, 0, 1, 1] });
 });
 
 test('race: every offered fix removes all failing interleavings', () => {
-  for (const sc of Object.keys(race.SCENARIOS)) for (const v of Object.keys(race.VARIANTS)) for (const f of race.fixesFor(v)) {
-    if (f === 'none') continue;
-    const r = race.explore(sc, v, f);
-    assert.ok(r.total >= 1, `${sc}/${v}/${f}`);
-    assert.equal(r.buggy, 0, `${sc}/${v}/${f}`);
-  }
+  for (const sc of Object.keys(race.SCENARIOS))
+    for (const v of Object.keys(race.VARIANTS))
+      for (const f of race.fixesFor(v)) {
+        if (f === 'none') continue;
+        const r = race.explore(sc, v, f);
+        assert.ok(r.total >= 1, `${sc}/${v}/${f}`);
+        assert.equal(r.buggy, 0, `${sc}/${v}/${f}`);
+      }
   assert.ok(!race.fixesFor('isr').includes('mutex'));
 });
 
@@ -252,7 +366,8 @@ test('race: the classic lost update, and the scheduler refusing it under a mutex
   assert.equal(st.shared.counter, 1);
   assert.ok(race.outcome(st).bug);
   st = race.makeRace('counter', 'tasks', 'mutex');
-  st = race.step(st, 0); st = race.step(st, 0); // A: LOCK, LOAD
+  st = race.step(st, 0);
+  st = race.step(st, 0); // A: LOCK, LOAD
   assert.equal(race.enabled(st, 1).ok, false);
   assert.match(race.enabled(st, 1).why, /Blocked/);
   assert.throws(() => race.step(st, 1));
@@ -263,9 +378,13 @@ test('race: the classic lost update, and the scheduler refusing it under a mutex
 
 test('race: ISR runs to completion and is held off while interrupts are masked', () => {
   let st = race.makeRace('counter', 'isr', 'none');
-  st = race.step(st, 0); st = race.step(st, 1); // main LOAD, interrupt fires
+  st = race.step(st, 0);
+  st = race.step(st, 1); // main LOAD, interrupt fires
   assert.equal(race.enabled(st, 0).ok, false);
-  st = race.step(st, 1); st = race.step(st, 1); st = race.step(st, 0); st = race.step(st, 0);
+  st = race.step(st, 1);
+  st = race.step(st, 1);
+  st = race.step(st, 0);
+  st = race.step(st, 0);
   assert.equal(st.shared.counter, 1);
   st = race.step(race.makeRace('counter', 'isr', 'irq-off'), 0);
   assert.equal(race.enabled(st, 1).ok, false);

@@ -7,10 +7,11 @@ export default [
     title: 'Map an unfamiliar microcontroller',
     kind: 'Guided laboratory',
     minutes: 150,
-    summary: 'Given only documentation, produce a one-page architecture summary of a chip: cores, memory map, clocks, boot path, debug interface and vector table location. Do it three times with help, then once alone.',
+    summary:
+      'Given only documentation, produce a one-page architecture summary of a chip: cores, memory map, clocks, boot path, debug interface and vector table location. Do it three times with help, then once alone.',
     skills: ['mcu-sk-map-chip', 'mcu-sk-register', 'mcu-sk-boot', 'mcu-sk-linker', 'mcu-sk-classify'],
     objectives: [
-      'Extract the six facts that define a microcontroller\'s architecture from vendor documentation and SDK sources.',
+      "Extract the six facts that define a microcontroller's architecture from vendor documentation and SDK sources.",
       'Fill in a one-page architecture summary for the ESP32, the MAX78000 and the MSPM0L2228.',
       'Locate each fact in a primary document you download yourself, and record the document, section and page.',
       'Separate what you have verified from what you have assumed.',
@@ -38,8 +39,12 @@ The six questions:
 4. **Boot path**: what runs first, what decides the boot mode, where does the first user-controlled code sit?
 5. **Debug interface**: SWD, JTAG, USB? Which pins? Can it be locked, and how?
 6. **Vector table**: where does the CPU find its exception handlers at reset, and can the table be moved?`,
-      { t: 'callout', kind: 'note', title: 'Where the facts in this lab come from',
-        md: 'The pre-filled values below were taken from vendor SDK sources on GitHub (device headers, linker scripts, documentation sources). Datasheets and reference manuals could not be opened when this course was written, so anything that normally lives only in those documents is marked **look up**. Finding those is your job in steps 5 and 6, and it is the part of the lab that matters most.' },
+      {
+        t: 'callout',
+        kind: 'note',
+        title: 'Where the facts in this lab come from',
+        md: 'The pre-filled values below were taken from vendor SDK sources on GitHub (device headers, linker scripts, documentation sources). Datasheets and reference manuals could not be opened when this course was written, so anything that normally lives only in those documents is marked **look up**. Finding those is your job in steps 5 and 6, and it is the part of the lab that matters most.',
+      },
       `### Which document answers which question
 
 | Document | What it is for | Answers |
@@ -53,7 +58,9 @@ The six questions:
 | **Errata** | Where the silicon does not match the manual | all |`,
     ],
     diagram: [
-      { t: 'ascii', caption: 'The one-page architecture summary. Copy it into the notebook once per chip.',
+      {
+        t: 'ascii',
+        caption: 'The one-page architecture summary. Copy it into the notebook once per chip.',
         text: R`  ┌──────────────────────────────────────────────────────────────────────────────┐
   │ PART:                      BOARD:                    DATE:                   │
   ├──────────────────────────────────────────────────────────────────────────────┤
@@ -77,11 +84,19 @@ The six questions:
   │ 6 VECTORS    table at reset:           relocatable (how):                    │
   ├──────────────────────────────────────────────────────────────────────────────┤
   │ SOURCES      for every line: document, section, page - or "ASSUMED"          │
-  └──────────────────────────────────────────────────────────────────────────────┘` },
-      { t: 'widget', name: 'mcu-block-diagram', props: { platform: 'generic' }, caption: 'The generic picture every chip is a variation of. Keep it in mind as the template you are filling in.' },
+  └──────────────────────────────────────────────────────────────────────────────┘`,
+      },
+      {
+        t: 'widget',
+        name: 'mcu-block-diagram',
+        props: { platform: 'generic' },
+        caption:
+          'The generic picture every chip is a variation of. Keep it in mind as the template you are filling in.',
+      },
     ],
     steps: [
-      { title: 'Collect the documents',
+      {
+        title: 'Collect the documents',
         md: `For each of the three platforms, download and save locally:
 
 - **ESP32**: the ESP32 datasheet, the ESP32 Technical Reference Manual, and the datasheet of the module you would use (for example an ESP32-WROOM-32E). They are on Espressif's documentation site.
@@ -91,9 +106,11 @@ The six questions:
 
 Record each document's title, revision and date in the notebook. Documents are revised; a page number without a revision is not a citation.
 
-Then open, in a browser or a local clone, the SDK sources listed in this section's references: the MSDK device header and linker script, the MSPM0 device header and linker command file, and ESP-IDF's \`soc.h\` for the ESP32.` },
+Then open, in a browser or a local clone, the SDK sources listed in this section's references: the MSDK device header and linker script, the MSPM0 device header and linker command file, and ESP-IDF's \`soc.h\` for the ESP32.`,
+      },
 
-      { title: 'Summarise the MSPM0L2228 (guided)',
+      {
+        title: 'Summarise the MSPM0L2228 (guided)',
         md: `Start with the simplest of the three: one core, internal flash, flash at address zero.
 
 | Item | Value | Source |
@@ -112,11 +129,23 @@ Then open, in a browser or a local clone, the SDK sources listed in this section
 
 Fill the summary sheet. For each **look up** row, find the value in the datasheet or TRM and write the section and page next to it.`,
         blocks: [
-          { t: 'widget', name: 'memory-map', props: { platform: 'mspm0l2228' }, caption: 'Check your memory rows against the explorer, then use its quiz mode.' },
-          { t: 'widget', name: 'boot-sequence', props: { platform: 'mspm0l2228' }, caption: 'Check your boot row. Which stage reads NONMAIN?' },
-        ] },
+          {
+            t: 'widget',
+            name: 'memory-map',
+            props: { platform: 'mspm0l2228' },
+            caption: 'Check your memory rows against the explorer, then use its quiz mode.',
+          },
+          {
+            t: 'widget',
+            name: 'boot-sequence',
+            props: { platform: 'mspm0l2228' },
+            caption: 'Check your boot row. Which stage reads NONMAIN?',
+          },
+        ],
+      },
 
-      { title: 'Summarise the MAX78000 (guided)',
+      {
+        title: 'Summarise the MAX78000 (guided)',
         md: `Two cores of different architectures, and ROM at address zero.
 
 | Item | Value | Source |
@@ -136,9 +165,11 @@ Add one line for the eCTF 2024/2025 layout: bootloader at \`0x1000_0000\` (lengt
         blocks: [
           { t: 'widget', name: 'memory-map', props: { platform: 'max78000' } },
           { t: 'widget', name: 'boot-sequence', props: { platform: 'max78000' } },
-        ] },
+        ],
+      },
 
-      { title: 'Summarise the ESP32 (guided)',
+      {
+        title: 'Summarise the ESP32 (guided)',
         md: `The odd one out: not a Cortex-M, no internal program flash, and a cache between the CPU and its code.
 
 | Item | Value | Source |
@@ -158,9 +189,11 @@ Notice how much of this sheet says "depends on the module" or "look up". That is
           { t: 'widget', name: 'mcu-block-diagram', props: { platform: 'esp32' } },
           { t: 'widget', name: 'memory-map', props: { platform: 'esp32' } },
           { t: 'widget', name: 'boot-sequence', props: { platform: 'esp32' } },
-        ] },
+        ],
+      },
 
-      { title: 'Verify three facts per chip in a primary document',
+      {
+        title: 'Verify three facts per chip in a primary document',
         md: `For each chip choose three rows you copied from the tables above and confirm them in the datasheet or reference manual you downloaded. Suggested:
 
 - the flash and SRAM base addresses (look for a "memory map" figure or table);
@@ -169,9 +202,11 @@ Notice how much of this sheet says "depends on the module" or "look up". That is
 
 For each, write: document title and revision, section number, page, and the exact value found. If the document disagrees with the table in this lab, the document wins: record the discrepancy. If two vendor documents disagree with each other, check the errata and note both.
 
-Useful search terms in a PDF: "memory map", "boot", "reset", "strapping", "clock tree", "SWD", "JTAG", "vector".` },
+Useful search terms in a PDF: "memory map", "boot", "reset", "strapping", "clock tree", "SWD", "JTAG", "vector".`,
+      },
 
-      { title: 'Find one peripheral register from scratch',
+      {
+        title: 'Find one peripheral register from scratch',
         md: `On each chip, find the register that drives a GPIO pin high *atomically* (a set or write-1-to-set register). Record:
 
 1. the peripheral's base address (reference manual memory map, or the device header);
@@ -185,12 +220,16 @@ Starting points: ESP32 TRM, "IO MUX and GPIO Matrix" chapter, register summary (
 #define GPIOx_OUT_SET   (*(volatile uint32_t *)(GPIOx_BASE + 0x__u))
 
 /* prerequisites, in order: 1) ............  2) ............  3) ............ */`,
-        lang: 'c', status: 'pseudo' },
+        lang: 'c',
+        status: 'pseudo',
+      },
 
-      { title: 'Do it alone on a chip you have never used',
+      {
+        title: 'Do it alone on a chip you have never used',
         md: `Pick a microcontroller from a different vendor: for example an STM32, an nRF52, an RP2040 or an AVR. Download its datasheet and reference manual. Set a timer for 60 minutes and fill in a blank summary sheet, with a source for every line. Write "ASSUMED" where you guessed, and "NOT FOUND" where you ran out of time.
 
-Afterwards, note which of the six questions took longest. That is the one to practise.` },
+Afterwards, note which of the six questions took longest. That is the one to practise.`,
+      },
     ],
     walkthrough: [
       `### Why these six facts, in hardware terms
@@ -208,10 +247,18 @@ Afterwards, note which of the six questions took longest. That is the one to pra
 - **The debug interface** is how you will load and inspect code, and it is the first thing to lock on a product.
 - **The vector table location** is where the CPU will look for the reset handler and every interrupt handler. If
   your table is not where the core looks, nothing in your image runs, however correct it is.`,
-      { t: 'callout', kind: 'why', title: 'Why record sources so strictly',
-        md: 'Half of the hard bugs in board bring-up come from a "fact" someone remembered from a different chip in the same family, an older document revision, or a forum post. A summary sheet with a source on every line can be checked by someone else in ten minutes. One without sources has to be redone.' },
-      { t: 'callout', kind: 'security', title: 'The same sheet is the first page of a threat model',
-        md: 'Boot path, debug interface, configuration memory and the memory map are exactly the entry points and assets an attacker studies first. When you reach the security section you will extend this sheet with: which boot stages are verified, which keys live where, and what state the debug port is in on a shipped unit.' },
+      {
+        t: 'callout',
+        kind: 'why',
+        title: 'Why record sources so strictly',
+        md: 'Half of the hard bugs in board bring-up come from a "fact" someone remembered from a different chip in the same family, an older document revision, or a forum post. A summary sheet with a source on every line can be checked by someone else in ten minutes. One without sources has to be redone.',
+      },
+      {
+        t: 'callout',
+        kind: 'security',
+        title: 'The same sheet is the first page of a threat model',
+        md: 'Boot path, debug interface, configuration memory and the memory map are exactly the entry points and assets an attacker studies first. When you reach the security section you will extend this sheet with: which boot stages are verified, which keys live where, and what state the debug port is in on a shipped unit.',
+      },
     ],
     testing: [
       `You cannot "run" a document, so test the summary by using it.
@@ -232,12 +279,40 @@ see the stack pointer inside the SRAM range on your sheet and the program counte
 in this lab was checked on physical hardware by the course authors.`,
     ],
     troubleshooting: [
-      { symptom: 'The datasheet has no memory map', cause: 'For many vendors the datasheet covers electrical and package data only; the address map is in the reference manual or user guide.', fix: 'Search the reference manual for "memory map" or "address space". As a cross-check, read the SDK linker script and device header.' },
-      { symptom: 'Two documents give different flash sizes', cause: 'One describes the family (maximum size) and the other a specific part number; or one is an older revision.', fix: 'Decode the exact part number using the ordering-information table in the datasheet, and use the newest revisions of both documents.' },
-      { symptom: 'You cannot find where the vector table is', cause: 'It is defined by the CPU architecture, not the chip vendor, so the vendor manual may only mention it in passing.', fix: 'Read the exception model chapter of the architecture\'s generic user guide, then look at the first section placed in flash by the SDK linker script and at the startup file.' },
-      { symptom: 'The SDK header shows peripherals the datasheet does not list', cause: 'Headers often cover a whole family; smaller family members lack some instances.', fix: 'Trust the datasheet for the specific part number. Treat header-only peripherals as absent until confirmed.' },
-      { symptom: 'Clock chapter is overwhelming', cause: 'Clock trees are drawn with every option at once.', fix: 'Trace only two paths at first: reset default to CPU, and reset default to one UART. Add the others when you need them.' },
-      { symptom: 'The boot description mentions modes you cannot find pins for', cause: 'Boot mode may be selected by configuration memory or eFuses rather than pins, or the pins are named differently on the module.', fix: 'Search for "strapping", "boot configuration" and "BSL"; then check the module or board schematic for the pin names.' },
+      {
+        symptom: 'The datasheet has no memory map',
+        cause:
+          'For many vendors the datasheet covers electrical and package data only; the address map is in the reference manual or user guide.',
+        fix: 'Search the reference manual for "memory map" or "address space". As a cross-check, read the SDK linker script and device header.',
+      },
+      {
+        symptom: 'Two documents give different flash sizes',
+        cause:
+          'One describes the family (maximum size) and the other a specific part number; or one is an older revision.',
+        fix: 'Decode the exact part number using the ordering-information table in the datasheet, and use the newest revisions of both documents.',
+      },
+      {
+        symptom: 'You cannot find where the vector table is',
+        cause:
+          'It is defined by the CPU architecture, not the chip vendor, so the vendor manual may only mention it in passing.',
+        fix: "Read the exception model chapter of the architecture's generic user guide, then look at the first section placed in flash by the SDK linker script and at the startup file.",
+      },
+      {
+        symptom: 'The SDK header shows peripherals the datasheet does not list',
+        cause: 'Headers often cover a whole family; smaller family members lack some instances.',
+        fix: 'Trust the datasheet for the specific part number. Treat header-only peripherals as absent until confirmed.',
+      },
+      {
+        symptom: 'Clock chapter is overwhelming',
+        cause: 'Clock trees are drawn with every option at once.',
+        fix: 'Trace only two paths at first: reset default to CPU, and reset default to one UART. Add the others when you need them.',
+      },
+      {
+        symptom: 'The boot description mentions modes you cannot find pins for',
+        cause:
+          'Boot mode may be selected by configuration memory or eFuses rather than pins, or the pins are named differently on the module.',
+        fix: 'Search for "strapping", "boot configuration" and "BSL"; then check the module or board schematic for the pin names.',
+      },
     ],
     challenge: [
       `**Compare and decide.** A product needs: an authenticated firmware update, a debug port that can be permanently
@@ -248,38 +323,122 @@ still have to verify on hardware before committing. Cite a document and section 
 provided; a good answer is one a sceptical reviewer cannot poke holes in.`,
     ],
     quiz: [
-      { q: 'You need the base address of SRAM for a linker script. Which source is the most direct and least likely to be out of date for your exact part?', kind: 'arch', choices: [
-        { t: 'The reference manual\'s memory map, cross-checked with the vendor linker script', ok: true, why: 'Two independent primary sources that agree are as good as documentation gets.' },
-        { t: 'A linker script from another chip in the same family, which shares the map', why: 'Bases and sizes vary within families, and a script also encodes choices the map alone does not force: TI\'s MSPM0L2228 file links RAM at 0x2020_0000, one of three views of the same 32 KB. A copied script carries another part\'s sizes and another author\'s choices.' },
-        { t: 'The feature list on the first page of the datasheet', why: 'It gives sizes, not addresses.' },
-      ] },
-      { q: 'An SDK example configures the CPU clock to 32 MHz. What can you conclude about the chip\'s maximum CPU frequency?', kind: 'concept', choices: [
-        { t: 'Only that 32 MHz is a supported setting', ok: true, why: 'A configuration in example code is a choice, not a limit. For the MSPM0L2228 the datasheet does give 32 MHz as the maximum, but you learn that from the datasheet\'s first page, not from the example.' },
-        { t: 'That 32 MHz is the maximum, since examples run the chip at full speed', why: 'Examples often run below the maximum to save power or to avoid needing a crystal. An example cannot tell you which case you are looking at.' },
-        { t: 'That the chip has no PLL', why: 'The clock source used by one example says nothing about which sources exist.' },
-      ] },
-      { q: 'On which of the three course platforms is address `0x0000_0000` the start of the user\'s program flash?', kind: 'arch', choices: [
-        { t: 'The MSPM0L2228', ok: true, why: 'Its main flash originates at zero, so the vector table of the image at the start of flash is at address zero.' },
-        { t: 'The MAX78000', why: 'On that chip address zero is ROM; flash begins higher up.' },
-        { t: 'The original ESP32', why: 'Its program flash is an external device seen through cache windows at high addresses.' },
-      ] },
-      { q: 'Why does the summary sheet ask "can the debug interface be locked, and how"?', kind: 'security', choices: [
-        { t: 'An open debug port gives full memory access, bypassing software protections', ok: true, why: 'Debug access bypasses every software protection; knowing how it is disabled, and whether that is reversible, is essential.' },
-        { t: 'A locked debug port lets firmware run faster, because debug logic stops stealing cycles', why: 'Debug logic has no effect on execution speed when not in use.' },
-        { t: 'The linker script depends on the debug access policy', why: 'Linking depends on the memory map, not on debug access policy.' },
-      ] },
-      { q: 'Your sheet says "flash erase unit: 4 KB (ASSUMED)". What is the right next action before writing a storage driver?', kind: 'concept', choices: [
-        { t: 'Find the value in the reference manual or flash datasheet and cite it', ok: true, why: 'Erase granularity shapes the whole storage design; an assumption here becomes data loss later.' },
-        { t: 'Proceed: 4 KB is the standard erase unit for all flash memories', why: 'Erase units in this course alone range from 1 KB to 8 KB.' },
-        { t: 'Measure it by erasing and seeing how much changes', why: 'An experiment can confirm documentation, but designing from an undocumented observation risks missing conditions the manual would state.' },
-      ] },
+      {
+        q: 'You need the base address of SRAM for a linker script. Which source is the most direct and least likely to be out of date for your exact part?',
+        kind: 'arch',
+        choices: [
+          {
+            t: "The reference manual's memory map, cross-checked with the vendor linker script",
+            ok: true,
+            why: 'Two independent primary sources that agree are as good as documentation gets.',
+          },
+          {
+            t: 'A linker script from another chip in the same family, which shares the map',
+            why: "Bases and sizes vary within families, and a script also encodes choices the map alone does not force: TI's MSPM0L2228 file links RAM at 0x2020_0000, one of three views of the same 32 KB. A copied script carries another part's sizes and another author's choices.",
+          },
+          { t: 'The feature list on the first page of the datasheet', why: 'It gives sizes, not addresses.' },
+        ],
+      },
+      {
+        q: "An SDK example configures the CPU clock to 32 MHz. What can you conclude about the chip's maximum CPU frequency?",
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Only that 32 MHz is a supported setting',
+            ok: true,
+            why: "A configuration in example code is a choice, not a limit. For the MSPM0L2228 the datasheet does give 32 MHz as the maximum, but you learn that from the datasheet's first page, not from the example.",
+          },
+          {
+            t: 'That 32 MHz is the maximum, since examples run the chip at full speed',
+            why: 'Examples often run below the maximum to save power or to avoid needing a crystal. An example cannot tell you which case you are looking at.',
+          },
+          {
+            t: 'That the chip has no PLL',
+            why: 'The clock source used by one example says nothing about which sources exist.',
+          },
+        ],
+      },
+      {
+        q: "On which of the three course platforms is address `0x0000_0000` the start of the user's program flash?",
+        kind: 'arch',
+        choices: [
+          {
+            t: 'The MSPM0L2228',
+            ok: true,
+            why: 'Its main flash originates at zero, so the vector table of the image at the start of flash is at address zero.',
+          },
+          { t: 'The MAX78000', why: 'On that chip address zero is ROM; flash begins higher up.' },
+          {
+            t: 'The original ESP32',
+            why: 'Its program flash is an external device seen through cache windows at high addresses.',
+          },
+        ],
+      },
+      {
+        q: 'Why does the summary sheet ask "can the debug interface be locked, and how"?',
+        kind: 'security',
+        choices: [
+          {
+            t: 'An open debug port gives full memory access, bypassing software protections',
+            ok: true,
+            why: 'Debug access bypasses every software protection; knowing how it is disabled, and whether that is reversible, is essential.',
+          },
+          {
+            t: 'A locked debug port lets firmware run faster, because debug logic stops stealing cycles',
+            why: 'Debug logic has no effect on execution speed when not in use.',
+          },
+          {
+            t: 'The linker script depends on the debug access policy',
+            why: 'Linking depends on the memory map, not on debug access policy.',
+          },
+        ],
+      },
+      {
+        q: 'Your sheet says "flash erase unit: 4 KB (ASSUMED)". What is the right next action before writing a storage driver?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Find the value in the reference manual or flash datasheet and cite it',
+            ok: true,
+            why: 'Erase granularity shapes the whole storage design; an assumption here becomes data loss later.',
+          },
+          {
+            t: 'Proceed: 4 KB is the standard erase unit for all flash memories',
+            why: 'Erase units in this course alone range from 1 KB to 8 KB.',
+          },
+          {
+            t: 'Measure it by erasing and seeing how much changes',
+            why: 'An experiment can confirm documentation, but designing from an undocumented observation risks missing conditions the manual would state.',
+          },
+        ],
+      },
     ],
     rubric: [
-      { criterion: 'Three summary sheets complete, no blank cells', points: 30, evidence: 'Notebook pages for ESP32, MAX78000 and MSPM0L2228' },
-      { criterion: 'Primary-source citations', points: 25, evidence: 'Document, revision, section and page for at least three facts per chip, found by the learner' },
-      { criterion: 'Atomic GPIO set register located on each chip', points: 15, evidence: 'Base, offset, access type and prerequisites, with source' },
-      { criterion: 'Unaided summary of a fourth chip within 60 minutes', points: 20, evidence: 'Completed sheet with ASSUMED / NOT FOUND clearly marked' },
-      { criterion: 'Honest separation of verified and assumed facts', points: 10, evidence: 'No uncited value presented as fact' },
+      {
+        criterion: 'Three summary sheets complete, no blank cells',
+        points: 30,
+        evidence: 'Notebook pages for ESP32, MAX78000 and MSPM0L2228',
+      },
+      {
+        criterion: 'Primary-source citations',
+        points: 25,
+        evidence: 'Document, revision, section and page for at least three facts per chip, found by the learner',
+      },
+      {
+        criterion: 'Atomic GPIO set register located on each chip',
+        points: 15,
+        evidence: 'Base, offset, access type and prerequisites, with source',
+      },
+      {
+        criterion: 'Unaided summary of a fourth chip within 60 minutes',
+        points: 20,
+        evidence: 'Completed sheet with ASSUMED / NOT FOUND clearly marked',
+      },
+      {
+        criterion: 'Honest separation of verified and assumed facts',
+        points: 10,
+        evidence: 'No uncited value presented as fact',
+      },
     ],
   },
 ];

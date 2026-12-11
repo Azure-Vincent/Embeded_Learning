@@ -12,15 +12,15 @@ needed to prevent, detect, investigate, contain and mitigate those threats.
 
 The course covers seven domains. The in-app **Embedded Defense map** lists the lessons for each one.
 
-| Domain | Mainly taught in |
-|---|---|
-| Hardware security | Microcontroller Architecture, Hardware Debugging, Embedded Security, Defense in Depth |
-| Firmware security | Embedded C, Firmware Engineering, Hardware Debugging, Embedded Security |
-| Embedded operating system security | Real-Time Systems, Defense in Depth |
-| Communication and network security | Communication Protocols, Embedded Security, Defense in Depth |
-| Secure development and supply chain | Firmware Engineering, Embedded Security, Defense in Depth |
-| Threat modelling and defensive analysis | Embedded Security, Defense in Depth, eCTF Preparation |
-| Monitoring, detection and incident response | Hardware Debugging, Defense in Depth |
+| Domain                                      | Mainly taught in                                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Hardware security                           | Microcontroller Architecture, Hardware Debugging, Embedded Security, Defense in Depth |
+| Firmware security                           | Embedded C, Firmware Engineering, Hardware Debugging, Embedded Security               |
+| Embedded operating system security          | Real-Time Systems, Defense in Depth                                                   |
+| Communication and network security          | Communication Protocols, Embedded Security, Defense in Depth                          |
+| Secure development and supply chain         | Firmware Engineering, Embedded Security, Defense in Depth                             |
+| Threat modelling and defensive analysis     | Embedded Security, Defense in Depth, eCTF Preparation                                 |
+| Monitoring, detection and incident response | Hardware Debugging, Defense in Depth                                                  |
 
 How it is taught:
 
@@ -28,7 +28,7 @@ How it is taught:
   enough to recognise and stop it, followed by detection, defence and how to verify the defence.
 - **Three tiers kept apart.** Embedded fundamentals, their security-relevant application, and specialised
   defensive techniques are labelled as such on the map.
-- **Connections only where justified.** A fundamentals lesson carries a *Security implication* note when the link
+- **Connections only where justified.** A fundamentals lesson carries a _Security implication_ note when the link
   is technically direct (pointers, DMA, length fields, debug ports). Lessons without one, such as Ohm's law, have
   none on purpose. The notes live in `js/content/defense/implications.js`.
 
@@ -57,11 +57,11 @@ load ES modules from `file://`. The cryptography tools need `localhost` or https
 
 `dist/` holds single-file builds that contain the whole course. They need no installation:
 
-| Platform | File | Start it |
-|---|---|---|
-| Linux (64-bit Intel/AMD) | `dist/Mitre_Prep_Tool-x86_64.AppImage` | `chmod +x Mitre_Prep_Tool-x86_64.AppImage`, then double-click it or run `./Mitre_Prep_Tool-x86_64.AppImage` |
-| Windows (64-bit Intel/AMD) | `dist/mitre-prep-tool-windows-x86_64.exe` | double-click it |
-| Linux, plain binary | `dist/mitre-prep-tool-linux-x86_64` | `chmod +x mitre-prep-tool-linux-x86_64 && ./mitre-prep-tool-linux-x86_64` |
+| Platform                   | File                                      | Start it                                                                                                    |
+| -------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Linux (64-bit Intel/AMD)   | `dist/Mitre_Prep_Tool-x86_64.AppImage`    | `chmod +x Mitre_Prep_Tool-x86_64.AppImage`, then double-click it or run `./Mitre_Prep_Tool-x86_64.AppImage` |
+| Windows (64-bit Intel/AMD) | `dist/mitre-prep-tool-windows-x86_64.exe` | double-click it                                                                                             |
+| Linux, plain binary        | `dist/mitre-prep-tool-linux-x86_64`       | `chmod +x mitre-prep-tool-linux-x86_64 && ./mitre-prep-tool-linux-x86_64`                                   |
 
 Each one serves the course on `http://localhost:47800/` (this computer only) and opens your default browser; the
 course runs in a browser tab, not its own window. To stop it, close its terminal window or press Ctrl+C. It also
@@ -79,15 +79,15 @@ To rebuild: install Go 1.22 or newer and run `./desktop/build.sh` (also produces
 
 ## What is in it
 
-| Area | Where | Notes |
-|---|---|---|
-| Curriculum (13 sections) | `js/content/` | Lessons, guided laboratories, projects, scenarios, capstones |
-| Interactive tools | `js/widgets/`, models in `js/sim/` | Circuit simulator, virtual breadboard, bus visualisers, logic analyser, CPU and memory visualisers, RTOS scheduler, C interpreter, debugger and firmware-inspection simulations, security simulations |
-| App shell | `js/app.js`, `js/core/` | Routing, rendering, mastery tracking, prerequisites, skills matrix, notebook, glossary, search |
-| Host-buildable example code | `examples/` | Plain C that was compiled and run with GCC, with Makefiles and tests |
-| Synthetic firmware images | `tools/fwimages/` | C sources and build script (clang, lld) for the images used by the debugger, inspector and disassembly tools |
-| Author documentation | `docs/` | Content schema, widget contract, the simulated MCU, and the sourced fact sheet |
-| Tests | `tests/` | Content validator and unit tests for the simulation models |
+| Area                        | Where                              | Notes                                                                                                                                                                                                 |
+| --------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Curriculum (13 sections)    | `js/content/`                      | Lessons, guided laboratories, projects, scenarios, capstones                                                                                                                                          |
+| Interactive tools           | `js/widgets/`, models in `js/sim/` | Circuit simulator, virtual breadboard, bus visualisers, logic analyser, CPU and memory visualisers, RTOS scheduler, C interpreter, debugger and firmware-inspection simulations, security simulations |
+| App shell                   | `js/app.js`, `js/core/`            | Routing, rendering, mastery tracking, prerequisites, skills matrix, notebook, glossary, search                                                                                                        |
+| Host-buildable example code | `examples/`                        | Plain C that was compiled and run with GCC, with Makefiles and tests                                                                                                                                  |
+| Synthetic firmware images   | `tools/fwimages/`                  | C sources and build script (clang, lld) for the images used by the debugger, inspector and disassembly tools                                                                                          |
+| Author documentation        | `docs/`                            | Content schema, widget contract, the simulated MCU, and the sourced fact sheet                                                                                                                        |
+| Tests                       | `tests/`                           | Content validator and unit tests for the simulation models                                                                                                                                            |
 
 Current size: 153 lessons, 36 laboratories and projects (ten ESP32 build projects, five practice scenarios, six
 capstones), 1,110 assessment questions, 81 C exercises that execute in the built-in interpreter, 386 tracked practice
@@ -132,10 +132,10 @@ Read this before trusting any number in the app. Every code listing carries a la
 
 - **Nothing in this repository was run on physical hardware.** Lab results are phrased as what you should see.
 - **ESP-IDF code.** 41 listings are complete programs that were compiled for the `esp32` target with ESP-IDF v6.1
-  (*idf-built*), including every program in the ESP32 lessons and all ten projects. Another 41 fragments had every
-  call checked against the v6.1 headers (*idf-checked*). `tools/idf-check/` holds the extraction and build scripts
+  (_idf-built_), including every program in the ESP32 lessons and all ten projects. Another 41 fragments had every
+  call checked against the v6.1 headers (_idf-checked_). `tools/idf-check/` holds the extraction and build scripts
   and the results table, so the check can be repeated. Compiling is not running: none of it was flashed.
-- **Plain C.** 128 listings were compiled with `gcc -Wall -Wextra -std=c11` and run on Linux (*host-tested*); the
+- **Plain C.** 128 listings were compiled with `gcc -Wall -Wextra -std=c11` and run on Linux (_host-tested_); the
   larger ones live in `examples/` with Makefiles and tests.
 - **Still only reviewed against documentation** (72 listings): mostly shell commands, MSDK and TI SDK fragments, and
   Cortex-M code that needs a toolchain not available here.

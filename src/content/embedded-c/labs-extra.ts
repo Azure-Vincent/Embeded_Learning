@@ -52,7 +52,9 @@ Source and destination of the move **overlap**. Work out in which order the byte
 \`full: 0 [BB 11 AA 22 33 44]\`
 \`end: 1 [01 02 03]\`
 \`beyond: 0 [01 02 03]\``,
-  starter: insertHead + C`
+  starter:
+    insertHead +
+    C`
 static bool buf_insert(uint8_t *buf, size_t *len, size_t cap, size_t pos, uint8_t value)
 {
     if (*len >= cap || pos > *len) {
@@ -65,8 +67,11 @@ static bool buf_insert(uint8_t *buf, size_t *len, size_t cap, size_t pos, uint8_
     *len += 1;
     return true;
 }
-` + insertMain,
-  solution: insertHead + C`
+` +
+    insertMain,
+  solution:
+    insertHead +
+    C`
 static bool buf_insert(uint8_t *buf, size_t *len, size_t cap, size_t pos, uint8_t value)
 {
     if (*len >= cap || pos > *len) {
@@ -79,8 +84,15 @@ static bool buf_insert(uint8_t *buf, size_t *len, size_t cap, size_t pos, uint8_
     *len += 1;
     return true;
 }
-` + insertMain,
-  tests: [{ name: 'insert in the middle, at the start, at the end; full and out-of-range refused', stdout: 'middle: 1 [11 AA 22 33 44]\nstart: 1 [BB 11 AA 22 33 44]\nfull: 0 [BB 11 AA 22 33 44]\nend: 1 [01 02 03]\nbeyond: 0 [01 02 03]\n' }],
+` +
+    insertMain,
+  tests: [
+    {
+      name: 'insert in the middle, at the start, at the end; full and out-of-range refused',
+      stdout:
+        'middle: 1 [11 AA 22 33 44]\nstart: 1 [BB 11 AA 22 33 44]\nfull: 0 [BB 11 AA 22 33 44]\nend: 1 [01 02 03]\nbeyond: 0 [01 02 03]\n',
+    },
+  ],
   hints: [
     'Trace the loop by hand for `pos = 1`, `len = 4`. Which byte does the first iteration destroy, and was it still needed?',
     'Copying upwards, each store lands on the byte the *next* iteration wants to read. Start from the top instead: the last byte moves first, into a slot nobody needs any more.',
@@ -140,7 +152,9 @@ export const fieldLab = clab({
 - \`cfg_set_divider(div)\`, \`cfg_set_gain(gain)\` and \`cfg_get_divider()\` apply them to \`clk_cfg\`. Each setter reads the register **once** and writes it **once**.
 
 \`FIELD_MASK(shift, width)\` is given.`,
-  starter: fieldTop + C`
+  starter:
+    fieldTop +
+    C`
 static uint32_t field_get(uint32_t reg, uint32_t shift, uint32_t width)
 {
     /* TODO */
@@ -168,8 +182,11 @@ static uint32_t cfg_get_divider(void)
     /* TODO */
     return 0;
 }
-` + fieldMain,
-  solution: fieldTop + C`
+` +
+    fieldMain,
+  solution:
+    fieldTop +
+    C`
 static uint32_t field_get(uint32_t reg, uint32_t shift, uint32_t width)
 {
     return (reg & FIELD_MASK(shift, width)) >> shift;
@@ -195,10 +212,15 @@ static uint32_t cfg_get_divider(void)
 {
     return field_get(clk_cfg, CFG_DIV_SHIFT, CFG_DIV_WIDTH);
 }
-` + fieldMain,
-  tests: [{ name: 'masks, replace in zeros and in ones, oversized value, extraction, register update',
-    stdout: 'masks 00000030 00000700 000F0000\n00000500\nFFFFFDFF\n00000020\n7 1 10\ncfg=000C0231 div=2\n',
-    mem: [{ sym: 'clk_cfg', size: 4, value: 0x000C0231 }] }],
+` +
+    fieldMain,
+  tests: [
+    {
+      name: 'masks, replace in zeros and in ones, oversized value, extraction, register update',
+      stdout: 'masks 00000030 00000700 000F0000\n00000500\nFFFFFDFF\n00000020\n7 1 10\ncfg=000C0231 div=2\n',
+      mem: [{ sym: 'clk_cfg', size: 4, value: 0x000c0231 }],
+    },
+  ],
   hints: [
     'Two questions decide `field_set`: which bits of the old `reg` are allowed to survive, and which bits of `value << shift` are allowed in? Both answers are the same mask, used once inverted and once as it is.',
     '`field_get`: AND with `FIELD_MASK(shift, width)`, then shift right by `shift`. `field_set`: clear with `reg & ~mask`, then OR in `(value << shift) & mask`.',
@@ -262,7 +284,9 @@ export const walkLab = clab({
 - \`disable_above(first, count, limit)\` clears \`enabled\` on every enabled sensor whose reading is above \`limit\` and returns how many it switched off.
 
 Neither function may read or write beyond \`count\` records.`,
-  starter: walkTop + C`
+  starter:
+    walkTop +
+    C`
 static const sensor_t *hottest(const sensor_t *first, size_t count)
 {
     /* TODO */
@@ -274,8 +298,11 @@ static size_t disable_above(sensor_t *first, size_t count, int16_t limit)
     /* TODO */
     return 0;
 }
-` + walkMain,
-  solution: walkTop + C`
+` +
+    walkMain,
+  solution:
+    walkTop +
+    C`
 static const sensor_t *hottest(const sensor_t *first, size_t count)
 {
     const sensor_t *best = NULL;
@@ -299,9 +326,15 @@ static size_t disable_above(sensor_t *first, size_t count, int16_t limit)
     }
     return changed;
 }
-` + walkMain,
-  tests: [{ name: 'maximum among enabled records, negatives, ties, empty table, in-place update',
-    stdout: 'hottest: id 12 at 2475\nfirst three: id 12 at 2475\nall below zero: id 21 at -450\nempty table: none\ndisabled 2\nhottest now: id 10 at 2150\ndisabled 0\nenabled flags: 10010\n' }],
+` +
+    walkMain,
+  tests: [
+    {
+      name: 'maximum among enabled records, negatives, ties, empty table, in-place update',
+      stdout:
+        'hottest: id 12 at 2475\nfirst three: id 12 at 2475\nall below zero: id 21 at -450\nempty table: none\ndisabled 2\nhottest now: id 10 at 2150\ndisabled 0\nenabled flags: 10010\n',
+    },
+  ],
   hints: [
     'What should "the best so far" be before you have looked at any record? A number such as 0 is a trap here: check the test with only negative readings. And how far does `s++` move a `sensor_t *`?',
     'Keep a pointer `best` that starts as `NULL` and loop `for (s = first; s < first + count; s++)`. `s++` advances by one whole record (4 bytes here). Skip a record when `s->enabled` is false.',
@@ -360,7 +393,9 @@ export const dispatchLab = clab({
 2. Implement \`dispatch(key, arg, result)\`: search the table; if the key is found **and** its handler is not \`NULL\`, call the handler with \`arg\`, store what it returns in \`*result\` and return \`true\`. Otherwise return \`false\` and leave \`*result\` alone.
 
 Use \`COMMAND_COUNT\` for the loop bound.`,
-  starter: dispTop + C`
+  starter:
+    dispTop +
+    C`
 /* TODO: cmd_toggle */
 
 static const command_t commands[] = {
@@ -378,8 +413,11 @@ static bool dispatch(char key, int arg, int *result)
     /* TODO */
     return false;
 }
-` + dispMain,
-  solution: dispTop + C`
+` +
+    dispMain,
+  solution:
+    dispTop +
+    C`
 static int cmd_toggle(int arg) { (void)arg; led_state = !led_state; return led_state; }
 
 static const command_t commands[] = {
@@ -406,9 +444,15 @@ static bool dispatch(char key, int arg, int *result)
     }
     return false;                            /* unknown key */
 }
-` + dispMain,
-  tests: [{ name: 'calls through the table, new command works, reserved and unknown keys are refused',
-    stdout: '1: ok=1 result=1 led=1\nt: ok=1 result=0 led=0\nt: ok=1 result=1 led=1\na: ok=1 result=105 led=1\nr: ok=0 result=-1 led=1\nz: ok=0 result=-1 led=1\n0: ok=1 result=0 led=0\n5 commands\n' }],
+` +
+    dispMain,
+  tests: [
+    {
+      name: 'calls through the table, new command works, reserved and unknown keys are refused',
+      stdout:
+        '1: ok=1 result=1 led=1\nt: ok=1 result=0 led=0\nt: ok=1 result=1 led=1\na: ok=1 result=105 led=1\nr: ok=0 result=-1 led=1\nz: ok=0 result=-1 led=1\n0: ok=1 result=0 led=0\n5 commands\n',
+    },
+  ],
   hints: [
     'Two things can go wrong for a key: it is not in the table, or it is there with nothing to call. What happens on a microcontroller if you call through a pointer that holds 0? Decide what `dispatch` returns in each case before writing the loop.',
     'Loop `i` from 0 to `COMMAND_COUNT`, compare `commands[i].key` with `key`. A function pointer is called like a function: `commands[i].run(arg)`.',
@@ -487,7 +531,9 @@ Implement the three write functions. This protocol is **little-endian**: least s
 - If they do not fit, or \`ok\` is already \`false\`, write nothing, leave \`next\` alone and set \`ok\` to \`false\`.
 
 No pointer casts, no \`memcpy\` of multi-byte values.`,
-  starter: wrTop + C`
+  starter:
+    wrTop +
+    C`
 static void w_u8(writer_t *w, uint8_t v)
 {
     /* TODO */
@@ -502,8 +548,11 @@ static void w_u32_le(writer_t *w, uint32_t v)
 {
     /* TODO */
 }
-` + wrMain,
-  solution: wrTop + C`
+` +
+    wrMain,
+  solution:
+    wrTop +
+    C`
 /* True if n more bytes fit; otherwise latches the error. */
 static bool w_room(writer_t *w, size_t n)
 {
@@ -541,9 +590,14 @@ static void w_u32_le(writer_t *w, uint32_t v)
     *w->next++ = (uint8_t)(v >> 16);
     *w->next++ = (uint8_t)(v >> 24);
 }
-` + wrMain,
-  tests: [{ name: 'nine bytes in little-endian order; a frame that does not fit stops at the first field that fails',
-    stdout: 'fits: 9 | A5 06 00 44 33 22 11 EF BE EE\ntoo small: 0 | A5 06 00 EE EE EE EE EE\n' }],
+` +
+    wrMain,
+  tests: [
+    {
+      name: 'nine bytes in little-endian order; a frame that does not fit stops at the first field that fails',
+      stdout: 'fits: 9 | A5 06 00 44 33 22 11 EF BE EE\ntoo small: 0 | A5 06 00 EE EE EE EE EE\n',
+    },
+  ],
   hints: [
     'How many bytes are left between `next` and `end`, and how do you compute that from two pointers? What must a write do when an *earlier* write has already failed?',
     'The room left is `(size_t)(w->end - w->next)`. Refuse when that is less than the field size or when `w->ok` is already false, and set `w->ok = false`. A shared helper keeps the three functions short.',
@@ -596,14 +650,19 @@ export const copyLab = clab({
 - returns the length of \`src\`, so the caller can detect truncation with \`return value >= cap\`.
 
 This is the contract of BSD \`strlcpy\`. You may use \`strlen\` and \`memcpy\`.`,
-  starter: cpyTop + C`
+  starter:
+    cpyTop +
+    C`
 static size_t copy_str(char *dst, size_t cap, const char *src)
 {
     /* TODO */
     return 0;
 }
-` + cpyMain,
-  solution: cpyTop + C`
+` +
+    cpyMain,
+  solution:
+    cpyTop +
+    C`
 static size_t copy_str(char *dst, size_t cap, const char *src)
 {
     size_t need = strlen(src);
@@ -614,13 +673,19 @@ static size_t copy_str(char *dst, size_t cap, const char *src)
     }
     return need;
 }
-` + cpyMain,
-  tests: [{ name: 'fits, fits exactly, truncates, terminator-only and zero-size destinations',
-    stdout: 'cap 8 "LED": need 3, field "LED"\ncap 8 "SEVENCH": need 7, field "SEVENCH"\ncap 8 "EIGHTCHR": need 8, field "EIGHTCH" TRUNCATED\ncap 8 "a much longer name": need 18, field "a much " TRUNCATED\ncap 1 "x": need 1, field "" TRUNCATED\ncap 0 "x": need 1, field "#######" TRUNCATED\n' }],
+` +
+    cpyMain,
+  tests: [
+    {
+      name: 'fits, fits exactly, truncates, terminator-only and zero-size destinations',
+      stdout:
+        'cap 8 "LED": need 3, field "LED"\ncap 8 "SEVENCH": need 7, field "SEVENCH"\ncap 8 "EIGHTCHR": need 8, field "EIGHTCH" TRUNCATED\ncap 8 "a much longer name": need 18, field "a much " TRUNCATED\ncap 1 "x": need 1, field "" TRUNCATED\ncap 0 "x": need 1, field "#######" TRUNCATED\n',
+    },
+  ],
   hints: [
     'Work out three numbers for a destination of `cap` bytes: the most characters you may copy, the index where the terminator goes, and what `cap - 1` evaluates to when `cap` is 0 and the type is `size_t`.',
     'The number of characters to copy is the smaller of `strlen(src)` and `cap - 1`, and the terminator goes at that index. Compute `cap - 1` only inside `if (cap > 0)`.',
-    '`size_t need = strlen(src); if (cap > 0) { size_t n = need < cap - 1 ? need : cap - 1; memcpy(dst, src, n); dst[n] = \'\\0\'; } return need;`',
+    "`size_t need = strlen(src); if (cap > 0) { size_t n = need < cap - 1 ? need : cap - 1; memcpy(dst, src, n); dst[n] = '\\0'; } return need;`",
   ],
   explain: `The bound comes from the destination (\`cap\`), the terminator is written on every path that writes anything, and the return value tells the caller what was lost. The two edge cases are where hand-written copies fail: with \`cap\` 0 the expression \`cap - 1\` wraps to 4 294 967 295 and an unguarded copy runs through memory, and with \`cap\` 1 there is room for the terminator only. Returning the *needed* length and not the copied length is what lets one comparison detect truncation; what to do then (reject the input, or accept a shortened name) is a decision for the caller, and for anything security-relevant the answer is to reject.`,
 });

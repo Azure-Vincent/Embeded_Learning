@@ -25,7 +25,8 @@ export default {
   id: 'def-e-integrity-monitoring',
   title: 'Detecting unauthorised firmware changes and anomalous behaviour',
   minutes: 55,
-  summary: 'Integrity checks at boot and at run time, measured boot against verified boot, what remote attestation proves and what the verifier must already know, the fleet-level signals that reveal a changed device, and the limits of a checker that lives beside the thing it checks.',
+  summary:
+    'Integrity checks at boot and at run time, measured boot against verified boot, what remote attestation proves and what the verifier must already know, the fleet-level signals that reveal a changed device, and the limits of a checker that lives beside the thing it checks.',
   skills: ['def-e-measured-boot', 'def-e-attestation-concept', 'def-e-fleet-signals', 'def-e-self-check-limits'],
   blocks: [
     `## Why prevention needs detection alongside it
@@ -68,7 +69,9 @@ The recording place needs one property: values can be added but not replaced. Th
 where \`H\` is a hash function and \`||\` is concatenation. Starting from a known reset value, extending with the bootloader's digest and then the application's digest gives a final value that depends on both digests *and their order*. A later stage can extend further, but it cannot compute its way back to a value that hides an earlier measurement, because that would require inverting the hash. Alongside the register, the stages keep an ordinary **event log** listing what was measured; the register value proves that the log has not been edited.
 
 Devices without a TPM can get a related property from the TCG's DICE (Device Identifier Composition Engine) approach, in which each boot layer derives a secret for the next layer from its own secret and the measurement of that next layer, so that a changed layer ends up holding different keys. The details are in the TCG DICE documents listed in the references; what matters here is the idea that *identity is derived from what booted*.`,
-    { t: 'ascii', text: `VERIFIED BOOT (enforce locally)            MEASURED BOOT (record, decide elsewhere)
+    {
+      t: 'ascii',
+      text: `VERIFIED BOOT (enforce locally)            MEASURED BOOT (record, decide elsewhere)
 
 ROM --verify sig--> bootloader             ROM --measure--> [register]  then run bootloader
         | fail: stop                                |
@@ -78,13 +81,25 @@ bootloader --verify sig--> app             bootloader --measure--> [register]  t
 
 Question answered:                          Question answered:
 "May this code run here?"                   "What code ran here?"  (to whoever can read
-                                             the register with proof it is genuine)`, caption: 'The two are complementary. Many products verify the early stages and also measure them, so that a remote party can tell which of several validly signed versions is running.' },
-    { t: 'callout', kind: 'decision', title: 'Verify, measure, or both?', md: `**Verified boot alone** suits a device that must protect itself with no network: it refuses bad code even when nobody is watching. It tells the operator nothing, and it accepts every image the key ever signed, including old vulnerable ones unless anti-rollback is enforced.
+                                             the register with proof it is genuine)`,
+      caption:
+        'The two are complementary. Many products verify the early stages and also measure them, so that a remote party can tell which of several validly signed versions is running.',
+    },
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Verify, measure, or both?',
+      md: `**Verified boot alone** suits a device that must protect itself with no network: it refuses bad code even when nobody is watching. It tells the operator nothing, and it accepts every image the key ever signed, including old vulnerable ones unless anti-rollback is enforced.
 
 **Measured boot alone** never blocks anything, so it never bricks a device over a bad reference value, and it lets a server apply a policy that changes over time ("version 2.3 is no longer acceptable"). It is only useful if someone actually collects and evaluates the measurements, and it needs a protected place for them.
 
-**Both** is the usual answer for a connected fleet: enforcement for the case where the device is alone, evidence for the operator. The cost is the protected measurement store and the server-side work of keeping reference values current. For a small MCU with neither a TPM nor an isolated execution environment, verified boot plus honest fleet telemetry and good logging may be the proportionate choice; say in the threat model what that leaves undetected.` },
-    widget('secure-boot-chain', { platform: 'generic' }, 'Revision from Embedded Security, with a new question. Tamper with a stage and note where boot stops. Then roll back to an older signed version with anti-rollback off: boot succeeds. Verified boot cannot tell you that happened. Which record, held where, would?'),
+**Both** is the usual answer for a connected fleet: enforcement for the case where the device is alone, evidence for the operator. The cost is the protected measurement store and the server-side work of keeping reference values current. For a small MCU with neither a TPM nor an isolated execution environment, verified boot plus honest fleet telemetry and good logging may be the proportionate choice; say in the threat model what that leaves undetected.`,
+    },
+    widget(
+      'secure-boot-chain',
+      { platform: 'generic' },
+      'Revision from Embedded Security, with a new question. Tamper with a stage and note where boot stops. Then roll back to an older signed version with anti-rollback off: boot succeeds. Verified boot cannot tell you that happened. Which record, held where, would?',
+    ),
     `## Remote attestation, at concept level
 
 [[Remote attestation]] is the procedure by which a device proves to another party what state it is in. The IETF's *Remote ATtestation procedureS (RATS) Architecture* (RFC 9334) gives the roles standard names, and it is worth using them:
@@ -104,7 +119,9 @@ Three ingredients make the Evidence worth believing.
 - **Endorsements:** assurance from the manufacturer that this public key belongs to a genuine device whose root of trust behaves as specified. In practice, a certificate chain to a manufacturer CA, recorded at provisioning.
 - **[[Reference value]]s:** the digests of every component of every release it is prepared to accept. These come out of the build pipeline, which is one reason reproducible builds and release manifests (Firmware Engineering) matter to security.
 - **An appraisal policy:** which combinations are acceptable today. A release with a known vulnerability is genuine and still unacceptable.`,
-    { t: 'ascii', text: `   Verifier / fleet server                         Attester / device
+    {
+      t: 'ascii',
+      text: `   Verifier / fleet server                         Attester / device
    -----------------------                         -----------------
    knows: device public key (endorsed),            holds: device-unique key in its
           reference values, policy                        root of trust; measurements
@@ -120,8 +137,16 @@ Three ingredients make the Evidence worth believing.
    7. apply policy -> Attestation Result
           |
           v
-   Relying party: grant, restrict or quarantine`, caption: 'Attestation at concept level, using the role names of RFC 9334. Message formats, key hierarchies and token encodings are defined in the TCG and IETF documents in the references and are not reproduced here.' },
-    { t: 'callout', kind: 'mistake', title: 'Treating a self-reported version string as attestation', md: `A status message containing \`"fw": "2.4.1"\` over TLS proves that *something holding the device's TLS key says* it is 2.4.1. If the application holds that key, a modified application says the same thing. This is still useful as telemetry, because careless or accidental changes show up in it, and it is where most fleets start. But write it in the threat model as what it is: a claim by the software about itself. Attestation requires that the statement comes from a component the reporting software cannot impersonate, over measurements that software cannot rewrite.` },
+   Relying party: grant, restrict or quarantine`,
+      caption:
+        'Attestation at concept level, using the role names of RFC 9334. Message formats, key hierarchies and token encodings are defined in the TCG and IETF documents in the references and are not reproduced here.',
+    },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Treating a self-reported version string as attestation',
+      md: `A status message containing \`"fw": "2.4.1"\` over TLS proves that *something holding the device's TLS key says* it is 2.4.1. If the application holds that key, a modified application says the same thing. This is still useful as telemetry, because careless or accidental changes show up in it, and it is where most fleets start. But write it in the threat model as what it is: a claim by the software about itself. Attestation requires that the statement comes from a component the reporting software cannot impersonate, over measurements that software cannot rewrite.`,
+    },
     `### What attestation does not tell you
 
 - It reports what was **measured**, normally at boot. Code injected into RAM afterwards is not in the measurements unless something measures again.
@@ -158,13 +183,32 @@ Mechanisms a device can apply to itself while running:
 - **Control-flow and stack checks.** Compiler- or hardware-supported checks that returns and indirect calls go where they should. Availability depends on the architecture and toolchain: for example, Armv8.1-M defines pointer authentication and branch target identification extensions that only some cores implement; check the core's reference manual and the compiler documentation instead of assuming.
 - **Redundant state checks.** Security-critical variables stored with a complement or checksum and re-validated before use, as in the fault-injection lesson.
 - **Watchdog as a liveness monitor.** The [[Watchdog]] resets the device if it is not serviced. Used well, it is serviced only when a supervisor has received recent health reports from every critical task, including the integrity task, so "alive" means "all the checks are still running", not "the idle loop still spins".`,
-    code(SELF_CHECK, 'pseudo', { caption: 'Shape of a periodic code-integrity task. Illustrative only: not compiled, and every function name is a placeholder.', explain: [
-      { lines: '2-3', md: 'The region bounds come from linker symbols. The reference digest must itself be covered by the image signature, or changing both the code and the reference defeats the check.' },
-      { lines: '10', md: 'Hashing a megabyte of flash takes tens to hundreds of milliseconds on a small MCU without a hardware hash accelerator. Do it in slices at low priority so that real-time deadlines hold; measure the worst case on your target.' },
-      { lines: '12-13', md: 'Record, then act. If the device resets first, the reason is lost and the fleet sees only an unexplained reset.' },
-      { lines: '15', md: 'The task reports health instead of servicing the watchdog itself. If this task is stopped or starved, the supervisor stops feeding the watchdog.' },
-      { lines: '16', md: 'A fixed period tells an attacker exactly how long a temporary change can stay in place unnoticed. Jitter makes that window uncertain, but does not close it.' },
-    ] }),
+    code(SELF_CHECK, 'pseudo', {
+      caption:
+        'Shape of a periodic code-integrity task. Illustrative only: not compiled, and every function name is a placeholder.',
+      explain: [
+        {
+          lines: '2-3',
+          md: 'The region bounds come from linker symbols. The reference digest must itself be covered by the image signature, or changing both the code and the reference defeats the check.',
+        },
+        {
+          lines: '10',
+          md: 'Hashing a megabyte of flash takes tens to hundreds of milliseconds on a small MCU without a hardware hash accelerator. Do it in slices at low priority so that real-time deadlines hold; measure the worst case on your target.',
+        },
+        {
+          lines: '12-13',
+          md: 'Record, then act. If the device resets first, the reason is lost and the fleet sees only an unexplained reset.',
+        },
+        {
+          lines: '15',
+          md: 'The task reports health instead of servicing the watchdog itself. If this task is stopped or starved, the supervisor stops feeding the watchdog.',
+        },
+        {
+          lines: '16',
+          md: 'A fixed period tells an attacker exactly how long a temporary change can stay in place unnoticed. Jitter makes that window uncertain, but does not close it.',
+        },
+      ],
+    }),
     `### The same-domain problem
 
 Every item in that list has one limit in common: **the checker runs in the same protection domain as the thing it checks.** An attacker who has achieved arbitrary code execution in the application can:
@@ -183,12 +227,31 @@ To do better, move the checker **out of the domain**:
 - **A separate machine.** The fleet server, through attestation and the signals above. This is the only checker a device compromise cannot reach at all, which is why export and telemetry matter more than any on-device check.
 
 NIST SP 800-193, *Platform Firmware Resiliency Guidelines*, organises the same ideas as three capabilities (protection, detection and recovery), each anchored in a root of trust; it is written for larger platforms but the structure transfers.`,
-    { t: 'predict', q: 'A device hashes its application flash every 60 seconds and resets into a recovery image on mismatch. An attacker exploits a parsing defect and gains code execution in the application. Their code lives only in RAM; flash is untouched. What does the periodic hash report?', choices: [
-      { t: 'No mismatch, because the region being hashed has not changed', ok: true, why: 'The check answers the question it was asked: is the flash image intact? It is. Injected code in RAM, hijacked return addresses and altered data are outside what a code-region hash observes.' },
-      { t: 'A mismatch within 60 seconds, because any compromise changes the code that is running', why: 'The code that is *stored* is what gets hashed. Execution can be redirected to bytes elsewhere without altering a single stored byte.' },
-      { t: 'A mismatch, because the hash covers the whole address space including RAM', why: 'RAM contents change continuously in normal operation, so a fixed reference digest over RAM could never match even on a healthy device.' },
-      { t: 'A mismatch only if the attacker forgets to disable the watchdog first', why: 'The watchdog observes whether it is being serviced. It has no view of what the hash task computes or of where the processor is executing.' },
-    ], reveal: 'Each detector has a defined field of view. Listing, for every check, what it observes and what it cannot is the difference between a monitoring design and a collection of mechanisms. Here the complementary detectors are a fault-handler record (many injection attempts crash first), a stack canary, fleet signals such as a new network destination, and attestation after the next reboot.' },
+    {
+      t: 'predict',
+      q: 'A device hashes its application flash every 60 seconds and resets into a recovery image on mismatch. An attacker exploits a parsing defect and gains code execution in the application. Their code lives only in RAM; flash is untouched. What does the periodic hash report?',
+      choices: [
+        {
+          t: 'No mismatch, because the region being hashed has not changed',
+          ok: true,
+          why: 'The check answers the question it was asked: is the flash image intact? It is. Injected code in RAM, hijacked return addresses and altered data are outside what a code-region hash observes.',
+        },
+        {
+          t: 'A mismatch within 60 seconds, because any compromise changes the code that is running',
+          why: 'The code that is *stored* is what gets hashed. Execution can be redirected to bytes elsewhere without altering a single stored byte.',
+        },
+        {
+          t: 'A mismatch, because the hash covers the whole address space including RAM',
+          why: 'RAM contents change continuously in normal operation, so a fixed reference digest over RAM could never match even on a healthy device.',
+        },
+        {
+          t: 'A mismatch only if the attacker forgets to disable the watchdog first',
+          why: 'The watchdog observes whether it is being serviced. It has no view of what the hash task computes or of where the processor is executing.',
+        },
+      ],
+      reveal:
+        'Each detector has a defined field of view. Listing, for every check, what it observes and what it cannot is the difference between a monitoring design and a collection of mechanisms. Here the complementary detectors are a fault-handler record (many injection attempts crash first), a stack canary, fleet signals such as a new network destination, and attestation after the next reboot.',
+    },
     `## Worked example: reading a fleet report
 
 A fleet server holds, for each gateway, the last telemetry record and the stored history. The release list says the only accepted application is 3.2.0 with digest ending \`…a91c\`. Five devices stand out in the current report:
@@ -214,20 +277,26 @@ None of these is yet a confirmed compromise. Each is a reason to look, with a di
 ## False positives and what to do with an alert
 
 Detectors are tuned on fleets where almost every device is healthy, so most alerts will be wrong, and the arithmetic of that is worth doing before the alert volume is discovered in production.`,
-    { t: 'exercise', prompt: `A fleet has 20,000 devices. A reset-rate detector flags a healthy device with probability 0.5% on any given day. Suppose that on one day 5 devices are actually compromised and the detector flags 4 of them.
+    {
+      t: 'exercise',
+      prompt: `A fleet has 20,000 devices. A reset-rate detector flags a healthy device with probability 0.5% on any given day. Suppose that on one day 5 devices are actually compromised and the detector flags 4 of them.
 
-How many **healthy** devices does the detector flag that day? Then work out what fraction of all that day's alerts are real, and decide what that means for how alerts should be handled.`, hints: [
-      'Almost all 20,000 devices are healthy. What is 0.5% of 19,995?',
-      'Total alerts = false alerts + the 4 true ones. The fraction that are real is 4 divided by that total.',
-      'If roughly one alert in twenty-five is real, what should an alert trigger automatically, and what should need a second signal or a human?',
-    ], answer: { type: 'number', value: 100, tol: 1 }, solution: `False alerts: 0.005 × 19,995 ≈ **100**. Total alerts ≈ 104, of which 4 are real, so about **3.8%** of alerts are true.
+How many **healthy** devices does the detector flag that day? Then work out what fraction of all that day's alerts are real, and decide what that means for how alerts should be handled.`,
+      hints: [
+        'Almost all 20,000 devices are healthy. What is 0.5% of 19,995?',
+        'Total alerts = false alerts + the 4 true ones. The fraction that are real is 4 divided by that total.',
+        'If roughly one alert in twenty-five is real, what should an alert trigger automatically, and what should need a second signal or a human?',
+      ],
+      answer: { type: 'number', value: 100, tol: 1 },
+      solution: `False alerts: 0.005 × 19,995 ≈ **100**. Total alerts ≈ 104, of which 4 are real, so about **3.8%** of alerts are true.
 
 A detector that is "99.5% accurate" on healthy devices still produces twenty-five false alarms for each real one, because healthy devices outnumber compromised ones four thousand to one. Consequences for the design:
 
 - **Do not attach a destructive automatic action to a single noisy signal.** Automatically wiping or disabling 100 healthy devices a day is an outage you built yourself, and an attacker who learns the trigger can cause it deliberately.
 - **Combine independent signals.** A reset-rate alert together with an unlisted destination or a backwards counter is far rarer on a healthy device than either alone.
 - **Scale the response to confidence** (next section).
-- **Measure and tune.** Record how each alert was resolved so that the false-positive rate is a known number that goes down.` },
+- **Measure and tune.** Record how each alert was resolved so that the false-positive rate is a known number that goes down.`,
+    },
     `### Handling an alert
 
 1. **Preserve first.** Have the server pull and store the device's log and telemetry history before anything is changed. The next lesson treats evidence in detail.
@@ -237,7 +306,13 @@ A detector that is "99.5% accurate" on healthy devices still produces twenty-fiv
 5. **Close the loop.** Record the outcome. A false positive becomes a tuning change; a true positive becomes an incident and, later, a new detection rule.
 
 Reversible actions (quarantine, reduced privileges) can be automated at lower confidence than irreversible ones (wipe, key revocation).`,
-    { t: 'callout', kind: 'security', md: OWN + ` Fleet monitoring concerns devices and networks you operate. The worked example's device names and digests are invented.` },
+    {
+      t: 'callout',
+      kind: 'security',
+      md:
+        OWN +
+        ` Fleet monitoring concerns devices and networks you operate. The worked example's device names and digests are invented.`,
+    },
     `## Verifying that detection works
 
 - **Seed each condition on a test device you own** and confirm the alert: install an older signed release, restore an old flash image so counters go backwards, add an outbound connection to an unlisted address, hold a task so the watchdog fires, flip a byte in a code region of a development unit.
@@ -251,67 +326,236 @@ Reversible actions (quarantine, reduced privileges) can be automated at lower co
 Given: a fleet of battery-powered water meters in which modified meter firmware must be detected. The meters use a small MCU with no TPM, no TrustZone and an MPU that the current firmware does not configure. They wake once an hour, transmit a 24-byte reading over a low-power wide-area network with almost no downlink capacity, and are expected to last 12 years on one cell. Secure boot is in place.
 
 Propose a detection design within these limits. State what the meter itself checks and when; what fits in the uplink that would let the server notice a rollback, a clone or a restored image; how freshness can be obtained when the server can rarely send a nonce (RFC 9334's discussion of freshness is the place to look); which signals are computed on the server from data the meter already sends; and which class of attack remains undetected. Estimate the energy cost of your on-device checks as a fraction of the hourly wake budget, and say how you would measure it.`,
-    { t: 'refs', items: [
-      { title: 'RFC 9334: Remote ATtestation procedureS (RATS) Architecture', url: 'https://www.rfc-editor.org/rfc/rfc9334', note: 'Roles, Evidence, Endorsements, Reference Values, Attestation Results and freshness.' },
-      { title: 'Trusted Computing Group: TPM 2.0 Library Specification', url: 'https://trustedcomputinggroup.org/', note: 'Platform Configuration Registers, the extend operation and quotes.' },
-      { title: 'Trusted Computing Group: DICE (Device Identifier Composition Engine) specifications, including "Hardware Requirements for a Device Identifier Composition Engine" and "DICE Layering Architecture"', url: 'https://trustedcomputinggroup.org/', note: 'Measurement-derived identity for devices without a TPM.' },
-      { title: 'IETF RATS working group documents, including "The Entity Attestation Token (EAT)"', url: 'https://datatracker.ietf.org/wg/rats/documents/', note: 'Token formats for conveying Evidence and results.' },
-      { title: 'NIST SP 800-193: Platform Firmware Resiliency Guidelines', url: 'https://csrc.nist.gov/publications/sp800', note: 'Protection, detection and recovery, each anchored in a root of trust.' },
-      { title: 'Arm: Platform Security Architecture (PSA) Certified resources, including the PSA attestation API', url: 'https://www.psacertified.org/', note: 'Initial attestation service on Arm-based MCUs.' },
-      { title: 'MITRE EMB3D Threat Model', url: 'https://emb3d.mitre.org/', note: 'Device-level threats and mitigations, useful for deciding what to monitor.' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'RFC 9334: Remote ATtestation procedureS (RATS) Architecture',
+          url: 'https://www.rfc-editor.org/rfc/rfc9334',
+          note: 'Roles, Evidence, Endorsements, Reference Values, Attestation Results and freshness.',
+        },
+        {
+          title: 'Trusted Computing Group: TPM 2.0 Library Specification',
+          url: 'https://trustedcomputinggroup.org/',
+          note: 'Platform Configuration Registers, the extend operation and quotes.',
+        },
+        {
+          title:
+            'Trusted Computing Group: DICE (Device Identifier Composition Engine) specifications, including "Hardware Requirements for a Device Identifier Composition Engine" and "DICE Layering Architecture"',
+          url: 'https://trustedcomputinggroup.org/',
+          note: 'Measurement-derived identity for devices without a TPM.',
+        },
+        {
+          title: 'IETF RATS working group documents, including "The Entity Attestation Token (EAT)"',
+          url: 'https://datatracker.ietf.org/wg/rats/documents/',
+          note: 'Token formats for conveying Evidence and results.',
+        },
+        {
+          title: 'NIST SP 800-193: Platform Firmware Resiliency Guidelines',
+          url: 'https://csrc.nist.gov/publications/sp800',
+          note: 'Protection, detection and recovery, each anchored in a root of trust.',
+        },
+        {
+          title: 'Arm: Platform Security Architecture (PSA) Certified resources, including the PSA attestation API',
+          url: 'https://www.psacertified.org/',
+          note: 'Initial attestation service on Arm-based MCUs.',
+        },
+        {
+          title: 'MITRE EMB3D Threat Model',
+          url: 'https://emb3d.mitre.org/',
+          note: 'Device-level threats and mitigations, useful for deciding what to monitor.',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'A device has verified boot only. An operator wants to know which of three validly signed releases each unit is running, without trusting the application to say. What is missing?', kind: 'arch', choices: [
-      { t: 'A protected record of what was booted, reportable by the root of trust', ok: true, why: 'Verified boot accepts or refuses and keeps no evidence. Measurement into a store later stages cannot rewrite, signed by a key the application cannot use, is what lets a remote party distinguish the releases.' },
-      { t: 'A stronger signature algorithm, because the current one cannot distinguish versions', why: 'All three releases verify correctly under any algorithm. The gap is that the outcome is not recorded or reported, not the strength of the check.' },
-      { t: 'Flash encryption, because it prevents any image other than the newest from being stored', why: 'Encryption protects confidentiality of stored code. An older signed image can be stored and booted exactly as before.' },
-      { t: 'A longer version string in the status message, so that the three releases are easy to tell apart', why: 'Any string in a status message is written by the application under question, so its length adds nothing to its trustworthiness.' },
-    ] },
-    { q: 'A measurement register starts at a known value and is extended first with digest `A`, then with digest `B`. Which statement is correct?', kind: 'concept', choices: [
-      { t: 'Extending with `B` then `A` would give a different final value', ok: true, why: 'Each extend hashes the previous register value together with the new measurement, so the result depends on the sequence as well as the set of measurements.' },
-      { t: 'The final value is the XOR of `A` and `B`, so the order does not matter', why: 'An order-independent combination would let a later stage cancel an earlier measurement. Extend uses a hash over the old value and the new one.' },
-      { t: 'A later stage can restore the register to its state before `A` by extending with `A` again', why: 'Extending again hashes the current value with the input once more; undoing a step would need a preimage of the hash.' },
-      { t: 'The register holds only `B`, because each extend overwrites the previous content', why: 'Overwriting is exactly the operation that is unavailable; the new value is computed from the old one.' },
-    ] },
-    { q: 'In an attestation exchange, the Verifier sends a random value that the device must include in its signed Evidence. Which attack does this address?', kind: 'security', choices: [
-      { t: 'Replaying Evidence captured while the device was in a good state', ok: true, why: 'Old Evidence carries an old value. Only a response generated after the Verifier chose this value can contain it.' },
-      { t: 'Extracting the device key, because the random value encrypts the key in transit', why: 'The private key is never transmitted in the exchange at all; the value is signed alongside the measurements.' },
-      { t: 'Modifying the application in flash, because the value is mixed into the image digest', why: 'Image digests are fixed properties of the code. The value accompanies them in the signed statement and does not alter them.' },
-      { t: 'A compromised Verifier, because the device can check the value is random', why: 'The device has no means of judging randomness from one value, and the mechanism protects the Verifier\'s conclusion, not the device.' },
-    ] },
-    { q: 'A Verifier receives correctly signed, fresh Evidence listing a bootloader digest and an application digest. What else must it already hold in order to reach a conclusion?', kind: 'concept', choices: [
-      { t: 'Trusted reference digests for acceptable releases, and assurance that the key is a genuine device\'s', ok: true, why: 'Evidence is only a signed list of numbers. Reference values give them meaning; the endorsement ties the signing key to real hardware with a real root of trust.' },
-      { t: 'A copy of the device\'s private key, so that it can re-create the signature and compare', why: 'Signatures are checked with the public key. A shared private key would let the Verifier, or anyone who breached it, impersonate every device.' },
-      { t: 'The full firmware source code, because digests can only be validated by recompiling on demand', why: 'Digests are compared with values published by the build pipeline at release time; nothing is rebuilt during appraisal.' },
-      { t: 'Nothing further, because a valid signature already proves the firmware is unmodified', why: 'The signature proves who made the statement and that it was not altered. Whether the stated digests are acceptable is a separate comparison.' },
-    ] },
-    { q: 'The fleet server last recorded log sequence number 7,740 for a unit. Today the unit reports 2,015, with the current firmware version and a normal reset count. What is the most defensible reading?', kind: 'security', choices: [
-      { t: 'The unit\'s stored state was replaced or it is a different unit using the same identity', ok: true, why: 'A counter that only increments cannot fall by thousands in normal operation. A restored flash image, a swapped board or a cloned identity all fit, and all need investigating.' },
-      { t: 'The unit is healthy, because the firmware version and reset count are both normal', why: 'Those two values are compatible with an old image of the same release having been written back. The counter is the only field here that has memory.' },
-      { t: 'The ring buffer wrapped, because sequence numbers restart when the log is full', why: 'Wrapping reuses storage while the count continues upward. A design in which wrap reset the number would lose ordering.' },
-      { t: 'The server\'s stored value is wrong, because devices are more reliable than databases', why: 'That is possible and should be checked, but it is an assumption chosen for convenience, not the reading the evidence most supports.' },
-    ] },
-    { q: 'A product\'s integrity task hashes application flash every 30 s and feeds the watchdog directly from inside that task after each successful comparison. What is the weakness compared with a supervisor that collects health reports?', code: `for (;;) {
+    {
+      q: 'A device has verified boot only. An operator wants to know which of three validly signed releases each unit is running, without trusting the application to say. What is missing?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'A protected record of what was booted, reportable by the root of trust',
+          ok: true,
+          why: 'Verified boot accepts or refuses and keeps no evidence. Measurement into a store later stages cannot rewrite, signed by a key the application cannot use, is what lets a remote party distinguish the releases.',
+        },
+        {
+          t: 'A stronger signature algorithm, because the current one cannot distinguish versions',
+          why: 'All three releases verify correctly under any algorithm. The gap is that the outcome is not recorded or reported, not the strength of the check.',
+        },
+        {
+          t: 'Flash encryption, because it prevents any image other than the newest from being stored',
+          why: 'Encryption protects confidentiality of stored code. An older signed image can be stored and booted exactly as before.',
+        },
+        {
+          t: 'A longer version string in the status message, so that the three releases are easy to tell apart',
+          why: 'Any string in a status message is written by the application under question, so its length adds nothing to its trustworthiness.',
+        },
+      ],
+    },
+    {
+      q: 'A measurement register starts at a known value and is extended first with digest `A`, then with digest `B`. Which statement is correct?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Extending with `B` then `A` would give a different final value',
+          ok: true,
+          why: 'Each extend hashes the previous register value together with the new measurement, so the result depends on the sequence as well as the set of measurements.',
+        },
+        {
+          t: 'The final value is the XOR of `A` and `B`, so the order does not matter',
+          why: 'An order-independent combination would let a later stage cancel an earlier measurement. Extend uses a hash over the old value and the new one.',
+        },
+        {
+          t: 'A later stage can restore the register to its state before `A` by extending with `A` again',
+          why: 'Extending again hashes the current value with the input once more; undoing a step would need a preimage of the hash.',
+        },
+        {
+          t: 'The register holds only `B`, because each extend overwrites the previous content',
+          why: 'Overwriting is exactly the operation that is unavailable; the new value is computed from the old one.',
+        },
+      ],
+    },
+    {
+      q: 'In an attestation exchange, the Verifier sends a random value that the device must include in its signed Evidence. Which attack does this address?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Replaying Evidence captured while the device was in a good state',
+          ok: true,
+          why: 'Old Evidence carries an old value. Only a response generated after the Verifier chose this value can contain it.',
+        },
+        {
+          t: 'Extracting the device key, because the random value encrypts the key in transit',
+          why: 'The private key is never transmitted in the exchange at all; the value is signed alongside the measurements.',
+        },
+        {
+          t: 'Modifying the application in flash, because the value is mixed into the image digest',
+          why: 'Image digests are fixed properties of the code. The value accompanies them in the signed statement and does not alter them.',
+        },
+        {
+          t: 'A compromised Verifier, because the device can check the value is random',
+          why: "The device has no means of judging randomness from one value, and the mechanism protects the Verifier's conclusion, not the device.",
+        },
+      ],
+    },
+    {
+      q: 'A Verifier receives correctly signed, fresh Evidence listing a bootloader digest and an application digest. What else must it already hold in order to reach a conclusion?',
+      kind: 'concept',
+      choices: [
+        {
+          t: "Trusted reference digests for acceptable releases, and assurance that the key is a genuine device's",
+          ok: true,
+          why: 'Evidence is only a signed list of numbers. Reference values give them meaning; the endorsement ties the signing key to real hardware with a real root of trust.',
+        },
+        {
+          t: "A copy of the device's private key, so that it can re-create the signature and compare",
+          why: 'Signatures are checked with the public key. A shared private key would let the Verifier, or anyone who breached it, impersonate every device.',
+        },
+        {
+          t: 'The full firmware source code, because digests can only be validated by recompiling on demand',
+          why: 'Digests are compared with values published by the build pipeline at release time; nothing is rebuilt during appraisal.',
+        },
+        {
+          t: 'Nothing further, because a valid signature already proves the firmware is unmodified',
+          why: 'The signature proves who made the statement and that it was not altered. Whether the stated digests are acceptable is a separate comparison.',
+        },
+      ],
+    },
+    {
+      q: 'The fleet server last recorded log sequence number 7,740 for a unit. Today the unit reports 2,015, with the current firmware version and a normal reset count. What is the most defensible reading?',
+      kind: 'security',
+      choices: [
+        {
+          t: "The unit's stored state was replaced or it is a different unit using the same identity",
+          ok: true,
+          why: 'A counter that only increments cannot fall by thousands in normal operation. A restored flash image, a swapped board or a cloned identity all fit, and all need investigating.',
+        },
+        {
+          t: 'The unit is healthy, because the firmware version and reset count are both normal',
+          why: 'Those two values are compatible with an old image of the same release having been written back. The counter is the only field here that has memory.',
+        },
+        {
+          t: 'The ring buffer wrapped, because sequence numbers restart when the log is full',
+          why: 'Wrapping reuses storage while the count continues upward. A design in which wrap reset the number would lose ordering.',
+        },
+        {
+          t: "The server's stored value is wrong, because devices are more reliable than databases",
+          why: 'That is possible and should be checked, but it is an assumption chosen for convenience, not the reading the evidence most supports.',
+        },
+      ],
+    },
+    {
+      q: "A product's integrity task hashes application flash every 30 s and feeds the watchdog directly from inside that task after each successful comparison. What is the weakness compared with a supervisor that collects health reports?",
+      code: `for (;;) {
     if (hash_ok()) { wdt_feed(); }
     sleep_ms(30000);
-}`, kind: 'code', choices: [
-      { t: 'The watchdog now shows only that this one task runs, not that the others do', ok: true, why: 'Every other task can hang or be subverted while this loop keeps feeding. A supervisor that feeds only when all critical tasks have reported makes liveness mean the whole system.' },
-      { t: 'The watchdog will fire constantly, because 30 s is longer than any watchdog period', why: 'Watchdog periods are configurable and many reach tens of seconds; the listing does not establish that the period is shorter.' },
-      { t: 'Feeding from a task is illegal, because only interrupt handlers may write the watchdog register', why: 'Feeding from an interrupt is the weaker pattern, since interrupts keep running when tasks have stalled. Task context is permitted.' },
-      { t: 'The hash will always fail, because a task cannot read the flash it is executing from', why: 'On MCUs with memory-mapped flash, code regions are readable as data unless a protection setting says otherwise.' },
-    ] },
-    { q: 'Why does moving an integrity checker into a TrustZone-M secure service, a separate security MCU or a fleet server improve on a checking task inside the application?', kind: 'arch', choices: [
-      { t: 'Code that takes over the application can no longer alter or silence the checker', ok: true, why: 'The limit of an in-application checker is shared privilege and address space. A checker in a different domain keeps working, or its silence is noticed, after the application is compromised.' },
-      { t: 'The checker runs faster there, so the window between checks becomes negligible', why: 'Isolation usually adds overhead. The gain is independence from the application, not speed.' },
-      { t: 'Hash functions are only cryptographically valid when computed outside the normal world', why: 'A digest is the same value wherever it is computed. What differs is whether the comparison and the reference can be interfered with.' },
-      { t: 'The application no longer needs secure boot, because the external checker replaces it', why: 'An external checker detects and reports; something must still stop unauthorised code from starting when no checker is reachable.' },
-    ] },
-    { q: 'A detector flags 0.2% of healthy devices per day in a fleet of 50,000. On a typical day two devices are really compromised and both are flagged. A manager proposes that every flagged device be wiped and re-provisioned automatically. What is the strongest objection?', kind: 'concept', choices: [
-      { t: 'About 100 healthy devices a day would be wiped for every 2 real cases', ok: true, why: 'With so few true cases, nearly all alerts are false. A destructive automatic action becomes a self-inflicted outage, destroys evidence on the real cases, and gives an attacker a lever. Corroborate first and automate only reversible steps.' },
-      { t: 'Wiping is unnecessary, because a detector with 99.8% specificity is almost never wrong', why: 'Specificity is measured per healthy device. Multiplied by tens of thousands of healthy devices it yields far more false alerts than true ones.' },
-      { t: 'Automatic responses are never acceptable in security, because a human must approve every action', why: 'Reversible actions such as quarantine or closer monitoring are commonly and sensibly automated; the objection is to irreversible ones on weak evidence.' },
-      { t: 'The detector should be removed, because one that produces false positives is useless', why: 'It did flag both real cases. Its output needs combining with other signals and a proportionate response, not discarding.' },
-    ] },
+}`,
+      kind: 'code',
+      choices: [
+        {
+          t: 'The watchdog now shows only that this one task runs, not that the others do',
+          ok: true,
+          why: 'Every other task can hang or be subverted while this loop keeps feeding. A supervisor that feeds only when all critical tasks have reported makes liveness mean the whole system.',
+        },
+        {
+          t: 'The watchdog will fire constantly, because 30 s is longer than any watchdog period',
+          why: 'Watchdog periods are configurable and many reach tens of seconds; the listing does not establish that the period is shorter.',
+        },
+        {
+          t: 'Feeding from a task is illegal, because only interrupt handlers may write the watchdog register',
+          why: 'Feeding from an interrupt is the weaker pattern, since interrupts keep running when tasks have stalled. Task context is permitted.',
+        },
+        {
+          t: 'The hash will always fail, because a task cannot read the flash it is executing from',
+          why: 'On MCUs with memory-mapped flash, code regions are readable as data unless a protection setting says otherwise.',
+        },
+      ],
+    },
+    {
+      q: 'Why does moving an integrity checker into a TrustZone-M secure service, a separate security MCU or a fleet server improve on a checking task inside the application?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Code that takes over the application can no longer alter or silence the checker',
+          ok: true,
+          why: 'The limit of an in-application checker is shared privilege and address space. A checker in a different domain keeps working, or its silence is noticed, after the application is compromised.',
+        },
+        {
+          t: 'The checker runs faster there, so the window between checks becomes negligible',
+          why: 'Isolation usually adds overhead. The gain is independence from the application, not speed.',
+        },
+        {
+          t: 'Hash functions are only cryptographically valid when computed outside the normal world',
+          why: 'A digest is the same value wherever it is computed. What differs is whether the comparison and the reference can be interfered with.',
+        },
+        {
+          t: 'The application no longer needs secure boot, because the external checker replaces it',
+          why: 'An external checker detects and reports; something must still stop unauthorised code from starting when no checker is reachable.',
+        },
+      ],
+    },
+    {
+      q: 'A detector flags 0.2% of healthy devices per day in a fleet of 50,000. On a typical day two devices are really compromised and both are flagged. A manager proposes that every flagged device be wiped and re-provisioned automatically. What is the strongest objection?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'About 100 healthy devices a day would be wiped for every 2 real cases',
+          ok: true,
+          why: 'With so few true cases, nearly all alerts are false. A destructive automatic action becomes a self-inflicted outage, destroys evidence on the real cases, and gives an attacker a lever. Corroborate first and automate only reversible steps.',
+        },
+        {
+          t: 'Wiping is unnecessary, because a detector with 99.8% specificity is almost never wrong',
+          why: 'Specificity is measured per healthy device. Multiplied by tens of thousands of healthy devices it yields far more false alerts than true ones.',
+        },
+        {
+          t: 'Automatic responses are never acceptable in security, because a human must approve every action',
+          why: 'Reversible actions such as quarantine or closer monitoring are commonly and sensibly automated; the objection is to irreversible ones on weak evidence.',
+        },
+        {
+          t: 'The detector should be removed, because one that produces false positives is useless',
+          why: 'It did flag both real cases. Its output needs combining with other signals and a proportionate response, not discarding.',
+        },
+      ],
+    },
   ],
 };

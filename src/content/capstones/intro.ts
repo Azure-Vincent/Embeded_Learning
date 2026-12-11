@@ -3,22 +3,59 @@
 
 const skills = [
   { id: 'cap-method', name: 'Turn an open brief into requirements, milestones and a test plan', track: 'competition' },
-  { id: 'cap-blockdiagram', name: 'Draw a block diagram and budget pins, tasks and timing for a multi-peripheral device', track: 'competition' },
-  { id: 'cap-integrate', name: 'Integrate sensors, a bus and a display on one MCU without resource conflicts', track: 'competition' },
-  { id: 'cap-linkproto', name: 'Design a framed MCU-to-MCU protocol with sequence numbers, CRC, timeouts and retries', track: 'competition' },
-  { id: 'cap-interop', name: 'Write an interoperability and fault-injection test for a serial link', track: 'competition' },
-  { id: 'cap-rtos-measure', name: 'Structure an RTOS application and measure jitter, deadline adherence and stack headroom', track: 'competition' },
-  { id: 'cap-secure-update', name: 'Implement and test an authenticated firmware update and protected configuration', track: 'competition' },
-  { id: 'cap-verify-defence', name: 'Write a test that proves a specific security control actually works', track: 'competition' },
-  { id: 'cap-reverse', name: 'Analyse a firmware image, map its attack surface and recommend fixes', track: 'competition' },
-  { id: 'cap-threat-system', name: 'Design a multi-device secure system from a threat model, with tests and documentation', track: 'competition' },
+  {
+    id: 'cap-blockdiagram',
+    name: 'Draw a block diagram and budget pins, tasks and timing for a multi-peripheral device',
+    track: 'competition',
+  },
+  {
+    id: 'cap-integrate',
+    name: 'Integrate sensors, a bus and a display on one MCU without resource conflicts',
+    track: 'competition',
+  },
+  {
+    id: 'cap-linkproto',
+    name: 'Design a framed MCU-to-MCU protocol with sequence numbers, CRC, timeouts and retries',
+    track: 'competition',
+  },
+  {
+    id: 'cap-interop',
+    name: 'Write an interoperability and fault-injection test for a serial link',
+    track: 'competition',
+  },
+  {
+    id: 'cap-rtos-measure',
+    name: 'Structure an RTOS application and measure jitter, deadline adherence and stack headroom',
+    track: 'competition',
+  },
+  {
+    id: 'cap-secure-update',
+    name: 'Implement and test an authenticated firmware update and protected configuration',
+    track: 'competition',
+  },
+  {
+    id: 'cap-verify-defence',
+    name: 'Write a test that proves a specific security control actually works',
+    track: 'competition',
+  },
+  {
+    id: 'cap-reverse',
+    name: 'Analyse a firmware image, map its attack surface and recommend fixes',
+    track: 'competition',
+  },
+  {
+    id: 'cap-threat-system',
+    name: 'Design a multi-device secure system from a threat model, with tests and documentation',
+    track: 'competition',
+  },
 ];
 
 const introLesson = {
   id: 'cap-intro',
   title: 'How to run an open-ended project',
   minutes: 40,
-  summary: 'Requirements, design, test plan, build, verify: the five steps, worked through once on a miniature project before you apply them to a real one.',
+  summary:
+    'Requirements, design, test plan, build, verify: the five steps, worked through once on a miniature project before you apply them to a real one.',
   skills: ['cap-method'],
   blocks: [
     `## What an open-ended project requires
@@ -27,7 +64,11 @@ An open-ended project starts from a brief of about one paragraph, for example "a
 
 A capstone is deliberately under-specified so that *turning the brief into something buildable and testable* is part of the work. This lesson describes the method that all six capstones use.`,
 
-    { t: 'callout', kind: 'why', md: `**Why a method is needed as well as effort.** Teams that lose at eCTF and projects that stall in industry rarely lack skill. They lack a loop: a written requirement, the smallest change that moves toward it, and a test that says whether the change worked. Without that loop there is no way to tell progress from activity, or to decide when the work is done.` },
+    {
+      t: 'callout',
+      kind: 'why',
+      md: `**Why a method is needed as well as effort.** Teams that lose at eCTF and projects that stall in industry rarely lack skill. They lack a loop: a written requirement, the smallest change that moves toward it, and a test that says whether the change worked. Without that loop there is no way to tell progress from activity, or to decide when the work is done.`,
+    },
 
     `## The method
 
@@ -41,7 +82,11 @@ Five steps. The first three produce paper, and they come before any firmware.
 
 The steps are a loop, not a waterfall. A measurement in step 4 will change a number in step 1; when it does, change the requirement on paper first, with the reason, and then the code.`,
 
-    { t: 'callout', kind: 'note', md: `In the skills matrix, every capstone exercises the **competition** skill "turn an open brief into requirements, milestones and a test plan", and each adds skills of its own from the hardware, programming and security work you have already done. The rubric of each capstone lists the evidence it expects for each.` },
+    {
+      t: 'callout',
+      kind: 'note',
+      md: `In the skills matrix, every capstone exercises the **competition** skill "turn an open brief into requirements, milestones and a test plan", and each adds skills of its own from the hardware, programming and security work you have already done. The rubric of each capstone lists the evidence it expects for each.`,
+    },
 
     `## Worked example: a night light, start to finish
 
@@ -120,20 +165,45 @@ A requirement is only useful if a test can fail it. Compare two ways of writing 
 
 The right-hand column states what to build *and* how completion is decided. The left-hand column states neither, so a project specified that way has no defined end.`,
 
-    { t: 'predict', q: 'You are given: "Build a door lock that only opens for authorised users." Which of these is a usable **security** requirement you could hand to a tester?',
+    {
+      t: 'predict',
+      q: 'You are given: "Build a door lock that only opens for authorised users." Which of these is a usable **security** requirement you could hand to a tester?',
       choices: [
-        { t: 'The lock must be secure against attackers with physical or radio access, for the life of the product.', why: 'This names no attacker capability and no forbidden outcome, so no test can ever fail it. It restates the brief without making it testable.' },
-        { t: 'An attacker who records the radio unlock message and replays it later cannot open the lock.', why: 'Correct: it names a specific attacker capability (record and replay) and a specific forbidden outcome (lock opens), so a tester can capture a message, replay it, and watch whether the lock stays shut.', ok: true },
-        { t: 'The firmware must protect every unlock message with strong, standard cryptography and a 256-bit key.', why: 'A mechanism is not a requirement. Strong crypto used wrongly still fails; and nothing here tells a tester what to try or what counts as a pass.' },
-        { t: 'The lock must take a skilled person a long time to open without the proper credentials.', why: '"Skilled" and "a long time" are not measurable, and no specific action is named, so two testers would disagree about whether it passed.' },
+        {
+          t: 'The lock must be secure against attackers with physical or radio access, for the life of the product.',
+          why: 'This names no attacker capability and no forbidden outcome, so no test can ever fail it. It restates the brief without making it testable.',
+        },
+        {
+          t: 'An attacker who records the radio unlock message and replays it later cannot open the lock.',
+          why: 'Correct: it names a specific attacker capability (record and replay) and a specific forbidden outcome (lock opens), so a tester can capture a message, replay it, and watch whether the lock stays shut.',
+          ok: true,
+        },
+        {
+          t: 'The firmware must protect every unlock message with strong, standard cryptography and a 256-bit key.',
+          why: 'A mechanism is not a requirement. Strong crypto used wrongly still fails; and nothing here tells a tester what to try or what counts as a pass.',
+        },
+        {
+          t: 'The lock must take a skilled person a long time to open without the proper credentials.',
+          why: '"Skilled" and "a long time" are not measurable, and no specific action is named, so two testers would disagree about whether it passed.',
+        },
       ],
-      reveal: `A security requirement names an attacker capability and the outcome it must not achieve. "An attacker who can record-and-replay cannot open the lock" is testable: capture, replay, observe. That single sentence also tells you what to build — a freshness mechanism such as a counter or nonce — which is how good requirements drive the design.` },
+      reveal: `A security requirement names an attacker capability and the outcome it must not achieve. "An attacker who can record-and-replay cannot open the lock" is testable: capture, replay, observe. That single sentence also tells you what to build — a freshness mechanism such as a counter or nonce — which is how good requirements drive the design.`,
+    },
 
-    { t: 'callout', kind: 'mistake', md: `**The most common capstone failure:** building bottom-up with no requirements, then writing the requirements afterward to match whatever you built. You end up unable to say what "working" means, you demo the happy path only, and the first adversarial or edge input breaks it. Write the testable list *first*, even a rough one. It can change as you learn, but the build should follow it.` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      md: `**The most common capstone failure:** building bottom-up with no requirements, then writing the requirements afterward to match whatever you built. You end up unable to say what "working" means, you demo the happy path only, and the first adversarial or edge input breaks it. Write the testable list *first*, even a rough one. It can change as you learn, but the build should follow it.`,
+    },
 
-    { t: 'callout', kind: 'decision', md: `**Why milestones, not one big flash.** The alternative is to wire every peripheral and write all the firmware before the first run. That leaves the riskiest unknown (for example "will the I2C sensor and the SPI display coexist on this board?") unanswered until hour forty, inside a full application that then has to be bisected. A 20-line program can answer it in hour one. Each milestone retires one risk, and the most uncertain ones go first.` },
+    {
+      t: 'callout',
+      kind: 'decision',
+      md: `**Why milestones, not one big flash.** The alternative is to wire every peripheral and write all the firmware before the first run. That leaves the riskiest unknown (for example "will the I2C sensor and the SPI display coexist on this board?") unanswered until hour forty, inside a full application that then has to be bisected. A 20-line program can answer it in hour one. Each milestone retires one risk, and the most uncertain ones go first.`,
+    },
 
-    { t: 'exercise',
+    {
+      t: 'exercise',
       prompt: `Take this brief: *"A battery sensor node that samples a temperature probe and sends readings to a base station; it should last a long time on one battery and not lose data if the link drops."* Write **four** numbered, testable requirements. At least one must be a reliability/availability requirement, and name the test for each.`,
       hints: [
         'Each requirement should contain a number or a yes/no observable outcome. If you cannot imagine the measurement, it is not testable yet.',
@@ -147,7 +217,8 @@ The right-hand column states what to build *and* how completion is decided. The 
 - **RR-1 (reliability):** if the link drops, no reading is lost; the node buffers readings and the base station receives every sequence number once the link returns. *Verified by:* disconnect the base station for 2 minutes, reconnect, and check the received sequence numbers have no gaps and no duplicates.
 - **RR-2 (reliability):** a corrupted frame is detected and never shown as data. *Verified by:* inject a bit error on the line and confirm the base station rejects the frame rather than displaying garbage.
 
-Notice each one tells you something to build (a timer, a low-power mode, a buffer with sequence numbers, a CRC) and exactly how a tester decides pass or fail.` },
+Notice each one tells you something to build (a timer, a low-power mode, a buffer with sequence numbers, a CRC) and exactly how a tester decides pass or fail.`,
+    },
 
     `## Transfer: a harder brief
 
@@ -156,78 +227,231 @@ A compressed competition brief has this shape: *"A multi-device system. A contro
 Apply step 1 only, without designing anything yet. Separate the functional requirements (boot, enumerate peripherals, run the application) from the security requirements, and write each security requirement as "an attacker who can *X* cannot *Y*". The paragraph contains three or four adversaries: someone who can supply firmware, someone who can impersonate a peripheral, someone who can physically take a peripheral away. Capstone 6 uses this brief and starts with this list.`,
   ],
   quiz: [
-    { q: 'Why insist that every requirement be testable before writing any firmware?', kind: 'concept',
+    {
+      q: 'Why insist that every requirement be testable before writing any firmware?',
+      kind: 'concept',
       choices: [
-        { t: `Because only a requirement that a test can fail tells you what to build and when you are done.`, why: 'Correct: testability is what turns a wish into an engineering target and gives you an unambiguous definition of "working".', ok: true },
-        { t: `Because testable requirements are shorter, and a shorter list is quicker to implement.`, why: 'Length is irrelevant; a testable requirement is often longer than a vague one. The value is that it can be checked, not that it is brief.' },
-        { t: `Because the compiler and static analysis tools can then check them automatically at build time.`, why: 'No compiler checks requirements; they are about system behaviour, verified by tests and observation, not by the build.' },
-        { t: `Because a testable list replaces the design documentation, so none needs writing later.`, why: 'It does the opposite — testable requirements become your documentation and test plan; they add rigour, they do not remove work.' },
-      ] },
-    { q: 'A teammate says "let\'s wire up all the peripherals and write the whole application, then test at the end." What is the strongest objection?', kind: 'arch',
+        {
+          t: `Because only a requirement that a test can fail tells you what to build and when you are done.`,
+          why: 'Correct: testability is what turns a wish into an engineering target and gives you an unambiguous definition of "working".',
+          ok: true,
+        },
+        {
+          t: `Because testable requirements are shorter, and a shorter list is quicker to implement.`,
+          why: 'Length is irrelevant; a testable requirement is often longer than a vague one. The value is that it can be checked, not that it is brief.',
+        },
+        {
+          t: `Because the compiler and static analysis tools can then check them automatically at build time.`,
+          why: 'No compiler checks requirements; they are about system behaviour, verified by tests and observation, not by the build.',
+        },
+        {
+          t: `Because a testable list replaces the design documentation, so none needs writing later.`,
+          why: 'It does the opposite — testable requirements become your documentation and test plan; they add rigour, they do not remove work.',
+        },
+      ],
+    },
+    {
+      q: 'A teammate says "let\'s wire up all the peripherals and write the whole application, then test at the end." What is the strongest objection?',
+      kind: 'arch',
       choices: [
-        { t: `The riskiest unknowns stay unanswered until the end, when a failure is hardest to localise among everything built.`, why: 'Correct: milestones exist to retire risk early and keep each failure small and bisectable; a single big-bang integration hides which of many changes broke it.', ok: true },
-        { t: `Powering every peripheral from the first day draws more current than the regulator was budgeted for.`, why: `A power budget is a real concern, but it is the same whichever order you build in.` },
-        { t: `A large program written in one go takes far longer to compile than the same code built up in stages.`, why: 'Program size is not the issue; toolchains build far larger applications. The problem is debuggability and unretired risk.' },
-        { t: `Writing the whole application first makes it likely to overflow the flash before anything can be tested.`, why: 'Flash budget is a separate concern and not what the milestone approach is about; the point is localising failures and front-loading uncertainty.' },
-      ] },
-    { q: 'Which statement is a security requirement rather than a mechanism or a wish?', kind: 'security',
+        {
+          t: `The riskiest unknowns stay unanswered until the end, when a failure is hardest to localise among everything built.`,
+          why: 'Correct: milestones exist to retire risk early and keep each failure small and bisectable; a single big-bang integration hides which of many changes broke it.',
+          ok: true,
+        },
+        {
+          t: `Powering every peripheral from the first day draws more current than the regulator was budgeted for.`,
+          why: `A power budget is a real concern, but it is the same whichever order you build in.`,
+        },
+        {
+          t: `A large program written in one go takes far longer to compile than the same code built up in stages.`,
+          why: 'Program size is not the issue; toolchains build far larger applications. The problem is debuggability and unretired risk.',
+        },
+        {
+          t: `Writing the whole application first makes it likely to overflow the flash before anything can be tested.`,
+          why: 'Flash budget is a separate concern and not what the milestone approach is about; the point is localising failures and front-loading uncertainty.',
+        },
+      ],
+    },
+    {
+      q: 'Which statement is a security requirement rather than a mechanism or a wish?',
+      kind: 'security',
       choices: [
-        { t: `The device encrypts and authenticates every stored record with AES-GCM under a per-device key.`, why: 'That is a chosen mechanism. A mechanism can be present and still misused; a requirement states the attacker outcome to forbid, not the primitive.' },
-        { t: `An attacker who can write the config region cannot cause an unauthorised unlock.`, why: 'Correct: it names the attacker capability (write config) and the forbidden outcome (unauthorised unlock), so it is testable and it drives the design toward integrity-protected config.', ok: true },
-        { t: `The device must be tamper-proof against every attacker with physical access.`, why: 'Nothing is tamper-proof, and "tamper-proof" names no capability or outcome, so no test can decide it. It is a wish, not a requirement.' },
-        { t: `The firmware must follow secure-coding best practices and pass review.`, why: 'This is unmeasurable and names no adversary. A security requirement must say what a specific attacker must not be able to achieve.' },
-      ] },
-    { q: 'You finish a capstone and everything works in your demo. Why is documenting the design and the test results still part of the job?', kind: 'concept',
+        {
+          t: `The device encrypts and authenticates every stored record with AES-GCM under a per-device key.`,
+          why: 'That is a chosen mechanism. A mechanism can be present and still misused; a requirement states the attacker outcome to forbid, not the primitive.',
+        },
+        {
+          t: `An attacker who can write the config region cannot cause an unauthorised unlock.`,
+          why: 'Correct: it names the attacker capability (write config) and the forbidden outcome (unauthorised unlock), so it is testable and it drives the design toward integrity-protected config.',
+          ok: true,
+        },
+        {
+          t: `The device must be tamper-proof against every attacker with physical access.`,
+          why: 'Nothing is tamper-proof, and "tamper-proof" names no capability or outcome, so no test can decide it. It is a wish, not a requirement.',
+        },
+        {
+          t: `The firmware must follow secure-coding best practices and pass review.`,
+          why: 'This is unmeasurable and names no adversary. A security requirement must say what a specific attacker must not be able to achieve.',
+        },
+      ],
+    },
+    {
+      q: 'You finish a capstone and everything works in your demo. Why is documenting the design and the test results still part of the job?',
+      kind: 'concept',
       choices: [
-        { t: `Because it is how anyone else can check your claims and reproduce the result without you present.`, why: 'Correct: an undocumented working demo is an unverifiable claim; the write-up is what makes the result checkable and, in competition, scored.', ok: true },
-        { t: `Because a documented design is exempt from the attack phase of a competition.`, why: `Nothing exempts a design from being tested or attacked. The write-up exists so that claims can be checked, not so that checking can be skipped.` },
-        { t: `Because graders score only the written report and never examine the device itself.`, why: 'Graders may well examine the device, but that is not why you document; you document so the design and evidence are inspectable independently of a one-off demo.' },
-        { t: `Because the build system needs the design document in order to generate the release image.`, why: 'The toolchain neither requires nor reads your documentation; the reason is verification and communication.' },
-      ] },
-    { q: `Your requirement reads "FR-2: the display is never more than 1 s behind the sensor". Your test steps the input and times the screen: 0.4 s on nine runs, 2.3 s on the tenth. What do you do next?`, kind: 'concept',
+        {
+          t: `Because it is how anyone else can check your claims and reproduce the result without you present.`,
+          why: 'Correct: an undocumented working demo is an unverifiable claim; the write-up is what makes the result checkable and, in competition, scored.',
+          ok: true,
+        },
+        {
+          t: `Because a documented design is exempt from the attack phase of a competition.`,
+          why: `Nothing exempts a design from being tested or attacked. The write-up exists so that claims can be checked, not so that checking can be skipped.`,
+        },
+        {
+          t: `Because graders score only the written report and never examine the device itself.`,
+          why: 'Graders may well examine the device, but that is not why you document; you document so the design and evidence are inspectable independently of a one-off demo.',
+        },
+        {
+          t: `Because the build system needs the design document in order to generate the release image.`,
+          why: 'The toolchain neither requires nor reads your documentation; the reason is verification and communication.',
+        },
+      ],
+    },
+    {
+      q: `Your requirement reads "FR-2: the display is never more than 1 s behind the sensor". Your test steps the input and times the screen: 0.4 s on nine runs, 2.3 s on the tenth. What do you do next?`,
+      kind: 'concept',
       choices: [
-        { t: `Record FR-2 as failing, and find out what was different about the slow run.`, why: `Correct: "never" is failed by one counter-example. The slow run is the most informative result you have; it usually points at a blocked task or a shared bus.`, ok: true },
-        { t: `Record FR-2 as passing, because the average of the ten runs is about 0.6 s, well inside the limit.`, why: `The requirement bounds the worst case, and an average hides exactly the run that broke it. A user who meets the 2.3 s case sees a stale display.` },
-        { t: `Reword FR-2 as "usually within 1 s", so that the requirement matches what the device does.`, why: `That is writing the requirement to fit the build. A requirement may change, but for a reason that comes from what the device is for, and "usually" is no longer something a test can fail.` },
-        { t: `Repeat the test until ten runs in a row pass, and record that set as the evidence.`, why: `Selecting the runs you like is not a test. The failing run happened, and nothing has changed in the device to stop it happening again.` },
-      ] },
+        {
+          t: `Record FR-2 as failing, and find out what was different about the slow run.`,
+          why: `Correct: "never" is failed by one counter-example. The slow run is the most informative result you have; it usually points at a blocked task or a shared bus.`,
+          ok: true,
+        },
+        {
+          t: `Record FR-2 as passing, because the average of the ten runs is about 0.6 s, well inside the limit.`,
+          why: `The requirement bounds the worst case, and an average hides exactly the run that broke it. A user who meets the 2.3 s case sees a stale display.`,
+        },
+        {
+          t: `Reword FR-2 as "usually within 1 s", so that the requirement matches what the device does.`,
+          why: `That is writing the requirement to fit the build. A requirement may change, but for a reason that comes from what the device is for, and "usually" is no longer something a test can fail.`,
+        },
+        {
+          t: `Repeat the test until ten runs in a row pass, and record that set as the evidence.`,
+          why: `Selecting the runs you like is not a test. The failing run happened, and nothing has changed in the device to stop it happening again.`,
+        },
+      ],
+    },
   ],
 };
 
 const glossary = [
-  { term: 'Functional requirement', def: 'A testable statement of what the system must *do* (e.g. "reports a reading at least once per minute"). Distinguished from a security requirement, which states what an attacker must *not* be able to do.' },
-  { term: 'Security requirement', def: 'A testable statement of the form "an attacker who can *X* cannot achieve *Y*". It names an adversary capability and a forbidden outcome, so a test can try *X* and check that *Y* did not happen.' },
-  { term: 'Pin budget', def: 'A written assignment of every signal to a physical pin, checked against the pins the chosen pins can actually be (input-only pins, strapping pins, bus-dedicated pins) before any wiring.' },
-  { term: 'Test plan', def: 'A table with one row per requirement: the procedure a tester follows and the observation that counts as a pass. Written before the build, so that an untestable requirement or an unobservable design is found on paper.' },
-  { term: 'Milestone', def: 'A thin, runnable vertical slice of the project that retires one risk and can be demonstrated on its own. Projects grow as a sequence of milestones rather than one final integration.' },
-  { term: 'Threat model', def: 'A structured list of assets, the adversaries who want them, the entry points they can reach, the threats at each point, and the mitigation for each threat. It turns a security brief into a list of security requirements.' },
-  { term: 'Interoperability test', def: 'A test that confirms two independent implementations of the same protocol actually talk to each other, including under faults (dropped bytes, bit errors, resets), rather than only confirming that one implementation talks to itself.' },
-  { term: 'Deadline adherence', def: 'In a real-time system, the fraction of task activations that complete before their deadline. Measured, not assumed; a missed deadline is a correctness failure, not just slowness.' },
-  { term: 'Attack surface', def: 'The complete set of inputs and interfaces through which an adversary can influence a device: every bus, every parsed message, every pin, every stored secret, every debug port. Mapping it is the first step of both defending and analysing a device.' },
+  {
+    term: 'Functional requirement',
+    def: 'A testable statement of what the system must *do* (e.g. "reports a reading at least once per minute"). Distinguished from a security requirement, which states what an attacker must *not* be able to do.',
+  },
+  {
+    term: 'Security requirement',
+    def: 'A testable statement of the form "an attacker who can *X* cannot achieve *Y*". It names an adversary capability and a forbidden outcome, so a test can try *X* and check that *Y* did not happen.',
+  },
+  {
+    term: 'Pin budget',
+    def: 'A written assignment of every signal to a physical pin, checked against the pins the chosen pins can actually be (input-only pins, strapping pins, bus-dedicated pins) before any wiring.',
+  },
+  {
+    term: 'Test plan',
+    def: 'A table with one row per requirement: the procedure a tester follows and the observation that counts as a pass. Written before the build, so that an untestable requirement or an unobservable design is found on paper.',
+  },
+  {
+    term: 'Milestone',
+    def: 'A thin, runnable vertical slice of the project that retires one risk and can be demonstrated on its own. Projects grow as a sequence of milestones rather than one final integration.',
+  },
+  {
+    term: 'Threat model',
+    def: 'A structured list of assets, the adversaries who want them, the entry points they can reach, the threats at each point, and the mitigation for each threat. It turns a security brief into a list of security requirements.',
+  },
+  {
+    term: 'Interoperability test',
+    def: 'A test that confirms two independent implementations of the same protocol actually talk to each other, including under faults (dropped bytes, bit errors, resets), rather than only confirming that one implementation talks to itself.',
+  },
+  {
+    term: 'Deadline adherence',
+    def: 'In a real-time system, the fraction of task activations that complete before their deadline. Measured, not assumed; a missed deadline is a correctness failure, not just slowness.',
+  },
+  {
+    term: 'Attack surface',
+    def: 'The complete set of inputs and interfaces through which an adversary can influence a device: every bus, every parsed message, every pin, every stored secret, every debug port. Mapping it is the first step of both defending and analysing a device.',
+  },
 ];
 
 const troubleshooting = [
-  { symptom: 'Two peripherals work alone but not together once integrated.', area: 'Integration',
-    causes: 'A shared resource neither one owns exclusively: the same pin assigned twice, two drivers claiming one bus or DMA channel, a strapping pin repurposed, or an ISR from one peripheral starving the other. Almost always a budget that was never written down.',
-    fix: 'Go back to the pin and resource budget and list, on paper, every pin, bus, DMA channel, timer and interrupt each peripheral uses. Find the collision. Re-run the two-peripheral milestone (just those two, nothing else) to confirm the fix before re-adding the rest.' },
-  { symptom: 'The demo works every time you run it, but a grader or teammate hits a failure in minutes.', area: 'Method',
-    causes: 'You tested only the happy path you built toward. The untested inputs — an unexpected message, a dropped link, a held button, a boundary value — were never exercised, so the first adversarial or edge input finds them.',
-    fix: 'Write the test plan from the requirements, not from the demo. Include edge and adversarial inputs for every requirement. A requirement with no failing test is a requirement you have not actually met.' },
-  { symptom: 'The project is "almost done" for days and never finishes.', area: 'Method',
-    causes: 'Motion without a definition of done. With no testable requirement list, every change feels like progress and none of them closes anything out.',
-    fix: 'Write the numbered requirement list and, next to each, its test and current pass/fail. "Done" is every requirement passing its test. Work the failing ones in risk order; stop polishing the ones that already pass.' },
-  { symptom: 'You cannot tell whether a security control actually works.', area: 'Security',
-    causes: 'The control was implemented but never attacked. Code that calls a verify function is not evidence that verification rejects a forged input; it may always return true.',
-    fix: 'For each security control, write the negative test: supply the exact input the control is meant to reject (a tampered image, a replayed message, a corrupted record) and confirm the device refuses it. A control with no passing negative test is unverified.' },
+  {
+    symptom: 'Two peripherals work alone but not together once integrated.',
+    area: 'Integration',
+    causes:
+      'A shared resource neither one owns exclusively: the same pin assigned twice, two drivers claiming one bus or DMA channel, a strapping pin repurposed, or an ISR from one peripheral starving the other. Almost always a budget that was never written down.',
+    fix: 'Go back to the pin and resource budget and list, on paper, every pin, bus, DMA channel, timer and interrupt each peripheral uses. Find the collision. Re-run the two-peripheral milestone (just those two, nothing else) to confirm the fix before re-adding the rest.',
+  },
+  {
+    symptom: 'The demo works every time you run it, but a grader or teammate hits a failure in minutes.',
+    area: 'Method',
+    causes:
+      'You tested only the happy path you built toward. The untested inputs — an unexpected message, a dropped link, a held button, a boundary value — were never exercised, so the first adversarial or edge input finds them.',
+    fix: 'Write the test plan from the requirements, not from the demo. Include edge and adversarial inputs for every requirement. A requirement with no failing test is a requirement you have not actually met.',
+  },
+  {
+    symptom: 'The project is "almost done" for days and never finishes.',
+    area: 'Method',
+    causes:
+      'Motion without a definition of done. With no testable requirement list, every change feels like progress and none of them closes anything out.',
+    fix: 'Write the numbered requirement list and, next to each, its test and current pass/fail. "Done" is every requirement passing its test. Work the failing ones in risk order; stop polishing the ones that already pass.',
+  },
+  {
+    symptom: 'You cannot tell whether a security control actually works.',
+    area: 'Security',
+    causes:
+      'The control was implemented but never attacked. Code that calls a verify function is not evidence that verification rejects a forged input; it may always return true.',
+    fix: 'For each security control, write the negative test: supply the exact input the control is meant to reject (a tampered image, a replayed message, a corrupted record) and confirm the device refuses it. A control with no passing negative test is unverified.',
+  },
 ];
 
 const refs = [
-  { org: 'MITRE', title: 'eCTF reference designs (mitre-cyber-academy, 2016–2025)', url: 'https://github.com/mitre-cyber-academy', note: 'Public insecure example designs; the shape these capstones are modelled on. Not official challenge material.' },
-  { org: 'MITRE', title: 'eCTF 2026 insecure example (ectfmitre)', url: 'https://github.com/ectfmitre/2026-ectf-insecure-example', note: 'The 2026 HSM reference design (TI MSPM0L2228).' },
-  { org: 'MITRE', title: 'eCTF rules site (2026 current; 2024 and 2025 archived)', url: 'https://rules.ectf.mitre.org/', note: 'The official functional and security requirements, board and bootloader instructions for each of those years. The 2026 board is the custom MSP-LITO-L2228 (not sold); the LP-MSPM0L2228 LaunchPad is described as largely interchangeable.' },
-  { org: 'Espressif', title: 'ESP-IDF (programming guide sources under docs/en)', url: 'https://github.com/espressif/esp-idf', note: 'The SDK the board-based capstones target; check the version tag you install.' },
-  { org: 'FreeRTOS', title: 'FreeRTOS-Kernel', url: 'https://github.com/FreeRTOS/FreeRTOS-Kernel', note: 'Kernel source for queues, semaphores, timers and the stack high-water-mark API used in capstone 3.' },
-  { org: 'NSA', title: 'Ghidra', url: 'https://github.com/NationalSecurityAgency/ghidra', note: 'Open-source reverse-engineering suite; the real-tool analogue of capstone 5.' },
+  {
+    org: 'MITRE',
+    title: 'eCTF reference designs (mitre-cyber-academy, 2016–2025)',
+    url: 'https://github.com/mitre-cyber-academy',
+    note: 'Public insecure example designs; the shape these capstones are modelled on. Not official challenge material.',
+  },
+  {
+    org: 'MITRE',
+    title: 'eCTF 2026 insecure example (ectfmitre)',
+    url: 'https://github.com/ectfmitre/2026-ectf-insecure-example',
+    note: 'The 2026 HSM reference design (TI MSPM0L2228).',
+  },
+  {
+    org: 'MITRE',
+    title: 'eCTF rules site (2026 current; 2024 and 2025 archived)',
+    url: 'https://rules.ectf.mitre.org/',
+    note: 'The official functional and security requirements, board and bootloader instructions for each of those years. The 2026 board is the custom MSP-LITO-L2228 (not sold); the LP-MSPM0L2228 LaunchPad is described as largely interchangeable.',
+  },
+  {
+    org: 'Espressif',
+    title: 'ESP-IDF (programming guide sources under docs/en)',
+    url: 'https://github.com/espressif/esp-idf',
+    note: 'The SDK the board-based capstones target; check the version tag you install.',
+  },
+  {
+    org: 'FreeRTOS',
+    title: 'FreeRTOS-Kernel',
+    url: 'https://github.com/FreeRTOS/FreeRTOS-Kernel',
+    note: 'Kernel source for queues, semaphores, timers and the stack high-water-mark API used in capstone 3.',
+  },
+  {
+    org: 'NSA',
+    title: 'Ghidra',
+    url: 'https://github.com/NationalSecurityAgency/ghidra',
+    note: 'Open-source reverse-engineering suite; the real-tool analogue of capstone 5.',
+  },
 ];
 
 export default { skills, lessons: [introLesson], labs: [], glossary, troubleshooting, refs };

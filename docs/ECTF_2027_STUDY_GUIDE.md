@@ -87,11 +87,11 @@ and dates.
 
 **[Past year]** The 2026 scoring system (source: the scoring pages of the rules site) had three parts:
 
-| Kind of points | How they were earned in 2026 |
-|---|---|
+| Kind of points      | How they were earned in 2026                                                                                                                                                                    |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Design Phase points | Small milestone flags during the Design Phase (for example for submitting a design document), worth full value by a deadline and half after it. A larger award for the final design submission. |
-| Attack Phase points | The majority of all points. **Offensive** points for capturing flags from other teams' designs. **Defensive** points that accrue for every hour each of your own flags remains uncaptured. |
-| Other points | Documentation quality, a poster session judged by a panel, and other opportunities the organisers announced. |
+| Attack Phase points | The majority of all points. **Offensive** points for capturing flags from other teams' designs. **Defensive** points that accrue for every hour each of your own flags remains uncaptured.      |
+| Other points        | Documentation quality, a poster session judged by a panel, and other opportunities the organisers announced.                                                                                    |
 
 In 2026 a captured attack flag also had to be backed by a written description of the attack before it counted.
 
@@ -156,8 +156,8 @@ At its centre is a **microcontroller** (MCU): a single chip that contains a proc
 to the outside world. A laptop has these as separate parts; a microcontroller has small versions of all of
 them in one package costing a few dollars.
 
-*Analogy:* a laptop is a general-purpose workshop; a microcontroller is a single tool with a small brain inside.
-*Where it breaks down:* a tool does one fixed thing, while a microcontroller does whatever its program says, and
+_Analogy:_ a laptop is a general-purpose workshop; a microcontroller is a single tool with a small brain inside.
+_Where it breaks down:_ a tool does one fixed thing, while a microcontroller does whatever its program says, and
 that program can be replaced. Replacing it is exactly what a bootloader is for.
 
 A **UAV** (unmanned aerial vehicle, or drone) contains embedded systems that read sensors and drive motors. If
@@ -192,7 +192,7 @@ A microcontroller has two main kinds of memory.
 Every byte of both has an **address**, a number that identifies its position. The processor reads and writes
 memory by address.
 
-*Analogy:* flash is a printed book, RAM is a whiteboard. *Where it breaks down:* the "book" can be erased and
+_Analogy:_ flash is a printed book, RAM is a whiteboard. _Where it breaks down:_ the "book" can be erased and
 reprinted by the program itself, which is how updates work and also how attacks persist.
 
 ### 2.4 Firmware
@@ -227,8 +227,8 @@ A plain bootloader does these without asking questions. It writes whatever it is
 finds. A **secure bootloader** checks first: is this firmware really from the party allowed to issue it, has it
 been altered, and is it a version that should still be accepted?
 
-*Analogy:* the bootloader is a doorkeeper who decides who enters the building each morning.
-*Where it breaks down:* a human doorkeeper can notice that something "seems wrong". A bootloader checks exactly
+_Analogy:_ the bootloader is a doorkeeper who decides who enters the building each morning.
+_Where it breaks down:_ a human doorkeeper can notice that something "seems wrong". A bootloader checks exactly
 what its code says and nothing else. If the code forgets one check, that check never happens.
 
 ### 2.7 Why the bootloader is a high-value target
@@ -245,7 +245,7 @@ what its code says and nothing else. If the code forgets one check, that check n
 This idea has a name: the **chain of trust**. Each stage verifies the next before running it, and the first
 link is the **root of trust**, the part you must simply trust because nothing checks it.
 
-*Analogy:* a chain is only as strong as its weakest link. *Where it breaks down:* links in a real chain are
+_Analogy:_ a chain is only as strong as its weakest link. _Where it breaks down:_ links in a real chain are
 all loaded at once; here the first link matters most, because breaking it removes all the others.
 
 ### Self-check 2
@@ -287,7 +287,7 @@ example 32 bytes with SHA-256). The same input always gives the same digest, a t
 completely different digest, and it is infeasible to find two inputs with the same digest or to work backwards
 from digest to input.
 
-*Analogy:* a fingerprint of the data. *Where it breaks down:* anyone can compute it. If an attacker changes the
+_Analogy:_ a fingerprint of the data. _Where it breaks down:_ anyone can compute it. If an attacker changes the
 firmware, they can simply compute a new digest to go with it. A hash on its own detects accidents, not attacks.
 
 ### 3.4 Encryption
@@ -298,7 +298,7 @@ firmware, they can simply compute a new digest to go with it. A hash on its own 
 - **Asymmetric** cryptography uses a pair of keys: a **private key** that is kept secret and a **public key**
   that can be given to anyone.
 
-*Analogy:* a locked box. *Where it breaks down:* a locked box protects against tampering as well as reading.
+_Analogy:_ a locked box. _Where it breaks down:_ a locked box protects against tampering as well as reading.
 Plain encryption does not. With some modes of encryption an attacker can flip chosen bits of the hidden content
 without knowing the key, and the device will decrypt the altered data without complaint.
 
@@ -311,7 +311,7 @@ This fits a bootloader well. The firmware is signed on a computer that holds the
 needs the public key to check it. Since a public key is not a secret, an attacker who reads it out of the device
 still cannot sign anything.
 
-*Analogy:* a handwritten signature or wax seal. *Where it breaks down:* a handwritten signature looks the same
+_Analogy:_ a handwritten signature or wax seal. _Where it breaks down:_ a handwritten signature looks the same
 on every document, so it can be copied. A digital signature is computed from the document's contents, so it is
 valid for that exact data and nothing else.
 
@@ -334,13 +334,13 @@ Two rules that are easy to break:
 
 ### 3.7 Which tool for which requirement
 
-| You need | Tool |
-|---|---|
-| Detect accidental corruption | Hash or checksum |
-| Only authorised firmware is accepted | Digital signature (or MAC) checked before use |
-| Firmware contents stay secret | Authenticated encryption |
-| Old firmware cannot be reinstalled | A version number covered by the signature, compared with a stored value (Part 4) |
-| Unpredictable values (keys, nonces) | A cryptographically secure random number generator; check what your chip provides |
+| You need                             | Tool                                                                              |
+| ------------------------------------ | --------------------------------------------------------------------------------- |
+| Detect accidental corruption         | Hash or checksum                                                                  |
+| Only authorised firmware is accepted | Digital signature (or MAC) checked before use                                     |
+| Firmware contents stay secret        | Authenticated encryption                                                          |
+| Old firmware cannot be reinstalled   | A version number covered by the signature, compared with a stored value (Part 4)  |
+| Unpredictable values (keys, nonces)  | A cryptographically secure random number generator; check what your chip provides |
 
 ### 3.8 Key storage
 
@@ -468,7 +468,7 @@ it. That is the source of the most common serious flaws in eCTF designs, so here
 **Variables and addresses.** Every variable lives at some address in memory. A **pointer** is a variable whose
 value is an address. Through a pointer you can read or write whatever is at that address.
 
-*Analogy:* a pointer is a street address written on a slip of paper. *Where it breaks down:* nothing stops you
+_Analogy:_ a pointer is a street address written on a slip of paper. _Where it breaks down:_ nothing stops you
 writing down an address that does not exist, or the address of someone else's house, and C will go there anyway.
 
 **Arrays and buffers.** An **array** is a row of values stored next to each other. A **buffer** is an array used
@@ -481,8 +481,8 @@ uint8_t buf[64];   /* room for exactly 64 bytes: buf[0] to buf[63] */
 C does not remember the size for you. If the code writes to `buf[64]` or beyond, it writes into whatever happens
 to be stored next. That is a **buffer overflow**.
 
-*Analogy:* writing past the last line of a form and onto the next form in the pile.
-*Where it breaks down:* on paper you would see the mess. In memory nothing visible happens; the neighbouring
+_Analogy:_ writing past the last line of a form and onto the next form in the pile.
+_Where it breaks down:_ on paper you would see the mess. In memory nothing visible happens; the neighbouring
 data silently changes.
 
 **Why an overflow is dangerous.** Local variables live in an area of RAM called the **stack**. The stack also
@@ -570,8 +570,8 @@ these attacks needs equipment and practice beyond a beginner's first year; under
 A **side channel** is information that leaks through how a device behaves, as opposed to what it outputs: how
 long it takes, how much power it draws, what radio noise it emits.
 
-*Analogy:* working out which key someone pressed on a door keypad from the sound and rhythm, without seeing
-the code. *Where it breaks down:* real side-channel signals are faint and noisy. Attackers usually need many
+_Analogy:_ working out which key someone pressed on a door keypad from the sound and rhythm, without seeing
+the code. _Where it breaks down:_ real side-channel signals are faint and noisy. Attackers usually need many
 measurements and statistics, not one observation.
 
 ### 5.2 Timing: why a normal `memcmp` leaks
@@ -643,8 +643,8 @@ boot();
 If the comparison or the branch is skipped at the right moment, unverified firmware boots. The cryptography was
 never broken; it was stepped around.
 
-*Analogy:* flicking the lights off at the exact moment the doorkeeper looks at your pass.
-*Where it breaks down:* the attacker cannot choose precisely what goes wrong. They try many times with slightly
+_Analogy:_ flicking the lights off at the exact moment the doorkeeper looks at your pass.
+_Where it breaks down:_ the attacker cannot choose precisely what goes wrong. They try many times with slightly
 different timing until something useful happens. Defences therefore aim to make success improbable, not
 impossible.
 
@@ -730,17 +730,17 @@ Random poking wastes the Attack Phase. Use the same reading method you used on t
 
 These are the weaknesses from Parts 3 to 5, seen from the other side.
 
-| Area | Mistake |
-|---|---|
-| Verification | Nothing is verified at all; only a hash or checksum is used; verified at install but not at boot |
-| Coverage | Header fields such as length, version or load address are outside the signature |
-| Order | Data is written to flash, or acted upon, before it is verified |
-| Rollback | No version check, or the version is not protected by the signature |
-| Keys | Keys in the repository; one key shared by every device; keys readable by the application |
-| Crypto use | Nonce reuse; encryption without authentication; a home-made scheme; weak random numbers |
-| Memory | A length from the sender used without a bounds check; arithmetic that can wrap round |
-| Comparison | `memcmp` on secret values; different error messages for different failures |
-| Debug | Debug access left open; leftover test commands or verbose output |
+| Area             | Mistake                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
+| Verification     | Nothing is verified at all; only a hash or checksum is used; verified at install but not at boot     |
+| Coverage         | Header fields such as length, version or load address are outside the signature                      |
+| Order            | Data is written to flash, or acted upon, before it is verified                                       |
+| Rollback         | No version check, or the version is not protected by the signature                                   |
+| Keys             | Keys in the repository; one key shared by every device; keys readable by the application             |
+| Crypto use       | Nonce reuse; encryption without authentication; a home-made scheme; weak random numbers              |
+| Memory           | A length from the sender used without a bounds check; arithmetic that can wrap round                 |
+| Comparison       | `memcmp` on secret values; different error messages for different failures                           |
+| Debug            | Debug access left open; leftover test commands or verbose output                                     |
 | Failure handling | An error path that continues instead of stopping; an interrupted update that leaves a bootable image |
 
 ### 6.4 How studying attacks improves your own design
@@ -766,14 +766,14 @@ These are the weaknesses from Parts 3 to 5, seen from the other side.
 
 The work divides naturally into roles. On a small team one person holds several.
 
-| Role | Responsible for |
-|---|---|
-| Build and tools | The build system, getting firmware onto the board, the automated tests; the first to learn the Handoff process |
-| Bootloader firmware | The C code on the device |
-| Host tools | The programs on the computer that prepare and send firmware |
-| Cryptography and keys | Choosing the library, the key plan, the format of protected firmware |
-| Security review | Threat model, reviewing every change against the requirements, internal attack sessions |
-| Documentation | The design document, the README, any poster or presentation |
+| Role                  | Responsible for                                                                                                |
+| --------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Build and tools       | The build system, getting firmware onto the board, the automated tests; the first to learn the Handoff process |
+| Bootloader firmware   | The C code on the device                                                                                       |
+| Host tools            | The programs on the computer that prepare and send firmware                                                    |
+| Cryptography and keys | Choosing the library, the key plan, the format of protected firmware                                           |
+| Security review       | Threat model, reviewing every change against the requirements, internal attack sessions                        |
+| Documentation         | The design document, the README, any poster or presentation                                                    |
 
 Two rules prevent most team failures: at least two people understand every part, and no change is merged
 without someone else reading it.
@@ -815,18 +815,18 @@ Because a design that fails Handoff scores nothing in the Attack Phase, function
 Handoff submissions opening about six weeks in, which is how 2026 was scheduled (14 January to 15 April, with
 Handoff open from 25 February). Replace these weeks with the real 2027 dates on kickoff day.
 
-| Week | Focus | Done when |
-|---|---|---|
-| 1 | Read all the rules. Set up tools. Build and run the reference design. | Every member has built and run it |
-| 2 | Understand the reference design. Diagram, threat model, list of how it fails each security requirement. | Diagram and list are in the repository |
-| 3 | Decide the design. Choose the library, key plan and firmware format. Draft the design document. | Draft reviewed by the whole team |
-| 4 | Implement verification of firmware on install and on boot. Automated functional tests running. | Altered firmware is rejected in a test |
-| 5 | Implement the remaining requirements (for example confidentiality and version control, if required). | Each requirement has a negative test |
-| 6 | Input validation review. Debug lock-down. Clean-checkout builds. First submission to the testing service. | Testing service passes |
-| 7 | Internal attack session using the table in 6.3. Fix findings. Side-channel and fault-injection habits. | Findings list closed |
-| 8 | Feature freeze. Final documentation. Submit for Handoff. | Handoff accepted |
-| 9 to 12 | Attack Phase. Quick checks across all targets first, then depth. Keep the attack log. | — |
-| 13 | Final flags, write-ups, poster or presentation if required. | — |
+| Week    | Focus                                                                                                     | Done when                              |
+| ------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 1       | Read all the rules. Set up tools. Build and run the reference design.                                     | Every member has built and run it      |
+| 2       | Understand the reference design. Diagram, threat model, list of how it fails each security requirement.   | Diagram and list are in the repository |
+| 3       | Decide the design. Choose the library, key plan and firmware format. Draft the design document.           | Draft reviewed by the whole team       |
+| 4       | Implement verification of firmware on install and on boot. Automated functional tests running.            | Altered firmware is rejected in a test |
+| 5       | Implement the remaining requirements (for example confidentiality and version control, if required).      | Each requirement has a negative test   |
+| 6       | Input validation review. Debug lock-down. Clean-checkout builds. First submission to the testing service. | Testing service passes                 |
+| 7       | Internal attack session using the table in 6.3. Fix findings. Side-channel and fault-injection habits.    | Findings list closed                   |
+| 8       | Feature freeze. Final documentation. Submit for Handoff.                                                  | Handoff accepted                       |
+| 9 to 12 | Attack Phase. Quick checks across all targets first, then depth. Keep the attack log.                     | —                                      |
+| 13      | Final flags, write-ups, poster or presentation if required.                                               | —                                      |
 
 The plan aims to pass Handoff soon after it opens. A design that is simple, correct and early generally does
 better than one that is sophisticated and late.
@@ -884,67 +884,67 @@ Anything here that depends on the rules is something to **look up**, not somethi
 
 ## Glossary
 
-| Term | Plain meaning |
-|---|---|
-| Address | The number that identifies one byte's position in memory |
-| AES | The standard symmetric encryption algorithm |
-| Anti-rollback | Refusing to install firmware older than what is already installed |
-| Application | The main firmware that runs after the bootloader |
-| Asymmetric cryptography | Cryptography using a private key and a matching public key |
-| Attack Phase | The second phase of eCTF, when teams attack the designs that passed Handoff |
-| Authenticated encryption | Encryption that also detects any change to the data |
-| Authenticity | Assurance that data comes from who it claims to |
-| Binary / image | The file of bytes produced from source code and stored in the device |
-| Bootloader | The small program that runs at start-up, installs updates and starts the application |
-| Buffer | A block of memory used to hold data temporarily |
-| Buffer overflow | Writing more data into a buffer than it can hold, altering neighbouring memory |
-| Chain of trust | Each start-up stage verifying the next before running it |
-| Clock | The steady pulse that sets the pace of a processor |
-| Compiler | The tool that translates source code into processor instructions |
-| Confidentiality | Assurance that outsiders cannot read data |
-| Constant-time | Taking the same time whatever the secret values are |
-| Debug port (JTAG, SWD) | Pins that let a computer stop a chip, read its memory and load programs |
-| Design Phase | The first phase of eCTF, when teams build their design |
-| Digest | The fixed-size output of a hash function |
-| Digital signature | A value, made with a private key, proving who produced data and that it is unchanged |
-| Embedded system | A computer built into a device to do a specific job |
-| Fail closed | Refusing to proceed whenever a check fails or something unexpected happens |
-| Fault injection / glitching | Briefly disturbing a chip so that it makes a mistake |
-| Firmware | The program stored in a device |
-| Flag | A secret string that proves an achievement and is exchanged for points |
-| Flash | Memory that keeps its contents without power; where firmware is stored |
-| Flashing | Writing a firmware image into a device |
-| Functional requirement | Something the system must do |
-| Handoff | Submitting the finished design to the organisers and passing their tests |
-| Hash function | A function that turns any data into a short fingerprint |
-| Header | A small block of information placed in front of a firmware image |
-| Integer overflow | A number exceeding its maximum and wrapping round to a small value |
-| Integrity | Assurance that data has not been changed |
-| Key | The secret (or public) value that controls a cryptographic operation |
-| MAC | A message authentication code: an integrity and authenticity check using a shared secret key |
-| Microcontroller (MCU) | A single chip containing a processor, memory and input/output connections |
-| Nonce | A number that must be used only once with a given key |
-| Pin | One of the electrical connections of a chip |
-| Pointer | A variable in C that holds a memory address |
-| Power analysis | Recovering secrets from measurements of a chip's power consumption |
-| Private key | The secret half of a key pair, used to sign |
-| Public key | The shareable half of a key pair, used to verify |
-| RAM | Fast working memory that is lost when power is removed |
-| Reference design | MITRE's working example, which meets the functional requirements with no attempt at security |
-| Return address | The stored location a function goes back to when it finishes |
-| Rollback attack | Reinstalling an older, validly signed version to bring back an old flaw |
-| ROM | Memory fixed at manufacture that cannot be changed |
-| Root of trust | The first component in the chain of trust, which nothing else verifies |
-| Secure boot | Verifying firmware before running it |
-| Security requirement | Something an attacker must not be able to achieve |
-| Side channel | Information leaking through timing, power use or similar behaviour |
-| Stack | The area of RAM holding local variables and return addresses |
-| Symmetric cryptography | Cryptography where the same key is used on both sides |
-| Threat model | A written statement of what is protected, from whom, and what they can do |
-| UART / serial port | A simple link that sends data one bit at a time |
-| UAV | Unmanned aerial vehicle; a drone |
-| Vetted library | A widely used library that has been examined by specialists |
-| Voltage | Electrical "pressure"; chips read low and high voltages as 0 and 1 |
+| Term                        | Plain meaning                                                                                |
+| --------------------------- | -------------------------------------------------------------------------------------------- |
+| Address                     | The number that identifies one byte's position in memory                                     |
+| AES                         | The standard symmetric encryption algorithm                                                  |
+| Anti-rollback               | Refusing to install firmware older than what is already installed                            |
+| Application                 | The main firmware that runs after the bootloader                                             |
+| Asymmetric cryptography     | Cryptography using a private key and a matching public key                                   |
+| Attack Phase                | The second phase of eCTF, when teams attack the designs that passed Handoff                  |
+| Authenticated encryption    | Encryption that also detects any change to the data                                          |
+| Authenticity                | Assurance that data comes from who it claims to                                              |
+| Binary / image              | The file of bytes produced from source code and stored in the device                         |
+| Bootloader                  | The small program that runs at start-up, installs updates and starts the application         |
+| Buffer                      | A block of memory used to hold data temporarily                                              |
+| Buffer overflow             | Writing more data into a buffer than it can hold, altering neighbouring memory               |
+| Chain of trust              | Each start-up stage verifying the next before running it                                     |
+| Clock                       | The steady pulse that sets the pace of a processor                                           |
+| Compiler                    | The tool that translates source code into processor instructions                             |
+| Confidentiality             | Assurance that outsiders cannot read data                                                    |
+| Constant-time               | Taking the same time whatever the secret values are                                          |
+| Debug port (JTAG, SWD)      | Pins that let a computer stop a chip, read its memory and load programs                      |
+| Design Phase                | The first phase of eCTF, when teams build their design                                       |
+| Digest                      | The fixed-size output of a hash function                                                     |
+| Digital signature           | A value, made with a private key, proving who produced data and that it is unchanged         |
+| Embedded system             | A computer built into a device to do a specific job                                          |
+| Fail closed                 | Refusing to proceed whenever a check fails or something unexpected happens                   |
+| Fault injection / glitching | Briefly disturbing a chip so that it makes a mistake                                         |
+| Firmware                    | The program stored in a device                                                               |
+| Flag                        | A secret string that proves an achievement and is exchanged for points                       |
+| Flash                       | Memory that keeps its contents without power; where firmware is stored                       |
+| Flashing                    | Writing a firmware image into a device                                                       |
+| Functional requirement      | Something the system must do                                                                 |
+| Handoff                     | Submitting the finished design to the organisers and passing their tests                     |
+| Hash function               | A function that turns any data into a short fingerprint                                      |
+| Header                      | A small block of information placed in front of a firmware image                             |
+| Integer overflow            | A number exceeding its maximum and wrapping round to a small value                           |
+| Integrity                   | Assurance that data has not been changed                                                     |
+| Key                         | The secret (or public) value that controls a cryptographic operation                         |
+| MAC                         | A message authentication code: an integrity and authenticity check using a shared secret key |
+| Microcontroller (MCU)       | A single chip containing a processor, memory and input/output connections                    |
+| Nonce                       | A number that must be used only once with a given key                                        |
+| Pin                         | One of the electrical connections of a chip                                                  |
+| Pointer                     | A variable in C that holds a memory address                                                  |
+| Power analysis              | Recovering secrets from measurements of a chip's power consumption                           |
+| Private key                 | The secret half of a key pair, used to sign                                                  |
+| Public key                  | The shareable half of a key pair, used to verify                                             |
+| RAM                         | Fast working memory that is lost when power is removed                                       |
+| Reference design            | MITRE's working example, which meets the functional requirements with no attempt at security |
+| Return address              | The stored location a function goes back to when it finishes                                 |
+| Rollback attack             | Reinstalling an older, validly signed version to bring back an old flaw                      |
+| ROM                         | Memory fixed at manufacture that cannot be changed                                           |
+| Root of trust               | The first component in the chain of trust, which nothing else verifies                       |
+| Secure boot                 | Verifying firmware before running it                                                         |
+| Security requirement        | Something an attacker must not be able to achieve                                            |
+| Side channel                | Information leaking through timing, power use or similar behaviour                           |
+| Stack                       | The area of RAM holding local variables and return addresses                                 |
+| Symmetric cryptography      | Cryptography where the same key is used on both sides                                        |
+| Threat model                | A written statement of what is protected, from whom, and what they can do                    |
+| UART / serial port          | A simple link that sends data one bit at a time                                              |
+| UAV                         | Unmanned aerial vehicle; a drone                                                             |
+| Vetted library              | A widely used library that has been examined by specialists                                  |
+| Voltage                     | Electrical "pressure"; chips read low and high voltages as 0 and 1                           |
 
 ---
 
@@ -1022,19 +1022,19 @@ The original document is the Mitre Prep Tool course and its README: a general em
 sections, from basic electronics through ESP32 development to security, with an eCTF preparation track. That
 file is unchanged; this guide is a separate document.
 
-| Change | Why |
-|---|---|
-| Reorganised twelve course sections into seven parts in the order orientation, foundations, cryptography, defence, physical threats, attack, team process | The goal is now competition readiness for one challenge, not a general curriculum |
-| Refocused every example on a bootloader for a UAV | That is the stated 2027 challenge |
-| Removed installation and executable instructions, app navigation, progress tracking and developer notes | They describe the software tool, not the competition |
-| Removed most of Electronics, ESP32 Development, Communication Protocols, Real-Time Systems and the capstones; kept only voltage, pins, clock, serial and debug ports | A beginner needs very little electronics for this task, and ESP32 details would be mistaken for 2027 hardware facts |
-| Kept and adapted: the boot sequence, bootloaders, secure boot, key storage, anti-rollback, constant-time comparison, fault-injection defences, bounds and overflow checks, input validation, threat modelling, the reference-design reading method and readiness practices | These apply directly to a secure bootloader |
-| Added explanations of C pointers, buffers, the stack and integer overflow at the point of first use, with an analogy and its limits for each main idea | The audience has basic programming but no C or hardware background |
-| Added an orientation on phases, Handoff and scoring, using the 2026 rules as a labelled past-year example | Beginners need to know how the competition runs before the technical material |
-| Added labels for 2027 assumptions and past-year facts, and "check the rules" markers | The 2027 rules are not yet published, and nothing about them should be presented as fact |
-| Kept attack material at the level of method and common mistakes, with the scope rule stated first | The guide is for learning to build well and to compete within the rules |
-| Added self-check questions with answers, a glossary, a first-two-weeks checklist and a week-by-week plan | Requested study aids |
-| Kept the original's honesty statement about hardware | Nothing was tested on physical hardware, and the 2027 hardware is unknown |
+| Change                                                                                                                                                                                                                                                                     | Why                                                                                                                 |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Reorganised twelve course sections into seven parts in the order orientation, foundations, cryptography, defence, physical threats, attack, team process                                                                                                                   | The goal is now competition readiness for one challenge, not a general curriculum                                   |
+| Refocused every example on a bootloader for a UAV                                                                                                                                                                                                                          | That is the stated 2027 challenge                                                                                   |
+| Removed installation and executable instructions, app navigation, progress tracking and developer notes                                                                                                                                                                    | They describe the software tool, not the competition                                                                |
+| Removed most of Electronics, ESP32 Development, Communication Protocols, Real-Time Systems and the capstones; kept only voltage, pins, clock, serial and debug ports                                                                                                       | A beginner needs very little electronics for this task, and ESP32 details would be mistaken for 2027 hardware facts |
+| Kept and adapted: the boot sequence, bootloaders, secure boot, key storage, anti-rollback, constant-time comparison, fault-injection defences, bounds and overflow checks, input validation, threat modelling, the reference-design reading method and readiness practices | These apply directly to a secure bootloader                                                                         |
+| Added explanations of C pointers, buffers, the stack and integer overflow at the point of first use, with an analogy and its limits for each main idea                                                                                                                     | The audience has basic programming but no C or hardware background                                                  |
+| Added an orientation on phases, Handoff and scoring, using the 2026 rules as a labelled past-year example                                                                                                                                                                  | Beginners need to know how the competition runs before the technical material                                       |
+| Added labels for 2027 assumptions and past-year facts, and "check the rules" markers                                                                                                                                                                                       | The 2027 rules are not yet published, and nothing about them should be presented as fact                            |
+| Kept attack material at the level of method and common mistakes, with the scope rule stated first                                                                                                                                                                          | The guide is for learning to build well and to compete within the rules                                             |
+| Added self-check questions with answers, a glossary, a first-two-weeks checklist and a week-by-week plan                                                                                                                                                                   | Requested study aids                                                                                                |
+| Kept the original's honesty statement about hardware                                                                                                                                                                                                                       | Nothing was tested on physical hardware, and the 2027 hardware is unknown                                           |
 
 ## Sources
 

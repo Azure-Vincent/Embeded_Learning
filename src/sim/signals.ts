@@ -52,7 +52,8 @@ export function sample(edges, t) {
   if (!edges || !edges.length) return 1;
   let v = edges[0].v;
   for (let i = 1; i < edges.length; i++) {
-    if (edges[i].t <= t) v = edges[i].v; else break;
+    if (edges[i].t <= t) v = edges[i].v;
+    else break;
   }
   return v;
 }
@@ -65,7 +66,11 @@ export function edgesBuilder(initial = 1, t0 = 0) {
     set(t, v) {
       const last = edges[edges.length - 1];
       if (last.v === v) return;
-      if (last.t === t && edges.length > 1) { edges.pop(); if (edges[edges.length - 1].v !== v) edges.push({ t, v }); return; }
+      if (last.t === t && edges.length > 1) {
+        edges.pop();
+        if (edges[edges.length - 1].v !== v) edges.push({ t, v });
+        return;
+      }
       edges.push({ t, v });
     },
   };
@@ -81,14 +86,19 @@ const parityBit = (byte, dataBits, parity) => {
 export function uartEncode(bytes, opts = {}) {
   const { baud = 9600, dataBits = 8, parity = 'N', stopBits = 1, gap = 0 } = opts;
   const T = 1 / baud;
-  const idleBefore = opts.idleBefore ?? T, idleAfter = opts.idleAfter ?? T;
+  const idleBefore = opts.idleBefore ?? T,
+    idleAfter = opts.idleAfter ?? T;
   const b = edgesBuilder(1);
   const frames = [];
   let t = idleBefore;
   for (const raw of bytes) {
     const byte = raw & ((1 << dataBits) - 1);
     const bits = [];
-    const put = (kind, v, len, index) => { b.set(t, v); bits.push({ t0: t, t1: t + len * T, kind, v, index }); t += len * T; };
+    const put = (kind, v, len, index) => {
+      b.set(t, v);
+      bits.push({ t0: t, t1: t + len * T, kind, v, index });
+      t += len * T;
+    };
     const t0 = t;
     put('start', 0, 1);
     for (let i = 0; i < dataBits; i++) put('data', (byte >> i) & 1, 1, i);
@@ -120,11 +130,25 @@ export function uartDecode(edges, opts = {}) {
     const ts = nextFall(from);
     if (ts == null || ts >= tEnd) break;
     const samples = [];
-    const at = (n, kind) => { const t = ts + (n + 0.5) * T; const v = sample(edges, t); samples.push({ t, v, kind }); return v; };
-    if (at(0, 'start') !== 0) { from = ts; continue; }          // glitch shorter than half a bit: not a start bit
-    let byte = 0, ones = 0;
-    for (let i = 0; i < dataBits; i++) { const v = at(1 + i, 'data'); byte |= v << i; ones += v; }
-    let n = 1 + dataBits, parityError = false;
+    const at = (n, kind) => {
+      const t = ts + (n + 0.5) * T;
+      const v = sample(edges, t);
+      samples.push({ t, v, kind });
+      return v;
+    };
+    if (at(0, 'start') !== 0) {
+      from = ts;
+      continue;
+    } // glitch shorter than half a bit: not a start bit
+    let byte = 0,
+      ones = 0;
+    for (let i = 0; i < dataBits; i++) {
+      const v = at(1 + i, 'data');
+      byte |= v << i;
+      ones += v;
+    }
+    let n = 1 + dataBits,
+      parityError = false;
     if (parity === 'E' || parity === 'O') {
       const p = at(n++, 'parity');
       parityError = ((ones + p) & 1) !== (parity === 'E' ? 0 : 1);
@@ -139,11 +163,14 @@ export function uartDecode(edges, opts = {}) {
 // ---------- I2C ----------
 export function i2cEncode(ops, opts = {}) {
   const { freq = 100000 } = opts;
-  const T = 1 / freq, q = T / 4;
-  const scl = edgesBuilder(1), sda = edgesBuilder(1);
-  const segments = [], bits = [];
-  let t = 2 * q;          // bus idle (both high) for half a period first
-  let active = false;     // between start and stop; when active, SCL is low at time t
+  const T = 1 / freq,
+    q = T / 4;
+  const scl = edgesBuilder(1),
+    sda = edgesBuilder(1);
+  const segments = [],
+    bits = [];
+  let t = 2 * q; // bus idle (both high) for half a period first
+  let active = false; // between start and stop; when active, SCL is low at time t
   const bit = (v, kind, driver) => {
     sda.set(t + q, v);
     scl.set(t + 2 * q, 1);
@@ -158,30 +185,57 @@ export function i2cEncode(ops, opts = {}) {
   for (const op of ops) {
     if (op.start) {
       const t0 = t;
-      if (active) {                       // repeated start: release SDA, raise SCL, then pull SDA low
-        sda.set(t + q, 1); scl.set(t + 2 * q, 1); sda.set(t + 3 * q, 0); scl.set(t + 4 * q, 0); t += 4 * q;
+      if (active) {
+        // repeated start: release SDA, raise SCL, then pull SDA low
+        sda.set(t + q, 1);
+        scl.set(t + 2 * q, 1);
+        sda.set(t + 3 * q, 0);
+        scl.set(t + 4 * q, 0);
+        t += 4 * q;
         segments.push({ kind: 'restart', t0, t1: t, text: 'Sr', driver: 'controller' });
       } else {
-        sda.set(t + q, 0); scl.set(t + 2 * q, 0); t += 2 * q;
+        sda.set(t + q, 0);
+        scl.set(t + 2 * q, 0);
+        t += 2 * q;
         segments.push({ kind: 'start', t0, t1: t, text: 'S', driver: 'controller' });
       }
       active = true;
     } else if (op.stop) {
       const t0 = t;
-      if (active) { sda.set(t + q, 0); scl.set(t + 2 * q, 1); sda.set(t + 3 * q, 1); t += 4 * q; }
+      if (active) {
+        sda.set(t + q, 0);
+        scl.set(t + 2 * q, 1);
+        sda.set(t + 3 * q, 1);
+        t += 4 * q;
+      }
       segments.push({ kind: 'stop', t0, t1: t, text: 'P', driver: 'controller' });
       active = false;
     } else if (op.stretch != null) {
       segments.push({ kind: 'stretch', t0: t, t1: t + op.stretch, text: 'stretch', driver: 'target' });
       t += op.stretch;
     } else if (op.addr != null) {
-      const t0 = t, rw = op.rw ? 1 : 0;
+      const t0 = t,
+        rw = op.rw ? 1 : 0;
       byteOut(((op.addr & 0x7f) << 1) | rw, 'controller', 'addr');
-      segments.push({ kind: 'addr', t0, t1: t0 + 7 * T, text: hex2(op.addr & 0x7f), driver: 'controller', value: op.addr & 0x7f });
+      segments.push({
+        kind: 'addr',
+        t0,
+        t1: t0 + 7 * T,
+        text: hex2(op.addr & 0x7f),
+        driver: 'controller',
+        value: op.addr & 0x7f,
+      });
       segments.push({ kind: 'rw', t0: t0 + 7 * T, t1: t, text: rw ? 'R' : 'W', driver: 'controller', value: rw });
       const a0 = t;
       bit(op.ack ? 0 : 1, 'ack', 'target');
-      segments.push({ kind: 'ack', t0: a0, t1: t, text: op.ack ? 'ACK' : 'NACK', driver: 'target', value: op.ack ? 1 : 0 });
+      segments.push({
+        kind: 'ack',
+        t0: a0,
+        t1: t,
+        text: op.ack ? 'ACK' : 'NACK',
+        driver: 'target',
+        value: op.ack ? 1 : 0,
+      });
     } else if (op.byte != null) {
       const from = op.from === 'target' ? 'target' : 'controller';
       const t0 = t;
@@ -189,7 +243,14 @@ export function i2cEncode(ops, opts = {}) {
       segments.push({ kind: 'data', t0, t1: t, text: hex2(op.byte & 0xff), driver: from, value: op.byte & 0xff });
       const a0 = t;
       bit(op.ack ? 0 : 1, 'ack', other(from));
-      segments.push({ kind: 'ack', t0: a0, t1: t, text: op.ack ? 'ACK' : 'NACK', driver: other(from), value: op.ack ? 1 : 0 });
+      segments.push({
+        kind: 'ack',
+        t0: a0,
+        t1: t,
+        text: op.ack ? 'ACK' : 'NACK',
+        driver: other(from),
+        value: op.ack ? 1 : 0,
+      });
     }
   }
   return { scl: scl.edges, sda: sda.edges, duration: t + 2 * q, segments, bits };
@@ -198,29 +259,52 @@ const hex2 = (n) => '0x' + n.toString(16).toUpperCase().padStart(2, '0');
 
 export function i2cDecode(scl, sda) {
   const evs = [];
-  const all = [...scl.slice(1).map((e) => ({ ...e, line: 'scl' })), ...sda.slice(1).map((e) => ({ ...e, line: 'sda' }))]
-    .sort((a, b) => a.t - b.t);
-  let c = scl[0] ? scl[0].v : 1, d = sda[0] ? sda[0].v : 1;
-  let active = false, first = false, nbits = 0, val = 0, t0 = 0;
+  const all = [
+    ...scl.slice(1).map((e) => ({ ...e, line: 'scl' })),
+    ...sda.slice(1).map((e) => ({ ...e, line: 'sda' })),
+  ].sort((a, b) => a.t - b.t);
+  let c = scl[0] ? scl[0].v : 1,
+    d = sda[0] ? sda[0].v : 1;
+  let active = false,
+    first = false,
+    nbits = 0,
+    val = 0,
+    t0 = 0;
   for (const e of all) {
     if (e.line === 'sda') {
       if (e.v === d) continue;
       d = e.v;
       if (c === 1) {
-        if (d === 0) { evs.push({ type: active ? 'restart' : 'start', t: e.t }); active = true; first = true; nbits = 0; val = 0; }
-        else { evs.push({ type: 'stop', t: e.t }); active = false; nbits = 0; }
+        if (d === 0) {
+          evs.push({ type: active ? 'restart' : 'start', t: e.t });
+          active = true;
+          first = true;
+          nbits = 0;
+          val = 0;
+        } else {
+          evs.push({ type: 'stop', t: e.t });
+          active = false;
+          nbits = 0;
+        }
       }
     } else {
       if (e.v === c) continue;
       c = e.v;
       if (c === 1 && active) {
         if (nbits === 0) t0 = e.t;
-        if (nbits < 8) { val = (val << 1) | d; nbits++; }
-        else {
+        if (nbits < 8) {
+          val = (val << 1) | d;
+          nbits++;
+        } else {
           const ack = d === 0;
-          evs.push(first ? { type: 'address', addr: val >> 1, rw: val & 1, ack, t0, t1: e.t }
-            : { type: 'data', byte: val, ack, t0, t1: e.t });
-          first = false; nbits = 0; val = 0;
+          evs.push(
+            first
+              ? { type: 'address', addr: val >> 1, rw: val & 1, ack, t0, t1: e.t }
+              : { type: 'data', byte: val, ack, t0, t1: e.t },
+          );
+          first = false;
+          nbits = 0;
+          val = 0;
         }
       }
     }
@@ -230,7 +314,11 @@ export function i2cDecode(scl, sda) {
 
 // ---------- SPI ----------
 /** The SCLK level reached by the edge on which `mode` samples data. Modes 0 and 3: rising. 1 and 2: falling. */
-export const spiSampleLevel = (mode) => { const cpol = (mode >> 1) & 1, cpha = mode & 1; return cpha ? cpol : 1 - cpol; };
+export const spiSampleLevel = (mode) => {
+  const cpol = (mode >> 1) & 1,
+    cpha = mode & 1;
+  return cpha ? cpol : 1 - cpol;
+};
 const bitAt = (byte, k, order) => (order === 'lsb' ? (byte >> k) & 1 : (byte >> (7 - k)) & 1);
 const packBits = (bits, order) => {
   const out = [];
@@ -244,25 +332,54 @@ const packBits = (bits, order) => {
 
 export function spiEncode(opts = {}) {
   const { mosi = [], miso = [], mode = 0, bitOrder = 'msb', freq = 1e6 } = opts;
-  const T = 1 / freq, hp = T / 2, tpd = opts.tpd ?? T / 20;
-  const cpol = (mode >> 1) & 1, cpha = mode & 1;
+  const T = 1 / freq,
+    hp = T / 2,
+    tpd = opts.tpd ?? T / 20;
+  const cpol = (mode >> 1) & 1,
+    cpha = mode & 1;
   const n = Math.max(mosi.length, miso.length);
-  const cs = edgesBuilder(1), sclk = edgesBuilder(cpol), mo = edgesBuilder(0), mi = edgesBuilder(0);
-  const sampleEdges = [], shiftEdges = [];
+  const cs = edgesBuilder(1),
+    sclk = edgesBuilder(cpol),
+    mo = edgesBuilder(0),
+    mi = edgesBuilder(0);
+  const sampleEdges = [],
+    shiftEdges = [];
   const tcs = hp;
   cs.set(tcs, 0);
   const bitOf = (arr, i) => bitAt(arr[Math.floor(i / 8)] ?? 0, i % 8, bitOrder);
-  const drive = (t, i) => { mo.set(t, bitOf(mosi, i)); mi.set(t, bitOf(miso, i)); };
+  const drive = (t, i) => {
+    mo.set(t, bitOf(mosi, i));
+    mi.set(t, bitOf(miso, i));
+  };
   if (!cpha && n) drive(tcs, 0);
   for (let i = 0; i < n * 8; i++) {
-    const lead = tcs + hp + i * T, trail = lead + hp;
-    sclk.set(lead, 1 - cpol); sclk.set(trail, cpol);
-    if (cpha) { shiftEdges.push(lead); drive(lead + tpd, i); sampleEdges.push(trail); }
-    else { sampleEdges.push(lead); shiftEdges.push(trail); if (i + 1 < n * 8) drive(trail + tpd, i + 1); }
+    const lead = tcs + hp + i * T,
+      trail = lead + hp;
+    sclk.set(lead, 1 - cpol);
+    sclk.set(trail, cpol);
+    if (cpha) {
+      shiftEdges.push(lead);
+      drive(lead + tpd, i);
+      sampleEdges.push(trail);
+    } else {
+      sampleEdges.push(lead);
+      shiftEdges.push(trail);
+      if (i + 1 < n * 8) drive(trail + tpd, i + 1);
+    }
   }
   const tend = tcs + hp + n * 8 * T + hp;
-  cs.set(tend, 1); mo.set(tend, 0); mi.set(tend, 0);
-  return { cs: cs.edges, sclk: sclk.edges, mosi: mo.edges, miso: mi.edges, duration: tend + hp, sampleEdges, shiftEdges };
+  cs.set(tend, 1);
+  mo.set(tend, 0);
+  mi.set(tend, 0);
+  return {
+    cs: cs.edges,
+    sclk: sclk.edges,
+    mosi: mo.edges,
+    miso: mi.edges,
+    duration: tend + hp,
+    sampleEdges,
+    shiftEdges,
+  };
 }
 
 const changesWithin = (edges, t, hold) => edges.some((e, i) => i > 0 && e.t > t && e.t <= t + hold);
@@ -270,37 +387,65 @@ const changesWithin = (edges, t, hold) => edges.some((e, i) => i > 0 && e.t > t 
 export function spiDecode(sig, opts = {}) {
   const { mode = 0, bitOrder = 'msb', hold = 0 } = opts;
   const lvl = spiSampleLevel(mode);
-  const mo = [], mi = [], times = [];
+  const mo = [],
+    mi = [],
+    times = [];
   const marginal = { mosi: 0, miso: 0 };
   for (let i = 1; i < sig.sclk.length; i++) {
     const e = sig.sclk[i];
     if (e.v !== lvl || sample(sig.cs, e.t) !== 0) continue;
     times.push(e.t);
-    if (sig.mosi) { mo.push(sample(sig.mosi, e.t)); if (hold && changesWithin(sig.mosi, e.t, hold)) marginal.mosi++; }
-    if (sig.miso) { mi.push(sample(sig.miso, e.t)); if (hold && changesWithin(sig.miso, e.t, hold)) marginal.miso++; }
+    if (sig.mosi) {
+      mo.push(sample(sig.mosi, e.t));
+      if (hold && changesWithin(sig.mosi, e.t, hold)) marginal.mosi++;
+    }
+    if (sig.miso) {
+      mi.push(sample(sig.miso, e.t));
+      if (hold && changesWithin(sig.miso, e.t, hold)) marginal.miso++;
+    }
   }
-  return { mosi: packBits(mo, bitOrder), miso: packBits(mi, bitOrder), extraBits: times.length % 8, marginal, sampleTimes: times };
+  return {
+    mosi: packBits(mo, bitOrder),
+    miso: packBits(mi, bitOrder),
+    extraBits: times.length % 8,
+    marginal,
+    sampleTimes: times,
+  };
 }
 
 export function spiPeripheral(sig, opts = {}) {
   const { mode = 0, bitOrder = 'msb', respond = () => 0 } = opts;
-  const cpol = (mode >> 1) & 1, cpha = mode & 1;
+  const cpol = (mode >> 1) & 1,
+    cpha = mode & 1;
   const period = sig.sclk.length > 2 ? Math.abs(sig.sclk[2].t - sig.sclk[1].t) * 2 : 1e-6;
   const tpd = opts.tpd ?? period / 20;
   const mi = edgesBuilder(0);
   const rxBits = [];
   const rx = () => packBits(rxBits, bitOrder);
-  let nByte = 0, k = 0, cur = 0, selected = false;
+  let nByte = 0,
+    k = 0,
+    cur = 0,
+    selected = false;
   const present = (t) => mi.set(t, bitAt(cur, k, bitOrder));
-  const events = [...sig.cs.slice(1).map((e) => ({ ...e, line: 'cs' })), ...sig.sclk.slice(1).map((e) => ({ ...e, line: 'sclk' }))]
-    .sort((a, b) => a.t - b.t);
-  let started = false;      // CPHA=1: nothing is on the output until the first shift edge
+  const events = [
+    ...sig.cs.slice(1).map((e) => ({ ...e, line: 'cs' })),
+    ...sig.sclk.slice(1).map((e) => ({ ...e, line: 'sclk' })),
+  ].sort((a, b) => a.t - b.t);
+  let started = false; // CPHA=1: nothing is on the output until the first shift edge
   for (const e of events) {
     if (e.line === 'cs') {
       if (e.v === 0) {
-        selected = true; rxBits.length = 0; nByte = 0; k = 0; cur = respond([], 0) & 0xff; started = !cpha;
+        selected = true;
+        rxBits.length = 0;
+        nByte = 0;
+        k = 0;
+        cur = respond([], 0) & 0xff;
+        started = !cpha;
         if (!cpha) present(e.t + tpd);
-      } else { selected = false; mi.set(e.t, 0); }
+      } else {
+        selected = false;
+        mi.set(e.t, 0);
+      }
       continue;
     }
     if (!selected) continue;
@@ -309,7 +454,11 @@ export function spiPeripheral(sig, opts = {}) {
     if (isSample) rxBits.push(sample(sig.mosi, e.t));
     else {
       if (!started) started = true;
-      else if (++k === 8) { k = 0; nByte++; cur = respond(rx(), nByte) & 0xff; }
+      else if (++k === 8) {
+        k = 0;
+        nByte++;
+        cur = respond(rx(), nByte) & 0xff;
+      }
       present(e.t + tpd);
     }
   }
@@ -329,7 +478,12 @@ export function canArbitrate(ids, opts = {}) {
     const sent = seqs.map((q, n) => (alive[n] ? q[i] : null));
     const bus = sent.some((v) => v === 0) ? 0 : 1;
     const lost = [];
-    sent.forEach((v, n) => { if (v === 1 && bus === 0) { alive[n] = false; lost.push(n); } });
+    sent.forEach((v, n) => {
+      if (v === 1 && bus === 0) {
+        alive[n] = false;
+        lost.push(n);
+      }
+    });
     return { name, sent, bus, lost };
   });
   return { steps, winners: alive.map((a, n) => (a ? n : -1)).filter((n) => n >= 0) };
@@ -349,11 +503,20 @@ export function canCrc15(bits) {
 /** After five equal bits in a row the transmitter inserts one bit of the opposite level. */
 export function canStuff(bits) {
   const out = [];
-  let run = 0, last = -1;
+  let run = 0,
+    last = -1;
   for (const v of bits) {
     out.push({ v, stuff: false });
-    if (v === last) run++; else { last = v; run = 1; }
-    if (run === 5) { last = 1 - v; run = 1; out.push({ v: last, stuff: true }); }
+    if (v === last) run++;
+    else {
+      last = v;
+      run = 1;
+    }
+    if (run === 5) {
+      last = 1 - v;
+      run = 1;
+      out.push({ v: last, stuff: true });
+    }
   }
   return out;
 }
@@ -379,8 +542,14 @@ export function canFrame({ id = 0, data = [], rtr = false } = {}) {
   let i = 0;
   const stuffed = canStuff(bits).map((b) => ({ ...b, field: b.stuff ? owner[Math.max(0, i - 1)] : owner[i++] }));
   const tail = [
-    { name: 'CRC del', bits: [1] }, { name: 'ACK', bits: [1] }, { name: 'ACK del', bits: [1] }, { name: 'EOF', bits: [1, 1, 1, 1, 1, 1, 1] },
+    { name: 'CRC del', bits: [1] },
+    { name: 'ACK', bits: [1] },
+    { name: 'ACK del', bits: [1] },
+    { name: 'EOF', bits: [1, 1, 1, 1, 1, 1, 1] },
   ];
-  for (const f of tail) { fields.push(f); for (const v of f.bits) stuffed.push({ v, stuff: false, field: f.name }); }
+  for (const f of tail) {
+    fields.push(f);
+    for (const v of f.bits) stuffed.push({ v, stuff: false, field: f.name });
+  }
   return { fields, bits, stuffed, crc, stuffCount: stuffed.filter((b) => b.stuff).length };
 }

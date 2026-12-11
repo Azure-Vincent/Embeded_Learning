@@ -35,7 +35,8 @@ test('alloc size multiply overflow', () => {
 
 test('stack overflow flips adjacent flag', () => {
   const f = A.stackFrame(8);
-  const input = new Uint8Array(9).fill(0x41); input[8] = 0x01; // one byte past buf -> authorized
+  const input = new Uint8Array(9).fill(0x41);
+  input[8] = 0x01; // one byte past buf -> authorized
   const r = A.unsafeCopy(f, input);
   assert.ok(r.overran);
   assert.ok(r.authorized, 'adjacent authorized byte set');
@@ -46,7 +47,10 @@ test('stack overflow overwrites return address, little-endian', () => {
   const addr = A.UNLOCK_ADDR >>> 0;
   const input = new Uint8Array(8 + 1 + 4 + 4);
   input.fill(0x41, 0, 8 + 1 + 4); // fill buf, flag, saved fp
-  input[13] = addr & 0xff; input[14] = (addr >> 8) & 0xff; input[15] = (addr >> 16) & 0xff; input[16] = (addr >> 24) & 0xff;
+  input[13] = addr & 0xff;
+  input[14] = (addr >> 8) & 0xff;
+  input[15] = (addr >> 16) & 0xff;
+  input[16] = (addr >> 24) & 0xff;
   const r = A.unsafeCopy(f, input);
   assert.equal(r.retAddr, addr);
 });
@@ -105,15 +109,22 @@ test('glitch: wide pulse causes brown-out reset', () => {
 test('glitch sweep produces a grid with some success in the window', () => {
   const s = A.glitchSweep({ defence: 'none' }, 60);
   const flat = s.grid.flat();
-  assert.ok(flat.some((x) => x > 0), 'some cells succeed');
+  assert.ok(
+    flat.some((x) => x > 0),
+    'some cells succeed',
+  );
   assert.ok(flat.every((x) => x >= 0 && x <= 1));
 });
 
 test('glitch: random-delay defence prevents bypass', () => {
   let hits = 0;
   let st = 1;
-  const rng = () => { st = (Math.imul(st, 1103515245) + 12345) >>> 0; return st / 2 ** 32; };
-  for (let i = 0; i < 500; i++) if (A.glitchAttempt(46, 4, { defence: 'random-delay', rng }).outcome === 'bypass') hits++;
+  const rng = () => {
+    st = (Math.imul(st, 1103515245) + 12345) >>> 0;
+    return st / 2 ** 32;
+  };
+  for (let i = 0; i < 500; i++)
+    if (A.glitchAttempt(46, 4, { defence: 'random-delay', rng }).outcome === 'bypass') hits++;
   assert.equal(hits, 0);
 });
 
@@ -132,25 +143,30 @@ test('replay: counter rejects an old message', () => {
 
 test('replay: nonce challenge-response', () => {
   const lock = A.makeLock('nonce');
-  lock.lastNonce = 0xABCD;
+  lock.lastNonce = 0xabcd;
   assert.ok(!A.lockAccept(lock, { nonce: 0x1111 }, true).accepted, 'wrong nonce rejected');
-  lock.lastNonce = 0xABCD;
-  assert.ok(A.lockAccept(lock, { nonce: 0xABCD }, true).accepted);
-  assert.ok(!A.lockAccept(lock, { nonce: 0xABCD }, true).accepted, 'nonce consumed, replay fails');
+  lock.lastNonce = 0xabcd;
+  assert.ok(A.lockAccept(lock, { nonce: 0xabcd }, true).accepted);
+  assert.ok(!A.lockAccept(lock, { nonce: 0xabcd }, true).accepted, 'nonce consumed, replay fails');
 });
 
 test('replay: invalid MAC always rejected', () => {
-  for (const d of ['none', 'counter', 'nonce']) assert.ok(!A.lockAccept(A.makeLock(d), { counter: 1, nonce: 1 }, false).accepted);
+  for (const d of ['none', 'counter', 'nonce'])
+    assert.ok(!A.lockAccept(A.makeLock(d), { counter: 1, nonce: 1 }, false).accepted);
 });
 
 test('secure boot: tampered app stops when secure boot on', () => {
-  const r = A.bootChain([{ name: 'ROM' }, { name: 'bootloader' }, { name: 'app', tampered: true }], { secureBoot: true });
+  const r = A.bootChain([{ name: 'ROM' }, { name: 'bootloader' }, { name: 'app', tampered: true }], {
+    secureBoot: true,
+  });
   assert.ok(!r.booted);
   assert.equal(r.stoppedAt, 'app');
 });
 
 test('secure boot: unsigned image boots when disabled', () => {
-  const r = A.bootChain([{ name: 'ROM' }, { name: 'bootloader' }, { name: 'app', tampered: true }], { secureBoot: false });
+  const r = A.bootChain([{ name: 'ROM' }, { name: 'bootloader' }, { name: 'app', tampered: true }], {
+    secureBoot: false,
+  });
   assert.ok(r.booted);
 });
 
@@ -161,7 +177,11 @@ test('secure boot: wrong key rejected', () => {
 });
 
 test('secure boot: anti-rollback refuses an old version', () => {
-  const r = A.bootChain([{ name: 'ROM' }, { name: 'bootloader', version: 3 }, { name: 'app', version: 1 }], { secureBoot: true, antiRollback: true, minVersion: 2 });
+  const r = A.bootChain([{ name: 'ROM' }, { name: 'bootloader', version: 3 }, { name: 'app', version: 1 }], {
+    secureBoot: true,
+    antiRollback: true,
+    minVersion: 2,
+  });
   assert.ok(!r.booted);
   assert.equal(r.stoppedAt, 'app');
 });

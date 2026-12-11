@@ -11,7 +11,10 @@ function signature(b) {
   if (b.t === 'predict') return 'p' + hash(b.q || '');
   if (b.t === 'widget') {
     const p = b.props || {};
-    return 'w' + hash(b.name + '|' + (b.name === 'c-lab' ? (p.title || '') + (p.prompt || '').slice(0, 120) : JSON.stringify(p)));
+    return (
+      'w' +
+      hash(b.name + '|' + (b.name === 'c-lab' ? (p.title || '') + (p.prompt || '').slice(0, 120) : JSON.stringify(p)))
+    );
   }
   return null;
 }

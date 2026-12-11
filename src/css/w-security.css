@@ -1,24 +1,133 @@
 /* Styles specific to the security tools. Shared widget primitives live in app.css. */
-.smash-mem { display: grid; gap: var(--space-1); font: var(--fs-sm) var(--mono); }
-.smash-row { display: grid; grid-template-columns: 7.5em 7em 1fr; gap: var(--space-2); align-items: center; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
-.smash-row.key { border-color: var(--copper); }
-.smash-addr { color: var(--muted); } .smash-cells { display: flex; flex-wrap: wrap; gap: 2px; }
-.smash-cell { padding: 1px var(--space-1); background: var(--sunk); border-radius: var(--radius-sm); } .smash-cell.hit { background: var(--bad-soft); color: var(--bad); font-weight: 600; box-shadow: inset 0 -2px 0 var(--bad); }
-.smash-fns { margin-top: var(--space-3); }
-.sbc-stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }
-.sbc-stage { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3) var(--space-3); } .sbc-stage h3 { margin: 0 0 var(--space-2); }
-.sbc-log { font-size: var(--fs-sm); margin: var(--space-3) 0; } .sbc-log .bad { color: var(--bad); }
-.sbc-tasks { list-style: none; padding: 0; margin: var(--space-1) 0 0; font-size: var(--fs-sm); } .sbc-tasks .ok { color: var(--ok); }
-.integer-overflow-num { width: 9em; max-width: 100%; }
-.crypto-lab-out { white-space: pre-wrap; word-break: break-all; min-height: 3.2em; }
-.crypto-lab-wide { width: 100%; }
-.crypto-lab label { display: grid; gap: var(--space-1); margin: var(--space-2) 0; }
-.glitch-sim-log { min-height: 5em; }
-.glitch-sim-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); }
-.glitch-sim-sw { vertical-align: -1px; }
-.glitch-sim-sw { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--line); border-radius: 2px; } .glitch-sim-sw.lo { background: var(--sunk); } .glitch-sim-sw.hi { background: var(--sig2); }
-.timing-attack-pin { font-size: var(--fs-lg); letter-spacing: .3em; }
-.timing-attack-bar { cursor: pointer; } .timing-attack-bar:hover rect { opacity: .8; }
-.sbc-toggle { flex-wrap: nowrap; align-items: flex-start; }
-.replay-attack-air { min-height: 7em; }
-.sbc-kv, .smash-fns { margin: 0; }
+.smash-mem {
+  display: grid;
+  gap: var(--space-1);
+  font: var(--fs-sm) var(--mono);
+}
+.smash-row {
+  display: grid;
+  grid-template-columns: 7.5em 7em 1fr;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.smash-row.key {
+  border-color: var(--copper);
+}
+.smash-addr {
+  color: var(--muted);
+}
+.smash-cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.smash-cell {
+  padding: 1px var(--space-1);
+  background: var(--sunk);
+  border-radius: var(--radius-sm);
+}
+.smash-cell.hit {
+  background: var(--bad-soft);
+  color: var(--bad);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--bad);
+}
+.smash-fns {
+  margin-top: var(--space-3);
+}
+.sbc-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+.sbc-stage {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-3);
+}
+.sbc-stage h3 {
+  margin: 0 0 var(--space-2);
+}
+.sbc-log {
+  font-size: var(--fs-sm);
+  margin: var(--space-3) 0;
+}
+.sbc-log .bad {
+  color: var(--bad);
+}
+.sbc-tasks {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-sm);
+}
+.sbc-tasks .ok {
+  color: var(--ok);
+}
+.integer-overflow-num {
+  width: 9em;
+  max-width: 100%;
+}
+.crypto-lab-out {
+  white-space: pre-wrap;
+  word-break: break-all;
+  min-height: 3.2em;
+}
+.crypto-lab-wide {
+  width: 100%;
+}
+.crypto-lab label {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+}
+.glitch-sim-log {
+  min-height: 5em;
+}
+.glitch-sim-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+}
+.glitch-sim-sw {
+  vertical-align: -1px;
+}
+.glitch-sim-sw {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+.glitch-sim-sw.lo {
+  background: var(--sunk);
+}
+.glitch-sim-sw.hi {
+  background: var(--sig2);
+}
+.timing-attack-pin {
+  font-size: var(--fs-lg);
+  letter-spacing: 0.3em;
+}
+.timing-attack-bar {
+  cursor: pointer;
+}
+.timing-attack-bar:hover rect {
+  opacity: 0.8;
+}
+.sbc-toggle {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.replay-attack-air {
+  min-height: 7em;
+}
+.sbc-kv,
+.smash-fns {
+  margin: 0;
+}

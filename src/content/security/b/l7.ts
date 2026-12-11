@@ -90,7 +90,8 @@ export default {
   id: 'sec-b-fault-injection',
   title: 'Fault injection and glitching',
   minutes: 50,
-  summary: 'A disturbance lasting nanoseconds can make a processor skip one instruction. Why that matters, which code is fragile, and how to write checks that fail closed.',
+  summary:
+    'A disturbance lasting nanoseconds can make a processor skip one instruction. Why that matters, which code is fragile, and how to write checks that fail closed.',
   skills: ['sec-b-fault-hardening'],
   blocks: [
     `## What the weakness is
@@ -144,16 +145,54 @@ Whatever the faulted decision was guarding: execution of an unsigned image, a de
 | Error handler that returns | a fault that reaches it continues into the protected path |
 | A single read of a lock or lifecycle value from fuses or flash | one corrupted read at boot changes the device state for the whole session |
 | Fixed timing from reset to the security decision | lets an adversary find the moment by sweeping a delay |`,
-    { t: 'predict', q: 'A boot check is hardened by performing the signature comparison twice in a row, with identical code, and booting only if both pass. Assume a single well-timed disturbance can skip one branch with some probability. How much does the repetition help by itself?', choices: [
-      { t: 'It helps, but only partly: a second fault can be aimed at a check that follows at a fixed distance', ok: true, why: 'The probability of success falls roughly to the product of two single-fault probabilities, and the adversary must now produce two faults; randomising the gap between the checks removes the fixed second target.' },
-      { t: 'It makes the bypass impossible, because one glitch can only ever affect a single instruction', why: 'One disturbance affects a short window. Nothing prevents a second disturbance later, and a wide one may span adjacent instructions.' },
-      { t: 'It does not help at all, because the compiler will merge the two checks', why: 'The compiler may merge them, and that must be prevented and verified, but a redundant check that is present in the binary does raise the bar.' },
-      { t: 'It exactly halves the probability of a bypass, because there are now two checks', why: 'If one fault succeeds with probability p, two independent faults succeed with roughly p × p, which for small p is far less than half of p.' },
-    ], reveal: 'Compare the three runs below. Remember that every number in this simulation is invented to make the shape of the result visible.' },
-    { t: 'callout', kind: 'sim', title: 'The numbers are invented', md: SCOPE + `\n\nThe glitch simulation is a probability model. Its time offsets, widths, the size of the vulnerable window and every success rate were chosen for teaching and correspond to no real chip, clock speed or equipment. Its purpose is to show the *shape* of the problem (a narrow window, mostly failed attempts, and how defences change the statistics), not to provide parameters.` },
-    widget('glitch-sim', { defence: 'none' }, 'Run 1, single check. Sweep offset and width and look at the map: where are the successes, and what happens at large widths?'),
-    widget('glitch-sim', { defence: 'double-check' }, 'Run 2, redundant check. Same sweep. Compare the success rate inside the window with run 1, and note the new outcome that appears.'),
-    widget('glitch-sim', { defence: 'random-delay' }, 'Run 3, random delay before the check. What has happened to the window?'),
+    {
+      t: 'predict',
+      q: 'A boot check is hardened by performing the signature comparison twice in a row, with identical code, and booting only if both pass. Assume a single well-timed disturbance can skip one branch with some probability. How much does the repetition help by itself?',
+      choices: [
+        {
+          t: 'It helps, but only partly: a second fault can be aimed at a check that follows at a fixed distance',
+          ok: true,
+          why: 'The probability of success falls roughly to the product of two single-fault probabilities, and the adversary must now produce two faults; randomising the gap between the checks removes the fixed second target.',
+        },
+        {
+          t: 'It makes the bypass impossible, because one glitch can only ever affect a single instruction',
+          why: 'One disturbance affects a short window. Nothing prevents a second disturbance later, and a wide one may span adjacent instructions.',
+        },
+        {
+          t: 'It does not help at all, because the compiler will merge the two checks',
+          why: 'The compiler may merge them, and that must be prevented and verified, but a redundant check that is present in the binary does raise the bar.',
+        },
+        {
+          t: 'It exactly halves the probability of a bypass, because there are now two checks',
+          why: 'If one fault succeeds with probability p, two independent faults succeed with roughly p × p, which for small p is far less than half of p.',
+        },
+      ],
+      reveal:
+        'Compare the three runs below. Remember that every number in this simulation is invented to make the shape of the result visible.',
+    },
+    {
+      t: 'callout',
+      kind: 'sim',
+      title: 'The numbers are invented',
+      md:
+        SCOPE +
+        `\n\nThe glitch simulation is a probability model. Its time offsets, widths, the size of the vulnerable window and every success rate were chosen for teaching and correspond to no real chip, clock speed or equipment. Its purpose is to show the *shape* of the problem (a narrow window, mostly failed attempts, and how defences change the statistics), not to provide parameters.`,
+    },
+    widget(
+      'glitch-sim',
+      { defence: 'none' },
+      'Run 1, single check. Sweep offset and width and look at the map: where are the successes, and what happens at large widths?',
+    ),
+    widget(
+      'glitch-sim',
+      { defence: 'double-check' },
+      'Run 2, redundant check. Same sweep. Compare the success rate inside the window with run 1, and note the new outcome that appears.',
+    ),
+    widget(
+      'glitch-sim',
+      { defence: 'random-delay' },
+      'Run 3, random delay before the check. What has happened to the window?',
+    ),
     `### Debrief
 
 - **Single check:** successes cluster in a narrow band of offsets and a middle range of widths; wide pulses cause resets. Most attempts fail, and that is no comfort, because attempts are free.
@@ -185,17 +224,49 @@ Software cannot prevent a fault. It can make sure that no *single* fault yields 
 6. **React to detection.** A failed redundant check is evidence of an attack or a serious malfunction: erase session keys, increment a persistent counter, reset, and after a threshold refuse to operate.
 7. **Re-verify at the point of use**: check the authorisation again immediately before the privileged action, not only at the top of the function.
 8. **Hardware detectors** where the chip has them: brown-out and supply monitors, clock monitors, and on security-oriented parts dedicated glitch, EM or light sensors. Enable them and route their events to the same reaction. A [[Brown-out detector]] is designed for slow supply failures and may not respond to very short pulses; do not count it as the only detector.`,
-    code(HARDENED, 'host-tested', { caption: 'A redundant, fail-closed verification pattern. Functionally tested on the host (pass, each single-byte mismatch, forced disagreement between the two computations). A host test cannot show fault resistance; check that both comparisons survive in the target disassembly.', explain: [
-      { lines: '6-7', md: 'Each constant is the bitwise complement of the other, so 32 bit flips separate them; neither is a value a cleared or saturated register would hold.' },
-      { lines: '19-20', md: '`volatile` forces the compiler to perform every read and write of these variables, which stops it folding the loop or the repeated tests into one. It is a blunt tool: verify the result in the disassembly.' },
-      { lines: '25-27', md: 'If a fault ends the loop early, `i` is not `DIGEST_LEN` and the function fails. Without this, an early exit leaves `diff` at zero, which reads as "equal".' },
-      { lines: '34-35', md: 'Both results start as failure. Skipping either assignment leaves failure in place.' },
-      { lines: '43', md: 'The delay makes the distance in time between the first and second decision different on every boot.' },
-      { lines: '45-50', md: 'The digest is computed again and compared with the arguments in the other order. A mismatch here, after the first check passed, cannot happen in normal operation, so it is reported as a detected fault and not as an ordinary verification failure.' },
-      { lines: '51-54', md: 'A final cross-check that both variables hold the identical pass constant, catching a corrupted value that slipped past one of the equality tests.' },
-    ] }),
-    { t: 'callout', kind: 'mistake', title: 'Redundancy the compiler removed', md: `Writing \`if (ok) { if (ok) { boot(); } }\` in C does not put two tests in the binary. The optimiser proves the second is redundant and deletes it; that is its job. Use \`volatile\`, recompute from source data, vary the form of the comparison, and then **read the disassembly** of the release build to confirm two loads, two compares and two branches. Repeat after every toolchain or optimisation change.` },
-    { t: 'callout', kind: 'decision', title: 'How much hardening, and where?', md: `These patterns cost code size, time and readability, and every hardened function needs its own review. Apply them to the few decisions that guard the product's assets (boot verification, debug and lifecycle state, authentication results, key-use authorisation, critical length checks) and write ordinary clear code elsewhere. If the threat model has no adversary with physical possession, fail-closed structure and non-trivial constants are still worth having because they are nearly free; redundant computation and random delays are for products, and competitions, where the board will be on someone's bench. If the asset justifies it, choose a microcontroller or secure element with documented fault countermeasures, and treat software hardening as the second layer.` },
+    code(HARDENED, 'host-tested', {
+      caption:
+        'A redundant, fail-closed verification pattern. Functionally tested on the host (pass, each single-byte mismatch, forced disagreement between the two computations). A host test cannot show fault resistance; check that both comparisons survive in the target disassembly.',
+      explain: [
+        {
+          lines: '6-7',
+          md: 'Each constant is the bitwise complement of the other, so 32 bit flips separate them; neither is a value a cleared or saturated register would hold.',
+        },
+        {
+          lines: '19-20',
+          md: '`volatile` forces the compiler to perform every read and write of these variables, which stops it folding the loop or the repeated tests into one. It is a blunt tool: verify the result in the disassembly.',
+        },
+        {
+          lines: '25-27',
+          md: 'If a fault ends the loop early, `i` is not `DIGEST_LEN` and the function fails. Without this, an early exit leaves `diff` at zero, which reads as "equal".',
+        },
+        { lines: '34-35', md: 'Both results start as failure. Skipping either assignment leaves failure in place.' },
+        {
+          lines: '43',
+          md: 'The delay makes the distance in time between the first and second decision different on every boot.',
+        },
+        {
+          lines: '45-50',
+          md: 'The digest is computed again and compared with the arguments in the other order. A mismatch here, after the first check passed, cannot happen in normal operation, so it is reported as a detected fault and not as an ordinary verification failure.',
+        },
+        {
+          lines: '51-54',
+          md: 'A final cross-check that both variables hold the identical pass constant, catching a corrupted value that slipped past one of the equality tests.',
+        },
+      ],
+    }),
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Redundancy the compiler removed',
+      md: `Writing \`if (ok) { if (ok) { boot(); } }\` in C does not put two tests in the binary. The optimiser proves the second is redundant and deletes it; that is its job. Use \`volatile\`, recompute from source data, vary the form of the comparison, and then **read the disassembly** of the release build to confirm two loads, two compares and two branches. Repeat after every toolchain or optimisation change.`,
+    },
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'How much hardening, and where?',
+      md: `These patterns cost code size, time and readability, and every hardened function needs its own review. Apply them to the few decisions that guard the product's assets (boot verification, debug and lifecycle state, authentication results, key-use authorisation, critical length checks) and write ordinary clear code elsewhere. If the threat model has no adversary with physical possession, fail-closed structure and non-trivial constants are still worth having because they are nearly free; redundant computation and random delays are for products, and competitions, where the board will be on someone's bench. If the asset justifies it, choose a microcontroller or secure element with documented fault countermeasures, and treat software hardening as the second layer.`,
+    },
     `## Verifying the defence
 
 - **Functional tests** (host): the hardened function returns pass only for the correct input and fail for every single-byte corruption; stubs that make the two computations disagree must reach the fault handler.
@@ -204,7 +275,10 @@ Software cannot prevent a fault. It can make sure that no *single* fault yields 
 - **Reaction test**: force the fault handler in a debug build and confirm keys are erased, the event is counted persistently, and the device resets to a safe state.
 - **Detector configuration**: read back the brown-out and monitor settings at start-up in production firmware and refuse to continue if they are not as required.
 - State the limit honestly in the report: simulation covers the single-skip model you tested, not every physical fault.`,
-    { t: 'exercise', prompt: `Review this boot decision. Using the single-instruction-skip model, identify each instruction-level fault that would start an unverified application, then rewrite the function so that no single skip does.`, code: C`
+    {
+      t: 'exercise',
+      prompt: `Review this boot decision. Using the single-instruction-skip model, identify each instruction-level fault that would start an unverified application, then rewrite the function so that no single skip does.`,
+      code: C`
 int image_verify(void);             /* returns 0 if the image is valid */
 
 void boot_decide(void)
@@ -214,11 +288,13 @@ void boot_decide(void)
         halt_safe();
     }
     jump_to_app();
-}`, hints: [
-      'Walk through the compiled shape: call, store result, compare with zero, conditional branch, call `halt_safe`, call `jump_to_app`. Skip each in turn.',
-      'What does `bad` contain if the call to `image_verify` is skipped, or its return value is corrupted to 0? What does C treat as "valid" here?',
-      'Put `jump_to_app()` inside the success branch, make success a specific multi-bit constant, default to failure, and test twice.',
-    ], solution: `**Single skips that boot an unverified image**
+}`,
+      hints: [
+        'Walk through the compiled shape: call, store result, compare with zero, conditional branch, call `halt_safe`, call `jump_to_app`. Skip each in turn.',
+        'What does `bad` contain if the call to `image_verify` is skipped, or its return value is corrupted to 0? What does C treat as "valid" here?',
+        'Put `jump_to_app()` inside the success branch, make success a specific multi-bit constant, default to failure, and test twice.',
+      ],
+      solution: `**Single skips that boot an unverified image**
 
 - Skip the conditional branch that guards the \`if\` body → depending on how the compiler laid out the code, execution continues into \`halt_safe()\` (harmless) or straight on to \`jump_to_app()\`. You do not control the layout, so assume the worse case.
 - Skip the call to \`halt_safe()\` → falls through to \`jump_to_app()\` (and if \`halt_safe\` ever returns, the same happens with no fault at all).
@@ -230,65 +306,197 @@ void boot_decide(void)
 \`\`\`c
 ${BOOT_FIXED}\`\`\`
 
-Success is one exact 32-bit constant; the default is failure; \`jump_to_app()\` is reachable only through two reads and two tests of \`r\`; skipping any single branch or call ends in \`halt_safe()\`, in a second test that fails, or in a return from \`boot_decide\` without booting. That last case puts a requirement on the caller: the code after the call to \`boot_decide()\` must itself be a safe halt, never a fall-through into anything useful. Combine it with a verifier that is itself hardened (the code block above), and confirm in the disassembly that both tests of \`r\` exist.` },
+Success is one exact 32-bit constant; the default is failure; \`jump_to_app()\` is reachable only through two reads and two tests of \`r\`; skipping any single branch or call ends in \`halt_safe()\`, in a second test that fails, or in a return from \`boot_decide\` without booting. That last case puts a requirement on the caller: the code after the call to \`boot_decide()\` must itself be a safe halt, never a fall-through into anything useful. Combine it with a verifier that is itself hardened (the code block above), and confirm in the disassembly that both tests of \`r\` exist.`,
+    },
     `## Harder application
 
 A device grants a debug unlock when \`challenge_response_ok()\` returns true, by writing 1 to a memory-mapped \`DEBUG_ENABLE\` register. The function is constant-time and the protocol is sound. Apply this lesson: where are the single points of failure between the cryptographic check and the register write? Which of the eight defences apply, which do not, and what would you ask the chip vendor about the register itself (hint: does it take a one-bit value or a multi-bit key pattern, and can it be written more than once per boot)? Then decide what the device should do after three detected faults, remembering the lockout trade-off from lesson 3.`,
-    { t: 'refs', items: [
-      { title: 'ESP-IDF v6.1 security documentation: vulnerabilities (lists CVE-2023-35818 / AR2023-005)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/security/vulnerabilities.rst' },
-      { title: 'Espressif security advisories', url: 'https://www.espressif.com/en/support/documents/advisories', note: 'Vendor index of advisories.' },
-      { title: 'Espressif AR2023-005: Bypassing Secure Boot and Flash Encryption Using EMFI (CVE-2023-35818)', url: 'https://www.espressif.com/sites/default/files/advisory_downloads/AR2023-005%20Security%20Advisory%20Concerning%20Bypassing%20Secure%20Boot%20and%20Flash%20Encryption%20Using%20EMFI%20EN.pdf' },
-      { title: 'Espressif: Security Advisory Concerning Fault Injection and Secure Boot (CVE-2019-15894)', url: 'https://www.espressif.com/en/news/Espressif_Security_Advisory_Concerning_Fault_Injection_and_Secure_Boot' },
-      { title: 'Espressif: Security Advisory Concerning Fault Injection and eFuse Protections (CVE-2019-17391)', url: 'https://www.espressif.com/en/news/Security_Advisory_Concerning_Fault_Injection_and_eFuse_Protections' },
-      { title: 'CWE-1247: Improper Protection Against Voltage and Clock Glitches', url: 'https://cwe.mitre.org/data/definitions/1247.html' },
-      { title: 'CWE-1319: Improper Protection against Electromagnetic Fault Injection (EM-FI)', url: 'https://cwe.mitre.org/data/definitions/1319.html' },
-      { title: 'CWE-1332: Improper Handling of Faults that Lead to Instruction Skips', url: 'https://cwe.mitre.org/data/definitions/1332.html' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'ESP-IDF v6.1 security documentation: vulnerabilities (lists CVE-2023-35818 / AR2023-005)',
+          url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/security/vulnerabilities.rst',
+        },
+        {
+          title: 'Espressif security advisories',
+          url: 'https://www.espressif.com/en/support/documents/advisories',
+          note: 'Vendor index of advisories.',
+        },
+        {
+          title: 'Espressif AR2023-005: Bypassing Secure Boot and Flash Encryption Using EMFI (CVE-2023-35818)',
+          url: 'https://www.espressif.com/sites/default/files/advisory_downloads/AR2023-005%20Security%20Advisory%20Concerning%20Bypassing%20Secure%20Boot%20and%20Flash%20Encryption%20Using%20EMFI%20EN.pdf',
+        },
+        {
+          title: 'Espressif: Security Advisory Concerning Fault Injection and Secure Boot (CVE-2019-15894)',
+          url: 'https://www.espressif.com/en/news/Espressif_Security_Advisory_Concerning_Fault_Injection_and_Secure_Boot',
+        },
+        {
+          title: 'Espressif: Security Advisory Concerning Fault Injection and eFuse Protections (CVE-2019-17391)',
+          url: 'https://www.espressif.com/en/news/Security_Advisory_Concerning_Fault_Injection_and_eFuse_Protections',
+        },
+        {
+          title: 'CWE-1247: Improper Protection Against Voltage and Clock Glitches',
+          url: 'https://cwe.mitre.org/data/definitions/1247.html',
+        },
+        {
+          title: 'CWE-1319: Improper Protection against Electromagnetic Fault Injection (EM-FI)',
+          url: 'https://cwe.mitre.org/data/definitions/1319.html',
+        },
+        {
+          title: 'CWE-1332: Improper Handling of Faults that Lead to Instruction Skips',
+          url: 'https://cwe.mitre.org/data/definitions/1332.html',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'Which single-instruction skip defeats this check?', code: C`
+    {
+      q: 'Which single-instruction skip defeats this check?',
+      code: C`
 bool ok = true;
 if (!signature_valid(img)) {
     ok = false;
 }
 if (ok) {
     boot(img);
-}`, kind: 'code', choices: [
-      { t: 'Skipping `ok = false`, or the branch that leads to it', ok: true, why: '`ok` keeps its permissive initial value. The default is "allowed" and only one instruction changes it, so that instruction is a single point of failure.' },
-      { t: 'Skipping the initialisation `ok = true`', why: 'Skipping it leaves `ok` with whatever was on the stack. That is undesirable, but it is not a reliable route to success in the way the default-allow path is.' },
-      { t: 'Skipping the call to `boot(img)`', why: 'Skipping the protected action fails safe: the device does not boot. That is a denial of service, not a bypass.' },
-      { t: 'None: `signature_valid` is cryptographically sound, so no skip can change its answer', why: 'The fault model does not attack the mathematics. It attacks the few instructions that act on the result.' },
-    ] },
-    { q: 'Why encode a security result as `0x3CA5965A` / `0xC35A69A5` instead of `true` / `false`?', kind: 'concept', choices: [
-      { t: 'A corrupted, zeroed or all-ones value then matches neither constant', ok: true, why: 'The code can treat everything except the precise pass value as failure. With a boolean, any non-zero value passes, and nearly every corruption is non-zero or exactly zero; multi-bit constants make a random fault very unlikely to produce "pass".' },
-      { t: 'The constants are secret, so they cannot be guessed', why: 'They are in the firmware image and are not secrets. Their value lies in their distance from each other and from trivial values.' },
-      { t: 'Thirty-two-bit comparisons are executed in constant time, unlike tests of a `bool`', why: 'Comparison timing is not the property in question here; a one-bit comparison is also constant-time.' },
-      { t: 'It makes the code faster on a 32-bit core', why: 'Loading a 32-bit literal is slightly slower than loading 0 or 1. The cost is accepted for robustness.' },
-    ] },
-    { q: 'A reviewer finds a duplicated check in the source but only one compare-and-branch in the release disassembly. What is the correct conclusion?', kind: 'security', choices: [
-      { t: 'The optimiser removed the check, so the hardening is absent from the product', ok: true, why: 'It must be rewritten so that it survives, then re-verified in the binary. Countermeasures against physical faults exist only if they are in the machine code. Source-level intent is not evidence.' },
-      { t: 'The disassembler is wrong; the source code is authoritative', why: 'The device executes the binary. When the two disagree, the binary describes what will run.' },
-      { t: 'No action is needed, because the compiler has shown the second check was unnecessary', why: 'The compiler reasons about a fault-free machine, in which the check is indeed redundant. The check exists for the case where that assumption fails.' },
-      { t: 'Compile with optimisation disabled for the release', why: 'That may preserve the check by accident, at a cost across the whole program, and still guarantees nothing. Make the redundancy explicit and verify it.' },
-    ] },
-    { q: 'What does a random delay before a security check contribute, and what does it not?', kind: 'concept', choices: [
-      { t: 'It removes the fixed moment a fault is aimed at; a fault that lands is still harmful', ok: true, why: 'It raises the number of attempts needed. Jitter spreads the vulnerable moment over a range. A fault that happens to land on it still works unless other measures catch it.' },
-      { t: 'It prevents faults from occurring during the check itself', why: 'A delay is code. It has no influence on the supply voltage or the electromagnetic environment.' },
-      { t: 'It makes the check constant-time, which hides its position', why: 'It does the opposite: it deliberately varies timing, for a different purpose.' },
-      { t: 'It contributes nothing, because an adversary can always measure the delay and compensate', why: 'Synchronising on some other signal may be possible and must be considered, but it costs additional effort; the measure is useful, though incomplete.' },
-    ] },
-    { q: 'In the hardened pattern, the first verification passes and the second, recomputed one fails. What should the firmware do?', kind: 'security', choices: [
-      { t: 'Treat it as a detected fault: erase volatile secrets, count the event, reset', ok: true, why: 'The count belongs in persistent storage and the reset must end in a safe state. Two computations over the same data cannot disagree in normal operation, so the disagreement is itself the alarm.' },
-      { t: 'Retry both checks until they agree', why: 'Unlimited silent retries give whoever is disturbing the device as many attempts as they need.' },
-      { t: 'Accept the image, since one of the two checks passed', why: 'Requiring only one of two checks is weaker than a single check: either fault now suffices.' },
-      { t: 'Return the ordinary "bad signature" error and continue normally', why: 'An ordinary bad image fails the first check too. Reporting this case as routine discards the one signal that distinguishes an attack.' },
-    ] },
-    { q: 'What can a host unit test of a fault-hardened function establish?', kind: 'concept', choices: [
-      { t: 'Its logic and its forced fault-handling paths, not its resistance to physical faults', ok: true, why: 'Fault resistance depends on the compiled code and the silicon. Host tests check logic, which is necessary and not sufficient.' },
-      { t: 'That it resists voltage glitching, if the tests run under UBSan', why: 'Sanitizers detect undefined behaviour in a correctly executing program. They do not model a processor that mis-executes.' },
-      { t: 'Nothing; hardened code can only be tested with glitching equipment on the real target', why: 'Logic errors in hardened code are common and are found exactly by ordinary tests; emulator-based skip simulation adds further evidence without equipment.' },
-      { t: 'That the compiler kept the redundant checks', why: 'A test observes results, and redundant checks do not change results. Only the disassembly shows whether they are present.' },
-    ] },
+}`,
+      kind: 'code',
+      choices: [
+        {
+          t: 'Skipping `ok = false`, or the branch that leads to it',
+          ok: true,
+          why: '`ok` keeps its permissive initial value. The default is "allowed" and only one instruction changes it, so that instruction is a single point of failure.',
+        },
+        {
+          t: 'Skipping the initialisation `ok = true`',
+          why: 'Skipping it leaves `ok` with whatever was on the stack. That is undesirable, but it is not a reliable route to success in the way the default-allow path is.',
+        },
+        {
+          t: 'Skipping the call to `boot(img)`',
+          why: 'Skipping the protected action fails safe: the device does not boot. That is a denial of service, not a bypass.',
+        },
+        {
+          t: 'None: `signature_valid` is cryptographically sound, so no skip can change its answer',
+          why: 'The fault model does not attack the mathematics. It attacks the few instructions that act on the result.',
+        },
+      ],
+    },
+    {
+      q: 'Why encode a security result as `0x3CA5965A` / `0xC35A69A5` instead of `true` / `false`?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'A corrupted, zeroed or all-ones value then matches neither constant',
+          ok: true,
+          why: 'The code can treat everything except the precise pass value as failure. With a boolean, any non-zero value passes, and nearly every corruption is non-zero or exactly zero; multi-bit constants make a random fault very unlikely to produce "pass".',
+        },
+        {
+          t: 'The constants are secret, so they cannot be guessed',
+          why: 'They are in the firmware image and are not secrets. Their value lies in their distance from each other and from trivial values.',
+        },
+        {
+          t: 'Thirty-two-bit comparisons are executed in constant time, unlike tests of a `bool`',
+          why: 'Comparison timing is not the property in question here; a one-bit comparison is also constant-time.',
+        },
+        {
+          t: 'It makes the code faster on a 32-bit core',
+          why: 'Loading a 32-bit literal is slightly slower than loading 0 or 1. The cost is accepted for robustness.',
+        },
+      ],
+    },
+    {
+      q: 'A reviewer finds a duplicated check in the source but only one compare-and-branch in the release disassembly. What is the correct conclusion?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'The optimiser removed the check, so the hardening is absent from the product',
+          ok: true,
+          why: 'It must be rewritten so that it survives, then re-verified in the binary. Countermeasures against physical faults exist only if they are in the machine code. Source-level intent is not evidence.',
+        },
+        {
+          t: 'The disassembler is wrong; the source code is authoritative',
+          why: 'The device executes the binary. When the two disagree, the binary describes what will run.',
+        },
+        {
+          t: 'No action is needed, because the compiler has shown the second check was unnecessary',
+          why: 'The compiler reasons about a fault-free machine, in which the check is indeed redundant. The check exists for the case where that assumption fails.',
+        },
+        {
+          t: 'Compile with optimisation disabled for the release',
+          why: 'That may preserve the check by accident, at a cost across the whole program, and still guarantees nothing. Make the redundancy explicit and verify it.',
+        },
+      ],
+    },
+    {
+      q: 'What does a random delay before a security check contribute, and what does it not?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'It removes the fixed moment a fault is aimed at; a fault that lands is still harmful',
+          ok: true,
+          why: 'It raises the number of attempts needed. Jitter spreads the vulnerable moment over a range. A fault that happens to land on it still works unless other measures catch it.',
+        },
+        {
+          t: 'It prevents faults from occurring during the check itself',
+          why: 'A delay is code. It has no influence on the supply voltage or the electromagnetic environment.',
+        },
+        {
+          t: 'It makes the check constant-time, which hides its position',
+          why: 'It does the opposite: it deliberately varies timing, for a different purpose.',
+        },
+        {
+          t: 'It contributes nothing, because an adversary can always measure the delay and compensate',
+          why: 'Synchronising on some other signal may be possible and must be considered, but it costs additional effort; the measure is useful, though incomplete.',
+        },
+      ],
+    },
+    {
+      q: 'In the hardened pattern, the first verification passes and the second, recomputed one fails. What should the firmware do?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Treat it as a detected fault: erase volatile secrets, count the event, reset',
+          ok: true,
+          why: 'The count belongs in persistent storage and the reset must end in a safe state. Two computations over the same data cannot disagree in normal operation, so the disagreement is itself the alarm.',
+        },
+        {
+          t: 'Retry both checks until they agree',
+          why: 'Unlimited silent retries give whoever is disturbing the device as many attempts as they need.',
+        },
+        {
+          t: 'Accept the image, since one of the two checks passed',
+          why: 'Requiring only one of two checks is weaker than a single check: either fault now suffices.',
+        },
+        {
+          t: 'Return the ordinary "bad signature" error and continue normally',
+          why: 'An ordinary bad image fails the first check too. Reporting this case as routine discards the one signal that distinguishes an attack.',
+        },
+      ],
+    },
+    {
+      q: 'What can a host unit test of a fault-hardened function establish?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Its logic and its forced fault-handling paths, not its resistance to physical faults',
+          ok: true,
+          why: 'Fault resistance depends on the compiled code and the silicon. Host tests check logic, which is necessary and not sufficient.',
+        },
+        {
+          t: 'That it resists voltage glitching, if the tests run under UBSan',
+          why: 'Sanitizers detect undefined behaviour in a correctly executing program. They do not model a processor that mis-executes.',
+        },
+        {
+          t: 'Nothing; hardened code can only be tested with glitching equipment on the real target',
+          why: 'Logic errors in hardened code are common and are found exactly by ordinary tests; emulator-based skip simulation adds further evidence without equipment.',
+        },
+        {
+          t: 'That the compiler kept the redundant checks',
+          why: 'A test observes results, and redundant checks do not change results. Only the disassembly shows whether they are present.',
+        },
+      ],
+    },
   ],
 };
 export const TESTED = { HARDENED, BOOT_FIXED };

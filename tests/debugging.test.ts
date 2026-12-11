@@ -6,12 +6,26 @@ import { createHash } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { ArmSim, CFSR, HFSR_FORCED } from '../src/sim/armsim.ts';
 import { INSPECTOR_IMAGES, DEBUG_PROGRAMS, DISASM, b64ToBytes } from '../src/sim/fwimages.ts';
-import { parseElf, shannon, blockEntropy, extractStrings, decodeVectors, searchBytes, parseNum, imageFacts, tasksFor } from '../src/widgets/firmware-inspector.ts';
+import {
+  parseElf,
+  shannon,
+  blockEntropy,
+  extractStrings,
+  decodeVectors,
+  searchBytes,
+  parseNum,
+  imageFacts,
+  tasksFor,
+} from '../src/widgets/firmware-inspector.ts';
 import { CHALLENGES, ARCHS, NOTES, CHEATS, questionsFor } from '../src/widgets/disasm-lab.ts';
 import { GdbSession, scenarioInfo, gdbString, SCENARIO_PROGRAM } from '../src/widgets/debug-session.ts';
 
 const SETUP = ['target extended-remote :3333', 'monitor reset halt', 'load', 'monitor reset halt'];
-const session = (name, cmds = SETUP) => { const s = new GdbSession(name); for (const c of cmds) s.exec(c); return s; };
+const session = (name, cmds = SETUP) => {
+  const s = new GdbSession(name);
+  for (const c of cmds) s.exec(c);
+  return s;
+};
 
 /* ---------------- firmware-inspector ---------------- */
 
@@ -35,7 +49,11 @@ test('the .bin is the ELF sections laid out at their load addresses', () => {
   const elf = parseElf(elfBytes);
   const bin = b64ToBytes(INSPECTOR_IMAGES.demo.bin);
   for (const s of elf.sections.filter((x) => x.flags & 2 && x.type === 1 && x.size)) {
-    assert.deepEqual([...bin.subarray(s.lma - 0x08000000, s.lma - 0x08000000 + s.size)], [...elfBytes.subarray(s.offset, s.offset + s.size)], s.name);
+    assert.deepEqual(
+      [...bin.subarray(s.lma - 0x08000000, s.lma - 0x08000000 + s.size)],
+      [...elfBytes.subarray(s.offset, s.offset + s.size)],
+      s.name,
+    );
   }
 });
 
@@ -45,16 +63,27 @@ test('entropy: constant block is 0, all byte values is 8, updater has padding an
   assert.equal(shannon(new Uint8Array(0)), 0);
   const f = imageFacts('updater');
   const blocks = blockEntropy(f.bytes, 256);
-  assert.ok(blocks.some((b) => b.bits === 0), 'an erased-flash block');
+  assert.ok(
+    blocks.some((b) => b.bits === 0),
+    'an erased-flash block',
+  );
   const payload = blocks.filter((b) => b.off >= f.payloadOff && b.len === 256);
-  assert.ok(payload.every((b) => b.bits > 6.8), 'compressed data is near the ceiling');
-  assert.ok(blockEntropy(f.bytes, 64).every((b) => b.bits <= 6 + 1e-9), 'a 64-byte block cannot exceed 6 bits');
+  assert.ok(
+    payload.every((b) => b.bits > 6.8),
+    'compressed data is near the ceiling',
+  );
+  assert.ok(
+    blockEntropy(f.bytes, 64).every((b) => b.bits <= 6 + 1e-9),
+    'a 64-byte block cannot exceed 6 bits',
+  );
 });
 
 test('the updater payload is a real zlib stream and the key slot holds a 65-byte uncompressed point', () => {
   const f = imageFacts('updater');
   assert.equal(f.bytes[f.payloadOff], 0x78);
-  const text = inflateSync(Buffer.from(f.bytes.subarray(f.payloadOff, f.payloadOff + f.sec('.payload').size))).toString('latin1');
+  const text = inflateSync(Buffer.from(f.bytes.subarray(f.payloadOff, f.payloadOff + f.sec('.payload').size))).toString(
+    'latin1',
+  );
   assert.match(text, /^\[0000\] /);
   assert.equal(String.fromCharCode(...f.bytes.subarray(f.pkeyOff, f.pkeyOff + 4)), 'PKEY');
   assert.equal(f.bytes[f.pkeyOff + 5], 65);
@@ -70,7 +99,11 @@ test('strings, vectors and search', () => {
   const good = decodeVectors(lock.bytes, 0x08004000);
   assert.equal(good[0].value, 0x20010000);
   assert.ok(good.filter((v) => v.index > 0 && v.value).every((v) => v.thumb && v.inImage));
-  assert.ok(decodeVectors(lock.bytes, 0).filter((v) => v.index > 0 && v.value).every((v) => !v.inImage));
+  assert.ok(
+    decodeVectors(lock.bytes, 0)
+      .filter((v) => v.index > 0 && v.value)
+      .every((v) => !v.inImage),
+  );
   assert.equal(good[7].value, 0, 'reserved vector');
   const up = imageFacts('updater');
   assert.equal(searchBytes(up.bytes, '98 2f 8a 42').hits.length, 1);
@@ -99,7 +132,10 @@ test('inspector tasks: the stated solution passes, wrong answers get specific fe
   assert.match(byId('lockbox', 'base').check('0x08004041').msg, /reset vector itself/);
   assert.match(byId('lockbox', 'base').check('0').msg, /outside/);
   assert.equal(byId('lockbox', 'base').check('0x08004000').ok, true);
-  assert.equal(byId('updater', 'key').check('0x' + (imageFacts('updater').base + imageFacts('updater').keyOff).toString(16)).ok, true);
+  assert.equal(
+    byId('updater', 'key').check('0x' + (imageFacts('updater').base + imageFacts('updater').keyOff).toString(16)).ok,
+    true,
+  );
   assert.match(byId('updater', 'key').check(String(imageFacts('updater').pkeyOff)).msg, /tag/);
   assert.equal(byId('updater', 'hash').check('sha256').ok, true);
 });
@@ -110,21 +146,34 @@ function thumbImage() {
   const sim = new ArmSim();
   for (const c of DISASM.thumb.chunks) {
     const b = b64ToBytes(c.bytes);
-    if (c.addr >= 0x20000000) sim.ram.set(b, c.addr - 0x20000000); else sim.loadFlash(c.addr, b);
+    if (c.addr >= 0x20000000) sim.ram.set(b, c.addr - 0x20000000);
+    else sim.loadFlash(c.addr, b);
   }
   const addr = (n) => DISASM.thumb.symbols.find((s) => s.name === n).addr;
-  const put = (a, str) => { for (let i = 0; i <= str.length; i++) sim.ram[a - 0x20000000 + i] = i < str.length ? str.charCodeAt(i) : 0; };
+  const put = (a, str) => {
+    for (let i = 0; i <= str.length; i++) sim.ram[a - 0x20000000 + i] = i < str.length ? str.charCodeAt(i) : 0;
+  };
   return { sim, addr, put };
 }
 
 test('simulator runs clang-compiled SHA-256 and CRC-32 correctly', () => {
   const u = INSPECTOR_IMAGES.updater;
-  for (const msg of ['', 'abc', 'x'.repeat(55), 'y'.repeat(56), 'The quick brown fox jumps over the lazy dog, twice over, to cross a 64-byte block boundary!']) {
+  for (const msg of [
+    '',
+    'abc',
+    'x'.repeat(55),
+    'y'.repeat(56),
+    'The quick brown fox jumps over the lazy dog, twice over, to cross a 64-byte block boundary!',
+  ]) {
     const sim = new ArmSim();
     sim.loadFlash(0x08000000, b64ToBytes(u.bin));
     for (let i = 0; i < msg.length; i++) sim.ram[0x1000 + i] = msg.charCodeAt(i);
     sim.call(u.truth.symbols.find((s) => s.name === 'sha256').addr, [0x20001000, msg.length, 0x20002000]);
-    assert.equal(Buffer.from(sim.ram.subarray(0x2000, 0x2020)).toString('hex'), createHash('sha256').update(msg).digest('hex'), JSON.stringify(msg.slice(0, 8)));
+    assert.equal(
+      Buffer.from(sim.ram.subarray(0x2000, 0x2020)).toString('hex'),
+      createHash('sha256').update(msg).digest('hex'),
+      JSON.stringify(msg.slice(0, 8)),
+    );
   }
   const d = INSPECTOR_IMAGES.demo;
   const sim = new ArmSim();
@@ -135,17 +184,29 @@ test('simulator runs clang-compiled SHA-256 and CRC-32 correctly', () => {
 
 test('simulator: the disassembly-lab functions behave like their C source', () => {
   const { sim, addr, put } = thumbImage();
-  for (const [a, b] of [[7, 10], [0, 0], [-3, 1], [100000, -7]]) assert.equal(sim.call(addr('scale_add'), [a, b]) | 0, a * 5 + b - 3);
+  for (const [a, b] of [
+    [7, 10],
+    [0, 0],
+    [-3, 1],
+    [100000, -7],
+  ])
+    assert.equal(sim.call(addr('scale_add'), [a, b]) | 0, a * 5 + b - 3);
   [5, 6, 7, 0xfffffff0].forEach((v, i) => sim.poke(0x20000100 + 4 * i, 4, v));
   assert.equal(sim.call(addr('sum_array'), [0x20000100, 4]), 2);
   assert.equal(sim.call(addr('sum_array'), [0x20000100, 0]), 0);
-  put(0x20000200, 'hello'); put(0x20000300, 'hello'); put(0x20000400, 'help'); put(0x20000500, 'hell'); put(0x20000580, '');
+  put(0x20000200, 'hello');
+  put(0x20000300, 'hello');
+  put(0x20000400, 'help');
+  put(0x20000500, 'hell');
+  put(0x20000580, '');
   assert.equal(sim.call(addr('str_equal'), [0x20000200, 0x20000300]), 1);
   assert.equal(sim.call(addr('str_equal'), [0x20000200, 0x20000400]), 0);
   assert.equal(sim.call(addr('str_equal'), [0x20000200, 0x20000500]), 0);
   assert.equal(sim.call(addr('str_equal'), [0x20000500, 0x20000200]), 0);
   assert.equal(sim.call(addr('str_equal'), [0x20000580, 0x20000580]), 1);
-  put(0x20000600, '4921'); put(0x20000700, '4920'); put(0x20000800, '5921');
+  put(0x20000600, '4921');
+  put(0x20000700, '4920');
+  put(0x20000800, '5921');
   assert.equal(sim.call(addr('check_pin'), [0x20000600]), 1);
   assert.equal(sim.call(addr('check_pin'), [0x20000700]), 0);
   assert.equal(sim.call(addr('check_pin'), [0x20000800]), 0);
@@ -160,7 +221,8 @@ test('simulator: check_pin with its mismatch branch replaced by a no-op accepts 
   put(0x20000700, '0000');
   assert.equal(sim.call(addr('check_pin'), [0x20000700]), 0);
   const q = questionsFor('thumb', 'pin-check').at(-1);
-  sim.flash[q.answer - sim.flashBase] = 0xc0; sim.flash[q.answer - sim.flashBase + 1] = 0x46; // mov r8, r8
+  sim.flash[q.answer - sim.flashBase] = 0xc0;
+  sim.flash[q.answer - sim.flashBase + 1] = 0x46; // mov r8, r8
   assert.equal(sim.call(addr('check_pin'), [0x20000700]), 1);
 });
 
@@ -169,7 +231,10 @@ test('simulator: read_number keeps its buffer and saved lr where the lab says, a
   const qs = questionsFor('thumb', 'stack-buffer');
   sim.r[13] = 0x20008000;
   const sp0 = sim.r[13];
-  sim.r[14] = 0x08000201; sim.r[15] = addr('read_number'); sim.T = 1; sim.lockup = false;
+  sim.r[14] = 0x08000201;
+  sim.r[15] = addr('read_number');
+  sim.T = 1;
+  sim.lockup = false;
   for (let i = 0; i < 4; i++) sim.step(); // push, add r7, sub sp, add r4
   const buf = sim.r[4];
   assert.equal(buf - sim.r[13], qs[1].answer);
@@ -185,16 +250,27 @@ test('simulator: flags, faults and the exception frame', () => {
   const words = [0x20001000, 0x08000041, 0, 0x08000061];
   const code = [0x2001, 0x07c0, 0x1800, 0x2103, 0x0709, 0x6808, 0xe7fe]; // movs r0,#1; lsls r0,#31; adds r0,r0,r0; movs r1,#3; lsls r1,#28; ldr r0,[r1]; b .
   const img = new Uint8Array(0x70);
-  words.forEach((w, i) => { for (let k = 0; k < 4; k++) img[i * 4 + k] = (w >>> (8 * k)) & 0xff; });
-  code.forEach((c, i) => { img[0x40 + 2 * i] = c & 0xff; img[0x41 + 2 * i] = c >> 8; });
-  img[0x60] = 0xfe; img[0x61] = 0xe7;
-  sim.loadFlash(0x08000000, img); sim.reset();
-  assert.equal(sim.r[13], 0x20001000); assert.equal(sim.r[15], 0x08000040);
-  sim.step(); sim.step();
-  assert.equal(sim.r[0], 0x80000000); assert.equal(sim.N, 1);
+  words.forEach((w, i) => {
+    for (let k = 0; k < 4; k++) img[i * 4 + k] = (w >>> (8 * k)) & 0xff;
+  });
+  code.forEach((c, i) => {
+    img[0x40 + 2 * i] = c & 0xff;
+    img[0x41 + 2 * i] = c >> 8;
+  });
+  img[0x60] = 0xfe;
+  img[0x61] = 0xe7;
+  sim.loadFlash(0x08000000, img);
+  sim.reset();
+  assert.equal(sim.r[13], 0x20001000);
+  assert.equal(sim.r[15], 0x08000040);
+  sim.step();
+  sim.step();
+  assert.equal(sim.r[0], 0x80000000);
+  assert.equal(sim.N, 1);
   sim.step();
   assert.deepEqual([sim.r[0], sim.Z, sim.C, sim.V, sim.N], [0, 1, 1, 1, 0]);
-  sim.step(); sim.step();
+  sim.step();
+  sim.step();
   assert.equal(sim.r[1], 0x30000000);
   sim.step(); // ldr from an unmapped address
   assert.equal(sim.event.type, 'hardfault');
@@ -207,9 +283,12 @@ test('simulator: flags, faults and the exception frame', () => {
   assert.equal(sim.peek32(0xe000ed28), sim.cfsr);
   assert.equal(sim.ipsr, 3);
   // return from the handler: bx lr re-executes the faulting load and faults again
-  sim.flash[0x60] = 0x70; sim.flash[0x61] = 0x47;
+  sim.flash[0x60] = 0x70;
+  sim.flash[0x61] = 0x47;
   sim.step();
-  assert.equal(sim.r[15], 0x0800004a); assert.equal(sim.ipsr, 0); assert.equal(sim.r[13], 0x20001000);
+  assert.equal(sim.r[15], 0x0800004a);
+  assert.equal(sim.ipsr, 0);
+  assert.equal(sim.r[13], 0x20001000);
 });
 
 /* ---------------- disasm-lab ---------------- */
@@ -220,14 +299,23 @@ test('disasm-lab: every instruction has a note and every note belongs to an inst
     for (const fn of Object.values(CHALLENGES)) {
       const lines = DISASM[arch].functions[fn].lines;
       assert.ok(lines.length >= 5, `${arch}/${fn}`);
-      assert.deepEqual(Object.keys(NOTES[arch][fn]).map(Number).sort((a, b) => a - b), lines.map((l) => l.addr), `${arch}/${fn}`);
+      assert.deepEqual(
+        Object.keys(NOTES[arch][fn])
+          .map(Number)
+          .sort((a, b) => a - b),
+        lines.map((l) => l.addr),
+        `${arch}/${fn}`,
+      );
       assert.ok(DISASM[arch].functions[fn].c.includes(fn + '('));
     }
   }
 });
 
 test('disasm-lab: answers pass, and address answers point at the kind of instruction the question names', () => {
-  const at = (arch, addr) => Object.values(DISASM[arch].functions).flatMap((f) => f.lines).find((l) => l.addr === addr);
+  const at = (arch, addr) =>
+    Object.values(DISASM[arch].functions)
+      .flatMap((f) => f.lines)
+      .find((l) => l.addr === addr);
   for (const arch of Object.keys(ARCHS)) {
     for (const id of Object.keys(CHALLENGES)) {
       const qs = questionsFor(arch, id);
@@ -236,10 +324,20 @@ test('disasm-lab: answers pass, and address answers point at the kind of instruc
         const good = q.kind === 'choice' ? q.answer : q.kind === 'num' ? String(q.answer) : q.answer;
         assert.equal(q.check(good).ok, true, `${arch}/${id}: ${q.q}`);
         assert.equal(q.check(q.kind === 'choice' ? (q.answer + 1) % q.options.length : '0x7777').ok, false);
-        if (q.kind === 'num' && q.answer > 0x08000000 && /address of the (instruction|conditional)|Which conditional branch/.test(q.q)) {
+        if (
+          q.kind === 'num' &&
+          q.answer > 0x08000000 &&
+          /address of the (instruction|conditional)|Which conditional branch/.test(q.q)
+        ) {
           const line = at(arch, q.answer);
           assert.ok(line, `${arch}/${id}: ${q.answer.toString(16)} is in the listing`);
-          assert.match(line.text, /compar|Give the address of the instruction that compares/.test(q.q) && arch === 'thumb' ? /^cmp/ : /^b(ne|eq|nez|eqz)/, `${arch}/${id}: ${line.text}`);
+          assert.match(
+            line.text,
+            /compar|Give the address of the instruction that compares/.test(q.q) && arch === 'thumb'
+              ? /^cmp/
+              : /^b(ne|eq|nez|eqz)/,
+            `${arch}/${id}: ${line.text}`,
+          );
         }
       }
     }
@@ -303,7 +401,10 @@ test('stepping: step enters a function, next steps over it, finish returns, loca
   assert.match(out, /^checksum \(data=.*len=6\) at src\/dbg_tour\.c:\d+\n\d+\t\s+uint32_t sum = 0;/);
   for (let i = 0; i < 3; i++) s.exec('next');
   assert.match(s.exec('info locals'), /i = 0\nsum = 12/);
-  assert.match(s.exec('bt'), /#0 {2}checksum[\s\S]*#1 {2}0x[0-9a-f]+ in main \(\)[\s\S]*#2 {2}0x[0-9a-f]+ in Reset_Handler \(\)/);
+  assert.match(
+    s.exec('bt'),
+    /#0 {2}checksum[\s\S]*#1 {2}0x[0-9a-f]+ in main \(\)[\s\S]*#2 {2}0x[0-9a-f]+ in Reset_Handler \(\)/,
+  );
   assert.match(s.exec('frame 1'), /^#1 {2}0x[0-9a-f]+ in main/);
   assert.match(s.exec('info locals'), /count = 0/);
   s.exec('frame 0');
@@ -324,10 +425,16 @@ test('hardfault: evidence in the session matches the expected answers', () => {
   assert.equal(s.running, true);
   assert.match(s.exec('bt'), /target is running/);
   const stop = s.interrupt();
-  assert.match(stop, /Program received signal SIGINT, Interrupt\.\n(0x[0-9a-f]+ in )?HardFault_Handler \(\) at src\/startup\.c/);
+  assert.match(
+    stop,
+    /Program received signal SIGINT, Interrupt\.\n(0x[0-9a-f]+ in )?HardFault_Handler \(\) at src\/startup\.c/,
+  );
   assert.equal(q.where.check('HardFault_Handler').ok, true);
   assert.match(s.exec('bt'), /#1 {2}<signal handler called>\n#2 {2}0x00000000 in \?\? \(\)/);
-  const words = s.exec('x/8xw $sp').split('\n').flatMap((l) => l.split('\t').slice(1));
+  const words = s
+    .exec('x/8xw $sp')
+    .split('\n')
+    .flatMap((l) => l.split('\t').slice(1));
   assert.equal(words.length, 8);
   assert.equal(q.pc.check(words[6]).ok, true);
   assert.equal(q.lr.check(words[5]).ok, true);
@@ -369,9 +476,13 @@ test('stuck-loop: the loop reads ADC_STATUS, which holds 1, and tests bit 1', ()
   assert.equal(q.bit.check('0').ok, false);
   assert.equal(s.exec('x/xw 0x40000004'), '0x40000004:\t0x00000000');
   // skipping the loop shows the rest of the program works
-  const after = dis.split('\n').find((l) => /ldr\tr0, \[pc.*0x800011c/.test(l)).match(/0x[0-9a-f]{8}/)[0];
+  const after = dis
+    .split('\n')
+    .find((l) => /ldr\tr0, \[pc.*0x800011c/.test(l))
+    .match(/0x[0-9a-f]{8}/)[0];
   s.exec(`set var $pc = ${after}`);
-  s.exec('continue'); s.interrupt();
+  s.exec('continue');
+  s.interrupt();
   assert.equal(s.exec('x/xw 0x40000004'), '0x40000004:\t0x00000020');
 });
 
@@ -386,7 +497,10 @@ test('bad-pointer: the watchpoint finds the out-of-bounds write', () => {
   assert.equal(s.exec('watch door_locked'), 'Hardware watchpoint 1: door_locked');
   assert.match(s.exec('continue'), /Old value = 0\nNew value = 1\n.*main \(\)/);
   const hit = s.exec('continue');
-  assert.match(hit, /Hardware watchpoint 1: door_locked\n\nOld value = 1\nNew value = 0\nset_name \(src=0x[0-9a-f]+ "FRONTDR1"\)/);
+  assert.match(
+    hit,
+    /Hardware watchpoint 1: door_locked\n\nOld value = 1\nNew value = 0\nset_name \(src=0x[0-9a-f]+ "FRONTDR1"\)/,
+  );
   assert.equal(q.func.check('set_name').ok, true);
   assert.equal(q.i.check(s.exec('p i').split('= ')[1]).ok, true);
   assert.equal(s.exec('p name_buf'), '$3 = "FRONTDR1"');

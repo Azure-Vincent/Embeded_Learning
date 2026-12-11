@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sampleWave, measure, toLogicSingle, toLogicSchmitt, transitions, undefinedFraction } from '../src/sim/signal.ts';
+import {
+  sampleWave,
+  measure,
+  toLogicSingle,
+  toLogicSchmitt,
+  transitions,
+  undefinedFraction,
+} from '../src/sim/signal.ts';
 
 test('sine: RMS of AC part is amplitude / sqrt(2), mean is the offset', () => {
   const m = measure(sampleWave({ shape: 'sine', amp: 1, offset: 1.5, freq: 4 }, 4000));
@@ -14,11 +21,13 @@ test('square: AC RMS equals amplitude', () => {
 });
 test('dc: no AC content', () => {
   const m = measure(sampleWave({ shape: 'dc', offset: 2 }, 100));
-  assert.equal(m.pp, 0); assert.equal(m.mean, 2);
+  assert.equal(m.pp, 0);
+  assert.equal(m.mean, 2);
 });
 test('slow noisy edges: single threshold over-counts, hysteresis does not', () => {
   const v = sampleWave({ shape: 'slow', amp: 1.4, offset: 1.65, freq: 2, noise: 0.22, edge: 0.6 }, 400);
-  const single = transitions(toLogicSingle(v, 1.65)), sch = transitions(toLogicSchmitt(v, 0.99, 2.31, 0));
+  const single = transitions(toLogicSingle(v, 1.65)),
+    sch = transitions(toLogicSchmitt(v, 0.99, 2.31, 0));
   assert.equal(sch, 4, 'two full cycles starting low: rise, fall, rise, fall');
   assert.ok(single > sch, `single threshold saw ${single}`);
 });

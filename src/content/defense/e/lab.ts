@@ -161,11 +161,19 @@ export default {
   title: 'Lab: investigate and recover a compromised device (paper and host exercise)',
   kind: 'Lab',
   minutes: 120,
-  summary: 'Work a complete incident on a fictional environmental-monitoring gateway from the evidence alone: compare a flash image with the release manifest, reconcile the device log with the server copy, build a timeline, judge the root of trust, and write the containment plan, the restoration plan and the incident report.',
-  skills: ['def-e-image-compare', 'def-e-evidence', 'def-e-rot-decision', 'def-e-contain-restore', 'def-e-incident-report', 'def-e-fleet-signals'],
+  summary:
+    'Work a complete incident on a fictional environmental-monitoring gateway from the evidence alone: compare a flash image with the release manifest, reconcile the device log with the server copy, build a timeline, judge the root of trust, and write the containment plan, the restoration plan and the incident report.',
+  skills: [
+    'def-e-image-compare',
+    'def-e-evidence',
+    'def-e-rot-decision',
+    'def-e-contain-restore',
+    'def-e-incident-report',
+    'def-e-fleet-signals',
+  ],
   objectives: [
     'Compare a device flash image with a release manifest region by region and state what each match or difference implies.',
-    'Reconcile a device log with the server\'s copy, find missing records, and date unsynchronised records from an external anchor.',
+    "Reconcile a device log with the server's copy, find missing records, and date unsynchronised records from an external anchor.",
     'Build a timeline that labels each entry as observed, derived or assumed.',
     'Decide from evidence whether the root of trust can still be relied on, and choose the recovery path that follows.',
     'Plan containment at device and fleet level and a restoration that replaces every exposed secret.',
@@ -183,7 +191,11 @@ On 9 March 2027 the fleet server raised two alerts for unit 0417: first that it 
 
 You will not be told what happened. Work it out from the evidence, in the order of the incident-response lesson: preserve, compare, build the timeline, judge the root of trust, contain, restore, report. Write your own answers before opening the walkthrough.`,
     { t: 'callout', kind: 'note', title: 'Fictional scenario', md: FICTIONAL },
-    { t: 'callout', kind: 'security', md: `The lab practises the defender's side of an incident on a device its operator owns. It describes what the intruder's actions looked like in the records, at the level needed to recognise them. It contains no procedure for gaining access to a device, and the practices in it apply only to equipment you own or are authorised in writing to examine.` },
+    {
+      t: 'callout',
+      kind: 'security',
+      md: `The lab practises the defender's side of an incident on a device its operator owns. It describes what the intruder's actions looked like in the records, at the level needed to recognise them. It contains no procedure for gaining access to a device, and the practices in it apply only to equipment you own or are authorised in writing to examine.`,
+    },
     `### What you need from earlier lessons
 
 - From the logging lesson: order by sequence number; uptime dates records within a boot; the server's receive time is the trustworthy calendar anchor; a chained integrity value shows where a log was altered, but code holding the key can forge new links.
@@ -192,25 +204,41 @@ You will not be told what happened. Work it out from the evidence, in the order 
 - From Embedded Security: the secure update lesson's anti-rollback floor, and the key management lesson's warning about secrets shared across a fleet.`,
   ],
   diagram: [
-    { t: 'ascii', text: ARCH, caption: 'The station and the gateway\'s boot and update architecture (fictional).' },
+    { t: 'ascii', text: ARCH, caption: "The station and the gateway's boot and update architecture (fictional)." },
     `### Evidence pack
 
 Four exhibits. Keep them open while you work.`,
-    { t: 'ascii', text: MANIFEST, caption: 'Exhibit A: release manifest for 2.4.1, the release archive, and the per-unit records for unit 0417. Fictional values.' },
-    { t: 'ascii', text: READBACK, caption: 'Exhibit B: what the image read from unit 0417 contains, region by region. Fictional values.' },
+    {
+      t: 'ascii',
+      text: MANIFEST,
+      caption:
+        'Exhibit A: release manifest for 2.4.1, the release archive, and the per-unit records for unit 0417. Fictional values.',
+    },
+    {
+      t: 'ascii',
+      text: READBACK,
+      caption: 'Exhibit B: what the image read from unit 0417 contains, region by region. Fictional values.',
+    },
     { t: 'ascii', text: DEVLOG, caption: 'Exhibit C: the event log decoded from the device image. Fictional.' },
-    { t: 'ascii', text: OTHER, caption: 'Exhibit D: records that never were on the device, and product facts. Fictional.' },
+    {
+      t: 'ascii',
+      text: OTHER,
+      caption: 'Exhibit D: records that never were on the device, and product facts. Fictional.',
+    },
   ],
   steps: [
-    { title: 'Open the evidence record and check how the evidence was collected',
+    {
+      title: 'Open the evidence record and check how the evidence was collected',
       md: `Start an evidence record for the gateway using the form from the incident-response lesson. Fill in what Exhibits B and D give you: item, owner and authority, state found, actions on site with times, the image file name, size and SHA-256, and whether the second read matched.
 
 Then review the collection critically and write down:
 
 1. Two things that were done well for the integrity of the evidence.
 2. Which kinds of information were lost when the gateway was powered off at 16:05, and whether that was avoidable.
-3. One further source in Exhibit D that should be requested and preserved today because it may not be kept for long.` },
-    { title: 'Compare the image with the manifest, region by region',
+3. One further source in Exhibit D that should be requested and preserved today because it may not be kept for long.`,
+    },
+    {
+      title: 'Compare the image with the manifest, region by region',
       md: `Make a table with one row for each of the nine regions in Exhibit A. For each, write:
 
 - **Expected:** the manifest digest, the per-unit record, "all 0xFF", or "mutable".
@@ -222,12 +250,26 @@ Compare digests in full, character by character or by pasting both into an edito
 
 For \`app_b\`, search the release archive for the digest you found. For \`boot_cfg\` and \`config\`, interpret each decoded field. For \`secrets\`, state precisely what the match does and does not show.`,
       blocks: [
-        { t: 'exercise', prompt: 'Which application version does the content of `app_b` in the image correspond to? Enter the version number.', hints: [
-          'The digest in the image begins `58d14a9f`. Is that the value the manifest lists for `app_b`?',
-          'Look for the same 64 characters in the release archive table of Exhibit A.',
-        ], answer: { type: 'text', accept: ['^\\s*v?2\\.1(\\.0)?\\s*$'], nudge: 'Search the release archive in Exhibit A for the full digest found in app_b.' }, solution: '**2.1.0.** The digest `58d14a9f…7f1f` is the archive entry for application 2.1.0: a genuine Tarn Hydrometrics release, validly signed, three versions old, and according to its release note the last one with the factory diagnostic shell on LAN-SVC.' },
-      ] },
-    { title: 'Check the device log for consistency (optional host program)',
+        {
+          t: 'exercise',
+          prompt:
+            'Which application version does the content of `app_b` in the image correspond to? Enter the version number.',
+          hints: [
+            'The digest in the image begins `58d14a9f`. Is that the value the manifest lists for `app_b`?',
+            'Look for the same 64 characters in the release archive table of Exhibit A.',
+          ],
+          answer: {
+            type: 'text',
+            accept: ['^\\s*v?2\\.1(\\.0)?\\s*$'],
+            nudge: 'Search the release archive in Exhibit A for the full digest found in app_b.',
+          },
+          solution:
+            '**2.1.0.** The digest `58d14a9f…7f1f` is the archive entry for application 2.1.0: a genuine Tarn Hydrometrics release, validly signed, three versions old, and according to its release note the last one with the factory diagnostic shell on LAN-SVC.',
+        },
+      ],
+    },
+    {
+      title: 'Check the device log for consistency (optional host program)',
       md: `Before reading the log for meaning, check its structure: are sequence numbers consecutive, does the boot counter only increase, does uptime only increase within a boot, does each new boot start at uptime 0?
 
 Do it by hand from Exhibit C, or build and run the checker below. The program contains a transcription of the device copy (sequence number, boot counter, uptime only) and first tests itself on a small log with known defects, so that a clean result is meaningful.
@@ -238,8 +280,12 @@ gcc -Wall -Wextra -std=c11 -o logcheck logcheck.c
 \`\`\`
 
 You should see six self-test lines, then \`--- self-test passed; device log follows ---\`, then the findings for the device log and a count. Write down what it reports, and compare with the chain-verification note at the top of Exhibit C and with the "140 bytes of 0x00" note in Exhibit B. A record is 20 bytes. What do the three observations say together? On NOR flash, what is the difference between a region that reads \`0xFF\` and one that reads \`0x00\`?`,
-      code: LOGCHECK_C, lang: 'c', status: 'host-tested' },
-    { title: 'Reconcile the device copy with the server copy and date the unsynchronised records',
+      code: LOGCHECK_C,
+      lang: 'c',
+      status: 'host-tested',
+    },
+    {
+      title: 'Reconcile the device copy with the server copy and date the unsynchronised records',
       md: `List the records the server holds that the device image does not, and the records neither holds.
 
 Boots 213 to 215 have no wall-clock time on the device. Use the server as the anchor: the export containing record 4423 (boot 213, uptime 44 s) arrived at 11:36:10. Treat the export as taking about a second.
@@ -248,41 +294,65 @@ Boots 213 to 215 have no wall-clock time on the device. Use the server as the an
 2. Estimate the wall-clock time of record 4430.
 3. Boot 215 cannot be dated directly. Use the station switch record to put an upper bound on when it started, and record 4430 to put a lower bound.`,
       blocks: [
-        { t: 'exercise', prompt: 'Estimate the wall-clock time (UTC) of record 4430, in the form `hh:mm:ss`.', hints: [
-          'Records 4423 and 4430 are in the same boot. How many seconds of uptime separate them?',
-          '1,912 − 44 = 1,868 seconds. Convert to minutes and seconds.',
-          '1,868 s = 31 min 8 s. Add that to the time the server received record 4423.',
-        ], answer: { type: 'text', accept: ['^\\s*12[:.h]07[:.m]1[5-9]s?\\s*$', '^\\s*12[:.h]07[:.m]2[0-1]s?\\s*$'], nudge: 'Add the uptime difference between records 4423 and 4430 to 11:36:10.' }, solution: '**About 12:07:18.** 1,912 − 44 = 1,868 s = 31 min 8 s; 11:36:10 + 31:08 = 12:07:18. It is a *derived* time, good to a few seconds: the export took some unknown short time to reach the server, and the device oscillator is not exact.' },
-      ] },
-    { title: 'Build the timeline',
+        {
+          t: 'exercise',
+          prompt: 'Estimate the wall-clock time (UTC) of record 4430, in the form `hh:mm:ss`.',
+          hints: [
+            'Records 4423 and 4430 are in the same boot. How many seconds of uptime separate them?',
+            '1,912 − 44 = 1,868 seconds. Convert to minutes and seconds.',
+            '1,868 s = 31 min 8 s. Add that to the time the server received record 4423.',
+          ],
+          answer: {
+            type: 'text',
+            accept: ['^\\s*12[:.h]07[:.m]1[5-9]s?\\s*$', '^\\s*12[:.h]07[:.m]2[0-1]s?\\s*$'],
+            nudge: 'Add the uptime difference between records 4423 and 4430 to 11:36:10.',
+          },
+          solution:
+            '**About 12:07:18.** 1,912 − 44 = 1,868 s = 31 min 8 s; 11:36:10 + 31:08 = 12:07:18. It is a *derived* time, good to a few seconds: the export took some unknown short time to reach the server, and the device oscillator is not exact.',
+        },
+      ],
+    },
+    {
+      title: 'Build the timeline',
       md: `Merge Exhibits C and D into one table, ordered by time:
 
 \`time (UTC) | source | observed / derived / assumed | event\`
 
 Use *observed* when a record states it, *derived* when you computed it (show the calculation once), *assumed* when you are filling a gap. Include your colleagues' actions on 9 and 10 March. Mark the interval for which no record exists anywhere.
 
-Then write three sentences: how access was obtained, what was changed, and what was done afterwards to reduce the evidence.` },
-    { title: 'Decide whether the root of trust can still be relied on',
+Then write three sentences: how access was obtained, what was changed, and what was done afterwards to reduce the evidence.`,
+    },
+    {
+      title: 'Decide whether the root of trust can still be relied on',
       md: `Using the root-of-trust table from the incident-response lesson, state which row the evidence supports and cite the specific observations: the bootloader digest, the signature status of what ran, \`boot_cfg\`, and how the image was read.
 
-Then answer: if the boot chain worked as designed, why did the device end up running a release with a diagnostic shell? Name the two product decisions that made that possible without any cryptographic failure.` },
-    { title: 'Plan containment',
+Then answer: if the boot chain worked as designed, why did the device end up running a release with a diagnostic shell? Name the two product decisions that made that possible without any cryptographic failure.`,
+    },
+    {
+      title: 'Plan containment',
       md: `Write two lists, each item with a reason.
 
 **Unit 0417:** what must be revoked or blocked on the server side, given what the 2.1.0 shell could read?
 
 **Fleet (410 units):** which indicators of compromise will you search for, and in which data? Which shared secret must be rotated? What prevents the same downgrade on another unit tonight, before a firmware fix exists? What do you ask the station owners to do about physical access and port 6?
 
-Mark each action *reversible* or *irreversible*, and say which you would do immediately and which need a decision by someone else.` },
-    { title: 'Plan restoration',
+Mark each action *reversible* or *irreversible*, and say which you would do immediately and which need a decision by someone else.`,
+    },
+    {
+      title: 'Plan restoration',
       md: `Write the restoration procedure for unit 0417 as numbered steps: the path used to write flash and why that path is acceptable here, where the image comes from and how it is checked, which regions are erased or rewritten, which secrets are replaced, what is verified afterwards and how, and what happens to the original image file and the evidence record.
 
-State one check that must pass before the unit is reconnected to the fleet.` },
-    { title: 'Write the incident report',
+State one check that must pass before the unit is reconnected to the fleet.`,
+    },
+    {
+      title: 'Write the incident report',
       md: `Write a report of at most one page using the template. A reader who has not seen the exhibits should understand what happened, how sure you are, what has been done and what will change.
 
 Section 8, *Unknowns*, is not optional. List at least three things the evidence cannot tell you.`,
-      code: REPORT, lang: 'text', status: 'pseudo' },
+      code: REPORT,
+      lang: 'text',
+      status: 'pseudo',
+    },
   ],
   walkthrough: [
     `This is the model answer. Compare it with your own after you have written yours; a different but well-argued reading of the uncertain points is acceptable, an unsupported certainty is not.
@@ -415,12 +485,40 @@ The device ran a vulnerable release with every signature check passing because o
 
 If you built the optional program, you should see the line \`gap: 7 record(s) missing between seq 4422 and seq 4430\` and \`1 finding(s) in 31 records\`.`,
   troubleshooting: [
-    { symptom: 'Every region seems to match the manifest', cause: 'Only the first few characters of each digest were compared, or `app_b` was compared with the archive entry instead of with the manifest row for `app_b`.', fix: 'Compare all 64 characters against the manifest row for the same region first. Only when that fails, search the archive for the value found.' },
-    { symptom: 'The timeline has boot 213 starting before boot 212 ended', cause: 'Device uptime in boot 213 was added to a boot 212 timestamp, or the server receive time was used as if it were the time of record 4421.', fix: 'Anchor on the one record of boot 213 whose arrival time is known: 4423 at uptime 44 s, received 11:36:10. Subtract 44 s for the boot time, and add uptime differences for later records in the same boot.' },
-    { symptom: 'You concluded the signing key was stolen', cause: 'Treating "an image that should not be there verifies" as the third row of the root-of-trust table without checking whether the image is one of the company\'s own releases.', fix: 'Look up the digest in the release archive. An archived release was signed legitimately when it was made; installing it later needs no key, only the absence of a version floor.' },
-    { symptom: 'You kept the device keys because the secrets region matches', cause: 'Reading "matches" as "safe". The hash only shows that the region was not written.', fix: 'Ask what could read the region. Release 2.1.0\'s shell reads flash and memory and ran for about ninety minutes. Replace everything in the region.' },
-    { symptom: 'The optional program prints "self-test FAILED" or fails to compile', cause: 'A transcription error when typing the listing, most often in the row table or a comparison operator.', fix: 'Compile with `-Wall -Wextra -std=c11` and fix every warning, then compare the self-test rows and the `check` function with the listing line by line.' },
-    { symptom: 'The report reads as a story with no doubt in it', cause: 'Derived and assumed entries were written as facts, and the interval with no records was filled with a plausible narrative.', fix: 'Go back through the timeline labels. Anything not stated by a record needs "derived" with its calculation or "assumed", and the 11:36 to 12:07 interval belongs in the Unknowns section.' },
+    {
+      symptom: 'Every region seems to match the manifest',
+      cause:
+        'Only the first few characters of each digest were compared, or `app_b` was compared with the archive entry instead of with the manifest row for `app_b`.',
+      fix: 'Compare all 64 characters against the manifest row for the same region first. Only when that fails, search the archive for the value found.',
+    },
+    {
+      symptom: 'The timeline has boot 213 starting before boot 212 ended',
+      cause:
+        'Device uptime in boot 213 was added to a boot 212 timestamp, or the server receive time was used as if it were the time of record 4421.',
+      fix: 'Anchor on the one record of boot 213 whose arrival time is known: 4423 at uptime 44 s, received 11:36:10. Subtract 44 s for the boot time, and add uptime differences for later records in the same boot.',
+    },
+    {
+      symptom: 'You concluded the signing key was stolen',
+      cause:
+        'Treating "an image that should not be there verifies" as the third row of the root-of-trust table without checking whether the image is one of the company\'s own releases.',
+      fix: 'Look up the digest in the release archive. An archived release was signed legitimately when it was made; installing it later needs no key, only the absence of a version floor.',
+    },
+    {
+      symptom: 'You kept the device keys because the secrets region matches',
+      cause: 'Reading "matches" as "safe". The hash only shows that the region was not written.',
+      fix: "Ask what could read the region. Release 2.1.0's shell reads flash and memory and ran for about ninety minutes. Replace everything in the region.",
+    },
+    {
+      symptom: 'The optional program prints "self-test FAILED" or fails to compile',
+      cause: 'A transcription error when typing the listing, most often in the row table or a comparison operator.',
+      fix: 'Compile with `-Wall -Wextra -std=c11` and fix every warning, then compare the self-test rows and the `check` function with the listing line by line.',
+    },
+    {
+      symptom: 'The report reads as a story with no doubt in it',
+      cause:
+        'Derived and assumed entries were written as facts, and the interval with no records was filled with a plausible narrative.',
+      fix: 'Go back through the timeline labels. Anything not stated by a record needs "derived" with its calculation or "assumed", and the 11:36 to 12:07 interval belongs in the Unknowns section.',
+    },
   ],
   challenge: `Extend the investigation without a reference solution.
 
@@ -429,51 +527,193 @@ If you built the optional program, you should see the line \`gap: 7 record(s) mi
 3. **Checker.** Extend \`logcheck.c\` to accept a second table (the server copy) and report records present in one copy and absent from the other, and any record present in both whose fields differ. Add self-test rows for each new case first, and keep the program free of warnings under \`-Wall -Wextra -std=c11\`.
 4. **Communication.** Write the five-sentence notice for the flood-warning service that consumes the data from this station. It must say what they need to know and nothing that is not established.`,
   quiz: [
-    { q: 'In the lab, `app_b` in the image carries a valid signature but does not match the digest the manifest lists for that region. Why does this *not* indicate a compromised signing key?', kind: 'security', choices: [
-      { t: 'Its digest equals an archived release that was signed legitimately when it shipped', ok: true, why: 'A valid signature on one of your own past releases is expected. A key compromise is indicated by a valid signature on an image that was never released.' },
-      { t: 'Signing keys cannot be compromised when the public-key hash is stored in OTP on the device', why: 'OTP protects the device\'s copy of the public-key hash. The private key lives in the build infrastructure and can be exposed there.' },
-      { t: 'A signature only covers the image header, so any body would verify with it', why: 'A firmware signature that left the body uncovered would be worthless; it is computed over a digest of the whole image.' },
-      { t: 'The manifest must be wrong, because a signed image always matches its manifest', why: 'The manifest lists what a unit on this release should contain. A different genuine image in that slot is a finding about the device, not an error in the manifest.' },
-    ] },
-    { q: 'The `secrets` region of the image matches the digest recorded at provisioning. Which statement belongs in the report?', kind: 'concept', choices: [
-      { t: 'The region was not modified; its contents must still be treated as disclosed', ok: true, why: 'A digest detects writes. A release with a memory- and flash-reading shell ran with access to the region, so every secret in it is replaced.' },
-      { t: 'The region was neither modified nor read, so the existing keys remain valid', why: 'Reading leaves stored bytes unchanged, so no digest comparison can show that reading did not happen.' },
-      { t: 'The region must have been modified and restored, because attackers always alter keys', why: 'Nothing in the evidence supports a modification, and an intruder usually gains more from copying a key than from changing it.' },
-      { t: 'The provisioning record is unreliable, because a real incident would have changed the digest', why: 'That reverses the reasoning: the record is the reference, and a match is a perfectly ordinary outcome for a region nobody needed to write.' },
-    ] },
-    { q: 'Records 4423 to 4429 are missing from the device image, the chain link at 4430 fails, and 140 bytes in the log sector read `0x00`. What does the last observation add?', kind: 'arch', choices: [
-      { t: 'The records were written and later programmed over, not skipped', ok: true, why: 'Erased NOR flash reads 0xFF and programming can only clear bits. A run of 0x00 exactly seven records long is data that existed and was deliberately overwritten in place.' },
-      { t: 'The flash sector is worn out, because worn cells read as zero', why: 'Wear shows up as scattered bit errors and failed erases, not as a clean run that is exactly a whole number of records long.' },
-      { t: 'The records were never written, because unwritten flash reads as zero', why: 'Unwritten NOR flash is in the erased state, which reads as all ones.' },
-      { t: 'Power failed during those writes, leaving seven torn records', why: 'A torn write leaves one partially programmed record at the point of power loss, and the sequence numbers would not skip ahead by seven afterwards.' },
-    ] },
-    { q: 'Record 4423 is at uptime 44 s of boot 213 and reached the server at 11:36:10. Record 4430 is at uptime 1,912 s of the same boot. Which statement about the time of 4430 is correct?', kind: 'concept', choices: [
-      { t: 'About 12:07:18, a derived value good to a few seconds', ok: true, why: '1,912 − 44 = 1,868 s, or 31 min 8 s, after the anchor. The export delay and oscillator tolerance make it an estimate, and it should be labelled as derived.' },
-      { t: 'Exactly 12:08:02, because the uptime of 1,912 s is added to the server time', why: 'That adds the whole uptime to a moment that was already 44 s into the boot, counting those 44 s twice.' },
-      { t: 'It cannot be estimated, because the device clock was not synchronised in boot 213', why: 'Uptime needs no synchronised clock. One externally dated record in the same boot is enough to date the others.' },
-      { t: 'About 11:04:02, because the record precedes the anchor by 1,868 s', why: 'A higher uptime within the same boot is later, not earlier.' },
-    ] },
-    { q: 'Which containment action protects the other 409 gateways *tonight*, before any new firmware is available?', kind: 'security', choices: [
-      { t: 'Rotating the shared service password or disabling LAN-SVC by configuration', ok: true, why: 'The entry point was a credential common to every unit. Changing it, or closing the interface, removes the path on each unit without a firmware release.' },
-      { t: 'Revoking the TLS certificate of unit 0417, because it stops the intruder using the fleet', why: 'That is necessary for unit 0417 and stops a clone of it, but leaves the same password valid at every other station.' },
-      { t: 'Re-flashing unit 0417 with 2.4.1, because the downgrade is then undone', why: 'It repairs one device and changes nothing about what can be done to the others.' },
-      { t: 'Waiting for the incident report to be approved, so that actions are properly authorised', why: 'The unit\'s evidence is preserved already. Delay leaves a known-exposed credential in use across the fleet.' },
-    ] },
-    { q: 'The restoration plan ends with a negative test: offer the restored unit a signed 2.1.0 image. What result is required, and why is the test there?', kind: 'code', choices: [
-      { t: 'Refused and logged; it proves the path used in the incident is now closed', ok: true, why: 'Restoring the image without the version floor would leave the unit open to the identical downgrade. A test that exercises the abused path is the evidence that eradication, not only recovery, was done.' },
-      { t: 'Accepted; it proves the update mechanism still works after re-flashing', why: 'Acceptance of an obsolete release is the defect. A positive update test should use a current or newer release.' },
-      { t: 'Refused with a signature error; it proves the 2.1.0 signature has been revoked', why: 'The signature on 2.1.0 remains valid under the same key. The refusal must come from the version check.' },
-      { t: 'Any result; the test is only there to add a record to the new log', why: 'The outcome is the point: one of the two possible results means the unit must not be reconnected.' },
-    ] },
+    {
+      q: 'In the lab, `app_b` in the image carries a valid signature but does not match the digest the manifest lists for that region. Why does this *not* indicate a compromised signing key?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Its digest equals an archived release that was signed legitimately when it shipped',
+          ok: true,
+          why: 'A valid signature on one of your own past releases is expected. A key compromise is indicated by a valid signature on an image that was never released.',
+        },
+        {
+          t: 'Signing keys cannot be compromised when the public-key hash is stored in OTP on the device',
+          why: "OTP protects the device's copy of the public-key hash. The private key lives in the build infrastructure and can be exposed there.",
+        },
+        {
+          t: 'A signature only covers the image header, so any body would verify with it',
+          why: 'A firmware signature that left the body uncovered would be worthless; it is computed over a digest of the whole image.',
+        },
+        {
+          t: 'The manifest must be wrong, because a signed image always matches its manifest',
+          why: 'The manifest lists what a unit on this release should contain. A different genuine image in that slot is a finding about the device, not an error in the manifest.',
+        },
+      ],
+    },
+    {
+      q: 'The `secrets` region of the image matches the digest recorded at provisioning. Which statement belongs in the report?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'The region was not modified; its contents must still be treated as disclosed',
+          ok: true,
+          why: 'A digest detects writes. A release with a memory- and flash-reading shell ran with access to the region, so every secret in it is replaced.',
+        },
+        {
+          t: 'The region was neither modified nor read, so the existing keys remain valid',
+          why: 'Reading leaves stored bytes unchanged, so no digest comparison can show that reading did not happen.',
+        },
+        {
+          t: 'The region must have been modified and restored, because attackers always alter keys',
+          why: 'Nothing in the evidence supports a modification, and an intruder usually gains more from copying a key than from changing it.',
+        },
+        {
+          t: 'The provisioning record is unreliable, because a real incident would have changed the digest',
+          why: 'That reverses the reasoning: the record is the reference, and a match is a perfectly ordinary outcome for a region nobody needed to write.',
+        },
+      ],
+    },
+    {
+      q: 'Records 4423 to 4429 are missing from the device image, the chain link at 4430 fails, and 140 bytes in the log sector read `0x00`. What does the last observation add?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'The records were written and later programmed over, not skipped',
+          ok: true,
+          why: 'Erased NOR flash reads 0xFF and programming can only clear bits. A run of 0x00 exactly seven records long is data that existed and was deliberately overwritten in place.',
+        },
+        {
+          t: 'The flash sector is worn out, because worn cells read as zero',
+          why: 'Wear shows up as scattered bit errors and failed erases, not as a clean run that is exactly a whole number of records long.',
+        },
+        {
+          t: 'The records were never written, because unwritten flash reads as zero',
+          why: 'Unwritten NOR flash is in the erased state, which reads as all ones.',
+        },
+        {
+          t: 'Power failed during those writes, leaving seven torn records',
+          why: 'A torn write leaves one partially programmed record at the point of power loss, and the sequence numbers would not skip ahead by seven afterwards.',
+        },
+      ],
+    },
+    {
+      q: 'Record 4423 is at uptime 44 s of boot 213 and reached the server at 11:36:10. Record 4430 is at uptime 1,912 s of the same boot. Which statement about the time of 4430 is correct?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'About 12:07:18, a derived value good to a few seconds',
+          ok: true,
+          why: '1,912 − 44 = 1,868 s, or 31 min 8 s, after the anchor. The export delay and oscillator tolerance make it an estimate, and it should be labelled as derived.',
+        },
+        {
+          t: 'Exactly 12:08:02, because the uptime of 1,912 s is added to the server time',
+          why: 'That adds the whole uptime to a moment that was already 44 s into the boot, counting those 44 s twice.',
+        },
+        {
+          t: 'It cannot be estimated, because the device clock was not synchronised in boot 213',
+          why: 'Uptime needs no synchronised clock. One externally dated record in the same boot is enough to date the others.',
+        },
+        {
+          t: 'About 11:04:02, because the record precedes the anchor by 1,868 s',
+          why: 'A higher uptime within the same boot is later, not earlier.',
+        },
+      ],
+    },
+    {
+      q: 'Which containment action protects the other 409 gateways *tonight*, before any new firmware is available?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Rotating the shared service password or disabling LAN-SVC by configuration',
+          ok: true,
+          why: 'The entry point was a credential common to every unit. Changing it, or closing the interface, removes the path on each unit without a firmware release.',
+        },
+        {
+          t: 'Revoking the TLS certificate of unit 0417, because it stops the intruder using the fleet',
+          why: 'That is necessary for unit 0417 and stops a clone of it, but leaves the same password valid at every other station.',
+        },
+        {
+          t: 'Re-flashing unit 0417 with 2.4.1, because the downgrade is then undone',
+          why: 'It repairs one device and changes nothing about what can be done to the others.',
+        },
+        {
+          t: 'Waiting for the incident report to be approved, so that actions are properly authorised',
+          why: "The unit's evidence is preserved already. Delay leaves a known-exposed credential in use across the fleet.",
+        },
+      ],
+    },
+    {
+      q: 'The restoration plan ends with a negative test: offer the restored unit a signed 2.1.0 image. What result is required, and why is the test there?',
+      kind: 'code',
+      choices: [
+        {
+          t: 'Refused and logged; it proves the path used in the incident is now closed',
+          ok: true,
+          why: 'Restoring the image without the version floor would leave the unit open to the identical downgrade. A test that exercises the abused path is the evidence that eradication, not only recovery, was done.',
+        },
+        {
+          t: 'Accepted; it proves the update mechanism still works after re-flashing',
+          why: 'Acceptance of an obsolete release is the defect. A positive update test should use a current or newer release.',
+        },
+        {
+          t: 'Refused with a signature error; it proves the 2.1.0 signature has been revoked',
+          why: 'The signature on 2.1.0 remains valid under the same key. The refusal must come from the version check.',
+        },
+        {
+          t: 'Any result; the test is only there to add a record to the new log',
+          why: 'The outcome is the point: one of the two possible results means the unit must not be reconnected.',
+        },
+      ],
+    },
   ],
   rubric: [
-    { criterion: 'Evidence handling', points: 10, evidence: 'Evidence record completed from the exhibits; states what was done well, what was lost at power-off and which external records to request.' },
-    { criterion: 'Region comparison', points: 20, evidence: 'Nine-row table with correct verdicts; app_b identified as release 2.1.0 by digest; boot_cfg and config fields interpreted; "matches" for secrets correctly limited to "not modified".' },
-    { criterion: 'Log analysis', points: 15, evidence: 'Seven-record gap found and tied to the failed chain link and the 0x00 run; server-only record identified; post-4423 records flagged as lower confidence because the MAC key was exposed.' },
-    { criterion: 'Timeline', points: 15, evidence: 'Ordered table with source and observed/derived/assumed labels; boot 213 start and record 4430 dated from the server anchor with the calculation shown; bounds for boot 215; a "no record" interval.' },
-    { criterion: 'Root-of-trust decision', points: 10, evidence: 'Correct row chosen and justified by specific observations; limits stated (OTP not yet read back); the two policy failures named.' },
-    { criterion: 'Containment plan', points: 10, evidence: 'Device and fleet actions with reasons; indicators listed; shared password rotation; an interim block on downgrade; reversibility marked.' },
-    { criterion: 'Restoration plan', points: 10, evidence: 'Trusted path and verified image source; full erase; three secrets replaced; version floor set; read-back comparison; negative downgrade test as gate; evidence retained.' },
-    { criterion: 'Incident report', points: 10, evidence: 'One page, follows the template, readable without the exhibits; unknowns listed; recommendations each have an owner and trace to a finding.' },
+    {
+      criterion: 'Evidence handling',
+      points: 10,
+      evidence:
+        'Evidence record completed from the exhibits; states what was done well, what was lost at power-off and which external records to request.',
+    },
+    {
+      criterion: 'Region comparison',
+      points: 20,
+      evidence:
+        'Nine-row table with correct verdicts; app_b identified as release 2.1.0 by digest; boot_cfg and config fields interpreted; "matches" for secrets correctly limited to "not modified".',
+    },
+    {
+      criterion: 'Log analysis',
+      points: 15,
+      evidence:
+        'Seven-record gap found and tied to the failed chain link and the 0x00 run; server-only record identified; post-4423 records flagged as lower confidence because the MAC key was exposed.',
+    },
+    {
+      criterion: 'Timeline',
+      points: 15,
+      evidence:
+        'Ordered table with source and observed/derived/assumed labels; boot 213 start and record 4430 dated from the server anchor with the calculation shown; bounds for boot 215; a "no record" interval.',
+    },
+    {
+      criterion: 'Root-of-trust decision',
+      points: 10,
+      evidence:
+        'Correct row chosen and justified by specific observations; limits stated (OTP not yet read back); the two policy failures named.',
+    },
+    {
+      criterion: 'Containment plan',
+      points: 10,
+      evidence:
+        'Device and fleet actions with reasons; indicators listed; shared password rotation; an interim block on downgrade; reversibility marked.',
+    },
+    {
+      criterion: 'Restoration plan',
+      points: 10,
+      evidence:
+        'Trusted path and verified image source; full erase; three secrets replaced; version floor set; read-back comparison; negative downgrade test as gate; evidence retained.',
+    },
+    {
+      criterion: 'Incident report',
+      points: 10,
+      evidence:
+        'One page, follows the template, readable without the exhibits; unknowns listed; recommendations each have an owner and trace to a finding.',
+    },
   ],
 };

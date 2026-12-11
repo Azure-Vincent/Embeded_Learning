@@ -5,7 +5,8 @@ const learning = {
   id: 'fnd-how-to-learn',
   title: 'How this course works and how engineers learn',
   minutes: 35,
-  summary: 'Predict, attempt, explain. Why reading is not the same as being able to do it, and how to read the two tables in a datasheet that keep parts alive.',
+  summary:
+    'Predict, attempt, explain. Why reading is not the same as being able to do it, and how to read the two tables in a datasheet that keep parts alive.',
   skills: ['fnd-learn-loop', 'fnd-datasheet'],
   blocks: [
     `## What a tutorial leaves out
@@ -40,7 +41,12 @@ Three habits close that gap. The course is built around them.
 Experienced engineers work the same way. Before a measurement they say "I expect about 1.6 V here". If the meter
 reads 3.3 V they have learned something in one second. Without the expectation, 3.3 V is just a number.`,
 
-    { t: 'callout', kind: 'why', title: 'Why the course hides solutions until you try', md: `Every exercise keeps its solution locked until you have submitted an answer or used the hints. This is deliberate. If the solution is visible, your eyes go to it, it looks reasonable, and you never discover that you could not have produced it.` },
+    {
+      t: 'callout',
+      kind: 'why',
+      title: 'Why the course hides solutions until you try',
+      md: `Every exercise keeps its solution locked until you have submitted an answer or used the hints. This is deliberate. If the solution is visible, your eyes go to it, it looks reasonable, and you never discover that you could not have produced it.`,
+    },
 
     `## How progress is earned here
 
@@ -60,7 +66,12 @@ The app records evidence, not page views.
 The distinction between the last two levels matters. A simulation that behaves correctly proves your reasoning matches
 the model. It does not prove your wiring, your power supply or your solder joints.`,
 
-    { t: 'callout', kind: 'sim', title: 'Simulated results and physical results are different kinds of evidence', md: `The interactive tools in this course are **models**. A simulated multimeter never has a flat battery, a simulated wire never has a broken strand inside its insulation, and a simulated pin does not die when you overload it. Each tool states what it leaves out. When you write up a result, say which kind it is: "simulated in the Workbench" or "measured on my board with my meter". Nothing in this course's own material was run on physical hardware, so where a lesson says "you should see", treat it as a prediction to check, not as a measurement someone made.` },
+    {
+      t: 'callout',
+      kind: 'sim',
+      title: 'Simulated results and physical results are different kinds of evidence',
+      md: `The interactive tools in this course are **models**. A simulated multimeter never has a flat battery, a simulated wire never has a broken strand inside its insulation, and a simulated pin does not die when you overload it. Each tool states what it leaves out. When you write up a result, say which kind it is: "simulated in the Workbench" or "measured on my board with my meter". Nothing in this course's own material was run on physical hardware, so where a lesson says "you should see", treat it as a prediction to check, not as a measurement someone made.`,
+    },
 
     `## Keep a lab notebook
 
@@ -81,7 +92,12 @@ Write the observation even when it matches the prediction, and especially when i
 (left menu, **Lab notebook**) stored in your browser; you can download it as Markdown. A paper notebook or a text file
 in your project's Git repository works just as well. The tool does not matter. The habit does.`,
 
-    { t: 'callout', kind: 'mistake', title: 'Changing three things and noting none', md: `Swapping the cable, moving a wire and re-flashing all at once may get a dead board working, but it does not show which change fixed it. The fault will come back and you will be no faster at finding it. Change one thing, write it down, test.` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Changing three things and noting none',
+      md: `Swapping the cable, moving a wire and re-flashing all at once may get a dead board working, but it does not show which change fixed it. The fault will come back and you will be no faster at finding it. Change one thing, write it down, test.`,
+    },
 
     `## Reading a datasheet: the two tables that keep parts alive
 
@@ -99,7 +115,11 @@ A third table, usually called **DC characteristics** or **electrical characteris
 inside the recommended range: what voltage counts as a logic 1 on an input, how far an output voltage sags when you
 draw current from it.`,
 
-    { t: 'ascii', caption: 'Illustrative excerpt. The part is invented and so are the numbers; the layout and wording are what you will find in most microcontroller datasheets.', text: `EXAMPLE-MCU (fictional)
+    {
+      t: 'ascii',
+      caption:
+        'Illustrative excerpt. The part is invented and so are the numbers; the layout and wording are what you will find in most microcontroller datasheets.',
+      text: `EXAMPLE-MCU (fictional)
 
 Table 5. Absolute maximum ratings
  Symbol  Parameter                               Min    Max        Unit
@@ -120,7 +140,8 @@ Table 9. DC characteristics (VDD = 3.3 V, TA = 25 C)
  VIH     Input high voltage                      0.75*VDD   -          V
  VIL     Input low voltage                       -          0.25*VDD   V
  VOH     Output high voltage     IOH = 8 mA      VDD - 0.4  -          V
- VOL     Output low voltage      IOL = 8 mA      -          0.4        V` },
+ VOL     Output low voltage      IOL = 8 mA      -          0.4        V`,
+    },
 
     `### Worked example: may I drive this LED?
 
@@ -141,23 +162,55 @@ Given: an LED to be run at 20 mA, for a bright indicator, straight from an outpu
 The same reasoning applies to the buzzer example at the start of this lesson: its current exceeded what the pin and
 the supply were specified for.`,
 
-    { t: 'predict', q: `Using the excerpt above: the supply is 3.3 V. A sensor module powered from 5 V drives its output to 5 V when active. You connect that output directly to an input pin of the example part. What happens, according to the datasheet?`, choices: [
-      { t: 'It reads as logic 1 and nothing else happens: 5 V is well above VIH, and a higher level only adds noise margin.', why: `It is above VIH, so it would read as 1, but you have checked only the table that describes behaviour. Look at what Table 5 allows on a pin.` },
-      { t: 'It exceeds the absolute maximum pin voltage, so damage is possible.', ok: true, why: `VIN max is VDD + 0.3 V = 3.6 V. 5 V is 1.4 V beyond the stress limit. It would also read as logic 1, which is what makes the mistake easy to miss.` },
-      { t: 'It reads as logic 0, because 5 V lies outside the valid input range and out-of-range inputs are treated as low.', why: `Logic thresholds do not work that way. Anything above VIH is a 1. The question is whether the pin survives being held there.` },
-    ], reveal: `The limit is written relative to VDD because of how the pin is built: a protection diode runs from the pin to the supply rail. Raise the pin more than a diode drop above VDD and that diode conducts, pushing current into the supply rail through a structure that was never meant to carry it continuously. The part may work for a while and fail later, which is the worst kind of fault to debug. You will design the fix, a voltage divider or level shifter, in the Electronics section.` },
+    {
+      t: 'predict',
+      q: `Using the excerpt above: the supply is 3.3 V. A sensor module powered from 5 V drives its output to 5 V when active. You connect that output directly to an input pin of the example part. What happens, according to the datasheet?`,
+      choices: [
+        {
+          t: 'It reads as logic 1 and nothing else happens: 5 V is well above VIH, and a higher level only adds noise margin.',
+          why: `It is above VIH, so it would read as 1, but you have checked only the table that describes behaviour. Look at what Table 5 allows on a pin.`,
+        },
+        {
+          t: 'It exceeds the absolute maximum pin voltage, so damage is possible.',
+          ok: true,
+          why: `VIN max is VDD + 0.3 V = 3.6 V. 5 V is 1.4 V beyond the stress limit. It would also read as logic 1, which is what makes the mistake easy to miss.`,
+        },
+        {
+          t: 'It reads as logic 0, because 5 V lies outside the valid input range and out-of-range inputs are treated as low.',
+          why: `Logic thresholds do not work that way. Anything above VIH is a 1. The question is whether the pin survives being held there.`,
+        },
+      ],
+      reveal: `The limit is written relative to VDD because of how the pin is built: a protection diode runs from the pin to the supply rail. Raise the pin more than a diode drop above VDD and that diode conducts, pushing current into the supply rail through a structure that was never meant to carry it continuously. The part may work for a while and fail later, which is the worst kind of fault to debug. You will design the fix, a voltage divider or level shifter, in the Electronics section.`,
+    },
 
-    { t: 'exercise', prompt: `Still using the fictional excerpt. You want eight LEDs lit at the same time, each from its own output pin, each at the 8 mA for which VOH is specified. What total current do the I/O pins supply, in mA? Then decide whether it respects the *total* limit in Table 5.`, hints: [
-      `Where does the current for each LED come from, and through which pins of the chip does all of it finally enter and leave?`,
-      `The LEDs are on separate output pins, so each pin carries one LED's current, but the currents add inside the chip. Two rows of Table 5 apply: one per pin, one for all pins together.`,
-      `Total = number of pins × current per pin. Compare the per-pin figure with the IIO row and the total with the SIIO row.`,
-    ], answer: { type: 'number', value: 64, tol: 0.5, unit: 'mA', why: '64 mA is under the 200 mA total, so both the per-pin and total limits are respected.' }, solution: `8 pins × 8 mA = **64 mA**. The per-pin figure (8 mA) is inside the specified condition, and the total (64 mA) is far below the 200 mA absolute maximum for all pins together.
+    {
+      t: 'exercise',
+      prompt: `Still using the fictional excerpt. You want eight LEDs lit at the same time, each from its own output pin, each at the 8 mA for which VOH is specified. What total current do the I/O pins supply, in mA? Then decide whether it respects the *total* limit in Table 5.`,
+      hints: [
+        `Where does the current for each LED come from, and through which pins of the chip does all of it finally enter and leave?`,
+        `The LEDs are on separate output pins, so each pin carries one LED's current, but the currents add inside the chip. Two rows of Table 5 apply: one per pin, one for all pins together.`,
+        `Total = number of pins × current per pin. Compare the per-pin figure with the IIO row and the total with the SIIO row.`,
+      ],
+      answer: {
+        type: 'number',
+        value: 64,
+        tol: 0.5,
+        unit: 'mA',
+        why: '64 mA is under the 200 mA total, so both the per-pin and total limits are respected.',
+      },
+      solution: `8 pins × 8 mA = **64 mA**. The per-pin figure (8 mA) is inside the specified condition, and the total (64 mA) is far below the 200 mA absolute maximum for all pins together.
 
 The total limit exists because all the pin currents flow through the same supply and ground pins and bond wires of the chip. A design can respect every per-pin limit and still exceed the total, for example 30 LEDs at 8 mA each (240 mA). Always check both rows.
 
-One caution about what this check proves. Table 5 is still a stress table, so "below 200 mA" means "not in the damage region", and 64 mA is comfortably clear of it. A design that needed 190 mA would pass the same arithmetic and would be a bad design: look for a recommended or characterised total in the operating-conditions and DC tables, and if the datasheet gives none, keep a wide margin.` },
+One caution about what this check proves. Table 5 is still a stress table, so "below 200 mA" means "not in the damage region", and 64 mA is comfortably clear of it. A design that needed 190 mA would pass the same arithmetic and would be a bad design: look for a recommended or characterised total in the operating-conditions and DC tables, and if the datasheet gives none, keep a wide margin.`,
+    },
 
-    { t: 'callout', kind: 'mistake', title: 'Designing to "typical"', md: `Datasheet tables have Min, Typ and Max columns. *Typical* describes an average part at room temperature and is not guaranteed. If your circuit only works when a parameter is at its typical value, some of the parts you buy will not work. Design so the circuit works at the guaranteed Min and Max.` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Designing to "typical"',
+      md: `Datasheet tables have Min, Typ and Max columns. *Typical* describes an average part at room temperature and is not guaranteed. If your circuit only works when a parameter is at its typical value, some of the parts you buy will not work. Design so the circuit works at the guaranteed Min and Max.`,
+    },
 
     `## Finding these numbers in a real datasheet
 
@@ -176,7 +229,13 @@ If you cannot find a limit you need, that absence is information: you may not as
 
 The tool below is a model of the worked example: an LED and a series resistor on an output pin. Set **Pin current limit** to the 8 mA of the fictional Table 9, then move the resistor and watch the current readout against that limit. Find the smallest standard resistor that keeps the pin inside it, then tick **Leave the resistor out** to see what a tutorial circuit that "works" can hide. The resistor arithmetic behind the readout is the subject of the Electronics section; here, concentrate on which number you are comparing with which limit.`,
 
-    { t: 'widget', name: 'led-resistor', props: { vsupply: 3.3, vf: 2.0 }, caption: 'A model, not a measurement: the LED is a fixed voltage drop and the pin an ideal source. The 8 mA figure is this lesson\'s fictional part, not any real chip\'s limit.' },
+    {
+      t: 'widget',
+      name: 'led-resistor',
+      props: { vsupply: 3.3, vf: 2.0 },
+      caption:
+        "A model, not a measurement: the LED is a fixed voltage drop and the pin an ideal source. The 8 mA figure is this lesson's fictional part, not any real chip's limit.",
+    },
 
     `## Harder application: a real datasheet
 
@@ -193,41 +252,132 @@ Write the section numbers and values in a notebook entry titled "ESP32 electrica
 quote those numbers for you. Finding them is the skill, and a number copied from a course is one more thing that
 could be out of date.`,
 
-    { t: 'refs', items: [
-      { title: 'Espressif: ESP32 Series Datasheet', url: 'https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf', note: 'URL loads (it redirects to documentation.espressif.com). In version 5.3 the tables this exercise asks for are in section 5 (Tables 5-1 to 5-3); check the version on the title page of the copy you open.' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'Espressif: ESP32 Series Datasheet',
+          url: 'https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf',
+          note: 'URL loads (it redirects to documentation.espressif.com). In version 5.3 the tables this exercise asks for are in section 5 (Tables 5-1 to 5-3); check the version on the title page of the copy you open.',
+        },
+      ],
+    },
   ],
   quiz: [
-    { kind: 'concept', q: `You answer a quiz question wrongly, read the explanation, and answer it correctly on the second try. How does this count toward mastering the lesson?`, choices: [
-      { t: `It counts as correct for this attempt, because what matters is that you reached the right answer in the end.`, why: `After the feedback you are recognising the answer, not producing it. The score is meant to measure what you knew before the explanation.` },
-      { t: `It does not count for this attempt; only first-try answers are scored, and you can retake the assessment later.`, ok: true, why: `The score is the fraction right first time. Retaking after review is the intended route.` },
-      { t: `It counts as half a mark, because the second try shows partial understanding of the idea.`, why: `There is no partial credit. An answer chosen after reading the feedback shows recognition, and the score is meant to record what you could produce before it.` },
-    ] },
-    { kind: 'concept', q: `You finish a lab using only the simulator and record it as "completed without hardware". What does the skills matrix show for the skills in that lab?`, choices: [
-      { t: '"Built in a lab", one level below "Verified on hardware".', ok: true, why: `The matrix separates evidence from a model and evidence from a physical board.` },
-      { t: '"Verified on hardware", because the simulation produced the correct output.', why: `A model agreeing with your reasoning says nothing about wiring, supply or parts. The matrix keeps those apart for that reason.` },
-      { t: 'Nothing; labs done in simulation are not recorded.', why: `Simulation is real evidence of reasoning and is recorded. It is just labelled for what it is.` },
-    ] },
-    { kind: 'circuit', q: `A part's absolute maximum supply voltage is 3.9 V and its recommended maximum is 3.6 V. Your regulator's output can be anywhere from 3.5 V to 3.8 V depending on load. Is this acceptable?`, choices: [
-      { t: 'Yes: 3.8 V is below 3.9 V, so the part is never damaged and therefore works.', why: `"Not damaged" and "works as specified" are different promises. Between the two limits the manufacturer guarantees neither behaviour nor lifetime.` },
-      { t: `No: above 3.6 V the part's specifications are no longer guaranteed.`, ok: true, why: `You design inside the recommended operating conditions. The absolute maximum is a stress limit, not a target.` },
-      { t: 'Yes, as long as the typical output of the regulator is 3.6 V or less.', why: `A design has to hold at the extremes the regulator is allowed to reach, not only at its typical value.` },
-    ] },
-    { kind: 'concept', q: `Which notebook entry will be most useful when the same fault returns in a month?`, choices: [
-      { t: `"Fixed the serial problem after about two hours. Tried lots of things: cables, drivers, a reboot, a reflash. Works now, so do not touch the setup. Remember this for next time."`, why: `It lists activity, not evidence: no symptom, no single change tied to a result, and "lots of things" cannot be repeated next month.` },
-      { t: `"No output on /dev/ttyUSB0 at 115200; expected boot log. Swapped the USB cable only: port now in dmesg, log visible. Old cable has no data lines; labelled it."`, ok: true, why: `It has the symptom, the expectation, the single change, the observation and the conclusion.` },
-      { t: `A sharp, well-lit photo of the working board and its wiring from above, with the date and time in the file name and no accompanying text.`, why: `A photo helps with wiring, but it cannot say what was wrong before or which change mattered.` },
-    ] },
-    { kind: 'circuit', q: `A datasheet specifies VOL ≤ 0.4 V "at IOL = 4 mA". You sink 15 mA through that pin, which is below the absolute maximum pin current. What can you say about the pin's low-level voltage?`, choices: [
-      { t: `It is still at most 0.4 V, because 15 mA is within the pin's absolute maximum rating and the limit holds up to there.`, why: `The 0.4 V figure is tied to its test condition. At nearly four times that current the output transistor drops more voltage.` },
-      { t: `It is not specified: higher than at 4 mA, by an amount the datasheet does not promise.`, ok: true, why: `A guarantee applies only under its stated condition. Outside it you are relying on unspecified behaviour.` },
-      { t: `It is 1.5 V, because VOL scales in proportion to the current: 0.4 V × 15 / 4.`, why: `Scaling linearly assumes a fixed output resistance. The datasheet gives a limit at one condition, not a resistance you can extrapolate from with confidence.` },
-    ] },
-    { kind: 'concept', q: `Before powering a new circuit you write "expect about 1.65 V at the divider midpoint". The meter reads 3.3 V. What is the value of having written the prediction?`, choices: [
-      { t: `None: the measurement is what matters, and a reading of 3.3 V is the same fact whether or not you guessed first.`, why: `Without an expectation, 3.3 V would look like a perfectly ordinary number and you would move on.` },
-      { t: `It turns the reading into evidence: something in the lower half of the divider is not connected the way you think.`, ok: true, why: `The mismatch localises the fault before you have touched anything.` },
-      { t: `It shows the meter is faulty, since a correctly built divider cannot read the full supply voltage.`, why: `That is one hypothesis, but the reading equals the supply voltage, which is exactly what an open lower resistor would give. Test the simplest explanation first.` },
-    ] },
+    {
+      kind: 'concept',
+      q: `You answer a quiz question wrongly, read the explanation, and answer it correctly on the second try. How does this count toward mastering the lesson?`,
+      choices: [
+        {
+          t: `It counts as correct for this attempt, because what matters is that you reached the right answer in the end.`,
+          why: `After the feedback you are recognising the answer, not producing it. The score is meant to measure what you knew before the explanation.`,
+        },
+        {
+          t: `It does not count for this attempt; only first-try answers are scored, and you can retake the assessment later.`,
+          ok: true,
+          why: `The score is the fraction right first time. Retaking after review is the intended route.`,
+        },
+        {
+          t: `It counts as half a mark, because the second try shows partial understanding of the idea.`,
+          why: `There is no partial credit. An answer chosen after reading the feedback shows recognition, and the score is meant to record what you could produce before it.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `You finish a lab using only the simulator and record it as "completed without hardware". What does the skills matrix show for the skills in that lab?`,
+      choices: [
+        {
+          t: '"Built in a lab", one level below "Verified on hardware".',
+          ok: true,
+          why: `The matrix separates evidence from a model and evidence from a physical board.`,
+        },
+        {
+          t: '"Verified on hardware", because the simulation produced the correct output.',
+          why: `A model agreeing with your reasoning says nothing about wiring, supply or parts. The matrix keeps those apart for that reason.`,
+        },
+        {
+          t: 'Nothing; labs done in simulation are not recorded.',
+          why: `Simulation is real evidence of reasoning and is recorded. It is just labelled for what it is.`,
+        },
+      ],
+    },
+    {
+      kind: 'circuit',
+      q: `A part's absolute maximum supply voltage is 3.9 V and its recommended maximum is 3.6 V. Your regulator's output can be anywhere from 3.5 V to 3.8 V depending on load. Is this acceptable?`,
+      choices: [
+        {
+          t: 'Yes: 3.8 V is below 3.9 V, so the part is never damaged and therefore works.',
+          why: `"Not damaged" and "works as specified" are different promises. Between the two limits the manufacturer guarantees neither behaviour nor lifetime.`,
+        },
+        {
+          t: `No: above 3.6 V the part's specifications are no longer guaranteed.`,
+          ok: true,
+          why: `You design inside the recommended operating conditions. The absolute maximum is a stress limit, not a target.`,
+        },
+        {
+          t: 'Yes, as long as the typical output of the regulator is 3.6 V or less.',
+          why: `A design has to hold at the extremes the regulator is allowed to reach, not only at its typical value.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `Which notebook entry will be most useful when the same fault returns in a month?`,
+      choices: [
+        {
+          t: `"Fixed the serial problem after about two hours. Tried lots of things: cables, drivers, a reboot, a reflash. Works now, so do not touch the setup. Remember this for next time."`,
+          why: `It lists activity, not evidence: no symptom, no single change tied to a result, and "lots of things" cannot be repeated next month.`,
+        },
+        {
+          t: `"No output on /dev/ttyUSB0 at 115200; expected boot log. Swapped the USB cable only: port now in dmesg, log visible. Old cable has no data lines; labelled it."`,
+          ok: true,
+          why: `It has the symptom, the expectation, the single change, the observation and the conclusion.`,
+        },
+        {
+          t: `A sharp, well-lit photo of the working board and its wiring from above, with the date and time in the file name and no accompanying text.`,
+          why: `A photo helps with wiring, but it cannot say what was wrong before or which change mattered.`,
+        },
+      ],
+    },
+    {
+      kind: 'circuit',
+      q: `A datasheet specifies VOL ≤ 0.4 V "at IOL = 4 mA". You sink 15 mA through that pin, which is below the absolute maximum pin current. What can you say about the pin's low-level voltage?`,
+      choices: [
+        {
+          t: `It is still at most 0.4 V, because 15 mA is within the pin's absolute maximum rating and the limit holds up to there.`,
+          why: `The 0.4 V figure is tied to its test condition. At nearly four times that current the output transistor drops more voltage.`,
+        },
+        {
+          t: `It is not specified: higher than at 4 mA, by an amount the datasheet does not promise.`,
+          ok: true,
+          why: `A guarantee applies only under its stated condition. Outside it you are relying on unspecified behaviour.`,
+        },
+        {
+          t: `It is 1.5 V, because VOL scales in proportion to the current: 0.4 V × 15 / 4.`,
+          why: `Scaling linearly assumes a fixed output resistance. The datasheet gives a limit at one condition, not a resistance you can extrapolate from with confidence.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `Before powering a new circuit you write "expect about 1.65 V at the divider midpoint". The meter reads 3.3 V. What is the value of having written the prediction?`,
+      choices: [
+        {
+          t: `None: the measurement is what matters, and a reading of 3.3 V is the same fact whether or not you guessed first.`,
+          why: `Without an expectation, 3.3 V would look like a perfectly ordinary number and you would move on.`,
+        },
+        {
+          t: `It turns the reading into evidence: something in the lower half of the divider is not connected the way you think.`,
+          ok: true,
+          why: `The mismatch localises the fault before you have touched anything.`,
+        },
+        {
+          t: `It shows the meter is faulty, since a correctly built divider cannot read the full supply voltage.`,
+          why: `That is one hypothesis, but the reading equals the supply voltage, which is exactly what an open lower resistor would give. Test the simplest explanation first.`,
+        },
+      ],
+    },
   ],
 };
 
@@ -235,7 +385,8 @@ const bench = {
   id: 'fnd-bench',
   title: 'Your hardware bench in three tiers',
   minutes: 45,
-  summary: 'What to buy first, what to add later, what each instrument is for, which boards are for learning and which are competition hardware, and how to stay safe.',
+  summary:
+    'What to buy first, what to add later, what each instrument is for, which boards are for learning and which are competition hardware, and how to stay safe.',
   skills: ['fnd-bench-plan', 'fnd-safety'],
   blocks: [
     `## What bench equipment is for
@@ -265,7 +416,12 @@ Enough to build and debug every circuit in the Electronics and ESP32 sections.
 | Digital multimeter | Measure voltage, resistance, continuity, current | **Continuity mode with a beeper** is the feature you will use most. Auto-ranging saves mistakes. Fused current inputs. Brand is unimportant at these voltages |
 | USB **data** cable | Power, flashing and serial console | Must carry data. See the warning below |`,
 
-    { t: 'callout', kind: 'warn', title: 'Charge-only USB cables', md: `Many cables shipped with power banks, lamps and headphones have only the two power wires. The board's power LED lights, so everything looks fine, but the computer never sees a device: nothing appears in \`lsusb\`, no \`/dev/ttyUSB0\`, and flashing fails with "port not found". This is one of the most common first-day faults. Test a new cable once with a device you know enumerates, then label it.` },
+    {
+      t: 'callout',
+      kind: 'warn',
+      title: 'Charge-only USB cables',
+      md: `Many cables shipped with power banks, lamps and headphones have only the two power wires. The board's power LED lights, so everything looks fine, but the computer never sees a device: nothing appears in \`lsusb\`, no \`/dev/ttyUSB0\`, and flashing fails with "port not found". This is one of the most common first-day faults. Test a new cable once with a device you know enumerates, then label it.`,
+    },
 
     `### A first taste: reading a resistor
 
@@ -273,7 +429,13 @@ Resistor kits arrive in paper strips, and loose resistors end up mixed on the de
 bands. Try a few in the tool below, then check a real resistor from your kit against your multimeter. The meter is the
 authority; band colours are easy to misread under warm light (red, orange and brown especially).`,
 
-    { t: 'widget', name: 'resistor-code', props: { mode: 'explore' }, caption: 'Set the bands of a resistor from your kit and compare the value with your meter reading. Expect the reading to be within the tolerance band, not exactly equal.' },
+    {
+      t: 'widget',
+      name: 'resistor-code',
+      props: { mode: 'explore' },
+      caption:
+        'Set the bands of a resistor from your kit and compare the value with your meter reading. Expect the reading to be within the tolerance band, not exactly equal.',
+    },
 
     `## Tier 2: intermediate
 
@@ -320,11 +482,16 @@ teams normally receive or are told exactly what to obtain. What the public refer
 Earlier years used entirely different hardware (AVR, PSoC, Zynq FPGA boards, TI Tiva C) and some years were emulated
 only. The eCTF section covers that history.`,
 
-    { t: 'callout', kind: 'decision', title: 'Do not buy competition boards to start learning', md: `**Choice:** learn on an ESP32 and a general Cortex-M board first; buy competition hardware only once you have read that year's official rules.
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Do not buy competition boards to start learning',
+      md: `**Choice:** learn on an ESP32 and a general Cortex-M board first; buy competition hardware only once you have read that year's official rules.
 
 **Why:** the competition target changes between years, the organisers may supply boards or require a specific revision, and the skills that transfer (reading a datasheet, a debugger, a bus capture, a threat model) are not specific to one chip. A MAX78000FTHR bought today is useful for studying the 2024 and 2025 designs, not for a future season on different silicon. The 2026 board (MSP-LITO-L2228) cannot be bought at all; the board you can buy for studying the 2026 design is TI's LP-MSPM0L2228 LaunchPad, which the 2026 rules call "largely interchangeable" and for which MITRE publishes a separate bootloader image.
 
-**When the other choice is right:** if you are on a team for a specific year, or you want to reproduce a past year's reference design exactly, get that year's board, and check the rules site for that year before paying.` },
+**When the other choice is right:** if you are on a team for a specific year, or you want to reproduce a past year's reference design exactly, get that year's board, and check the rules site for that year before paying.`,
+    },
 
     `## Electrical safety for low-voltage work
 
@@ -359,22 +526,38 @@ weakened. Sensible habits are enough for dev-board work: touch a grounded metal 
 plugged-in desktop PC, a grounded bench supply) before handling boards, hold boards by their edges, keep them in
 their antistatic bags when stored, and avoid working on carpet in synthetic clothing in dry weather.`,
 
-    { t: 'predict', q: `You plug a new ESP32 board into your Ubuntu machine with a cable that came with a power bank. The board's red power LED lights. You run \`lsusb\` before and after plugging in. What do you expect to see, and what does each outcome tell you?`, reveal: `If the cable is charge-only, \`lsusb\` shows **exactly the same list** before and after. The power LED proves only that the two power wires are intact. The absence of a new USB device localises the fault to everything *before* the operating system's drivers: cable, connector, or the board's USB bridge chip. It cannot be a permissions problem or a wrong baud rate, because those only matter once a device exists.
+    {
+      t: 'predict',
+      q: `You plug a new ESP32 board into your Ubuntu machine with a cable that came with a power bank. The board's red power LED lights. You run \`lsusb\` before and after plugging in. What do you expect to see, and what does each outcome tell you?`,
+      reveal: `If the cable is charge-only, \`lsusb\` shows **exactly the same list** before and after. The power LED proves only that the two power wires are intact. The absence of a new USB device localises the fault to everything *before* the operating system's drivers: cable, connector, or the board's USB bridge chip. It cannot be a permissions problem or a wrong baud rate, because those only matter once a device exists.
 
 If a new line does appear (for example a "CP210x UART Bridge" or "CH340 serial converter" entry), the cable carries data and the next thing to check is the device node, which is the subject of the next lesson.
 
-This is the pattern for the whole course: choose the observation that splits the possible causes in half.` },
+This is the pattern for the whole course: choose the observation that splits the possible causes in half.`,
+    },
 
-    { t: 'exercise', prompt: `You want to capture an SPI bus running at 8 MHz with a logic analyser. Using the rule of thumb from the table (sample at least four times the bit rate), what is the minimum sample rate in MS/s? Then decide whether a common low-cost analyser advertised at 24 MS/s is adequate for this bus.`, hints: [
-      `One megasample per second (MS/s) is one million samples per second. The bit rate here is 8 million bits per second.`,
-      `Four samples per bit: multiply the bit rate by four.`,
-    ], answer: { type: 'number', value: 32, tol: 0.5, unit: 'MS/s', why: 'A 24 MS/s analyser gives only three samples per bit here, so it is not adequate for this bus.' }, solution: `4 × 8 MHz = **32 MS/s** minimum. A 24 MS/s analyser takes three samples per clock period. It will show activity, but with so few samples per bit the measured edge positions are wrong by up to a third of a bit, and the SPI decoder will sometimes sample data on the wrong side of a clock edge and report wrong bytes.
+    {
+      t: 'exercise',
+      prompt: `You want to capture an SPI bus running at 8 MHz with a logic analyser. Using the rule of thumb from the table (sample at least four times the bit rate), what is the minimum sample rate in MS/s? Then decide whether a common low-cost analyser advertised at 24 MS/s is adequate for this bus.`,
+      hints: [
+        `One megasample per second (MS/s) is one million samples per second. The bit rate here is 8 million bits per second.`,
+        `Four samples per bit: multiply the bit rate by four.`,
+      ],
+      answer: {
+        type: 'number',
+        value: 32,
+        tol: 0.5,
+        unit: 'MS/s',
+        why: 'A 24 MS/s analyser gives only three samples per bit here, so it is not adequate for this bus.',
+      },
+      solution: `4 × 8 MHz = **32 MS/s** minimum. A 24 MS/s analyser takes three samples per clock period. It will show activity, but with so few samples per bit the measured edge positions are wrong by up to a third of a bit, and the SPI decoder will sometimes sample data on the wrong side of a clock edge and report wrong bytes.
 
 Your options: slow the bus down while debugging (most SPI devices are happy at 1 MHz, where 24 MS/s gives 24 samples per bit), or use a faster analyser. Slowing the bus is free and is what engineers usually do first.
 
 The same 24 MS/s analyser is more than enough for UART at 115200 baud (about 208 samples per bit) and I2C at 100 kHz or 400 kHz.
 
-A logic analyser also only records whether each sample was above or below its threshold. If the *shape* of the edge is the problem, you need the oscilloscope.` },
+A logic analyser also only records whether each sample was above or below its threshold. If the *shape* of the edge is the problem, you need the oscilloscope.`,
+    },
 
     `## Harder application: plan a purchase
 
@@ -391,36 +574,120 @@ Write a notebook entry answering:
 There is no single correct answer. A good answer names the observation each tool would give you, not just the tool.`,
   ],
   quiz: [
-    { kind: 'circuit', q: `A board's power LED is on, but the computer shows no new USB device at all. Which cause fits this observation best?`, choices: [
-      { t: `Your user is not in the dialout group, so the system hides the device.`, why: `Group membership controls who may open a device node. Here no device has been detected at all, so there is nothing to be denied access to.` },
-      { t: 'The cable has power wires but no data wires.', ok: true, why: `Power present and no enumeration is the signature of a charge-only cable (or a damaged data line).` },
-      { t: 'The baud rate in the terminal is wrong.', why: `Baud rate affects the bytes on an open port. The computer has not even created a port.` },
-    ] },
-    { kind: 'concept', q: `You are buying a USB-to-UART adapter to listen to the serial pins of a 3.3 V microcontroller. Which property matters most?`, choices: [
-      { t: `It supports baud rates well above the 115200 that most consoles use.`, why: `Nearly every adapter exceeds the rates used for consoles. Speed will not protect the pin you connect it to.` },
-      { t: `Its logic level is 3.3 V, or can be switched to 3.3 V with a jumper.`, ok: true, why: `An adapter that drives 5 V onto its TX line can exceed the absolute maximum input voltage of a 3.3 V pin.` },
-      { t: `It exposes the DTR and RTS lines as well as TX, RX and ground.`, why: `Those lines help with automatic reset on some boards. They do nothing to make the adapter electrically compatible with the pin you connect it to.` },
-    ] },
-    { kind: 'concept', q: `A teammate says: "eCTF uses the MAX78000FTHR, so let's all buy one to prepare for next season." What is the accurate response?`, choices: [
-      { t: `Reasonable: eCTF has used the MAX78000FTHR for two seasons running, so the organisers have clearly standardised on it.`, why: `The public reference designs show the target changing across years, including a change of vendor and CPU core between 2025 and 2026.` },
-      { t: `That board was the 2024 and 2025 target; 2026 uses a TI MSPM0L2228. Check the rules for your season first.`, ok: true, why: `Competition hardware is specified per year, and the official rules for that year are the authority.` },
-      { t: `Unnecessary: eCTF is run entirely in emulation, so teams never need to buy or handle physical boards.`, why: `Some past years were emulated, but recent years use physical microcontroller boards.` },
-    ] },
-    { kind: 'circuit', q: `Why does a bench supply with an adjustable current limit protect a first prototype better than powering it straight from a battery pack?`, choices: [
-      { t: `It regulates the voltage more accurately than a battery, so the parts are never stressed by a rail that is slightly too high.`, why: `Accuracy is helpful but does not limit the damage from a wiring mistake.` },
-      { t: `A wiring mistake draws only the small current you allowed, and shows up as a reading.`, ok: true, why: `Limiting fault current limits heating, which is what destroys parts and tracks.` },
-      { t: `It isolates the circuit from mains earth, so static discharge from your hands cannot reach the parts through the supply.`, why: `A supply's current limit acts on current drawn from its output. It does nothing about static discharge from your hand.` },
-    ] },
-    { kind: 'circuit', q: `You need to move a jumper on a powered breadboard to a neighbouring row. What is the right procedure, and why?`, choices: [
-      { t: `Move it quickly and carefully; contact lasting a few milliseconds is too brief to damage anything.`, why: `A wire that touches the wrong row for a few milliseconds can still put a supply rail on a pin or short two outputs. Damage does not need long.` },
-      { t: 'Disconnect power, move the wire, check the wiring, reconnect.', ok: true, why: `With no power there is no fault current, whatever the wire touches on its way.` },
-      { t: `Hold the reset button while moving it, so that no pin is being driven during the move.`, why: `Reset stops the program but the supply rails and pin protection structures are still live.` },
-    ] },
-    { kind: 'concept', q: `An I2C bus shows correct bytes on the logic analyser, yet the device sometimes misses its address. A colleague suspects slow, rounded rising edges. Which instrument tests that hypothesis?`, choices: [
-      { t: `The logic analyser at its highest sample rate, so that each edge is covered by many samples.`, why: `It reports only above or below a threshold at each sample. A slow edge and a fast edge look the same once they have crossed it.` },
-      { t: `An oscilloscope, which records the voltage of each edge against time.`, ok: true, why: `Edge shape is an analogue property. Only an instrument that records voltage can show it.` },
-      { t: `A multimeter on DC volts, held on the line while the bus is active.`, why: `A multimeter averages over a time far longer than one bus edge, so it cannot show an event lasting microseconds.` },
-    ] },
+    {
+      kind: 'circuit',
+      q: `A board's power LED is on, but the computer shows no new USB device at all. Which cause fits this observation best?`,
+      choices: [
+        {
+          t: `Your user is not in the dialout group, so the system hides the device.`,
+          why: `Group membership controls who may open a device node. Here no device has been detected at all, so there is nothing to be denied access to.`,
+        },
+        {
+          t: 'The cable has power wires but no data wires.',
+          ok: true,
+          why: `Power present and no enumeration is the signature of a charge-only cable (or a damaged data line).`,
+        },
+        {
+          t: 'The baud rate in the terminal is wrong.',
+          why: `Baud rate affects the bytes on an open port. The computer has not even created a port.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `You are buying a USB-to-UART adapter to listen to the serial pins of a 3.3 V microcontroller. Which property matters most?`,
+      choices: [
+        {
+          t: `It supports baud rates well above the 115200 that most consoles use.`,
+          why: `Nearly every adapter exceeds the rates used for consoles. Speed will not protect the pin you connect it to.`,
+        },
+        {
+          t: `Its logic level is 3.3 V, or can be switched to 3.3 V with a jumper.`,
+          ok: true,
+          why: `An adapter that drives 5 V onto its TX line can exceed the absolute maximum input voltage of a 3.3 V pin.`,
+        },
+        {
+          t: `It exposes the DTR and RTS lines as well as TX, RX and ground.`,
+          why: `Those lines help with automatic reset on some boards. They do nothing to make the adapter electrically compatible with the pin you connect it to.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `A teammate says: "eCTF uses the MAX78000FTHR, so let's all buy one to prepare for next season." What is the accurate response?`,
+      choices: [
+        {
+          t: `Reasonable: eCTF has used the MAX78000FTHR for two seasons running, so the organisers have clearly standardised on it.`,
+          why: `The public reference designs show the target changing across years, including a change of vendor and CPU core between 2025 and 2026.`,
+        },
+        {
+          t: `That board was the 2024 and 2025 target; 2026 uses a TI MSPM0L2228. Check the rules for your season first.`,
+          ok: true,
+          why: `Competition hardware is specified per year, and the official rules for that year are the authority.`,
+        },
+        {
+          t: `Unnecessary: eCTF is run entirely in emulation, so teams never need to buy or handle physical boards.`,
+          why: `Some past years were emulated, but recent years use physical microcontroller boards.`,
+        },
+      ],
+    },
+    {
+      kind: 'circuit',
+      q: `Why does a bench supply with an adjustable current limit protect a first prototype better than powering it straight from a battery pack?`,
+      choices: [
+        {
+          t: `It regulates the voltage more accurately than a battery, so the parts are never stressed by a rail that is slightly too high.`,
+          why: `Accuracy is helpful but does not limit the damage from a wiring mistake.`,
+        },
+        {
+          t: `A wiring mistake draws only the small current you allowed, and shows up as a reading.`,
+          ok: true,
+          why: `Limiting fault current limits heating, which is what destroys parts and tracks.`,
+        },
+        {
+          t: `It isolates the circuit from mains earth, so static discharge from your hands cannot reach the parts through the supply.`,
+          why: `A supply's current limit acts on current drawn from its output. It does nothing about static discharge from your hand.`,
+        },
+      ],
+    },
+    {
+      kind: 'circuit',
+      q: `You need to move a jumper on a powered breadboard to a neighbouring row. What is the right procedure, and why?`,
+      choices: [
+        {
+          t: `Move it quickly and carefully; contact lasting a few milliseconds is too brief to damage anything.`,
+          why: `A wire that touches the wrong row for a few milliseconds can still put a supply rail on a pin or short two outputs. Damage does not need long.`,
+        },
+        {
+          t: 'Disconnect power, move the wire, check the wiring, reconnect.',
+          ok: true,
+          why: `With no power there is no fault current, whatever the wire touches on its way.`,
+        },
+        {
+          t: `Hold the reset button while moving it, so that no pin is being driven during the move.`,
+          why: `Reset stops the program but the supply rails and pin protection structures are still live.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `An I2C bus shows correct bytes on the logic analyser, yet the device sometimes misses its address. A colleague suspects slow, rounded rising edges. Which instrument tests that hypothesis?`,
+      choices: [
+        {
+          t: `The logic analyser at its highest sample rate, so that each edge is covered by many samples.`,
+          why: `It reports only above or below a threshold at each sample. A slow edge and a fast edge look the same once they have crossed it.`,
+        },
+        {
+          t: `An oscilloscope, which records the voltage of each edge against time.`,
+          ok: true,
+          why: `Edge shape is an analogue property. Only an instrument that records voltage can show it.`,
+        },
+        {
+          t: `A multimeter on DC volts, held on the line while the bus is active.`,
+          why: `A multimeter averages over a time far longer than one bus edge, so it cannot show an event lasting microseconds.`,
+        },
+      ],
+    },
   ],
 };
 
@@ -428,7 +695,8 @@ const linux = {
   id: 'fnd-linux',
   title: 'Linux command line and Ubuntu setup for embedded work',
   minutes: 50,
-  summary: 'The shell commands you actually need, how a USB board becomes /dev/ttyUSB0, why you need the dialout group, and what quietly steals serial ports.',
+  summary:
+    'The shell commands you actually need, how a USB board becomes /dev/ttyUSB0, why you need the dialout group, and what quietly steals serial ports.',
   skills: ['fnd-linux-serial'],
   blocks: [
     `## Why serial ports fail on Linux, and where the causes are recorded
@@ -491,7 +759,11 @@ Two shell behaviours cause most beginner confusion:
 Most development boards do not connect the microcontroller's serial pins straight to USB. A small **USB-to-UART
 bridge** chip sits between them.`,
 
-    { t: 'figure', caption: 'The path from your terminal program to the microcontroller. Each arrow is a place where the chain can break, and each has its own way to check.', svg: `<svg viewBox="0 0 720 190" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="12" fill="currentColor">
+    {
+      t: 'figure',
+      caption:
+        'The path from your terminal program to the microcontroller. Each arrow is a place where the chain can break, and each has its own way to check.',
+      svg: `<svg viewBox="0 0 720 190" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="12" fill="currentColor">
 <g fill="var(--surface)" stroke="var(--line)" stroke-width="1.5">
 <rect x="8" y="40" width="120" height="60" rx="6"/><rect x="160" y="40" width="120" height="60" rx="6"/><rect x="312" y="40" width="110" height="60" rx="6"/><rect x="454" y="40" width="120" height="60" rx="6"/><rect x="606" y="40" width="106" height="60" rx="6"/>
 </g>
@@ -511,7 +783,8 @@ bridge** chip sits between them.`,
 <text x="590" y="130">bytes on the wire?</text><text x="590" y="144">logic analyser</text>
 </g>
 <text x="8" y="176" fill="var(--muted)" font-size="11">On boards with native USB (for example the USB Serial/JTAG controller in ESP32-S3, C3 and C6) the bridge is inside the chip.</text>
-</svg>` },
+</svg>`,
+    },
 
     `When you plug the cable in, this happens in order:
 
@@ -537,7 +810,13 @@ board may come back as \`ttyUSB1\`.
 \`dmesg\` prints the kernel's log. With \`-w\` it keeps running and shows new lines as they arrive. Start it, then
 plug in the board.`,
 
-    { t: 'code', lang: 'bash', status: 'reviewed', caption: 'Representative output for a board with a CP2102 bridge. Your timestamps, bus numbers and chip will differ. On some systems dmesg needs sudo.', code: `$ sudo dmesg -w
+    {
+      t: 'code',
+      lang: 'bash',
+      status: 'reviewed',
+      caption:
+        'Representative output for a board with a CP2102 bridge. Your timestamps, bus numbers and chip will differ. On some systems dmesg needs sudo.',
+      code: `$ sudo dmesg -w
 [ 1042.118] usb 1-2: new full-speed USB device number 7 using xhci_hcd
 [ 1042.267] usb 1-2: New USB device found, idVendor=10c4, idProduct=ea60
 [ 1042.267] usb 1-2: Product: CP2102 USB to UART Bridge Controller
@@ -547,13 +826,27 @@ plug in the board.`,
 $ lsusb
 Bus 001 Device 007: ID 10c4:ea60 Silicon Labs CP210x UART Bridge
 $ ls -l /dev/ttyUSB0
-crw-rw---- 1 root dialout 188, 0 Nov 13 10:02 /dev/ttyUSB0`, explain: [
-      { lines: '2', md: `The host controller saw a device connect. If you plug in and **no line appears at all**, the fault is electrical: cable, connector or board.` },
-      { lines: '3-4', md: `Enumeration succeeded: the device reported its vendor ID (\`10c4\`) and product ID (\`ea60\`). These two numbers are what drivers and udev rules match on.` },
-      { lines: '5-6', md: `The \`cp210x\` driver claimed the device and created \`ttyUSB0\`. This last line is the one that tells you which node to use.` },
-      { lines: '9', md: `\`lsusb\` shows the same IDs. Use it for a quick before-and-after comparison.` },
-      { lines: '11', md: `The node is a character device (\`c\`), owned by user \`root\` and group \`dialout\`. The mode \`rw-rw----\` gives read and write to the owner and the group, and **nothing** to everyone else.` },
-    ] },
+crw-rw---- 1 root dialout 188, 0 Nov 13 10:02 /dev/ttyUSB0`,
+      explain: [
+        {
+          lines: '2',
+          md: `The host controller saw a device connect. If you plug in and **no line appears at all**, the fault is electrical: cable, connector or board.`,
+        },
+        {
+          lines: '3-4',
+          md: `Enumeration succeeded: the device reported its vendor ID (\`10c4\`) and product ID (\`ea60\`). These two numbers are what drivers and udev rules match on.`,
+        },
+        {
+          lines: '5-6',
+          md: `The \`cp210x\` driver claimed the device and created \`ttyUSB0\`. This last line is the one that tells you which node to use.`,
+        },
+        { lines: '9', md: `\`lsusb\` shows the same IDs. Use it for a quick before-and-after comparison.` },
+        {
+          lines: '11',
+          md: `The node is a character device (\`c\`), owned by user \`root\` and group \`dialout\`. The mode \`rw-rw----\` gives read and write to the owner and the group, and **nothing** to everyone else.`,
+        },
+      ],
+    },
 
     `## Permissions: the dialout group
 
@@ -563,21 +856,56 @@ from dial-up modems). A normal user is not in that group, so falls under "everyo
 
 The fix is to add your user to the group once:`,
 
-    { t: 'code', lang: 'bash', status: 'reviewed', code: `sudo usermod -aG dialout "$USER"
+    {
+      t: 'code',
+      lang: 'bash',
+      status: 'reviewed',
+      code: `sudo usermod -aG dialout "$USER"
 # log out of the desktop session and back in (or reboot), then:
-id -nG`, explain: [
-      { lines: '1', md: `\`-G dialout\` names the group; \`-a\` means *append*. Without \`-a\`, \`usermod -G\` **replaces** your supplementary groups with just this one, which on a desktop system removes you from \`sudo\` among others. Always type \`-aG\`.` },
-      { lines: '2', md: `Group membership is read when a login session starts. Terminals you already have open keep the old list.` },
-      { lines: '3', md: `Prints the groups of the *current* session. \`dialout\` must appear here. If it appears in \`getent group dialout\` but not here, you have not started a new session yet.` },
-    ] },
+id -nG`,
+      explain: [
+        {
+          lines: '1',
+          md: `\`-G dialout\` names the group; \`-a\` means *append*. Without \`-a\`, \`usermod -G\` **replaces** your supplementary groups with just this one, which on a desktop system removes you from \`sudo\` among others. Always type \`-aG\`.`,
+        },
+        {
+          lines: '2',
+          md: `Group membership is read when a login session starts. Terminals you already have open keep the old list.`,
+        },
+        {
+          lines: '3',
+          md: `Prints the groups of the *current* session. \`dialout\` must appear here. If it appears in \`getent group dialout\` but not here, you have not started a new session yet.`,
+        },
+      ],
+    },
 
-    { t: 'callout', kind: 'mistake', title: 'Fixing permissions with sudo or chmod 666', md: `\`sudo idf.py flash\` appears to work, but it runs the whole build as root: files in your \`build\` directory become root-owned and the next ordinary build fails with permission errors of its own. \`sudo chmod 666 /dev/ttyUSB0\` works until you unplug the board, because the node is created fresh each time. Both treat the symptom. Group membership fixes the cause once.` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Fixing permissions with sudo or chmod 666',
+      md: `\`sudo idf.py flash\` appears to work, but it runs the whole build as root: files in your \`build\` directory become root-owned and the next ordinary build fails with permission errors of its own. \`sudo chmod 666 /dev/ttyUSB0\` works until you unplug the board, because the node is created fresh each time. Both treat the symptom. Group membership fixes the cause once.`,
+    },
 
-    { t: 'predict', q: `You run \`sudo usermod -aG dialout "$USER"\`. It prints nothing, which means it succeeded. Without closing the terminal, you immediately run the flash command again. What happens?`, choices: [
-      { t: 'It works: the group was added, and the kernel checks membership each time a file is opened.', why: `The group database was updated, but a running session does not re-read it. Check what \`id -nG\` prints in that same terminal.` },
-      { t: 'Permission denied again, until you start a new login session.', ok: true, why: `A process inherits its group list from the session that started it, and that list was fixed at login.` },
-      { t: 'It fails because usermod needs the board unplugged.', why: `\`usermod\` edits the account database. It has no connection to any device.` },
-    ], reveal: `Every process carries a list of group IDs, copied from its parent. Your terminal got its list from the desktop session, which got it at login. Editing \`/etc/group\` changes what the *next* login will receive. Logging out of the desktop and back in is the reliable fix; a reboot always works. \`newgrp dialout\` starts a sub-shell with the new group for a quick test, but only that one shell is affected.` },
+    {
+      t: 'predict',
+      q: `You run \`sudo usermod -aG dialout "$USER"\`. It prints nothing, which means it succeeded. Without closing the terminal, you immediately run the flash command again. What happens?`,
+      choices: [
+        {
+          t: 'It works: the group was added, and the kernel checks membership each time a file is opened.',
+          why: `The group database was updated, but a running session does not re-read it. Check what \`id -nG\` prints in that same terminal.`,
+        },
+        {
+          t: 'Permission denied again, until you start a new login session.',
+          ok: true,
+          why: `A process inherits its group list from the session that started it, and that list was fixed at login.`,
+        },
+        {
+          t: 'It fails because usermod needs the board unplugged.',
+          why: `\`usermod\` edits the account database. It has no connection to any device.`,
+        },
+      ],
+      reveal: `Every process carries a list of group IDs, copied from its parent. Your terminal got its list from the desktop session, which got it at login. Editing \`/etc/group\` changes what the *next* login will receive. Logging out of the desktop and back in is the reliable fix; a reboot always works. \`newgrp dialout\` starts a sub-shell with the new group for a quick test, but only that one shell is affected.`,
+    },
 
     `## udev rules: stable names and special cases
 
@@ -587,13 +915,29 @@ id -nG`, explain: [
 **A stable name.** With two boards connected, which is \`ttyUSB0\` depends on which you plugged in first. A rule can
 create a symbolic link with a name you choose:`,
 
-    { t: 'code', lang: 'text', status: 'reviewed', caption: '/etc/udev/rules.d/99-bench.rules — one rule per line. Use the IDs your own board reports in lsusb.', code: `SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", SYMLINK+="bench_esp32", GROUP="dialout", MODE="0660"`, explain: [
-      { lines: '1', md: `Comparisons use \`==\`; assignments use \`=\` or \`+=\`. This reads: for any \`tty\` device whose USB parent has vendor \`10c4\` and product \`ea60\`, also create \`/dev/bench_esp32\` pointing at it, and set group and mode. Two identical boards share the same IDs; to tell them apart, add a match on \`ATTRS{serial}\` if the bridge chip has a unique serial number (\`udevadm info -a /dev/ttyUSB0\` lists what is available).` },
-    ] },
+    {
+      t: 'code',
+      lang: 'text',
+      status: 'reviewed',
+      caption: '/etc/udev/rules.d/99-bench.rules — one rule per line. Use the IDs your own board reports in lsusb.',
+      code: `SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", SYMLINK+="bench_esp32", GROUP="dialout", MODE="0660"`,
+      explain: [
+        {
+          lines: '1',
+          md: `Comparisons use \`==\`; assignments use \`=\` or \`+=\`. This reads: for any \`tty\` device whose USB parent has vendor \`10c4\` and product \`ea60\`, also create \`/dev/bench_esp32\` pointing at it, and set group and mode. Two identical boards share the same IDs; to tell them apart, add a match on \`ATTRS{serial}\` if the bridge chip has a unique serial number (\`udevadm info -a /dev/ttyUSB0\` lists what is available).`,
+        },
+      ],
+    },
 
-    { t: 'code', lang: 'bash', status: 'reviewed', caption: 'Apply new rules without rebooting, then replug the board.', code: `sudo udevadm control --reload-rules
+    {
+      t: 'code',
+      lang: 'bash',
+      status: 'reviewed',
+      caption: 'Apply new rules without rebooting, then replug the board.',
+      code: `sudo udevadm control --reload-rules
 sudo udevadm trigger
-ls -l /dev/bench_esp32` },
+ls -l /dev/bench_esp32`,
+    },
 
     `**Debug probes.** JTAG/SWD probes are not serial ports. Tools such as OpenOCD talk to them as raw USB devices, and
 raw USB devices are root-only by default. Probe vendors and OpenOCD ship udev rule files that grant access. You will
@@ -629,15 +973,22 @@ To see what has a port open right now:
 sudo fuser -v /dev/ttyUSB0
 \`\`\``,
 
-    { t: 'callout', kind: 'warn', title: 'Virtual machines and WSL add another link to the chain', md: `A USB device belongs to the host operating system until you hand it to the guest.
+    {
+      t: 'callout',
+      kind: 'warn',
+      title: 'Virtual machines and WSL add another link to the chain',
+      md: `A USB device belongs to the host operating system until you hand it to the guest.
 
 - **Virtual machines (VirtualBox, VMware, UTM and similar):** attach the device to the VM through the hypervisor's USB menu or a USB filter. Many boards **reset and re-enumerate** when flashing starts, sometimes with a different product ID in bootloader mode; without a filter that matches both, the device silently returns to the host in the middle of flashing. USB passthrough also adds latency, which can cause flashing timeouts at high baud rates.
 - **WSL 2 on Windows:** WSL does not see USB devices by default. Microsoft documents attaching them with the \`usbipd-win\` tool, which forwards a device from Windows into WSL. You must re-attach after each replug or board reset that re-enumerates.
 - **Docker:** a container sees only the device nodes you pass in, as they existed when the container started. Lesson 5 covers this.
 
-For the least friction while learning, use Ubuntu installed directly on the machine (dual boot is fine). If you use a VM or WSL, add "is the device attached to the guest?" as the first check in every serial problem.` },
+For the least friction while learning, use Ubuntu installed directly on the machine (dual boot is fine). If you use a VM or WSL, add "is the device attached to the guest?" as the first check in every serial problem.`,
+    },
 
-    { t: 'exercise', prompt: `You plug in an ESP32-C3 board by its native USB port. \`dmesg -w\` shows:
+    {
+      t: 'exercise',
+      prompt: `You plug in an ESP32-C3 board by its native USB port. \`dmesg -w\` shows:
 
 \`\`\`text
 usb 1-3: New USB device found, idVendor=303a, idProduct=1001
@@ -645,12 +996,21 @@ usb 1-3: Product: USB JTAG/serial debug unit
 cdc_acm 1-3:1.0: ttyACM0: USB ACM device
 \`\`\`
 
-Which device path do you give the flashing tool?`, hints: [
-      `Look for the driver name at the start of the last line and the node name it reports.`,
-      `Nodes live in \`/dev\`. The driver here is the CDC-ACM class driver, not a vendor bridge driver.`,
-    ], answer: { type: 'text', accept: ['/dev/ttyACM0'], placeholder: '/dev/…', nudge: 'Give the full path, starting with /dev/.' }, solution: `\`/dev/ttyACM0\`. The \`cdc_acm\` driver bound, so the node is an ACM device, not \`ttyUSB\`. This board has no separate bridge chip: the ESP32-C3's built-in USB Serial/JTAG controller presents a standard CDC-ACM serial port (and a JTAG interface) directly.
+Which device path do you give the flashing tool?`,
+      hints: [
+        `Look for the driver name at the start of the last line and the node name it reports.`,
+        `Nodes live in \`/dev\`. The driver here is the CDC-ACM class driver, not a vendor bridge driver.`,
+      ],
+      answer: {
+        type: 'text',
+        accept: ['/dev/ttyACM0'],
+        placeholder: '/dev/…',
+        nudge: 'Give the full path, starting with /dev/.',
+      },
+      solution: `\`/dev/ttyACM0\`. The \`cdc_acm\` driver bound, so the node is an ACM device, not \`ttyUSB\`. This board has no separate bridge chip: the ESP32-C3's built-in USB Serial/JTAG controller presents a standard CDC-ACM serial port (and a JTAG interface) directly.
 
-If you had typed \`/dev/ttyUSB0\` from habit, the tool would report that the port does not exist, and you might have gone looking for a cable fault. Read the last \`dmesg\` line rather than assuming.` },
+If you had typed \`/dev/ttyUSB0\` from habit, the tool would report that the port does not exist, and you might have gone looking for a cable fault. Read the last \`dmesg\` line rather than assuming.`,
+    },
 
     `## Harder application: diagnose from the log
 
@@ -671,16 +1031,26 @@ ch341-uart ttyUSB0: ch341-uart converter now disconnected from ttyUSB0
 Before reading on, write down: (1) Is the cable broken? Which lines prove your answer? (2) What is the cause?
 (3) What is the fix, and how will you verify it?`,
 
-    { t: 'exercise', prompt: `Answer part (2): which program is responsible for the port disappearing? Give its name.`, hints: [
-      `The cable carried enough data for the device to report a vendor ID, a product ID and a product string.`,
-      `Read the two lines after "now attached to ttyUSB0". Another program is named.`,
-    ], answer: { type: 'text', accept: ['brltty', 'the brltty (service|daemon|package)', 'brltty (service|daemon|package)'], placeholder: 'program name' }, solution: `**brltty.**
+    {
+      t: 'exercise',
+      prompt: `Answer part (2): which program is responsible for the port disappearing? Give its name.`,
+      hints: [
+        `The cable carried enough data for the device to report a vendor ID, a product ID and a product string.`,
+        `Read the two lines after "now attached to ttyUSB0". Another program is named.`,
+      ],
+      answer: {
+        type: 'text',
+        accept: ['brltty', 'the brltty (service|daemon|package)', 'brltty (service|daemon|package)'],
+        placeholder: 'program name',
+      },
+      solution: `**brltty.**
 
 1. The cable is fine. Lines 1 to 5 show full enumeration and the \`ch341\` driver attaching to \`ttyUSB0\`. A charge-only cable would produce no lines at all.
 2. brltty reconfigured the device ("\`'brltty' sets config #1\`"), which made the kernel detach the serial driver ("now disconnected from ttyUSB0").
 3. Fix: \`sudo apt remove brltty\` (if no Braille display is in use), then unplug and replug. Verify by watching \`dmesg -w\`: the "now attached to ttyUSB0" line should be the last one, and \`ls -l /dev/ttyUSB0\` should show the node still present ten seconds later.
 
-Notice what made this quick: the log was read line by line, and each line eliminated a hypothesis.` },
+Notice what made this quick: the log was read line by line, and each line eliminated a hypothesis.`,
+    },
 
     `## When the node is fine and the terminal is still empty
 
@@ -695,46 +1065,149 @@ Everything in this lesson checks the left half of the chain in the figure: enume
 
 The simulated bench below starts where this lesson stops: the port opens, and the terminal is empty. Gather evidence, including the loopback test, before you choose a diagnosis. Decoding the waveforms it shows is taught in the Protocols section; for now read them only as "edges present" or "no edges".`,
 
-    { t: 'widget', name: 'protocol-debug', props: { scenario: 'tx-rx-swapped' }, caption: 'Simulation of a bench fault. Each check you run is one observation; note which hypotheses it removes before you run the next.' },
+    {
+      t: 'widget',
+      name: 'protocol-debug',
+      props: { scenario: 'tx-rx-swapped' },
+      caption:
+        'Simulation of a bench fault. Each check you run is one observation; note which hypotheses it removes before you run the next.',
+    },
 
-    { t: 'refs', items: [
-      { title: 'Espressif: Establish serial connection with ESP32 (ESP-IDF docs source)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/get-started/establish-serial-connection.rst', note: 'Includes the dialout group step for Linux.' },
-      { title: 'Espressif: USB Serial/JTAG controller console', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-guides/usb-serial-jtag-console.rst' },
-      { title: 'Microsoft: Connect USB devices to WSL', url: 'https://learn.microsoft.com/en-us/windows/wsl/connect-usb' },
-      { title: 'udev(7) manual page', url: 'https://www.freedesktop.org/software/systemd/man/latest/udev.html' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'Espressif: Establish serial connection with ESP32 (ESP-IDF docs source)',
+          url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/get-started/establish-serial-connection.rst',
+          note: 'Includes the dialout group step for Linux.',
+        },
+        {
+          title: 'Espressif: USB Serial/JTAG controller console',
+          url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-guides/usb-serial-jtag-console.rst',
+        },
+        {
+          title: 'Microsoft: Connect USB devices to WSL',
+          url: 'https://learn.microsoft.com/en-us/windows/wsl/connect-usb',
+        },
+        { title: 'udev(7) manual page', url: 'https://www.freedesktop.org/software/systemd/man/latest/udev.html' },
+      ],
+    },
   ],
   quiz: [
-    { kind: 'concept', q: `\`ls -l /dev/ttyUSB0\` prints \`crw-rw---- 1 root dialout ...\`. Your user is in the groups \`sudo\` and \`plugdev\` only. What happens when a program you run tries to open the port?`, choices: [
-      { t: `It opens, because members of the sudo group are administrators and may use any device.`, why: `Membership of \`sudo\` lets you *run commands with sudo*. It does not give your ordinary processes any extra file access.` },
-      { t: `Permission denied: you are neither the owner nor in the owning group, and "others" have no access.`, ok: true, why: `The last three permission characters are \`---\`. Your process falls into that class.` },
-      { t: `It opens read-only, because any user may read a device node and only writing is restricted.`, why: `Read access for others would show as \`r--\` in the last three characters. Here they are all dashes.` },
-    ] },
-    { kind: 'concept', q: `Why must ESP-IDF's environment script be run as \`. ./export.sh\` and not \`./export.sh\`?`, choices: [
-      { t: `The leading dot runs it with the privileges it needs to install tools into system directories.`, why: `The dot has nothing to do with privileges. It is the shell's "read and execute in this shell" command.` },
-      { t: `It must change the environment of your current shell, not of a child.`, ok: true, why: `A child process cannot change its parent's environment. Sourcing runs the lines in the current shell.` },
-      { t: `The script has no execute permission, and the dot is the shell's way to run a file that lacks it.`, why: `Even with execute permission, running it as a program would set the variables in a child shell and then discard them.` },
-    ] },
-    { kind: 'circuit', q: `A board appears as \`/dev/ttyACM0\` instead of \`/dev/ttyUSB0\`. What does that tell you about its hardware?`, choices: [
-      { t: `Something is misconfigured: USB serial devices should appear as ttyUSB, and ACM is a fallback name.`, why: `Both names are normal. They reflect which kernel driver is in use.` },
-      { t: `Its USB interface presents the standard CDC-ACM serial class, not a vendor-specific bridge chip's protocol.`, ok: true, why: `The \`cdc_acm\` driver creates \`ttyACM\` nodes; bridge-chip drivers create \`ttyUSB\` nodes.` },
-      { t: `It is a modem-class device, so it runs at a fixed baud rate that the host cannot change.`, why: `The node name says nothing about speed. It reflects the driver that bound.` },
-    ] },
-    { kind: 'concept', q: `After plugging in a board, the first flashing attempt fails with "port is busy" and a second attempt ten seconds later succeeds. \`dmesg\` shows the port attached and staying attached. Which explanation fits?`, choices: [
-      { t: `A charge-only cable, which delays enumeration until the second attempt.`, why: `With no data wires the port would never appear and the second attempt could not succeed.` },
-      { t: `ModemManager probing the new serial port for a few seconds after it appears.`, ok: true, why: `It opens new ports briefly to look for a modem, then lets go. That matches "busy at first, fine later".` },
-      { t: `Your user is missing from the dialout group, and the first attempt triggers the access request.`, why: `A missing group gives "permission denied" every time. It would not clear up by itself after ten seconds.` },
-    ] },
-    { kind: 'concept', q: `You type \`sudo usermod -G dialout $USER\`, leaving out \`-a\`. What is the consequence?`, choices: [
-      { t: `Nothing different: -a is the default behaviour whenever -G names a single group.`, why: `The flag changes the meaning of \`-G\` from "add to" to "set to exactly".` },
-      { t: `All your other supplementary groups, such as sudo, are dropped at your next login.`, ok: true, why: `Without \`-a\`, \`-G\` sets the complete list. Recovering can require a rescue boot.` },
-      { t: `The command refuses to run and prints an error, because -G requires -a on modern systems.`, why: `It succeeds silently, which is what makes this mistake dangerous.` },
-    ] },
-    { kind: 'concept', q: `In a virtual machine, flashing starts, then fails halfway with "device disconnected". On the host OS a new USB device notification appears at the same moment. What most likely happened?`, choices: [
-      { t: `The board re-enumerated during flashing and the hypervisor returned the new device to the host, not the guest.`, ok: true, why: `Passthrough is per device. A reset that changes how the board identifies itself needs a filter that matches the new identity too.` },
-      { t: `The guest's dialout group membership is checked again when a device resets, and the check failed.`, why: `Group membership does not expire during a session, and it would not make a device show up on the host.` },
-      { t: `The flashing baud rate was too low, so the transfer timed out and the device dropped off the bus.`, why: `A low baud rate makes flashing slow. It does not make a USB device move from guest to host.` },
-    ] },
+    {
+      kind: 'concept',
+      q: `\`ls -l /dev/ttyUSB0\` prints \`crw-rw---- 1 root dialout ...\`. Your user is in the groups \`sudo\` and \`plugdev\` only. What happens when a program you run tries to open the port?`,
+      choices: [
+        {
+          t: `It opens, because members of the sudo group are administrators and may use any device.`,
+          why: `Membership of \`sudo\` lets you *run commands with sudo*. It does not give your ordinary processes any extra file access.`,
+        },
+        {
+          t: `Permission denied: you are neither the owner nor in the owning group, and "others" have no access.`,
+          ok: true,
+          why: `The last three permission characters are \`---\`. Your process falls into that class.`,
+        },
+        {
+          t: `It opens read-only, because any user may read a device node and only writing is restricted.`,
+          why: `Read access for others would show as \`r--\` in the last three characters. Here they are all dashes.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `Why must ESP-IDF's environment script be run as \`. ./export.sh\` and not \`./export.sh\`?`,
+      choices: [
+        {
+          t: `The leading dot runs it with the privileges it needs to install tools into system directories.`,
+          why: `The dot has nothing to do with privileges. It is the shell's "read and execute in this shell" command.`,
+        },
+        {
+          t: `It must change the environment of your current shell, not of a child.`,
+          ok: true,
+          why: `A child process cannot change its parent's environment. Sourcing runs the lines in the current shell.`,
+        },
+        {
+          t: `The script has no execute permission, and the dot is the shell's way to run a file that lacks it.`,
+          why: `Even with execute permission, running it as a program would set the variables in a child shell and then discard them.`,
+        },
+      ],
+    },
+    {
+      kind: 'circuit',
+      q: `A board appears as \`/dev/ttyACM0\` instead of \`/dev/ttyUSB0\`. What does that tell you about its hardware?`,
+      choices: [
+        {
+          t: `Something is misconfigured: USB serial devices should appear as ttyUSB, and ACM is a fallback name.`,
+          why: `Both names are normal. They reflect which kernel driver is in use.`,
+        },
+        {
+          t: `Its USB interface presents the standard CDC-ACM serial class, not a vendor-specific bridge chip's protocol.`,
+          ok: true,
+          why: `The \`cdc_acm\` driver creates \`ttyACM\` nodes; bridge-chip drivers create \`ttyUSB\` nodes.`,
+        },
+        {
+          t: `It is a modem-class device, so it runs at a fixed baud rate that the host cannot change.`,
+          why: `The node name says nothing about speed. It reflects the driver that bound.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `After plugging in a board, the first flashing attempt fails with "port is busy" and a second attempt ten seconds later succeeds. \`dmesg\` shows the port attached and staying attached. Which explanation fits?`,
+      choices: [
+        {
+          t: `A charge-only cable, which delays enumeration until the second attempt.`,
+          why: `With no data wires the port would never appear and the second attempt could not succeed.`,
+        },
+        {
+          t: `ModemManager probing the new serial port for a few seconds after it appears.`,
+          ok: true,
+          why: `It opens new ports briefly to look for a modem, then lets go. That matches "busy at first, fine later".`,
+        },
+        {
+          t: `Your user is missing from the dialout group, and the first attempt triggers the access request.`,
+          why: `A missing group gives "permission denied" every time. It would not clear up by itself after ten seconds.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `You type \`sudo usermod -G dialout $USER\`, leaving out \`-a\`. What is the consequence?`,
+      choices: [
+        {
+          t: `Nothing different: -a is the default behaviour whenever -G names a single group.`,
+          why: `The flag changes the meaning of \`-G\` from "add to" to "set to exactly".`,
+        },
+        {
+          t: `All your other supplementary groups, such as sudo, are dropped at your next login.`,
+          ok: true,
+          why: `Without \`-a\`, \`-G\` sets the complete list. Recovering can require a rescue boot.`,
+        },
+        {
+          t: `The command refuses to run and prints an error, because -G requires -a on modern systems.`,
+          why: `It succeeds silently, which is what makes this mistake dangerous.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `In a virtual machine, flashing starts, then fails halfway with "device disconnected". On the host OS a new USB device notification appears at the same moment. What most likely happened?`,
+      choices: [
+        {
+          t: `The board re-enumerated during flashing and the hypervisor returned the new device to the host, not the guest.`,
+          ok: true,
+          why: `Passthrough is per device. A reset that changes how the board identifies itself needs a filter that matches the new identity too.`,
+        },
+        {
+          t: `The guest's dialout group membership is checked again when a device resets, and the check failed.`,
+          why: `Group membership does not expire during a session, and it would not make a device show up on the host.`,
+        },
+        {
+          t: `The flashing baud rate was too low, so the transfer timed out and the device dropped off the bus.`,
+          why: `A low baud rate makes flashing slow. It does not make a USB device move from guest to host.`,
+        },
+      ],
+    },
   ],
 };
 

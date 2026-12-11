@@ -33,7 +33,8 @@ int main(void)
     return ticks == 250u ? 0 : 1;
 }`;
 
-const MAKEFILE = 'CC      := gcc\nCFLAGS  := -Wall -Wextra -std=c11 -O1\nOBJS    := main.o blink_math.o\n\nblink_demo: $(OBJS)\n\t$(CC) $(CFLAGS) -o $@ $^\n\n%.o: %.c blink_math.h\n\t$(CC) $(CFLAGS) -c -o $@ $<\n\n.PHONY: clean\nclean:\n\trm -f blink_demo $(OBJS)';
+const MAKEFILE =
+  'CC      := gcc\nCFLAGS  := -Wall -Wextra -std=c11 -O1\nOBJS    := main.o blink_math.o\n\nblink_demo: $(OBJS)\n\t$(CC) $(CFLAGS) -o $@ $^\n\n%.o: %.c blink_math.h\n\t$(CC) $(CFLAGS) -c -o $@ $<\n\n.PHONY: clean\nclean:\n\trm -f blink_demo $(OBJS)';
 
 const CMAKELISTS = String.raw`cmake_minimum_required(VERSION 3.16)
 project(blink_demo C)
@@ -72,7 +73,8 @@ int main(void)
     return got == expected ? 0 : 1;
 }`;
 
-const HP_STARTER = String.raw`#include <stdint.h>
+const HP_STARTER =
+  String.raw`#include <stdint.h>
 #include <stdio.h>
 
 /* Half-period of a blink, in timer ticks, for a given blink frequency.
@@ -84,7 +86,8 @@ uint32_t half_period_ticks(uint32_t tick_hz, uint32_t blink_hz)
 }
 ` + HP_HARNESS;
 
-const HP_SOLUTION = String.raw`#include <stdint.h>
+const HP_SOLUTION =
+  String.raw`#include <stdint.h>
 #include <stdio.h>
 
 uint32_t half_period_ticks(uint32_t tick_hz, uint32_t blink_hz)
@@ -127,7 +130,8 @@ const toolchains = {
   id: 'fnd-toolchains',
   title: 'Toolchains and build systems',
   minutes: 60,
-  summary: 'What a cross-compiler is, how to read a Makefile and a CMakeLists.txt, how to install ESP-IDF on Ubuntu, and when PlatformIO is the better choice.',
+  summary:
+    'What a cross-compiler is, how to read a Makefile and a CMakeLists.txt, how to install ESP-IDF on Ubuntu, and when PlatformIO is the better choice.',
   skills: ['fnd-toolchain', 'fnd-idf-install'],
   blocks: [
     `## What a toolchain and a build system do
@@ -186,7 +190,12 @@ The same family of tools comes with each compiler, with the same prefix: \`arm-n
 \`-size\` (how big is each section), \`-nm\` (list symbols), \`-gdb\` (debugger). On Ubuntu the multi-architecture
 debugger is packaged as \`gdb-multiarch\`.`,
 
-    { t: 'callout', kind: 'note', title: 'How to find out which compiler a build really used', md: `Do not guess from the documentation. CMake-based projects, including ESP-IDF, can write a file named \`compile_commands.json\` into the build directory. It contains the exact compiler command line for every source file. Open it and read the first entry: the compiler's full path, every \`-I\` include path and every \`-D\` definition are there. For a Makefile project, \`make V=1\` or \`make -n\` usually prints the commands.` },
+    {
+      t: 'callout',
+      kind: 'note',
+      title: 'How to find out which compiler a build really used',
+      md: `Do not guess from the documentation. CMake-based projects, including ESP-IDF, can write a file named \`compile_commands.json\` into the build directory. It contains the exact compiler command line for every source file. Open it and read the first entry: the compiler's full path, every \`-I\` include path and every \`-D\` definition are there. For a Makefile project, \`make V=1\` or \`make -n\` usually prints the commands.`,
+    },
 
     `## Make: rebuild only what changed
 
@@ -205,18 +214,62 @@ Here is a complete small project. The function computes how many timer ticks an 
 the kind of pure logic you can and should test on your PC before it goes near a board.`,
 
     { t: 'code', lang: 'c', status: 'host-tested', caption: 'blink_math.h', code: BLINK_H },
-    { t: 'code', lang: 'c', status: 'host-tested', caption: 'blink_math.c', code: BLINK_C, explain: [
-      { lines: '5-7', md: `Division by zero is undefined behaviour in C. On a Cortex-M0+ with no divide instruction it would call a library routine; on other cores it may raise a fault. The guard makes the behaviour defined on every target.` },
-      { lines: '8', md: `Integer division truncates. The \`u\` suffix keeps the arithmetic unsigned so the result does not depend on the width of \`int\` on the target.` },
-    ] },
-    { t: 'code', lang: 'c', status: 'host-tested', caption: 'main.c — a host-side check. The exit status is 0 only if the result is right.', code: MAIN_C },
-    { t: 'code', lang: 'makefile', status: 'host-tested', caption: 'Makefile. The indented lines must start with a TAB character, not spaces.', code: MAKEFILE, explain: [
-      { lines: '1-3', md: `Variables. \`:=\` assigns immediately. \`CC\` is the conventional name for the C compiler: change this one line to \`arm-none-eabi-gcc\` (and add target flags) and the same rules cross-compile. That substitution is the heart of every embedded Makefile.` },
-      { lines: '5-6', md: `The first rule is the default goal. It says: \`blink_demo\` depends on the two object files; to make it, run the compiler as a **linker**. \`$@\` expands to the target name (\`blink_demo\`) and \`$^\` to all prerequisites (\`main.o blink_math.o\`).` },
-      { lines: '8-9', md: `A **pattern rule**: any \`something.o\` is built from \`something.c\`, and also depends on \`blink_math.h\`. \`-c\` means compile only, do not link. \`$<\` is the first prerequisite (the \`.c\` file). Listing the header as a prerequisite is what makes Make recompile when the header changes.` },
-      { lines: '11-13', md: `\`clean\` is not a file, so it is declared \`.PHONY\`; otherwise a file that happened to be called \`clean\` would stop the rule from ever running.` },
-    ] },
-    { t: 'code', lang: 'bash', status: 'host-tested', caption: 'What you should see. The second make does nothing; after editing only main.c, only main.o is recompiled.', code: `$ make
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'host-tested',
+      caption: 'blink_math.c',
+      code: BLINK_C,
+      explain: [
+        {
+          lines: '5-7',
+          md: `Division by zero is undefined behaviour in C. On a Cortex-M0+ with no divide instruction it would call a library routine; on other cores it may raise a fault. The guard makes the behaviour defined on every target.`,
+        },
+        {
+          lines: '8',
+          md: `Integer division truncates. The \`u\` suffix keeps the arithmetic unsigned so the result does not depend on the width of \`int\` on the target.`,
+        },
+      ],
+    },
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'host-tested',
+      caption: 'main.c — a host-side check. The exit status is 0 only if the result is right.',
+      code: MAIN_C,
+    },
+    {
+      t: 'code',
+      lang: 'makefile',
+      status: 'host-tested',
+      caption: 'Makefile. The indented lines must start with a TAB character, not spaces.',
+      code: MAKEFILE,
+      explain: [
+        {
+          lines: '1-3',
+          md: `Variables. \`:=\` assigns immediately. \`CC\` is the conventional name for the C compiler: change this one line to \`arm-none-eabi-gcc\` (and add target flags) and the same rules cross-compile. That substitution is the heart of every embedded Makefile.`,
+        },
+        {
+          lines: '5-6',
+          md: `The first rule is the default goal. It says: \`blink_demo\` depends on the two object files; to make it, run the compiler as a **linker**. \`$@\` expands to the target name (\`blink_demo\`) and \`$^\` to all prerequisites (\`main.o blink_math.o\`).`,
+        },
+        {
+          lines: '8-9',
+          md: `A **pattern rule**: any \`something.o\` is built from \`something.c\`, and also depends on \`blink_math.h\`. \`-c\` means compile only, do not link. \`$<\` is the first prerequisite (the \`.c\` file). Listing the header as a prerequisite is what makes Make recompile when the header changes.`,
+        },
+        {
+          lines: '11-13',
+          md: `\`clean\` is not a file, so it is declared \`.PHONY\`; otherwise a file that happened to be called \`clean\` would stop the rule from ever running.`,
+        },
+      ],
+    },
+    {
+      t: 'code',
+      lang: 'bash',
+      status: 'host-tested',
+      caption:
+        'What you should see. The second make does nothing; after editing only main.c, only main.o is recompiled.',
+      code: `$ make
 gcc -Wall -Wextra -std=c11 -O1 -c -o main.o main.c
 gcc -Wall -Wextra -std=c11 -O1 -c -o blink_math.o blink_math.c
 gcc -Wall -Wextra -std=c11 -O1 -o blink_demo main.o blink_math.o
@@ -226,15 +279,36 @@ $ make
 make: 'blink_demo' is up to date.
 $ touch main.c && make
 gcc -Wall -Wextra -std=c11 -O1 -c -o main.o main.c
-gcc -Wall -Wextra -std=c11 -O1 -o blink_demo main.o blink_math.o` },
+gcc -Wall -Wextra -std=c11 -O1 -o blink_demo main.o blink_math.o`,
+    },
 
-    { t: 'callout', kind: 'mistake', title: '"Missing separator" and stale builds', md: `Two classic Makefile faults. **\`Makefile:6: *** missing separator. Stop.\`** means a command line starts with spaces instead of a TAB, usually because an editor converted it. **A change that has no effect** usually means a dependency is not listed: if the pattern rule did not name \`blink_math.h\`, editing the header would rebuild nothing and you would be testing old code. When behaviour does not match the source, run \`make clean\` and rebuild before you believe anything else. Real projects have the compiler generate header dependencies automatically (\`-MMD\`).` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: '"Missing separator" and stale builds',
+      md: `Two classic Makefile faults. **\`Makefile:6: *** missing separator. Stop.\`** means a command line starts with spaces instead of a TAB, usually because an editor converted it. **A change that has no effect** usually means a dependency is not listed: if the pattern rule did not name \`blink_math.h\`, editing the header would rebuild nothing and you would be testing old code. When behaviour does not match the source, run \`make clean\` and rebuild before you believe anything else. Real projects have the compiler generate header dependencies automatically (\`-MMD\`).`,
+    },
 
-    { t: 'predict', q: `With the Makefile above and everything already built, you edit only \`blink_math.h\` (say, you fix the comment). You run \`make\`. How many compiler commands run?`, choices: [
-      { t: 'None. Only a comment changed, so the output would be identical.', why: `Make does not read file contents. It compares modification times, and the header is now newer than the objects that depend on it.` },
-      { t: 'One: only blink_math.o, because the header belongs to blink_math.c.', why: `Check the pattern rule: which object files does it say depend on the header? Remember that \`main.c\` includes it too.` },
-      { t: 'Three: both object files are recompiled, then the program is relinked.', ok: true, why: `The pattern rule makes every \`.o\` depend on \`blink_math.h\`, and the executable depends on both objects.` },
-    ], reveal: `Make works purely from timestamps and the dependency graph. The header is a prerequisite of both objects, so both are out of date; once they are rebuilt they are newer than \`blink_demo\`, so it is relinked. This was checked on the host: \`touch blink_math.h && make\` runs exactly three commands. It is also why changing a widely included header in a large firmware project triggers a long rebuild.` },
+    {
+      t: 'predict',
+      q: `With the Makefile above and everything already built, you edit only \`blink_math.h\` (say, you fix the comment). You run \`make\`. How many compiler commands run?`,
+      choices: [
+        {
+          t: 'None. Only a comment changed, so the output would be identical.',
+          why: `Make does not read file contents. It compares modification times, and the header is now newer than the objects that depend on it.`,
+        },
+        {
+          t: 'One: only blink_math.o, because the header belongs to blink_math.c.',
+          why: `Check the pattern rule: which object files does it say depend on the header? Remember that \`main.c\` includes it too.`,
+        },
+        {
+          t: 'Three: both object files are recompiled, then the program is relinked.',
+          ok: true,
+          why: `The pattern rule makes every \`.o\` depend on \`blink_math.h\`, and the executable depends on both objects.`,
+        },
+      ],
+      reveal: `Make works purely from timestamps and the dependency graph. The header is a prerequisite of both objects, so both are out of date; once they are rebuilt they are newer than \`blink_demo\`, so it is relinked. This was checked on the host: \`touch blink_math.h && make\` runs exactly three commands. It is also why changing a widely included header in a large firmware project triggers a long rebuild.`,
+    },
 
     `## CMake: describe the project, generate the build
 
@@ -245,30 +319,68 @@ Ninja or Make. ESP-IDF, Zephyr and many vendor SDKs are built on CMake, so you n
 
 The same project as above:`,
 
-    { t: 'code', lang: 'cmake', status: 'host-tested', caption: 'CMakeLists.txt', code: CMAKELISTS, explain: [
-      { lines: '1', md: `The oldest CMake version this file is written for. It also selects that version's default behaviours ("policies").` },
-      { lines: '2', md: `Names the project and says it contains C. This is the point where CMake finds and tests a C compiler. In a cross-build, a **toolchain file** given on the command line tells it to use the cross-compiler instead of the host \`gcc\`.` },
-      { lines: '4-5', md: `Request C11 and make it a hard requirement, not a preference.` },
-      { lines: '7', md: `A **target**: an executable named \`blink_demo\` built from these two sources. CMake works out header dependencies itself by asking the compiler, so there is no equivalent of the hand-written header prerequisite in the Makefile.` },
-      { lines: '8', md: `Options that apply to this target only. \`PRIVATE\` means "when compiling this target, but not passed on to things that link against it".` },
-    ] },
-    { t: 'code', lang: 'bash', status: 'host-tested', caption: 'Two steps: configure (generate build files), then build.', code: `$ cmake -S . -B build -G Ninja
+    {
+      t: 'code',
+      lang: 'cmake',
+      status: 'host-tested',
+      caption: 'CMakeLists.txt',
+      code: CMAKELISTS,
+      explain: [
+        {
+          lines: '1',
+          md: `The oldest CMake version this file is written for. It also selects that version's default behaviours ("policies").`,
+        },
+        {
+          lines: '2',
+          md: `Names the project and says it contains C. This is the point where CMake finds and tests a C compiler. In a cross-build, a **toolchain file** given on the command line tells it to use the cross-compiler instead of the host \`gcc\`.`,
+        },
+        { lines: '4-5', md: `Request C11 and make it a hard requirement, not a preference.` },
+        {
+          lines: '7',
+          md: `A **target**: an executable named \`blink_demo\` built from these two sources. CMake works out header dependencies itself by asking the compiler, so there is no equivalent of the hand-written header prerequisite in the Makefile.`,
+        },
+        {
+          lines: '8',
+          md: `Options that apply to this target only. \`PRIVATE\` means "when compiling this target, but not passed on to things that link against it".`,
+        },
+      ],
+    },
+    {
+      t: 'code',
+      lang: 'bash',
+      status: 'host-tested',
+      caption: 'Two steps: configure (generate build files), then build.',
+      code: `$ cmake -S . -B build -G Ninja
 $ cmake --build build
 [1/3] Building C object CMakeFiles/blink_demo.dir/blink_math.c.o
 [2/3] Building C object CMakeFiles/blink_demo.dir/main.c.o
 [3/3] Linking C executable blink_demo
 $ ./build/blink_demo
-half period = 250 ticks`, explain: [
-      { lines: '1', md: `\`-S\` is the source directory, \`-B\` the build directory, \`-G\` the generator. All generated files go into \`build/\`, which you never commit and can always delete. This is an *out-of-source* build.` },
-      { lines: '2', md: `Runs the underlying tool (here Ninja). Use this form and you do not need to remember which generator was chosen.` },
-    ] },
+half period = 250 ticks`,
+      explain: [
+        {
+          lines: '1',
+          md: `\`-S\` is the source directory, \`-B\` the build directory, \`-G\` the generator. All generated files go into \`build/\`, which you never commit and can always delete. This is an *out-of-source* build.`,
+        },
+        {
+          lines: '2',
+          md: `Runs the underlying tool (here Ninja). Use this form and you do not need to remember which generator was chosen.`,
+        },
+      ],
+    },
 
     `### Reading an ESP-IDF project
 
 An ESP-IDF project is a CMake project with two short files. \`idf.py\` is a wrapper that runs CMake and Ninja with
 the right toolchain file and then the flashing tool.`,
 
-    { t: 'code', lang: 'cmake', status: 'idf-checked', caption: 'The hello_world example in ESP-IDF v6.1: top-level CMakeLists.txt, then main/CMakeLists.txt (comments shortened). Compared line for line with examples/get-started/hello_world in the v6.1 source tree; not built here.', code: String.raw`# hello_world/CMakeLists.txt
+    {
+      t: 'code',
+      lang: 'cmake',
+      status: 'idf-checked',
+      caption:
+        'The hello_world example in ESP-IDF v6.1: top-level CMakeLists.txt, then main/CMakeLists.txt (comments shortened). Compared line for line with examples/get-started/hello_world in the v6.1 source tree; not built here.',
+      code: String.raw`# hello_world/CMakeLists.txt
 cmake_minimum_required(VERSION 3.22)
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
@@ -279,12 +391,26 @@ project(hello_world)
 # hello_world/main/CMakeLists.txt
 idf_component_register(SRCS "hello_world_main.c"
                        PRIV_REQUIRES spi_flash
-                       INCLUDE_DIRS "")`, explain: [
-      { lines: '4', md: `Pulls in ESP-IDF's build logic from wherever the environment variable \`IDF_PATH\` points. If the ESP-IDF environment is not active in this terminal, \`IDF_PATH\` is empty and the configure step fails here. That is the cause of most "it built yesterday" problems.` },
-      { lines: '6', md: `Asks the build to compile only the components this project actually uses, which shortens the first build.` },
-      { lines: '7', md: `Declares the project. ESP-IDF's version of \`project()\` also collects every *component* (ESP-IDF's unit of code: drivers, FreeRTOS, your \`main\`) and sets up the cross-compiler for the selected chip. The three lines must stay in this order.` },
-      { lines: '10-12', md: `Registers the \`main\` component: which source files it compiles (\`SRCS\`), which other components it uses internally (\`PRIV_REQUIRES\`; the example reads the flash size, so it needs \`spi_flash\`), and which directories hold its public headers. Adding a source file to your project means adding it to \`SRCS\`; calling a driver's API means naming its component in the requirements.` },
-    ] },
+                       INCLUDE_DIRS "")`,
+      explain: [
+        {
+          lines: '4',
+          md: `Pulls in ESP-IDF's build logic from wherever the environment variable \`IDF_PATH\` points. If the ESP-IDF environment is not active in this terminal, \`IDF_PATH\` is empty and the configure step fails here. That is the cause of most "it built yesterday" problems.`,
+        },
+        {
+          lines: '6',
+          md: `Asks the build to compile only the components this project actually uses, which shortens the first build.`,
+        },
+        {
+          lines: '7',
+          md: `Declares the project. ESP-IDF's version of \`project()\` also collects every *component* (ESP-IDF's unit of code: drivers, FreeRTOS, your \`main\`) and sets up the cross-compiler for the selected chip. The three lines must stay in this order.`,
+        },
+        {
+          lines: '10-12',
+          md: `Registers the \`main\` component: which source files it compiles (\`SRCS\`), which other components it uses internally (\`PRIV_REQUIRES\`; the example reads the flash size, so it needs \`spi_flash\`), and which directories hold its public headers. Adding a source file to your project means adding it to \`SRCS\`; calling a driver's API means naming its component in the requirements.`,
+        },
+      ],
+    },
 
     `## Installing ESP-IDF on Ubuntu
 
@@ -298,21 +424,40 @@ There are two supported routes. Use one, not both.
 
 ### Route A: the ESP-IDF Installation Manager (default since v6.0)`,
 
-    { t: 'code', lang: 'bash', status: 'reviewed', caption: 'From docs/en/get-started/linux-setup.rst and eim-install-idf.rst in ESP-IDF v6.1. Not run here: the Espressif download host was not reachable from the environment this course was written in.', code: `echo "deb [trusted=yes] https://dl.espressif.com/dl/eim/apt/ stable main" | sudo tee /etc/apt/sources.list.d/espressif.list
+    {
+      t: 'code',
+      lang: 'bash',
+      status: 'reviewed',
+      caption:
+        'From docs/en/get-started/linux-setup.rst and eim-install-idf.rst in ESP-IDF v6.1. Not run here: the Espressif download host was not reachable from the environment this course was written in.',
+      code: `echo "deb [trusted=yes] https://dl.espressif.com/dl/eim/apt/ stable main" | sudo tee /etc/apt/sources.list.d/espressif.list
 sudo apt update
 sudo apt install eim        # GUI and command line; or: sudo apt install eim-cli
-eim install                 # latest stable ESP-IDF, non-interactive`, explain: [
-      { lines: '1', md: `Adds Espressif's package repository to APT's list of sources. \`tee\` is used because the redirection has to happen with root privileges; \`sudo echo ... > file\` would not work, since the shell, not \`sudo\`, opens the file.` },
-      { lines: '2-3', md: `Refresh the package index, then install the installation manager, \`eim\`.` },
-      { lines: '4', md: `Downloads ESP-IDF, the toolchains and a Python environment. Alternatives: \`eim wizard\` asks questions interactively; \`eim install -i v5.4.2\` installs a specific version. When it finishes, \`eim\` prints the command that activates the environment: a \`source\` of an activation script in its \`tools\` directory, with the ESP-IDF version in the file name. The exact path depends on your user name and version, so copy it from the installer's output into your notebook. You run it in every new terminal in which you want to use ESP-IDF. Espressif's guide shows the installer ending with the line \`You have successfully installed ESP-IDF\` just above that command; if you do not see it, scroll up for the first error and do not continue.` },
-    ] },
+eim install                 # latest stable ESP-IDF, non-interactive`,
+      explain: [
+        {
+          lines: '1',
+          md: `Adds Espressif's package repository to APT's list of sources. \`tee\` is used because the redirection has to happen with root privileges; \`sudo echo ... > file\` would not work, since the shell, not \`sudo\`, opens the file.`,
+        },
+        { lines: '2-3', md: `Refresh the package index, then install the installation manager, \`eim\`.` },
+        {
+          lines: '4',
+          md: `Downloads ESP-IDF, the toolchains and a Python environment. Alternatives: \`eim wizard\` asks questions interactively; \`eim install -i v5.4.2\` installs a specific version. When it finishes, \`eim\` prints the command that activates the environment: a \`source\` of an activation script in its \`tools\` directory, with the ESP-IDF version in the file name. The exact path depends on your user name and version, so copy it from the installer's output into your notebook. You run it in every new terminal in which you want to use ESP-IDF. Espressif's guide shows the installer ending with the line \`You have successfully installed ESP-IDF\` just above that command; if you do not see it, scroll up for the first error and do not continue.`,
+        },
+      ],
+    },
 
     `### Route B: the legacy method (default before v6.0)
 
 You clone the ESP-IDF repository yourself and run its install script. This is still what many tutorials, CI
 scripts and older projects assume, and it makes it easy to keep several versions side by side.`,
 
-    { t: 'code', lang: 'bash', status: 'reviewed', caption: 'From docs/en/get-started/linux-macos-setup-legacy.rst in ESP-IDF v6.1. Not run here.', code: `sudo apt-get install git wget flex bison gperf python3 python3-pip python3-venv cmake ninja-build ccache libffi-dev libssl-dev dfu-util libusb-1.0-0
+    {
+      t: 'code',
+      lang: 'bash',
+      status: 'reviewed',
+      caption: 'From docs/en/get-started/linux-macos-setup-legacy.rst in ESP-IDF v6.1. Not run here.',
+      code: `sudo apt-get install git wget flex bison gperf python3 python3-pip python3-venv cmake ninja-build ccache libffi-dev libssl-dev dfu-util libusb-1.0-0
 
 mkdir -p ~/esp
 cd ~/esp
@@ -321,31 +466,67 @@ git clone -b v6.1 --recursive https://github.com/espressif/esp-idf.git
 cd ~/esp/esp-idf
 ./install.sh esp32          # or: ./install.sh all
 
-. $HOME/esp/esp-idf/export.sh`, explain: [
-      { lines: '1', md: `Host prerequisites. \`cmake\` and \`ninja-build\` drive the build, \`python3-venv\` lets the installer create an isolated Python environment, \`git\` fetches the source.` },
-      { lines: '5', md: `\`-b v6.1\` checks out the release tag instead of the development branch. \`--recursive\` also fetches the submodules; without it the build later fails on missing files inside \`components/\`.` },
-      { lines: '8', md: `Downloads the cross-compiler and tools for the named chip family into \`~/.espressif\` and creates the Python environment. \Name the chip on **your** board: \`esp32\`, \`esp32s3\`, \`esp32c3\`, \`esp32c6\`, or several separated by commas (\`./install.sh esp32,esp32c3\`); \`all\` covers every supported chip at the cost of a larger download. The script finishes by printing \`All done! You can now run:\` followed by the export command. If it stops earlier, the last lines say why (most often a network failure part-way through a download: run it again, it resumes).` },
-      { lines: '10', md: `Activates the environment **in this shell**: puts the toolchain and \`idf.py\` on \`PATH\` and sets \`IDF_PATH\`. Note the leading dot. It ends with \`Done! You can now compile ESP-IDF projects.\` You run this line in every new terminal in which you want to use ESP-IDF. Espressif's guide suggests an alias so that it is one word, added to \`~/.bashrc\`: \`alias get_idf='. $HOME/esp/esp-idf/export.sh'\`. Do not put the export line itself in \`~/.bashrc\`: that would activate ESP-IDF's Python environment in every terminal, including ones where it gets in the way.` },
-    ] },
+. $HOME/esp/esp-idf/export.sh`,
+      explain: [
+        {
+          lines: '1',
+          md: `Host prerequisites. \`cmake\` and \`ninja-build\` drive the build, \`python3-venv\` lets the installer create an isolated Python environment, \`git\` fetches the source.`,
+        },
+        {
+          lines: '5',
+          md: `\`-b v6.1\` checks out the release tag instead of the development branch. \`--recursive\` also fetches the submodules; without it the build later fails on missing files inside \`components/\`.`,
+        },
+        {
+          lines: '8',
+          md: `Downloads the cross-compiler and tools for the named chip family into \`~/.espressif\` and creates the Python environment. \Name the chip on **your** board: \`esp32\`, \`esp32s3\`, \`esp32c3\`, \`esp32c6\`, or several separated by commas (\`./install.sh esp32,esp32c3\`); \`all\` covers every supported chip at the cost of a larger download. The script finishes by printing \`All done! You can now run:\` followed by the export command. If it stops earlier, the last lines say why (most often a network failure part-way through a download: run it again, it resumes).`,
+        },
+        {
+          lines: '10',
+          md: `Activates the environment **in this shell**: puts the toolchain and \`idf.py\` on \`PATH\` and sets \`IDF_PATH\`. Note the leading dot. It ends with \`Done! You can now compile ESP-IDF projects.\` You run this line in every new terminal in which you want to use ESP-IDF. Espressif's guide suggests an alias so that it is one word, added to \`~/.bashrc\`: \`alias get_idf='. $HOME/esp/esp-idf/export.sh'\`. Do not put the export line itself in \`~/.bashrc\`: that would activate ESP-IDF's Python environment in every terminal, including ones where it gets in the way.`,
+        },
+      ],
+    },
 
     `### Verify, build, flash
 
 Whichever route you used, activate the environment, then:`,
 
-    { t: 'code', lang: 'bash', status: 'reviewed', caption: 'Build and flash the hello_world example. Replace /dev/ttyUSB0 with your port and esp32 with your chip.', code: `idf.py --version
+    {
+      t: 'code',
+      lang: 'bash',
+      status: 'reviewed',
+      caption: 'Build and flash the hello_world example. Replace /dev/ttyUSB0 with your port and esp32 with your chip.',
+      code: `idf.py --version
 
 mkdir -p ~/esp
 cp -r $IDF_PATH/examples/get-started/hello_world ~/esp/
 cd ~/esp/hello_world
 idf.py set-target esp32
 idf.py build
-idf.py -p /dev/ttyUSB0 flash monitor`, explain: [
-      { lines: '1', md: `Should print the ESP-IDF version. "command not found" means the environment is not active in this terminal.` },
-      { lines: '3-4', md: `Work on a copy outside the ESP-IDF tree so that updating ESP-IDF never touches your project. The \`mkdir\` matters if you used Route A, which does not create \`~/esp\` for you. The ESP-IDF build system does not accept spaces in the path of a project, so keep directory names plain.` },
-      { lines: '6', md: `Selects the chip: \`esp32\`, \`esp32s3\`, \`esp32c3\`, \`esp32c6\` and so on. This picks the cross-compiler (Xtensa or RISC-V) and regenerates the configuration, and it creates a file named \`sdkconfig\` in the project. If the target does not match the chip on the board, the image is for the wrong CPU and the wrong flash layout; the flashing tool reads the chip type when it connects and should stop with a fatal error naming the chip it found, before writing anything.` },
-      { lines: '7', md: `Configures with CMake and builds with Ninja. The first build compiles every SDK component the example needs and takes minutes; later builds only recompile what changed. It should end with \`Project build complete. To flash, run:\` and the flashing command.` },
-      { lines: '8', md: `Writes the bootloader, partition table and application to flash over the serial port, then opens the serial monitor. Exit the monitor with **Ctrl+]**. You should see the boot log, then \`Hello world!\`, chip information and a countdown to restart.` },
-    ] },
+idf.py -p /dev/ttyUSB0 flash monitor`,
+      explain: [
+        {
+          lines: '1',
+          md: `Should print the ESP-IDF version. "command not found" means the environment is not active in this terminal.`,
+        },
+        {
+          lines: '3-4',
+          md: `Work on a copy outside the ESP-IDF tree so that updating ESP-IDF never touches your project. The \`mkdir\` matters if you used Route A, which does not create \`~/esp\` for you. The ESP-IDF build system does not accept spaces in the path of a project, so keep directory names plain.`,
+        },
+        {
+          lines: '6',
+          md: `Selects the chip: \`esp32\`, \`esp32s3\`, \`esp32c3\`, \`esp32c6\` and so on. This picks the cross-compiler (Xtensa or RISC-V) and regenerates the configuration, and it creates a file named \`sdkconfig\` in the project. If the target does not match the chip on the board, the image is for the wrong CPU and the wrong flash layout; the flashing tool reads the chip type when it connects and should stop with a fatal error naming the chip it found, before writing anything.`,
+        },
+        {
+          lines: '7',
+          md: `Configures with CMake and builds with Ninja. The first build compiles every SDK component the example needs and takes minutes; later builds only recompile what changed. It should end with \`Project build complete. To flash, run:\` and the flashing command.`,
+        },
+        {
+          lines: '8',
+          md: `Writes the bootloader, partition table and application to flash over the serial port, then opens the serial monitor. Exit the monitor with **Ctrl+]**. You should see the boot log, then \`Hello world!\`, chip information and a countdown to restart.`,
+        },
+      ],
+    },
 
     `## PlatformIO as an alternative
 
@@ -364,31 +545,46 @@ monitor_speed = 115200
 
 \`pio run\` builds, \`pio run -t upload\` flashes, \`pio device monitor\` opens the serial monitor.`,
 
-    { t: 'callout', kind: 'decision', title: 'ESP-IDF directly, or PlatformIO?', md: `**This course uses ESP-IDF directly.** Reasons: it is the vendor's primary, documented path; new chips and security features (secure boot, flash encryption, eFuse tools) appear there first; what you see in \`build/\` is exactly what Espressif's documentation describes; and the eCTF-style workflow you are heading for is "a vendor SDK, a Makefile or CMake, a container", which ESP-IDF resembles and a wrapper hides.
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'ESP-IDF directly, or PlatformIO?',
+      md: `**This course uses ESP-IDF directly.** Reasons: it is the vendor's primary, documented path; new chips and security features (secure boot, flash encryption, eFuse tools) appear there first; what you see in \`build/\` is exactly what Espressif's documentation describes; and the eCTF-style workflow you are heading for is "a vendor SDK, a Makefile or CMake, a container", which ESP-IDF resembles and a wrapper hides.
 
 **Prefer PlatformIO when** you want one tool across boards from several vendors, you want library dependency management, you are working mainly in the Arduino framework, or you need a quick start on a machine where installing ESP-IDF is awkward.
 
 **The cost of PlatformIO:** its platform packages pin their own ESP-IDF version, which can lag the current release, so an API or configuration option described in the current ESP-IDF documentation may be missing. When something fails you have one more layer to see through. Check which framework version a platform release ships before relying on a feature.
 
-Either way, the concepts in this lesson are the same underneath: a cross-compiler, CMake, a linker script and a flashing tool.` },
+Either way, the concepts in this lesson are the same underneath: a cross-compiler, CMake, a linker script and a flashing tool.`,
+    },
 
-    { t: 'exercise', prompt: `A firmware Makefile for a Cortex-M0+ board contains this rule and nothing else that mentions headers:
+    {
+      t: 'exercise',
+      prompt: `A firmware Makefile for a Cortex-M0+ board contains this rule and nothing else that mentions headers:
 
 \`\`\`makefile
 %.o: %.c
 \t$(CC) $(CFLAGS) -c -o $@ $<
 \`\`\`
 
-A teammate changes a \`#define UART_BAUD 115200\` to \`9600\` in \`config.h\`, runs \`make\`, flashes, and the board still talks at 115200. Which single command should they run before rebuilding to be sure every object file is regenerated?`, hints: [
-      `According to this rule, what does each object file depend on? Is \`config.h\` in that list?`,
-      `Make believed everything was up to date. You need the conventional target that deletes build outputs.`,
-    ], answer: { type: 'text', accept: ['make clean', 'make clean ?(&&|;) ?make( all)?', 'make -B', 'make --always-make'], placeholder: 'command' }, solution: `\`make clean\` (then \`make\`). \`make -B\` also works: it forces every target to be rebuilt.
+A teammate changes a \`#define UART_BAUD 115200\` to \`9600\` in \`config.h\`, runs \`make\`, flashes, and the board still talks at 115200. Which single command should they run before rebuilding to be sure every object file is regenerated?`,
+      hints: [
+        `According to this rule, what does each object file depend on? Is \`config.h\` in that list?`,
+        `Make believed everything was up to date. You need the conventional target that deletes build outputs.`,
+      ],
+      answer: {
+        type: 'text',
+        accept: ['make clean', 'make clean ?(&&|;) ?make( all)?', 'make -B', 'make --always-make'],
+        placeholder: 'command',
+      },
+      solution: `\`make clean\` (then \`make\`). \`make -B\` also works: it forces every target to be rebuilt.
 
 The rule says an object depends only on its \`.c\` file. \`config.h\` changed, no \`.c\` file did, so Make ran nothing and the old objects, with 115200 compiled in, were linked and flashed. The board was running old code.
 
 The durable fix is to give Make the header dependencies: add \`-MMD -MP\` to \`CFLAGS\` so the compiler writes a \`.d\` file listing each object's headers, and add \`-include $(OBJS:.o=.d)\` to the Makefile.
 
-The general lesson: when the device's behaviour contradicts the source, first prove the device is running the source you are looking at.` },
+The general lesson: when the device's behaviour contradicts the source, first prove the device is running the source you are looking at.`,
+    },
 
     `### Practise: a host-side test catches the fault before a board does
 
@@ -396,9 +592,13 @@ The general lesson: when the device's behaviour contradicts the source, first pr
 
 The code runs in this app's C interpreter, a simulated 32-bit machine, not on your PC's \`gcc\`. Division by zero stops the simulated program with a fault, as it would on many real cores.`,
 
-    { t: 'widget', name: 'c-lab', title: 'Fix a function using its host-side tests', props: {
-      title: 'half_period_ticks: make every case pass',
-      prompt: `A teammate rewrote \`half_period_ticks\` from memory. It compiles without a warning, and two of the five test cases even pass.
+    {
+      t: 'widget',
+      name: 'c-lab',
+      title: 'Fix a function using its host-side tests',
+      props: {
+        title: 'half_period_ticks: make every case pass',
+        prompt: `A teammate rewrote \`half_period_ticks\` from memory. It compiles without a warning, and two of the five test cases even pass.
 
 Fix the function so that all five pass. The intended behaviour:
 
@@ -406,28 +606,54 @@ Fix the function so that all five pass. The intended behaviour:
 - a \`blink_hz\` of 0 means "LED off": return 0, and do not divide.
 
 Do not edit the harness below the marked line. Before you change anything, press **Run tests** and read which cases fail and what was printed: predict from the output what the faulty expression is actually computing.`,
-      starter: HP_STARTER,
-      solution: HP_SOLUTION,
-      tests: [
-        { name: '1 kHz tick, 2 Hz blink: 250 ticks', stdin: '1000 2 250\n', stdout: 'half_period_ticks(1000, 2) = 250\n', exit: 0 },
-        { name: '1 kHz tick, 1 Hz blink: 500 ticks', stdin: '1000 1 500\n', stdout: 'half_period_ticks(1000, 1) = 500\n', exit: 0 },
-        { name: '32768 Hz tick, 3 Hz blink: truncates to 5461', stdin: '32768 3 5461\n', stdout: 'half_period_ticks(32768, 3) = 5461\n', exit: 0 },
-        { name: 'blink_hz of 0 means off: returns 0 and does not fault', stdin: '1000 0 0\n', stdout: 'half_period_ticks(1000, 0) = 0\n', exit: 0 },
-        { name: 'blink faster than the tick can time: 100 Hz tick, 60 Hz blink gives 0', stdin: '100 60 0\n', stdout: 'half_period_ticks(100, 60) = 0\n', exit: 0 },
-      ],
-      hints: [
-        `The 1 Hz case passes and the 2 Hz case prints 1000. What would make the result grow when the blink frequency grows, when it should shrink?`,
-        `\`/\` and \`*\` have the same precedence and group left to right, so \`a / 2u * b\` is \`(a / 2u) * b\`. With \`b\` equal to 1 the two readings happen to agree, which is why one case passed.`,
-        `Divide by the whole product: \`tick_hz / (2u * blink_hz)\`. Now run the tests again and look at the \`blink_hz\` of 0 case: it used to "pass" by accident (anything times 0 is 0) and now divides by zero. Return 0 before the division when \`blink_hz == 0\`.`,
-      ],
-      explain: `Two things to take from this.
+        starter: HP_STARTER,
+        solution: HP_SOLUTION,
+        tests: [
+          {
+            name: '1 kHz tick, 2 Hz blink: 250 ticks',
+            stdin: '1000 2 250\n',
+            stdout: 'half_period_ticks(1000, 2) = 250\n',
+            exit: 0,
+          },
+          {
+            name: '1 kHz tick, 1 Hz blink: 500 ticks',
+            stdin: '1000 1 500\n',
+            stdout: 'half_period_ticks(1000, 1) = 500\n',
+            exit: 0,
+          },
+          {
+            name: '32768 Hz tick, 3 Hz blink: truncates to 5461',
+            stdin: '32768 3 5461\n',
+            stdout: 'half_period_ticks(32768, 3) = 5461\n',
+            exit: 0,
+          },
+          {
+            name: 'blink_hz of 0 means off: returns 0 and does not fault',
+            stdin: '1000 0 0\n',
+            stdout: 'half_period_ticks(1000, 0) = 0\n',
+            exit: 0,
+          },
+          {
+            name: 'blink faster than the tick can time: 100 Hz tick, 60 Hz blink gives 0',
+            stdin: '100 60 0\n',
+            stdout: 'half_period_ticks(100, 60) = 0\n',
+            exit: 0,
+          },
+        ],
+        hints: [
+          `The 1 Hz case passes and the 2 Hz case prints 1000. What would make the result grow when the blink frequency grows, when it should shrink?`,
+          `\`/\` and \`*\` have the same precedence and group left to right, so \`a / 2u * b\` is \`(a / 2u) * b\`. With \`b\` equal to 1 the two readings happen to agree, which is why one case passed.`,
+          `Divide by the whole product: \`tick_hz / (2u * blink_hz)\`. Now run the tests again and look at the \`blink_hz\` of 0 case: it used to "pass" by accident (anything times 0 is 0) and now divides by zero. Return 0 before the division when \`blink_hz == 0\`.`,
+        ],
+        explain: `Two things to take from this.
 
 **A passing test is evidence only for the inputs it used.** The faulty version passed the 1 Hz case and the zero case for reasons that had nothing to do with being right. One test case would have let it through; five with different shapes of input (ordinary, a non-exact division, zero, a result that truncates to 0) did not.
 
 **Fixing one fault exposed another.** With the precedence corrected, the zero case stopped being an accidental pass and became a division by zero. That is normal, and it is why you rerun every test after every change, not only the one you were working on.
 
 None of this needed a board, a cable or a flashing step, and each run took well under a second. Logic that does not touch hardware should be tested this way first; the board is for the parts that only a board can show. One limit of this function is left for you to find later: for a \`blink_hz\` above about 2.1 billion, \`2u * blink_hz\` no longer fits in 32 bits. The Embedded C section covers that kind of wraparound.`,
-    } },
+      },
+    },
 
     `## Harder application: read a build you did not write
 
@@ -452,46 +678,146 @@ consequence for the C code you would write. Then compare with the notes below.
 
 You have just extracted four hardware facts from a command line. This is why being able to read the build matters.`,
 
-    { t: 'refs', items: [
-      { title: 'Espressif: Linux setup with the ESP-IDF Installation Manager (v6.1 docs source)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/get-started/linux-setup.rst' },
-      { title: 'Espressif: legacy Linux and macOS setup (v6.1 docs source)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/get-started/linux-macos-setup-legacy.rst' },
-      { title: 'GNU Make manual', url: 'https://www.gnu.org/software/make/manual/' },
-      { title: 'CMake tutorial and reference', url: 'https://cmake.org/cmake/help/latest/' },
-      { title: 'PlatformIO documentation', url: 'https://docs.platformio.org/', note: 'Candidate URL; not load-tested when this lesson was written.' },
-      { title: 'MITRE eCTF 2026 reference design: firmware Makefile and Dockerfile', url: 'https://github.com/ectfmitre/2026-ectf-insecure-example/tree/release/firmware' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'Espressif: Linux setup with the ESP-IDF Installation Manager (v6.1 docs source)',
+          url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/get-started/linux-setup.rst',
+        },
+        {
+          title: 'Espressif: legacy Linux and macOS setup (v6.1 docs source)',
+          url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/get-started/linux-macos-setup-legacy.rst',
+        },
+        { title: 'GNU Make manual', url: 'https://www.gnu.org/software/make/manual/' },
+        { title: 'CMake tutorial and reference', url: 'https://cmake.org/cmake/help/latest/' },
+        {
+          title: 'PlatformIO documentation',
+          url: 'https://docs.platformio.org/',
+          note: 'Candidate URL; not load-tested when this lesson was written.',
+        },
+        {
+          title: 'MITRE eCTF 2026 reference design: firmware Makefile and Dockerfile',
+          url: 'https://github.com/ectfmitre/2026-ectf-insecure-example/tree/release/firmware',
+        },
+      ],
+    },
   ],
   quiz: [
-    { kind: 'concept', q: `Why can the output of your laptop's ordinary \`gcc\` not run on an ESP32-C3?`, choices: [
-      { t: `A PC executable carries debug information and libraries that make it too large for the ESP32-C3's flash.`, why: `Size is not the obstacle. Even a tiny program compiled this way would not run.` },
-      { t: `It holds instructions for the laptop's CPU and expects an operating system to load it.`, ok: true, why: `Different instruction set, different libraries, different memory layout: all three need a cross-toolchain.` },
-      { t: `The ESP32-C3 executes only interpreted languages, so C must first be translated to MicroPython bytecode.`, why: `Microcontrollers execute machine code from flash. Interpreters are themselves compiled firmware.` },
-    ] },
-    { kind: 'code', q: `A build ends with \`undefined reference to 'uart_send'\`. Which stage reported this, and what does it mean?`, choices: [
-      { t: `The compiler: the function's prototype is missing from every header that the calling file includes.`, why: `A missing prototype produces a compile-time diagnostic about an implicit declaration, at the line of the call.` },
-      { t: `The linker: the call compiled, but no object file or library given to the linker defines the function.`, ok: true, why: `"Undefined reference" is the linker failing to resolve a symbol. Usually a source file is missing from the build's source list.` },
-      { t: `The flashing tool: the function was built, but did not fit in the flash region assigned to it.`, why: `Flashing happens after a successful link, and a size problem is reported as a memory region overflowing.` },
-    ] },
-    { kind: 'code', q: `In the rule \`%.o: %.c blink_math.h\` with command \`$(CC) $(CFLAGS) -c -o $@ $<\`, what do \`$@\` and \`$<\` expand to when building \`main.o\`?`, choices: [
-      { t: '`$@` is `main.o`; `$<` is `main.c`.', ok: true, why: `\`$@\` is the target; \`$<\` is the first prerequisite.` },
-      { t: '`$@` is `main.c`; `$<` is `main.o`.', why: `That has them reversed. Think of \`@\` as "the thing being aimed at".` },
-      { t: '`$@` is `main.o`; `$<` is `main.c blink_math.h`.', why: `All prerequisites together is a different automatic variable. Passing a header to \`-c\` as an input would also be wrong.` },
-    ] },
-    { kind: 'concept', q: `You open a new terminal, go to your ESP-IDF project and run \`idf.py build\`. The shell answers \`idf.py: command not found\`. Yesterday it worked. What is the most likely cause?`, choices: [
-      { t: `An overnight system update removed ESP-IDF, so it has to be installed again from the start.`, why: `Nothing removes it by itself. Consider what differs between yesterday's terminal and this one.` },
-      { t: `The ESP-IDF environment has not been activated in this shell, so PATH lacks the tools.`, ok: true, why: `Activation changes the environment of one shell only. Each new terminal needs it again.` },
-      { t: `The project directory is owned by another user, so the command must be run with \`sudo\`.`, why: `Root privileges do not put a command on PATH, and building as root damages file ownership in the project.` },
-    ] },
-    { kind: 'arch', q: `The eCTF 2026 reference design builds with TI Arm Clang, while the 2025 design used arm-none-eabi-gcc. A teammate wants to paste a GCC-specific linker option into the 2026 build. What is the sound approach?`, choices: [
-      { t: `Paste it: both compilers target Arm and follow the same EABI, so their linker options are interchangeable.`, why: `The two are different compiler families with their own drivers, linkers and option sets. Some options overlap; many do not.` },
-      { t: `Check the option in the TI Arm Clang documentation, then confirm its effect in the map file or disassembly.`, ok: true, why: `Treat a different toolchain as a different tool: confirm, then verify the output.` },
-      { t: `Switch the Dockerfile back to GCC so the option works, since the two compilers produce equivalent code.`, why: `Swapping the toolchain changes code generation, libraries and startup code for the whole team. It is a design decision that has to be made openly and against the rules for that year.` },
-    ] },
-    { kind: 'concept', q: `Which situation favours PlatformIO over using ESP-IDF directly?`, choices: [
-      { t: `You need a security feature that appeared in the newest ESP-IDF release and want it on the day it ships.`, why: `A wrapper pins its own framework version and may not yet include the newest release.` },
-      { t: `You maintain small projects on boards from several vendors and want one build command.`, ok: true, why: `A uniform front end across vendors is what PlatformIO is for.` },
-      { t: 'You want the build directory to match Espressif\'s documentation exactly.', why: `An extra layer changes paths and invocation. The vendor's own tool is the one its documentation describes.` },
-    ] },
+    {
+      kind: 'concept',
+      q: `Why can the output of your laptop's ordinary \`gcc\` not run on an ESP32-C3?`,
+      choices: [
+        {
+          t: `A PC executable carries debug information and libraries that make it too large for the ESP32-C3's flash.`,
+          why: `Size is not the obstacle. Even a tiny program compiled this way would not run.`,
+        },
+        {
+          t: `It holds instructions for the laptop's CPU and expects an operating system to load it.`,
+          ok: true,
+          why: `Different instruction set, different libraries, different memory layout: all three need a cross-toolchain.`,
+        },
+        {
+          t: `The ESP32-C3 executes only interpreted languages, so C must first be translated to MicroPython bytecode.`,
+          why: `Microcontrollers execute machine code from flash. Interpreters are themselves compiled firmware.`,
+        },
+      ],
+    },
+    {
+      kind: 'code',
+      q: `A build ends with \`undefined reference to 'uart_send'\`. Which stage reported this, and what does it mean?`,
+      choices: [
+        {
+          t: `The compiler: the function's prototype is missing from every header that the calling file includes.`,
+          why: `A missing prototype produces a compile-time diagnostic about an implicit declaration, at the line of the call.`,
+        },
+        {
+          t: `The linker: the call compiled, but no object file or library given to the linker defines the function.`,
+          ok: true,
+          why: `"Undefined reference" is the linker failing to resolve a symbol. Usually a source file is missing from the build's source list.`,
+        },
+        {
+          t: `The flashing tool: the function was built, but did not fit in the flash region assigned to it.`,
+          why: `Flashing happens after a successful link, and a size problem is reported as a memory region overflowing.`,
+        },
+      ],
+    },
+    {
+      kind: 'code',
+      q: `In the rule \`%.o: %.c blink_math.h\` with command \`$(CC) $(CFLAGS) -c -o $@ $<\`, what do \`$@\` and \`$<\` expand to when building \`main.o\`?`,
+      choices: [
+        {
+          t: '`$@` is `main.o`; `$<` is `main.c`.',
+          ok: true,
+          why: `\`$@\` is the target; \`$<\` is the first prerequisite.`,
+        },
+        {
+          t: '`$@` is `main.c`; `$<` is `main.o`.',
+          why: `That has them reversed. Think of \`@\` as "the thing being aimed at".`,
+        },
+        {
+          t: '`$@` is `main.o`; `$<` is `main.c blink_math.h`.',
+          why: `All prerequisites together is a different automatic variable. Passing a header to \`-c\` as an input would also be wrong.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `You open a new terminal, go to your ESP-IDF project and run \`idf.py build\`. The shell answers \`idf.py: command not found\`. Yesterday it worked. What is the most likely cause?`,
+      choices: [
+        {
+          t: `An overnight system update removed ESP-IDF, so it has to be installed again from the start.`,
+          why: `Nothing removes it by itself. Consider what differs between yesterday's terminal and this one.`,
+        },
+        {
+          t: `The ESP-IDF environment has not been activated in this shell, so PATH lacks the tools.`,
+          ok: true,
+          why: `Activation changes the environment of one shell only. Each new terminal needs it again.`,
+        },
+        {
+          t: `The project directory is owned by another user, so the command must be run with \`sudo\`.`,
+          why: `Root privileges do not put a command on PATH, and building as root damages file ownership in the project.`,
+        },
+      ],
+    },
+    {
+      kind: 'arch',
+      q: `The eCTF 2026 reference design builds with TI Arm Clang, while the 2025 design used arm-none-eabi-gcc. A teammate wants to paste a GCC-specific linker option into the 2026 build. What is the sound approach?`,
+      choices: [
+        {
+          t: `Paste it: both compilers target Arm and follow the same EABI, so their linker options are interchangeable.`,
+          why: `The two are different compiler families with their own drivers, linkers and option sets. Some options overlap; many do not.`,
+        },
+        {
+          t: `Check the option in the TI Arm Clang documentation, then confirm its effect in the map file or disassembly.`,
+          ok: true,
+          why: `Treat a different toolchain as a different tool: confirm, then verify the output.`,
+        },
+        {
+          t: `Switch the Dockerfile back to GCC so the option works, since the two compilers produce equivalent code.`,
+          why: `Swapping the toolchain changes code generation, libraries and startup code for the whole team. It is a design decision that has to be made openly and against the rules for that year.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `Which situation favours PlatformIO over using ESP-IDF directly?`,
+      choices: [
+        {
+          t: `You need a security feature that appeared in the newest ESP-IDF release and want it on the day it ships.`,
+          why: `A wrapper pins its own framework version and may not yet include the newest release.`,
+        },
+        {
+          t: `You maintain small projects on boards from several vendors and want one build command.`,
+          ok: true,
+          why: `A uniform front end across vendors is what PlatformIO is for.`,
+        },
+        {
+          t: "You want the build directory to match Espressif's documentation exactly.",
+          why: `An extra layer changes paths and invocation. The vendor's own tool is the one its documentation describes.`,
+        },
+      ],
+    },
   ],
 };
 
@@ -499,7 +825,8 @@ const tools = {
   id: 'fnd-tools',
   title: 'Supporting tools: Git, Docker, Python and serial terminals',
   minutes: 55,
-  summary: 'Know exactly what is on the board, build it the same way on every machine, talk to it from a script, and know where the debugging and analysis tools fit.',
+  summary:
+    'Know exactly what is on the board, build it the same way on every machine, talk to it from a script, and know where the debugging and analysis tools fit.',
   skills: ['fnd-git', 'fnd-repro', 'fnd-serial-tools'],
   blocks: [
     `## Why firmware needs traceability and a reproducible build
@@ -557,7 +884,12 @@ Whether to commit \`sdkconfig\` (the full generated configuration) is a real cho
 option, so everyone builds the same thing. The alternative is to commit only \`sdkconfig.defaults\`, a short file of
 the options you deliberately changed, and let the rest be regenerated. Pick one and write it in the README.`,
 
-    { t: 'callout', kind: 'security', title: 'Secrets do not belong in the repository', md: `Keys, PINs, Wi-Fi passwords and generated secret files must be in \`.gitignore\` before the first commit. Once a secret is in a commit, deleting the file later does not remove it from history, and anyone with a copy of the repository has it. eCTF reference designs generate secrets at build time into a separate file for this reason. You will design that flow in the Security section.` },
+    {
+      t: 'callout',
+      kind: 'security',
+      title: 'Secrets do not belong in the repository',
+      md: `Keys, PINs, Wi-Fi passwords and generated secret files must be in \`.gitignore\` before the first commit. Once a secret is in a commit, deleting the file later does not remove it from history, and anyone with a copy of the repository has it. eCTF reference designs generate secrets at build time into a separate file for this reason. You will design that flow in the Security section.`,
+    },
 
     `### Record what you flashed
 
@@ -578,7 +910,12 @@ Better still, have the firmware say it. ESP-IDF embeds a version string derived 
 application image and prints it in the boot log as the app version. Look for it the first time you see your board
 boot. A board that announces \`-dirty\` at boot is telling you its source cannot be recovered.`,
 
-    { t: 'callout', kind: 'mistake', title: 'Flashing from a dirty tree, then committing something else', md: `If you flash a working build, then tidy the code "without changing anything" and commit, the commit is not what is on the board. If the tidy-up introduced a fault you will hunt for it in hardware that is running different code. Commit first, flash second, and flash again after any edit.` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Flashing from a dirty tree, then committing something else',
+      md: `If you flash a working build, then tidy the code "without changing anything" and commit, the commit is not what is on the board. If the tidy-up introduced a fault you will hunt for it in hardware that is running different code. Commit first, flash second, and flash again after any edit.`,
+    },
 
     `## Docker: the same build on every machine
 
@@ -612,12 +949,25 @@ firmware the team intended, and an attacking team must be able to build a target
 
 The 2025 reference design's build command shows the pieces:`,
 
-    { t: 'code', lang: 'bash', status: 'reviewed', caption: 'From the eCTF 2025 reference design README. Not run here.', code: String.raw`cd decoder
+    {
+      t: 'code',
+      lang: 'bash',
+      status: 'reviewed',
+      caption: 'From the eCTF 2025 reference design README. Not run here.',
+      code: String.raw`cd decoder
 docker build -t decoder .
-docker run --rm -v ./build_out:/out -v ./:/decoder -v ./../secrets:/secrets -e DECODER_ID=0xdeadbeef decoder`, explain: [
-      { lines: '2', md: `Build an image from the \`Dockerfile\` in this directory and name it \`decoder\`. This step downloads the compiler and SDK; it is slow once and cached afterwards.` },
-      { lines: '3', md: `\`--rm\` deletes the container when it exits; the image stays. Each \`-v host:container\` **mounts** a host directory inside the container: the source goes in at \`/decoder\`, the secrets at \`/secrets\`, and the results come out through \`/out\`. \`-e\` sets an environment variable that the build reads, here the ID to compile into this particular device. Nothing else on your machine is visible to the build.` },
-    ] },
+docker run --rm -v ./build_out:/out -v ./:/decoder -v ./../secrets:/secrets -e DECODER_ID=0xdeadbeef decoder`,
+      explain: [
+        {
+          lines: '2',
+          md: `Build an image from the \`Dockerfile\` in this directory and name it \`decoder\`. This step downloads the compiler and SDK; it is slow once and cached afterwards.`,
+        },
+        {
+          lines: '3',
+          md: `\`--rm\` deletes the container when it exits; the image stays. Each \`-v host:container\` **mounts** a host directory inside the container: the source goes in at \`/decoder\`, the secrets at \`/secrets\`, and the results come out through \`/out\`. \`-e\` sets an environment variable that the build reads, here the ID to compile into this particular device. Nothing else on your machine is visible to the build.`,
+        },
+      ],
+    },
 
     `### A container and a serial port
 
@@ -636,11 +986,16 @@ re-enumerates or you replug it, the node inside the container is stale and you m
 user inside the container needs permission on the node; images that run as root have it, others need a matching
 group. Many teams therefore build in the container and flash from the host.`,
 
-    { t: 'callout', kind: 'decision', title: 'Build in a container, flash from the host', md: `**Choice:** produce the firmware image inside the container, write it to a mounted output directory, and run the flashing tool and serial monitor on the host.
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Build in a container, flash from the host',
+      md: `**Choice:** produce the firmware image inside the container, write it to a mounted output directory, and run the flashing tool and serial monitor on the host.
 
 **Why:** the part that must be reproducible is the *build*. Flashing depends on USB devices that come and go, which containers handle poorly. The eCTF reference designs follow the same split: the container emits \`.bin\` and \`.elf\` files, and a host-side Python tool sends them to the board.
 
-**Alternative:** flashing from the container with \`--device\` is fine for a single board that stays plugged in, and avoids installing anything on the host.` },
+**Alternative:** flashing from the container with \`--device\` is fine for a single board that stays plugged in, and avoids installing anything on the host.`,
+    },
 
     `## Python for tooling
 
@@ -671,14 +1026,37 @@ missing packages. Use separate terminals, or \`deactivate\` first.
 A terminal program is for looking. A script is for recording, timestamping and checking. This one prints each line
 the board sends with the time it arrived.`,
 
-    { t: 'code', lang: 'python', status: 'reviewed', caption: 'read_port.py. Tested here with pyserial 3.5 on Python 3.13 against a pseudo-terminal created with Python\'s pty module: three lines were written to the pty, including two invalid UTF-8 bytes, and the script printed all three with timestamps and exited cleanly on Ctrl-C. Not tested against a physical serial port, where baud rate and USB behaviour also matter.', code: READ_PORT, explain: [
-      { lines: '6', md: `The import name is \`serial\`; the package you install is \`pyserial\`.` },
-      { lines: '10-11', md: `Port and baud rate come from the command line, with defaults. 115200 is the default console speed of ESP-IDF and of the recent eCTF reference designs.` },
-      { lines: '13', md: `Opens the port. The kernel's serial driver tells the USB bridge chip to use this baud rate; if it does not match the rate the microcontroller's UART is using, you still get bytes, but the wrong ones. \`timeout=1\` makes reads return after one second even if nothing arrived, so the loop cannot hang for ever. The \`with\` block closes the port even on error. Opening a port can also toggle the DTR and RTS lines, which on many ESP32 dev boards resets the chip.` },
-      { lines: '15-17', md: `\`readline()\` returns bytes up to and including a newline, or whatever arrived before the timeout, possibly nothing.` },
-      { lines: '18', md: `Serial data is **bytes**, not text. A board that has just reset, or a wrong baud rate, produces byte values that are not valid UTF-8. \`errors="replace"\` substitutes a marker character instead of raising an exception and killing your logger at the moment something interesting happens.` },
-      { lines: '19', md: `A monotonic clock never jumps backwards, unlike wall-clock time. \`flush=True\` makes each line appear immediately when output is piped to a file or to \`tee\`.` },
-    ] },
+    {
+      t: 'code',
+      lang: 'python',
+      status: 'reviewed',
+      caption:
+        "read_port.py. Tested here with pyserial 3.5 on Python 3.13 against a pseudo-terminal created with Python's pty module: three lines were written to the pty, including two invalid UTF-8 bytes, and the script printed all three with timestamps and exited cleanly on Ctrl-C. Not tested against a physical serial port, where baud rate and USB behaviour also matter.",
+      code: READ_PORT,
+      explain: [
+        { lines: '6', md: `The import name is \`serial\`; the package you install is \`pyserial\`.` },
+        {
+          lines: '10-11',
+          md: `Port and baud rate come from the command line, with defaults. 115200 is the default console speed of ESP-IDF and of the recent eCTF reference designs.`,
+        },
+        {
+          lines: '13',
+          md: `Opens the port. The kernel's serial driver tells the USB bridge chip to use this baud rate; if it does not match the rate the microcontroller's UART is using, you still get bytes, but the wrong ones. \`timeout=1\` makes reads return after one second even if nothing arrived, so the loop cannot hang for ever. The \`with\` block closes the port even on error. Opening a port can also toggle the DTR and RTS lines, which on many ESP32 dev boards resets the chip.`,
+        },
+        {
+          lines: '15-17',
+          md: `\`readline()\` returns bytes up to and including a newline, or whatever arrived before the timeout, possibly nothing.`,
+        },
+        {
+          lines: '18',
+          md: `Serial data is **bytes**, not text. A board that has just reset, or a wrong baud rate, produces byte values that are not valid UTF-8. \`errors="replace"\` substitutes a marker character instead of raising an exception and killing your logger at the moment something interesting happens.`,
+        },
+        {
+          lines: '19',
+          md: `A monotonic clock never jumps backwards, unlike wall-clock time. \`flush=True\` makes each line appear immediately when output is piped to a file or to \`tee\`.`,
+        },
+      ],
+    },
 
     `Run it as \`python read_port.py /dev/ttyUSB0 115200 | tee boot.log\` to watch and save at the same time.`,
 
@@ -696,11 +1074,15 @@ Everyone gets stuck inside a serial terminal once. Learn the exit keys now.
 A serial console setting is usually written like \`115200 8N1\`: 115200 baud, 8 data bits, no parity, 1 stop bit.
 You will decode exactly what that means on the wire in the Protocols section.`,
 
-    { t: 'predict', q: `\`idf.py monitor\` is running in one terminal and showing the board's output. In a second terminal you start \`python read_port.py /dev/ttyUSB0\` on the same port. What do you expect each program to show?`, reveal: `Each byte the board sends is delivered **once**, to whichever program asks the kernel for it first. With two readers, each gets an unpredictable share: both displays show fragments with missing characters, and neither has a complete log. Nothing reports an error, because Linux allows a serial device to be opened more than once unless a program requests an exclusive lock. (Some terminal programs do take a lock and will refuse to start, reporting the port as busy or locked. That is the helpful case.)
+    {
+      t: 'predict',
+      q: `\`idf.py monitor\` is running in one terminal and showing the board's output. In a second terminal you start \`python read_port.py /dev/ttyUSB0\` on the same port. What do you expect each program to show?`,
+      reveal: `Each byte the board sends is delivered **once**, to whichever program asks the kernel for it first. With two readers, each gets an unpredictable share: both displays show fragments with missing characters, and neither has a complete log. Nothing reports an error, because Linux allows a serial device to be opened more than once unless a program requests an exclusive lock. (Some terminal programs do take a lock and will refuse to start, reporting the port as busy or locked. That is the helpful case.)
 
 The same thing happens when a forgotten \`screen\` session, a detached monitor or an IDE's serial panel still holds the port: garbled or missing output that looks like a baud-rate or wiring fault. Before suspecting hardware, check who has the port open with \`sudo fuser -v /dev/ttyUSB0\`.
 
-One port, one reader. If two tools need the data, have one read and \`tee\` it to a file the other follows.` },
+One port, one reader. If two tools need the data, have one read and \`tee\` it to a file the other follows.`,
+    },
 
     `## Where the other tools fit
 
@@ -738,22 +1120,41 @@ multimeters). \`sigrok-cli\` captures and decodes from the command line; PulseVi
 protocol decoders for UART, I2C, SPI and many more. Install with \`sudo apt install sigrok-cli pulseview\`. Verify:
 \`sigrok-cli --version\`, and with an analyser plugged in, \`sigrok-cli --scan\` should list it.`,
 
-    { t: 'exercise', prompt: `You are about to flash a build for an important test. Write the single Git command that prints an identifier for the exact source state, including a marker if there are uncommitted changes, to copy into your notebook.`, hints: [
-      `The command names a commit relative to the nearest tag.`,
-      `It is \`git describe\`. Which option adds a suffix when the working tree has modifications? Add \`--always\` so it still prints something in a repository with no tags.`,
-    ], answer: { type: 'text', accept: ['git describe( --(tags|always|long|all|abbrev=\\d+))* --dirty( --(tags|always|long|all|abbrev=\\d+))*'], placeholder: 'git …', nudge: 'You need git describe with the option that reports uncommitted changes.' }, solution: `\`git describe --tags --always --dirty\`
+    {
+      t: 'exercise',
+      prompt: `You are about to flash a build for an important test. Write the single Git command that prints an identifier for the exact source state, including a marker if there are uncommitted changes, to copy into your notebook.`,
+      hints: [
+        `The command names a commit relative to the nearest tag.`,
+        `It is \`git describe\`. Which option adds a suffix when the working tree has modifications? Add \`--always\` so it still prints something in a repository with no tags.`,
+      ],
+      answer: {
+        type: 'text',
+        accept: [
+          'git describe( --(tags|always|long|all|abbrev=\\d+))* --dirty( --(tags|always|long|all|abbrev=\\d+))*',
+        ],
+        placeholder: 'git …',
+        nudge: 'You need git describe with the option that reports uncommitted changes.',
+      },
+      solution: `\`git describe --tags --always --dirty\`
 
 - \`--tags\` allows lightweight tags as well as annotated ones.
 - \`--always\` falls back to the abbreviated commit hash when no tag is reachable.
 - \`--dirty\` appends \`-dirty\` when tracked files have uncommitted modifications.
 
-If the output ends in \`-dirty\`, stop: commit (or stash) first, rebuild, then flash. Otherwise the identifier you write down does not describe the image on the board.` },
+If the output ends in \`-dirty\`, stop: commit (or stash) first, rebuild, then flash. Otherwise the identifier you write down does not describe the image on the board.`,
+    },
 
     `### Practise: what a wrong setting looks like
 
 Before you meet it on a real board, see the two faults a serial terminal shows most often. In the simulated terminal below, connect with the terminal and the device both at 115200 8N1 and exchange a few characters. Then change only the terminal's baud rate and send again, and after that put the baud rate back and change only the parity. Write down what each mismatch looks like on screen and in the frame waveform. The pattern to remember: a wrong baud rate gives a steady stream of wrong characters from the first byte, with nothing missing, whereas the "two readers on one port" fault above gives correct characters with gaps.`,
 
-    { t: 'widget', name: 'uart-terminal', props: { baud: 115200, format: '8N1' }, caption: 'A model of a UART link only: it has no USB layer, no device node and no permissions, so it cannot show the faults from lesson 3.' },
+    {
+      t: 'widget',
+      name: 'uart-terminal',
+      props: { baud: 115200, format: '8N1' },
+      caption:
+        'A model of a UART link only: it has no USB layer, no device node and no permissions, so it cannot show the faults from lesson 3.',
+    },
 
     `## Harder application: flashing from inside the build container
 
@@ -775,49 +1176,139 @@ running the container with broad access to \`/dev\` works but removes isolation 
 (container) from flash (host) avoids the problem; a udev symlink gives each board a stable name on the host either
 way.`,
 
-    { t: 'refs', items: [
-      { title: 'Pro Git book (Chacon and Straub)', url: 'https://git-scm.com/book/en/v2' },
-      { title: 'Docker documentation: docker run reference', url: 'https://docs.docker.com/reference/cli/docker/container/run/' },
-      { title: 'MITRE eCTF 2025 reference design (Docker build)', url: 'https://github.com/mitre-cyber-academy/2025-ectf-insecure-example' },
-      { title: 'MITRE eCTF 2024 reference design (Nix and Poetry)', url: 'https://github.com/mitre-cyber-academy/2024-ectf-insecure-example' },
-      { title: 'pySerial documentation', url: 'https://pyserial.readthedocs.io/' },
-      { title: 'OpenOCD source and documentation', url: 'https://github.com/openocd-org/openocd' },
-      { title: 'Ghidra', url: 'https://github.com/NationalSecurityAgency/ghidra' },
-      { title: 'Renode', url: 'https://github.com/renode/renode' },
-      { title: 'sigrok and PulseView', url: 'https://sigrok.org/wiki/Main_Page', note: 'Candidate URL; not load-tested when this lesson was written. Source: github.com/sigrokproject.' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        { title: 'Pro Git book (Chacon and Straub)', url: 'https://git-scm.com/book/en/v2' },
+        {
+          title: 'Docker documentation: docker run reference',
+          url: 'https://docs.docker.com/reference/cli/docker/container/run/',
+        },
+        {
+          title: 'MITRE eCTF 2025 reference design (Docker build)',
+          url: 'https://github.com/mitre-cyber-academy/2025-ectf-insecure-example',
+        },
+        {
+          title: 'MITRE eCTF 2024 reference design (Nix and Poetry)',
+          url: 'https://github.com/mitre-cyber-academy/2024-ectf-insecure-example',
+        },
+        { title: 'pySerial documentation', url: 'https://pyserial.readthedocs.io/' },
+        { title: 'OpenOCD source and documentation', url: 'https://github.com/openocd-org/openocd' },
+        { title: 'Ghidra', url: 'https://github.com/NationalSecurityAgency/ghidra' },
+        { title: 'Renode', url: 'https://github.com/renode/renode' },
+        {
+          title: 'sigrok and PulseView',
+          url: 'https://sigrok.org/wiki/Main_Page',
+          note: 'Candidate URL; not load-tested when this lesson was written. Source: github.com/sigrokproject.',
+        },
+      ],
+    },
   ],
   quiz: [
-    { kind: 'concept', q: `A board's boot log shows the app version \`v1.2-4-g9f3c2ab-dirty\`. What does the suffix \`-dirty\` tell you?`, choices: [
-      { t: `The flash memory had bad blocks at the time the image was written, and the bootloader recorded it.`, why: `The string describes the source tree at build time. It says nothing about the chip's memory.` },
-      { t: `The image was built from a working tree that contained uncommitted changes.`, ok: true, why: `The build cannot be reproduced from the repository alone.` },
-      { t: `The build used debug settings: optimisation off and assertions enabled.`, why: `Optimisation level is a build configuration choice. It is not what this suffix records.` },
-    ] },
-    { kind: 'concept', q: `Why do the eCTF 2025 and 2026 reference designs build firmware inside a Docker container?`, choices: [
-      { t: `A container build applies optimisations that make the firmware run faster on the microcontroller.`, why: `The container exists only on the build machine. The microcontroller runs the same kind of binary either way.` },
-      { t: `So that every team, and the organisers, build with the same compiler and SDK versions and get the same firmware.`, ok: true, why: `Reproducibility across machines is the purpose.` },
-      { t: `Because the boards' bootloader only accepts images that were packaged and signed inside the container.`, why: `Flashing in those designs is done by host-side tools talking to a bootloader. Docker is not involved in that step.` },
-    ] },
-    { kind: 'code', q: `Your logging script dies with \`UnicodeDecodeError\` exactly when the board resets. What is the most appropriate fix?`, choices: [
-      { t: `Lower the baud rate on both ends, so that fewer bytes are corrupted during the reset.`, why: `The bytes around a reset are not text at any speed. The script must tolerate arbitrary byte values.` },
-      { t: `Decode with \`errors="replace"\`, or log the raw bytes.`, ok: true, why: `A logger must survive the moments when the data is garbage, since those are the moments you most want recorded.` },
-      { t: `Wrap the whole read loop in \`try: ... except: pass\` so that no exception can stop the logger.`, why: `That would hide every other error as well, including the port disappearing, and you would log nothing without knowing why.` },
-    ] },
-    { kind: 'concept', q: `\`pip install pyserial\` on Ubuntu 24.04 fails with \`error: externally-managed-environment\`. What should you do?`, choices: [
-      { t: `Run it with \`sudo\`, because installing packages needs administrator rights.`, why: `Root does not bypass this protection, and installing into the system Python is what the message is warning against.` },
-      { t: `Create and activate a virtual environment in the project, then install there.`, ok: true, why: `A venv is a private package directory that cannot interfere with the system's Python.` },
-      { t: `Add \`--break-system-packages\`, which is the documented way to tell pip you accept the risk.`, why: `The flag exists, but it does what it says: it risks breaking tools the operating system depends on.` },
-    ] },
-    { kind: 'concept', q: `You started \`picocom\` and now want your shell back. Which keys?`, choices: [
-      { t: 'Ctrl+C', why: `In a serial terminal Ctrl+C is sent to the device as byte 0x03. The terminal program itself keeps running.` },
-      { t: 'Ctrl+A then Ctrl+X', ok: true, why: `picocom uses Ctrl+A as its escape key, followed by Ctrl+X to exit.` },
-      { t: 'Ctrl+]', why: `That is the exit key of ESP-IDF's monitor, a different program.` },
-    ] },
-    { kind: 'arch', q: `You have a firmware binary and no source, and you want to read approximate C for its functions. Which tool is designed for that?`, choices: [
-      { t: 'OpenOCD', why: `It connects a debugger to a chip's debug port. It does not analyse or decompile a file.` },
-      { t: 'Ghidra', ok: true, why: `It disassembles and decompiles binaries.` },
-      { t: 'PulseView', why: `It displays and decodes captured signals from a logic analyser, not program code.` },
-    ] },
+    {
+      kind: 'concept',
+      q: `A board's boot log shows the app version \`v1.2-4-g9f3c2ab-dirty\`. What does the suffix \`-dirty\` tell you?`,
+      choices: [
+        {
+          t: `The flash memory had bad blocks at the time the image was written, and the bootloader recorded it.`,
+          why: `The string describes the source tree at build time. It says nothing about the chip's memory.`,
+        },
+        {
+          t: `The image was built from a working tree that contained uncommitted changes.`,
+          ok: true,
+          why: `The build cannot be reproduced from the repository alone.`,
+        },
+        {
+          t: `The build used debug settings: optimisation off and assertions enabled.`,
+          why: `Optimisation level is a build configuration choice. It is not what this suffix records.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `Why do the eCTF 2025 and 2026 reference designs build firmware inside a Docker container?`,
+      choices: [
+        {
+          t: `A container build applies optimisations that make the firmware run faster on the microcontroller.`,
+          why: `The container exists only on the build machine. The microcontroller runs the same kind of binary either way.`,
+        },
+        {
+          t: `So that every team, and the organisers, build with the same compiler and SDK versions and get the same firmware.`,
+          ok: true,
+          why: `Reproducibility across machines is the purpose.`,
+        },
+        {
+          t: `Because the boards' bootloader only accepts images that were packaged and signed inside the container.`,
+          why: `Flashing in those designs is done by host-side tools talking to a bootloader. Docker is not involved in that step.`,
+        },
+      ],
+    },
+    {
+      kind: 'code',
+      q: `Your logging script dies with \`UnicodeDecodeError\` exactly when the board resets. What is the most appropriate fix?`,
+      choices: [
+        {
+          t: `Lower the baud rate on both ends, so that fewer bytes are corrupted during the reset.`,
+          why: `The bytes around a reset are not text at any speed. The script must tolerate arbitrary byte values.`,
+        },
+        {
+          t: `Decode with \`errors="replace"\`, or log the raw bytes.`,
+          ok: true,
+          why: `A logger must survive the moments when the data is garbage, since those are the moments you most want recorded.`,
+        },
+        {
+          t: `Wrap the whole read loop in \`try: ... except: pass\` so that no exception can stop the logger.`,
+          why: `That would hide every other error as well, including the port disappearing, and you would log nothing without knowing why.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `\`pip install pyserial\` on Ubuntu 24.04 fails with \`error: externally-managed-environment\`. What should you do?`,
+      choices: [
+        {
+          t: `Run it with \`sudo\`, because installing packages needs administrator rights.`,
+          why: `Root does not bypass this protection, and installing into the system Python is what the message is warning against.`,
+        },
+        {
+          t: `Create and activate a virtual environment in the project, then install there.`,
+          ok: true,
+          why: `A venv is a private package directory that cannot interfere with the system's Python.`,
+        },
+        {
+          t: `Add \`--break-system-packages\`, which is the documented way to tell pip you accept the risk.`,
+          why: `The flag exists, but it does what it says: it risks breaking tools the operating system depends on.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `You started \`picocom\` and now want your shell back. Which keys?`,
+      choices: [
+        {
+          t: 'Ctrl+C',
+          why: `In a serial terminal Ctrl+C is sent to the device as byte 0x03. The terminal program itself keeps running.`,
+        },
+        {
+          t: 'Ctrl+A then Ctrl+X',
+          ok: true,
+          why: `picocom uses Ctrl+A as its escape key, followed by Ctrl+X to exit.`,
+        },
+        { t: 'Ctrl+]', why: `That is the exit key of ESP-IDF's monitor, a different program.` },
+      ],
+    },
+    {
+      kind: 'arch',
+      q: `You have a firmware binary and no source, and you want to read approximate C for its functions. Which tool is designed for that?`,
+      choices: [
+        {
+          t: 'OpenOCD',
+          why: `It connects a debugger to a chip's debug port. It does not analyse or decompile a file.`,
+        },
+        { t: 'Ghidra', ok: true, why: `It disassembles and decompiles binaries.` },
+        { t: 'PulseView', why: `It displays and decodes captured signals from a logic analyser, not program code.` },
+      ],
+    },
   ],
 };
 
@@ -825,7 +1316,8 @@ const measuring = {
   id: 'fnd-measure',
   title: 'Measuring before guessing',
   minutes: 45,
-  summary: 'Use a multimeter correctly, know what a logic analyser and an oscilloscope add, and debug with a method instead of by changing things until it works.',
+  summary:
+    'Use a multimeter correctly, know what a logic analyser and an oscilloscope add, and debug with a method instead of by changing things until it works.',
   skills: ['fnd-multimeter', 'fnd-debug-method'],
   blocks: [
     `## Why a measurement comes before a code change
@@ -897,14 +1389,23 @@ separate socket** marked mA or A.
 In current mode the meter is nearly a short circuit, by design, so that it does not reduce the current it is
 measuring. This is what makes the mode hazardous.`,
 
-    { t: 'callout', kind: 'warn', title: 'The lead left in the current socket', md: `After a current measurement, the red lead is often left in the current socket. Measuring the 5 V rail without moving it back to V/Ω then connects a near-short across the supply. With a USB port, the port shuts down; with a battery or bench supply, the meter's internal fuse blows (after which the current ranges read zero for ever, until someone replaces the fuse). **Move the red lead back to V/Ω as soon as you finish a current measurement**, every time. Often you can avoid current mode entirely: measure the voltage across a known resistor in the path and calculate I = V / R.` },
+    {
+      t: 'callout',
+      kind: 'warn',
+      title: 'The lead left in the current socket',
+      md: `After a current measurement, the red lead is often left in the current socket. Measuring the 5 V rail without moving it back to V/Ω then connects a near-short across the supply. With a USB port, the port shuts down; with a battery or bench supply, the meter's internal fuse blows (after which the current ranges read zero for ever, until someone replaces the fuse). **Move the red lead back to V/Ω as soon as you finish a current measurement**, every time. Often you can avoid current mode entirely: measure the voltage across a known resistor in the path and calculate I = V / R.`,
+    },
 
-    { t: 'ascii', caption: 'Where the meter goes. V: across, circuit powered. A: in series, in the opened path.', text: `Voltage across the resistor            Current through the LED
+    {
+      t: 'ascii',
+      caption: 'Where the meter goes. V: across, circuit powered. A: in series, in the opened path.',
+      text: `Voltage across the resistor            Current through the LED
 
  3V3 ----[ R ]----+---->|---- GND       3V3 ----[ R ]----( A )---->|---- GND
         |       |      LED                               meter in the
         +--(V)--+                                        opened path
-       red     black` },
+       red     black`,
+    },
 
     `## Worked example: expected values for an LED circuit
 
@@ -941,13 +1442,33 @@ pass the break.
 
 Use the tool below to set the values and see the expected current.`,
 
-    { t: 'widget', name: 'ohms-law', props: { v: 1.3, r: 330 }, caption: 'The resistor sees 1.3 V. Change the resistance and watch the current and the power dissipated.' },
+    {
+      t: 'widget',
+      name: 'ohms-law',
+      props: { v: 1.3, r: 330 },
+      caption: 'The resistor sees 1.3 V. Change the resistance and watch the current and the power dissipated.',
+    },
 
-    { t: 'predict', q: `A 10 kΩ resistor is wired from 3.3 V to a pin, with the board powered. Curious about its exact value, you switch the meter to resistance and put the probes across it without unplugging anything. What will the meter show, and why?`, choices: [
-      { t: 'Close to 10 kΩ; the meter measures the component between its probes.', why: `The meter does not sense the component. It injects a test current and reads a voltage, and here the circuit is supplying voltages and current paths of its own.` },
-      { t: 'An unreliable number: possibly negative, unstable or "OL".', ok: true, why: `The resistance function assumes the meter is the only source driving the thing between its probes.` },
-      { t: 'Exactly 0 Ω, because the current already flowing cancels the meter\'s own test current.', why: `A reading of zero would mean no voltage between the probes. With a live circuit there generally is one, and it is not the one the meter created.` },
-    ], reveal: `The meter computes R = V / I using the current *it* supplies. In a powered circuit the voltage between the probes is set mostly by the circuit, so the division produces nonsense. Even unpowered, the resistor is in parallel with whatever else connects those two nodes: here the pin's internal circuitry and anything else on the 3.3 V rail. The trustworthy procedure is: power off, lift one leg of the resistor, measure.` },
+    {
+      t: 'predict',
+      q: `A 10 kΩ resistor is wired from 3.3 V to a pin, with the board powered. Curious about its exact value, you switch the meter to resistance and put the probes across it without unplugging anything. What will the meter show, and why?`,
+      choices: [
+        {
+          t: 'Close to 10 kΩ; the meter measures the component between its probes.',
+          why: `The meter does not sense the component. It injects a test current and reads a voltage, and here the circuit is supplying voltages and current paths of its own.`,
+        },
+        {
+          t: 'An unreliable number: possibly negative, unstable or "OL".',
+          ok: true,
+          why: `The resistance function assumes the meter is the only source driving the thing between its probes.`,
+        },
+        {
+          t: "Exactly 0 Ω, because the current already flowing cancels the meter's own test current.",
+          why: `A reading of zero would mean no voltage between the probes. With a live circuit there generally is one, and it is not the one the meter created.`,
+        },
+      ],
+      reveal: `The meter computes R = V / I using the current *it* supplies. In a powered circuit the voltage between the probes is set mostly by the circuit, so the division produces nonsense. Even unpowered, the resistor is in parallel with whatever else connects those two nodes: here the pin's internal circuitry and anything else on the 3.3 V rail. The trustworthy procedure is: power off, lift one leg of the resistor, measure.`,
+    },
 
     `## What the other instruments add
 
@@ -981,14 +1502,25 @@ tell these apart. Knowing what your instrument *cannot* see is part of using it.
 
 The same loop is used on a breadboard, in a debugger and in a security analysis. Only the instruments change.`,
 
-    { t: 'callout', kind: 'mistake', title: 'Stopping when it starts working', md: `When wiggling a wire brings a circuit to life, the temptation is to move on. All that has been learned is that *something* near that wire is intermittent. Intermittent faults return at the worst time. Find the specific cause (a jumper with a broken strand, a pin not fully seated, a worn breadboard contact), replace it, and confirm with the continuity tester.` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Stopping when it starts working',
+      md: `When wiggling a wire brings a circuit to life, the temptation is to move on. All that has been learned is that *something* near that wire is intermittent. Intermittent faults return at the worst time. Find the specific cause (a jumper with a broken strand, a pin not fully seated, a worn breadboard contact), replace it, and confirm with the continuity tester.`,
+    },
 
     `### Practise on a faulty circuit
 
 The circuit below has one fault. Use the virtual probes as you would real ones: decide what a healthy circuit would
 read at each point, then measure and compare. Resist changing parts until a measurement tells you which part.`,
 
-    { t: 'widget', name: 'circuit-debug', props: { scenario: 'missing-ground' }, caption: 'Find the fault by measurement. State your hypothesis and the reading that would confirm it before you probe.' },
+    {
+      t: 'widget',
+      name: 'circuit-debug',
+      props: { scenario: 'missing-ground' },
+      caption:
+        'Find the fault by measurement. State your hypothesis and the reading that would confirm it before you probe.',
+    },
 
     `## Common first-week faults
 
@@ -1009,14 +1541,26 @@ Nearly every beginner meets most of these. Each has a one-measurement test.
 | Supply sagging under load | Random resets when a motor, servo or radio starts | Measure the rail under load; an oscilloscope shows the dip |
 | Old firmware on the board | Behaviour does not match the code | Change a printed message, rebuild, flash, look for the new message |`,
 
-    { t: 'exercise', prompt: `The LED circuit from the worked example (3.3 V pin, 330 Ω, red LED with about 2.0 V forward voltage) is built and working. Instead of using the meter's current range, you measure the voltage across the resistor and read 1.32 V. What current is flowing through the LED, in mA?`, hints: [
-      `The resistor and LED are in series, so the same current flows through both.`,
-      `Ohm's law on the resistor alone: I = V / R, with V the voltage across the resistor and R = 330 Ω.`,
-    ], answer: { type: 'number', value: 4.0, tol: 0.1, unit: 'mA', why: 'You measured current without breaking the circuit or using the fused current input.' }, solution: `I = 1.32 V / 330 Ω = 0.0040 A = **4.0 mA**.
+    {
+      t: 'exercise',
+      prompt: `The LED circuit from the worked example (3.3 V pin, 330 Ω, red LED with about 2.0 V forward voltage) is built and working. Instead of using the meter's current range, you measure the voltage across the resistor and read 1.32 V. What current is flowing through the LED, in mA?`,
+      hints: [
+        `The resistor and LED are in series, so the same current flows through both.`,
+        `Ohm's law on the resistor alone: I = V / R, with V the voltage across the resistor and R = 330 Ω.`,
+      ],
+      answer: {
+        type: 'number',
+        value: 4.0,
+        tol: 0.1,
+        unit: 'mA',
+        why: 'You measured current without breaking the circuit or using the fused current input.',
+      },
+      solution: `I = 1.32 V / 330 Ω = 0.0040 A = **4.0 mA**.
 
 This indirect method is how current is usually measured on a bench: the meter stays in its safe, high-resistance voltage mode, the circuit is not disturbed, and there is no lead to forget in the current socket. Its accuracy is limited by the resistor's tolerance (typically 5% or 1%); measure the resistor out of circuit first if that matters.
 
-It also confirms the model: 3.3 V − 1.32 V leaves 1.98 V across the LED, matching its expected forward voltage.` },
+It also confirms the model: 3.3 V − 1.32 V leaves 1.98 V across the LED, matching its expected forward voltage.`,
+    },
 
     `## Harder application: a fault that is not where the symptom is
 
@@ -1041,36 +1585,120 @@ from a separate supply with grounds joined; if the resets stay away, it was the 
 exact fault, and the diode and capacitors that go with the fix, in the Electronics section.`,
   ],
   quiz: [
-    { kind: 'circuit', q: `You want to know how much current a sensor module draws from the 3.3 V rail. How must the multimeter be connected in its current range?`, choices: [
-      { t: 'Red probe on 3.3 V, black probe on ground, with the module connected as normal.', why: `That places the meter, which is nearly a short circuit in this mode, directly across the supply.` },
-      { t: `In series: open the module's supply wire and bridge the gap with the meter.`, ok: true, why: `The current to be measured must pass through the meter.` },
-      { t: 'Across the module\'s supply and ground pins with the power off.', why: `With the power off no current flows, and across the pins is where a voltage measurement goes.` },
-    ] },
-    { kind: 'circuit', q: `Why is it wrong to measure a resistor's value while the circuit is powered?`, choices: [
-      { t: `A resistor carrying current warms up, and its value while warm differs from the value printed on it.`, why: `The effect of temperature on an ordinary resistor at these power levels is tiny. The problem is how the meter obtains its reading.` },
-      { t: `The meter derives resistance from its own small test current, and voltages already in the circuit corrupt that.`, ok: true, why: `The resistance function assumes the meter is the only source.` },
-      { t: `The meter's test current will discharge the board's capacitors and reset the microcontroller.`, why: `The meter's test current is very small. The concern is the validity of the reading and the meter's input.` },
-    ] },
-    { kind: 'circuit', q: `An LED circuit is dark. You measure 3.3 V from the pin to ground, 0 V across the series resistor and 3.3 V across the LED. Which fault fits all three readings?`, choices: [
-      { t: `The firmware is driving the pin low, so nothing reaches the LED.`, why: `The pin measured 3.3 V to ground, so it is being driven high.` },
-      { t: `The LED is reversed or open: it blocks, so it takes the whole voltage.`, ok: true, why: `Zero volts across the resistor means zero current. The element that has the full voltage across it is the one blocking.` },
-      { t: `The resistor value is far too high, so it leaves too little current to light the LED.`, why: `A resistor that was merely too large would still carry some current and would show a voltage across it.` },
-    ] },
-    { kind: 'concept', q: `A pin is supposed to output a 1 kHz square wave between 0 V and 3.3 V. Your multimeter on DC volts reads a steady 1.65 V. What can you conclude?`, choices: [
-      { t: `The pin is faulty and stuck at half supply, because a working square wave would make the reading flicker.`, why: `That is one possibility, but a meter that averages would show the same number for a healthy 50% square wave.` },
-      { t: `The reading fits a 50% square wave, but the meter cannot tell that from a steady 1.65 V; use an oscilloscope.`, ok: true, why: `A multimeter reports an average. Different waveforms with the same average look identical to it.` },
-      { t: `The output is working, and the steady reading shows that its frequency is stable at 1 kHz.`, why: `A DC voltage reading carries no information about frequency.` },
-    ] },
-    { kind: 'concept', q: `Your board prints garbage on the serial port. You simultaneously change the baud rate in the terminal, swap the USB cable and re-flash. The output is now clean. What is wrong with this as a debugging step?`, choices: [
-      { t: `Nothing: the output is clean, and the aim of debugging is a working board, not an explanation.`, why: `The symptom has gone, but you cannot say why, so you cannot prevent or quickly fix it next time.` },
-      { t: `You cannot tell which of the three changes mattered.`, ok: true, why: `One change per test is what lets a result confirm or refute a specific hypothesis.` },
-      { t: `The order was wrong: re-flashing should always come before any change to cables or settings.`, why: `No fixed ordering of changes makes up for making several of them together.` },
-    ] },
-    { kind: 'concept', q: `After the last measurement of the day, a current reading, you leave the red lead in the mA socket. Next morning you put the probes on the 5 V and ground pins of a board powered from a battery pack to check the supply. What happens?`, choices: [
-      { t: `The meter shows 5 V as usual, because the dial position decides what is measured, not the socket.`, why: `Which socket the lead is in determines the path inside the meter, regardless of the dial. Through the current socket that path has almost no resistance.` },
-      { t: `The meter is nearly a short across the supply; a large current flows until its fuse blows.`, ok: true, why: `In the current input the meter is deliberately close to a short circuit.` },
-      { t: `The meter shows the current the board is drawing, since it is now set up for current.`, why: `To read the board's current the meter would have to be in series with the board. Here it is in parallel with it, across the source.` },
-    ] },
+    {
+      kind: 'circuit',
+      q: `You want to know how much current a sensor module draws from the 3.3 V rail. How must the multimeter be connected in its current range?`,
+      choices: [
+        {
+          t: 'Red probe on 3.3 V, black probe on ground, with the module connected as normal.',
+          why: `That places the meter, which is nearly a short circuit in this mode, directly across the supply.`,
+        },
+        {
+          t: `In series: open the module's supply wire and bridge the gap with the meter.`,
+          ok: true,
+          why: `The current to be measured must pass through the meter.`,
+        },
+        {
+          t: "Across the module's supply and ground pins with the power off.",
+          why: `With the power off no current flows, and across the pins is where a voltage measurement goes.`,
+        },
+      ],
+    },
+    {
+      kind: 'circuit',
+      q: `Why is it wrong to measure a resistor's value while the circuit is powered?`,
+      choices: [
+        {
+          t: `A resistor carrying current warms up, and its value while warm differs from the value printed on it.`,
+          why: `The effect of temperature on an ordinary resistor at these power levels is tiny. The problem is how the meter obtains its reading.`,
+        },
+        {
+          t: `The meter derives resistance from its own small test current, and voltages already in the circuit corrupt that.`,
+          ok: true,
+          why: `The resistance function assumes the meter is the only source.`,
+        },
+        {
+          t: `The meter's test current will discharge the board's capacitors and reset the microcontroller.`,
+          why: `The meter's test current is very small. The concern is the validity of the reading and the meter's input.`,
+        },
+      ],
+    },
+    {
+      kind: 'circuit',
+      q: `An LED circuit is dark. You measure 3.3 V from the pin to ground, 0 V across the series resistor and 3.3 V across the LED. Which fault fits all three readings?`,
+      choices: [
+        {
+          t: `The firmware is driving the pin low, so nothing reaches the LED.`,
+          why: `The pin measured 3.3 V to ground, so it is being driven high.`,
+        },
+        {
+          t: `The LED is reversed or open: it blocks, so it takes the whole voltage.`,
+          ok: true,
+          why: `Zero volts across the resistor means zero current. The element that has the full voltage across it is the one blocking.`,
+        },
+        {
+          t: `The resistor value is far too high, so it leaves too little current to light the LED.`,
+          why: `A resistor that was merely too large would still carry some current and would show a voltage across it.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `A pin is supposed to output a 1 kHz square wave between 0 V and 3.3 V. Your multimeter on DC volts reads a steady 1.65 V. What can you conclude?`,
+      choices: [
+        {
+          t: `The pin is faulty and stuck at half supply, because a working square wave would make the reading flicker.`,
+          why: `That is one possibility, but a meter that averages would show the same number for a healthy 50% square wave.`,
+        },
+        {
+          t: `The reading fits a 50% square wave, but the meter cannot tell that from a steady 1.65 V; use an oscilloscope.`,
+          ok: true,
+          why: `A multimeter reports an average. Different waveforms with the same average look identical to it.`,
+        },
+        {
+          t: `The output is working, and the steady reading shows that its frequency is stable at 1 kHz.`,
+          why: `A DC voltage reading carries no information about frequency.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `Your board prints garbage on the serial port. You simultaneously change the baud rate in the terminal, swap the USB cable and re-flash. The output is now clean. What is wrong with this as a debugging step?`,
+      choices: [
+        {
+          t: `Nothing: the output is clean, and the aim of debugging is a working board, not an explanation.`,
+          why: `The symptom has gone, but you cannot say why, so you cannot prevent or quickly fix it next time.`,
+        },
+        {
+          t: `You cannot tell which of the three changes mattered.`,
+          ok: true,
+          why: `One change per test is what lets a result confirm or refute a specific hypothesis.`,
+        },
+        {
+          t: `The order was wrong: re-flashing should always come before any change to cables or settings.`,
+          why: `No fixed ordering of changes makes up for making several of them together.`,
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `After the last measurement of the day, a current reading, you leave the red lead in the mA socket. Next morning you put the probes on the 5 V and ground pins of a board powered from a battery pack to check the supply. What happens?`,
+      choices: [
+        {
+          t: `The meter shows 5 V as usual, because the dial position decides what is measured, not the socket.`,
+          why: `Which socket the lead is in determines the path inside the meter, regardless of the dial. Through the current socket that path has almost no resistance.`,
+        },
+        {
+          t: `The meter is nearly a short across the supply; a large current flows until its fuse blows.`,
+          ok: true,
+          why: `In the current input the meter is deliberately close to a short circuit.`,
+        },
+        {
+          t: `The meter shows the current the board is drawing, since it is now set up for current.`,
+          why: `To read the board's current the meter would have to be in series with the board. Here it is in parallel with it, across the source.`,
+        },
+      ],
+    },
   ],
 };
 

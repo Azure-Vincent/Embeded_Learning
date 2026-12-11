@@ -1,13 +1,25 @@
 // Firmware engineering, part A: buffers, stack, state machines.
-import { clRingPutGet, clRingOffByOne, clFrameBounds, clStackPaint, clRecursion, clDebounce, clNonBlocking,
-  clLineReceiver, clTableFsm } from './clabs.ts';
+import {
+  clRingPutGet,
+  clRingOffByOne,
+  clFrameBounds,
+  clStackPaint,
+  clRecursion,
+  clDebounce,
+  clNonBlocking,
+  clLineReceiver,
+  clTableFsm,
+} from './clabs.ts';
 
 const C = String.raw;
 
 /* ============================================================== 1. Buffer management */
 const buffers = {
-  id: 'fw-buffers', title: 'Buffer management: FIFOs, framing and bounds', minutes: 55,
-  summary: 'Why bytes arriving from a UART need a ring buffer, how to build one that an interrupt can share with the main loop, and how to turn a byte stream into messages without trusting it.',
+  id: 'fw-buffers',
+  title: 'Buffer management: FIFOs, framing and bounds',
+  minutes: 55,
+  summary:
+    'Why bytes arriving from a UART need a ring buffer, how to build one that an interrupt can share with the main loop, and how to turn a byte stream into messages without trusting it.',
   skills: ['fw-ringbuf', 'fw-framing'],
   blocks: [
     `## Why received bytes need a buffer
@@ -31,8 +43,9 @@ A ring buffer is a plain array plus two indices:
 - \`tail\`: where the next byte will be **read**.
 
 Writing stores at \`head\` and advances it. Reading fetches from \`tail\` and advances it. When an index reaches the end of the array it wraps to 0. Data is never moved: only the indices move.`,
-    { t: 'ascii', text:
-`index:    0    1    2    3    4    5    6    7
+    {
+      t: 'ascii',
+      text: `index:    0    1    2    3    4    5    6    7
         +----+----+----+----+----+----+----+----+
         | X  | Y  |    |    | d  | e  | f  | g  |
         +----+----+----+----+----+----+----+----+
@@ -40,7 +53,8 @@ Writing stores at \`head\` and advances it. Reading fetches from \`tail\` and ad
                    head      tail
    Reading order: d e f g X Y      (tail runs to 7, wraps to 0, stops at head)
    Next write goes to index 2. Free slots: 2 and 3, but only ONE may be used (see below).`,
-      caption: 'An 8-slot ring buffer holding six bytes that wrap around the end of the array.' },
+      caption: 'An 8-slot ring buffer holding six bytes that wrap around the end of the array.',
+    },
     `### Empty or full?
 
 If \`head == tail\`, no bytes are waiting: the buffer is **empty**. But fill all eight slots and \`head\` comes round to equal \`tail\` again. The same condition would mean both empty and full.
@@ -70,12 +84,20 @@ This is called **single-producer/single-consumer (SPSC)** discipline. It holds o
 - there really is one producer and one consumer. Two tasks calling \`rb_put\` on the same buffer need a lock.
 
 A shared \`count\` variable breaks the rule: both sides would write it. That is why the one-empty-slot scheme is preferred.`,
-    { t: 'callout', kind: 'hw', md: `On a multi-core chip (the original ESP32 has two cores, per the ESP-IDF Kconfig) "the interrupt cannot run at the same time as the main loop" is no longer true, and the compiler and CPU may also reorder memory accesses. Use the RTOS's queue or stream-buffer primitives there instead of a hand-rolled ring buffer, unless you know both ends are pinned to the same core.` },
+    {
+      t: 'callout',
+      kind: 'hw',
+      md: `On a multi-core chip (the original ESP32 has two cores, per the ESP-IDF Kconfig) "the interrupt cannot run at the same time as the main loop" is no longer true, and the compiler and CPU may also reorder memory accesses. Use the RTOS's queue or stream-buffer primitives there instead of a hand-rolled ring buffer, unless you know both ends are pinned to the same core.`,
+    },
 
     `## Worked example: the ring buffer in this course's example code
 
 The file \`examples/firmware-eng/src/ringbuf.c\` is a complete implementation, and \`tests/test_ringbuf.c\` exercises it on the host. Its two central functions:`,
-    { t: 'code', lang: 'c', status: 'host-tested', caption: 'examples/firmware-eng/src/ringbuf.c (excerpt). Built and run by `make test`.',
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'host-tested',
+      caption: 'examples/firmware-eng/src/ringbuf.c (excerpt). Built and run by `make test`.',
       code: C`bool rb_put(ringbuf_t *rb, uint8_t byte)
 {
     uint16_t head = rb->head;
@@ -99,12 +121,28 @@ bool rb_get(ringbuf_t *rb, uint8_t *byte)
     return true;
 }`,
       explain: [
-        { lines: '3', md: 'One read of the volatile `head` into a local. The CPU loads it from RAM once; everything after works on a register copy.' },
-        { lines: '4', md: '`& rb->mask` is the wrap. With a power-of-two size, `mask = size - 1` and the AND is a single instruction. `% size` would be a division, which on a Cortex-M0+ (no divide instruction) is a library call of dozens of cycles, inside an interrupt.' },
-        { lines: '5-8', md: 'The full check compares the *wrapped next* index with `tail`. The buffer refuses the byte and counts it. Counting matters: a drop you cannot see is a bug you cannot find.' },
-        { lines: '9-10', md: 'Order matters. The store to `buf[head]` happens before the store to `rb->head`. The consumer learns about the byte only through `head`, so it can never read a slot that has not been filled.' },
-        { lines: '17-18', md: 'Empty check: one read of `tail` (the consumer\'s own index) and one read of `head`. If the ISR adds a byte one instruction later, the consumer simply sees it on its next call.' },
-      ] },
+        {
+          lines: '3',
+          md: 'One read of the volatile `head` into a local. The CPU loads it from RAM once; everything after works on a register copy.',
+        },
+        {
+          lines: '4',
+          md: '`& rb->mask` is the wrap. With a power-of-two size, `mask = size - 1` and the AND is a single instruction. `% size` would be a division, which on a Cortex-M0+ (no divide instruction) is a library call of dozens of cycles, inside an interrupt.',
+        },
+        {
+          lines: '5-8',
+          md: 'The full check compares the *wrapped next* index with `tail`. The buffer refuses the byte and counts it. Counting matters: a drop you cannot see is a bug you cannot find.',
+        },
+        {
+          lines: '9-10',
+          md: 'Order matters. The store to `buf[head]` happens before the store to `rb->head`. The consumer learns about the byte only through `head`, so it can never read a slot that has not been filled.',
+        },
+        {
+          lines: '17-18',
+          md: "Empty check: one read of `tail` (the consumer's own index) and one read of `head`. If the ISR adds a byte one instruction later, the consumer simply sees it on its next call.",
+        },
+      ],
+    },
 
     `### Overflow policy is a design decision
 
@@ -117,19 +155,46 @@ When the buffer is full and another byte arrives, something has to give. The opt
 | **Flow control** | Tell the sender to pause (RTS/CTS, XON/XOFF, or a protocol-level ACK) | You control both ends and cannot afford loss |
 
 Whatever you choose, **count the drops** and make the count visible (a status command, a log line). And size the buffer from numbers, not by feel.`,
-    { t: 'callout', kind: 'decision', title: 'Sizing the buffer', md: `Buffer size ≥ (longest time the consumer can be away) × (byte rate). At 115200 baud with 8N1 framing, one byte is 10 bits, so 11520 bytes/s. If the main loop's worst-case pass is 4 ms: 0.004 × 11520 ≈ 46 bytes. Round **up** to the next power of two that leaves margin: 64 (which holds 63). If you do not know your worst-case loop time, measure it: toggle a GPIO at the top of the loop and look at the longest gap on a logic analyser.` },
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Sizing the buffer',
+      md: `Buffer size ≥ (longest time the consumer can be away) × (byte rate). At 115200 baud with 8N1 framing, one byte is 10 bits, so 11520 bytes/s. If the main loop's worst-case pass is 4 ms: 0.004 × 11520 ≈ 46 bytes. Round **up** to the next power of two that leaves margin: 64 (which holds 63). If you do not know your worst-case loop time, measure it: toggle a GPIO at the top of the loop and look at the longest gap on a logic analyser.`,
+    },
 
-    { t: 'predict', q: 'A ring buffer is declared with `RB_SIZE 8` and uses the keep-one-slot-empty scheme. The buffer is empty with `head = tail = 6`. The ISR then stores 5 bytes before the main loop reads anything. What are `head` and the number of bytes waiting?',
+    {
+      t: 'predict',
+      q: 'A ring buffer is declared with `RB_SIZE 8` and uses the keep-one-slot-empty scheme. The buffer is empty with `head = tail = 6`. The ISR then stores 5 bytes before the main loop reads anything. What are `head` and the number of bytes waiting?',
       choices: [
-        { t: 'head = 3, 5 bytes waiting', ok: true, why: '6 + 5 = 11, and 11 & 7 = 3. Count = (head − tail) & mask = (3 − 6) & 7 = 5. The data occupies indices 6, 7, 0, 1, 2.' },
-        { t: 'head = 11, 5 bytes waiting', why: 'An index of 11 would be outside an 8-element array. Every index is wrapped as it is advanced, so it can never exceed 7.' },
-        { t: 'head = 3, −3 bytes waiting', why: 'Plain subtraction gives a negative number whenever head has wrapped and tail has not. The count has to be wrapped too.' },
-        { t: 'head = 7, 2 bytes waiting: the rest were dropped at the end of the array', why: 'The end of the array is not a limit. The index wraps to 0 and writing continues; only catching up with tail stops it.' },
+        {
+          t: 'head = 3, 5 bytes waiting',
+          ok: true,
+          why: '6 + 5 = 11, and 11 & 7 = 3. Count = (head − tail) & mask = (3 − 6) & 7 = 5. The data occupies indices 6, 7, 0, 1, 2.',
+        },
+        {
+          t: 'head = 11, 5 bytes waiting',
+          why: 'An index of 11 would be outside an 8-element array. Every index is wrapped as it is advanced, so it can never exceed 7.',
+        },
+        {
+          t: 'head = 3, −3 bytes waiting',
+          why: 'Plain subtraction gives a negative number whenever head has wrapped and tail has not. The count has to be wrapped too.',
+        },
+        {
+          t: 'head = 7, 2 bytes waiting: the rest were dropped at the end of the array',
+          why: 'The end of the array is not a limit. The index wraps to 0 and writing continues; only catching up with tail stops it.',
+        },
       ],
-      reveal: 'Indices wrap; counts are computed with a wrapped subtraction. Hold on to this: the two bugs in the second exercise below are exactly the two wrong answers here.' },
+      reveal:
+        'Indices wrap; counts are computed with a wrapped subtraction. Hold on to this: the two bugs in the second exercise below are exactly the two wrong answers here.',
+    },
 
     { t: 'widget', name: 'c-lab', props: clRingPutGet },
-    { t: 'callout', kind: 'mistake', title: 'The full check that forgets to wrap', md: `Writing \`if (head + 1 == tail)\` instead of \`if (((head + 1) & mask) == tail)\`. It works in every test where the buffer fills while \`head\` is not at the last index. When it does fail, it does not lose one byte: \`head\` wraps onto \`tail\`, the buffer now *looks empty*, and everything queued disappears. Debug one yourself:` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'The full check that forgets to wrap',
+      md: `Writing \`if (head + 1 == tail)\` instead of \`if (((head + 1) & mask) == tail)\`. It works in every test where the buffer fills while \`head\` is not at the last index. When it does fail, it does not lose one byte: \`head\` wraps onto \`tail\`, the buffer now *looks empty*, and everything queued disappears. Debug one yourself:`,
+    },
     { t: 'widget', name: 'c-lab', props: clRingOffByOne },
 
     `## From bytes to messages: framing
@@ -146,7 +211,12 @@ A UART delivers a stream of bytes with no boundaries. The receiver has to decide
 Real binary protocols usually combine them: a start-of-frame marker, a length, the payload and a CRC. The 2026 eCTF reference design, for instance, uses a packet header of a magic byte \`%\`, a 1-byte command and a 16-bit length (see that year's \`host_messaging.h\`).
 
 Explore a frame of that shape here. Corrupt a bit and see whether the check catches it, then take the challenge: make a receiver that trusts LEN write past its buffer.`,
-    { t: 'widget', name: 'packet-explorer', props: { challenge: 'find-length-bug' }, caption: 'A byte-level frame and the receiver state machine that consumes it.' },
+    {
+      t: 'widget',
+      name: 'packet-explorer',
+      props: { challenge: 'find-length-bug' },
+      caption: 'A byte-level frame and the receiver state machine that consumes it.',
+    },
 
     `### Bounds discipline
 
@@ -173,16 +243,21 @@ Each time a byte moves from one buffer to another it costs CPU time and, more im
 
 For command-rate data (a few lines per second), copy: the clarity is worth more than the cost. For bulk data (audio, camera frames, flash images) the copies dominate and zero-copy with a pool of fixed-size buffers is worth its complexity. A zero-copy bug is a use-after-free: the parser still holds a pointer into a buffer the driver has started refilling.`,
 
-    { t: 'exercise', prompt: `A GPS module sends NMEA sentences at 9600 baud, 8N1. Each sentence is at most 82 bytes and the module sends a burst of 6 sentences once per second with no gaps inside the burst. Your main loop can be busy for up to **120 ms** writing to an SD card. Using keep-one-slot-empty and power-of-two sizes, what is the smallest ring buffer size (in bytes) that cannot overflow?`,
+    {
+      t: 'exercise',
+      prompt: `A GPS module sends NMEA sentences at 9600 baud, 8N1. Each sentence is at most 82 bytes and the module sends a burst of 6 sentences once per second with no gaps inside the burst. Your main loop can be busy for up to **120 ms** writing to an SD card. Using keep-one-slot-empty and power-of-two sizes, what is the smallest ring buffer size (in bytes) that cannot overflow?`,
       hints: [
         '9600 baud with 10 bits per byte is how many bytes per second?',
         '960 bytes/s × 0.120 s = about 115 bytes can arrive while the loop is away (the burst is 492 bytes, so it easily lasts that long).',
         'You need capacity for 116 bytes (round up). A buffer of size N holds N−1. Which power of two satisfies N−1 ≥ 116?',
       ],
       answer: { type: 'number', value: 128, tol: 0 },
-      solution: `960 bytes/s × 0.12 s = 115.2, so up to 116 bytes can be waiting. A 128-byte buffer holds 127: enough. A 64-byte buffer holds 63: it would drop about half of what arrives during an SD write. The burst length (492 bytes) does not set the size, because the consumer keeps draining during the burst; only the longest *absence* of the consumer does.` },
+      solution: `960 bytes/s × 0.12 s = 115.2, so up to 116 bytes can be waiting. A 128-byte buffer holds 127: enough. A 64-byte buffer holds 63: it would drop about half of what arrives during an SD write. The burst length (492 bytes) does not set the size, because the consumer keeps draining during the burst; only the longest *absence* of the consumer does.`,
+    },
 
-    { t: 'exercise', prompt: `**Design exercise: choose, and say what breaks otherwise.** For each of the three systems below pick (a) the full/empty scheme (one empty slot, shared \`count\`, or free-running indices), (b) the overflow policy (drop newest, overwrite oldest, flow control) and (c) whether you write the buffer yourself or use an RTOS primitive. Give one sentence of justification per choice, naming what would go wrong with the alternative you rejected.
+    {
+      t: 'exercise',
+      prompt: `**Design exercise: choose, and say what breaks otherwise.** For each of the three systems below pick (a) the full/empty scheme (one empty slot, shared \`count\`, or free-running indices), (b) the overflow policy (drop newest, overwrite oldest, flow control) and (c) whether you write the buffer yourself or use an RTOS primitive. Give one sentence of justification per choice, naming what would go wrong with the alternative you rejected.
 
 1. A bare-metal Cortex-M0+ command console: bytes arrive in a UART RX interrupt and are parsed in the main loop.
 2. A crash-log "black box": the last 2 KiB of debug text must be available after a fault; older text is worthless. Log calls come from the main loop only, and the buffer is read only by the fault handler after everything else has stopped.
@@ -198,69 +273,178 @@ For command-rate data (a few lines per second), copy: the clarity is worth more 
 2. **Black box:** overwrite oldest. Only the newest text matters, which is exactly what drop-newest would throw away. The producer then has to advance \`tail\` as well as \`head\`, which breaks the one-writer rule, but here it does not matter: there is a single writer context, and the reader runs only after the writer has stopped. A plain write index plus a "wrapped" flag is enough; no lock-free argument is needed because there is no concurrency.
 3. **Dual core:** use the RTOS queue or stream buffer (FreeRTOS stream buffers are designed for one writer and one reader, and the ESP-IDF port's primitives are safe across cores), with flow control or a counted drop policy at the protocol level. The hand-written SPSC argument rests on "the producer can only *interrupt* the consumer", which is false when they run simultaneously on two cores; there the compiler and CPU may also reorder the store to the slot and the store to \`head\` unless you add memory barriers or atomics. A blocking receive also lets the consumer task sleep instead of polling.
 
-The pattern to keep: the data structure follows from **who runs concurrently with whom** and **which data is expendable**, not from habit.` },
+The pattern to keep: the data structure follows from **who runs concurrently with whom** and **which data is expendable**, not from habit.`,
+    },
 
     `## Harder application
 
 A device receives firmware updates over UART as length-prefixed frames of up to 1024 bytes and writes each to flash. A flash page erase blocks for tens of milliseconds (check the flash timing table in the chip's datasheet). Design the receive path: where is the ring buffer, how big is it, what is the overflow policy, and how does the sender learn that a frame was lost? Write your answer in the notebook before reading on.
 
 One sound design: an RX interrupt feeding a ring buffer sized for the erase time; a frame parser in the main loop that validates length and CRC before touching flash; a **stop-and-wait protocol**, in which the sender transmits one frame and waits for an ACK before the next, so the device is never asked to receive while it erases. Flow control at the protocol level makes the buffer size a matter of one frame, not of timing. The 2025 eCTF flasher works this way in spirit: it sends 16-byte blocks through the bootloader and waits between them (see that year's \`flash.py\`).`,
-    { t: 'refs', items: [
-      { title: 'SEI CERT C: ARR30-C. Do not form or use out-of-bounds pointers or array subscripts', url: 'https://wiki.sei.cmu.edu/confluence/display/c/ARR30-C.+Do+not+form+or+use+out-of-bounds+pointers+or+array+subscripts' },
-      { title: 'FreeRTOS: stream buffers (an SPSC byte queue provided by the kernel)', url: 'https://www.freertos.org/Documentation/02-Kernel/02-Kernel-features/04-Stream-and-message-buffers/02-Stream-buffer-example' },
-      { title: 'MITRE eCTF 2026 insecure example: host_messaging.h', url: 'https://github.com/ectfmitre/2026-ectf-insecure-example/blob/release/firmware/inc/host_messaging.h' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'SEI CERT C: ARR30-C. Do not form or use out-of-bounds pointers or array subscripts',
+          url: 'https://wiki.sei.cmu.edu/confluence/display/c/ARR30-C.+Do+not+form+or+use+out-of-bounds+pointers+or+array+subscripts',
+        },
+        {
+          title: 'FreeRTOS: stream buffers (an SPSC byte queue provided by the kernel)',
+          url: 'https://www.freertos.org/Documentation/02-Kernel/02-Kernel-features/04-Stream-and-message-buffers/02-Stream-buffer-example',
+        },
+        {
+          title: 'MITRE eCTF 2026 insecure example: host_messaging.h',
+          url: 'https://github.com/ectfmitre/2026-ectf-insecure-example/blob/release/firmware/inc/host_messaging.h',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'Why does the keep-one-slot-empty ring buffer need no interrupt disabling when an ISR produces and the main loop consumes, on a single-core 32-bit MCU?', kind: 'concept', choices: [
-      { t: 'Each index has exactly one writer, and reading or writing it is a single instruction', ok: true, why: 'With one writer per variable there is no read-modify-write sequence that the other side can corrupt, and single-instruction access means no half-updated value is ever visible.' },
-      { t: 'Because the indices are declared `volatile`, which makes each read-modify-write of them atomic', why: '`volatile` only forces the compiler to perform each access; it does nothing to stop an interrupt arriving between a read and the following write.' },
-      { t: 'Because the CPU automatically holds interrupts off while main-loop code is touching the buffer', why: 'They are not: an enabled interrupt can pre-empt the main loop between any two instructions, which is the whole reason the question arises.' },
-      { t: 'Because the array is `static`, so only one context can reach it at a time', why: 'Storage class decides where the array lives and who can name it, not whether two contexts can safely update shared indices.' },
-    ] },
-    { q: 'A 32-slot keep-one-empty buffer has `head = 2`, `tail = 30`. How many bytes are waiting?', kind: 'code', choices: [
-      { t: '4', ok: true, why: '(2 − 30) & 31 = (−28) & 31 = 4: indices 30, 31, 0 and 1 are occupied.' },
-      { t: '28', why: 'That is tail − head, the number of slots that are *not* occupied (less the reserved one).' },
-      { t: '−28', why: 'The raw difference is negative because head has wrapped; a count has to be reduced modulo the size.' },
-      { t: '32', why: 'A keep-one-empty buffer can never report more than size − 1, and here the indices are only four apart.' },
-    ] },
-    { q: 'Your command parser uses drop-newest overflow. A burst overflows the buffer in the middle of a line. What must the *line parser* do to stay correct?', kind: 'arch', choices: [
-      { t: 'Reject the damaged line like any malformed one and carry on from the next newline', ok: true, why: 'A gap inside a delimiter-framed stream damages at most the lines it touches; the next delimiter restores alignment, provided damaged lines are rejected rather than executed.' },
-      { t: 'Reset the microcontroller, since every byte after the gap is now out of step', why: 'A reset loses all state for a recoverable condition. Delimiter framing exists so that one damaged message does not poison the following ones.' },
-      { t: 'Execute what arrived of the line, because part of a command is better than losing it entirely', why: 'A truncated command is a different command. `PIN 49` is not a weaker form of `PIN 4921`, and `ERASE 1` is not a safe fraction of `ERASE 10`.' },
-      { t: 'Switch the buffer to overwrite-oldest for the rest of the burst so that nothing is lost', why: 'Overwrite-oldest still loses bytes, just older ones, and it destroys the start of the line that was being assembled.' },
-    ] },
-    { q: 'What is wrong with this receive handler?', kind: 'security', code: C`#define BUF 32
+    {
+      q: 'Why does the keep-one-slot-empty ring buffer need no interrupt disabling when an ISR produces and the main loop consumes, on a single-core 32-bit MCU?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Each index has exactly one writer, and reading or writing it is a single instruction',
+          ok: true,
+          why: 'With one writer per variable there is no read-modify-write sequence that the other side can corrupt, and single-instruction access means no half-updated value is ever visible.',
+        },
+        {
+          t: 'Because the indices are declared `volatile`, which makes each read-modify-write of them atomic',
+          why: '`volatile` only forces the compiler to perform each access; it does nothing to stop an interrupt arriving between a read and the following write.',
+        },
+        {
+          t: 'Because the CPU automatically holds interrupts off while main-loop code is touching the buffer',
+          why: 'They are not: an enabled interrupt can pre-empt the main loop between any two instructions, which is the whole reason the question arises.',
+        },
+        {
+          t: 'Because the array is `static`, so only one context can reach it at a time',
+          why: 'Storage class decides where the array lives and who can name it, not whether two contexts can safely update shared indices.',
+        },
+      ],
+    },
+    {
+      q: 'A 32-slot keep-one-empty buffer has `head = 2`, `tail = 30`. How many bytes are waiting?',
+      kind: 'code',
+      choices: [
+        { t: '4', ok: true, why: '(2 − 30) & 31 = (−28) & 31 = 4: indices 30, 31, 0 and 1 are occupied.' },
+        { t: '28', why: 'That is tail − head, the number of slots that are *not* occupied (less the reserved one).' },
+        {
+          t: '−28',
+          why: 'The raw difference is negative because head has wrapped; a count has to be reduced modulo the size.',
+        },
+        {
+          t: '32',
+          why: 'A keep-one-empty buffer can never report more than size − 1, and here the indices are only four apart.',
+        },
+      ],
+    },
+    {
+      q: 'Your command parser uses drop-newest overflow. A burst overflows the buffer in the middle of a line. What must the *line parser* do to stay correct?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Reject the damaged line like any malformed one and carry on from the next newline',
+          ok: true,
+          why: 'A gap inside a delimiter-framed stream damages at most the lines it touches; the next delimiter restores alignment, provided damaged lines are rejected rather than executed.',
+        },
+        {
+          t: 'Reset the microcontroller, since every byte after the gap is now out of step',
+          why: 'A reset loses all state for a recoverable condition. Delimiter framing exists so that one damaged message does not poison the following ones.',
+        },
+        {
+          t: 'Execute what arrived of the line, because part of a command is better than losing it entirely',
+          why: 'A truncated command is a different command. `PIN 49` is not a weaker form of `PIN 4921`, and `ERASE 1` is not a safe fraction of `ERASE 10`.',
+        },
+        {
+          t: 'Switch the buffer to overwrite-oldest for the rest of the burst so that nothing is lost',
+          why: 'Overwrite-oldest still loses bytes, just older ones, and it destroys the start of the line that was being assembled.',
+        },
+      ],
+    },
+    {
+      q: 'What is wrong with this receive handler?',
+      kind: 'security',
+      code: C`#define BUF 32
 static uint8_t payload[BUF];
 
 void on_frame(const uint8_t *in, uint8_t n)   /* n bytes received */
 {
     uint8_t len = in[0];
     if (len <= n) memcpy(payload, &in[1], len);
-}`, choices: [
-      { t: '`len` is never compared with `BUF`, so a long frame overflows `payload`', ok: true, why: 'Two bounds apply to every copy: the source size and the destination size. Only the source was checked (and loosely: the length byte itself should not count).' },
-      { t: '`memcpy` must not be used on received data; a byte-by-byte loop is required', why: '`memcpy` is fine and usually optimal; the issue is the size it is given, not the function.' },
-      { t: '`len` should be an `int`, so that a negative length from the wire can be detected and rejected', why: 'A byte from the wire is 0–255; widening the type adds no check. The missing comparison is against the capacity of the destination.' },
-      { t: 'Nothing: comparing `len` with `n` already guarantees the copy stays in bounds', why: 'It guarantees the copy does not read past what was received. It says nothing about where the bytes are written to.' },
-    ] },
-    { q: 'When is zero-copy reception worth its complexity?', kind: 'arch', choices: [
-      { t: 'For bulk data such as images or audio, where the copies dominate CPU time and RAM', ok: true, why: 'The cost of copying scales with data volume; ownership bugs scale with design complexity. For large, fast streams the first dominates.' },
-      { t: 'Always: every copy between buffers is wasted work, so a good design has none', why: 'For low-rate command traffic a copy costs microseconds and buys simple ownership. Removing it adds lifetime rules that can go wrong for no measurable gain.' },
-      { t: 'Never on a microcontroller, because handing out pointers into driver buffers cannot be made safe', why: 'DMA into a frame buffer handed on by pointer is a standard MCU technique; it needs clear ownership rules, not avoidance.' },
-      { t: 'Only for text protocols, because binary data has to be copied to be parsed', why: 'The data\'s meaning is irrelevant to the trade-off; its volume and rate are what matter.' },
-    ] },
-    { q: 'A ring buffer index is declared `uint16_t` on an **8-bit** AVR. Why is the lock-free SPSC argument no longer valid?', kind: 'concept', choices: [
-      { t: 'A 16-bit read takes two instructions there, so an interrupt between them yields a torn, half-updated value', ok: true, why: 'Atomic single-instruction access to each index is a precondition of the scheme. A torn read of 0x00FF→0x0100 can yield 0x0000 or 0x01FF.' },
-      { t: 'An AVR has no way to mask interrupts, so the producer can never be held off', why: 'It can mask them; and the scheme was supposed to work *without* masking. The problem is what an interrupt can do between the two byte reads of one index.' },
-      { t: '`uint16_t` does not exist on 8-bit CPUs, so the index silently becomes 8 bits wide and wraps at 256', why: 'The type exists; the compiler implements it with multi-instruction sequences, which is the hazard.' },
-    ] },
+}`,
+      choices: [
+        {
+          t: '`len` is never compared with `BUF`, so a long frame overflows `payload`',
+          ok: true,
+          why: 'Two bounds apply to every copy: the source size and the destination size. Only the source was checked (and loosely: the length byte itself should not count).',
+        },
+        {
+          t: '`memcpy` must not be used on received data; a byte-by-byte loop is required',
+          why: '`memcpy` is fine and usually optimal; the issue is the size it is given, not the function.',
+        },
+        {
+          t: '`len` should be an `int`, so that a negative length from the wire can be detected and rejected',
+          why: 'A byte from the wire is 0–255; widening the type adds no check. The missing comparison is against the capacity of the destination.',
+        },
+        {
+          t: 'Nothing: comparing `len` with `n` already guarantees the copy stays in bounds',
+          why: 'It guarantees the copy does not read past what was received. It says nothing about where the bytes are written to.',
+        },
+      ],
+    },
+    {
+      q: 'When is zero-copy reception worth its complexity?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'For bulk data such as images or audio, where the copies dominate CPU time and RAM',
+          ok: true,
+          why: 'The cost of copying scales with data volume; ownership bugs scale with design complexity. For large, fast streams the first dominates.',
+        },
+        {
+          t: 'Always: every copy between buffers is wasted work, so a good design has none',
+          why: 'For low-rate command traffic a copy costs microseconds and buys simple ownership. Removing it adds lifetime rules that can go wrong for no measurable gain.',
+        },
+        {
+          t: 'Never on a microcontroller, because handing out pointers into driver buffers cannot be made safe',
+          why: 'DMA into a frame buffer handed on by pointer is a standard MCU technique; it needs clear ownership rules, not avoidance.',
+        },
+        {
+          t: 'Only for text protocols, because binary data has to be copied to be parsed',
+          why: "The data's meaning is irrelevant to the trade-off; its volume and rate are what matter.",
+        },
+      ],
+    },
+    {
+      q: 'A ring buffer index is declared `uint16_t` on an **8-bit** AVR. Why is the lock-free SPSC argument no longer valid?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'A 16-bit read takes two instructions there, so an interrupt between them yields a torn, half-updated value',
+          ok: true,
+          why: 'Atomic single-instruction access to each index is a precondition of the scheme. A torn read of 0x00FF→0x0100 can yield 0x0000 or 0x01FF.',
+        },
+        {
+          t: 'An AVR has no way to mask interrupts, so the producer can never be held off',
+          why: 'It can mask them; and the scheme was supposed to work *without* masking. The problem is what an interrupt can do between the two byte reads of one index.',
+        },
+        {
+          t: '`uint16_t` does not exist on 8-bit CPUs, so the index silently becomes 8 bits wide and wraps at 256',
+          why: 'The type exists; the compiler implements it with multi-instruction sequences, which is the hazard.',
+        },
+      ],
+    },
   ],
 };
 
 /* ============================================================== 2. Stack usage */
 const stack = {
-  id: 'fw-stack', title: 'Stack usage: budgeting the memory you cannot see', minutes: 50,
-  summary: 'What consumes stack, how to measure and bound it with -fstack-usage and stack painting, and what an overflow looks like on a chip with no memory protection.',
+  id: 'fw-stack',
+  title: 'Stack usage: budgeting the memory you cannot see',
+  minutes: 50,
+  summary:
+    'What consumes stack, how to measure and bound it with -fstack-usage and stack painting, and what an overflow looks like on a chip with no memory protection.',
   skills: ['fw-stack-budget'],
   blocks: [
     `## Why stack use has to be budgeted
@@ -288,7 +472,12 @@ On top of that:
 - Under an **RTOS, every task has its own stack**, sized when the task is created. Bare-metal has one stack; an RTOS has one per task plus (on Cortex-M) the main stack used by interrupts.
 
 The worst case is therefore: *deepest call chain of the thread* + *deepest chain of every interrupt that can nest on top of it*.`,
-    { t: 'widget', name: 'stack-heap', props: { program: 'recursion' }, caption: 'Step the recursion until the stack pointer leaves the stack region. Note that nothing stops it.' },
+    {
+      t: 'widget',
+      name: 'stack-heap',
+      props: { program: 'recursion' },
+      caption: 'Step the recursion until the stack pointer leaves the stack region. Note that nothing stops it.',
+    },
 
     `## Measuring: static analysis with -fstack-usage
 
@@ -315,8 +504,16 @@ Each line is \`file:line:column:function\`, the frame size in bytes, and a quali
 - **static**: the frame size is fixed at compile time.
 - **dynamic**: the function adjusts the stack at run time (a variable-length array or \`alloca\`). The number shown is only the fixed part. The true size depends on data.
 - **dynamic,bounded**: dynamic, but the compiler knows an upper bound and reports it.`,
-    { t: 'callout', kind: 'note', md: `These numbers are for an x86-64 host build. Frame sizes on a Cortex-M or RISC-V target differ (different register widths, calling convention and alignment), usually smaller. The *ranking* of functions carries over; the bytes do not. Always produce the \`.su\` files with the cross-compiler and flags you ship.` },
-    { t: 'code', lang: 'c', status: 'host-tested', caption: 'examples/firmware-eng/bugs/stack_hog.c (excerpt): the functions behind the .su listing.',
+    {
+      t: 'callout',
+      kind: 'note',
+      md: `These numbers are for an x86-64 host build. Frame sizes on a Cortex-M or RISC-V target differ (different register widths, calling convention and alignment), usually smaller. The *ranking* of functions carries over; the bytes do not. Always produce the \`.su\` files with the cross-compiler and flags you ship.`,
+    },
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'host-tested',
+      caption: 'examples/firmware-eng/bugs/stack_hog.c (excerpt): the functions behind the .su listing.',
       code: C`/* A "temporary" buffer on the stack: 512 bytes every time this is called. */
 uint32_t format_report(uint32_t value)
 {
@@ -341,10 +538,20 @@ uint32_t echo_copy(const uint8_t *src, uint32_t len)
     return checksum(copy, len);
 }`,
       explain: [
-        { lines: '4', md: '512 bytes are reserved by one subtraction from SP on entry. The `.su` line says 544: the array plus saved registers, a stack-protector canary slot on this host, and alignment.' },
-        { lines: '10-15', md: '48 bytes per call, but `depth_sum(100)` uses 100 × 48 = 4800 bytes. The `.su` file cannot tell you the depth.' },
-        { lines: '20', md: 'A VLA: `sub sp, len` at run time. If `len` comes from a packet, the sender chooses your stack usage.' },
-      ] },
+        {
+          lines: '4',
+          md: '512 bytes are reserved by one subtraction from SP on entry. The `.su` line says 544: the array plus saved registers, a stack-protector canary slot on this host, and alignment.',
+        },
+        {
+          lines: '10-15',
+          md: '48 bytes per call, but `depth_sum(100)` uses 100 × 48 = 4800 bytes. The `.su` file cannot tell you the depth.',
+        },
+        {
+          lines: '20',
+          md: 'A VLA: `sub sp, len` at run time. If `len` comes from a packet, the sender chooses your stack usage.',
+        },
+      ],
+    },
 
     `### From frames to a worst case
 
@@ -355,10 +562,20 @@ main (32) → format_report (544) → checksum (8)        = 584 bytes
 \`\`\`
 
 plus \`snprintf\`'s own usage, which is in the C library and not in your \`.su\` files (printf-family functions are notoriously stack-hungry; the library's documentation or a measurement is the only source). Tools automate the graph walk: GCC's \`-fcallgraph-info=su\` emits the call graph with sizes, and vendor IDEs include stack analysers. They all stop at three things: **recursion**, **calls through function pointers**, and **dynamic frames**. Those need a human bound or a ban.`,
-    { t: 'exercise', prompt: `Using the \`.su\` listing above: which function should you fix first if the target's whole stack is 256 bytes? Give the function name.`,
-      hints: ['Look for the largest number in the size column.', 'One function alone needs more than twice the available stack.'],
-      answer: { type: 'text', accept: ['format_report', 'format_report\\(\\)'], nudge: 'Look at which single frame exceeds 256 bytes on its own.' },
-      solution: `\`format_report\`, at 544 bytes: it cannot run at all in 256 bytes. The fix is to make \`line\` a \`static\` buffer (it then lives in \`.bss\` and costs no stack, but the function is no longer reentrant), to shrink it to what the output actually needs, or to format and send the pieces without an intermediate buffer. \`depth_sum\` and \`echo_copy\` are the next problems: their usage is unbounded.` },
+    {
+      t: 'exercise',
+      prompt: `Using the \`.su\` listing above: which function should you fix first if the target's whole stack is 256 bytes? Give the function name.`,
+      hints: [
+        'Look for the largest number in the size column.',
+        'One function alone needs more than twice the available stack.',
+      ],
+      answer: {
+        type: 'text',
+        accept: ['format_report', 'format_report\\(\\)'],
+        nudge: 'Look at which single frame exceeds 256 bytes on its own.',
+      },
+      solution: `\`format_report\`, at 544 bytes: it cannot run at all in 256 bytes. The fix is to make \`line\` a \`static\` buffer (it then lives in \`.bss\` and costs no stack, but the function is no longer reentrant), to shrink it to what the output actually needs, or to format and send the pieces without an intermediate buffer. \`depth_sum\` and \`echo_copy\` are the next problems: their usage is unbounded.`,
+    },
 
     `## Measuring: run-time high-water marks
 
@@ -379,7 +596,12 @@ UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t task);   /* NULL = the call
 returns the smallest amount of free stack that task has ever had. In the reference FreeRTOS kernel the unit is **words** (4 bytes on a 32-bit port). ESP-IDF differs: its FreeRTOS takes task stack sizes in **bytes**, and its documentation (the *Minimizing RAM usage* guide, v6.1) states that \`uxTaskGetStackHighWaterMark\` also returns **bytes** there. Check which convention your port uses before you do arithmetic on the number.
 
 FreeRTOS can also check for overflow at each context switch (\`configCHECK_FOR_STACK_OVERFLOW\`, methods 1 and 2) and call a hook function you provide. It catches most overflows shortly after they happen, but not all, and by then memory may already be damaged: treat the hook as a reason to halt and report, not to continue.`,
-    { t: 'code', lang: 'c', status: 'idf-checked', caption: 'Logging stack headroom from a FreeRTOS task. The FreeRTOS calls were compiled against the ESP-IDF v6.1 headers; `read_and_publish` and `log_warn` stand for your own code. Not run on a board.',
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'idf-checked',
+      caption:
+        'Logging stack headroom from a FreeRTOS task. The FreeRTOS calls were compiled against the ESP-IDF v6.1 headers; `read_and_publish` and `log_warn` stand for your own code. Not run on a board.',
       code: C`void sensor_task(void *arg)
 {
     (void)arg;
@@ -392,16 +614,39 @@ FreeRTOS can also check for overflow at each context switch (\`configCHECK_FOR_S
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }`,
-      explain: [{ lines: '6', md: 'Scans this task\'s stack for surviving fill bytes. It is a linear scan, so call it occasionally, not in a fast loop.' }] },
-
-    { t: 'predict', q: 'A bare-metal Cortex-M0+ program has its stack at the top of RAM, growing down towards `.bss`. A deep call chain pushes the stack pointer 40 bytes into `.bss`. No MPU, no stack limit register. What happens at that moment?',
-      choices: [
-        { t: 'Nothing visible: the pushes overwrite whatever variables live there', ok: true, why: 'RAM is RAM: a store below the intended stack limit is an ordinary, legal write. The variables it lands on now hold return addresses and saved registers, and the functions that own them misbehave later.' },
-        { t: 'A HardFault, because the CPU detects that the stack pointer has left the stack region', why: 'A plain Cortex-M0+ has no stack-limit check. A fault only occurs if the stack pointer leaves RAM altogether, or later when corrupted data is used as an address.' },
-        { t: 'It cannot happen: the compiler checks total stack depth against the linker script at build time', why: 'The compiler reserves frames per function but does not know the run-time call depth, the interrupt nesting or how much RAM the linker script granted the stack.' },
-        { t: 'The stack pointer wraps round to the top of RAM and overwrites the oldest frames', why: 'The stack pointer is an ordinary register being decremented; it does not wrap at a region boundary it has never been told about.' },
+      explain: [
+        {
+          lines: '6',
+          md: "Scans this task's stack for surviving fill bytes. It is a linear scan, so call it occasionally, not in a fast loop.",
+        },
       ],
-      reveal: 'This is why stack overflows are so hard to diagnose: the fault is silent and the damage appears in an unrelated module. Typical symptoms: a global that changes "by itself", a crash on *return* from a function (its saved return address was overwritten by someone else\'s data, or the other way round), behaviour that changes when you add an unrelated variable (the layout of `.bss` moved), and failures that only occur when an interrupt arrives at the deepest point of the main code.' },
+    },
+
+    {
+      t: 'predict',
+      q: 'A bare-metal Cortex-M0+ program has its stack at the top of RAM, growing down towards `.bss`. A deep call chain pushes the stack pointer 40 bytes into `.bss`. No MPU, no stack limit register. What happens at that moment?',
+      choices: [
+        {
+          t: 'Nothing visible: the pushes overwrite whatever variables live there',
+          ok: true,
+          why: 'RAM is RAM: a store below the intended stack limit is an ordinary, legal write. The variables it lands on now hold return addresses and saved registers, and the functions that own them misbehave later.',
+        },
+        {
+          t: 'A HardFault, because the CPU detects that the stack pointer has left the stack region',
+          why: 'A plain Cortex-M0+ has no stack-limit check. A fault only occurs if the stack pointer leaves RAM altogether, or later when corrupted data is used as an address.',
+        },
+        {
+          t: 'It cannot happen: the compiler checks total stack depth against the linker script at build time',
+          why: 'The compiler reserves frames per function but does not know the run-time call depth, the interrupt nesting or how much RAM the linker script granted the stack.',
+        },
+        {
+          t: 'The stack pointer wraps round to the top of RAM and overwrites the oldest frames',
+          why: 'The stack pointer is an ordinary register being decremented; it does not wrap at a region boundary it has never been told about.',
+        },
+      ],
+      reveal:
+        'This is why stack overflows are so hard to diagnose: the fault is silent and the damage appears in an unrelated module. Typical symptoms: a global that changes "by itself", a crash on *return* from a function (its saved return address was overwritten by someone else\'s data, or the other way round), behaviour that changes when you add an unrelated variable (the layout of `.bss` moved), and failures that only occur when an interrupt arrives at the deepest point of the main code.',
+    },
 
     `## Defences on real hardware
 
@@ -419,74 +664,198 @@ And the design rules that keep the number small and knowable:
 - No recursion and no variable-length arrays, so every frame is \`static\` and the call graph is finite.
 - Keep interrupt handlers shallow: set a flag or push a byte, return.
 - Do not call \`printf\` from deep call chains or from interrupts.`,
-    { t: 'callout', kind: 'mistake', title: 'Fixing a stack overflow by doubling the stack', md: `It makes the symptom go away, and if the cause was a 512-byte local or unbounded recursion it will come back with the next input that is a little larger. First find out **what** used the stack (\`.su\` files, high-water mark, a watchpoint on the last stack word), fix what is unreasonable, and only then set the size to *measured worst case plus a margin* (25 to 50 % is common practice).` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Fixing a stack overflow by doubling the stack',
+      md: `It makes the symptom go away, and if the cause was a 512-byte local or unbounded recursion it will come back with the next input that is a little larger. First find out **what** used the stack (\`.su\` files, high-water mark, a watchpoint on the last stack word), fix what is unreasonable, and only then set the size to *measured worst case plus a margin* (25 to 50 % is common practice).`,
+    },
     { t: 'widget', name: 'c-lab', props: clRecursion },
 
     `## Harder application
 
 A bare-metal firmware has a main loop whose deepest path is 380 bytes (from \`.su\` files of the cross-build, including library calls you measured). It has three interrupts: UART (frame 48 bytes), timer (frame 64 bytes) and an ADC interrupt (frame 40 bytes). On this Cortex-M0+ exception entry pushes 32 bytes. The timer interrupt has a higher priority than the other two, which share a priority.`,
-    { t: 'exercise', prompt: 'What is the worst-case stack depth in bytes, before adding any margin? (Interrupts of equal priority cannot pre-empt each other; a higher-priority one can pre-empt a lower one.)',
+    {
+      t: 'exercise',
+      prompt:
+        'What is the worst-case stack depth in bytes, before adding any margin? (Interrupts of equal priority cannot pre-empt each other; a higher-priority one can pre-empt a lower one.)',
       hints: [
         'Start with the main loop at its deepest: 380 bytes.',
-        'One of the two low-priority interrupts arrives: 32 bytes of exception frame plus its handler\'s frame. Take the larger handler.',
+        "One of the two low-priority interrupts arrives: 32 bytes of exception frame plus its handler's frame. Take the larger handler.",
         'While that handler runs, the timer interrupt pre-empts it: another 32 + 64.',
       ],
       answer: { type: 'number', value: 556, tol: 0, unit: 'bytes' },
-      solution: `380 (main) + 32 + 48 (UART, the larger of the two that share a priority) + 32 + 64 (timer pre-empting it) = **556 bytes**. The ADC handler cannot stack on top of the UART handler because they have the same priority. With a 25 % margin you would reserve about 700 bytes. (A real Cortex-M may also insert 4 bytes of padding at each exception entry to keep the stack 8-byte aligned, so allow 8 bytes more for the two entries; the margin covers it.) Note what this says about a 256-byte stack: this design does not fit, and no amount of testing would have proven otherwise.` },
-    { t: 'refs', items: [
-      { title: 'GCC manual: -fstack-usage (Developer/instrumentation options)', url: 'https://gcc.gnu.org/onlinedocs/gcc/Developer-Options.html' },
-      { title: 'FreeRTOS: uxTaskGetStackHighWaterMark', url: 'https://www.freertos.org/Documentation/02-Kernel/04-API-references/03-Task-utilities/04-uxTaskGetStackHighWaterMark' },
-      { title: 'FreeRTOS: stack usage and stack overflow checking', url: 'https://www.freertos.org/Documentation/02-Kernel/02-Kernel-features/09-Memory-management/02-Stack-usage-and-stack-overflow-checking' },
-      { title: 'MITRE eCTF 2026 insecure example: firmware.ld', url: 'https://github.com/ectfmitre/2026-ectf-insecure-example/blob/release/firmware/firmware.ld' },
-    ] },
+      solution: `380 (main) + 32 + 48 (UART, the larger of the two that share a priority) + 32 + 64 (timer pre-empting it) = **556 bytes**. The ADC handler cannot stack on top of the UART handler because they have the same priority. With a 25 % margin you would reserve about 700 bytes. (A real Cortex-M may also insert 4 bytes of padding at each exception entry to keep the stack 8-byte aligned, so allow 8 bytes more for the two entries; the margin covers it.) Note what this says about a 256-byte stack: this design does not fit, and no amount of testing would have proven otherwise.`,
+    },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'GCC manual: -fstack-usage (Developer/instrumentation options)',
+          url: 'https://gcc.gnu.org/onlinedocs/gcc/Developer-Options.html',
+        },
+        {
+          title: 'FreeRTOS: uxTaskGetStackHighWaterMark',
+          url: 'https://www.freertos.org/Documentation/02-Kernel/04-API-references/03-Task-utilities/04-uxTaskGetStackHighWaterMark',
+        },
+        {
+          title: 'FreeRTOS: stack usage and stack overflow checking',
+          url: 'https://www.freertos.org/Documentation/02-Kernel/02-Kernel-features/09-Memory-management/02-Stack-usage-and-stack-overflow-checking',
+        },
+        {
+          title: 'MITRE eCTF 2026 insecure example: firmware.ld',
+          url: 'https://github.com/ectfmitre/2026-ectf-insecure-example/blob/release/firmware/firmware.ld',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'A `.su` line reads `parser.c:40:6:handle_packet  72  dynamic`. What does it tell you?', kind: 'code', choices: [
-      { t: 'The fixed part of the frame is 72 bytes; a run-time amount is added on top', ok: true, why: '"dynamic" means a VLA or `alloca`: 72 is a floor, and the real usage depends on a run-time value you must bound yourself.' },
-      { t: 'The function never uses more than 72 bytes of stack, whatever its arguments are', why: 'That would be the meaning of `static` (or `dynamic,bounded`). Plain `dynamic` gives no upper limit.' },
-      { t: 'The function allocates 72 bytes dynamically, that is, from the heap', why: '`-fstack-usage` reports stack frames only; heap allocations do not appear in it.' },
-      { t: 'The function is reached from 72 call sites, found by dynamic analysis', why: 'The number is a size in bytes; the file contains no call counts.' },
-    ] },
-    { q: 'Why does a stack high-water mark from testing not *prove* the stack is large enough?', kind: 'concept', choices: [
-      { t: 'It records only the call paths and interrupt timings that happened to occur during the test', ok: true, why: 'The deepest case needs the deepest call chain and the worst interrupt nesting to coincide; a test may never produce that coincidence.' },
-      { t: 'The painted pattern is unreliable, because SRAM cells drift back to zero during a long run', why: 'SRAM holds its contents as long as it is powered. The limitation is coverage, not retention.' },
-      { t: 'A high-water mark is only meaningful under an RTOS, which is what does the painting', why: 'Painting works on any stack region, including the single bare-metal stack; the RTOS merely automates it.' },
-    ] },
-    { q: 'A global `config.baud` changes from 115200 to a value that looks like a code address (`0x00002A41`). Nothing writes it. Most likely cause?', kind: 'concept', choices: [
-      { t: 'The stack grew down into `.data`/`.bss` and a pushed return address landed on the variable', ok: true, why: 'A value that looks like a flash address with the Thumb bit set, in a variable nobody assigns, is the fingerprint of a saved LR written by a function call far below the intended stack limit.' },
-      { t: 'A radiation-induced bit flip in the RAM cell that holds the variable', why: 'Possible in principle, but a random bit flip does not produce a well-formed code address. Start with the explanation that predicts the exact value seen.' },
-      { t: 'The UART baud-rate register overflowed and the excess was written back to the variable', why: 'The variable is in RAM and holds what was last stored there; a peripheral register cannot overflow into it.' },
-      { t: 'The compiler optimised the variable away, so the debugger shows a neighbouring value', why: 'An optimised-away variable has no storage to corrupt and would not show a changing value.' },
-    ] },
-    { q: 'Which change reduces worst-case stack use *without* making a function non-reentrant?', kind: 'code', choices: [
-      { t: 'Have the caller pass in a buffer it owns', ok: true, why: 'The memory then lives wherever the caller decides (static, or its own context struct) and each caller can supply a different one, so concurrent use stays safe.' },
-      { t: 'Declare the large local array `static` inside the function', why: 'That removes it from the stack but makes every call share one buffer: two callers (main loop and an ISR, or two tasks) would overwrite each other.' },
-      { t: 'Compile that file with `-O0` so that nothing is inlined', why: 'Unoptimised code usually uses more stack, since every temporary gets a slot and nothing is kept in registers.' },
-      { t: 'Mark the function `inline` so that it has no frame of its own', why: 'Inlining merges the frame into the caller\'s; the bytes are still needed, now in a larger caller frame.' },
-    ] },
-    { q: 'Under FreeRTOS, where do interrupt handlers get their stack on a Cortex-M port?', kind: 'arch', choices: [
-      { t: 'From the main stack (MSP), separate from every task stack', ok: true, why: 'Cortex-M switches to the main stack pointer for handler mode, so each task stack only needs room for the automatically pushed exception frame, not for the handlers\' own frames.' },
-      { t: 'From a block allocated on the heap each time an interrupt is taken', why: 'Allocating memory on interrupt entry would be slow and could fail; no port does that.' },
-      { t: 'From no stack at all: handlers work with registers only', why: 'They are functions: they save registers and have locals like any other, and those need memory.' },
-    ] },
-    { q: 'Why do many embedded coding standards prohibit recursion?', kind: 'concept', choices: [
-      { t: 'The maximum depth then depends on run-time data and cannot be bounded from the call graph', ok: true, why: 'A finite, acyclic call graph with static frames yields a computable worst case. A cycle in the graph makes the depth a property of the input.' },
-      { t: 'Recursive calls are far slower than loop iterations on Cortex-M, which is tuned for loops', why: 'Speed is not the concern and is often comparable; predictability of memory use is.' },
-      { t: 'C compilers for microcontrollers do not support recursion reliably, so the rule only documents that fact', why: 'They support it fully, which is exactly why a rule is needed to keep it out.' },
-    ] },
+    {
+      q: 'A `.su` line reads `parser.c:40:6:handle_packet  72  dynamic`. What does it tell you?',
+      kind: 'code',
+      choices: [
+        {
+          t: 'The fixed part of the frame is 72 bytes; a run-time amount is added on top',
+          ok: true,
+          why: '"dynamic" means a VLA or `alloca`: 72 is a floor, and the real usage depends on a run-time value you must bound yourself.',
+        },
+        {
+          t: 'The function never uses more than 72 bytes of stack, whatever its arguments are',
+          why: 'That would be the meaning of `static` (or `dynamic,bounded`). Plain `dynamic` gives no upper limit.',
+        },
+        {
+          t: 'The function allocates 72 bytes dynamically, that is, from the heap',
+          why: '`-fstack-usage` reports stack frames only; heap allocations do not appear in it.',
+        },
+        {
+          t: 'The function is reached from 72 call sites, found by dynamic analysis',
+          why: 'The number is a size in bytes; the file contains no call counts.',
+        },
+      ],
+    },
+    {
+      q: 'Why does a stack high-water mark from testing not *prove* the stack is large enough?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'It records only the call paths and interrupt timings that happened to occur during the test',
+          ok: true,
+          why: 'The deepest case needs the deepest call chain and the worst interrupt nesting to coincide; a test may never produce that coincidence.',
+        },
+        {
+          t: 'The painted pattern is unreliable, because SRAM cells drift back to zero during a long run',
+          why: 'SRAM holds its contents as long as it is powered. The limitation is coverage, not retention.',
+        },
+        {
+          t: 'A high-water mark is only meaningful under an RTOS, which is what does the painting',
+          why: 'Painting works on any stack region, including the single bare-metal stack; the RTOS merely automates it.',
+        },
+      ],
+    },
+    {
+      q: 'A global `config.baud` changes from 115200 to a value that looks like a code address (`0x00002A41`). Nothing writes it. Most likely cause?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'The stack grew down into `.data`/`.bss` and a pushed return address landed on the variable',
+          ok: true,
+          why: 'A value that looks like a flash address with the Thumb bit set, in a variable nobody assigns, is the fingerprint of a saved LR written by a function call far below the intended stack limit.',
+        },
+        {
+          t: 'A radiation-induced bit flip in the RAM cell that holds the variable',
+          why: 'Possible in principle, but a random bit flip does not produce a well-formed code address. Start with the explanation that predicts the exact value seen.',
+        },
+        {
+          t: 'The UART baud-rate register overflowed and the excess was written back to the variable',
+          why: 'The variable is in RAM and holds what was last stored there; a peripheral register cannot overflow into it.',
+        },
+        {
+          t: 'The compiler optimised the variable away, so the debugger shows a neighbouring value',
+          why: 'An optimised-away variable has no storage to corrupt and would not show a changing value.',
+        },
+      ],
+    },
+    {
+      q: 'Which change reduces worst-case stack use *without* making a function non-reentrant?',
+      kind: 'code',
+      choices: [
+        {
+          t: 'Have the caller pass in a buffer it owns',
+          ok: true,
+          why: 'The memory then lives wherever the caller decides (static, or its own context struct) and each caller can supply a different one, so concurrent use stays safe.',
+        },
+        {
+          t: 'Declare the large local array `static` inside the function',
+          why: 'That removes it from the stack but makes every call share one buffer: two callers (main loop and an ISR, or two tasks) would overwrite each other.',
+        },
+        {
+          t: 'Compile that file with `-O0` so that nothing is inlined',
+          why: 'Unoptimised code usually uses more stack, since every temporary gets a slot and nothing is kept in registers.',
+        },
+        {
+          t: 'Mark the function `inline` so that it has no frame of its own',
+          why: "Inlining merges the frame into the caller's; the bytes are still needed, now in a larger caller frame.",
+        },
+      ],
+    },
+    {
+      q: 'Under FreeRTOS, where do interrupt handlers get their stack on a Cortex-M port?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'From the main stack (MSP), separate from every task stack',
+          ok: true,
+          why: "Cortex-M switches to the main stack pointer for handler mode, so each task stack only needs room for the automatically pushed exception frame, not for the handlers' own frames.",
+        },
+        {
+          t: 'From a block allocated on the heap each time an interrupt is taken',
+          why: 'Allocating memory on interrupt entry would be slow and could fail; no port does that.',
+        },
+        {
+          t: 'From no stack at all: handlers work with registers only',
+          why: 'They are functions: they save registers and have locals like any other, and those need memory.',
+        },
+      ],
+    },
+    {
+      q: 'Why do many embedded coding standards prohibit recursion?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'The maximum depth then depends on run-time data and cannot be bounded from the call graph',
+          ok: true,
+          why: 'A finite, acyclic call graph with static frames yields a computable worst case. A cycle in the graph makes the depth a property of the input.',
+        },
+        {
+          t: 'Recursive calls are far slower than loop iterations on Cortex-M, which is tuned for loops',
+          why: 'Speed is not the concern and is often comparable; predictability of memory use is.',
+        },
+        {
+          t: 'C compilers for microcontrollers do not support recursion reliably, so the rule only documents that fact',
+          why: 'They support it fully, which is exactly why a rule is needed to keep it out.',
+        },
+      ],
+    },
   ],
 };
 
 /* ============================================================== 3. State machines */
 const fsm = {
-  id: 'fw-fsm', title: 'State machines: firmware that never waits', minutes: 70,
-  summary: 'Why firmware is event-driven, how to write states, events, transitions and actions as a switch or a table, and how that replaces every delay() in a design.',
+  id: 'fw-fsm',
+  title: 'State machines: firmware that never waits',
+  minutes: 70,
+  summary:
+    'Why firmware is event-driven, how to write states, events, transitions and actions as a switch or a table, and how that replaces every delay() in a design.',
   skills: ['fw-fsm-design', 'fw-nonblocking'],
   blocks: [
     `## Why firmware is written as state machines
 
 Firmware is **reactive**. It does not run from start to finish; it stays ready and responds to things that happen: a byte arrived, a timer expired, a pin changed. Code that waits in place for one event cannot respond to any other. The door lock below is written in that blocking style, the way most first firmware is written:`,
-    { t: 'code', lang: 'c', status: 'pseudo', caption: 'Blocking style. Every line that waits stops everything else.',
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'pseudo',
+      caption: 'Blocking style. Every line that waits stops everything else.',
       code: C`for (;;) {
     read_line(line);                 /* waits here until a full line arrives        */
     if (pin_ok(line)) {
@@ -502,8 +871,12 @@ Firmware is **reactive**. It does not run from start to finish; it stays ready a
 }`,
       explain: [
         { lines: '2', md: 'While this waits for a newline, the lock cannot time out, blink or notice a button.' },
-        { lines: '5', md: 'A `LOCK` command sent during these 5 seconds is not acted on. Bytes that arrive pile up in the UART (and overrun) because nobody is reading.' },
-      ] },
+        {
+          lines: '5',
+          md: 'A `LOCK` command sent during these 5 seconds is not acted on. Bytes that arrive pile up in the UART (and overrun) because nobody is reading.',
+        },
+      ],
+    },
     `The blocking version reads like the requirements, which is its appeal. But each wait is a period during which the device does nothing else. Requirements such as "the LED must blink during lockout", "a LOCK command must close the latch immediately" and "feed the watchdog every 100 ms" cannot be added to this structure: nothing can blink inside \`delay_ms(30000)\`.
 
 The structure that fits reactive code is the **state machine**.`,
@@ -523,8 +896,10 @@ Two properties make state machines the right tool:
 
 1. **A step never blocks.** The machine is handed an event, updates its state, performs an action and returns. Waiting is represented by *being in a state*, not by code sitting in a loop.
 2. **Every combination is decided.** For each state you must say what each event does, including "nothing". The unhandled case (a PIN arriving during lockout) is where bugs and security holes live, and the state machine forces you to look at it.`,
-    { t: 'figure', caption: 'The door lock as a state diagram. Arrows are labelled event [guard] / action.', svg:
-`<svg viewBox="0 0 640 250" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="12" fill="none" stroke="currentColor">
+    {
+      t: 'figure',
+      caption: 'The door lock as a state diagram. Arrows are labelled event [guard] / action.',
+      svg: `<svg viewBox="0 0 640 250" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="12" fill="none" stroke="currentColor">
   <defs><marker id="fwa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor" stroke="none"/></marker></defs>
   <rect x="40" y="95" width="120" height="50" rx="22" stroke="var(--sig1)" stroke-width="2"/>
   <rect x="460" y="20" width="130" height="50" rx="22" stroke="var(--sig2)" stroke-width="2"/>
@@ -548,12 +923,17 @@ Two properties make state machines the right tool:
   <path d="M150,142 C240,180 380,190 458,195" marker-end="url(#fwa)"/>
   <path d="M460,212 C330,235 180,220 120,147" marker-end="url(#fwa)"/>
   <path d="M70,95 C50,60 120,55 105,93" marker-end="url(#fwa)"/>
-</svg>` },
+</svg>`,
+    },
 
     `## Implementation 1: switch on state
 
 The most direct translation: an \`enum\` for the states, a \`switch\` on the current state, and inside each case the events that state cares about. This is the lock from \`examples/firmware-eng/src/lock.c\`:`,
-    { t: 'code', lang: 'c', status: 'host-tested', caption: 'examples/firmware-eng/src/lock.c (excerpt). Its tests are tests/test_lock.c.',
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'host-tested',
+      caption: 'examples/firmware-eng/src/lock.c (excerpt). Its tests are tests/test_lock.c.',
       code: C`static bool time_reached(uint32_t now_ms, uint32_t deadline_ms)
 {
     return (int32_t)(now_ms - deadline_ms) >= 0;
@@ -597,13 +977,32 @@ void lock_dispatch(lock_t *lk, lock_event_t ev, uint32_t now_ms)
     }
 }`,
       explain: [
-        { lines: '1-4', md: 'Wrap-safe time comparison. A 32-bit millisecond counter wraps after about 49.7 days. `now - deadline` in unsigned arithmetic, reinterpreted as signed, is negative before the deadline and non-negative after it, across the wrap, as long as deadlines are less than 2³¹ ms ahead. `if (now >= deadline)` breaks at the wrap.' },
-        { lines: '6', md: 'The function takes the current time as a parameter instead of reading a clock. That one decision makes the whole machine testable on a PC: the test decides what time it is.' },
-        { lines: '12', md: 'A timeout is not a delay. It is a number stored in the state: "the moment at which TICK events start to matter".' },
-        { lines: '24-25', md: 'The 5-second wait of the blocking version became a guard on the TICK event. Between ticks the CPU is free.' },
-        { lines: '31', md: 'Lockout deliberately has no PIN transition. Written as an explicit comment so a reviewer can see it was decided, not forgotten.' },
-        { lines: '38-40', md: 'If the state variable holds a value that is not a state (memory corruption, a fault-injection glitch), go to the secure state. For a lock that is "locked".' },
-      ] },
+        {
+          lines: '1-4',
+          md: 'Wrap-safe time comparison. A 32-bit millisecond counter wraps after about 49.7 days. `now - deadline` in unsigned arithmetic, reinterpreted as signed, is negative before the deadline and non-negative after it, across the wrap, as long as deadlines are less than 2³¹ ms ahead. `if (now >= deadline)` breaks at the wrap.',
+        },
+        {
+          lines: '6',
+          md: 'The function takes the current time as a parameter instead of reading a clock. That one decision makes the whole machine testable on a PC: the test decides what time it is.',
+        },
+        {
+          lines: '12',
+          md: 'A timeout is not a delay. It is a number stored in the state: "the moment at which TICK events start to matter".',
+        },
+        {
+          lines: '24-25',
+          md: 'The 5-second wait of the blocking version became a guard on the TICK event. Between ticks the CPU is free.',
+        },
+        {
+          lines: '31',
+          md: 'Lockout deliberately has no PIN transition. Written as an explicit comment so a reviewer can see it was decided, not forgotten.',
+        },
+        {
+          lines: '38-40',
+          md: 'If the state variable holds a value that is not a state (memory corruption, a fault-injection glitch), go to the secure state. For a lock that is "locked".',
+        },
+      ],
+    },
     `The function does not touch a GPIO, a UART or a timer. It is pure logic. The caller translates the state into pin levels:
 
 \`\`\`c
@@ -611,15 +1010,35 @@ hal_gpio_write(HAL_PIN_LATCH, lock_latch_open(&s_lock));
 \`\`\`
 
 Deriving outputs from the state in one place, every loop pass, is more robust than scattering \`latch_open()\`/\`latch_close()\` calls over the transitions: there is no path that can leave the latch open in the \`LOCKED\` state.`,
-    { t: 'widget', name: 'state-machine', props: { machine: 'door-lock' }, caption: 'Send events to a door-lock machine and watch which case of the switch runs. This one reads a keypad digit by digit, so it has an extra ENTERING state that the example file (which receives whole PIN lines) does not need; the structure is the same.' },
+    {
+      t: 'widget',
+      name: 'state-machine',
+      props: { machine: 'door-lock' },
+      caption:
+        'Send events to a door-lock machine and watch which case of the switch runs. This one reads a keypad digit by digit, so it has an extra ENTERING state that the example file (which receives whole PIN lines) does not need; the structure is the same.',
+    },
 
-    { t: 'predict', q: 'The lock is in `LOCKOUT` with 20 seconds remaining. An attacker who has guessed the correct PIN sends it. Using the code above, what happens?',
+    {
+      t: 'predict',
+      q: 'The lock is in `LOCKOUT` with 20 seconds remaining. An attacker who has guessed the correct PIN sends it. Using the code above, what happens?',
       choices: [
-        { t: 'Nothing: the event is ignored and the lockout runs on', ok: true, why: 'The `LOCK_LOCKOUT` case reacts only to TICK. A PIN event falls through to `break` with no change of state.' },
-        { t: 'The lock opens, because a correct PIN is accepted in every state', why: 'Then lockout would cost an attacker nothing: they could keep guessing at full speed and be let in the moment they hit the right value.' },
-        { t: 'The PIN is refused and the lockout timer restarts at 30 seconds', why: 'There is no code in that case that writes `deadline_ms` on a PIN event. (Restarting on every attempt is a legitimate design, but it is not this one, and it lets an attacker keep the legitimate user out indefinitely.)' },
+        {
+          t: 'Nothing: the event is ignored and the lockout runs on',
+          ok: true,
+          why: 'The `LOCK_LOCKOUT` case reacts only to TICK. A PIN event falls through to `break` with no change of state.',
+        },
+        {
+          t: 'The lock opens, because a correct PIN is accepted in every state',
+          why: 'Then lockout would cost an attacker nothing: they could keep guessing at full speed and be let in the moment they hit the right value.',
+        },
+        {
+          t: 'The PIN is refused and the lockout timer restarts at 30 seconds',
+          why: 'There is no code in that case that writes `deadline_ms` on a PIN event. (Restarting on every attempt is a legitimate design, but it is not this one, and it lets an attacker keep the legitimate user out indefinitely.)',
+        },
       ],
-      reveal: 'The lockout only limits the guess rate if it also rejects *correct* guesses. The test `test_correct_pin_is_refused_during_lockout` in `tests/test_lock.c` pins that behaviour down so that nobody "fixes" it later.' },
+      reveal:
+        'The lockout only limits the guess rate if it also rejects *correct* guesses. The test `test_correct_pin_is_refused_during_lockout` in `tests/test_lock.c` pins that behaviour down so that nobody "fixes" it later.',
+    },
 
     `## Replacing delay() with a state
 
@@ -636,25 +1055,44 @@ The mechanical recipe for making blocking code non-blocking:
 A mechanical switch does not close cleanly. For a few milliseconds the contacts bounce, and the pin reads 0-1-0-1-1-0-1-1-1 (the duration varies by switch; a datasheet gives a maximum bounce time, and 5 to 20 ms is a common allowance). Sampling the pin and counting rising edges counts one press as several.
 
 The fix is a state machine sampled at a fixed rate, which only believes a level once it has been stable for N consecutive samples:`,
-    { t: 'widget', name: 'state-machine', props: { machine: 'debounce' }, caption: 'Feed raw samples and watch the debounce machine move between its four states.' },
+    {
+      t: 'widget',
+      name: 'state-machine',
+      props: { machine: 'debounce' },
+      caption: 'Feed raw samples and watch the debounce machine move between its four states.',
+    },
     { t: 'widget', name: 'c-lab', props: clDebounce },
 
     `## Worked example: a UART frame parser
 
 A parser is a state machine whose events are bytes. The state answers "which part of the message am I in?". For a binary frame the states are typically: wait for start byte → read length → read payload (counting down) → read checksum. For text lines there are just two: collecting, and discarding the rest of a line that was too long.`,
-    { t: 'widget', name: 'state-machine', props: { machine: 'uart-parser' }, caption: 'Step a frame parser one byte at a time, including a bad length and a corrupted byte.' },
+    {
+      t: 'widget',
+      name: 'state-machine',
+      props: { machine: 'uart-parser' },
+      caption: 'Step a frame parser one byte at a time, including a bad length and a corrupted byte.',
+    },
     { t: 'widget', name: 'c-lab', props: clLineReceiver },
-    { t: 'callout', kind: 'security', md: `Parsers are where outside data first meets your code, so they are where most firmware vulnerabilities are found. A parser written as an explicit state machine has a short list of states and one place where each byte is stored, which makes its bounds checks reviewable. A parser written as nested loops with indices carried between them rarely is. This course only attacks parsers in its own intentionally vulnerable simulations; the same review habits apply to code you own.` },
+    {
+      t: 'callout',
+      kind: 'security',
+      md: `Parsers are where outside data first meets your code, so they are where most firmware vulnerabilities are found. A parser written as an explicit state machine has a short list of states and one place where each byte is stored, which makes its bounds checks reviewable. A parser written as nested loops with indices carried between them rarely is. This course only attacks parsers in its own intentionally vulnerable simulations; the same review habits apply to code you own.`,
+    },
 
     `## Implementation 2: table-driven
 
 When the transitions are regular, write them as **data**. A two-dimensional array indexed by state and event holds the next state (and, in richer versions, a pointer to an action function):`,
     { t: 'widget', name: 'c-lab', props: clTableFsm },
-    { t: 'callout', kind: 'decision', title: 'Switch or table?', md: `**Switch** when there are few states, transitions have guards and different actions, and you want to read the behaviour top to bottom. Most device-control machines are like this.
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Switch or table?',
+      md: `**Switch** when there are few states, transitions have guards and different actions, and you want to read the behaviour top to bottom. Most device-control machines are like this.
 
 **Table** when the machine is large and regular (protocol decoders, menu systems, lexers), when it must be reviewed against a specification cell by cell, or when the table is generated by a tool. A \`const\` table lives in flash and costs no RAM.
 
-Both are sound. The option to avoid is a third one: no explicit state at all, with the "state" spread over a handful of boolean flags (\`is_open\`, \`waiting\`, \`timeout_started\`). Five booleans are 32 combinations, most of them meaningless, and nothing stops the code reaching them.` },
+Both are sound. The option to avoid is a third one: no explicit state at all, with the "state" spread over a handful of boolean flags (\`is_open\`, \`waiting\`, \`timeout_started\`). Five booleans are 32 combinations, most of them meaningless, and nothing stops the code reaching them.`,
+    },
 
     `## Hierarchical state machines, briefly
 
@@ -668,9 +1106,18 @@ switch (state) { /* children */ }
 \`\`\`
 
 Beyond two levels, use a framework or generator rather than hand-nesting. For this course, know that the idea exists and recognise it when a codebase uses it.`,
-    { t: 'callout', kind: 'mistake', title: 'Blocking inside a state', md: `Writing a state machine and then calling \`delay_ms(50)\` or a blocking \`uart_read_line()\` in one of its actions. The machine's whole value is that a step returns promptly; one blocking action reintroduces every problem you removed. If an action needs time, it is not an action: it is another state.` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Blocking inside a state',
+      md: `Writing a state machine and then calling \`delay_ms(50)\` or a blocking \`uart_read_line()\` in one of its actions. The machine's whole value is that a step returns promptly; one blocking action reintroduces every problem you removed. If an action needs time, it is not an action: it is another state.`,
+    },
 
-    { t: 'callout', kind: 'decision', title: 'Why a state machine at all? The alternatives', md: `An explicit state machine is one of three ways to structure code that has to wait for things.
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Why a state machine at all? The alternatives',
+      md: `An explicit state machine is one of three ways to structure code that has to wait for things.
 
 | Structure | How "waiting" is written | What it costs | What breaks |
 |---|---|---|---|
@@ -678,8 +1125,11 @@ Beyond two levels, use a framework or generator rather than hand-nesting. For th
 | **Explicit state machine** | Being in a state; a step function that returns at once | You must name the states and decide every (state, event) pair by hand | Nothing structural, but long sequential protocols become many small states that are tedious to read |
 | **One RTOS task per activity, written in blocking style** | \`xQueueReceive(…, timeout)\`, \`vTaskDelay()\`: the scheduler runs other tasks meanwhile | A kernel, a stack per task (each needs a budget), and shared-data hazards between tasks | Races and deadlocks if tasks share state carelessly; the "state" is hidden in *where each task is blocked*, so it cannot be printed, tested as a table or reset from outside |
 
-Choose the state machine when the logic must be testable on a host and reviewable case by case (anything safety- or security-relevant: the lock, a bootloader's update protocol), and on bare metal generally. Choose blocking tasks when a long, mostly linear sequence (a network handshake, a file transfer) would shatter into dozens of states and an RTOS is present anyway. The two combine well: an RTOS task whose body is \`for (;;) { wait for an event; fsm_step(event); }\` gets the scheduler's convenience and keeps the decisions in a testable function.` },
-    { t: 'exercise', prompt: `**Design exercise: choose the structure and justify it.** For each case decide between (a) a \`switch\`-based state machine, (b) a table-driven state machine, (c) a blocking RTOS task, or (d) no state machine at all, and write one sentence saying what would go wrong with the most tempting alternative.
+Choose the state machine when the logic must be testable on a host and reviewable case by case (anything safety- or security-relevant: the lock, a bootloader's update protocol), and on bare metal generally. Choose blocking tasks when a long, mostly linear sequence (a network handshake, a file transfer) would shatter into dozens of states and an RTOS is present anyway. The two combine well: an RTOS task whose body is \`for (;;) { wait for an event; fsm_step(event); }\` gets the scheduler's convenience and keeps the decisions in a testable function.`,
+    },
+    {
+      t: 'exercise',
+      prompt: `**Design exercise: choose the structure and justify it.** For each case decide between (a) a \`switch\`-based state machine, (b) a table-driven state machine, (c) a blocking RTOS task, or (d) no state machine at all, and write one sentence saying what would go wrong with the most tempting alternative.
 
 1. A bootloader's update receiver on bare metal: wait for a header, receive N data blocks with a CRC each, verify a signature, then mark the image valid. A power cut or a malformed frame at any point must leave the device recoverable.
 2. A decoder for a 40-key remote-control protocol with 12 states, whose transitions are specified in a table in the vendor's protocol document.
@@ -695,51 +1145,153 @@ Choose the state machine when the logic must be testable on a host and reviewabl
 3. **None.** A pure function of its input has no history, so it needs no state. Inventing a state machine here adds a variable that can be wrong.
 4. **A blocking task** (optionally with a small enum recording the current step for logging). The sequence is long and linear, the IDF network APIs are blocking by design, and FreeRTOS keeps the rest of the system running during the waits. As a hand-written non-blocking machine it would need a state for every await-and-retry step. The price is a dedicated stack for the task and care with any data it shares with others.
 
-If you chose differently, check your justification against the two questions that decided these: **who must be able to verify the behaviour**, and **what else has to run while this code waits**.` },
+If you chose differently, check your justification against the two questions that decided these: **who must be able to verify the behaviour**, and **what else has to run while this code waits**.`,
+    },
 
     `## Harder application
 
 Extend the door lock with a **door sensor** and an **alarm**. Requirements: (1) if the door is opened while the lock is in \`LOCKED\`, sound the alarm until a correct PIN is entered; (2) if the door is still open 20 s after unlocking, beep every 2 s until it is closed; (3) the latch must not relock while the door is open.
 
 Before writing any code: list the new events and states, draw the diagram, and for **every** state write what each event does. How many (state, event) pairs are there now, and how many of them did the three requirement sentences actually specify? The unspecified ones are the questions to take back to whoever wrote the requirements. Then implement it by extending \`examples/firmware-eng/src/lock.c\` and add a test for each requirement to \`tests/test_lock.c\`.`,
-    { t: 'refs', items: [
-      { title: 'Harel, D. (1987) Statecharts: a visual formalism for complex systems (Science of Computer Programming 8)', url: 'https://www.sciencedirect.com/science/article/pii/0167642387900359', note: 'The original paper on hierarchical state machines.' },
-      { title: 'SEI CERT C: MSC01-C. Strive for logical completeness (default cases in switch)', url: 'https://wiki.sei.cmu.edu/confluence/display/c/MSC01-C.+Strive+for+logical+completeness' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title:
+            'Harel, D. (1987) Statecharts: a visual formalism for complex systems (Science of Computer Programming 8)',
+          url: 'https://www.sciencedirect.com/science/article/pii/0167642387900359',
+          note: 'The original paper on hierarchical state machines.',
+        },
+        {
+          title: 'SEI CERT C: MSC01-C. Strive for logical completeness (default cases in switch)',
+          url: 'https://wiki.sei.cmu.edu/confluence/display/c/MSC01-C.+Strive+for+logical+completeness',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'What is the fundamental problem with `delay_ms(5000)` in a main loop?', kind: 'concept', choices: [
-      { t: 'For five seconds the loop cannot react to anything else', ok: true, why: 'A delay is the CPU deliberately refusing to do anything else. Every other responsibility of the loop is suspended for its duration.' },
-      { t: 'It keeps the CPU out of sleep and so wastes five seconds of battery power', why: 'It may, but a busy-wait and a sleep-based delay differ in power while sharing the real defect: unresponsiveness.' },
-      { t: 'Software delays drift, so the five seconds are not accurate', why: 'Accuracy can be made as good as the clock. The defect remains even with a perfect delay.' },
-      { t: 'A delay loop that long uses too much stack', why: 'A delay loop needs almost no stack; its cost is time during which nothing else runs.' },
-    ] },
-    { q: 'A machine stores `deadline = now + 5000` and later tests `if (now >= deadline)`. `now` is a `uint32_t` millisecond counter. When does this fail?', kind: 'code', choices: [
-      { t: 'When `now + 5000` wraps past 2³², so the deadline is a small number', ok: true, why: 'Near the wrap the sum overflows to a small value, so the very next comparison sees `now >= deadline` and the timeout fires at once, after about 49.7 days of uptime.' },
-      { t: 'Never: unsigned arithmetic cannot overflow, so the comparison is always valid', why: 'Unsigned arithmetic is well defined on overflow, but "well defined" means it wraps modulo 2³², which is exactly what breaks the comparison.' },
-      { t: 'Whenever the timeout is longer than 255 ms, the largest value a tick byte can hold', why: 'A 32-bit counter has no 8-bit limit; the comparison is fine until the counter itself approaches its maximum.' },
-    ] },
-    { q: 'In a table-driven machine, what should the lookup do if the state variable holds a value outside the table?', kind: 'security', choices: [
-      { t: 'Bounds-check before indexing, and force a defined safe state', ok: true, why: 'An out-of-range index reads whatever follows the table in flash and uses it as a state. Checking first turns memory corruption or a glitch into a controlled recovery.' },
-      { t: 'Nothing: a variable of enum type can only ever hold one of its enumerators', why: 'In C an enum is an integer and can hold any value its underlying type can, for example after corruption or a bad cast.' },
-      { t: 'Index the table anyway: it is `const`, so an out-of-range read cannot do harm', why: '`const` protects the table from writes. It does not stop a read beyond its end from returning unrelated bytes.' },
-    ] },
-    { q: 'Which design keeps a state machine testable on a PC?', kind: 'arch', choices: [
-      { t: 'The step function receives events and the current time as parameters and touches no hardware', ok: true, why: 'With all inputs passed in and outputs readable from the state, a test can drive any sequence, including time jumps, with no peripherals.' },
-      { t: 'The step function reads the timer and UART registers directly so that it is self-contained', why: 'Direct register access ties the logic to one chip and makes it impossible to run, let alone control time, on a host.' },
-      { t: 'The state is kept in several `static` booleans inside the function', why: 'Hidden static flags cannot be reset or inspected between tests and permit meaningless combinations.' },
-    ] },
-    { q: 'A debounce machine samples every 5 ms and requires 4 equal samples. What is the delay between the contact first closing and the press being reported, assuming it then stays closed?', kind: 'circuit', choices: [
-      { t: 'About 15–20 ms', ok: true, why: 'Four consecutive samples span three sample periods (15 ms), plus up to one period of waiting for the first sample after the contact closes.' },
-      { t: '5 ms', why: 'One sample cannot distinguish a real press from a bounce or a noise spike; the machine needs all four.' },
-      { t: '4 ms', why: 'The count of samples is 4, but they are 5 ms apart; the delay is measured in sample periods, not in samples.' },
-      { t: 'No delay: debouncing is instantaneous', why: 'Requiring stability over time necessarily costs that time. Latency is the price of rejecting bounce.' },
-    ] },
-    { q: 'You find firmware with flags `is_open`, `in_lockout`, `timer_running` and `alarm_on` instead of a state variable. What is the main risk?', kind: 'concept', choices: [
-      { t: 'Sixteen flag combinations exist, only a few are meaningful, and nothing rules out the rest', ok: true, why: 'A single enum makes illegal states unrepresentable; independent booleans allow `is_open && in_lockout`, and behaviour in such combinations is whatever the if-chains happen to do.' },
-      { t: 'Four booleans use more RAM than one enum, which matters on a small MCU', why: 'The difference is a few bytes and irrelevant next to the correctness problem.' },
-      { t: 'Testing four separate flags in if-chains is much slower than one `switch`, so event deadlines get missed', why: 'Performance is comparable. The problem is the unreviewable set of reachable combinations.' },
-    ] },
+    {
+      q: 'What is the fundamental problem with `delay_ms(5000)` in a main loop?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'For five seconds the loop cannot react to anything else',
+          ok: true,
+          why: 'A delay is the CPU deliberately refusing to do anything else. Every other responsibility of the loop is suspended for its duration.',
+        },
+        {
+          t: 'It keeps the CPU out of sleep and so wastes five seconds of battery power',
+          why: 'It may, but a busy-wait and a sleep-based delay differ in power while sharing the real defect: unresponsiveness.',
+        },
+        {
+          t: 'Software delays drift, so the five seconds are not accurate',
+          why: 'Accuracy can be made as good as the clock. The defect remains even with a perfect delay.',
+        },
+        {
+          t: 'A delay loop that long uses too much stack',
+          why: 'A delay loop needs almost no stack; its cost is time during which nothing else runs.',
+        },
+      ],
+    },
+    {
+      q: 'A machine stores `deadline = now + 5000` and later tests `if (now >= deadline)`. `now` is a `uint32_t` millisecond counter. When does this fail?',
+      kind: 'code',
+      choices: [
+        {
+          t: 'When `now + 5000` wraps past 2³², so the deadline is a small number',
+          ok: true,
+          why: 'Near the wrap the sum overflows to a small value, so the very next comparison sees `now >= deadline` and the timeout fires at once, after about 49.7 days of uptime.',
+        },
+        {
+          t: 'Never: unsigned arithmetic cannot overflow, so the comparison is always valid',
+          why: 'Unsigned arithmetic is well defined on overflow, but "well defined" means it wraps modulo 2³², which is exactly what breaks the comparison.',
+        },
+        {
+          t: 'Whenever the timeout is longer than 255 ms, the largest value a tick byte can hold',
+          why: 'A 32-bit counter has no 8-bit limit; the comparison is fine until the counter itself approaches its maximum.',
+        },
+      ],
+    },
+    {
+      q: 'In a table-driven machine, what should the lookup do if the state variable holds a value outside the table?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Bounds-check before indexing, and force a defined safe state',
+          ok: true,
+          why: 'An out-of-range index reads whatever follows the table in flash and uses it as a state. Checking first turns memory corruption or a glitch into a controlled recovery.',
+        },
+        {
+          t: 'Nothing: a variable of enum type can only ever hold one of its enumerators',
+          why: 'In C an enum is an integer and can hold any value its underlying type can, for example after corruption or a bad cast.',
+        },
+        {
+          t: 'Index the table anyway: it is `const`, so an out-of-range read cannot do harm',
+          why: '`const` protects the table from writes. It does not stop a read beyond its end from returning unrelated bytes.',
+        },
+      ],
+    },
+    {
+      q: 'Which design keeps a state machine testable on a PC?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'The step function receives events and the current time as parameters and touches no hardware',
+          ok: true,
+          why: 'With all inputs passed in and outputs readable from the state, a test can drive any sequence, including time jumps, with no peripherals.',
+        },
+        {
+          t: 'The step function reads the timer and UART registers directly so that it is self-contained',
+          why: 'Direct register access ties the logic to one chip and makes it impossible to run, let alone control time, on a host.',
+        },
+        {
+          t: 'The state is kept in several `static` booleans inside the function',
+          why: 'Hidden static flags cannot be reset or inspected between tests and permit meaningless combinations.',
+        },
+      ],
+    },
+    {
+      q: 'A debounce machine samples every 5 ms and requires 4 equal samples. What is the delay between the contact first closing and the press being reported, assuming it then stays closed?',
+      kind: 'circuit',
+      choices: [
+        {
+          t: 'About 15–20 ms',
+          ok: true,
+          why: 'Four consecutive samples span three sample periods (15 ms), plus up to one period of waiting for the first sample after the contact closes.',
+        },
+        {
+          t: '5 ms',
+          why: 'One sample cannot distinguish a real press from a bounce or a noise spike; the machine needs all four.',
+        },
+        {
+          t: '4 ms',
+          why: 'The count of samples is 4, but they are 5 ms apart; the delay is measured in sample periods, not in samples.',
+        },
+        {
+          t: 'No delay: debouncing is instantaneous',
+          why: 'Requiring stability over time necessarily costs that time. Latency is the price of rejecting bounce.',
+        },
+      ],
+    },
+    {
+      q: 'You find firmware with flags `is_open`, `in_lockout`, `timer_running` and `alarm_on` instead of a state variable. What is the main risk?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Sixteen flag combinations exist, only a few are meaningful, and nothing rules out the rest',
+          ok: true,
+          why: 'A single enum makes illegal states unrepresentable; independent booleans allow `is_open && in_lockout`, and behaviour in such combinations is whatever the if-chains happen to do.',
+        },
+        {
+          t: 'Four booleans use more RAM than one enum, which matters on a small MCU',
+          why: 'The difference is a few bytes and irrelevant next to the correctness problem.',
+        },
+        {
+          t: 'Testing four separate flags in if-chains is much slower than one `switch`, so event deadlines get missed',
+          why: 'Performance is comparable. The problem is the unreviewable set of reachable combinations.',
+        },
+      ],
+    },
   ],
 };
 

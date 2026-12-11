@@ -4,8 +4,12 @@ import { figButtonPullup } from './figures.ts';
 export default [
   /* ------------------------------------------------------------------ A */
   {
-    id: 'elec-lab-first-circuits', title: 'Lab A: First circuits on the virtual and real breadboard', kind: 'Guided lab', minutes: 120,
-    summary: 'Build an LED circuit and a button with a pull-up, first in simulation and then with real parts, and compare every prediction with a measurement.',
+    id: 'elec-lab-first-circuits',
+    title: 'Lab A: First circuits on the virtual and real breadboard',
+    kind: 'Guided lab',
+    minutes: 120,
+    summary:
+      'Build an LED circuit and a button with a pull-up, first in simulation and then with real parts, and compare every prediction with a measurement.',
     skills: ['elec-led-resistor', 'elec-pullup', 'elec-schematic', 'elec-multimeter', 'elec-ohm-calc'],
     objectives: [
       'Translate a schematic into breadboard connections net by net',
@@ -33,11 +37,21 @@ export default [
 
       Before you start, re-read the breadboard figure in the lesson on reading circuit diagrams, and the multimeter callout in
       the lesson on grounding and faults.`,
-      { t: 'callout', kind: 'sim', md: `The widgets in this lab are simulations with ideal parts. The measurements in the hardware steps are yours to make: this course has not been run on physical hardware, so the "you should see" values are calculated expectations, not recorded results.` },
-      { t: 'callout', kind: 'warn', md: `Use only the low-voltage source listed. Before connecting power to any real circuit: check for a short between the supply rail and ground with the continuity range, and check LED polarity. If anything gets warm, disconnect power first and investigate second.` },
+      {
+        t: 'callout',
+        kind: 'sim',
+        md: `The widgets in this lab are simulations with ideal parts. The measurements in the hardware steps are yours to make: this course has not been run on physical hardware, so the "you should see" values are calculated expectations, not recorded results.`,
+      },
+      {
+        t: 'callout',
+        kind: 'warn',
+        md: `Use only the low-voltage source listed. Before connecting power to any real circuit: check for a short between the supply rail and ground with the continuity range, and check LED polarity. If anything gets warm, disconnect power first and investigate second.`,
+      },
     ],
     diagram: [
-      { t: 'ascii', text: `
+      {
+        t: 'ascii',
+        text: `
 Circuit 1: LED with current-limiting resistor
 
   3V3 ──[ R1 330 Ω ]──▶|── GND          ▶| = LED, anode on the left
@@ -59,13 +73,23 @@ Circuit 2: button with pull-up
   Net        Terminals
   3V3        supply +, R2 end A
   IN         R2 end B, SW1 side 1, meter red probe
-  GND        SW1 side 2, supply −, meter black probe`, caption: 'Both circuits as schematics and as net lists. Build from the net lists.' },
-      { t: 'figure', svg: figButtonPullup, caption: 'Circuit 2 drawn with standard symbols. In this lab the "GPIO input" is your multimeter.' },
+  GND        SW1 side 2, supply −, meter black probe`,
+        caption: 'Both circuits as schematics and as net lists. Build from the net lists.',
+      },
+      {
+        t: 'figure',
+        svg: figButtonPullup,
+        caption: 'Circuit 2 drawn with standard symbols. In this lab the "GPIO input" is your multimeter.',
+      },
     ],
     steps: [
-      { title: 'Predict circuit 1', md: `Take the red LED's forward voltage as 2.0 V and the supply as 3.3 V. In your notebook, calculate for R1 = 330 Ω: the voltage across R1, the current, and the power in R1. Then repeat for R1 = 220 Ω and R1 = 1 kΩ. Start the results table below with your predictions in the first column. Do not build anything yet.`,
+      {
+        title: 'Predict circuit 1',
+        md: `Take the red LED's forward voltage as 2.0 V and the supply as 3.3 V. In your notebook, calculate for R1 = 330 Ω: the voltage across R1, the current, and the power in R1. Then repeat for R1 = 220 Ω and R1 = 1 kΩ. Start the results table below with your predictions in the first column. Do not build anything yet.`,
         blocks: [
-          { t: 'ascii', text: `
+          {
+            t: 'ascii',
+            text: `
 Quantity                     | Predicted | Simulated | Measured | Difference explained by
 -----------------------------+-----------+-----------+----------+------------------------
 Supply voltage               |  3.30 V   |           |          |
@@ -76,17 +100,34 @@ Current (meter in series)    |           |           |          |
 R1 actual resistance         |  330 Ω    |    —      |          |
 Circuit 2: V(IN) released    |           |           |          |
 Circuit 2: V(IN) pressed     |           |           |          |
-Circuit 2: current pressed   |           |           |          |`, caption: 'Results table. Copy it into the notebook.' },
-          { t: 'exercise', prompt: `What current do you predict for R1 = 330 Ω, in milliamps?`, hints: [`The resistor has the supply minus the LED forward voltage across it.`, `I = (3.3 − 2.0) / 330.`], solution: `(3.3 − 2.0) V / 330 Ω = **3.9 mA**. For 220 Ω: 5.9 mA. For 1 kΩ: 1.3 mA. Power in the 330 Ω resistor: 1.3 V × 3.9 mA ≈ 5 mW.`, answer: { type: 'number', value: 3.94, tol: 0.1, unit: 'mA' } },
-        ] },
-      { title: 'Build circuit 1 on the virtual breadboard', md: `Build the LED circuit in the simulator. Place each part so that its two leads are in different strips, and complete the path to ground. In the simulator, feed R1 from pin IO0 set to "Output HIGH" instead of from the 3V3 pin: the task checks that a pin controls the LED. IO0 driven high stands in for the 3.3 V rail, with one difference that the model includes: the pin has about 30 Ω of output resistance (a typical order of magnitude, not a datasheet figure). The virtual board is also drawn a quarter-turn from the lesson figure, so its five-hole strips are numbered *rows* (a–e and f–j) and the rails run down the sides. Record the simulated current in the table, and account for any difference from your prediction: the simulator has its own value for the red LED's forward voltage. Then deliberately break it in three ways and note what the simulator shows each time: reverse the LED; put both resistor leads in the same column; move the ground jumper to the wrong rail.`,
-        blocks: [ { t: 'widget', name: 'breadboard', props: { challenge: 'led' }, caption: 'Circuit 1 in simulation.' } ] },
-      { title: 'Check your parts and your breadboard', md: `With the real parts, and **no power connected**:
+Circuit 2: current pressed   |           |           |          |`,
+            caption: 'Results table. Copy it into the notebook.',
+          },
+          {
+            t: 'exercise',
+            prompt: `What current do you predict for R1 = 330 Ω, in milliamps?`,
+            hints: [`The resistor has the supply minus the LED forward voltage across it.`, `I = (3.3 − 2.0) / 330.`],
+            solution: `(3.3 − 2.0) V / 330 Ω = **3.9 mA**. For 220 Ω: 5.9 mA. For 1 kΩ: 1.3 mA. Power in the 330 Ω resistor: 1.3 V × 3.9 mA ≈ 5 mW.`,
+            answer: { type: 'number', value: 3.94, tol: 0.1, unit: 'mA' },
+          },
+        ],
+      },
+      {
+        title: 'Build circuit 1 on the virtual breadboard',
+        md: `Build the LED circuit in the simulator. Place each part so that its two leads are in different strips, and complete the path to ground. In the simulator, feed R1 from pin IO0 set to "Output HIGH" instead of from the 3V3 pin: the task checks that a pin controls the LED. IO0 driven high stands in for the 3.3 V rail, with one difference that the model includes: the pin has about 30 Ω of output resistance (a typical order of magnitude, not a datasheet figure). The virtual board is also drawn a quarter-turn from the lesson figure, so its five-hole strips are numbered *rows* (a–e and f–j) and the rails run down the sides. Record the simulated current in the table, and account for any difference from your prediction: the simulator has its own value for the red LED's forward voltage. Then deliberately break it in three ways and note what the simulator shows each time: reverse the LED; put both resistor leads in the same column; move the ground jumper to the wrong rail.`,
+        blocks: [{ t: 'widget', name: 'breadboard', props: { challenge: 'led' }, caption: 'Circuit 1 in simulation.' }],
+      },
+      {
+        title: 'Check your parts and your breadboard',
+        md: `With the real parts, and **no power connected**:
 
 - Measure each resistor on the resistance range and write down the actual values. Confirm you have not mistaken 330 Ω (orange, orange, brown) for 33 kΩ (orange, orange, orange).
 - On the continuity range, confirm how your breadboard is connected: along a column of five, across the centre gap (should be open), along a power rail, and **across the middle of the power rail**. Note whether your rails are split.
-- On the diode-test range, touch the red probe to the LED's long lead and the black to the short lead. A red LED should glow faintly and the meter should show its forward voltage. Reverse the probes: it should show open circuit. Record the forward voltage.` },
-      { title: 'Build and measure circuit 1 for real', md: `Build circuit 1 from the net list with R1 = 330 Ω. Before connecting the supply, check continuity between the supply rail and the ground rail: there must be no beep. Connect power. The LED should light.
+- On the diode-test range, touch the red probe to the LED's long lead and the black to the short lead. A red LED should glow faintly and the meter should show its forward voltage. Reverse the probes: it should show open circuit. Record the forward voltage.`,
+      },
+      {
+        title: 'Build and measure circuit 1 for real',
+        md: `Build circuit 1 from the net list with R1 = 330 Ω. Before connecting the supply, check continuity between the supply rail and the ground rail: there must be no beep. Connect power. The LED should light.
 
 Measure, with the meter on DC volts and the circuit powered:
 
@@ -96,31 +137,61 @@ Measure, with the meter on DC volts and the circuit powered:
 
 Check Kirchhoff's voltage law: readings 2 and 3 should add up to reading 1 within a few millivolts.
 
-Calculate the current as (voltage across R1) / (measured resistance of R1). Enter everything in the table.` },
-      { title: 'Measure the current directly', md: `Disconnect power. Move the meter's red lead to the mA socket and select the mA DC range. Open the circuit between R1 and the LED: lift the resistor lead out of the shared column and put it in an empty column. Connect the meter probes between that lead and the LED anode, so the meter completes the circuit. Reconnect power and read the current.
+Calculate the current as (voltage across R1) / (measured resistance of R1). Enter everything in the table.`,
+      },
+      {
+        title: 'Measure the current directly',
+        md: `Disconnect power. Move the meter's red lead to the mA socket and select the mA DC range. Open the circuit between R1 and the LED: lift the resistor lead out of the shared column and put it in an empty column. Connect the meter probes between that lead and the LED anode, so the meter completes the circuit. Reconnect power and read the current.
 
 Compare with the value calculated from the resistor voltage. They should agree within a few percent. The directly measured value may be slightly lower, because the meter adds a little resistance of its own (its "burden").
 
-**Disconnect power and move the red lead back to the V socket now**, before you do anything else.` },
-      { title: 'Change the resistor and the LED', md: `Repeat the voltage measurements with R1 = 220 Ω and with R1 = 1 kΩ. Compare the brightness. Notice how little the LED voltage changes while the current changes by a factor of four: that is the steep diode curve from the lesson.
+**Disconnect power and move the red lead back to the V socket now**, before you do anything else.`,
+      },
+      {
+        title: 'Change the resistor and the LED',
+        md: `Repeat the voltage measurements with R1 = 220 Ω and with R1 = 1 kΩ. Compare the brightness. Notice how little the LED voltage changes while the current changes by a factor of four: that is the steep diode curve from the lesson.
 
 Now swap the red LED for the green or blue one with R1 = 330 Ω. Measure the voltage across the LED and the resistor again. If the LED is a blue or modern green type with a forward voltage near 3 V, the resistor will have only a few tenths of a volt across it and the LED will be dim or dark. Explain the result in the table using the numbers.`,
-        blocks: [ { t: 'widget', name: 'led-resistor', props: { vsupply: 3.3, vf: 3.0 }, caption: 'Explore what happens to the current when the forward voltage is close to the supply.' } ] },
-      { title: 'Predict and simulate circuit 2', md: `For circuit 2, predict the voltage at node IN with the button released and pressed, and the current through R2 in each state. Then build it in the simulator.
+        blocks: [
+          {
+            t: 'widget',
+            name: 'led-resistor',
+            props: { vsupply: 3.3, vf: 3.0 },
+            caption: 'Explore what happens to the current when the forward voltage is close to the supply.',
+          },
+        ],
+      },
+      {
+        title: 'Predict and simulate circuit 2',
+        md: `For circuit 2, predict the voltage at node IN with the button released and pressed, and the current through R2 in each state. Then build it in the simulator.
 
 The simulated task uses the pin's **internal** pull-up (about 45 kΩ in this model) in the place of R2, so you select the pin mode "Input, pull-up" instead of fitting a resistor. The circuit is otherwise the same. Before you build, predict the pressed current for 45 kΩ as well as for your 10 kΩ, and note which of the two the simulator reports.`,
-        blocks: [ { t: 'widget', name: 'breadboard', props: { challenge: 'button-pullup' }, caption: 'Circuit 2 in simulation.' } ] },
-      { title: 'Build and measure circuit 2 for real', md: `With power off, find which legs of your tactile button are the switch contacts: on the continuity range, find a pair of legs that beep only while the button is pressed. Use that pair.
+        blocks: [
+          {
+            t: 'widget',
+            name: 'breadboard',
+            props: { challenge: 'button-pullup' },
+            caption: 'Circuit 2 in simulation.',
+          },
+        ],
+      },
+      {
+        title: 'Build and measure circuit 2 for real',
+        md: `With power off, find which legs of your tactile button are the switch contacts: on the continuity range, find a pair of legs that beep only while the button is pressed. Use that pair.
 
 Build circuit 2. Put the black probe on ground and the red probe on node IN.
 
 - Released: you should see the supply voltage, about 3.3 V.
 - Pressed: you should see about 0 V.
 
-Then remove R2 entirely, leaving node IN connected only to the button and the meter probe. Read the voltage with the button released. Touch the node with a finger. Record what you see. (The meter itself has an input resistance of about 10 MΩ, which acts as a very weak pull-down, so a floating node measured with a meter often reads near 0 V and drifts. A microcontroller input is far higher impedance and floats more freely.)` },
-      { title: 'Complete the table and write three sentences', md: `Fill in the last column of the table for every row where predicted and measured differ. Acceptable explanations are specific: "resistor measured 326 Ω", "supply measured 3.27 V at the board", "LED forward voltage measured 1.87 V, not 2.0 V". "Measurement error" is not an explanation.
+Then remove R2 entirely, leaving node IN connected only to the button and the meter probe. Read the voltage with the button released. Touch the node with a finger. Record what you see. (The meter itself has an input resistance of about 10 MΩ, which acts as a very weak pull-down, so a floating node measured with a meter often reads near 0 V and drifts. A microcontroller input is far higher impedance and floats more freely.)`,
+      },
+      {
+        title: 'Complete the table and write three sentences',
+        md: `Fill in the last column of the table for every row where predicted and measured differ. Acceptable explanations are specific: "resistor measured 326 Ω", "supply measured 3.27 V at the board", "LED forward voltage measured 1.87 V, not 2.0 V". "Measurement error" is not an explanation.
 
-Finish with three sentences in the notebook: what set the LED current; what set the voltage at IN in each button state; and which measurement surprised you most.` },
+Finish with three sentences in the notebook: what set the LED current; what set the voltage at IN in each button state; and which measurement surprised you most.`,
+      },
     ],
     walkthrough: [
       `**Circuit 1.** The supply, R1 and the LED form one loop, so one current flows through all of them. The LED fixes its own voltage at about its forward voltage. Kirchhoff's voltage law then leaves the rest of the supply across R1, and Ohm's law applied to R1 gives the current. The resistor is the only part of the loop where voltage and current are proportional, which is why it is the part that sets the current.
@@ -140,14 +211,50 @@ Finish with three sentences in the notebook: what set the LED current; what set 
       - The results table has no empty cells.`,
     ],
     troubleshooting: [
-      { symptom: 'LED does not light; 0 V across the resistor and full supply across the LED', cause: 'No current is flowing and the LED is the blocking element: it is reversed or not making contact.', fix: 'Reverse the LED so the long lead is towards the resistor. If still dark, check it on the diode-test range.' },
-      { symptom: 'LED does not light; 0 V across both the resistor and the LED', cause: 'No supply at the circuit: split power rail, jumper in the wrong rail, or the ground return missing.', fix: 'Measure rail-to-rail voltage right at the circuit. Bridge the rail split or correct the jumper.' },
-      { symptom: 'LED very bright; resistor shows 0 V across it', cause: 'Both resistor leads are in the same breadboard strip, shorting it out.', fix: 'Disconnect power at once. Move one resistor lead to a different column.' },
-      { symptom: 'LED very dim', cause: 'Resistor is a much higher value than intended (33 kΩ for 330 Ω), or the LED forward voltage is close to the supply.', fix: 'Measure the resistor out of circuit. Measure the voltage across the LED; if it is near 3 V, use a red LED or a higher supply.' },
-      { symptom: 'Node IN reads 0 V whether or not the button is pressed', cause: 'The button is rotated so that its internally joined legs bridge the two strips, or R2 goes to ground instead of to 3V3.', fix: 'Find the switching pair of legs with the continuity range. Check which rail R2 is in.' },
-      { symptom: 'Node IN reads 3.3 V whether or not the button is pressed', cause: 'The button is not in the circuit: both of its used legs are on the same side internally, or its ground jumper is missing.', fix: 'Check continuity across the button while pressing, measured from node IN to the ground rail.' },
-      { symptom: 'Meter shows nothing on the mA range and the LED goes out when the meter is inserted', cause: 'The meter fuse is blown, usually from an earlier voltage measurement with the lead in the current socket.', fix: 'Test the fuse (continuity across the meter\'s own mA and COM sockets using a second meter, or follow the manual) and replace with the same rating.' },
-      { symptom: 'Readings change when the breadboard is pressed or wires are moved', cause: 'Intermittent contact: a thin lead, a worn clip or a damaged jumper.', fix: 'Move the part to different holes, replace the jumper, and re-measure.' },
+      {
+        symptom: 'LED does not light; 0 V across the resistor and full supply across the LED',
+        cause: 'No current is flowing and the LED is the blocking element: it is reversed or not making contact.',
+        fix: 'Reverse the LED so the long lead is towards the resistor. If still dark, check it on the diode-test range.',
+      },
+      {
+        symptom: 'LED does not light; 0 V across both the resistor and the LED',
+        cause: 'No supply at the circuit: split power rail, jumper in the wrong rail, or the ground return missing.',
+        fix: 'Measure rail-to-rail voltage right at the circuit. Bridge the rail split or correct the jumper.',
+      },
+      {
+        symptom: 'LED very bright; resistor shows 0 V across it',
+        cause: 'Both resistor leads are in the same breadboard strip, shorting it out.',
+        fix: 'Disconnect power at once. Move one resistor lead to a different column.',
+      },
+      {
+        symptom: 'LED very dim',
+        cause:
+          'Resistor is a much higher value than intended (33 kΩ for 330 Ω), or the LED forward voltage is close to the supply.',
+        fix: 'Measure the resistor out of circuit. Measure the voltage across the LED; if it is near 3 V, use a red LED or a higher supply.',
+      },
+      {
+        symptom: 'Node IN reads 0 V whether or not the button is pressed',
+        cause:
+          'The button is rotated so that its internally joined legs bridge the two strips, or R2 goes to ground instead of to 3V3.',
+        fix: 'Find the switching pair of legs with the continuity range. Check which rail R2 is in.',
+      },
+      {
+        symptom: 'Node IN reads 3.3 V whether or not the button is pressed',
+        cause:
+          'The button is not in the circuit: both of its used legs are on the same side internally, or its ground jumper is missing.',
+        fix: 'Check continuity across the button while pressing, measured from node IN to the ground rail.',
+      },
+      {
+        symptom: 'Meter shows nothing on the mA range and the LED goes out when the meter is inserted',
+        cause:
+          'The meter fuse is blown, usually from an earlier voltage measurement with the lead in the current socket.',
+        fix: "Test the fuse (continuity across the meter's own mA and COM sockets using a second meter, or follow the manual) and replace with the same rating.",
+      },
+      {
+        symptom: 'Readings change when the breadboard is pressed or wires are moved',
+        cause: 'Intermittent contact: a thin lead, a worn clip or a damaged jumper.',
+        fix: 'Move the part to different holes, replace the jumper, and re-measure.',
+      },
     ],
     challenge: [
       `Without a worked solution:
@@ -155,42 +262,128 @@ Finish with three sentences in the notebook: what set the LED current; what set 
       1. Run two LEDs of different colours from the same 3.3 V supply at about the same brightness to your eye. Decide between series and parallel, justify the resistor values with measurements, and record the total current.
       2. Convert circuit 2 to a pull-down arrangement, so that IN reads 0 V when released and 3.3 V when pressed. Draw the schematic first.
       3. Add a 1 µF capacitor from node IN to ground in the original pull-up circuit. Predict the time for IN to recover to 63 % of the supply after you release the button, and explain why a multimeter cannot show it. Say what instrument would.`,
-      { t: 'widget', name: 'breadboard', props: { challenge: 'free' }, caption: 'Free-build area for trying the challenge circuits before you wire them.' },
+      {
+        t: 'widget',
+        name: 'breadboard',
+        props: { challenge: 'free' },
+        caption: 'Free-build area for trying the challenge circuits before you wire them.',
+      },
     ],
     quiz: [
-      { q: 'In circuit 1 you measure 1.38 V across a resistor whose measured value is 326 Ω. What current is flowing?', kind: 'circuit', choices: [
-        { t: '4.2 mA', ok: true, why: 'I = V / R = 1.38 / 326. Using measured values for both gives the actual current.' },
-        { t: '10.1 mA', why: 'This uses the full 3.3 V supply. Only the voltage across the resistor itself determines its current.' },
-        { t: '0.45 mA', why: 'This multiplies instead of dividing. Ohm\'s law for current is voltage over resistance.' },
-      ] },
-      { q: 'To measure the LED current directly, the meter must be connected:', kind: 'circuit', choices: [
-        { t: 'In series, replacing a section of the loop, on the mA range', ok: true, why: 'A current meter must have the circuit current flow through it, so it is inserted into a break in the path.' },
-        { t: 'Across the LED, in parallel with it, on the mA range', why: 'On a current range the meter is almost a short. Across the LED it would bypass the LED and carry the current itself.' },
-        { t: 'Across the resistor, on the volts range', why: 'That measures voltage, from which current can be calculated, but it is not a direct current measurement.' },
-      ] },
-      { q: 'With the 330 Ω resistor, the red LED is bright and the blue LED is barely lit, on the same 3.3 V supply. Why?', kind: 'circuit', choices: [
-        { t: 'Its forward voltage is close to 3.3 V, leaving little across the resistor', ok: true, why: 'Current is the leftover voltage divided by the resistance. A forward voltage near the supply leaves very little.' },
-        { t: 'Blue LEDs need a larger resistor than red ones to reach the same brightness', why: 'A larger resistor reduces current further. The limitation here is the supply voltage relative to the forward voltage.' },
-        { t: 'The blue LED is in backwards', why: 'A reversed LED would be completely dark with the full supply across it. A dim glow means it is conducting a little.' },
-      ] },
-      { q: 'In circuit 2 with the button released, why is there no voltage across the 10 kΩ pull-up?', kind: 'concept', choices: [
-        { t: 'No current flows through it, so it has no voltage across it', ok: true, why: 'V = I × R. The input is high-impedance and the switch is open, so the current is essentially zero.' },
-        { t: 'The resistor blocks the voltage from the rail until the button is pressed', why: 'A resistor never blocks voltage. It drops voltage in proportion to the current, which here is zero.' },
-        { t: '10 kΩ is too large for 3.3 V to pass', why: 'Any resistor passes the full voltage to an unloaded node. Its size only matters once current flows.' },
-      ] },
-      { q: 'Your predicted current was 3.94 mA and you measured 4.25 mA. Which is the best next step?', kind: 'concept', choices: [
-        { t: 'Compare the measured supply, resistance and Vf with the assumed values', ok: true, why: 'An 8 % difference is within what component tolerances explain. Identifying the specific cause is the skill being practised.' },
-        { t: 'Conclude that Ohm\'s law is only approximate for real components like these', why: 'The law held. The inputs to the calculation were nominal values, not the actual ones.' },
-        { t: 'Repeat the measurement until it matches the prediction', why: 'A stable, repeatable reading is information about the real circuit. The prediction is what needs revising.' },
-      ] },
+      {
+        q: 'In circuit 1 you measure 1.38 V across a resistor whose measured value is 326 Ω. What current is flowing?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: '4.2 mA',
+            ok: true,
+            why: 'I = V / R = 1.38 / 326. Using measured values for both gives the actual current.',
+          },
+          {
+            t: '10.1 mA',
+            why: 'This uses the full 3.3 V supply. Only the voltage across the resistor itself determines its current.',
+          },
+          {
+            t: '0.45 mA',
+            why: "This multiplies instead of dividing. Ohm's law for current is voltage over resistance.",
+          },
+        ],
+      },
+      {
+        q: 'To measure the LED current directly, the meter must be connected:',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'In series, replacing a section of the loop, on the mA range',
+            ok: true,
+            why: 'A current meter must have the circuit current flow through it, so it is inserted into a break in the path.',
+          },
+          {
+            t: 'Across the LED, in parallel with it, on the mA range',
+            why: 'On a current range the meter is almost a short. Across the LED it would bypass the LED and carry the current itself.',
+          },
+          {
+            t: 'Across the resistor, on the volts range',
+            why: 'That measures voltage, from which current can be calculated, but it is not a direct current measurement.',
+          },
+        ],
+      },
+      {
+        q: 'With the 330 Ω resistor, the red LED is bright and the blue LED is barely lit, on the same 3.3 V supply. Why?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'Its forward voltage is close to 3.3 V, leaving little across the resistor',
+            ok: true,
+            why: 'Current is the leftover voltage divided by the resistance. A forward voltage near the supply leaves very little.',
+          },
+          {
+            t: 'Blue LEDs need a larger resistor than red ones to reach the same brightness',
+            why: 'A larger resistor reduces current further. The limitation here is the supply voltage relative to the forward voltage.',
+          },
+          {
+            t: 'The blue LED is in backwards',
+            why: 'A reversed LED would be completely dark with the full supply across it. A dim glow means it is conducting a little.',
+          },
+        ],
+      },
+      {
+        q: 'In circuit 2 with the button released, why is there no voltage across the 10 kΩ pull-up?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'No current flows through it, so it has no voltage across it',
+            ok: true,
+            why: 'V = I × R. The input is high-impedance and the switch is open, so the current is essentially zero.',
+          },
+          {
+            t: 'The resistor blocks the voltage from the rail until the button is pressed',
+            why: 'A resistor never blocks voltage. It drops voltage in proportion to the current, which here is zero.',
+          },
+          {
+            t: '10 kΩ is too large for 3.3 V to pass',
+            why: 'Any resistor passes the full voltage to an unloaded node. Its size only matters once current flows.',
+          },
+        ],
+      },
+      {
+        q: 'Your predicted current was 3.94 mA and you measured 4.25 mA. Which is the best next step?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Compare the measured supply, resistance and Vf with the assumed values',
+            ok: true,
+            why: 'An 8 % difference is within what component tolerances explain. Identifying the specific cause is the skill being practised.',
+          },
+          {
+            t: "Conclude that Ohm's law is only approximate for real components like these",
+            why: 'The law held. The inputs to the calculation were nominal values, not the actual ones.',
+          },
+          {
+            t: 'Repeat the measurement until it matches the prediction',
+            why: 'A stable, repeatable reading is information about the real circuit. The prediction is what needs revising.',
+          },
+        ],
+      },
     ],
   },
 
   /* ------------------------------------------------------------------ B */
   {
-    id: 'elec-lab-find-fault', title: 'Lab B: Find the fault', kind: 'Troubleshooting lab', minutes: 150,
-    summary: 'Six faulty circuits in simulation, then the same faults built by a partner (or by you, blind) on a real breadboard. Measure, hypothesise, test.',
-    skills: ['elec-fault-find', 'elec-multimeter', 'elec-schematic', 'elec-level-compat', 'elec-power-budget', 'elec-pullup'],
+    id: 'elec-lab-find-fault',
+    title: 'Lab B: Find the fault',
+    kind: 'Troubleshooting lab',
+    minutes: 150,
+    summary:
+      'Six faulty circuits in simulation, then the same faults built by a partner (or by you, blind) on a real breadboard. Measure, hypothesise, test.',
+    skills: [
+      'elec-fault-find',
+      'elec-multimeter',
+      'elec-schematic',
+      'elec-level-compat',
+      'elec-power-budget',
+      'elec-pullup',
+    ],
     objectives: [
       'Apply the measure → hypothesise → test method to an unfamiliar faulty circuit',
       'Recognise the voltage signature of six common faults',
@@ -205,10 +398,7 @@ Finish with three sentences in the notebook: what set the LED current; what set 
       'Optional: a small DC motor or a 100 Ω resistor as a "heavy load", and a 100 µF electrolytic capacitor',
       'A partner to build the faults, or six sealed envelopes with fault cards if you work alone',
     ],
-    software: [
-      'This course: the circuit-debug widget',
-      'The course notebook for the fault log',
-    ],
+    software: ['This course: the circuit-debug widget', 'The course notebook for the fault log'],
     background: [
       `The board under test in every part of this lab is the same small circuit, shown below: a power input, an indicator LED with its resistor, a button with a pull-up, and a resistive "sensor" (a divider) feeding an analog input. It is deliberately simple. The skill is in the method, and the method does not change when the circuit gets bigger.
 
@@ -226,11 +416,21 @@ Finish with three sentences in the notebook: what set the LED current; what set 
       - No part may be moved, swapped or re-seated before at least three measurements are written in the log.
       - One change at a time.
       - "I just tried things until it worked" scores zero, even if it works.`,
-      { t: 'callout', kind: 'sim', md: `The circuit-debug scenarios are simulations with a virtual multimeter. The hardware half of the lab is yours to run; expected readings are calculated, not recorded from a real board.` },
-      { t: 'callout', kind: 'warn', md: `Two of the faults (missing current limit, heavy load) involve currents higher than the others. On real hardware, use the substitutions given in the steps, which keep every current within safe limits for the parts and for a USB port. Do not reproduce a dead short across a supply.` },
+      {
+        t: 'callout',
+        kind: 'sim',
+        md: `The circuit-debug scenarios are simulations with a virtual multimeter. The hardware half of the lab is yours to run; expected readings are calculated, not recorded from a real board.`,
+      },
+      {
+        t: 'callout',
+        kind: 'warn',
+        md: `Two of the faults (missing current limit, heavy load) involve currents higher than the others. On real hardware, use the substitutions given in the steps, which keep every current within safe limits for the parts and for a USB port. Do not reproduce a dead short across a supply.`,
+      },
     ],
     diagram: [
-      { t: 'ascii', text: `
+      {
+        t: 'ascii',
+        text: `
 Board under test (design values, 3.3 V supply)
 
   3V3 ──┬──[ R1 330 Ω ]──▶|── GND               indicator LED (red, Vf ≈ 2.0 V)
@@ -253,25 +453,50 @@ Design values to compare against
   V across R1 ........................ 1.30 V   (I ≈ 3.9 mA)
   V across LED1 ...................... 2.00 V
   V(BTN) released / pressed .......... 3.30 V / 0.00 V
-  V(SENSE) ........................... 1.65 V`, caption: 'The board under test, with the values a healthy board should show.' },
+  V(SENSE) ........................... 1.65 V`,
+        caption: 'The board under test, with the values a healthy board should show.',
+      },
     ],
     steps: [
-      { title: 'Record the healthy board', md: `Build the board under test correctly on a real breadboard, as in Lab A, and measure every design value listed in the diagram. Write your own "known good" column next to the design values. Without a known-good reference, you cannot tell a fault from a tolerance.
+      {
+        title: 'Record the healthy board',
+        md: `Build the board under test correctly on a real breadboard, as in Lab A, and measure every design value listed in the diagram. Write your own "known good" column next to the design values. Without a known-good reference, you cannot tell a fault from a tolerance.
 
-Set up a fault log with these columns: **symptom · measurements (where, value) · hypothesis · predicted result of test · actual result · fault found · how the repair was verified**.` },
-      { title: 'Simulated fault 1: the LED that will not light', md: `Work through the scenario. Log at least three measurements before you state a hypothesis. Which single pair of readings distinguishes "LED reversed" from "no power reaching the LED"?`,
-        blocks: [ { t: 'widget', name: 'circuit-debug', props: { scenario: 'led-reversed' } } ] },
-      { title: 'Simulated fault 2: the LED that is too bright', md: `Something is missing or bypassed. Before probing, write down what voltage you expect across the resistor in a healthy circuit and what you would see if the resistor were not limiting the current.`,
-        blocks: [ { t: 'widget', name: 'circuit-debug', props: { scenario: 'no-current-limit' } } ] },
-      { title: 'Simulated fault 3: the button with a mind of its own', md: `The input changes without the button being pressed. Measure the node in both button states. With the button released, measure it twice: against GND, and then with the probes between 3V3 and the node. Can both readings be true of a node that something is holding? Remember that the meter itself is a 10 MΩ resistor between its probes.`,
-        blocks: [ { t: 'widget', name: 'circuit-debug', props: { scenario: 'floating-input' } } ] },
-      { title: 'Simulated fault 4: everything is connected, nothing happens', md: `The LED's cathode is plugged into the breadboard's − rail, and still no current flows. Do not assume a rail is ground because of its colour. Measure the "ground" end of the circuit against the board's GND pin, first in volts and then on the continuity range, and write down what a real ground would have read. The two-board version of this fault is card D in the hardware half.`,
-        blocks: [ { t: 'widget', name: 'circuit-debug', props: { scenario: 'missing-ground' } } ] },
-      { title: 'Simulated fault 5: the wrong rail', md: `A part is being supplied or driven at a voltage it was not designed for. Start by measuring every supply pin against ground and comparing with the design values.`,
-        blocks: [ { t: 'widget', name: 'circuit-debug', props: { scenario: 'wrong-rail' } } ] },
-      { title: 'Simulated fault 6: resets under load', md: `The circuit works until a load switches on. Measure the rail at the source and at the chip, with the load off and on. Where does the voltage go missing?`,
-        blocks: [ { t: 'widget', name: 'circuit-debug', props: { scenario: 'brownout' } } ] },
-      { title: 'Recreate the faults on the real breadboard', md: `Now the same six faults on hardware. A partner introduces **one** fault from the list while you look away, or you draw a card, apply the fault and come back after a break. Diagnose each using only the meter and the log. Power off while faults are being inserted.
+Set up a fault log with these columns: **symptom · measurements (where, value) · hypothesis · predicted result of test · actual result · fault found · how the repair was verified**.`,
+      },
+      {
+        title: 'Simulated fault 1: the LED that will not light',
+        md: `Work through the scenario. Log at least three measurements before you state a hypothesis. Which single pair of readings distinguishes "LED reversed" from "no power reaching the LED"?`,
+        blocks: [{ t: 'widget', name: 'circuit-debug', props: { scenario: 'led-reversed' } }],
+      },
+      {
+        title: 'Simulated fault 2: the LED that is too bright',
+        md: `Something is missing or bypassed. Before probing, write down what voltage you expect across the resistor in a healthy circuit and what you would see if the resistor were not limiting the current.`,
+        blocks: [{ t: 'widget', name: 'circuit-debug', props: { scenario: 'no-current-limit' } }],
+      },
+      {
+        title: 'Simulated fault 3: the button with a mind of its own',
+        md: `The input changes without the button being pressed. Measure the node in both button states. With the button released, measure it twice: against GND, and then with the probes between 3V3 and the node. Can both readings be true of a node that something is holding? Remember that the meter itself is a 10 MΩ resistor between its probes.`,
+        blocks: [{ t: 'widget', name: 'circuit-debug', props: { scenario: 'floating-input' } }],
+      },
+      {
+        title: 'Simulated fault 4: everything is connected, nothing happens',
+        md: `The LED's cathode is plugged into the breadboard's − rail, and still no current flows. Do not assume a rail is ground because of its colour. Measure the "ground" end of the circuit against the board's GND pin, first in volts and then on the continuity range, and write down what a real ground would have read. The two-board version of this fault is card D in the hardware half.`,
+        blocks: [{ t: 'widget', name: 'circuit-debug', props: { scenario: 'missing-ground' } }],
+      },
+      {
+        title: 'Simulated fault 5: the wrong rail',
+        md: `A part is being supplied or driven at a voltage it was not designed for. Start by measuring every supply pin against ground and comparing with the design values.`,
+        blocks: [{ t: 'widget', name: 'circuit-debug', props: { scenario: 'wrong-rail' } }],
+      },
+      {
+        title: 'Simulated fault 6: resets under load',
+        md: `The circuit works until a load switches on. Measure the rail at the source and at the chip, with the load off and on. Where does the voltage go missing?`,
+        blocks: [{ t: 'widget', name: 'circuit-debug', props: { scenario: 'brownout' } }],
+      },
+      {
+        title: 'Recreate the faults on the real breadboard',
+        md: `Now the same six faults on hardware. A partner introduces **one** fault from the list while you look away, or you draw a card, apply the fault and come back after a break. Diagnose each using only the meter and the log. Power off while faults are being inserted.
 
 | Card | How to introduce it on the real board | Safe substitution |
 |---|---|---|
@@ -282,9 +507,16 @@ Set up a fault log with these columns: **symptom · measurements (where, value) 
 | E. Wrong rail | Move the top of R3 from 3V3 to the board's 5 V pin, so SENSE sits above its design value | Keeps SENSE at 2.5 V: wrong, but harmless to a meter. Do not connect SENSE to a microcontroller pin during this card unless you have confirmed 2.5 V is within its limits |
 | F. Sagging supply | Feed the whole board through a 100 Ω resistor in series with the 3V3 lead to imitate a resistive cable, then switch a second LED-and-220 Ω branch on and off as the "load" | Currents stay below 15 mA |
 
-For each card: log three or more measurements, state the hypothesis and the predicted test result, test, repair, and verify against your known-good column.` },
-      { title: 'Two faults at once', md: `Ask your partner to insert two different faults in different parts of the board. Diagnose and repair them one at a time, re-measuring after the first repair before starting on the second. Note in the log how the first fault's symptoms could have hidden the second.` },
-      { title: 'Review the log', md: `For each fault, count the measurements you made before the correct hypothesis. Mark any measurement that, looking back, could not have changed your conclusion. Write down which single first measurement would have been most informative for each fault. This is how the method gets faster.` },
+For each card: log three or more measurements, state the hypothesis and the predicted test result, test, repair, and verify against your known-good column.`,
+      },
+      {
+        title: 'Two faults at once',
+        md: `Ask your partner to insert two different faults in different parts of the board. Diagnose and repair them one at a time, re-measuring after the first repair before starting on the second. Note in the log how the first fault's symptoms could have hidden the second.`,
+      },
+      {
+        title: 'Review the log',
+        md: `For each fault, count the measurements you made before the correct hypothesis. Mark any measurement that, looking back, could not have changed your conclusion. Write down which single first measurement would have been most informative for each fault. This is how the method gets faster.`,
+      },
     ],
     walkthrough: [
       `What each fault looks like on the meter, and why. Read this only after attempting the scenarios.
@@ -311,13 +543,44 @@ For each card: log three or more measurements, state the hypothesis and the pred
       - For card F, you measured the rail at the source and at the board with the load off and on, and your calculated drop (load current × 100 Ω) agrees with the measured drop within about 10 %.`,
     ],
     troubleshooting: [
-      { symptom: 'Every node reads 0 V', cause: 'The supply is not reaching the board, or the meter\'s black probe is not on the circuit\'s ground.', fix: 'Measure directly across the supply terminals first. Then put the black probe on the board\'s ground rail and repeat.' },
-      { symptom: 'Readings are unstable on every node', cause: 'The black probe is on a ground that is not connected to the circuit being measured, or a probe is not making contact.', fix: 'Clip the black probe to the board\'s own ground rail. Check the probes by measuring a battery.' },
-      { symptom: 'The fault card was applied but the board still measures as healthy', cause: 'The fault did not take effect: for example the LED was reversed twice, or a removed pull-up is duplicated by a development board\'s on-board resistor.', fix: 'Have the partner confirm the change. Disconnect the development board\'s signal pin while measuring the passive circuit.' },
-      { symptom: 'After a repair the values still differ from the known-good column', cause: 'A second fault is present, or the repair introduced a new one (a lead in the wrong column).', fix: 'Treat it as a new fault. Start again from the supply measurement; do not assume the first diagnosis was wrong.' },
-      { symptom: 'Card D shows a steady, sensible voltage even without the ground wire', cause: 'The two sources share a ground by another route, for example both powered from the same computer.', fix: 'Use a battery for the second source so that it is truly separate.' },
-      { symptom: 'In card F the drop is much larger than calculated', cause: 'Additional series resistance: worn breadboard contacts or a thin jumper, or the load current is higher than assumed.', fix: 'Measure the voltage across the 100 Ω resistor itself to get the true current, then look for where the rest of the drop occurs.' },
-      { symptom: 'You find the fault immediately by looking', cause: 'The board is small enough to inspect visually.', fix: 'Good, but still log the measurements that would have found it. Larger boards and soldered joints cannot be debugged by eye.' },
+      {
+        symptom: 'Every node reads 0 V',
+        cause: "The supply is not reaching the board, or the meter's black probe is not on the circuit's ground.",
+        fix: "Measure directly across the supply terminals first. Then put the black probe on the board's ground rail and repeat.",
+      },
+      {
+        symptom: 'Readings are unstable on every node',
+        cause:
+          'The black probe is on a ground that is not connected to the circuit being measured, or a probe is not making contact.',
+        fix: "Clip the black probe to the board's own ground rail. Check the probes by measuring a battery.",
+      },
+      {
+        symptom: 'The fault card was applied but the board still measures as healthy',
+        cause:
+          "The fault did not take effect: for example the LED was reversed twice, or a removed pull-up is duplicated by a development board's on-board resistor.",
+        fix: "Have the partner confirm the change. Disconnect the development board's signal pin while measuring the passive circuit.",
+      },
+      {
+        symptom: 'After a repair the values still differ from the known-good column',
+        cause: 'A second fault is present, or the repair introduced a new one (a lead in the wrong column).',
+        fix: 'Treat it as a new fault. Start again from the supply measurement; do not assume the first diagnosis was wrong.',
+      },
+      {
+        symptom: 'Card D shows a steady, sensible voltage even without the ground wire',
+        cause: 'The two sources share a ground by another route, for example both powered from the same computer.',
+        fix: 'Use a battery for the second source so that it is truly separate.',
+      },
+      {
+        symptom: 'In card F the drop is much larger than calculated',
+        cause:
+          'Additional series resistance: worn breadboard contacts or a thin jumper, or the load current is higher than assumed.',
+        fix: 'Measure the voltage across the 100 Ω resistor itself to get the true current, then look for where the rest of the drop occurs.',
+      },
+      {
+        symptom: 'You find the fault immediately by looking',
+        cause: 'The board is small enough to inspect visually.',
+        fix: 'Good, but still log the measurements that would have found it. Larger boards and soldered joints cannot be debugged by eye.',
+      },
     ],
     challenge: [
       `No solutions are given for these.
@@ -327,31 +590,97 @@ For each card: log three or more measurements, state the hypothesis and the pred
       3. **With a microcontroller.** If you have a development board, connect BTN to a GPIO and SENSE to an ADC pin, and print both. Repeat cards C and F and describe how each fault appears in the *firmware's* view. This is the form in which you will usually first meet them.`,
     ],
     quiz: [
-      { q: 'A dark LED has 0 V across it and 0 V across its series resistor. The supply measures 3.3 V at the power input. What is the best next measurement?', kind: 'circuit', choices: [
-        { t: 'The supply voltage across the LED circuit itself', ok: true, why: 'Zero volts across both parts means no voltage is arriving across the pair. The break is between the input and this circuit, on the supply side or the ground side.' },
-        { t: 'The LED on the diode-test range, to see whether it has failed', why: 'The LED has not yet been shown to be at fault. With no voltage across the branch, the problem is upstream of it.' },
-        { t: 'The resistance of the series resistor, out of circuit', why: 'Even a wrong resistor value would leave some voltage across the LED and resistor together. None is reaching them.' },
-      ] },
-      { q: 'Which observation separates a floating input from an input connected to the wrong rail?', kind: 'concept', choices: [
-        { t: 'A floating node drifts and responds to touch; a wrong-rail node is steady', ok: true, why: 'A node tied to a rail has a low-impedance path that holds it firmly. A floating node has none.' },
-        { t: 'A floating node always reads exactly half the supply; a wrong-rail node reads a rail', why: 'A floating node has no defined value at all. It can read anything, and a meter\'s own input resistance often pulls it towards zero.' },
-        { t: 'They cannot be distinguished with a multimeter', why: 'Stability, sensitivity to touch and the exact value read are all visible on a meter and differ between the two.' },
-      ] },
-      { q: 'In card F, the rail reads 3.30 V at the source and 2.10 V at the board with the load on. The series resistance between them is 100 Ω. What current is the board drawing?', kind: 'circuit', choices: [
-        { t: '12 mA', ok: true, why: 'The 1.2 V lost across 100 Ω gives I = 1.2 / 100.' },
-        { t: '33 mA', why: 'This uses the source voltage. Only the voltage across the series resistance determines the current through it.' },
-        { t: '21 mA', why: 'This uses the voltage at the board. The current through the series element comes from the difference between its two ends.' },
-      ] },
-      { q: 'You form a hypothesis, make the change it suggests, and the symptom is unchanged. What should you do?', kind: 'concept', choices: [
-        { t: 'Undo the change, discard the hypothesis, and return to measuring', ok: true, why: 'A failed prediction means the hypothesis is wrong. Leaving the change in place adds an unknown to the next round.' },
-        { t: 'Keep the change and try a second one on top', why: 'Stacked changes make it impossible to know which one mattered, and each may add a new fault.' },
-        { t: 'Make the same change again, more carefully, in case it did not take', why: 'Whether a change took effect is settled by one measurement, not by repetition. If it did take effect and nothing improved, the hypothesis behind it has failed.' },
-      ] },
-      { q: 'After repairing a reversed LED, how do you verify the repair?', kind: 'circuit', choices: [
-        { t: 'Measure the voltages across the LED and resistor and compare them with the known-good values', ok: true, why: 'Matching design values shows the whole branch is behaving as designed, including the current.' },
-        { t: 'See that the LED lights at about the brightness you remember from before', why: 'A lit LED shows current flows, but not that it is the right current. A second fault such as a wrong resistor would be missed.' },
-        { t: 'Leave it running for an hour', why: 'Survival is not verification. The correct current can be confirmed in seconds by measurement.' },
-      ] },
+      {
+        q: 'A dark LED has 0 V across it and 0 V across its series resistor. The supply measures 3.3 V at the power input. What is the best next measurement?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'The supply voltage across the LED circuit itself',
+            ok: true,
+            why: 'Zero volts across both parts means no voltage is arriving across the pair. The break is between the input and this circuit, on the supply side or the ground side.',
+          },
+          {
+            t: 'The LED on the diode-test range, to see whether it has failed',
+            why: 'The LED has not yet been shown to be at fault. With no voltage across the branch, the problem is upstream of it.',
+          },
+          {
+            t: 'The resistance of the series resistor, out of circuit',
+            why: 'Even a wrong resistor value would leave some voltage across the LED and resistor together. None is reaching them.',
+          },
+        ],
+      },
+      {
+        q: 'Which observation separates a floating input from an input connected to the wrong rail?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'A floating node drifts and responds to touch; a wrong-rail node is steady',
+            ok: true,
+            why: 'A node tied to a rail has a low-impedance path that holds it firmly. A floating node has none.',
+          },
+          {
+            t: 'A floating node always reads exactly half the supply; a wrong-rail node reads a rail',
+            why: "A floating node has no defined value at all. It can read anything, and a meter's own input resistance often pulls it towards zero.",
+          },
+          {
+            t: 'They cannot be distinguished with a multimeter',
+            why: 'Stability, sensitivity to touch and the exact value read are all visible on a meter and differ between the two.',
+          },
+        ],
+      },
+      {
+        q: 'In card F, the rail reads 3.30 V at the source and 2.10 V at the board with the load on. The series resistance between them is 100 Ω. What current is the board drawing?',
+        kind: 'circuit',
+        choices: [
+          { t: '12 mA', ok: true, why: 'The 1.2 V lost across 100 Ω gives I = 1.2 / 100.' },
+          {
+            t: '33 mA',
+            why: 'This uses the source voltage. Only the voltage across the series resistance determines the current through it.',
+          },
+          {
+            t: '21 mA',
+            why: 'This uses the voltage at the board. The current through the series element comes from the difference between its two ends.',
+          },
+        ],
+      },
+      {
+        q: 'You form a hypothesis, make the change it suggests, and the symptom is unchanged. What should you do?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Undo the change, discard the hypothesis, and return to measuring',
+            ok: true,
+            why: 'A failed prediction means the hypothesis is wrong. Leaving the change in place adds an unknown to the next round.',
+          },
+          {
+            t: 'Keep the change and try a second one on top',
+            why: 'Stacked changes make it impossible to know which one mattered, and each may add a new fault.',
+          },
+          {
+            t: 'Make the same change again, more carefully, in case it did not take',
+            why: 'Whether a change took effect is settled by one measurement, not by repetition. If it did take effect and nothing improved, the hypothesis behind it has failed.',
+          },
+        ],
+      },
+      {
+        q: 'After repairing a reversed LED, how do you verify the repair?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'Measure the voltages across the LED and resistor and compare them with the known-good values',
+            ok: true,
+            why: 'Matching design values shows the whole branch is behaving as designed, including the current.',
+          },
+          {
+            t: 'See that the LED lights at about the brightness you remember from before',
+            why: 'A lit LED shows current flows, but not that it is the right current. A second fault such as a wrong resistor would be missed.',
+          },
+          {
+            t: 'Leave it running for an hour',
+            why: 'Survival is not verification. The correct current can be confirmed in seconds by measurement.',
+          },
+        ],
+      },
     ],
   },
 ];

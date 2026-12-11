@@ -1,45 +1,129 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mitre Prep Tool — embedded systems and hardware security</title>
-<meta name="description" content="An interactive course in electronics, microcontrollers, firmware and hardware security, from first circuit to eCTF-style secure design. An independent course; not affiliated with or endorsed by The MITRE Corporation.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/src/css/app.css">
-<link rel="stylesheet" href="/src/css/w-electronics.css">
-<link rel="stylesheet" href="/src/css/w-architecture.css">
-<link rel="stylesheet" href="/src/css/w-protocols.css">
-<link rel="stylesheet" href="/src/css/w-firmware.css">
-<link rel="stylesheet" href="/src/css/w-security.css">
-<link rel="stylesheet" href="/src/css/w-breadboard.css">
-<link rel="stylesheet" href="/src/css/w-realtime.css">
-<link rel="stylesheet" href="/src/css/w-logic.css">
-<link rel="stylesheet" href="/src/css/w-debugging.css">
-<link rel="stylesheet" href="/src/css/w-vuln.css">
-</head>
-<body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <button id="menu" class="iconbtn" type="button" aria-label="Open navigation" aria-controls="nav" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-  <a class="brand" href="#/" aria-label="Mitre Prep Tool: dashboard"><svg viewBox="0 0 28 28" width="24" height="24" aria-hidden="true"><rect x="7" y="7" width="14" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 3v4M17 3v4M11 21v4M17 21v4M3 11h4M3 17h4M21 11h4M21 17h4" stroke="currentColor" stroke-width="2"/><circle cx="11" cy="11" r="1.4" fill="currentColor"/></svg><span>Mitre Prep Tool</span></a>
-  <form id="search" role="search" autocomplete="off">
-    <div class="search-field"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14z"/><path d="M20 20l-4.2-4.2"/></svg><input id="q" name="q" type="search" placeholder="Search lessons, terms, symptoms" aria-label="Search the course" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest"><kbd aria-hidden="true">/</kbd></div>
-    <ul id="suggest" class="suggest" role="listbox" aria-label="Search suggestions" hidden></ul>
-  </form>
-  <div class="top-actions">
-    <button id="search-toggle" class="iconbtn" type="button" aria-label="Search the course" aria-controls="search" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14z"/><path d="M20 20l-4.2-4.2"/></svg></button>
-    <button id="theme-toggle" class="iconbtn" type="button"></button>
-  </div>
-</header>
-<div class="shell">
-  <nav id="nav" aria-label="Course navigation"></nav>
-  <div class="backdrop" aria-hidden="true"></div>
-  <main id="main" tabindex="-1"></main>
-</div>
-<noscript>This course is an interactive application and needs JavaScript.</noscript>
-<script type="module" src="/src/renderer.ts"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mitre Prep Tool — embedded systems and hardware security</title>
+    <meta
+      name="description"
+      content="An interactive course in electronics, microcontrollers, firmware and hardware security, from first circuit to eCTF-style secure design. An independent course; not affiliated with or endorsed by The MITRE Corporation."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/css/app.css" />
+    <link rel="stylesheet" href="/src/css/w-electronics.css" />
+    <link rel="stylesheet" href="/src/css/w-architecture.css" />
+    <link rel="stylesheet" href="/src/css/w-protocols.css" />
+    <link rel="stylesheet" href="/src/css/w-firmware.css" />
+    <link rel="stylesheet" href="/src/css/w-security.css" />
+    <link rel="stylesheet" href="/src/css/w-breadboard.css" />
+    <link rel="stylesheet" href="/src/css/w-realtime.css" />
+    <link rel="stylesheet" href="/src/css/w-logic.css" />
+    <link rel="stylesheet" href="/src/css/w-debugging.css" />
+    <link rel="stylesheet" href="/src/css/w-vuln.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <button
+        id="menu"
+        class="iconbtn"
+        type="button"
+        aria-label="Open navigation"
+        aria-controls="nav"
+        aria-expanded="false"
+      >
+        <svg
+          class="icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+      </button>
+      <a class="brand" href="#/" aria-label="Mitre Prep Tool: dashboard"
+        ><svg viewBox="0 0 28 28" width="24" height="24" aria-hidden="true">
+          <rect x="7" y="7" width="14" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="2" />
+          <path
+            d="M11 3v4M17 3v4M11 21v4M17 21v4M3 11h4M3 17h4M21 11h4M21 17h4"
+            stroke="currentColor"
+            stroke-width="2"
+          />
+          <circle cx="11" cy="11" r="1.4" fill="currentColor" /></svg
+        ><span>Mitre Prep Tool</span></a
+      >
+      <form id="search" role="search" autocomplete="off">
+        <div class="search-field">
+          <svg
+            class="icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14z" />
+            <path d="M20 20l-4.2-4.2" /></svg
+          ><input
+            id="q"
+            name="q"
+            type="search"
+            placeholder="Search lessons, terms, symptoms"
+            aria-label="Search the course"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="suggest"
+          /><kbd aria-hidden="true">/</kbd>
+        </div>
+        <ul id="suggest" class="suggest" role="listbox" aria-label="Search suggestions" hidden></ul>
+      </form>
+      <div class="top-actions">
+        <button
+          id="search-toggle"
+          class="iconbtn"
+          type="button"
+          aria-label="Search the course"
+          aria-controls="search"
+          aria-expanded="false"
+        >
+          <svg
+            class="icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14z" />
+            <path d="M20 20l-4.2-4.2" />
+          </svg>
+        </button>
+        <button id="theme-toggle" class="iconbtn" type="button"></button>
+      </div>
+    </header>
+    <div class="shell">
+      <nav id="nav" aria-label="Course navigation"></nav>
+      <div class="backdrop" aria-hidden="true"></div>
+      <main id="main" tabindex="-1"></main>
+    </div>
+    <noscript>This course is an interactive application and needs JavaScript.</noscript>
+    <script type="module" src="/src/renderer.ts"></script>
+  </body>
 </html>

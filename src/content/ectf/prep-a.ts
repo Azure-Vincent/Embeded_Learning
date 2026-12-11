@@ -2,7 +2,9 @@
 import { FRESH_SOL, FRESH_START } from './code.ts';
 
 export const FRAMING = {
-  t: 'callout', kind: 'note', title: 'What this track is, and is not',
+  t: 'callout',
+  kind: 'note',
+  title: 'What this track is, and is not',
   md: `This is secure-design preparation modelled on the *shape* of MITRE eCTF work: build a system to a functional and security specification, then review designs for weaknesses so they can be fixed. Every exercise is original to this course, runs against the course's own in-browser simulations or hardware you own, and is **not** an official MITRE challenge. No competition material is reproduced here. For the real rules, requirements and schedule of any year, read that year's official eCTF documentation.`,
 };
 
@@ -43,8 +45,12 @@ MITRE's rules site (\`rules.ectf.mitre.org\`) hosts the 2026 rules and, as archi
 | 2026 | (1) No file action without a validly provisioned HSM that holds the matching permission for the file's group. (2) No PIN-protected action without knowing the PIN, and the PIN must not leak. (3) An HSM accepts a transferred file only if a valid HSM with write permission for that group produced it. | Access control; authentication with attempt handling; authenticity of data between devices |
 
 Notice the form: each is a statement that can be false, about what must **not** happen, and each maps onto one or two building blocks. Notice also what they leave open (the 2025 timestamp rule, for example, is not required to hold across a power cycle), which is exactly the kind of detail your numbered list must record.`,
-    { t: 'callout', kind: 'warn', title: 'What is still not verified here',
-      md: `Scoring rules and schedules were not read for this course (the main \`ectf.mitre.org\` site refused the connection), and nothing on this page replaces the current year's official text. The table of systems above describes the public example repositories (\`github.com/mitre-cyber-academy\` for 2016–2025, \`github.com/ectfmitre\` for 2026).` },
+    {
+      t: 'callout',
+      kind: 'warn',
+      title: 'What is still not verified here',
+      md: `Scoring rules and schedules were not read for this course (the main \`ectf.mitre.org\` site refused the connection), and nothing on this page replaces the current year's official text. The table of systems above describes the public example repositories (\`github.com/mitre-cyber-academy\` for 2016–2025, \`github.com/ectfmitre\` for 2026).`,
+    },
     `## From prose to numbered requirements
 
 A requirement is a sentence that can be false. "The device should be secure" cannot be tested, so it is not a requirement. Split a specification into two lists.
@@ -84,16 +90,32 @@ Converted:
 | S2a | *Open question:* does a reset clear the count? | Ask. The answer changes the design (RAM counter or flash counter). |
 
 Two things happened that the prose hid. "Stop accepting codes" turned out to be ambiguous (until when? across resets?), and F3 did not exist in the text at all: it was added because a lock that can be made to hang is a lock that does not work.`,
-    { t: 'predict',
+    {
+      t: 'predict',
       q: `A specification says: "The device must not reveal the stored key." A team's test plan has one test for it: *send the READ_KEY command without logging in and check that it is refused.* Before reading on: is that requirement verified?`,
       choices: [
-        { t: 'Yes: the one command designed to return the key is refused without a login, so the key cannot get out.', why: 'This assumes the key can only leave through the command that was designed to return it. A requirement about *revealing* covers every way out of the device.' },
-        { t: 'No: the requirement covers every output, and the test covers one command.', ok: true, why: 'The key can leave through error messages, a debug command, the firmware image itself, response timing, or another device on the bus. Each is a separate line in the verification plan.' },
-        { t: 'It cannot be verified at all, because no amount of testing can prove a negative.', why: 'You cannot prove it for all possible inputs by testing, but you can enumerate the interfaces, test each, and argue from the design why nothing else carries the key. That is what a security argument is.' },
+        {
+          t: 'Yes: the one command designed to return the key is refused without a login, so the key cannot get out.',
+          why: 'This assumes the key can only leave through the command that was designed to return it. A requirement about *revealing* covers every way out of the device.',
+        },
+        {
+          t: 'No: the requirement covers every output, and the test covers one command.',
+          ok: true,
+          why: 'The key can leave through error messages, a debug command, the firmware image itself, response timing, or another device on the bus. Each is a separate line in the verification plan.',
+        },
+        {
+          t: 'It cannot be verified at all, because no amount of testing can prove a negative.',
+          why: 'You cannot prove it for all possible inputs by testing, but you can enumerate the interfaces, test each, and argue from the design why nothing else carries the key. That is what a security argument is.',
+        },
       ],
-      reveal: `A security requirement is a statement about **all** behaviour, so its verification starts with a list of every way information leaves the device: each command, each error path, each bus, the debug port, the image file. The test in the question covers one row of that list. Lesson 5 turns this list into a review method.` },
-    { t: 'callout', kind: 'mistake', title: 'Common mistake: testing only that the right thing works',
-      md: `A test suite in which every test sends valid input proves the functional requirements and none of the security ones. The reference design passes that suite too. For each S requirement, write down the input that an insecure implementation would wrongly accept, and make that the test.` },
+      reveal: `A security requirement is a statement about **all** behaviour, so its verification starts with a list of every way information leaves the device: each command, each error path, each bus, the debug port, the image file. The test in the question covers one row of that list. Lesson 5 turns this list into a review method.`,
+    },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Common mistake: testing only that the right thing works',
+      md: `A test suite in which every test sends valid input proves the functional requirements and none of the security ones. The reference design passes that suite too. For each S requirement, write down the input that an insecure implementation would wrongly accept, and make that the test.`,
+    },
     `## What a team hands over
 
 Whatever the year, a finished design has four parts, and a reviewer looks at all four:
@@ -102,9 +124,14 @@ Whatever the year, a finished design has four parts, and a reviewer looks at all
 - **A reproducible build**: one documented command sequence that turns the repository into firmware, the same way on every machine. In 2025 and 2026 the example build runs in Docker; in 2024 it used Nix and Poetry.
 - **Documentation**: how to build, provision and use the system, and the security argument.
 - **Tests**: automated checks for functional and security requirements, with their results.`,
-    { t: 'callout', kind: 'decision', title: 'Why number requirements instead of keeping a task list',
-      md: `A task list answers "what are we doing?". A requirements list answers "what must be true when we stop?". Tasks get finished and deleted; requirements stay, and each one is either demonstrated or not. In the last week the only question that matters is the second one, so that is the list to maintain from the start.` },
-    { t: 'exercise',
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Why number requirements instead of keeping a task list',
+      md: `A task list answers "what are we doing?". A requirements list answers "what must be true when we stop?". Tasks get finished and deleted; requirements stay, and each one is either demonstrated or not. In the last week the only question that matters is the second one, so that is the list to maintain from the start.`,
+    },
+    {
+      t: 'exercise',
       prompt: `Convert this course-written specification fragment into numbered requirements. Aim for at least three functional and three security requirements, and at least one open question.
 
 > A sensor node sends a temperature reading to the base station every 10 seconds over a radio link. Readings are private. The base station must ignore readings that do not come from one of its own nodes. Nodes are given their identity when they are manufactured.`,
@@ -134,38 +161,119 @@ A specification says both "the device must respond to every command within 500 m
 (Real specifications contain this pattern: the 2026 eCTF detailed specifications give each operation a maximum time, and a separate, longer maximum of 5 seconds for any operation attempted with an invalid PIN.)
 
 Resolve it the way an engineer would: decide which operation each number applies to, write that down, and get it confirmed. The usual resolution is that the response ("refused") is sent within the limit and the *next* attempt is what waits; or that the timing requirement is stated only for valid operations. Either way the resolution becomes text in your requirements list with a source ("clarified by organisers on …"), not a private assumption that a reviewer discovers later.`,
-    { t: 'refs', items: [
-      { title: 'MITRE eCTF public repositories, 2016–2025', url: 'https://github.com/mitre-cyber-academy', note: 'Insecure example designs by year.' },
-      { title: 'MITRE eCTF 2026 insecure example', url: 'https://github.com/ectfmitre/2026-ectf-insecure-example' },
-      { title: 'MITRE eCTF rules: security requirements, 2026', url: 'https://rules.ectf.mitre.org/2026/specs/security_reqs.html', note: 'The 2025 and 2024 pages are at the same path under /2025/ and /2024/.' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'MITRE eCTF public repositories, 2016–2025',
+          url: 'https://github.com/mitre-cyber-academy',
+          note: 'Insecure example designs by year.',
+        },
+        { title: 'MITRE eCTF 2026 insecure example', url: 'https://github.com/ectfmitre/2026-ectf-insecure-example' },
+        {
+          title: 'MITRE eCTF rules: security requirements, 2026',
+          url: 'https://rules.ectf.mitre.org/2026/specs/security_reqs.html',
+          note: 'The 2025 and 2024 pages are at the same path under /2025/ and /2024/.',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'Which of these is a testable security requirement?', kind: 'concept', choices: [
-      { t: 'The firmware shall follow current security best practice on every interface an adversary can reach.', why: 'No input or observation could show this to be false, so it cannot be tested or argued.' },
-      { t: 'The reader shall refuse an unlock message whose counter is not greater than the last accepted counter.', ok: true, why: 'It names the subject, the condition and the outcome, and it has an obvious negative test.' },
-      { t: 'The team shall protect every message with AES-256, using full-length keys from a hardware generator.', why: 'This prescribes a mechanism, not a property. A design can use AES-256 and still accept forged or repeated messages.' },
-    ] },
-    { q: 'A specification gives a maximum message length of 64 bytes. How many tests does that one number need at minimum?', kind: 'concept', choices: [
-      { t: 'One: a 64-byte message is handled correctly, since that is the largest input the specification allows.', why: 'That checks the functional side only. The number is also the size of a buffer, and nothing has checked what happens beyond it.' },
-      { t: 'Two: 64 bytes handled, and 65 bytes refused without side effects.', ok: true, why: 'The limit is both a functional requirement and a memory-safety boundary, so it needs a positive and a negative test.' },
-      { t: 'None: a buffer declared with 64 elements cannot receive more, because the compiler enforces array sizes.', why: 'C does not check array bounds at run time. A length that arrives in a message is data, and only your code can compare it with the buffer size.' },
-    ] },
-    { q: 'According to the public example repositories, which statement about build tooling is correct?', kind: 'concept', choices: [
-      { t: 'Nix and Poetry in 2024; Docker in 2025 and 2026.', ok: true, why: 'The 2024 repository has a shell.nix and a Poetry project; the 2025 and 2026 repositories ship a Dockerfile for the firmware build.' },
-      { t: 'One Docker image, unchanged, in 2024, 2025 and 2026.', why: 'The 2024 example did not use Docker for its build, and the 2025 and 2026 images install different vendor SDKs and compilers.' },
-      { t: 'Docker in 2024 and 2025; Nix and Poetry in 2026.', why: 'The 2026 firmware directory contains a Dockerfile; Nix was the 2024 approach.' },
-    ] },
-    { q: 'Your team finds that the specification does not say whether a failed-attempt counter must survive a reset. What is the right action?', kind: 'arch', choices: [
-      { t: 'Choose the reading that is easier to build, note it in a code comment, and move on to the next requirement.', why: 'An unrecorded assumption is invisible to the rest of the team and to reviewers, and if it is wrong the design has to change late.' },
-      { t: 'Record it as an open question, ask, and design for the stricter reading meanwhile.', ok: true, why: 'The ambiguity is now visible, has an owner, and the design is safe under either answer.' },
-      { t: 'Remove the requirement from your list until a clearer wording is published, because it is ambiguous.', why: 'The requirement still exists in the specification. Deleting your copy only removes your ability to track it.' },
-    ] },
-    { q: 'Why does this course describe the second phase as a review?', kind: 'security', choices: [
-      { t: 'Because a weakness is found in order to understand its class, fix it and prove the fix.', ok: true, why: 'A finding is only useful when it leads to a defence and a test that shows the defence works.' },
-      { t: 'Because weaknesses in embedded systems are almost always errors in the documentation, not in the code.', why: 'Many are implementation or protocol errors. Documentation helps find them; it is not where they live.' },
-      { t: 'Because the reviewed designs are classroom models and are never built into real firmware.', why: 'They are real firmware. The word describes the method and its purpose, not the target.' },
-    ] },
+    {
+      q: 'Which of these is a testable security requirement?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'The firmware shall follow current security best practice on every interface an adversary can reach.',
+          why: 'No input or observation could show this to be false, so it cannot be tested or argued.',
+        },
+        {
+          t: 'The reader shall refuse an unlock message whose counter is not greater than the last accepted counter.',
+          ok: true,
+          why: 'It names the subject, the condition and the outcome, and it has an obvious negative test.',
+        },
+        {
+          t: 'The team shall protect every message with AES-256, using full-length keys from a hardware generator.',
+          why: 'This prescribes a mechanism, not a property. A design can use AES-256 and still accept forged or repeated messages.',
+        },
+      ],
+    },
+    {
+      q: 'A specification gives a maximum message length of 64 bytes. How many tests does that one number need at minimum?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'One: a 64-byte message is handled correctly, since that is the largest input the specification allows.',
+          why: 'That checks the functional side only. The number is also the size of a buffer, and nothing has checked what happens beyond it.',
+        },
+        {
+          t: 'Two: 64 bytes handled, and 65 bytes refused without side effects.',
+          ok: true,
+          why: 'The limit is both a functional requirement and a memory-safety boundary, so it needs a positive and a negative test.',
+        },
+        {
+          t: 'None: a buffer declared with 64 elements cannot receive more, because the compiler enforces array sizes.',
+          why: 'C does not check array bounds at run time. A length that arrives in a message is data, and only your code can compare it with the buffer size.',
+        },
+      ],
+    },
+    {
+      q: 'According to the public example repositories, which statement about build tooling is correct?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Nix and Poetry in 2024; Docker in 2025 and 2026.',
+          ok: true,
+          why: 'The 2024 repository has a shell.nix and a Poetry project; the 2025 and 2026 repositories ship a Dockerfile for the firmware build.',
+        },
+        {
+          t: 'One Docker image, unchanged, in 2024, 2025 and 2026.',
+          why: 'The 2024 example did not use Docker for its build, and the 2025 and 2026 images install different vendor SDKs and compilers.',
+        },
+        {
+          t: 'Docker in 2024 and 2025; Nix and Poetry in 2026.',
+          why: 'The 2026 firmware directory contains a Dockerfile; Nix was the 2024 approach.',
+        },
+      ],
+    },
+    {
+      q: 'Your team finds that the specification does not say whether a failed-attempt counter must survive a reset. What is the right action?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Choose the reading that is easier to build, note it in a code comment, and move on to the next requirement.',
+          why: 'An unrecorded assumption is invisible to the rest of the team and to reviewers, and if it is wrong the design has to change late.',
+        },
+        {
+          t: 'Record it as an open question, ask, and design for the stricter reading meanwhile.',
+          ok: true,
+          why: 'The ambiguity is now visible, has an owner, and the design is safe under either answer.',
+        },
+        {
+          t: 'Remove the requirement from your list until a clearer wording is published, because it is ambiguous.',
+          why: 'The requirement still exists in the specification. Deleting your copy only removes your ability to track it.',
+        },
+      ],
+    },
+    {
+      q: 'Why does this course describe the second phase as a review?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Because a weakness is found in order to understand its class, fix it and prove the fix.',
+          ok: true,
+          why: 'A finding is only useful when it leads to a defence and a test that shows the defence works.',
+        },
+        {
+          t: 'Because weaknesses in embedded systems are almost always errors in the documentation, not in the code.',
+          why: 'Many are implementation or protocol errors. Documentation helps find them; it is not where they live.',
+        },
+        {
+          t: 'Because the reviewed designs are classroom models and are never built into real firmware.',
+          why: 'They are real firmware. The word describes the method and its purpose, not the target.',
+        },
+      ],
+    },
   ],
 };
 
@@ -192,8 +300,14 @@ A threat model is four lists and the links between them.
 4. **Threats and mitigations**: for each entry point and asset, what could go wrong (a STRIDE-style prompt list helps: spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege), and what in the design prevents it.
 
 The output is not a document for its own sake. It is the justification for every mechanism you are about to build, and the list of interfaces your review in lesson 5 will walk.`,
-    { t: 'widget', name: 'threat-model', props: { template: 'hsm' }, title: 'Threat model worksheet: a key-handling device',
-      caption: 'Fill in assets, adversaries and entry points before any mitigation. Export it to your notebook; scenario 5 starts from this worksheet. The template is a generic teaching example, not any year\'s competition system.' },
+    {
+      t: 'widget',
+      name: 'threat-model',
+      props: { template: 'hsm' },
+      title: 'Threat model worksheet: a key-handling device',
+      caption:
+        "Fill in assets, adversaries and entry points before any mitigation. Export it to your notebook; scenario 5 starts from this worksheet. The template is a generic teaching example, not any year's competition system.",
+    },
     `## Trust boundaries
 
 A **trust boundary** is a line across which data changes from "I produced this and know its form" to "someone else produced this and it may be anything". Draw it on the block diagram. In an embedded system the lines are usually:
@@ -204,7 +318,10 @@ A **trust boundary** is a line across which data changes from "I produced this a
 - between **stored data** and the code that reads it back, if anyone else could have written the storage.
 
 One rule follows from the drawing: **validate at the boundary, once, completely, before use.** A message that has crossed a boundary is bytes, not a struct. Its length field is a claim. Its sender address is a claim. Code past the boundary may rely only on what the boundary code actually checked.`,
-    { t: 'ascii', caption: 'Trust boundaries for a generic two-device system. Everything outside the double line is untrusted input, including the genuine peer device until its message is authenticated.',
+    {
+      t: 'ascii',
+      caption:
+        'Trust boundaries for a generic two-device system. Everything outside the double line is untrusted input, including the genuine peer device until its message is authenticated.',
       text: `   HOST PC (untrusted)                DEVICE A                         DEVICE B
   ┌──────────────────┐        ╔═══════════════════════════╗        ╔═══════════════╗
   │ host tool         │ UART   ║ parser → auth → command   ║  bus   ║ parser → auth │
@@ -213,7 +330,8 @@ One rule follows from the drawing: **validate at the boundary, once, completely,
   └──────────────────┘        ║ length/   secrets, state  ║        (authentic only after
                                ║ format    (flash, RAM)    ║         its message verifies)
      debug port ─ ─ ─ ─ ─ ─ ─▶║ checks                    ║
-     (disabled or locked)      ╚═══════════════════════════╝` },
+     (disabled or locked)      ╚═══════════════════════════╝`,
+    },
     `## Minimising attack surface
 
 Attack surface is the sum of everything an adversary can reach: commands, message types, optional fields, debug features, physical ports. Every item has a cost, because each is code that must be right. The cheapest defence is removal.
@@ -233,8 +351,12 @@ For each secret, answer five questions in the design document:
 5. **What happens when one device is opened?** This is the question that separates a global key from per-device keys.
 
 Do not store what you can avoid storing. A device that only *verifies* signatures needs a public key, which is not a secret at all. A device that checks a PIN can store a salted, slow hash rather than the PIN. A device that needs a different key per peer can derive each from one master secret held only by the provisioning tool.`,
-    { t: 'callout', kind: 'hw', title: 'What the hardware gives you differs by chip',
-      md: `The device headers for both recent eCTF microcontrollers list a hardware AES engine and a true random number generator (MAX78000, used in 2024 and 2025; MSPM0L2228, used in 2026), and the MSPM0L2228 header also lists a key-store controller. For the MSPM0L2228, TI's datasheet (SLASF94A, sections 8.19 to 8.21) describes an AES engine for 128- and 256-bit keys with GCM, CCM, CBC and CTR modes, a true random number generator, and a key store for up to four AES keys that is meant to be loaded by early boot code so that later code can use the keys without reading them. For the MAX78000, Analog Devices' datasheet could not be opened for this course, so only what its SDK header shows is stated here (AES with 128-, 192- and 256-bit keys, a TRNG). In both cases read the datasheet section, and how the block must be configured, before a design depends on it. On an ESP32 you own, flash encryption and eFuse key storage play a similar role, with the differences described in the security section.` },
+    {
+      t: 'callout',
+      kind: 'hw',
+      title: 'What the hardware gives you differs by chip',
+      md: `The device headers for both recent eCTF microcontrollers list a hardware AES engine and a true random number generator (MAX78000, used in 2024 and 2025; MSPM0L2228, used in 2026), and the MSPM0L2228 header also lists a key-store controller. For the MSPM0L2228, TI's datasheet (SLASF94A, sections 8.19 to 8.21) describes an AES engine for 128- and 256-bit keys with GCM, CCM, CBC and CTR modes, a true random number generator, and a key store for up to four AES keys that is meant to be loaded by early boot code so that later code can use the keys without reading them. For the MAX78000, Analog Devices' datasheet could not be opened for this course, so only what its SDK header shows is stated here (AES with 128-, 192- and 256-bit keys, a TRNG). In both cases read the datasheet section, and how the block must be configured, before a design depends on it. On an ESP32 you own, flash encryption and eFuse key storage play a similar role, with the differences described in the security section.`,
+    },
     `## Fail closed
 
 Every check has a failure path, and the failure path is part of the design. **Fail closed** means that when anything unexpected happens (a malformed message, a verification error, a timeout, a failed flash write, a random number generator that reports an error) the device ends in the *more restrictive* state.
@@ -245,7 +367,11 @@ In code this is a matter of structure:
 - Check return values of every cryptographic and storage call. An ignored error from a verify function is an accepted forgery.
 - Make the default branch of every \`switch\` on message type a refusal.
 - After a failure, clear partial state (half-received message, session flags, key material in RAM).`,
-    { t: 'code', lang: 'c', status: 'pseudo', caption: 'Shape of a fail-closed command handler',
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'pseudo',
+      caption: 'Shape of a fail-closed command handler',
       code: `int handle_read(const uint8_t *msg, size_t n) {
     int result = ERR_REFUSED;                 /* default answer */
     struct request req;
@@ -262,23 +388,54 @@ out:
     return result;
 }`,
       explain: [
-        { lines: '2', md: 'The variable starts as a refusal. Any early exit returns a refusal without anyone having to remember to set it.' },
-        { lines: '5-8', md: 'Four independent gates in a fixed order: the input is well-formed, the requester is authenticated, the requester is authorised for this object, the storage read succeeded.' },
-        { lines: '12-13', md: 'The cleanup runs on every path. The buffer may hold the object even when the function is about to refuse.' },
-      ] },
-    { t: 'predict',
+        {
+          lines: '2',
+          md: 'The variable starts as a refusal. Any early exit returns a refusal without anyone having to remember to set it.',
+        },
+        {
+          lines: '5-8',
+          md: 'Four independent gates in a fixed order: the input is well-formed, the requester is authenticated, the requester is authorised for this object, the storage read succeeded.',
+        },
+        {
+          lines: '12-13',
+          md: 'The cleanup runs on every path. The buffer may hold the object even when the function is about to refuse.',
+        },
+      ],
+    },
+    {
+      t: 'predict',
       q: `A device verifies a firmware signature with a library call that returns 0 for "valid" and a negative number for any error. The code is \`if (verify(sig, img) == -1) reject();\` followed by installing the image. The library returns -2 when the signature is the wrong length. What happens to an image with a truncated signature?`,
       choices: [
-        { t: 'It is rejected, because the signature is invalid.', why: 'The signature is invalid, but the code only rejects one specific error value. Trace which branch a return value of -2 takes.' },
-        { t: 'It is installed.', ok: true, why: '-2 is not equal to -1, so reject() is not called and execution falls through to the install. The check tested for one failure instead of testing for success.' },
-        { t: 'The device crashes.', why: 'Nothing here faults. The library handled the bad length and reported it; the caller ignored the report.' },
+        {
+          t: 'It is rejected, because the signature is invalid.',
+          why: 'The signature is invalid, but the code only rejects one specific error value. Trace which branch a return value of -2 takes.',
+        },
+        {
+          t: 'It is installed.',
+          ok: true,
+          why: '-2 is not equal to -1, so reject() is not called and execution falls through to the install. The check tested for one failure instead of testing for success.',
+        },
+        {
+          t: 'The device crashes.',
+          why: 'Nothing here faults. The library handled the bad length and reported it; the caller ignored the report.',
+        },
       ],
-      reveal: `The code fails **open**: any outcome the author did not anticipate is treated as success. The fail-closed form tests for the one good value: \`if (verify(sig, img) != 0) reject();\`. A reviewer recognises this class by reading every comparison against a return value and asking "what are all the values this can return?".` },
-    { t: 'callout', kind: 'mistake', title: 'Common mistake: trusting the host tool',
-      md: `Teams write the host tool and the firmware together, so the firmware quietly assumes the tool's behaviour: lengths are sane, commands arrive in order, the PIN was checked on the PC. Nothing obliges an adversary to use your tool. Any check that exists only on the host does not exist. The same applies to another device on the bus: a genuine peer, running your own firmware, can be replaced by something that sends whatever it likes.` },
-    { t: 'callout', kind: 'decision', title: 'One shared key, or a key per device?',
-      md: `A single key compiled into every device is the simplest design that works, which is why insecure reference designs often use it. Its cost is that every device is exactly as secret as the easiest device to open. Per-device keys (derived from a master secret that never leaves the build system) cost one key-derivation call in the provisioning tool and a lookup or derivation on whichever device talks to many peers. In exchange, the loss of one device exposes one device. For signatures the question disappears: devices hold a public key, and only the build system holds the signing key.` },
-    { t: 'exercise',
+      reveal: `The code fails **open**: any outcome the author did not anticipate is treated as success. The fail-closed form tests for the one good value: \`if (verify(sig, img) != 0) reject();\`. A reviewer recognises this class by reading every comparison against a return value and asking "what are all the values this can return?".`,
+    },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Common mistake: trusting the host tool',
+      md: `Teams write the host tool and the firmware together, so the firmware quietly assumes the tool's behaviour: lengths are sane, commands arrive in order, the PIN was checked on the PC. Nothing obliges an adversary to use your tool. Any check that exists only on the host does not exist. The same applies to another device on the bus: a genuine peer, running your own firmware, can be replaced by something that sends whatever it likes.`,
+    },
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'One shared key, or a key per device?',
+      md: `A single key compiled into every device is the simplest design that works, which is why insecure reference designs often use it. Its cost is that every device is exactly as secret as the easiest device to open. Per-device keys (derived from a master secret that never leaves the build system) cost one key-derivation call in the provisioning tool and a lookup or derivation on whichever device talks to many peers. In exchange, the loss of one device exposes one device. For signatures the question disappears: devices hold a public key, and only the build system holds the signing key.`,
+    },
+    {
+      t: 'exercise',
       prompt: `A design has these secrets. For each, state the smallest set of places it needs to exist, and what an attacker gains by extracting the contents of one field device.
 
 1. The key used to sign firmware updates.
@@ -291,7 +448,8 @@ out:
       ],
       solution: `1. **Signing key**: the build or release system only. Devices hold the matching public key. Extracting a device yields nothing that can sign.
 2. **Node authentication key**: the node holds its own key. The base station either holds one key per node or holds a master secret and derives each node's key from its ID. Extracting a *node* yields that node's key only. Extracting the *base station* yields all of them, which is why the base station is the device whose storage protection matters most; say so in the threat model.
-3. **PIN**: the base station holds a salted hash from a deliberately slow function, not the PIN. With only a million possible PINs a hash slows an offline search down rather than preventing it, so the real protections are the attempt limit and protection of the stored hash. State that honestly in the security argument.` },
+3. **PIN**: the base station holds a salted hash from a deliberately slow function, not the PIN. With only a million possible PINs a hash slows an offline search down rather than preventing it, so the real protections are the attempt limit and protection of the stored hash. State that honestly in the security argument.`,
+    },
     `## Harder application: a boundary inside the device
 
 A device has a bootloader that verifies and starts an application. The application later needs to store an update for the bootloader to install. Where is the trust boundary?
@@ -299,36 +457,120 @@ A device has a bootloader that verifies and starts an application. The applicati
 It runs between the two, and data crosses it in the *reverse* direction from the one you first think of: the bootloader must treat everything the application wrote to the update area as untrusted, because the application is the larger, more exposed piece of code. So the bootloader re-verifies the stored image itself, on every boot, with its own key and its own copy of the minimum version, and does not rely on a "verified" flag written by the application. The design consequence is a rule: **the component that enforces a property keeps the state that property depends on.**`,
   ],
   quiz: [
-    { q: 'In which order should these be produced?', kind: 'arch', choices: [
-      { t: 'Cipher choice, message format, threat model, requirements.', why: 'Choosing mechanisms first means they are justified afterwards, if at all, and interfaces nobody listed stay unprotected.' },
-      { t: 'Requirements, threat model, trust boundaries, mechanisms.', ok: true, why: 'Each step is the input to the next: requirements say what must hold, the threat model says against whom and where, and mechanisms are chosen to cover it.' },
-      { t: 'Code first; document the threat model once it works.', why: 'A threat model written after the code describes what was built, not what was needed, and rarely leads to removing anything.' },
-    ] },
-    { q: 'A genuine second device of the same product sits on the bus. How should the first device treat its messages?', kind: 'security', choices: [
-      { t: 'As trusted, because a genuine device runs the same reviewed firmware as this one.', why: 'The bus carries bytes, not firmware identity. Anything attached to those wires can send the same bytes.' },
-      { t: 'As untrusted until each message is authenticated and validated.', ok: true, why: 'Trust comes from a verified cryptographic property of the message, not from where it appears to come from.' },
-      { t: 'As trusted whenever the sender address field matches a provisioned device.', why: 'An address is a value in the message, chosen by whoever sent it. It identifies a claim, not a sender.' },
-    ] },
-    { q: 'Which change reduces attack surface?', kind: 'arch', choices: [
-      { t: 'Encrypting the output of the debug console with a per-device key.', why: 'The console and all its commands are still reachable; there is now additional code as well.' },
-      { t: 'Removing from the image a diagnostic command the specification does not require.', ok: true, why: 'Code that is not in the image cannot be reached or be wrong.' },
-      { t: 'Renaming the diagnostic command to a long string that is hard to guess.', why: 'The command string is in the firmware image, where anyone with the image can read it.' },
-    ] },
-    { q: 'A flash write that stores the new failed-attempt count returns an error. What is the fail-closed behaviour?', kind: 'security', choices: [
-      { t: 'Continue with the comparison; the count can be written again on the next attempt.', why: 'If the count cannot be stored, an attempt was made that is not being charged, which is exactly the condition the counter exists to prevent.' },
-      { t: 'Refuse this attempt and all further ones until storage works.', ok: true, why: 'The device cannot uphold the limit without the counter, so it takes the restrictive state.' },
-      { t: 'Reset the count to zero so that the storage area is in a known state again.', why: 'That gives an attacker who can cause write errors a way to obtain fresh attempts.' },
-    ] },
-    { q: 'What does a field device need in order to check that a firmware update came from the vendor?', kind: 'concept', choices: [
-      { t: 'The vendor\'s signing key, stored in protected flash.', why: 'A device holding the signing key can produce valid updates, and so can anyone who extracts it from the device.' },
-      { t: 'The vendor\'s public verification key.', ok: true, why: 'Verification needs only the public half; nothing on the device lets anyone create a signature.' },
-      { t: 'A symmetric key shared with the vendor, and a MAC.', why: 'This works functionally, but the key that verifies a MAC also creates one, so every device then holds the ability to authorise updates.' },
-    ] },
-    { q: 'A bootloader relies on a flag in flash, written by the application, saying "update already verified". What is the design flaw?', kind: 'arch', choices: [
-      { t: 'Reading a flag from flash on every boot is slow compared with verifying once at install time.', why: 'Speed is not the issue; the question is who is able to set the value the decision depends on.' },
-      { t: 'The enforcer depends on state that a less trusted component controls.', ok: true, why: 'Anything that compromises or imitates the application can set the flag, so the bootloader\'s check is only as strong as the application.' },
-      { t: 'A single bit can flip by accident; the flag should be a multi-bit pattern instead.', why: 'Redundant encoding helps against accidental corruption and some fault injection, but the application can write two bits as easily as one.' },
-    ] },
+    {
+      q: 'In which order should these be produced?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Cipher choice, message format, threat model, requirements.',
+          why: 'Choosing mechanisms first means they are justified afterwards, if at all, and interfaces nobody listed stay unprotected.',
+        },
+        {
+          t: 'Requirements, threat model, trust boundaries, mechanisms.',
+          ok: true,
+          why: 'Each step is the input to the next: requirements say what must hold, the threat model says against whom and where, and mechanisms are chosen to cover it.',
+        },
+        {
+          t: 'Code first; document the threat model once it works.',
+          why: 'A threat model written after the code describes what was built, not what was needed, and rarely leads to removing anything.',
+        },
+      ],
+    },
+    {
+      q: 'A genuine second device of the same product sits on the bus. How should the first device treat its messages?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'As trusted, because a genuine device runs the same reviewed firmware as this one.',
+          why: 'The bus carries bytes, not firmware identity. Anything attached to those wires can send the same bytes.',
+        },
+        {
+          t: 'As untrusted until each message is authenticated and validated.',
+          ok: true,
+          why: 'Trust comes from a verified cryptographic property of the message, not from where it appears to come from.',
+        },
+        {
+          t: 'As trusted whenever the sender address field matches a provisioned device.',
+          why: 'An address is a value in the message, chosen by whoever sent it. It identifies a claim, not a sender.',
+        },
+      ],
+    },
+    {
+      q: 'Which change reduces attack surface?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Encrypting the output of the debug console with a per-device key.',
+          why: 'The console and all its commands are still reachable; there is now additional code as well.',
+        },
+        {
+          t: 'Removing from the image a diagnostic command the specification does not require.',
+          ok: true,
+          why: 'Code that is not in the image cannot be reached or be wrong.',
+        },
+        {
+          t: 'Renaming the diagnostic command to a long string that is hard to guess.',
+          why: 'The command string is in the firmware image, where anyone with the image can read it.',
+        },
+      ],
+    },
+    {
+      q: 'A flash write that stores the new failed-attempt count returns an error. What is the fail-closed behaviour?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Continue with the comparison; the count can be written again on the next attempt.',
+          why: 'If the count cannot be stored, an attempt was made that is not being charged, which is exactly the condition the counter exists to prevent.',
+        },
+        {
+          t: 'Refuse this attempt and all further ones until storage works.',
+          ok: true,
+          why: 'The device cannot uphold the limit without the counter, so it takes the restrictive state.',
+        },
+        {
+          t: 'Reset the count to zero so that the storage area is in a known state again.',
+          why: 'That gives an attacker who can cause write errors a way to obtain fresh attempts.',
+        },
+      ],
+    },
+    {
+      q: 'What does a field device need in order to check that a firmware update came from the vendor?',
+      kind: 'concept',
+      choices: [
+        {
+          t: "The vendor's signing key, stored in protected flash.",
+          why: 'A device holding the signing key can produce valid updates, and so can anyone who extracts it from the device.',
+        },
+        {
+          t: "The vendor's public verification key.",
+          ok: true,
+          why: 'Verification needs only the public half; nothing on the device lets anyone create a signature.',
+        },
+        {
+          t: 'A symmetric key shared with the vendor, and a MAC.',
+          why: 'This works functionally, but the key that verifies a MAC also creates one, so every device then holds the ability to authorise updates.',
+        },
+      ],
+    },
+    {
+      q: 'A bootloader relies on a flag in flash, written by the application, saying "update already verified". What is the design flaw?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Reading a flag from flash on every boot is slow compared with verifying once at install time.',
+          why: 'Speed is not the issue; the question is who is able to set the value the decision depends on.',
+        },
+        {
+          t: 'The enforcer depends on state that a less trusted component controls.',
+          ok: true,
+          why: "Anything that compromises or imitates the application can set the flag, so the bootloader's check is only as strong as the application.",
+        },
+        {
+          t: 'A single bit can flip by accident; the flag should be a multi-bit pattern instead.',
+          why: 'Redundant encoding helps against accidental corruption and some fault injection, but the application can write two bits as easily as one.',
+        },
+      ],
+    },
   ],
 };
 
@@ -336,7 +578,8 @@ const blocks3 = {
   id: 'ectf-prep-building-blocks',
   title: 'Defensive building blocks and how to verify them',
   minutes: 75,
-  summary: 'Authentication, protected data, freshness, signed updates, access control and provisioning: the choice, the usual mistake, and the test that catches it.',
+  summary:
+    'Authentication, protected data, freshness, signed updates, access control and provisioning: the choice, the usual mistake, and the test that catches it.',
   skills: ['ectf-prep-building-blocks', 'ectf-prep-negative-tests'],
   blocks: [
     `## Why each building block has to be matched to a requirement
@@ -355,8 +598,12 @@ The work in this lesson is to match each block to a requirement, then to prove w
 | Secrecy and integrity together | Authenticated encryption with associated data (AEAD: AES-GCM, ChaCha20-Poly1305) | Freshness; protection if a nonce repeats |
 | A message is accepted once | Counter, or a nonce chosen by the verifier | Anything, unless it is covered by the MAC, signature or AEAD tag |
 | Separate keys for separate purposes | Key derivation function (HKDF, NIST SP 800-108 constructions) | More entropy than the input secret had |`,
-    { t: 'callout', kind: 'security', title: 'Use reviewed primitives; write the protocol',
-      md: `Do not implement a cipher or hash yourself in a design that matters. Use a maintained library (the 2024 and 2026 example repositories name wolfSSL as an optional choice; ESP-IDF ships mbedTLS) or the chip's hardware engine. Your design work is the protocol around the primitive: what is authenticated, with which key, and what makes a message fresh. That is also where most real weaknesses are.` },
+    {
+      t: 'callout',
+      kind: 'security',
+      title: 'Use reviewed primitives; write the protocol',
+      md: `Do not implement a cipher or hash yourself in a design that matters. Use a maintained library (the 2024 and 2026 example repositories name wolfSSL as an optional choice; ESP-IDF ships mbedTLS) or the chip's hardware engine. Your design work is the protocol around the primitive: what is authenticated, with which key, and what makes a message fresh. That is also where most real weaknesses are.`,
+    },
     `## 1. Authentication and authorisation between devices
 
 **Authentication** answers "who sent this?". **Authorisation** answers "is that party allowed to do this?". They are separate checks, done in that order.
@@ -385,8 +632,14 @@ The work in this lesson is to match each block to a requirement, then to prove w
 *Common mistakes.* Encryption without authentication (CBC or CTR with no MAC). A fixed nonce. A nonce counter that resets on power-up under a long-lived key. Using decrypted data before checking the tag. Storing the key beside the ciphertext with no additional protection, which is obfuscation. Shortening the tag to save bytes without working out what forgery probability that leaves.
 
 *Negative tests.* Flip one bit in the ciphertext, then in the tag, then in the associated data: each must fail, and no plaintext byte may be returned or acted on. Encrypt the same plaintext twice and require different outputs; do it again across a reset and compare the nonces. Move a stored record to another slot, and put an older copy back in its place: both must be rejected.`,
-    { t: 'widget', name: 'crypto-lab', props: { tab: 'aead' }, title: 'AES-GCM: tamper, and reuse a nonce',
-      caption: 'Encrypt, flip one ciphertext bit and watch decryption fail; then encrypt two messages with the same nonce and compare the ciphertexts. This runs real WebCrypto in your browser on data you type.' },
+    {
+      t: 'widget',
+      name: 'crypto-lab',
+      props: { tab: 'aead' },
+      title: 'AES-GCM: tamper, and reuse a nonce',
+      caption:
+        'Encrypt, flip one ciphertext bit and watch decryption fail; then encrypt two messages with the same nonce and compare the ciphertexts. This runs real WebCrypto in your browser on data you type.',
+    },
     `## 3. Freshness
 
 A recorded message is authentic forever. **Freshness** is what stops yesterday's authentic message from working today.
@@ -410,15 +663,30 @@ These two properties are confused more often than any others in this lesson, so 
 3. An hour later the observer sends the recorded bytes. Step 1 gives the same answer as before: the MAC is still correct, and always will be. Only step 2 differs: 41 is not greater than 41.
 
 Remove step 2 and the recording works for ever, although the cryptography is flawless. Remove step 1 and anyone can write \`counter = 42\` themselves. Encrypting the message changes neither outcome: the observer never needed to read it.`,
-    { t: 'predict',
+    {
+      t: 'predict',
       q: `A receiver keeps \`last_seen\` and accepts a message when \`counter >= last_seen\`, then sets \`last_seen = counter\`. An observer records the most recent genuine message. Can the recording be used?`,
       choices: [
-        { t: 'No: the counter in the recording is not greater than last_seen.', why: 'Correct that it is not greater, but look at the comparison the code actually performs when the two values are equal.' },
-        { t: 'Yes: its counter equals last_seen, and equality is accepted.', ok: true, why: 'The most recent message can be repeated indefinitely until a newer genuine one arrives. The comparison must be strictly greater.' },
-        { t: 'Only if the observer also knows the MAC key.', why: 'A replay reuses a message whose MAC is already valid; no key is needed to resend bytes.' },
+        {
+          t: 'No: the counter in the recording is not greater than last_seen.',
+          why: 'Correct that it is not greater, but look at the comparison the code actually performs when the two values are equal.',
+        },
+        {
+          t: 'Yes: its counter equals last_seen, and equality is accepted.',
+          ok: true,
+          why: 'The most recent message can be repeated indefinitely until a newer genuine one arrives. The comparison must be strictly greater.',
+        },
+        {
+          t: 'Only if the observer also knows the MAC key.',
+          why: 'A replay reuses a message whose MAC is already valid; no key is needed to resend bytes.',
+        },
       ],
-      reveal: `One character decides this. An off-by-one in a freshness check is among the most common findings in a protocol review, and the test that catches it is trivial: send the same valid message twice and require the second to be refused.` },
-    { t: 'widget', name: 'c-lab', title: 'Exercise: make the freshness check correct',
+      reveal: `One character decides this. An off-by-one in a freshness check is among the most common findings in a protocol review, and the test that catches it is trivial: send the same valid message twice and require the second to be refused.`,
+    },
+    {
+      t: 'widget',
+      name: 'c-lab',
+      title: 'Exercise: make the freshness check correct',
       props: {
         title: 'Freshness check',
         prompt: `The function \`accept()\` decides whether a message is taken. The test bench sends eight messages: a valid one, the same one again, the next one, a **forged** message with a large counter (its tag does not verify), then the genuine sender's next message, an old one, the largest possible counter, and a counter that has wrapped to 0.
@@ -436,9 +704,16 @@ Fix \`accept()\`. Do not change \`main\`.`,
         ],
         explain: `Three rules are now in the code: verify before believing any field, require a strictly greater counter, and move stored state only on full acceptance. The last test value shows the end of the counter's life: after 0xFFFFFFFF nothing is greater, so the device refuses everything. That is the fail-closed outcome; a real design must say what happens then (a 64-bit counter, or re-keying). This program was also compiled and run with gcc on a host.`,
       },
-      caption: 'Runs in the app\'s C interpreter on the simulated Bench-MCU.' },
-    { t: 'widget', name: 'replay-attack', props: { defence: 'counter' }, title: 'See it between two devices',
-      caption: 'Capture a message between the two simulated devices and send it again, with no defence, with a counter and with a verifier-chosen nonce. A simulation of the protocol logic only.' },
+      caption: "Runs in the app's C interpreter on the simulated Bench-MCU.",
+    },
+    {
+      t: 'widget',
+      name: 'replay-attack',
+      props: { defence: 'counter' },
+      title: 'See it between two devices',
+      caption:
+        'Capture a message between the two simulated devices and send it again, with no defence, with a counter and with a verifier-chosen nonce. A simulation of the protocol logic only.',
+    },
     `## 4. Secure firmware update and preventing unauthorised modification
 
 Three properties, three mechanisms:
@@ -450,10 +725,20 @@ Three properties, three mechanisms:
 *Common mistakes.* A CRC or bare hash used as if it were authentication (anyone can compute either). Comparing only the first bytes of a hash, or accepting a signature "if the library did not return an error" without checking for the success value. The version field outside the signed data. Signature checked after the image has already been written over the running one. Length taken from the header and used for a copy before the signature check. A "force" or "factory" path that skips the checks. Verification at install time only.
 
 *Negative tests.* An image with one byte changed is refused. An image signed with a different key is refused. A correctly signed older version is refused. A correctly signed image for a different device model or deployment is refused. An image whose header length is larger than the slot is refused before anything is written. Power removed mid-update leaves a device that still boots.`,
-    { t: 'widget', name: 'secure-boot-chain', props: { platform: 'generic' }, title: 'Tamper, swap a key, roll back',
-      caption: 'Modify a stage, replace a key, or present an older version, and see at which stage boot stops and why. A model of the verification logic, not of any specific chip\'s boot ROM.' },
-    { t: 'callout', kind: 'hw', title: 'Who owns the first stage?',
-      md: `In the 2024, 2025 and 2026 example designs, team firmware is installed through a bootloader supplied by MITRE that occupies the start of flash; the team's code begins at a fixed address after it. So the first stage of the chain is not yours to change. According to the rules pages for 2024 to 2026, development boards are loaded with an *insecure* MITRE bootloader that the team installs itself, while the boards used in the attack phase carry a keyed secure bootloader (in 2026 it loads encrypted images; the 2025 page says it disables debug access). What that bootloader does and does not guarantee is defined by the year's rules, so read them before your security argument relies on it. The update mechanism you design in scenario 3 is a course exercise in the general technique.` },
+    {
+      t: 'widget',
+      name: 'secure-boot-chain',
+      props: { platform: 'generic' },
+      title: 'Tamper, swap a key, roll back',
+      caption:
+        "Modify a stage, replace a key, or present an older version, and see at which stage boot stops and why. A model of the verification logic, not of any specific chip's boot ROM.",
+    },
+    {
+      t: 'callout',
+      kind: 'hw',
+      title: 'Who owns the first stage?',
+      md: `In the 2024, 2025 and 2026 example designs, team firmware is installed through a bootloader supplied by MITRE that occupies the start of flash; the team's code begins at a fixed address after it. So the first stage of the chain is not yours to change. According to the rules pages for 2024 to 2026, development boards are loaded with an *insecure* MITRE bootloader that the team installs itself, while the boards used in the attack phase carry a keyed secure bootloader (in 2026 it loads encrypted images; the 2025 page says it disables debug access). What that bootloader does and does not guarantee is defined by the year's rules, so read them before your security argument relies on it. The update mechanism you design in scenario 3 is a course exercise in the general technique.`,
+    },
     `## 5. Access control
 
 Access control is a table (who may do what to which object) and a single function that consults it. Design choices: where the table lives (compiled in at build time, as the 2026 example does with per-group permissions; or carried in a signed credential), what the default is (deny), and where the check sits (in the handler, immediately before the operation, on the device that owns the object).
@@ -474,11 +759,20 @@ A device that must talk to many peers either stores each peer's derived key or h
 *Common mistakes.* The master secret is compiled into the image "so the device can derive its own key". Secrets files are committed to the repository. Device IDs are used as keys. The same derived key is used for both encryption and authentication of different message types without separation. Secrets generated from a non-cryptographic random source or a timestamp.
 
 *Negative tests.* Search a built image for the master secret (it must not be there). Build two devices and check that no key bytes are shared. Take a valid message for device 1 and present it to device 2.`,
-    { t: 'callout', kind: 'mistake', title: 'Common mistake: one negative test, hand-run once',
-      md: `A defence that was tested by hand in week three and never again is unverified by week six. Put each negative test in the automated suite beside the functional tests, and treat "the tampered image was accepted" as a build-breaking failure.` },
-    { t: 'callout', kind: 'decision', title: 'Counter or challenge–response?',
-      md: `Choose a **counter** when communication is one-way or must be a single message, and both sides can store state that survives a reset. Choose **challenge–response** when a round trip is available and the verifier has a trustworthy random number generator; it needs no stored state and cannot go out of step. Many designs use both: a challenge–response handshake that sets up a session key, then counters within the session. Write the choice, and the reason, into the design document against the freshness requirement.` },
-    { t: 'exercise',
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Common mistake: one negative test, hand-run once',
+      md: `A defence that was tested by hand in week three and never again is unverified by week six. Put each negative test in the automated suite beside the functional tests, and treat "the tampered image was accepted" as a build-breaking failure.`,
+    },
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Counter or challenge–response?',
+      md: `Choose a **counter** when communication is one-way or must be a single message, and both sides can store state that survives a reset. Choose **challenge–response** when a round trip is available and the verifier has a trustworthy random number generator; it needs no stored state and cannot go out of step. Many designs use both: a challenge–response handshake that sets up a session key, then counters within the session. Write the choice, and the reason, into the design document against the freshness requirement.`,
+    },
+    {
+      t: 'exercise',
       prompt: `A requirement says: *"S3. The actuator executes a command only if it was issued by the controller for this actuator, and executes each issued command at most once."* The team proposes: encrypt the command with AES in counter mode under a key shared by all devices.
 
 List what S3 needs that the proposal does not provide, and specify a message that does provide it.`,
@@ -491,49 +785,151 @@ List what S3 needs that the proposal does not provide, and specify a message tha
 
 A message that satisfies S3: \`controller_id, actuator_id, counter, AEAD(key_ca, nonce, command)\`, with \`controller_id\`, \`actuator_id\` and \`counter\` as associated data, \`key_ca\` a key specific to this controller–actuator pair, and the nonce built from direction and counter. The actuator checks, in order: length and format; the tag; that \`actuator_id\` is its own; that \`counter\` is strictly greater than the stored value; then stores the counter and executes.
 
-Negative tests: flipped bit; message addressed to another actuator; same message twice; message produced with another pair's key.` },
+Negative tests: flipped bit; message addressed to another actuator; same message twice; message produced with another pair's key.`,
+    },
     `## Harder application: when the block cannot meet the requirement alone
 
 A requirement says an attacker who extracts one device's flash must not be able to read data recorded from the bus earlier. Encrypting every message under the device's long-term key does not meet it, because that key is exactly what the extraction yields.
 
 The property being asked for is **forward secrecy**, and it needs a mechanism in which the long-term key authenticates but does not encrypt: an ephemeral key agreement (for example ECDH with fresh key pairs each session, the shared secret passed through a KDF as NIST SP 800-56C describes), with session keys erased afterwards. On a small microcontroller this costs time and code size, so first confirm that the requirement really asks for it. If it does, the architecture changes; no parameter of the simpler design can supply it.`,
-    { t: 'refs', items: [
-      { title: 'NIST SP 800-38D: Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (GCM) and GMAC', url: 'https://doi.org/10.6028/NIST.SP.800-38D', note: 'Nonce uniqueness requirement and usage limits. DOI not load-tested from this environment.' },
-      { title: 'NIST FIPS 186-5: Digital Signature Standard', url: 'https://doi.org/10.6028/NIST.FIPS.186-5', note: 'DOI not load-tested from this environment.' },
-      { title: 'RFC 5869: HMAC-based Extract-and-Expand Key Derivation Function (HKDF)', url: 'https://www.rfc-editor.org/rfc/rfc5869', note: 'Not load-tested from this environment.' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title:
+            'NIST SP 800-38D: Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (GCM) and GMAC',
+          url: 'https://doi.org/10.6028/NIST.SP.800-38D',
+          note: 'Nonce uniqueness requirement and usage limits. DOI not load-tested from this environment.',
+        },
+        {
+          title: 'NIST FIPS 186-5: Digital Signature Standard',
+          url: 'https://doi.org/10.6028/NIST.FIPS.186-5',
+          note: 'DOI not load-tested from this environment.',
+        },
+        {
+          title: 'RFC 5869: HMAC-based Extract-and-Expand Key Derivation Function (HKDF)',
+          url: 'https://www.rfc-editor.org/rfc/rfc5869',
+          note: 'Not load-tested from this environment.',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'A message is encrypted with AES-CTR under a secret key and carries no MAC. Which property is missing?', kind: 'security', choices: [
-      { t: 'Confidentiality: without a MAC an observer can recover the keystream from the ciphertext.', why: 'With a unique nonce, counter mode does hide the plaintext. Think about what an attacker can do to the ciphertext without reading it.' },
-      { t: 'Integrity: a flipped ciphertext bit flips the same plaintext bit, unnoticed.', ok: true, why: 'Counter mode is a keystream XOR, so changes pass straight through to the plaintext and nothing detects them.' },
-      { t: 'Nothing: altered ciphertext decrypts to garbage, which the receiver will notice and reject.', why: 'Ciphers and integrity mechanisms are different primitives. Decryption of altered ciphertext simply produces altered plaintext.' },
-    ] },
-    { q: 'A device uses AES-GCM with a nonce counter held in RAM and a key that is fixed for the life of the device. What happens after a power cycle?', kind: 'security', choices: [
-      { t: 'Nothing harmful: GCM tolerates a repeated nonce as long as the plaintexts differ.', why: 'Nonce uniqueness per key is the central requirement of GCM; a repeat reveals plaintext relationships and enables forgery.' },
-      { t: 'The counter restarts, so old nonces recur under the same key.', ok: true, why: 'RAM state is lost at reset. Either the counter must persist or the key must change at every start-up.' },
-      { t: 'The tag gets shorter with every restart, so forgeries become easier over time.', why: 'Tag length is a fixed parameter of the configuration and is unaffected by resets.' },
-    ] },
-    { q: 'Which test demonstrates anti-rollback?', kind: 'security', choices: [
-      { t: 'An image whose signature has been corrupted in one byte is refused before installation.', why: 'That demonstrates signature verification. A rollback uses an image whose signature is entirely valid.' },
-      { t: 'A correctly signed image with a lower version is refused.', ok: true, why: 'The image is authentic, so only the version comparison can refuse it. That isolates the property under test.' },
-      { t: 'A correctly signed image with a higher version installs and boots.', why: 'That is a functional test. It passes on a device with no rollback protection at all.' },
-    ] },
-    { q: 'Where must the version number be for anti-rollback to work?', kind: 'arch', choices: [
-      { t: 'In the file name of the update.', why: 'The file name never reaches the device in any authenticated form; whoever sends the file chooses it.' },
-      { t: 'Inside the data covered by the signature.', ok: true, why: 'Then the version cannot be changed without invalidating the signature, so an old image cannot claim to be new.' },
-      { t: 'In a header field before the signed region, so it can be read early.', why: 'A field outside the signed region can be edited freely, letting an old image present a high version.' },
-    ] },
-    { q: 'The provisioning tool derives each device key as KDF(master, purpose || device_id). Why include the purpose label?', kind: 'concept', choices: [
-      { t: 'To make the derived key longer than the master secret it comes from.', why: 'The output length is chosen separately; the label does not add length or entropy.' },
-      { t: 'So that keys for different uses on one device are independent.', ok: true, why: 'Distinct inputs give unrelated outputs, so the authentication key and the storage key cannot be confused or substituted for each other.' },
-      { t: 'So the device can recompute the master secret from its own key when it needs to.', why: 'A KDF is one-way by design; no label makes the master recoverable, and the device should never hold it.' },
-    ] },
-    { q: 'A receiver stores the incoming counter and then verifies the MAC. What can an attacker without the key do?', kind: 'code', code: 'last_seen = msg.counter;\nif (!mac_ok(&msg)) return REFUSED;', choices: [
-      { t: 'Read the payload of the next genuine message, because the counter is no longer secret.', why: 'The ordering of these two lines does not expose any plaintext; look at what the first line does with an unverified value.' },
-      { t: 'Push the stored counter so high that genuine messages are refused.', ok: true, why: 'State changed on the strength of unauthenticated data. The forgery is refused, but it has already moved the counter past everything the genuine sender will use.' },
-      { t: 'Nothing: the forged message fails the MAC check and is refused, so no harm is done.', why: 'It is refused, but only after it has had a side effect. A refusal must leave the device exactly as it was.' },
-    ] },
+    {
+      q: 'A message is encrypted with AES-CTR under a secret key and carries no MAC. Which property is missing?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Confidentiality: without a MAC an observer can recover the keystream from the ciphertext.',
+          why: 'With a unique nonce, counter mode does hide the plaintext. Think about what an attacker can do to the ciphertext without reading it.',
+        },
+        {
+          t: 'Integrity: a flipped ciphertext bit flips the same plaintext bit, unnoticed.',
+          ok: true,
+          why: 'Counter mode is a keystream XOR, so changes pass straight through to the plaintext and nothing detects them.',
+        },
+        {
+          t: 'Nothing: altered ciphertext decrypts to garbage, which the receiver will notice and reject.',
+          why: 'Ciphers and integrity mechanisms are different primitives. Decryption of altered ciphertext simply produces altered plaintext.',
+        },
+      ],
+    },
+    {
+      q: 'A device uses AES-GCM with a nonce counter held in RAM and a key that is fixed for the life of the device. What happens after a power cycle?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Nothing harmful: GCM tolerates a repeated nonce as long as the plaintexts differ.',
+          why: 'Nonce uniqueness per key is the central requirement of GCM; a repeat reveals plaintext relationships and enables forgery.',
+        },
+        {
+          t: 'The counter restarts, so old nonces recur under the same key.',
+          ok: true,
+          why: 'RAM state is lost at reset. Either the counter must persist or the key must change at every start-up.',
+        },
+        {
+          t: 'The tag gets shorter with every restart, so forgeries become easier over time.',
+          why: 'Tag length is a fixed parameter of the configuration and is unaffected by resets.',
+        },
+      ],
+    },
+    {
+      q: 'Which test demonstrates anti-rollback?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'An image whose signature has been corrupted in one byte is refused before installation.',
+          why: 'That demonstrates signature verification. A rollback uses an image whose signature is entirely valid.',
+        },
+        {
+          t: 'A correctly signed image with a lower version is refused.',
+          ok: true,
+          why: 'The image is authentic, so only the version comparison can refuse it. That isolates the property under test.',
+        },
+        {
+          t: 'A correctly signed image with a higher version installs and boots.',
+          why: 'That is a functional test. It passes on a device with no rollback protection at all.',
+        },
+      ],
+    },
+    {
+      q: 'Where must the version number be for anti-rollback to work?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'In the file name of the update.',
+          why: 'The file name never reaches the device in any authenticated form; whoever sends the file chooses it.',
+        },
+        {
+          t: 'Inside the data covered by the signature.',
+          ok: true,
+          why: 'Then the version cannot be changed without invalidating the signature, so an old image cannot claim to be new.',
+        },
+        {
+          t: 'In a header field before the signed region, so it can be read early.',
+          why: 'A field outside the signed region can be edited freely, letting an old image present a high version.',
+        },
+      ],
+    },
+    {
+      q: 'The provisioning tool derives each device key as KDF(master, purpose || device_id). Why include the purpose label?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'To make the derived key longer than the master secret it comes from.',
+          why: 'The output length is chosen separately; the label does not add length or entropy.',
+        },
+        {
+          t: 'So that keys for different uses on one device are independent.',
+          ok: true,
+          why: 'Distinct inputs give unrelated outputs, so the authentication key and the storage key cannot be confused or substituted for each other.',
+        },
+        {
+          t: 'So the device can recompute the master secret from its own key when it needs to.',
+          why: 'A KDF is one-way by design; no label makes the master recoverable, and the device should never hold it.',
+        },
+      ],
+    },
+    {
+      q: 'A receiver stores the incoming counter and then verifies the MAC. What can an attacker without the key do?',
+      kind: 'code',
+      code: 'last_seen = msg.counter;\nif (!mac_ok(&msg)) return REFUSED;',
+      choices: [
+        {
+          t: 'Read the payload of the next genuine message, because the counter is no longer secret.',
+          why: 'The ordering of these two lines does not expose any plaintext; look at what the first line does with an unverified value.',
+        },
+        {
+          t: 'Push the stored counter so high that genuine messages are refused.',
+          ok: true,
+          why: 'State changed on the strength of unauthenticated data. The forgery is refused, but it has already moved the counter past everything the genuine sender will use.',
+        },
+        {
+          t: 'Nothing: the forged message fails the MAC check and is refused, so no harm is done.',
+          why: 'It is refused, but only after it has had a side effect. A refusal must leave the device exactly as it was.',
+        },
+      ],
+    },
   ],
 };
 

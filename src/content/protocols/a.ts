@@ -4,10 +4,14 @@
 const CELL = 44;
 function trace(levels, yHigh, yLow, x0 = 70, cell = CELL) {
   let d = `M${x0} ${levels[0] ? yHigh : yLow}`;
-  levels.forEach((v, i) => { const y = v ? yHigh : yLow; d += ` L${x0 + i * cell} ${y} L${x0 + (i + 1) * cell} ${y}`; });
+  levels.forEach((v, i) => {
+    const y = v ? yHigh : yLow;
+    d += ` L${x0 + i * cell} ${y} L${x0 + (i + 1) * cell} ${y}`;
+  });
   return d;
 }
-const txt = (x, y, s, extra = '') => `<text x="${x}" y="${y}" font-size="12" fill="currentColor" text-anchor="middle" ${extra}>${s}</text>`;
+const txt = (x, y, s, extra = '') =>
+  `<text x="${x}" y="${y}" font-size="12" fill="currentColor" text-anchor="middle" ${extra}>${s}</text>`;
 
 // 'A' = 0x41 = 0100 0001, sent LSB first: 1 0 0 0 0 0 1 0
 const uartLevels = [1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1];
@@ -36,8 +40,11 @@ const i2cSvg = `<svg viewBox="0 0 640 170" role="img" aria-label="I2C start cond
 const lessons = [
   // ------------------------------------------------------------------ 1
   {
-    id: 'proto-basics', title: 'Signals on a wire: serial communication basics', minutes: 35,
-    summary: 'Parallel or serial, clocked or not, who may drive the line, and what the line does when nobody is talking.',
+    id: 'proto-basics',
+    title: 'Signals on a wire: serial communication basics',
+    minutes: 35,
+    summary:
+      'Parallel or serial, clocked or not, who may drive the line, and what the line does when nobody is talking.',
     skills: ['proto-line-states'],
     blocks: [
       `## What a serial link has to define
@@ -74,14 +81,17 @@ Some buses hide the clock inside the data (CAN, USB): the receiver recovers timi
 - **Full duplex**: both directions at the same time, on separate wires. UART (TX and RX), SPI (MOSI and MISO).
 
 Half duplex saves wires and costs you a rule about turns. Much of what makes a bus protocol complicated is that rule.`,
-      { t: 'ascii', caption: 'The four questions, answered for the buses in this section', text:
-`Bus      data wires        clock           direction       outputs        idle state
+      {
+        t: 'ascii',
+        caption: 'The four questions, answered for the buses in this section',
+        text: `Bus      data wires        clock           direction       outputs        idle state
 -------  ----------------  --------------  --------------  -------------  ---------------------
 UART     TX, RX            none (baud)     full duplex     push-pull      high
 I2C      SDA               SCL (shared)    half duplex     open-drain     SDA high, SCL high
 SPI      MOSI, MISO (+CS)  SCLK            full duplex     push-pull      CS high; SCLK per mode
 CAN      CAN_H / CAN_L     in the data     half duplex     "dominant 0"   recessive (logic 1)
-USB FS   D+ / D-           in the data     half duplex     differential   J state (D+ high)` },
+USB FS   D+ / D-           in the data     half duplex     differential   J state (D+ high)`,
+      },
       `## Who drives the line: push-pull and open-drain
 A **push-pull** output has two transistors: one connects the pin to the supply (drives high), the other connects it to ground (drives low). It produces sharp edges in both directions and is what a GPIO does by default.
 
@@ -92,28 +102,59 @@ An **open-drain** output has only the low-side transistor. It can pull the line 
 Open-drain buys you a shared wire with no risk of contention and a free way to detect that someone else is talking (you let go, but the line stays low). It costs you speed: the rising edge is not driven by a transistor, it is the pull-up resistor charging the wire's capacitance, an RC curve. I2C's speed limits come directly from that curve.
 
 On an ESP32 you choose the output type per pin (in ESP-IDF, \`GPIO_MODE_OUTPUT\` or \`GPIO_MODE_OUTPUT_OD\`). The chip has internal pull-ups, but they are weak (45 kΩ typical on the original ESP32: datasheet v5.3, Table 5-3), and for a bus you normally fit external resistors.`,
-      { t: 'predict', q: 'Two push-pull GPIOs on different boards are wired together by mistake. Board A drives the wire high (3.3 V); board B drives it low. What does a voltmeter on the wire show?',
+      {
+        t: 'predict',
+        q: 'Two push-pull GPIOs on different boards are wired together by mistake. Board A drives the wire high (3.3 V); board B drives it low. What does a voltmeter on the wire show?',
         choices: [
-          { t: 'A voltage between 0 V and 3.3 V, with a large current through both pins', ok: true, why: 'Each output is a transistor with some on-resistance. The two form a voltage divider straight across the supply. The reading depends on which transistor is stronger and it can damage either pin.' },
-          { t: '3.3 V, because a driven high level overrides a driven low one', why: 'Nothing gives a high level priority. Each side is a low-resistance switch to its own rail and neither can overpower the other cleanly.' },
-          { t: '0 V, because low always wins when two outputs share a wire', why: 'Low wins on an open-drain bus, where nobody actively drives high. Here one output is actively sourcing current from the 3.3 V rail.' },
-          { t: 'It alternates between 0 V and 3.3 V as the two outputs take turns winning', why: 'Both outputs are static, so there is nothing to make the line switch. The result is a steady, invalid level.' },
+          {
+            t: 'A voltage between 0 V and 3.3 V, with a large current through both pins',
+            ok: true,
+            why: 'Each output is a transistor with some on-resistance. The two form a voltage divider straight across the supply. The reading depends on which transistor is stronger and it can damage either pin.',
+          },
+          {
+            t: '3.3 V, because a driven high level overrides a driven low one',
+            why: 'Nothing gives a high level priority. Each side is a low-resistance switch to its own rail and neither can overpower the other cleanly.',
+          },
+          {
+            t: '0 V, because low always wins when two outputs share a wire',
+            why: 'Low wins on an open-drain bus, where nobody actively drives high. Here one output is actively sourcing current from the 3.3 V rail.',
+          },
+          {
+            t: 'It alternates between 0 V and 3.3 V as the two outputs take turns winning',
+            why: 'Both outputs are static, so there is nothing to make the line switch. The result is a steady, invalid level.',
+          },
         ],
-        reveal: 'The line settles at an in-between voltage set by the two transistors\' on-resistances, and the current is limited only by them. A logic input looking at that wire may read 0 or 1. This is why UART is strictly point-to-point (one TX per wire) and why shared wires such as I2C use open-drain.' },
-      { t: 'widget', name: 'gpio-electrical', caption: 'Switch the pin between push-pull and open-drain. In open-drain mode, remove the pull-up and watch what "high" becomes.' },
+        reveal:
+          "The line settles at an in-between voltage set by the two transistors' on-resistances, and the current is limited only by them. A logic input looking at that wire may read 0 or 1. This is why UART is strictly point-to-point (one TX per wire) and why shared wires such as I2C use open-drain.",
+      },
+      {
+        t: 'widget',
+        name: 'gpio-electrical',
+        caption:
+          'Switch the pin between push-pull and open-drain. In open-drain mode, remove the pull-up and watch what "high" becomes.',
+      },
       `## Idle states
 Every bus defines what its wires do when no data is being sent. The idle state is how a receiver recognises that a transmission has *started*, and it is the first thing to check with a multimeter when a link is dead.
 
 Idle is nearly always **high**, for two practical reasons. A wire that has fallen off, or a device that has lost power, usually reads low, so idle-high makes "broken" look different from "quiet". And on open-drain buses high is the only state that costs no current.
 
 Before connecting a logic analyser, measure each line with a multimeter while the bus is quiet. UART TX at 0 V, or SDA at 1.2 V, shows a wiring or power fault before a single bit has been decoded.`,
-      { t: 'callout', kind: 'mistake', title: 'The signal wire is only half of the circuit',
-        md: 'A voltage is a difference between two points. A receiver measures its input pin **against its own ground**. If two boards share a signal wire but not a ground wire, the receiver is comparing against a reference the sender does not share, and it reads noise. Every single-ended link in this section needs a ground connection between the two boards, in addition to the signal wires. Two boards powered from the same laptop sometimes work by accident through the USB shields; do not rely on it.' },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'The signal wire is only half of the circuit',
+        md: 'A voltage is a difference between two points. A receiver measures its input pin **against its own ground**. If two boards share a signal wire but not a ground wire, the receiver is comparing against a reference the sender does not share, and it reads noise. Every single-ended link in this section needs a ground connection between the two boards, in addition to the signal wires. Two boards powered from the same laptop sometimes work by accident through the USB shields; do not rely on it.',
+      },
       `## Bit-banging: being the peripheral yourself
 A hardware UART, I2C or SPI peripheral is a shift register plus a small state machine that moves bits on and off the pins for you. You can do the same job in software, toggling GPIOs from your own code. That is **bit-banging**.
 
 Here is a transmitter for a made-up synchronous link with one data wire and one clock wire, most significant bit first:`,
-      { t: 'code', lang: 'c', status: 'pseudo', caption: 'Bit-banged synchronous transmit (illustrative: gpio_write and delay_us stand for your platform\'s calls)',
+      {
+        t: 'code',
+        lang: 'c',
+        status: 'pseudo',
+        caption:
+          "Bit-banged synchronous transmit (illustrative: gpio_write and delay_us stand for your platform's calls)",
         code: String.raw`void shift_out(uint8_t value)
 {
     for (int i = 7; i >= 0; i--) {          /* MSB first */
@@ -125,70 +166,183 @@ Here is a transmitter for a made-up synchronous link with one data wire and one 
     }
 }`,
         explain: [
-          { lines: '3', md: 'The loop index selects which bit goes out. Counting down from 7 sends the most significant bit first; counting up from 0 would send the least significant first. Both ends must agree.' },
-          { lines: '4-5', md: 'The data pin is set **before** the clock edge and held still for a moment. The receiver\'s input needs the level to be stable for a minimum time before it samples (its set-up time).' },
-          { lines: '6-8', md: 'One full clock period. With two 2 µs delays the clock cannot be faster than 250 kHz, and in practice it is slower because the GPIO writes and the loop take time too.' },
-        ] },
+          {
+            lines: '3',
+            md: 'The loop index selects which bit goes out. Counting down from 7 sends the most significant bit first; counting up from 0 would send the least significant first. Both ends must agree.',
+          },
+          {
+            lines: '4-5',
+            md: "The data pin is set **before** the clock edge and held still for a moment. The receiver's input needs the level to be stable for a minimum time before it samples (its set-up time).",
+          },
+          {
+            lines: '6-8',
+            md: 'One full clock period. With two 2 µs delays the clock cannot be faster than 250 kHz, and in practice it is slower because the GPIO writes and the loop take time too.',
+          },
+        ],
+      },
       `Bit-banging a **synchronous** protocol as the clock owner is robust. If an interrupt delays your loop by 50 µs, one clock period is stretched and nothing is lost, because the receiver only acts on edges.
 
 Bit-banging an **asynchronous** protocol is fragile. A UART bit at 115200 baud lasts 8.68 µs, and the receiver judges it against a stopwatch. One interrupt in the middle of a byte moves every later edge, and the byte is corrupted. It also costs CPU time: the processor does nothing else while it counts microseconds. Hardware peripherals exist for this reason: they keep exact timing while the CPU does other work.
 
 Use bit-banging when the protocol is slow or you own the clock, when you have run out of hardware peripherals, or when you need a strange protocol no peripheral speaks. Use the hardware peripheral for everything else.`,
-      { t: 'exercise', prompt: 'The \`shift_out\` loop above takes about 5 µs per bit in total once the GPIO calls are included. Ignoring any gaps between bytes, how many milliseconds does it take to send 1024 bytes?',
-        hints: ['How many bits is 1024 bytes on a link with no start or stop bits?', '1024 × 8 = 8192 bits. Each one takes 5 µs.', '8192 × 5 µs = 40 960 µs. Convert to milliseconds.'],
-        solution: '1024 bytes × 8 bits = 8192 bits. 8192 × 5 µs = 40 960 µs ≈ **41 ms**, during which the CPU can do nothing else. A hardware SPI peripheral at 10 MHz moves the same data in 0.82 ms without occupying the CPU.',
-        answer: { type: 'number', value: 40.96, tol: 0.5, unit: 'ms' } },
-      { t: 'callout', kind: 'decision', title: 'Choosing a link type',
+      {
+        t: 'exercise',
+        prompt:
+          'The \`shift_out\` loop above takes about 5 µs per bit in total once the GPIO calls are included. Ignoring any gaps between bytes, how many milliseconds does it take to send 1024 bytes?',
+        hints: [
+          'How many bits is 1024 bytes on a link with no start or stop bits?',
+          '1024 × 8 = 8192 bits. Each one takes 5 µs.',
+          '8192 × 5 µs = 40 960 µs. Convert to milliseconds.',
+        ],
+        solution:
+          '1024 bytes × 8 bits = 8192 bits. 8192 × 5 µs = 40 960 µs ≈ **41 ms**, during which the CPU can do nothing else. A hardware SPI peripheral at 10 MHz moves the same data in 0.82 ms without occupying the CPU.',
+        answer: { type: 'number', value: 40.96, tol: 0.5, unit: 'ms' },
+      },
+      {
+        t: 'callout',
+        kind: 'decision',
+        title: 'Choosing a link type',
         md: `- **Two devices, both directions, long-ish cable, simple wiring** → asynchronous (UART). No clock wire to radiate or skew; costs you accurate oscillators.
 - **Many slow chips on one board, few pins** → a shared open-drain bus with addresses (I2C).
 - **One fast chip, short traces** → a clocked push-pull bus (SPI). Fastest, most pins.
 - **Many nodes over metres of cable in electrical noise** → differential signalling with built-in arbitration (CAN) or a differential physical layer under a UART (RS-485).
 
-The rest of this section is those four choices in detail.` },
+The rest of this section is those four choices in detail.`,
+      },
       `## A harder case
 Example: a main board and a display board are joined by a 6-wire, 50 cm cable. Two wires are power and ground. The display needs about 20 kB/s of data from the main board and must send back touch coordinates at about 200 B/s.
 
 Before reading on, decide which wires to allocate, and to what kind of link. There is more than one defensible answer. A UART pair uses two wires, is full duplex, and tolerates 50 cm easily at 250 kbaud (25 kB/s). An SPI link would be far faster than needed, uses all four remaining wires, and its fast clock edges are harder to keep clean over a cable. I2C at 400 kHz carries about 40 kB/s, uses two wires, but 50 cm of cable adds capacitance that slows its rising edges. The engineering answer is the UART, with two wires spare.`,
     ],
     quiz: [
-      { q: 'Why can a synchronous link work when the two devices have inaccurate oscillators?', kind: 'concept', choices: [
-        { t: 'The receiver samples on the clock wire\'s edges and never measures time itself', ok: true, why: 'The clock signal carries the timing. The receiver reacts to edges, however far apart they are.' },
-        { t: 'Synchronous links run slowly enough that small timing errors between the two ends do not matter', why: 'Synchronous buses are usually the faster ones. Their tolerance comes from how sampling instants are communicated, not from low speed.' },
-        { t: 'Both devices lock their oscillators together at the start of each transfer and stay matched', why: 'No locking takes place. One device simply supplies the timing as a signal and the other follows it.' },
-      ] },
-      { q: 'Three devices have open-drain outputs on one wire with a single pull-up to 3.3 V. Device A pulls low; B and C release the line. What is the level, and how much current flows?', kind: 'circuit', choices: [
-        { t: 'Low; only the current through the pull-up resistor flows, into A', ok: true, why: 'Released outputs are high impedance. The only path is supply → pull-up → A\'s transistor → ground, limited by the resistor.' },
-        { t: 'Undefined; two devices want high and one wants low, so the line settles in between', why: 'Releasing the line is not the same as driving it high. B and C contribute nothing, so there is no conflict to resolve.' },
-        { t: 'Low; a damaging short-circuit current flows between A and the two others', why: 'A short needs someone actively driving high through a transistor. Here the only source of "high" is a resistor, which limits the current.' },
-        { t: 'High; two of the three devices agree, and the majority level wins', why: 'A wired bus does not count votes. Any single device pulling low gives a low level.' },
-      ] },
-      { q: 'A UART link between two boards prints garbage. Each board works alone with a USB adapter. The boards are joined by TX→RX and RX→TX only and powered from separate batteries. What is the first thing to fix?', kind: 'circuit', choices: [
-        { t: 'Add a ground wire between the boards', ok: true, why: 'With separate supplies and no ground connection the receiver has no shared reference for the signal voltage.' },
-        { t: 'Lower the baud rate until the text is readable', why: 'A lower rate helps with marginal timing or slow edges. It cannot fix a signal whose voltage reference is missing.' },
-        { t: 'Add pull-up resistors on TX and RX at both boards', why: 'UART outputs are push-pull and already drive both levels. Pull-ups would not supply the missing return path.' },
-      ] },
-      { q: 'Which statement about bit-banging is correct?', kind: 'code', choices: [
-        { t: 'An interrupt mid-byte corrupts a bit-banged UART byte but not a link you clock yourself', ok: true, why: 'A stretched clock period just delays the edge. An asynchronous receiver is timing bits against its own oscillator and will sample the wrong ones.' },
-        { t: 'It is always slower than a hardware peripheral but otherwise behaves identically on the wire', why: 'Speed is one difference. The more important ones are timing jitter from interrupts and the CPU time spent doing nothing but waiting.' },
-        { t: 'It cannot be used for open-drain buses, because a GPIO always drives both levels', why: 'An open-drain GPIO mode, or switching a pin between output-low and input, bit-bangs I2C perfectly well.' },
-      ] },
-      { q: 'You measure a quiet bus with a multimeter: SDA reads 3.3 V, SCL reads 0.0 V. What does this tell you?', kind: 'circuit', choices: [
-        { t: 'SCL is held low or has no pull-up: the bus is not idle', ok: true, why: 'Both I2C lines idle high. A steady low means a missing pull-up, a short to ground, or a device holding the line.' },
-        { t: 'The bus is idle and healthy: only the data line has to rest high', why: 'An idle open-drain bus has every line pulled up. One line at ground is a fault you can find before using any other tool.' },
-        { t: 'A transfer is in progress and the meter caught the clock low', why: 'During a transfer the clock toggles, so a multimeter would show an average somewhere between the rails, not a solid 0 V.' },
-      ] },
-      { q: 'Why did board-to-board links move from parallel to serial as speeds increased?', kind: 'concept', choices: [
-        { t: 'Bits on separate wires arrive at slightly different times, which limits the rate', ok: true, why: 'Skew between wires grows in importance as bit times shrink. One data signal has nothing to be skewed against.' },
-        { t: 'A serial link carries more bits per clock edge than a parallel one of the same speed', why: 'A serial link carries one bit per edge, fewer than a parallel bus. It wins by allowing much shorter bit times.' },
-        { t: 'Parallel links cannot be made bidirectional, and modern buses need both directions', why: 'Bidirectional parallel buses exist, for example memory data buses. Direction was not the limitation.' },
-      ] },
+      {
+        q: 'Why can a synchronous link work when the two devices have inaccurate oscillators?',
+        kind: 'concept',
+        choices: [
+          {
+            t: "The receiver samples on the clock wire's edges and never measures time itself",
+            ok: true,
+            why: 'The clock signal carries the timing. The receiver reacts to edges, however far apart they are.',
+          },
+          {
+            t: 'Synchronous links run slowly enough that small timing errors between the two ends do not matter',
+            why: 'Synchronous buses are usually the faster ones. Their tolerance comes from how sampling instants are communicated, not from low speed.',
+          },
+          {
+            t: 'Both devices lock their oscillators together at the start of each transfer and stay matched',
+            why: 'No locking takes place. One device simply supplies the timing as a signal and the other follows it.',
+          },
+        ],
+      },
+      {
+        q: 'Three devices have open-drain outputs on one wire with a single pull-up to 3.3 V. Device A pulls low; B and C release the line. What is the level, and how much current flows?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'Low; only the current through the pull-up resistor flows, into A',
+            ok: true,
+            why: "Released outputs are high impedance. The only path is supply → pull-up → A's transistor → ground, limited by the resistor.",
+          },
+          {
+            t: 'Undefined; two devices want high and one wants low, so the line settles in between',
+            why: 'Releasing the line is not the same as driving it high. B and C contribute nothing, so there is no conflict to resolve.',
+          },
+          {
+            t: 'Low; a damaging short-circuit current flows between A and the two others',
+            why: 'A short needs someone actively driving high through a transistor. Here the only source of "high" is a resistor, which limits the current.',
+          },
+          {
+            t: 'High; two of the three devices agree, and the majority level wins',
+            why: 'A wired bus does not count votes. Any single device pulling low gives a low level.',
+          },
+        ],
+      },
+      {
+        q: 'A UART link between two boards prints garbage. Each board works alone with a USB adapter. The boards are joined by TX→RX and RX→TX only and powered from separate batteries. What is the first thing to fix?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'Add a ground wire between the boards',
+            ok: true,
+            why: 'With separate supplies and no ground connection the receiver has no shared reference for the signal voltage.',
+          },
+          {
+            t: 'Lower the baud rate until the text is readable',
+            why: 'A lower rate helps with marginal timing or slow edges. It cannot fix a signal whose voltage reference is missing.',
+          },
+          {
+            t: 'Add pull-up resistors on TX and RX at both boards',
+            why: 'UART outputs are push-pull and already drive both levels. Pull-ups would not supply the missing return path.',
+          },
+        ],
+      },
+      {
+        q: 'Which statement about bit-banging is correct?',
+        kind: 'code',
+        choices: [
+          {
+            t: 'An interrupt mid-byte corrupts a bit-banged UART byte but not a link you clock yourself',
+            ok: true,
+            why: 'A stretched clock period just delays the edge. An asynchronous receiver is timing bits against its own oscillator and will sample the wrong ones.',
+          },
+          {
+            t: 'It is always slower than a hardware peripheral but otherwise behaves identically on the wire',
+            why: 'Speed is one difference. The more important ones are timing jitter from interrupts and the CPU time spent doing nothing but waiting.',
+          },
+          {
+            t: 'It cannot be used for open-drain buses, because a GPIO always drives both levels',
+            why: 'An open-drain GPIO mode, or switching a pin between output-low and input, bit-bangs I2C perfectly well.',
+          },
+        ],
+      },
+      {
+        q: 'You measure a quiet bus with a multimeter: SDA reads 3.3 V, SCL reads 0.0 V. What does this tell you?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'SCL is held low or has no pull-up: the bus is not idle',
+            ok: true,
+            why: 'Both I2C lines idle high. A steady low means a missing pull-up, a short to ground, or a device holding the line.',
+          },
+          {
+            t: 'The bus is idle and healthy: only the data line has to rest high',
+            why: 'An idle open-drain bus has every line pulled up. One line at ground is a fault you can find before using any other tool.',
+          },
+          {
+            t: 'A transfer is in progress and the meter caught the clock low',
+            why: 'During a transfer the clock toggles, so a multimeter would show an average somewhere between the rails, not a solid 0 V.',
+          },
+        ],
+      },
+      {
+        q: 'Why did board-to-board links move from parallel to serial as speeds increased?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Bits on separate wires arrive at slightly different times, which limits the rate',
+            ok: true,
+            why: 'Skew between wires grows in importance as bit times shrink. One data signal has nothing to be skewed against.',
+          },
+          {
+            t: 'A serial link carries more bits per clock edge than a parallel one of the same speed',
+            why: 'A serial link carries one bit per edge, fewer than a parallel bus. It wins by allowing much shorter bit times.',
+          },
+          {
+            t: 'Parallel links cannot be made bidirectional, and modern buses need both directions',
+            why: 'Bidirectional parallel buses exist, for example memory data buses. Direction was not the limitation.',
+          },
+        ],
+      },
     ],
   },
 
   // ------------------------------------------------------------------ 2
   {
-    id: 'proto-uart', title: 'UART in depth', minutes: 50,
-    summary: 'The frame on the wire bit by bit, how the receiver finds the middle of each bit, and the three electrical standards that carry it.',
+    id: 'proto-uart',
+    title: 'UART in depth',
+    minutes: 50,
+    summary:
+      'The frame on the wire bit by bit, how the receiver finds the middle of each bit, and the three electrical standards that carry it.',
     skills: ['proto-uart-decode', 'proto-uart-wire'],
     blocks: [
       `## What a UART is
@@ -198,7 +352,12 @@ Because there is no clock, the frame format has to tell the receiver where a byt
 
 ## The frame
 A UART sends one byte at a time, wrapped in a **frame**:`,
-      { t: 'figure', svg: uartFrameSvg, caption: 'The byte 0x41 (ASCII "A") in 8N1 format. Binary 0100 0001, sent least significant bit first, so the data bits appear on the wire as 1 0 0 0 0 0 1 0.' },
+      {
+        t: 'figure',
+        svg: uartFrameSvg,
+        caption:
+          'The byte 0x41 (ASCII "A") in 8N1 format. Binary 0100 0001, sent least significant bit first, so the data bits appear on the wire as 1 0 0 0 0 0 1 0.',
+      },
       `1. **Idle**: the line is high. It can stay there for any length of time.
 2. **Start bit**: one bit time low. The falling edge is the only synchronisation event in the whole frame: it tells the receiver "a byte begins now".
 3. **Data bits**: normally 8, **least significant bit first**. This is the opposite of how you write binary, and it is the most common mistake when decoding a capture by eye.
@@ -218,24 +377,64 @@ The receiver does not know when a byte will arrive, so its hardware samples the 
 - At the stop bit position it expects high. If it finds low, it raises a **framing error**: the frame did not end where it should have.
 
 Sampling in the middle matters because that is the point furthest from both edges, where the level has settled and a small timing error does no harm. The next lesson turns "small" into a number.`,
-      { t: 'predict', q: 'A UART configured as 8N1 transmits the byte 0x53 (ASCII "S", binary 0101 0011). Reading the wire left to right in time, starting with the start bit, what sequence of ten levels do you see?',
+      {
+        t: 'predict',
+        q: 'A UART configured as 8N1 transmits the byte 0x53 (ASCII "S", binary 0101 0011). Reading the wire left to right in time, starting with the start bit, what sequence of ten levels do you see?',
         choices: [
-          { t: '0 · 1 1 0 0 1 0 1 0 · 1', ok: true, why: 'Start bit 0, then the data from bit 0 upward: 1,1,0,0,1,0,1,0, then the stop bit 1.' },
-          { t: '0 · 0 1 0 1 0 0 1 1 · 1', why: 'That writes the data bits in the order you would write the binary number, most significant first. The UART shifts out from the other end.' },
-          { t: '1 · 1 1 0 0 1 0 1 0 · 0', why: 'The data order is right, but the start bit must differ from the idle level so that it produces an edge, and the stop bit must return the line to idle.' },
+          {
+            t: '0 · 1 1 0 0 1 0 1 0 · 1',
+            ok: true,
+            why: 'Start bit 0, then the data from bit 0 upward: 1,1,0,0,1,0,1,0, then the stop bit 1.',
+          },
+          {
+            t: '0 · 0 1 0 1 0 0 1 1 · 1',
+            why: 'That writes the data bits in the order you would write the binary number, most significant first. The UART shifts out from the other end.',
+          },
+          {
+            t: '1 · 1 1 0 0 1 0 1 0 · 0',
+            why: 'The data order is right, but the start bit must differ from the idle level so that it produces an edge, and the stop bit must return the line to idle.',
+          },
         ],
-        reveal: 'Bit 0 leaves first. 0x53 = 0101 0011, so bits 0…7 are 1,1,0,0,1,0,1,0. With the start bit in front and the stop bit behind: 0 1 1 0 0 1 0 1 0 1. When you decode a capture by hand, write the bits down as they arrive and then **reverse** them before converting to hex.' },
-      { t: 'widget', name: 'uart-terminal', props: { baud: 115200, format: '8N1', peer: 'echo' }, caption: 'Type a character and read its frame. Then change the format to 8E1 on your side only and see which characters still get through, and why.' },
-      { t: 'exercise', prompt: 'A logic capture of one 8N1 frame shows these levels, one per bit time, starting at the falling edge: \`0 0 1 0 1 1 0 1 0 1\`. What byte was sent? Answer in hex (for example 0x41).',
-        hints: ['Strip the first level (start bit) and the last (stop bit). Eight levels remain.', 'The remaining levels are 0 1 0 1 1 0 1 0, in the order bit 0, bit 1, … bit 7.', 'Reverse them to write the byte the usual way: 0101 1010.'],
-        solution: 'Data bits in arrival order: 0,1,0,1,1,0,1,0 = bit0…bit7. Written most significant first: 0101 1010 = **0x5A** (ASCII "Z").',
-        answer: { type: 'text', accept: ['^\\s*(0x)?5a\\s*$', '^\\s*90\\s*$', '^\\s*[zZ]\\s*$'], nudge: 'Remember the first data bit on the wire is bit 0. Reverse the eight data bits before converting.' } },
-      { t: 'widget', name: 'logic-analyzer', props: { capture: 'uart-9600-hello' }, caption: 'A captured UART line at 9600 baud. Place cursors on the first falling edge, measure one bit time, and decode the first two bytes by hand before turning on the decoder.' },
+        reveal:
+          'Bit 0 leaves first. 0x53 = 0101 0011, so bits 0…7 are 1,1,0,0,1,0,1,0. With the start bit in front and the stop bit behind: 0 1 1 0 0 1 0 1 0 1. When you decode a capture by hand, write the bits down as they arrive and then **reverse** them before converting to hex.',
+      },
+      {
+        t: 'widget',
+        name: 'uart-terminal',
+        props: { baud: 115200, format: '8N1', peer: 'echo' },
+        caption:
+          'Type a character and read its frame. Then change the format to 8E1 on your side only and see which characters still get through, and why.',
+      },
+      {
+        t: 'exercise',
+        prompt:
+          'A logic capture of one 8N1 frame shows these levels, one per bit time, starting at the falling edge: \`0 0 1 0 1 1 0 1 0 1\`. What byte was sent? Answer in hex (for example 0x41).',
+        hints: [
+          'Strip the first level (start bit) and the last (stop bit). Eight levels remain.',
+          'The remaining levels are 0 1 0 1 1 0 1 0, in the order bit 0, bit 1, … bit 7.',
+          'Reverse them to write the byte the usual way: 0101 1010.',
+        ],
+        solution:
+          'Data bits in arrival order: 0,1,0,1,1,0,1,0 = bit0…bit7. Written most significant first: 0101 1010 = **0x5A** (ASCII "Z").',
+        answer: {
+          type: 'text',
+          accept: ['^\\s*(0x)?5a\\s*$', '^\\s*90\\s*$', '^\\s*[zZ]\\s*$'],
+          nudge: 'Remember the first data bit on the wire is bit 0. Reverse the eight data bits before converting.',
+        },
+      },
+      {
+        t: 'widget',
+        name: 'logic-analyzer',
+        props: { capture: 'uart-9600-hello' },
+        caption:
+          'A captured UART line at 9600 baud. Place cursors on the first falling edge, measure one bit time, and decode the first two bytes by hand before turning on the decoder.',
+      },
       `## Wiring: TX goes to RX
 Each UART has a transmit output (TX) and a receive input (RX). The link is two independent one-way channels, so the wires **cross over**: your TX goes to their RX, their TX goes to your RX. Plus ground.`,
-      { t: 'ascii', caption: 'A minimal UART link: three wires',
-        text:
-`   Device A                Device B
+      {
+        t: 'ascii',
+        caption: 'A minimal UART link: three wires',
+        text: `   Device A                Device B
    ---------               ---------
    TX  ------------------>  RX
    RX  <------------------  TX
@@ -243,10 +442,20 @@ Each UART has a transmit output (TX) and a receive input (RX). The link is two i
 
    optional hardware flow control
    RTS ------------------>  CTS     "I have room, you may send to me"
-   CTS <------------------  RTS` },
-      { t: 'callout', kind: 'mistake', title: 'TX to TX',
-        md: 'Connecting TX to TX and RX to RX is the most common UART wiring error, helped along by boards that label the header from the *other* device\'s point of view. With TX-to-TX both outputs idle high, so nothing is damaged while the line is quiet, but nothing is received either, and when one side transmits its output fights the other. If a link is completely silent in both directions, swap the two wires first. The idle level tells you which pin is an output: with nothing else connected, a TX pin measures a solid 3.3 V; an RX pin floats or sits at whatever its pull-up gives it.' },
-      { t: 'widget', name: 'protocol-debug', props: { scenario: 'tx-rx-swapped' }, caption: 'A link that worked on the bench is silent after re-wiring. Use the probes to work out why.' },
+   CTS <------------------  RTS`,
+      },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'TX to TX',
+        md: "Connecting TX to TX and RX to RX is the most common UART wiring error, helped along by boards that label the header from the *other* device's point of view. With TX-to-TX both outputs idle high, so nothing is damaged while the line is quiet, but nothing is received either, and when one side transmits its output fights the other. If a link is completely silent in both directions, swap the two wires first. The idle level tells you which pin is an output: with nothing else connected, a TX pin measures a solid 3.3 V; an RX pin floats or sits at whatever its pull-up gives it.",
+      },
+      {
+        t: 'widget',
+        name: 'protocol-debug',
+        props: { scenario: 'tx-rx-swapped' },
+        caption: 'A link that worked on the bench is silent after re-wiring. Use the probes to work out why.',
+      },
       `## Flow control
 A UART transmitter sends whenever it likes. If the receiver's software is busy and its buffer fills, later bytes are lost; the hardware reports an **overrun error** and that is all. Flow control lets the receiver say "stop".
 
@@ -266,14 +475,29 @@ A UART defines the **logical** frame. Several electrical standards carry it. The
 | Typical reach | tens of centimetres | several metres | hundreds of metres at low speed |
 
 **RS-232** is the standard behind the 9-pin PC serial port. It is inverted and it swings both ways around ground. A microcontroller pin sees an RS-232 "idle" as a negative voltage well beyond its absolute maximum rating.`,
-      { t: 'callout', kind: 'warn', title: 'Never connect RS-232 levels to a microcontroller pin',
-        md: 'An RS-232 output may swing to ±12 V or more. A 3.3 V GPIO is typically rated for a few tenths of a volt outside its supply rails (see "absolute maximum ratings" in the datasheet). Connecting the two directly can destroy the pin or the chip. Between them you need a level translator such as a MAX3232-type transceiver, which also performs the inversion. The same care applies between 5 V and 3.3 V logic: check whether the 3.3 V part\'s inputs are 5 V tolerant before connecting a 5 V TX to them, and if they are not, use a divider or a level shifter. (The ESP32\'s are not specified as tolerant: its datasheet v5.3, Table 5-3, gives an input maximum of VDD + 0.3 V and has no 5 V-tolerance statement.) A "USB-to-serial" adapter may be 3.3 V logic, 5 V logic or true RS-232: read its label before plugging it into a board.' },
-      { t: 'widget', name: 'protocol-debug', props: { scenario: 'level-mismatch' }, caption: 'Two devices with the same frame format and baud rate that still cannot talk. Measure the idle levels.' },
+      {
+        t: 'callout',
+        kind: 'warn',
+        title: 'Never connect RS-232 levels to a microcontroller pin',
+        md: 'An RS-232 output may swing to ±12 V or more. A 3.3 V GPIO is typically rated for a few tenths of a volt outside its supply rails (see "absolute maximum ratings" in the datasheet). Connecting the two directly can destroy the pin or the chip. Between them you need a level translator such as a MAX3232-type transceiver, which also performs the inversion. The same care applies between 5 V and 3.3 V logic: check whether the 3.3 V part\'s inputs are 5 V tolerant before connecting a 5 V TX to them, and if they are not, use a divider or a level shifter. (The ESP32\'s are not specified as tolerant: its datasheet v5.3, Table 5-3, gives an input maximum of VDD + 0.3 V and has no 5 V-tolerance statement.) A "USB-to-serial" adapter may be 3.3 V logic, 5 V logic or true RS-232: read its label before plugging it into a board.',
+      },
+      {
+        t: 'widget',
+        name: 'protocol-debug',
+        props: { scenario: 'level-mismatch' },
+        caption:
+          'Two devices with the same frame format and baud rate that still cannot talk. Measure the idle levels.',
+      },
       `**RS-485** sends each bit as the *difference* between two wires, A and B, driven in opposite directions. Noise that couples into the cable lands on both wires equally and cancels at the receiver, which only looks at the difference. That is what lets it run over long cables in factories. Many transceivers can share one pair, so it is a bus: every node's driver must be switched off (via the transceiver's driver-enable pin) except while that node is transmitting, and the cable is terminated with a resistor matching its impedance (typically 120 Ω) at each end. Who gets to transmit is decided by the protocol on top, not by the wire; the arbitration lesson returns to this.
 
 ## On an ESP32
 ESP-IDF's UART driver configures the format, installs interrupt-driven ring buffers and routes the signals to pins of your choice:`,
-      { t: 'code', lang: 'c', status: 'idf-checked', caption: 'A second UART on an ESP32 with ESP-IDF (every call, type and constant checked against the ESP-IDF v6.1 headers; not compiled as a whole and not run on a board)',
+      {
+        t: 'code',
+        lang: 'c',
+        status: 'idf-checked',
+        caption:
+          'A second UART on an ESP32 with ESP-IDF (every call, type and constant checked against the ESP-IDF v6.1 headers; not compiled as a whole and not run on a board)',
         code: String.raw`#include "freertos/FreeRTOS.h"
 #include "driver/uart.h"
 
@@ -305,17 +529,36 @@ void link_demo(void)
     (void)n;
 }`,
         explain: [
-          { lines: '10-17', md: 'This struct is 8N1 at 115200 spelled out. The driver turns the baud rate into a clock divider for the UART peripheral; \`source_clk\` selects which clock is divided.' },
-          { lines: '18', md: 'Allocates receive and transmit ring buffers of 1024 bytes each and installs the interrupt handler that moves bytes between them and the hardware FIFO. Without the driver the hardware FIFO would overflow as soon as your task was busy.' },
-          { lines: '20', md: 'The ESP32 can route a UART signal to almost any GPIO through its GPIO matrix. RTS and CTS are left unconnected here. Check \`docs/FACTS.md\` and your module\'s pin table before choosing pins: some are strapping pins or wired to the flash chip.' },
-          { lines: '1', md: '\`pdMS_TO_TICKS\` comes from the FreeRTOS header. The driver\'s timeouts are in RTOS **ticks**, 10 ms each with the default \`CONFIG_FREERTOS_HZ=100\`, so a timeout shorter than one tick rounds down to 0 and the call returns at once.' },
-          { lines: '27', md: '\`uart_read_bytes\` blocks the calling task for up to the timeout. A timeout here is information, not just a failure: silence for longer than expected is how higher-level protocols detect the end of a message or a dead peer.' },
-        ] },
+          {
+            lines: '10-17',
+            md: 'This struct is 8N1 at 115200 spelled out. The driver turns the baud rate into a clock divider for the UART peripheral; \`source_clk\` selects which clock is divided.',
+          },
+          {
+            lines: '18',
+            md: 'Allocates receive and transmit ring buffers of 1024 bytes each and installs the interrupt handler that moves bytes between them and the hardware FIFO. Without the driver the hardware FIFO would overflow as soon as your task was busy.',
+          },
+          {
+            lines: '20',
+            md: "The ESP32 can route a UART signal to almost any GPIO through its GPIO matrix. RTS and CTS are left unconnected here. Check \`docs/FACTS.md\` and your module's pin table before choosing pins: some are strapping pins or wired to the flash chip.",
+          },
+          {
+            lines: '1',
+            md: "\`pdMS_TO_TICKS\` comes from the FreeRTOS header. The driver's timeouts are in RTOS **ticks**, 10 ms each with the default \`CONFIG_FREERTOS_HZ=100\`, so a timeout shorter than one tick rounds down to 0 and the call returns at once.",
+          },
+          {
+            lines: '27',
+            md: '\`uart_read_bytes\` blocks the calling task for up to the timeout. A timeout here is information, not just a failure: silence for longer than expected is how higher-level protocols detect the end of a message or a dead peer.',
+          },
+        ],
+      },
       `UART0 is normally the console and the port the ROM bootloader uses for flashing, which is why this example uses UART1.
 
 ## Under the driver: polling a status register
 Underneath the driver, a UART transmitter is two registers: a data register that takes the byte, and a status flag that says whether the transmitter can take another. The Bench-MCU simulator has exactly that. Writing while the transmitter is busy loses the byte, on real parts as well as in the simulator.`,
-      { t: 'widget', name: 'c-lab', title: 'Send a string without losing bytes',
+      {
+        t: 'widget',
+        name: 'c-lab',
+        title: 'Send a string without losing bytes',
         props: {
           title: 'UART transmit with TX_READY polling',
           prompt: `Implement \`uart_putc\` and \`uart_puts\` for the Bench-MCU UART.
@@ -382,56 +625,161 @@ int main(void)
             '`UART_STATUS & UART_TX_READY` is non-zero when the transmitter can accept a byte. Loop while it is zero.',
             'In `uart_puts`, walk the pointer until it points at the 0 byte: `while (*s) { uart_putc(*s); s++; }`.',
           ],
-          explain: 'The busy-wait loop is the simplest correct transmitter. Its cost is CPU time: at 9600 baud each byte holds the processor for about a millisecond. Real firmware lets the "transmitter empty" interrupt pull the next byte from a buffer instead; the ESP-IDF driver you saw above does exactly that.',
-        } },
-      { t: 'widget', name: 'uart-terminal', props: { baud: 115200, format: '8N1', peer: 'console' }, caption: 'A device with a small command shell, the kind you find on debug headers. Type help. Then set your side to 7E1 and compare what comes back with the case below.' },
+          explain:
+            'The busy-wait loop is the simplest correct transmitter. Its cost is CPU time: at 9600 baud each byte holds the processor for about a millisecond. Real firmware lets the "transmitter empty" interrupt pull the next byte from a buffer instead; the ESP-IDF driver you saw above does exactly that.',
+        },
+      },
+      {
+        t: 'widget',
+        name: 'uart-terminal',
+        props: { baud: 115200, format: '8N1', peer: 'console' },
+        caption:
+          'A device with a small command shell, the kind you find on debug headers. Type help. Then set your side to 7E1 and compare what comes back with the case below.',
+      },
       `## A harder case
 Example: a device sends 7E1 frames and the receiving terminal is set to 8N1 at the same baud rate. Both frames are ten bits long (start + 7 data + parity + stop, against start + 8 data + stop), so there are no framing errors.
 
 The receiver takes the sender's parity bit as data bit 7. Characters with an even number of 1s arrive unchanged (parity bit 0); the others arrive with the top bit set, as values above 0x7F. The text is recognisable but sprinkled with odd symbols. When output is *almost* right like that, suspect the frame format rather than the baud rate; a baud mismatch scrambles everything.`,
-      { t: 'refs', items: [
-        { title: 'ESP-IDF: UART driver (docs source)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/uart.rst', note: 'Configuration, pin routing, flow control, RS-485 mode.' },
-      ] },
+      {
+        t: 'refs',
+        items: [
+          {
+            title: 'ESP-IDF: UART driver (docs source)',
+            url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/uart.rst',
+            note: 'Configuration, pin routing, flow control, RS-485 mode.',
+          },
+        ],
+      },
     ],
     quiz: [
-      { q: 'In an 8N1 capture you read, from the start bit onward: `0 1 0 0 0 1 1 0 0 1`. Which byte is it?', kind: 'concept', choices: [
-        { t: '0x31', ok: true, why: 'Data bits in arrival order are 1,0,0,0,1,1,0,0 = bit0…bit7, so the byte is 0011 0001 = 0x31.' },
-        { t: '0x8C', why: 'That reads the eight data levels in arrival order as if the first were the most significant bit. The UART sends the other end first.' },
-        { t: '0x46', why: 'That includes the start bit as a data bit. The first low level only marks the beginning of the frame.' },
-      ] },
-      { q: 'What is the purpose of the stop bit?', kind: 'concept', choices: [
-        { t: 'It returns the line to idle so the next start bit is always a falling edge', ok: true, why: 'Without a guaranteed high period, a frame ending in 0 followed immediately by a start bit would show no edge to synchronise on.' },
-        { t: 'It tells the receiver how many data bits were in the frame that just ended', why: 'The number of data bits is configured on both sides in advance. Nothing in the frame encodes it.' },
-        { t: 'It carries an error-detection code computed over the data bits before it', why: 'Error detection, when used, is the parity bit. The stop bit has a fixed level regardless of the data.' },
-      ] },
-      { q: 'Why does a UART receiver sample each bit near its centre rather than at its edge?', kind: 'concept', choices: [
-        { t: 'The centre is furthest from both edges, so the level has settled', ok: true, why: 'Edges are where the signal is changing and where clock mismatch shows first. The middle gives the largest margin on both sides.' },
-        { t: 'The transmitter only guarantees the level during the middle part of each bit time', why: 'The transmitter holds the level for the whole bit time. The receiver chooses the centre for margin.' },
-        { t: 'Sampling at the edge would need a faster oversampling clock than sampling mid-bit', why: 'The same ×16 clock could sample anywhere in the bit. The position is chosen for robustness, not because of clock speed.' },
-      ] },
-      { q: 'A 3.3 V microcontroller must talk to equipment with a 9-pin RS-232 port. What goes between them?', kind: 'circuit', choices: [
-        { t: 'An RS-232 transceiver, which shifts and inverts the levels', ok: true, why: 'RS-232 idles at a negative voltage and swings to a positive one. A transceiver translates both the voltage range and the polarity.' },
-        { t: 'A resistor divider on each RS-232 output to scale it down to 3.3 V', why: 'A divider scales a positive voltage. It still passes a negative voltage to the pin, and it does not undo the inversion.' },
-        { t: 'Nothing, provided both ends use the same baud rate and frame format', why: 'Matching settings make the frames agree logically. The voltages are a separate layer, and here they would exceed the pin\'s ratings.' },
-        { t: 'Pull-up resistors to 3.3 V on both data lines', why: 'Pull-ups define an otherwise floating level. They cannot protect a pin from a driven ±12 V signal.' },
-      ] },
-      { q: 'A device streams binary sensor data at 921600 baud into a microcontroller that occasionally spends 5 ms writing to flash. Bytes go missing. Which fix addresses the cause?', kind: 'arch', choices: [
-        { t: 'Hardware flow control (RTS/CTS), so the sender pauses while the buffer is full', ok: true, why: 'The loss is an overrun: data arrives while nobody empties the buffer. RTS/CTS tells the sender to wait.' },
-        { t: 'XON/XOFF software flow control, which needs no extra wires and works with any data', why: 'XON/XOFF reserves two byte values as control codes. Raw binary data contains those values, so it would pause and resume at random unless escaped.' },
-        { t: 'A parity bit on every byte, so the receiver can detect and recover what was lost', why: 'Parity detects a flipped bit within a byte that did arrive. It cannot recover bytes the receiver never stored.' },
-      ] },
-      { q: 'With nothing connected to it, you measure a board\'s unlabelled UART pin at a steady 3.3 V, and it does not move when you touch it with a 10 kΩ resistor to ground. What is it most likely?', kind: 'circuit', choices: [
-        { t: 'The TX output, idling high and driven push-pull', ok: true, why: 'A driven output holds its level against a 10 kΩ load. A floating or weakly pulled-up input would be dragged down.' },
-        { t: 'The RX input, held high by its internal pull-up resistor', why: 'An input does not drive its pin. With a weak pull-up at most, a 10 kΩ resistor to ground would visibly lower the voltage.' },
-        { t: 'A ground pin, since its level does not move under load', why: 'A ground pin measures 0 V relative to the board\'s ground, not 3.3 V.' },
-      ] },
+      {
+        q: 'In an 8N1 capture you read, from the start bit onward: `0 1 0 0 0 1 1 0 0 1`. Which byte is it?',
+        kind: 'concept',
+        choices: [
+          {
+            t: '0x31',
+            ok: true,
+            why: 'Data bits in arrival order are 1,0,0,0,1,1,0,0 = bit0…bit7, so the byte is 0011 0001 = 0x31.',
+          },
+          {
+            t: '0x8C',
+            why: 'That reads the eight data levels in arrival order as if the first were the most significant bit. The UART sends the other end first.',
+          },
+          {
+            t: '0x46',
+            why: 'That includes the start bit as a data bit. The first low level only marks the beginning of the frame.',
+          },
+        ],
+      },
+      {
+        q: 'What is the purpose of the stop bit?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'It returns the line to idle so the next start bit is always a falling edge',
+            ok: true,
+            why: 'Without a guaranteed high period, a frame ending in 0 followed immediately by a start bit would show no edge to synchronise on.',
+          },
+          {
+            t: 'It tells the receiver how many data bits were in the frame that just ended',
+            why: 'The number of data bits is configured on both sides in advance. Nothing in the frame encodes it.',
+          },
+          {
+            t: 'It carries an error-detection code computed over the data bits before it',
+            why: 'Error detection, when used, is the parity bit. The stop bit has a fixed level regardless of the data.',
+          },
+        ],
+      },
+      {
+        q: 'Why does a UART receiver sample each bit near its centre rather than at its edge?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'The centre is furthest from both edges, so the level has settled',
+            ok: true,
+            why: 'Edges are where the signal is changing and where clock mismatch shows first. The middle gives the largest margin on both sides.',
+          },
+          {
+            t: 'The transmitter only guarantees the level during the middle part of each bit time',
+            why: 'The transmitter holds the level for the whole bit time. The receiver chooses the centre for margin.',
+          },
+          {
+            t: 'Sampling at the edge would need a faster oversampling clock than sampling mid-bit',
+            why: 'The same ×16 clock could sample anywhere in the bit. The position is chosen for robustness, not because of clock speed.',
+          },
+        ],
+      },
+      {
+        q: 'A 3.3 V microcontroller must talk to equipment with a 9-pin RS-232 port. What goes between them?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'An RS-232 transceiver, which shifts and inverts the levels',
+            ok: true,
+            why: 'RS-232 idles at a negative voltage and swings to a positive one. A transceiver translates both the voltage range and the polarity.',
+          },
+          {
+            t: 'A resistor divider on each RS-232 output to scale it down to 3.3 V',
+            why: 'A divider scales a positive voltage. It still passes a negative voltage to the pin, and it does not undo the inversion.',
+          },
+          {
+            t: 'Nothing, provided both ends use the same baud rate and frame format',
+            why: "Matching settings make the frames agree logically. The voltages are a separate layer, and here they would exceed the pin's ratings.",
+          },
+          {
+            t: 'Pull-up resistors to 3.3 V on both data lines',
+            why: 'Pull-ups define an otherwise floating level. They cannot protect a pin from a driven ±12 V signal.',
+          },
+        ],
+      },
+      {
+        q: 'A device streams binary sensor data at 921600 baud into a microcontroller that occasionally spends 5 ms writing to flash. Bytes go missing. Which fix addresses the cause?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'Hardware flow control (RTS/CTS), so the sender pauses while the buffer is full',
+            ok: true,
+            why: 'The loss is an overrun: data arrives while nobody empties the buffer. RTS/CTS tells the sender to wait.',
+          },
+          {
+            t: 'XON/XOFF software flow control, which needs no extra wires and works with any data',
+            why: 'XON/XOFF reserves two byte values as control codes. Raw binary data contains those values, so it would pause and resume at random unless escaped.',
+          },
+          {
+            t: 'A parity bit on every byte, so the receiver can detect and recover what was lost',
+            why: 'Parity detects a flipped bit within a byte that did arrive. It cannot recover bytes the receiver never stored.',
+          },
+        ],
+      },
+      {
+        q: "With nothing connected to it, you measure a board's unlabelled UART pin at a steady 3.3 V, and it does not move when you touch it with a 10 kΩ resistor to ground. What is it most likely?",
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'The TX output, idling high and driven push-pull',
+            ok: true,
+            why: 'A driven output holds its level against a 10 kΩ load. A floating or weakly pulled-up input would be dragged down.',
+          },
+          {
+            t: 'The RX input, held high by its internal pull-up resistor',
+            why: 'An input does not drive its pin. With a weak pull-up at most, a 10 kΩ resistor to ground would visibly lower the voltage.',
+          },
+          {
+            t: 'A ground pin, since its level does not move under load',
+            why: "A ground pin measures 0 V relative to the board's ground, not 3.3 V.",
+          },
+        ],
+      },
     ],
   },
 
   // ------------------------------------------------------------------ 3
   {
-    id: 'proto-baud', title: 'Baud rates and clock synchronisation', minutes: 40,
-    summary: 'Bit time, divider error, and how far apart two clocks may drift before a UART frame breaks, with the arithmetic.',
+    id: 'proto-baud',
+    title: 'Baud rates and clock synchronisation',
+    minutes: 40,
+    summary:
+      'Bit time, divider error, and how far apart two clocks may drift before a UART frame breaks, with the arithmetic.',
     skills: ['proto-baud-budget'],
     blocks: [
       `## Why both ends must agree on the bit time
@@ -476,14 +824,17 @@ Modern UARTs reduce the problem with **fractional dividers** (the ESP32's UART h
 The receiver re-synchronises on the falling edge of every start bit, then free-runs for the rest of the frame using its own clock. If its clock is slightly fast or slow relative to the sender's, each sample lands a little further from the centre of its bit. The error **accumulates** across the frame and is thrown away at the next start bit.
 
 So the question is: by the last sample of the frame, has the sampling point drifted out of the bit it was aimed at?`,
-      { t: 'ascii', caption: 'A receiver running 4 % slow. Each sample (^) lands later within its bit; the last one is close to the edge.',
-        text:
-`sender   | start |  D0  |  D1  |  D2  |  D3  |  D4  |  D5  |  D6  |  D7  | stop |
+      {
+        t: 'ascii',
+        caption:
+          'A receiver running 4 % slow. Each sample (^) lands later within its bit; the last one is close to the edge.',
+        text: `sender   | start |  D0  |  D1  |  D2  |  D3  |  D4  |  D5  |  D6  |  D7  | stop |
 ideal        ^      ^      ^      ^      ^      ^      ^      ^      ^      ^
 4% slow      ^      ^       ^      ^       ^       ^       ^       ^        ^        ^
              0.52   1.56   2.60   3.64   4.68   5.72   6.76   7.80   8.84   9.88   (sender bit times)
                                                                               |
-                                              stop bit spans 9.0 to 10.0: still inside, with 0.12 bit to spare` },
+                                              stop bit spans 9.0 to 10.0: still inside, with 0.12 bit to spare`,
+      },
       `### The tolerance budget for 8N1
 - The receiver aims its last sample at the centre of the stop bit, which is **9.5 bit times** after the start edge.
 - A sample is good as long as it lands inside its own bit: at most **±0.5 bit** away from the centre.
@@ -498,21 +849,50 @@ That is the theoretical limit with perfect edges. Now subtract real effects:
 The usual engineering rule that comes out of this: keep **each end within about ±2 %** of the nominal rate, and prefer much better. The 16 MHz board at −3.55 % breaks that rule on its own, before the other end contributes anything.
 
 A longer frame is less tolerant: 8E2 has 12 bits, so the last stop-bit sample is at 11.5 bit times and the ideal limit falls to 0.5 / 11.5 = 4.3 %.`,
-      { t: 'predict', q: 'A transmitter is 3 % fast and a receiver is 3 % slow, both 8N1. Which bits of the frame are most likely to be read wrongly?',
+      {
+        t: 'predict',
+        q: 'A transmitter is 3 % fast and a receiver is 3 % slow, both 8N1. Which bits of the frame are most likely to be read wrongly?',
         choices: [
-          { t: 'The last ones: bit 7 and the stop bit', ok: true, why: 'Drift grows linearly from the start edge. A 6 % mismatch moves the last sample by about 0.57 of a bit, past the edge; early bits are still sampled safely.' },
-          { t: 'All bits equally, because the two clocks differ by the same amount throughout the frame', why: 'The receiver re-aligns at the start edge, so its first samples are nearly perfect. The error has to build up before it matters.' },
-          { t: 'The first ones: the start bit and bit 0, before the receiver has locked on', why: 'Those are sampled right after synchronisation, when the two clocks have had the least time to drift apart.' },
+          {
+            t: 'The last ones: bit 7 and the stop bit',
+            ok: true,
+            why: 'Drift grows linearly from the start edge. A 6 % mismatch moves the last sample by about 0.57 of a bit, past the edge; early bits are still sampled safely.',
+          },
+          {
+            t: 'All bits equally, because the two clocks differ by the same amount throughout the frame',
+            why: 'The receiver re-aligns at the start edge, so its first samples are nearly perfect. The error has to build up before it matters.',
+          },
+          {
+            t: 'The first ones: the start bit and bit 0, before the receiver has locked on',
+            why: 'Those are sampled right after synchronisation, when the two clocks have had the least time to drift apart.',
+          },
         ],
-        reveal: 'At a 6 % mismatch the sample aimed at 9.5 bit times lands near 10.07 or 8.93, in the wrong bit. Slightly smaller mismatches corrupt only frames where the neighbouring bit differs. That is the signature of a marginal baud error: mostly correct text with occasional wrong characters whose **high bits** are affected, plus framing errors.' },
-      { t: 'exercise', prompt: 'An MCU clocks its UART from 8 MHz with ×16 oversampling and an integer divider. You ask for 115200 baud. What is the baud-rate error, in percent, with the best integer divider? Give the magnitude.',
-        hints: ['The hardware can only divide by a whole number. What divider would give exactly 115200, and what happens to the rate when you round it?', 'Ideal divider = 8 000 000 / (16 × 115 200) = 4.34, so the nearest integer is 4.', 'Actual baud = 8 000 000 / (16 × 4) = 125 000. Error = (actual − wanted) / wanted.'],
-        solution: 'Divider 4.34 → 4. Actual rate 125 000 baud. Error = (125 000 − 115 200) / 115 200 = **+8.5 %**: far outside the budget, the link cannot work. Options: a different clock, a UART with a fractional divider or ×8 oversampling, or a rate the clock can make exactly, such as 125 000 or 250 000 baud if the other end allows it.',
-        answer: { type: 'number', value: 8.51, tol: 0.2, unit: '%' } },
-      { t: 'exercise', prompt: 'How long, in microseconds, is one bit at 57600 baud?',
-        hints: ['Bit time is the reciprocal of the baud rate.', '1 / 57 600 s. Multiply by 1 000 000 for microseconds.'],
+        reveal:
+          'At a 6 % mismatch the sample aimed at 9.5 bit times lands near 10.07 or 8.93, in the wrong bit. Slightly smaller mismatches corrupt only frames where the neighbouring bit differs. That is the signature of a marginal baud error: mostly correct text with occasional wrong characters whose **high bits** are affected, plus framing errors.',
+      },
+      {
+        t: 'exercise',
+        prompt:
+          'An MCU clocks its UART from 8 MHz with ×16 oversampling and an integer divider. You ask for 115200 baud. What is the baud-rate error, in percent, with the best integer divider? Give the magnitude.',
+        hints: [
+          'The hardware can only divide by a whole number. What divider would give exactly 115200, and what happens to the rate when you round it?',
+          'Ideal divider = 8 000 000 / (16 × 115 200) = 4.34, so the nearest integer is 4.',
+          'Actual baud = 8 000 000 / (16 × 4) = 125 000. Error = (actual − wanted) / wanted.',
+        ],
+        solution:
+          'Divider 4.34 → 4. Actual rate 125 000 baud. Error = (125 000 − 115 200) / 115 200 = **+8.5 %**: far outside the budget, the link cannot work. Options: a different clock, a UART with a fractional divider or ×8 oversampling, or a rate the clock can make exactly, such as 125 000 or 250 000 baud if the other end allows it.',
+        answer: { type: 'number', value: 8.51, tol: 0.2, unit: '%' },
+      },
+      {
+        t: 'exercise',
+        prompt: 'How long, in microseconds, is one bit at 57600 baud?',
+        hints: [
+          'Bit time is the reciprocal of the baud rate.',
+          '1 / 57 600 s. Multiply by 1 000 000 for microseconds.',
+        ],
         solution: '1 / 57 600 = 17.36 µs. A full 8N1 byte is ten of those: 173.6 µs.',
-        answer: { type: 'number', value: 17.36, tol: 0.1, unit: 'µs' } },
+        answer: { type: 'number', value: 17.36, tol: 0.1, unit: 'µs' },
+      },
       `## Why crystals matter
 The divider error is only half of the budget. The other half is the oscillator itself.
 
@@ -520,11 +900,32 @@ The divider error is only half of the budget. The other half is the oscillator i
 - An **internal RC oscillator** is far less accurate and moves with temperature and supply voltage. Factory-trimmed ones are often specified at around a percent at room temperature and worse across the full temperature range; the exact figure is in the clock section of your chip's datasheet.
 
 Two devices running from RC oscillators can each be inside their own specification and still be too far apart for a UART. An RC oscillator's drift with temperature is also how a marginal link gets worse as a board warms up, as in the example at the start of this lesson. If a design must use a UART and has no crystal, check the oscillator's tolerance **over temperature** against the ±2 % rule, or have one side measure the other's bit time and adapt (auto-baud).`,
-      { t: 'widget', name: 'uart-terminal', props: { baud: 9600, format: '8N1', peer: 'sensor' }, caption: 'The simulated sensor has its own settings. Change your baud rate a little at a time and note at what mismatch the first errors appear, and in which characters.' },
-      { t: 'widget', name: 'logic-analyzer', props: { capture: 'uart-unknown-baud' }, caption: 'Nothing tells you the baud rate of this capture. Find the narrowest pulse, measure it with the cursors, and take the reciprocal.' },
-      { t: 'callout', kind: 'note', title: 'Finding an unknown baud rate',
-        md: 'The shortest low or high pulse in a long enough capture is one bit time (a single 0 between 1s, or the reverse). Measure it and compute 1 / t. Then pick the nearest **standard** rate: 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600. A measured 8.7 µs is 115200, not "114 943". If the result is not near any standard rate, you may have measured two bits, or the device uses a custom rate.' },
-      { t: 'widget', name: 'protocol-debug', props: { scenario: 'baud-mismatch' }, caption: 'A device that prints readable text for some people and garbage for others. Measure before you guess.' },
+      {
+        t: 'widget',
+        name: 'uart-terminal',
+        props: { baud: 9600, format: '8N1', peer: 'sensor' },
+        caption:
+          'The simulated sensor has its own settings. Change your baud rate a little at a time and note at what mismatch the first errors appear, and in which characters.',
+      },
+      {
+        t: 'widget',
+        name: 'logic-analyzer',
+        props: { capture: 'uart-unknown-baud' },
+        caption:
+          'Nothing tells you the baud rate of this capture. Find the narrowest pulse, measure it with the cursors, and take the reciprocal.',
+      },
+      {
+        t: 'callout',
+        kind: 'note',
+        title: 'Finding an unknown baud rate',
+        md: 'The shortest low or high pulse in a long enough capture is one bit time (a single 0 between 1s, or the reverse). Measure it and compute 1 / t. Then pick the nearest **standard** rate: 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600. A measured 8.7 µs is 115200, not "114 943". If the result is not near any standard rate, you may have measured two bits, or the device uses a custom rate.',
+      },
+      {
+        t: 'widget',
+        name: 'protocol-debug',
+        props: { scenario: 'baud-mismatch' },
+        caption: 'A device that prints readable text for some people and garbage for others. Measure before you guess.',
+      },
       `## Why synchronous buses do not have this problem
 On SPI and I2C the controller sends a clock edge for every bit. The receiving side has no stopwatch running, so there is nothing to drift. The controller's clock can be 5 % off, or change speed mid-transfer, or stop for a second between two bits, and the transfer is still correct. This is the single largest practical advantage of a clock wire, and it is why cheap sensors without crystals speak I2C or SPI rather than UART.
 
@@ -539,44 +940,130 @@ A battery-powered sensor uses its internal RC oscillator, specified by its datas
 Worst case the sender is 1.5 + 0.8 = 2.3 % off; the receiver contributes nothing, so the mismatch is 2.3 % against a budget of about 4.6 % before edge effects. That works, with margin. Now replace the receiver with an identical sensor: both can be 2.3 % off in opposite directions, 4.6 % in total, and the margin is gone. The same part is fine in one system and marginal in another, because tolerance is a property of the **pair**.`,
     ],
     quiz: [
-      { q: 'A UART is clocked at 16 MHz with ×16 oversampling and an integer divider. Which requested rate will have the larger percentage error?', kind: 'concept', choices: [
-        { t: '115200: its ideal divider is small, so rounding changes it by a large fraction', ok: true, why: 'Rounding 8.68 to 9 changes the divider by 3.7 %. Rounding 104.17 to 104 changes it by 0.16 %.' },
-        { t: '9600: slower rates accumulate more drift over the longer duration of each bit', why: 'Drift is measured in fractions of a bit, so it does not depend on how long a bit is. What matters is the relative rounding of the divider.' },
-        { t: 'Both the same, since the error comes from the oscillator and that is unchanged', why: 'The oscillator is the same, but the divider is a different integer in each case, and rounding hurts small integers far more.' },
-      ] },
-      { q: 'For 8N1 the last sample is taken 9.5 bit times after the start edge. What does this imply about a 9-data-bit frame with parity and two stop bits?', kind: 'concept', choices: [
-        { t: 'It tolerates less mismatch: drift builds up over more bit times', ok: true, why: 'The allowed half-bit of drift is divided by a longer distance, so the percentage budget is smaller.' },
-        { t: 'It tolerates more mismatch: the extra stop bit gives the receiver time to recover', why: 'A second stop bit adds idle time between frames. The receiver still has to sample every earlier bit correctly using the same free-running clock.' },
-        { t: 'It tolerates the same mismatch: only the baud rate sets the budget, not the frame', why: 'The budget is a fraction of a bit spread across the frame length, so the number of bits in the frame directly sets it.' },
-      ] },
-      { q: 'Text from a device is mostly readable, but some characters are wrong and the errors increase when the device warms up. What is the most likely cause?', kind: 'circuit', choices: [
-        { t: 'The baud rates are marginally matched and one oscillator drifts when warm', ok: true, why: 'A marginal mismatch corrupts only some frames, and an RC oscillator\'s frequency shifts with temperature, pushing it over the edge.' },
-        { t: 'TX and RX are swapped, and the fault shows more as the connector warms up', why: 'Swapped data lines give no communication at all. They cannot produce mostly correct text.' },
-        { t: 'The frame format is 7E1 on one side and 8N1 on the other, which corrupts some characters', why: 'A format mismatch produces the same wrong characters consistently and does not depend on temperature.' },
-      ] },
-      { q: 'Why can an SPI controller use an inaccurate RC oscillator where a UART could not?', kind: 'arch', choices: [
-        { t: 'The peripheral samples on the controller\'s clock edges, so only one clock is involved', ok: true, why: 'With the timing delivered on a wire, the absolute frequency and its stability do not affect correctness.' },
-        { t: 'SPI resynchronises at every byte like a UART, but its bytes are too short to drift far', why: 'SPI does not resynchronise because it never free-runs. Every bit has its own edge from the controller.' },
-        { t: 'SPI peripherals contain their own crystals, so the controller\'s accuracy is irrelevant', why: 'Most SPI peripherals have no oscillator involved in the bus timing at all. They are clocked by SCLK.' },
-      ] },
-      { q: 'The narrowest pulse in a UART capture measures 26 µs. What baud rate should you try first?', kind: 'concept', choices: [
-        { t: '38400', ok: true, why: '1 / 26 µs ≈ 38 460 baud, and the nearest standard rate is 38400.' },
-        { t: '19200', why: '19200 baud has a 52 µs bit. A 26 µs pulse would be half a bit, which a UART never produces.' },
-        { t: '26000', why: 'The number of microseconds is not the baud rate. Take the reciprocal of the bit time and then pick the nearest standard rate.' },
-        { t: '115200', why: 'At 115200 a bit lasts 8.7 µs, so a 26 µs pulse would be three bits, and shorter single-bit pulses would appear elsewhere in the capture.' },
-      ] },
-      { q: 'An I2C controller releases SCL and immediately drives the next data bit without checking the line. A peripheral that stretches the clock is added to the bus. What happens?', kind: 'arch', choices: [
-        { t: 'The controller moves on while the peripheral still holds SCL low, and data is corrupted', ok: true, why: 'Clock stretching only works if the controller reads SCL back and waits for it to actually rise.' },
-        { t: 'The peripheral is damaged by contention when both devices drive SCL to different levels', why: 'SCL is open-drain, so one device releasing while another pulls low causes no contention. The failure is logical, not electrical.' },
-        { t: 'Nothing changes: the pull-up resistor makes the controller wait until SCL has risen', why: 'The pull-up only supplies the high level when everyone has released the line. It cannot make the controller wait.' },
-      ] },
+      {
+        q: 'A UART is clocked at 16 MHz with ×16 oversampling and an integer divider. Which requested rate will have the larger percentage error?',
+        kind: 'concept',
+        choices: [
+          {
+            t: '115200: its ideal divider is small, so rounding changes it by a large fraction',
+            ok: true,
+            why: 'Rounding 8.68 to 9 changes the divider by 3.7 %. Rounding 104.17 to 104 changes it by 0.16 %.',
+          },
+          {
+            t: '9600: slower rates accumulate more drift over the longer duration of each bit',
+            why: 'Drift is measured in fractions of a bit, so it does not depend on how long a bit is. What matters is the relative rounding of the divider.',
+          },
+          {
+            t: 'Both the same, since the error comes from the oscillator and that is unchanged',
+            why: 'The oscillator is the same, but the divider is a different integer in each case, and rounding hurts small integers far more.',
+          },
+        ],
+      },
+      {
+        q: 'For 8N1 the last sample is taken 9.5 bit times after the start edge. What does this imply about a 9-data-bit frame with parity and two stop bits?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'It tolerates less mismatch: drift builds up over more bit times',
+            ok: true,
+            why: 'The allowed half-bit of drift is divided by a longer distance, so the percentage budget is smaller.',
+          },
+          {
+            t: 'It tolerates more mismatch: the extra stop bit gives the receiver time to recover',
+            why: 'A second stop bit adds idle time between frames. The receiver still has to sample every earlier bit correctly using the same free-running clock.',
+          },
+          {
+            t: 'It tolerates the same mismatch: only the baud rate sets the budget, not the frame',
+            why: 'The budget is a fraction of a bit spread across the frame length, so the number of bits in the frame directly sets it.',
+          },
+        ],
+      },
+      {
+        q: 'Text from a device is mostly readable, but some characters are wrong and the errors increase when the device warms up. What is the most likely cause?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'The baud rates are marginally matched and one oscillator drifts when warm',
+            ok: true,
+            why: "A marginal mismatch corrupts only some frames, and an RC oscillator's frequency shifts with temperature, pushing it over the edge.",
+          },
+          {
+            t: 'TX and RX are swapped, and the fault shows more as the connector warms up',
+            why: 'Swapped data lines give no communication at all. They cannot produce mostly correct text.',
+          },
+          {
+            t: 'The frame format is 7E1 on one side and 8N1 on the other, which corrupts some characters',
+            why: 'A format mismatch produces the same wrong characters consistently and does not depend on temperature.',
+          },
+        ],
+      },
+      {
+        q: 'Why can an SPI controller use an inaccurate RC oscillator where a UART could not?',
+        kind: 'arch',
+        choices: [
+          {
+            t: "The peripheral samples on the controller's clock edges, so only one clock is involved",
+            ok: true,
+            why: 'With the timing delivered on a wire, the absolute frequency and its stability do not affect correctness.',
+          },
+          {
+            t: 'SPI resynchronises at every byte like a UART, but its bytes are too short to drift far',
+            why: 'SPI does not resynchronise because it never free-runs. Every bit has its own edge from the controller.',
+          },
+          {
+            t: "SPI peripherals contain their own crystals, so the controller's accuracy is irrelevant",
+            why: 'Most SPI peripherals have no oscillator involved in the bus timing at all. They are clocked by SCLK.',
+          },
+        ],
+      },
+      {
+        q: 'The narrowest pulse in a UART capture measures 26 µs. What baud rate should you try first?',
+        kind: 'concept',
+        choices: [
+          { t: '38400', ok: true, why: '1 / 26 µs ≈ 38 460 baud, and the nearest standard rate is 38400.' },
+          {
+            t: '19200',
+            why: '19200 baud has a 52 µs bit. A 26 µs pulse would be half a bit, which a UART never produces.',
+          },
+          {
+            t: '26000',
+            why: 'The number of microseconds is not the baud rate. Take the reciprocal of the bit time and then pick the nearest standard rate.',
+          },
+          {
+            t: '115200',
+            why: 'At 115200 a bit lasts 8.7 µs, so a 26 µs pulse would be three bits, and shorter single-bit pulses would appear elsewhere in the capture.',
+          },
+        ],
+      },
+      {
+        q: 'An I2C controller releases SCL and immediately drives the next data bit without checking the line. A peripheral that stretches the clock is added to the bus. What happens?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'The controller moves on while the peripheral still holds SCL low, and data is corrupted',
+            ok: true,
+            why: 'Clock stretching only works if the controller reads SCL back and waits for it to actually rise.',
+          },
+          {
+            t: 'The peripheral is damaged by contention when both devices drive SCL to different levels',
+            why: 'SCL is open-drain, so one device releasing while another pulls low causes no contention. The failure is logical, not electrical.',
+          },
+          {
+            t: 'Nothing changes: the pull-up resistor makes the controller wait until SCL has risen',
+            why: 'The pull-up only supplies the high level when everyone has released the line. It cannot make the controller wait.',
+          },
+        ],
+      },
     ],
   },
 
   // ------------------------------------------------------------------ 4
   {
-    id: 'proto-i2c', title: 'I2C: two wires, many devices', minutes: 55,
-    summary: 'Open-drain lines, start and stop conditions, addresses and ACKs, the register-pointer convention, and how to size the pull-ups.',
+    id: 'proto-i2c',
+    title: 'I2C: two wires, many devices',
+    minutes: 55,
+    summary:
+      'Open-drain lines, start and stop conditions, addresses and ACKs, the register-pointer convention, and how to size the pull-ups.',
     skills: ['proto-i2c-read', 'proto-i2c-pullup'],
     blocks: [
       `## What I2C is for
@@ -601,7 +1088,12 @@ Two rules define everything else:
    - **STOP (P)**: SDA rises while SCL is high.
 
 Because these two patterns cannot occur inside data, every device can find the beginning of a transaction at any time, even if it was powered up in the middle of one.`,
-      { t: 'figure', svg: i2cSvg, caption: 'START, three data bits and STOP. Inside the dashed boxes SDA changes while SCL is high; everywhere else it changes only while SCL is low.' },
+      {
+        t: 'figure',
+        svg: i2cSvg,
+        caption:
+          'START, three data bits and STOP. Inside the dashed boxes SDA changes while SCL is high; everywhere else it changes only while SCL is low.',
+      },
       `## A transaction
 Everything is sent in 9-clock units: 8 bits from the sender, **most significant bit first**, then one bit from the receiver.
 
@@ -617,14 +1109,31 @@ During a **read**, the controller is the receiver, so the controller sends the A
 
 ### Address byte arithmetic
 The 7-bit address occupies the top seven bits of the first byte. A device at address 0x48 appears on the wire as (0x48 << 1) | 0 = **0x90** for a write and (0x48 << 1) | 1 = **0x91** for a read. Datasheets and logic analysers quote either form. If a datasheet lists two addresses that differ by one ("0x90 write / 0x91 read"), it is giving the 8-bit form and the address you pass to most drivers is half of that.`,
-      { t: 'predict', q: 'A controller sends START and then the byte 0xA1. What has it just asked for?',
+      {
+        t: 'predict',
+        q: 'A controller sends START and then the byte 0xA1. What has it just asked for?',
         choices: [
-          { t: 'A read from the device at 7-bit address 0x50', ok: true, why: '0xA1 = 1010 0001. The top seven bits are 101 0000 = 0x50 and the last bit is 1, which means read.' },
-          { t: 'A write to the device at address 0xA1', why: 'An address byte holds only seven bits of address. The lowest bit is the direction, so an 8-bit value is never the address itself.' },
-          { t: 'A write to the device at 7-bit address 0x50', why: 'The address is right, but the least significant bit of the byte is 1, and 1 selects the read direction.' },
-          { t: 'A read from the device at address 0x21', why: 'That takes the low seven bits. The address is in the high seven, with the direction bit at the bottom.' },
+          {
+            t: 'A read from the device at 7-bit address 0x50',
+            ok: true,
+            why: '0xA1 = 1010 0001. The top seven bits are 101 0000 = 0x50 and the last bit is 1, which means read.',
+          },
+          {
+            t: 'A write to the device at address 0xA1',
+            why: 'An address byte holds only seven bits of address. The lowest bit is the direction, so an 8-bit value is never the address itself.',
+          },
+          {
+            t: 'A write to the device at 7-bit address 0x50',
+            why: 'The address is right, but the least significant bit of the byte is 1, and 1 selects the read direction.',
+          },
+          {
+            t: 'A read from the device at address 0x21',
+            why: 'That takes the low seven bits. The address is in the high seven, with the direction bit at the bottom.',
+          },
         ],
-        reveal: 'Shift right by one for the address, look at bit 0 for the direction: 0xA1 >> 1 = 0x50, bit 0 = 1 = read. 0x50 is the usual base address of 24-series serial EEPROMs.' },
+        reveal:
+          'Shift right by one for the address, look at bit 0 for the direction: 0xA1 >> 1 = 0x50, bit 0 = 1 = read. 0x50 is the usual base address of 24-series serial EEPROMs.',
+      },
       `## The register-pointer convention
 The I2C specification says nothing about what data bytes mean. Nearly every sensor uses the same convention on top:
 
@@ -633,13 +1142,21 @@ The I2C specification says nothing about what data bytes mean. Nearly every sens
 - A **read** returns bytes starting at the current pointer.
 
 So reading register 0x00 of a temperature sensor at address 0x48 takes two phases: a write of one byte (the pointer), then a read. Between them you do not want a STOP, because a STOP releases the bus and, on a bus with more than one controller, lets another controller in. Instead the controller issues a second START without a STOP: a **repeated start (Sr)**.`,
-      { t: 'ascii', caption: 'Reading two bytes from register 0x00 of a device at 0x48. Upper case: driven by the controller. Lower case: driven by the target.',
-        text:
-`S  1001000 0  a   00000000  a   Sr  1001000 1  a   dddddddd  A   dddddddd  N   P
+      {
+        t: 'ascii',
+        caption:
+          'Reading two bytes from register 0x00 of a device at 0x48. Upper case: driven by the controller. Lower case: driven by the target.',
+        text: `S  1001000 0  a   00000000  a   Sr  1001000 1  a   dddddddd  A   dddddddd  N   P
 |  addr 0x48 W ack  pointer  ack  |  addr 0x48 R ack  byte 1   ACK  byte 2   NACK |
 START         = 0x90 = 0x00       repeated     = 0x91       controller      last  STOP
-                                  start                     wants more      byte` },
-      { t: 'widget', name: 'i2c-visualizer', props: { device: 'tmp102' }, caption: 'Step through a temperature read. At each ninth clock, say who is driving SDA before you look.' },
+                                  start                     wants more      byte`,
+      },
+      {
+        t: 'widget',
+        name: 'i2c-visualizer',
+        props: { device: 'tmp102' },
+        caption: 'Step through a temperature read. At each ninth clock, say who is driving SDA before you look.',
+      },
       `### Worked example: a TMP102-style temperature sensor
 Texas Instruments' TMP102 is a typical small I2C sensor. With its address pin tied to ground it answers at 0x48, and its temperature register is at pointer 0x00. In its default mode the reading is a 12-bit two's-complement number, left-justified in two bytes, most significant byte first, with one count equal to 0.0625 °C. (Confirm these against the current datasheet before designing with the part.)
 
@@ -650,7 +1167,12 @@ Take the two bytes read back to be 0x19 and 0x80.
 - 408 × 0.0625 °C = **25.5 °C**.
 
 Those lines contain three decisions: byte order, alignment and scale. I2C defines none of them. All come from the datasheet's register description, and getting one wrong gives a plausible-looking wrong temperature.`,
-      { t: 'code', lang: 'c', status: 'idf-checked', caption: 'The same read with ESP-IDF\'s I2C controller driver (every call, type and field checked against the ESP-IDF v6.1 headers; not compiled as a whole and not run on a board)',
+      {
+        t: 'code',
+        lang: 'c',
+        status: 'idf-checked',
+        caption:
+          "The same read with ESP-IDF's I2C controller driver (every call, type and field checked against the ESP-IDF v6.1 headers; not compiled as a whole and not run on a board)",
         code: String.raw`#include "driver/i2c_master.h"
 
 static i2c_master_dev_handle_t tmp;
@@ -686,15 +1208,41 @@ esp_err_t tmp_read(int16_t *sixteenths)
     return ESP_OK;
 }`,
         explain: [
-          { lines: '7-13', md: 'Selects the I2C peripheral and its pins. The driver configures both pins as open-drain. External pull-up resistors are assumed; the driver can switch on the internal ones (\`.flags.enable_internal_pullup\`), but they are too weak to rely on at anything but short, slow buses. \`glitch_ignore_cnt\` is the width, in peripheral clock cycles, of spikes the input filter removes.' },
-          { lines: '17-21', md: 'The address is given in 7-bit form; the driver shifts it and appends the R/W bit. \`scl_speed_hz\` sets the SCL frequency for this device.' },
-          { lines: '30', md: 'One call produces the whole sequence in the diagram above: START, address+W, pointer byte, repeated START, address+R, two data bytes with ACK then NACK, STOP. The last argument is a timeout in milliseconds.' },
-          { lines: '31', md: 'An error here usually means the address byte was not acknowledged. Treat that as a normal run-time condition: sensors get unplugged.' },
-          { lines: '32', md: 'Assemble MSB first, cast to a signed 16-bit type, then shift right by 4. The shift of a negative signed value is arithmetic on the compilers used for these chips (implementation-defined in C), which preserves the sign for temperatures below zero.' },
-        ] },
-      { t: 'widget', name: 'i2c-visualizer', props: { device: 'eeprom' }, caption: 'An EEPROM write followed by a read-back. Find the repeated start, and watch what the device does if you address it again immediately after the write.' },
-      { t: 'callout', kind: 'note', title: 'Why an EEPROM stops answering after a write',
-        md: 'After the STOP that ends a write, a serial EEPROM spends some milliseconds programming its cells (the write-cycle time in its datasheet). During that time it does not acknowledge its address. That NACK is not a fault. The standard technique is **acknowledge polling**: keep sending START + address until the device ACKs again.' },
+          {
+            lines: '7-13',
+            md: 'Selects the I2C peripheral and its pins. The driver configures both pins as open-drain. External pull-up resistors are assumed; the driver can switch on the internal ones (\`.flags.enable_internal_pullup\`), but they are too weak to rely on at anything but short, slow buses. \`glitch_ignore_cnt\` is the width, in peripheral clock cycles, of spikes the input filter removes.',
+          },
+          {
+            lines: '17-21',
+            md: 'The address is given in 7-bit form; the driver shifts it and appends the R/W bit. \`scl_speed_hz\` sets the SCL frequency for this device.',
+          },
+          {
+            lines: '30',
+            md: 'One call produces the whole sequence in the diagram above: START, address+W, pointer byte, repeated START, address+R, two data bytes with ACK then NACK, STOP. The last argument is a timeout in milliseconds.',
+          },
+          {
+            lines: '31',
+            md: 'An error here usually means the address byte was not acknowledged. Treat that as a normal run-time condition: sensors get unplugged.',
+          },
+          {
+            lines: '32',
+            md: 'Assemble MSB first, cast to a signed 16-bit type, then shift right by 4. The shift of a negative signed value is arithmetic on the compilers used for these chips (implementation-defined in C), which preserves the sign for temperatures below zero.',
+          },
+        ],
+      },
+      {
+        t: 'widget',
+        name: 'i2c-visualizer',
+        props: { device: 'eeprom' },
+        caption:
+          'An EEPROM write followed by a read-back. Find the repeated start, and watch what the device does if you address it again immediately after the write.',
+      },
+      {
+        t: 'callout',
+        kind: 'note',
+        title: 'Why an EEPROM stops answering after a write',
+        md: 'After the STOP that ends a write, a serial EEPROM spends some milliseconds programming its cells (the write-cycle time in its datasheet). During that time it does not acknowledge its address. That NACK is not a fault. The standard technique is **acknowledge polling**: keep sending START + address until the device ACKs again.',
+      },
       `## Electrical design: sizing the pull-ups
 The pull-up resistor is a design decision with a lower and an upper limit. Both come from the I2C specification (NXP UM10204).
 
@@ -721,20 +1269,53 @@ A 3.3 V Fast-mode bus with an estimated 100 pF of capacitance:
 Any value in between satisfies the specification; 2.2 kΩ is a comfortable standard value. The familiar 4.7 kΩ is fine on this bus at 100 kbit/s (limit 1000 ns / (0.8473 × 100 pF) = 11.8 kΩ) but out of specification at 400 kbit/s: it gives a rise time of 0.8473 × 4.7 kΩ × 100 pF ≈ 400 ns against a 300 ns limit. Such a bus often still works on the bench, which is why the mistake survives until a cable or a second device is added. At 400 pF, the Fast-mode upper limit is 885 Ω, which is below the lower limit. No resistor works: that bus needs less capacitance, a lower speed, or a bus buffer.
 
 There is exactly **one** pull-up per line for the whole bus. Breakout boards often each carry their own; plug in four and you have four resistors in parallel, which may fall below the lower limit.`,
-      { t: 'exercise', prompt: 'A 3.3 V I2C bus must run in Fast-mode (400 kbit/s, t_r ≤ 300 ns). You estimate the bus capacitance at 200 pF. What is the **largest** pull-up resistance that meets the rise-time limit, in ohms?',
-        hints: ['Which of the two limits does a *large* resistor threaten: the current a device must sink, or the time the line takes to rise?', 'It is the rise time: R_p(max) = t_r / (0.8473 × C_b). Keep the units straight: 300 ns = 300 × 10⁻⁹ s, 200 pF = 200 × 10⁻¹² F.', '300e-9 / (0.8473 × 200e-12) = 300e-9 / 169.5e-12.'],
-        solution: 'R_p(max) = 300 ns / (0.8473 × 200 pF) ≈ **1770 Ω**. With R_p(min) ≈ 967 Ω at 3.3 V, the usable window is roughly 1.0 kΩ to 1.7 kΩ; 1.5 kΩ is a standard value inside it. Doubling the capacitance halved the upper limit: this is why long I2C cables do not work at speed.',
-        answer: { type: 'number', value: 1770, tol: 30, unit: 'Ω' } },
-      { t: 'exercise', prompt: 'On a 5 V Standard-mode bus, what is the **smallest** allowed pull-up resistance, in ohms? (Devices sink 3 mA at V_OL = 0.4 V.)',
-        hints: ['A *small* resistor lets more current flow into the device that is pulling low. What limits that current?', 'The resistor has V_DD − V_OL across it when a device pulls low, and the device is only specified to sink 3 mA.', '(5.0 − 0.4) V / 0.003 A.'],
-        solution: 'R_p(min) = 4.6 V / 3 mA ≈ **1533 Ω**. Anything smaller would force a device to sink more than the 3 mA it is specified for, and its low level could rise above the valid threshold.',
-        answer: { type: 'number', value: 1533, tol: 20, unit: 'Ω' } },
-      { t: 'widget', name: 'protocol-debug', props: { scenario: 'no-pullups' }, caption: 'A bus where every address is NACKed. Look at the shape of the edges, not just the decoded bytes.' },
-      { t: 'callout', kind: 'mistake', title: 'Relying on internal pull-ups',
-        md: 'A microcontroller\'s internal pull-ups are typically tens of kilohms. With even 50 pF of bus capacitance that gives rise times of microseconds, far beyond the 300 ns Fast-mode limit, and the waveform turns into shark fins that never reach a clean high level. It may work at 100 kHz on a short bench set-up and fail when a second device or a longer wire is added. Fit external resistors and look at the rising edge on a scope at least once per design.' },
+      {
+        t: 'exercise',
+        prompt:
+          'A 3.3 V I2C bus must run in Fast-mode (400 kbit/s, t_r ≤ 300 ns). You estimate the bus capacitance at 200 pF. What is the **largest** pull-up resistance that meets the rise-time limit, in ohms?',
+        hints: [
+          'Which of the two limits does a *large* resistor threaten: the current a device must sink, or the time the line takes to rise?',
+          'It is the rise time: R_p(max) = t_r / (0.8473 × C_b). Keep the units straight: 300 ns = 300 × 10⁻⁹ s, 200 pF = 200 × 10⁻¹² F.',
+          '300e-9 / (0.8473 × 200e-12) = 300e-9 / 169.5e-12.',
+        ],
+        solution:
+          'R_p(max) = 300 ns / (0.8473 × 200 pF) ≈ **1770 Ω**. With R_p(min) ≈ 967 Ω at 3.3 V, the usable window is roughly 1.0 kΩ to 1.7 kΩ; 1.5 kΩ is a standard value inside it. Doubling the capacitance halved the upper limit: this is why long I2C cables do not work at speed.',
+        answer: { type: 'number', value: 1770, tol: 30, unit: 'Ω' },
+      },
+      {
+        t: 'exercise',
+        prompt:
+          'On a 5 V Standard-mode bus, what is the **smallest** allowed pull-up resistance, in ohms? (Devices sink 3 mA at V_OL = 0.4 V.)',
+        hints: [
+          'A *small* resistor lets more current flow into the device that is pulling low. What limits that current?',
+          'The resistor has V_DD − V_OL across it when a device pulls low, and the device is only specified to sink 3 mA.',
+          '(5.0 − 0.4) V / 0.003 A.',
+        ],
+        solution:
+          'R_p(min) = 4.6 V / 3 mA ≈ **1533 Ω**. Anything smaller would force a device to sink more than the 3 mA it is specified for, and its low level could rise above the valid threshold.',
+        answer: { type: 'number', value: 1533, tol: 20, unit: 'Ω' },
+      },
+      {
+        t: 'widget',
+        name: 'protocol-debug',
+        props: { scenario: 'no-pullups' },
+        caption: 'A bus where every address is NACKed. Look at the shape of the edges, not just the decoded bytes.',
+      },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'Relying on internal pull-ups',
+        md: "A microcontroller's internal pull-ups are typically tens of kilohms. With even 50 pF of bus capacitance that gives rise times of microseconds, far beyond the 300 ns Fast-mode limit, and the waveform turns into shark fins that never reach a clean high level. It may work at 100 kHz on a short bench set-up and fail when a second device or a longer wire is added. Fit external resistors and look at the rising edge on a scope at least once per design.",
+      },
       `## Finding devices, and when two share an address
 A **bus scan** sends START + address + STOP for each address in turn and records which ones ACK. Addresses 0x00 to 0x07 and 0x78 to 0x7F are reserved by the specification, leaving 112 usable 7-bit addresses.`,
-      { t: 'widget', name: 'i2c-visualizer', props: { device: 'scan' }, caption: 'A scan in progress. Compare an address that is acknowledged with one that is not, on the ninth clock.' },
+      {
+        t: 'widget',
+        name: 'i2c-visualizer',
+        props: { device: 'scan' },
+        caption:
+          'A scan in progress. Compare an address that is acknowledged with one that is not, on the ninth clock.',
+      },
       `A device's address is fixed by its manufacturer, usually with one to three pins that set the lowest bits. Two identical sensors with the same pin setting will both acknowledge and both drive data, and you read garbage that still looks like valid I2C. This is an **address conflict**. The fixes are: set the address pins differently; use a second I2C port; put an I2C multiplexer (such as a TCA9548A-type part) between the controller and the conflicting devices; or choose a different part.
 
 The specification also defines **10-bit addressing**: a first byte of the form 11110xx plus R/W, carrying the top two address bits, followed by a second byte with the remaining eight. It is rare in practice. You should recognise it in a capture; you will seldom need it.
@@ -747,56 +1328,183 @@ The recovery procedure from the specification: the controller sends up to **nine
 ## Clock stretching and multiple controllers, briefly
 - A target may hold SCL low to make the controller wait (**clock stretching**, from the previous lesson). Controllers must tolerate it, and should enforce a timeout so one faulty device cannot freeze the bus for ever.
 - More than one controller may share the bus. If two start at the same time, **arbitration** on SDA picks a winner without corrupting the message. The arbitration lesson shows how.`,
-      { t: 'widget', name: 'logic-analyzer', props: { capture: 'i2c-read' }, caption: 'Decode this capture by hand: mark START, read the address byte, identify each ACK and who sent it, then check yourself with the decoder.' },
-      { t: 'widget', name: 'i2c-visualizer', props: { device: 'decode' }, caption: 'No decoder this time. Read the address, the direction and the data byte straight off SDA at the SCL high periods, and check your answer. Use "New capture" until you can do it without counting on your fingers.' },
-      { t: 'callout', kind: 'decision', title: 'Why use I2C here and not SPI?',
-        md: 'I2C wins when there are several slow devices and few pins: sensors, clocks, small EEPROMs, power-management chips. Two wires serve all of them and the ACK tells you whether a device is present. It loses when you need speed (the pull-up edge limits it to roughly 1 Mbit/s in ordinary modes), long wires (capacitance), or strict timing. For a display, an SD card or a fast ADC, use SPI.' },
+      {
+        t: 'widget',
+        name: 'logic-analyzer',
+        props: { capture: 'i2c-read' },
+        caption:
+          'Decode this capture by hand: mark START, read the address byte, identify each ACK and who sent it, then check yourself with the decoder.',
+      },
+      {
+        t: 'widget',
+        name: 'i2c-visualizer',
+        props: { device: 'decode' },
+        caption:
+          'No decoder this time. Read the address, the direction and the data byte straight off SDA at the SCL high periods, and check your answer. Use "New capture" until you can do it without counting on your fingers.',
+      },
+      {
+        t: 'callout',
+        kind: 'decision',
+        title: 'Why use I2C here and not SPI?',
+        md: 'I2C wins when there are several slow devices and few pins: sensors, clocks, small EEPROMs, power-management chips. Two wires serve all of them and the ACK tells you whether a device is present. It loses when you need speed (the pull-up edge limits it to roughly 1 Mbit/s in ordinary modes), long wires (capacitance), or strict timing. For a display, an SD card or a fast ADC, use SPI.',
+      },
       `## A harder case
 Example: a scan of a working board finds devices at 0x48 and 0x68. After a second board with a display is added on a 40 cm cable, the scan shows devices at *every* address, or sometimes at none. The software is unchanged.
 
 Work out the likely causes before reading on. "Every address ACKs" means SDA is low at every ninth clock, which a line stuck low would produce. "Sometimes none" suggests a marginal signal rather than a hard short. The new cable added perhaps 50 to 100 pF, and the display board added a second set of pull-ups (lowering R_p) and possibly a different supply voltage. The checks, in order: idle voltage of both lines with a multimeter; the display board's supply and whether its pull-ups go to 5 V while the controller is 3.3 V; then the rising edge on a scope against the rise-time limit. The method lesson at the end of this section generalises this.`,
-      { t: 'refs', items: [
-        { title: 'NXP UM10204: I2C-bus specification and user manual', url: 'https://www.nxp.com/docs/en/user-guide/UM10204.pdf', note: 'START/STOP, ACK, arbitration, clock stretching, bus clear, pull-up sizing, mode tables. URL not load-tested from this environment.' },
-        { title: 'ESP-IDF: I2C driver (docs source)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/i2c.rst' },
-      ] },
+      {
+        t: 'refs',
+        items: [
+          {
+            title: 'NXP UM10204: I2C-bus specification and user manual',
+            url: 'https://www.nxp.com/docs/en/user-guide/UM10204.pdf',
+            note: 'START/STOP, ACK, arbitration, clock stretching, bus clear, pull-up sizing, mode tables. URL not load-tested from this environment.',
+          },
+          {
+            title: 'ESP-IDF: I2C driver (docs source)',
+            url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/i2c.rst',
+          },
+        ],
+      },
     ],
     quiz: [
-      { q: 'On the ninth clock after an address byte, SDA is high. What happened?', kind: 'concept', choices: [
-        { t: 'No device pulled SDA low: a NACK, nothing answered at that address', ok: true, why: 'An acknowledge is an active pull to low. With nobody pulling, the pull-up leaves the line high.' },
-        { t: 'The addressed device acknowledged by driving SDA high for one clock', why: 'No I2C device can drive a line high. High is simply the state when every device has let go.' },
-        { t: 'The controller acknowledged its own address byte before the target could respond', why: 'The acknowledge after an address comes from the addressed target. The controller releases SDA on that clock and listens.' },
-      ] },
-      { q: 'A logic analyser shows `S 0xD0 A 0x75 A Sr 0xD1 A 0x68 N P`. What is the 7-bit address and what was done?', kind: 'concept', choices: [
-        { t: 'Address 0x68: pointer set to 0x75, then one byte (0x68) read back', ok: true, why: '0xD0 >> 1 = 0x68 with W; 0x75 is the pointer; after the repeated start 0xD1 is the same address with R; one byte is read and NACKed as the last.' },
-        { t: 'Address 0xD0: the bytes 0x75 and 0xD1 were written, then 0x68 was read', why: 'The byte after a repeated start is always a new address byte with its direction bit, not data.' },
-        { t: 'Address 0x68: the value 0x68 was written to register 0x75', why: 'The second phase has its direction bit set to read, and the final byte is followed by the controller\'s NACK, which marks the last byte of a read.' },
-      ] },
-      { q: 'During a multi-byte read, who sends the acknowledge bit after each data byte, and what does the last one look like?', kind: 'concept', choices: [
-        { t: 'The controller; it ACKs every byte except the last, which it NACKs', ok: true, why: 'The receiver of a byte acknowledges it. The NACK tells the target not to drive another byte, leaving SDA free for the STOP.' },
-        { t: 'The target; it ACKs each byte it sends so the controller knows the byte is complete', why: 'A device does not acknowledge its own data. The acknowledge always comes from the receiving side.' },
-        { t: 'The controller; it ACKs every byte including the last, then sends STOP', why: 'If the last byte were ACKed, the target would start driving the next byte and could hold SDA low when the controller tries to send STOP.' },
-      ] },
-      { q: 'A 3.3 V Fast-mode bus has 4.7 kΩ pull-ups and about 150 pF of capacitance. Is it within the specification?', kind: 'circuit', choices: [
-        { t: 'No: the limit for a 300 ns rise is about 2.4 kΩ, so the edges are too slow', ok: true, why: '300 ns / (0.8473 × 150 pF) ≈ 2.36 kΩ. A 4.7 kΩ resistor gives roughly twice the allowed rise time.' },
-        { t: 'Yes: 4.7 kΩ is the standard I2C value and suits every bus at 3.3 V', why: '4.7 kΩ is common because it suits short Standard-mode buses. The right value depends on speed and capacitance and has to be calculated.' },
-        { t: 'No: 4.7 kΩ is below the minimum, so devices would have to sink too much current', why: 'The minimum at 3.3 V is under 1 kΩ. The problem with a larger resistor is the slow rising edge, not the current.' },
-      ] },
-      { q: 'Four breakout boards, each with its own 4.7 kΩ pull-ups to 3.3 V, are plugged into one bus. What is the effective pull-up, and is it a problem?', kind: 'circuit', choices: [
-        { t: 'About 1.2 kΩ: still above the 967 Ω minimum, but a fifth board would not be', ok: true, why: 'Four equal resistors in parallel give a quarter of the value: 1175 Ω. A fifth brings it to 940 Ω, below the minimum for 3 mA devices.' },
-        { t: '18.8 kΩ: the resistances add up, so the edges become too slow for the bus', why: 'Resistors to the same rail on the same line are in parallel, so the value goes down, not up.' },
-        { t: '4.7 kΩ: identical pull-ups to the same rail do not combine, so nothing changes', why: 'Each resistor provides its own path from the supply to the line. Parallel paths always lower the total resistance.' },
-      ] },
-      { q: 'After a watchdog reset, the firmware reports "I2C bus busy" until power is cycled. SDA measures 0 V, SCL 3.3 V. What should the start-up code do?', kind: 'code', choices: [
-        { t: 'Toggle SCL up to nine times with SDA released, then send a STOP', ok: true, why: 'A target interrupted in the middle of sending a byte is waiting for clocks. Clocking it lets it finish and release SDA.' },
-        { t: 'Drive SDA high as a push-pull output for a moment to force the line back up', why: 'That fights the device holding the line low: bus contention, with a short-circuit current through both pins and no guarantee the device lets go.' },
-        { t: 'Increase the I2C timeout so the stuck transfer has time to finish', why: 'A longer timeout only waits longer. The target will hold SDA indefinitely until it receives clock pulses or is reset.' },
-        { t: 'Send the START condition repeatedly until the target responds', why: 'A START needs SDA to fall while SCL is high. With SDA already held low by another device, the controller cannot produce that edge.' },
-      ] },
-      { q: 'Two identical sensors with the same address are on one bus. What does a read return?', kind: 'arch', choices: [
-        { t: 'A bitwise AND of what the two would send, with no error indicated', ok: true, why: 'Both acknowledge and both drive SDA. On a wired-AND line any 0 wins, so the result is a mix that still looks like a normal transaction.' },
-        { t: 'The data from whichever sensor is electrically closer to the controller', why: 'Position on the bus gives no priority. Both devices respond and their outputs combine on the shared line.' },
-        { t: 'A NACK, because the bus detects that two devices answered the same address', why: 'Both devices pull the acknowledge low together, which is indistinguishable from one device acknowledging.' },
-      ] },
+      {
+        q: 'On the ninth clock after an address byte, SDA is high. What happened?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'No device pulled SDA low: a NACK, nothing answered at that address',
+            ok: true,
+            why: 'An acknowledge is an active pull to low. With nobody pulling, the pull-up leaves the line high.',
+          },
+          {
+            t: 'The addressed device acknowledged by driving SDA high for one clock',
+            why: 'No I2C device can drive a line high. High is simply the state when every device has let go.',
+          },
+          {
+            t: 'The controller acknowledged its own address byte before the target could respond',
+            why: 'The acknowledge after an address comes from the addressed target. The controller releases SDA on that clock and listens.',
+          },
+        ],
+      },
+      {
+        q: 'A logic analyser shows `S 0xD0 A 0x75 A Sr 0xD1 A 0x68 N P`. What is the 7-bit address and what was done?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Address 0x68: pointer set to 0x75, then one byte (0x68) read back',
+            ok: true,
+            why: '0xD0 >> 1 = 0x68 with W; 0x75 is the pointer; after the repeated start 0xD1 is the same address with R; one byte is read and NACKed as the last.',
+          },
+          {
+            t: 'Address 0xD0: the bytes 0x75 and 0xD1 were written, then 0x68 was read',
+            why: 'The byte after a repeated start is always a new address byte with its direction bit, not data.',
+          },
+          {
+            t: 'Address 0x68: the value 0x68 was written to register 0x75',
+            why: "The second phase has its direction bit set to read, and the final byte is followed by the controller's NACK, which marks the last byte of a read.",
+          },
+        ],
+      },
+      {
+        q: 'During a multi-byte read, who sends the acknowledge bit after each data byte, and what does the last one look like?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'The controller; it ACKs every byte except the last, which it NACKs',
+            ok: true,
+            why: 'The receiver of a byte acknowledges it. The NACK tells the target not to drive another byte, leaving SDA free for the STOP.',
+          },
+          {
+            t: 'The target; it ACKs each byte it sends so the controller knows the byte is complete',
+            why: 'A device does not acknowledge its own data. The acknowledge always comes from the receiving side.',
+          },
+          {
+            t: 'The controller; it ACKs every byte including the last, then sends STOP',
+            why: 'If the last byte were ACKed, the target would start driving the next byte and could hold SDA low when the controller tries to send STOP.',
+          },
+        ],
+      },
+      {
+        q: 'A 3.3 V Fast-mode bus has 4.7 kΩ pull-ups and about 150 pF of capacitance. Is it within the specification?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'No: the limit for a 300 ns rise is about 2.4 kΩ, so the edges are too slow',
+            ok: true,
+            why: '300 ns / (0.8473 × 150 pF) ≈ 2.36 kΩ. A 4.7 kΩ resistor gives roughly twice the allowed rise time.',
+          },
+          {
+            t: 'Yes: 4.7 kΩ is the standard I2C value and suits every bus at 3.3 V',
+            why: '4.7 kΩ is common because it suits short Standard-mode buses. The right value depends on speed and capacitance and has to be calculated.',
+          },
+          {
+            t: 'No: 4.7 kΩ is below the minimum, so devices would have to sink too much current',
+            why: 'The minimum at 3.3 V is under 1 kΩ. The problem with a larger resistor is the slow rising edge, not the current.',
+          },
+        ],
+      },
+      {
+        q: 'Four breakout boards, each with its own 4.7 kΩ pull-ups to 3.3 V, are plugged into one bus. What is the effective pull-up, and is it a problem?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'About 1.2 kΩ: still above the 967 Ω minimum, but a fifth board would not be',
+            ok: true,
+            why: 'Four equal resistors in parallel give a quarter of the value: 1175 Ω. A fifth brings it to 940 Ω, below the minimum for 3 mA devices.',
+          },
+          {
+            t: '18.8 kΩ: the resistances add up, so the edges become too slow for the bus',
+            why: 'Resistors to the same rail on the same line are in parallel, so the value goes down, not up.',
+          },
+          {
+            t: '4.7 kΩ: identical pull-ups to the same rail do not combine, so nothing changes',
+            why: 'Each resistor provides its own path from the supply to the line. Parallel paths always lower the total resistance.',
+          },
+        ],
+      },
+      {
+        q: 'After a watchdog reset, the firmware reports "I2C bus busy" until power is cycled. SDA measures 0 V, SCL 3.3 V. What should the start-up code do?',
+        kind: 'code',
+        choices: [
+          {
+            t: 'Toggle SCL up to nine times with SDA released, then send a STOP',
+            ok: true,
+            why: 'A target interrupted in the middle of sending a byte is waiting for clocks. Clocking it lets it finish and release SDA.',
+          },
+          {
+            t: 'Drive SDA high as a push-pull output for a moment to force the line back up',
+            why: 'That fights the device holding the line low: bus contention, with a short-circuit current through both pins and no guarantee the device lets go.',
+          },
+          {
+            t: 'Increase the I2C timeout so the stuck transfer has time to finish',
+            why: 'A longer timeout only waits longer. The target will hold SDA indefinitely until it receives clock pulses or is reset.',
+          },
+          {
+            t: 'Send the START condition repeatedly until the target responds',
+            why: 'A START needs SDA to fall while SCL is high. With SDA already held low by another device, the controller cannot produce that edge.',
+          },
+        ],
+      },
+      {
+        q: 'Two identical sensors with the same address are on one bus. What does a read return?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'A bitwise AND of what the two would send, with no error indicated',
+            ok: true,
+            why: 'Both acknowledge and both drive SDA. On a wired-AND line any 0 wins, so the result is a mix that still looks like a normal transaction.',
+          },
+          {
+            t: 'The data from whichever sensor is electrically closer to the controller',
+            why: 'Position on the bus gives no priority. Both devices respond and their outputs combine on the shared line.',
+          },
+          {
+            t: 'A NACK, because the bus detects that two devices answered the same address',
+            why: 'Both devices pull the acknowledge low together, which is indistinguishable from one device acknowledging.',
+          },
+        ],
+      },
     ],
   },
 ];

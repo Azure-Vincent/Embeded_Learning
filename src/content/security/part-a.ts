@@ -9,5 +9,7 @@ export default {
   skills,
   lessons: [...lessons1, ...lessons2],
   labs,
-  glossary, troubleshooting, refs,
+  glossary,
+  troubleshooting,
+  refs,
 };

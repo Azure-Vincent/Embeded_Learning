@@ -99,7 +99,8 @@ export default {
   id: 'sec-b-authentication',
   title: 'Authentication weaknesses and bypasses',
   minutes: 55,
-  summary: 'Shared secrets, leftover factory features, logic slips, unlimited guessing and leaky comparisons: five ways a login stops meaning anything.',
+  summary:
+    'Shared secrets, leftover factory features, logic slips, unlimited guessing and leaky comparisons: five ways a login stops meaning anything.',
   skills: ['sec-b-auth-review', 'sec-b-constant-time'],
   blocks: [
     `## What the weakness is
@@ -137,22 +138,63 @@ Whatever the authenticated role can do: open the cabinet, read the audit log, ch
 - A logic error needs only the right malformed input.
 - Guessing needs time and an interface that keeps answering.
 - A timing leak needs many precise measurements, so it is harder over a noisy network and easy with physical access to a UART.`,
-    { t: 'callout', kind: 'sim', md: SCOPE + ` You will use two simulated devices and one timing model. Use only what the simulated console and its side panels give you.` },
-    widget('vuln-device', { device: 'debug-backdoor' }, 'Device 1: a thermostat whose release firmware still contains something from the factory. Before you type anything, compare the `help` output with the strings panel and write down what you expect to find.'),
-    widget('vuln-device', { device: 'hardcoded-pin' }, 'Device 2: a key cabinet with a three-attempt lockout. The lockout works. Ask yourself where else the PIN exists besides the installer\'s memory. Note also what the lockout does to a legitimate owner once an outsider has used up the attempts.'),
+    {
+      t: 'callout',
+      kind: 'sim',
+      md:
+        SCOPE +
+        ` You will use two simulated devices and one timing model. Use only what the simulated console and its side panels give you.`,
+    },
+    widget(
+      'vuln-device',
+      { device: 'debug-backdoor' },
+      'Device 1: a thermostat whose release firmware still contains something from the factory. Before you type anything, compare the `help` output with the strings panel and write down what you expect to find.',
+    ),
+    widget(
+      'vuln-device',
+      { device: 'hardcoded-pin' },
+      "Device 2: a key cabinet with a three-attempt lockout. The lockout works. Ask yourself where else the PIN exists besides the installer's memory. Note also what the lockout does to a legitimate owner once an outsider has used up the attempts.",
+    ),
     `### Debrief of the two devices
 
 The thermostat authenticated nothing on its factory command; hiding the command from the help text was the only barrier. The cabinet authenticated properly and limited attempts properly, and neither mattered, because the secret was the same constant in every image. Both were found by reading, not by guessing.
 
 The cabinet also shows a design tension: its lockout is permanent ("factory service required"), so three wrong PINs from anyone with access to the port take the product out of service. A limiter is itself an interface an adversary can use, and it has to be designed with that in mind.`,
-    { t: 'predict', q: 'A PIN check uses a loop that returns `false` at the first wrong digit. The PIN is `7319`. An observer times many attempts of each of these guesses. Which takes longest on average?', choices: [
-      { t: '`7300`', ok: true, why: 'Two leading digits match, so the loop runs three iterations before it finds a difference; the other guesses fail on the first or second.' },
-      { t: '`0319`', why: 'Three digits are right, but the first is wrong, and the loop stops at the first mismatch without looking at the rest.' },
-      { t: '`7000`', why: 'One leading digit matches, so the loop exits on its second iteration, earlier than a guess with a longer correct prefix.' },
-      { t: 'All four take the same time because all four are wrong', why: 'They all return the same value, but they do not all do the same amount of work before returning it.' },
-    ], reveal: 'Time grows with the length of the correct prefix. That turns a search over all PINs into a search over one digit at a time.' },
-    widget('timing-attack', { defence: 'none' }, 'The model returns a comparison time with noise. Recover the first digits and note how many samples you need before the best candidate is clearly separated.'),
-    widget('timing-attack', { defence: 'constant-time' }, 'Same procedure against a constant-time comparison. Look at the spread of the candidates\' mean times.'),
+    {
+      t: 'predict',
+      q: 'A PIN check uses a loop that returns `false` at the first wrong digit. The PIN is `7319`. An observer times many attempts of each of these guesses. Which takes longest on average?',
+      choices: [
+        {
+          t: '`7300`',
+          ok: true,
+          why: 'Two leading digits match, so the loop runs three iterations before it finds a difference; the other guesses fail on the first or second.',
+        },
+        {
+          t: '`0319`',
+          why: 'Three digits are right, but the first is wrong, and the loop stops at the first mismatch without looking at the rest.',
+        },
+        {
+          t: '`7000`',
+          why: 'One leading digit matches, so the loop exits on its second iteration, earlier than a guess with a longer correct prefix.',
+        },
+        {
+          t: 'All four take the same time because all four are wrong',
+          why: 'They all return the same value, but they do not all do the same amount of work before returning it.',
+        },
+      ],
+      reveal:
+        'Time grows with the length of the correct prefix. That turns a search over all PINs into a search over one digit at a time.',
+    },
+    widget(
+      'timing-attack',
+      { defence: 'none' },
+      'The model returns a comparison time with noise. Recover the first digits and note how many samples you need before the best candidate is clearly separated.',
+    ),
+    widget(
+      'timing-attack',
+      { defence: 'constant-time' },
+      "Same procedure against a constant-time comparison. Look at the spread of the candidates' mean times.",
+    ),
     `With the constant-time comparison every candidate takes the same time apart from noise, so the measurement carries no information about the secret. Lesson 6 returns to this model to look at noise, sample counts and other channels.
 
 ## How a team detects these
@@ -183,18 +225,51 @@ The cabinet also shows a design tension: its lockout is permanent ("factory serv
 **Fail-closed checks.** Initialise the result to "denied", set it to "allowed" in exactly one place, and compare fixed lengths.
 
 **Constant-time comparison of secrets:**`,
-    code(CT_EQUAL, 'host-tested', { caption: 'Constant-time equality. Functionally tested on the host; timing behaviour must be confirmed on the target (lesson 6).', explain: [
-      { lines: '11-13', md: 'The loop always runs `n` times. XOR gives zero for equal bytes; OR accumulates any non-zero bit. The source has no branch that depends on the data. Whether the compiled code keeps that property is up to the compiler, so it is confirmed in the disassembly and by measurement (lesson 6).' },
-      { lines: '14', md: 'The only data-dependent decision happens once, after all bytes were processed, and reveals only equal/not equal — which the response reveals anyway.' },
-    ] }),
+    code(CT_EQUAL, 'host-tested', {
+      caption:
+        'Constant-time equality. Functionally tested on the host; timing behaviour must be confirmed on the target (lesson 6).',
+      explain: [
+        {
+          lines: '11-13',
+          md: 'The loop always runs `n` times. XOR gives zero for equal bytes; OR accumulates any non-zero bit. The source has no branch that depends on the data. Whether the compiled code keeps that property is up to the compiler, so it is confirmed in the disassembly and by measurement (lesson 6).',
+        },
+        {
+          lines: '14',
+          md: 'The only data-dependent decision happens once, after all bytes were processed, and reveals only equal/not equal — which the response reveals anyway.',
+        },
+      ],
+    }),
     `**A limiter that survives resets and is charged first:**`,
-    code(AUTH_TRY, 'host-tested', { caption: 'Attempt limiter with increasing delay. Tested on the host with a stub nv_commit, including a simulated power loss between the charge and the comparison.', explain: [
-      { lines: '31-34', md: 'The failure count is incremented and written to non-volatile memory **before** the comparison. If the count were updated only after a failed compare, cutting power in the gap between "compare failed" and "count written" would give unlimited free guesses.' },
-      { lines: '36-41', md: 'The input is copied into a fixed-size, zero-padded buffer, so the comparison always processes `PIN_LEN` bytes. The length test is combined with `&&` after the comparison has already run.' },
-      { lines: '46-48', md: 'Only a success resets the count. The delay doubles with each failure, so an owner who mistypes once or twice only waits a few seconds, while `MAX_FAILURES` consecutive failures end in `AUTH_LOCKED`, which needs a separate, authenticated recovery procedure. Whether that hard limit suits a product is the decision discussed below.' },
-    ] }),
-    { t: 'callout', kind: 'mistake', title: 'Comparing with the length the sender supplied', md: `\`strncmp(input, pin, strlen(input)) == 0\` compares only as many characters as were typed. An empty input compares zero characters and matches; a single correct first digit matches. The same slip appears with MACs when the tag length is taken from the message. The length of a comparison must come from the *verifier's* side.` },
-    { t: 'callout', kind: 'decision', title: 'Permanent lockout or increasing delay?', md: `A hard lockout after N failures gives the strongest bound on guessing (N guesses, ever) and hands anyone with access to the interface a way to disable the product. An exponentially increasing delay bounds guessing to a few attempts per hour and recovers by itself, but must persist across power cycles and needs a trustworthy notion of time, or a counter in non-volatile memory with a wait enforced after reset. Choose from the threat model: for an HSM-like device holding high-value keys, a hard limit with an authenticated recovery path is defensible; for a door that people must get through, it usually is not. Whatever you choose, write down how many guesses per day it permits and compare that with the size of the secret.` },
+    code(AUTH_TRY, 'host-tested', {
+      caption:
+        'Attempt limiter with increasing delay. Tested on the host with a stub nv_commit, including a simulated power loss between the charge and the comparison.',
+      explain: [
+        {
+          lines: '31-34',
+          md: 'The failure count is incremented and written to non-volatile memory **before** the comparison. If the count were updated only after a failed compare, cutting power in the gap between "compare failed" and "count written" would give unlimited free guesses.',
+        },
+        {
+          lines: '36-41',
+          md: 'The input is copied into a fixed-size, zero-padded buffer, so the comparison always processes `PIN_LEN` bytes. The length test is combined with `&&` after the comparison has already run.',
+        },
+        {
+          lines: '46-48',
+          md: 'Only a success resets the count. The delay doubles with each failure, so an owner who mistypes once or twice only waits a few seconds, while `MAX_FAILURES` consecutive failures end in `AUTH_LOCKED`, which needs a separate, authenticated recovery procedure. Whether that hard limit suits a product is the decision discussed below.',
+        },
+      ],
+    }),
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Comparing with the length the sender supplied',
+      md: `\`strncmp(input, pin, strlen(input)) == 0\` compares only as many characters as were typed. An empty input compares zero characters and matches; a single correct first digit matches. The same slip appears with MACs when the tag length is taken from the message. The length of a comparison must come from the *verifier's* side.`,
+    },
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Permanent lockout or increasing delay?',
+      md: `A hard lockout after N failures gives the strongest bound on guessing (N guesses, ever) and hands anyone with access to the interface a way to disable the product. An exponentially increasing delay bounds guessing to a few attempts per hour and recovers by itself, but must persist across power cycles and needs a trustworthy notion of time, or a counter in non-volatile memory with a wait enforced after reset. Choose from the threat model: for an HSM-like device holding high-value keys, a hard limit with an authenticated recovery path is defensible; for a door that people must get through, it usually is not. Whatever you choose, write down how many guesses per day it permits and compare that with the size of the secret.`,
+    },
     `## Verifying the defences
 
 - **Uniqueness:** read the credential from several production units and confirm they differ; grep the release image for any of them.
@@ -202,17 +277,22 @@ The cabinet also shows a design tension: its lockout is permanent ("factory serv
 - **Check logic:** the negative tests listed above, plus forcing each called function to return an error.
 - **Limiter:** N wrong attempts, then reset and power-cycle, then confirm the correct PIN is still delayed or refused; remove power immediately after sending a wrong PIN and confirm the count still rose.
 - **Timing:** review that every secret comparison uses the constant-time function, inspect the disassembly for an early exit, and measure (lesson 6).`,
-    { t: 'exercise', prompt: `Review this PIN check from a service console. \`input\` is the NUL-terminated text the user typed. Find two defects that let a wrong input be accepted or help an adversary find the PIN, and write a corrected function.`, code: C`
+    {
+      t: 'exercise',
+      prompt: `Review this PIN check from a service console. \`input\` is the NUL-terminated text the user typed. Find two defects that let a wrong input be accepted or help an adversary find the PIN, and write a corrected function.`,
+      code: C`
 #define PIN_LEN 6u
 
 bool pin_matches(const char *input, const uint8_t stored[PIN_LEN])
 {
     return strncmp(input, (const char *)stored, strlen(input)) == 0;
-}`, hints: [
-      'What does `strncmp` return when asked to compare zero characters?',
-      'Who chooses the third argument? Try the inputs "" and a single digit.',
-      'After fixing the length, look at how `strncmp` behaves when the first character differs versus the last.',
-    ], solution: `**Defect 1 — logic error (CWE-287/CWE-697):** the comparison length is \`strlen(input)\`, chosen by the user. An empty line compares zero characters and returns "equal". A one-digit input needs at most ten tries; each further digit ten more.
+}`,
+      hints: [
+        'What does `strncmp` return when asked to compare zero characters?',
+        'Who chooses the third argument? Try the inputs "" and a single digit.',
+        'After fixing the length, look at how `strncmp` behaves when the first character differs versus the last.',
+      ],
+      solution: `**Defect 1 — logic error (CWE-287/CWE-697):** the comparison length is \`strlen(input)\`, chosen by the user. An empty line compares zero characters and returns "equal". A one-digit input needs at most ten tries; each further digit ten more.
 
 **Defect 2 — timing leak (CWE-208):** \`strncmp\` stops at the first difference.
 
@@ -223,60 +303,170 @@ bool pin_matches(const char *input, const uint8_t stored[PIN_LEN])
 \`\`\`c
 ${PIN_CMP_FIXED}\`\`\`
 
-**Tests:** empty input, "7", the correct PIN, the correct PIN with one digit changed at each position, the correct PIN followed by an extra character, a 200-character input. Then put the call behind the attempt limiter: the function above decides *whether* a guess is right; it does nothing about *how many* guesses are allowed.` },
+**Tests:** empty input, "7", the correct PIN, the correct PIN with one digit changed at each position, the correct PIN followed by an extra character, a 200-character input. Then put the call behind the attempt limiter: the function above decides *whether* a guess is right; it does nothing about *how many* guesses are allowed.`,
+    },
     `## Harder application
 
 A BLE-connected lock accepts an "owner" command set after pairing and a "service" command set when the first byte of a packet is \`0xA5\` followed by the last four digits of the lock's serial number, which is printed on a label on the outside of the case and included in the BLE advertisement. Classify this design against the five weaknesses, state for each whether it applies, and propose the smallest change that makes the service role mean something. What would you ask the manufacturing team before making your proposal?`,
-    { t: 'refs', items: [
-      { title: 'CWE-798: Use of Hard-coded Credentials', url: 'https://cwe.mitre.org/data/definitions/798.html' },
-      { title: 'CWE-489: Active Debug Code', url: 'https://cwe.mitre.org/data/definitions/489.html' },
-      { title: 'CWE-307: Improper Restriction of Excessive Authentication Attempts', url: 'https://cwe.mitre.org/data/definitions/307.html' },
-      { title: 'CWE-208: Observable Timing Discrepancy', url: 'https://cwe.mitre.org/data/definitions/208.html' },
-      { title: 'CWE-287: Improper Authentication', url: 'https://cwe.mitre.org/data/definitions/287.html' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        { title: 'CWE-798: Use of Hard-coded Credentials', url: 'https://cwe.mitre.org/data/definitions/798.html' },
+        { title: 'CWE-489: Active Debug Code', url: 'https://cwe.mitre.org/data/definitions/489.html' },
+        {
+          title: 'CWE-307: Improper Restriction of Excessive Authentication Attempts',
+          url: 'https://cwe.mitre.org/data/definitions/307.html',
+        },
+        { title: 'CWE-208: Observable Timing Discrepancy', url: 'https://cwe.mitre.org/data/definitions/208.html' },
+        { title: 'CWE-287: Improper Authentication', url: 'https://cwe.mitre.org/data/definitions/287.html' },
+      ],
+    },
   ],
   quiz: [
-    { q: 'A review finds `static const char ADMIN_PW[] = "k9!Tz#2q";` in firmware used on every unit. The password is long and random. What is the finding?', kind: 'security', choices: [
-      { t: 'A hard-coded shared credential: one firmware image reveals it for the whole fleet', ok: true, why: 'Its strength is irrelevant once it can be read. The weakness is where the secret lives and how many devices share it, not how hard it is to guess.' },
-      { t: 'No finding: eight random characters cannot be guessed in a practical time', why: 'Guessing resistance only matters if guessing is the easiest route. Here the bytes can simply be read.' },
-      { t: 'The finding is that the password should be stored in RAM instead of flash', why: 'A constant has to be loaded from the image to reach RAM, so it is still in the image and still identical everywhere.' },
-      { t: 'The finding is that `const` data can be modified at run time', why: 'Being read-only is not the issue; being readable and shared is.' },
-    ] },
-    { q: 'Which change removes a factory test command from the release product most reliably?', kind: 'security', choices: [
-      { t: 'Compile it out, and make the release build fail if the factory flag is set', ok: true, why: 'Add `#error` when `MFG_TEST` and `RELEASE_BUILD` are both defined, and grep the release binary for the command\'s strings in CI. The code is absent from the image, the build cannot be misconfigured silently, and an independent check confirms it.' },
-      { t: 'Remove the command from the `help` output so that users cannot discover it', why: 'The dispatch table still contains it. Help text is documentation, not access control.' },
-      { t: 'Rename the command to a long random string that only the factory knows', why: 'The new name is a string in the firmware image like any other and becomes a shared hard-coded credential.' },
-      { t: 'Check a run-time flag in RAM that the factory tool sets before each test', why: 'The code path still exists in every shipped unit and is one memory write, or one fault, away from being enabled.' },
-    ] },
-    { q: 'What is wrong with this limiter?', code: C`
+    {
+      q: 'A review finds `static const char ADMIN_PW[] = "k9!Tz#2q";` in firmware used on every unit. The password is long and random. What is the finding?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'A hard-coded shared credential: one firmware image reveals it for the whole fleet',
+          ok: true,
+          why: 'Its strength is irrelevant once it can be read. The weakness is where the secret lives and how many devices share it, not how hard it is to guess.',
+        },
+        {
+          t: 'No finding: eight random characters cannot be guessed in a practical time',
+          why: 'Guessing resistance only matters if guessing is the easiest route. Here the bytes can simply be read.',
+        },
+        {
+          t: 'The finding is that the password should be stored in RAM instead of flash',
+          why: 'A constant has to be loaded from the image to reach RAM, so it is still in the image and still identical everywhere.',
+        },
+        {
+          t: 'The finding is that `const` data can be modified at run time',
+          why: 'Being read-only is not the issue; being readable and shared is.',
+        },
+      ],
+    },
+    {
+      q: 'Which change removes a factory test command from the release product most reliably?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Compile it out, and make the release build fail if the factory flag is set',
+          ok: true,
+          why: "Add `#error` when `MFG_TEST` and `RELEASE_BUILD` are both defined, and grep the release binary for the command's strings in CI. The code is absent from the image, the build cannot be misconfigured silently, and an independent check confirms it.",
+        },
+        {
+          t: 'Remove the command from the `help` output so that users cannot discover it',
+          why: 'The dispatch table still contains it. Help text is documentation, not access control.',
+        },
+        {
+          t: 'Rename the command to a long random string that only the factory knows',
+          why: 'The new name is a string in the firmware image like any other and becomes a shared hard-coded credential.',
+        },
+        {
+          t: 'Check a run-time flag in RAM that the factory tool sets before each test',
+          why: 'The code path still exists in every shipped unit and is one memory write, or one fault, away from being enabled.',
+        },
+      ],
+    },
+    {
+      q: 'What is wrong with this limiter?',
+      code: C`
 if (!pin_ok(input)) {
     failures++;
     nv_write(&failures);
     return DENIED;
-}`, kind: 'code', choices: [
-      { t: 'The attempt is recorded only after a failed comparison, so cutting power in between hides the guess', ok: true, why: 'The durable charge must come before the comparison, with a refund on success.' },
-      { t: '`failures` should be decremented rather than incremented', why: 'Counting up to a limit and counting down from one are equivalent; the direction is not the defect.' },
-      { t: 'Writing to non-volatile memory on every failure wears out the flash, so the count should stay in RAM', why: 'A RAM counter is cleared by a reset, which the person guessing controls. Wear is managed by limiting attempts, which is the purpose of the counter.' },
-      { t: 'Nothing: the failure is stored in non-volatile memory', why: 'It is stored, but at a moment the adversary can prevent from being reached.' },
-    ] },
-    { q: 'An engineer replaces `memcmp(tag, expect, 8) == 0` with a loop that ORs together the XOR of each byte pair and compares the result with zero at the end. Which property changed?', kind: 'concept', choices: [
-      { t: 'Execution time no longer depends on the position of the first differing byte', ok: true, why: 'Every byte is processed for every input, so the duration carries no information about how many leading bytes were right.' },
-      { t: 'The comparison now also authenticates the message length, because every byte is visited', why: 'Both versions compare a fixed eight bytes. Length handling is a separate check.' },
-      { t: 'The comparison is faster for wrong tags, which are the common case', why: 'It is slower for wrong tags, because it no longer stops early. That uniformity is the point.' },
-      { t: 'The tag is now encrypted by the XOR while it is being compared', why: 'XOR with the expected value is arithmetic for finding differences, not encryption.' },
-    ] },
-    { q: 'A product authenticates the service port with a 4-digit PIN and allows 3 attempts, after which it waits 60 seconds and allows 3 more. The counter is held in RAM. Roughly how is its guessing resistance best described?', kind: 'security', choices: [
-      { t: 'Poor: a reset clears the counter, and 10,000 values are few', ok: true, why: 'The real limit is how fast the device reboots. The limiter must persist across resets to bound guesses, and even then 4,320 guesses a day against 10,000 values is under three days.' },
-      { t: 'Good: three attempts out of 10,000 is a 0.03% chance', why: 'That is the chance for the first three guesses only. The device goes on to allow three more every minute, indefinitely.' },
-      { t: 'Good: 60 seconds is long enough to deter anyone', why: 'An automated sender is not deterred by waiting. The question is how many guesses fit into the time available.' },
-      { t: 'It cannot be assessed without knowing the PIN', why: 'Guessing resistance is a property of the space of possible secrets and the rate allowed, independent of the particular value.' },
-    ] },
-    { q: 'Which test would have caught `strncmp(input, pin, strlen(input)) == 0` before release?', kind: 'code', choices: [
-      { t: 'A negative test with an empty string and a one-character correct prefix', ok: true, why: 'Both must be denied. The defect only appears for inputs shorter than the secret, which positive tests and full-length wrong PINs never exercise.' },
-      { t: 'A positive test that submits the correct PIN', why: 'The correct PIN is accepted by both the defective and the correct implementation, so it cannot tell them apart.' },
-      { t: 'A negative test with a wrong PIN of the correct length', why: 'A full-length wrong PIN is compared in full and rejected, so the defective code passes this test.' },
-      { t: 'Running the correct-PIN test under AddressSanitizer and UBSan in a host build', why: 'No memory is accessed out of bounds here. The defect is in what the code decides, not where it reads or writes.' },
-    ] },
+}`,
+      kind: 'code',
+      choices: [
+        {
+          t: 'The attempt is recorded only after a failed comparison, so cutting power in between hides the guess',
+          ok: true,
+          why: 'The durable charge must come before the comparison, with a refund on success.',
+        },
+        {
+          t: '`failures` should be decremented rather than incremented',
+          why: 'Counting up to a limit and counting down from one are equivalent; the direction is not the defect.',
+        },
+        {
+          t: 'Writing to non-volatile memory on every failure wears out the flash, so the count should stay in RAM',
+          why: 'A RAM counter is cleared by a reset, which the person guessing controls. Wear is managed by limiting attempts, which is the purpose of the counter.',
+        },
+        {
+          t: 'Nothing: the failure is stored in non-volatile memory',
+          why: 'It is stored, but at a moment the adversary can prevent from being reached.',
+        },
+      ],
+    },
+    {
+      q: 'An engineer replaces `memcmp(tag, expect, 8) == 0` with a loop that ORs together the XOR of each byte pair and compares the result with zero at the end. Which property changed?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Execution time no longer depends on the position of the first differing byte',
+          ok: true,
+          why: 'Every byte is processed for every input, so the duration carries no information about how many leading bytes were right.',
+        },
+        {
+          t: 'The comparison now also authenticates the message length, because every byte is visited',
+          why: 'Both versions compare a fixed eight bytes. Length handling is a separate check.',
+        },
+        {
+          t: 'The comparison is faster for wrong tags, which are the common case',
+          why: 'It is slower for wrong tags, because it no longer stops early. That uniformity is the point.',
+        },
+        {
+          t: 'The tag is now encrypted by the XOR while it is being compared',
+          why: 'XOR with the expected value is arithmetic for finding differences, not encryption.',
+        },
+      ],
+    },
+    {
+      q: 'A product authenticates the service port with a 4-digit PIN and allows 3 attempts, after which it waits 60 seconds and allows 3 more. The counter is held in RAM. Roughly how is its guessing resistance best described?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Poor: a reset clears the counter, and 10,000 values are few',
+          ok: true,
+          why: 'The real limit is how fast the device reboots. The limiter must persist across resets to bound guesses, and even then 4,320 guesses a day against 10,000 values is under three days.',
+        },
+        {
+          t: 'Good: three attempts out of 10,000 is a 0.03% chance',
+          why: 'That is the chance for the first three guesses only. The device goes on to allow three more every minute, indefinitely.',
+        },
+        {
+          t: 'Good: 60 seconds is long enough to deter anyone',
+          why: 'An automated sender is not deterred by waiting. The question is how many guesses fit into the time available.',
+        },
+        {
+          t: 'It cannot be assessed without knowing the PIN',
+          why: 'Guessing resistance is a property of the space of possible secrets and the rate allowed, independent of the particular value.',
+        },
+      ],
+    },
+    {
+      q: 'Which test would have caught `strncmp(input, pin, strlen(input)) == 0` before release?',
+      kind: 'code',
+      choices: [
+        {
+          t: 'A negative test with an empty string and a one-character correct prefix',
+          ok: true,
+          why: 'Both must be denied. The defect only appears for inputs shorter than the secret, which positive tests and full-length wrong PINs never exercise.',
+        },
+        {
+          t: 'A positive test that submits the correct PIN',
+          why: 'The correct PIN is accepted by both the defective and the correct implementation, so it cannot tell them apart.',
+        },
+        {
+          t: 'A negative test with a wrong PIN of the correct length',
+          why: 'A full-length wrong PIN is compared in full and rejected, so the defective code passes this test.',
+        },
+        {
+          t: 'Running the correct-PIN test under AddressSanitizer and UBSan in a host build',
+          why: 'No memory is accessed out of bounds here. The defect is in what the code decides, not where it reads or writes.',
+        },
+      ],
+    },
   ],
 };
 export const TESTED = { CT_EQUAL, AUTH_TRY, PIN_CMP_FIXED };

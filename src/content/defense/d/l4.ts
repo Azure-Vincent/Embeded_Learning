@@ -51,7 +51,8 @@ export default {
   id: 'def-d-attack-to-control',
   title: 'Mapping attacks to controls and prioritising by risk',
   minutes: 60,
-  summary: 'A threat list says what could happen. An attack tree shows how; a control map shows what stops, notices and answers each step; a risk estimate under real constraints says what to fix first and what to write down as accepted.',
+  summary:
+    'A threat list says what could happen. An attack tree shows how; a control map shows what stops, notices and answers each step; a risk estimate under real constraints says what to fix first and what to write down as accepted.',
   skills: ['def-d-attack-tree', 'def-d-control-map', 'def-d-risk-rank'],
   blocks: [
     `## Why a threat list needs further analysis
@@ -72,8 +73,11 @@ Each addresses a real weakness. Choosing among them, and stating what is left op
 Everything here starts from the threat model. In one paragraph, as a reminder: **assets** are what would hurt if read, changed or made unavailable; a [[Trust boundary]] is a line across which you do not control what arrives; **entry points** are the places where something crosses such a line; and the [[Attack surface]] is the set of all entry points, physical ones included. If any of those is unfamiliar, revisit the earlier lesson first.
 
 For the worked example, the relevant slice of the Skylark model is its firmware-update path:`,
-    { t: 'ascii', caption: 'The fictional Skylark update path. Dashed lines are trust boundaries; numbered arrows are entry points.', text:
-`   vendor side              :   operator side                  :   vehicle
+    {
+      t: 'ascii',
+      caption:
+        'The fictional Skylark update path. Dashed lines are trust boundaries; numbered arrows are entry points.',
+      text: `   vendor side              :   operator side                  :   vehicle
                             :                                  :
   build + sign --> release  :   ground-station laptop          :   +-----------------------------+
   system           archive -(1)-> downloads package            :   | flight controller MCU       |
@@ -84,7 +88,8 @@ For the worked example, the relevant slice of the Skylark model is its firmware-
                             :                                  :   +-----------------------------+
 
   Assets: control of the vehicle in flight; the fleet's trust in vendor signatures;
-          the firmware itself (intellectual property); availability (the vehicle can fly).` },
+          the firmware itself (intellectual property); availability (the vehicle can fly).`,
+    },
     `## Describing attackers by capability and objective
 
 "A hacker" is not a design input. Two properties are: what the attacker can *reach and do*, and what they *want*.
@@ -124,19 +129,61 @@ Two rules of reading make the tree useful to a defender:
 - **To cut an OR node, you must block every child.** The attacker needs only one, and will take the cheapest.
 
 The cost of a path is set by its most demanding step; the cost of the objective is the cost of its cheapest path. A defence that makes an already expensive path more expensive changes nothing while a cheap path stays open.`,
-    { t: 'code', lang: 'text', status: 'pseudo', code: TREE, caption: 'Attack tree for one objective against the fictional Skylark update path. Each leaf carries the minimum capability it needs. This is an analysis aid drawn at mechanism level, not a procedure.', explain: [
-      { lines: '7-10', md: 'Branch 1.1 never touches the device. It is the subject of the **Secure coding gates, code signing and release integrity** lesson, and it defeats every on-device control because the resulting image is genuinely signed.' },
-      { lines: '12-15', md: 'An AND node. A flaw in a parser is only useful if crafted input can be delivered to it. The origin of this branch is an ordering error: untrusted data is parsed before it is authenticated.' },
-      { lines: '17', md: 'The **Fault injection and glitching** lesson in Embedded Security covers this leaf. It is listed so that the decision about it is explicit, not because it is the likely path.' },
-      { lines: '19-23', md: 'All three are needed. The attacker does not need a new flaw or a forged signature: every byte installed is authentic. This is the rollback weakness from the **Secure firmware updates** lesson, seen as a path.' },
-      { lines: '25-28', md: 'Paths that go around the updater. If secure boot verifies the image at every start, writing the flash is not sufficient by itself and 3.2 needs a further step; an open debug port usually gives much more than flash access.' },
-    ] },
-    { t: 'predict', q: 'Branch 2 is an AND of three leaves: obtain an old signed package (2.1), the device accepts a lower version (2.2), exploit the old flaw (2.3). The team can afford to work on one leaf. Which choice cuts the branch most reliably?', choices: [
-      { t: 'Block 2.2: make the device refuse versions below a stored floor', ok: true, why: 'Any one blocked leaf cuts an AND node, so pick the leaf that is fully under your control and can be tested. The version check is in your bootloader and has a clear pass/fail test.' },
-      { t: 'Block 2.1: delete old packages from the download archive, so nobody can obtain one', why: 'Copies already downloaded cannot be recalled, and every customer who updated holds one. Withdrawal is worth doing, but it does not make the leaf unreachable.' },
-      { t: 'Block 2.3: fix every flaw in every old release, so reinstalling one gains nothing', why: 'Old releases are fixed by being replaced, which is what the attacker is undoing. Flaws not yet known in old code cannot be fixed in advance.' },
-      { t: 'All three must be blocked, because leaving any leaf open leaves the branch open', why: 'That is the rule for an OR node. Under AND the attacker needs every leaf, so one reliable block is enough.' },
-    ], reveal: 'The tree turns "rollback is a risk" into a choice between three places to intervene, and shows that they are not equally good. Withdrawing old packages is still a sensible *additional* measure; it costs almost nothing and removes the easiest source. The reliable cut is the one enforced on the device.' },
+    {
+      t: 'code',
+      lang: 'text',
+      status: 'pseudo',
+      code: TREE,
+      caption:
+        'Attack tree for one objective against the fictional Skylark update path. Each leaf carries the minimum capability it needs. This is an analysis aid drawn at mechanism level, not a procedure.',
+      explain: [
+        {
+          lines: '7-10',
+          md: 'Branch 1.1 never touches the device. It is the subject of the **Secure coding gates, code signing and release integrity** lesson, and it defeats every on-device control because the resulting image is genuinely signed.',
+        },
+        {
+          lines: '12-15',
+          md: 'An AND node. A flaw in a parser is only useful if crafted input can be delivered to it. The origin of this branch is an ordering error: untrusted data is parsed before it is authenticated.',
+        },
+        {
+          lines: '17',
+          md: 'The **Fault injection and glitching** lesson in Embedded Security covers this leaf. It is listed so that the decision about it is explicit, not because it is the likely path.',
+        },
+        {
+          lines: '19-23',
+          md: 'All three are needed. The attacker does not need a new flaw or a forged signature: every byte installed is authentic. This is the rollback weakness from the **Secure firmware updates** lesson, seen as a path.',
+        },
+        {
+          lines: '25-28',
+          md: 'Paths that go around the updater. If secure boot verifies the image at every start, writing the flash is not sufficient by itself and 3.2 needs a further step; an open debug port usually gives much more than flash access.',
+        },
+      ],
+    },
+    {
+      t: 'predict',
+      q: 'Branch 2 is an AND of three leaves: obtain an old signed package (2.1), the device accepts a lower version (2.2), exploit the old flaw (2.3). The team can afford to work on one leaf. Which choice cuts the branch most reliably?',
+      choices: [
+        {
+          t: 'Block 2.2: make the device refuse versions below a stored floor',
+          ok: true,
+          why: 'Any one blocked leaf cuts an AND node, so pick the leaf that is fully under your control and can be tested. The version check is in your bootloader and has a clear pass/fail test.',
+        },
+        {
+          t: 'Block 2.1: delete old packages from the download archive, so nobody can obtain one',
+          why: 'Copies already downloaded cannot be recalled, and every customer who updated holds one. Withdrawal is worth doing, but it does not make the leaf unreachable.',
+        },
+        {
+          t: 'Block 2.3: fix every flaw in every old release, so reinstalling one gains nothing',
+          why: 'Old releases are fixed by being replaced, which is what the attacker is undoing. Flaws not yet known in old code cannot be fixed in advance.',
+        },
+        {
+          t: 'All three must be blocked, because leaving any leaf open leaves the branch open',
+          why: 'That is the rule for an OR node. Under AND the attacker needs every leaf, so one reliable block is enough.',
+        },
+      ],
+      reveal:
+        'The tree turns "rollback is a risk" into a choice between three places to intervene, and shows that they are not equally good. Withdrawing old packages is still a sensible *additional* measure; it costs almost nothing and removes the easiest source. The reliable cut is the one enforced on the device.',
+    },
     `## From steps to controls
 
 A [[Security control]] is anything that changes the outcome of an attack step. Sort controls by *when* they act:
@@ -179,7 +226,12 @@ Your tree contains the steps *you* thought of. Public catalogues exist so that y
 How to use them. With EMB3D, list your device's properties (has a debug port, has a bootloader that accepts updates, has a radio, stores keys in flash) and read the threats attached to each; any threat that is not already a leaf in a tree or a line marked "not applicable, because..." is a gap in your analysis. Its mitigations are grouped by how demanding they are to implement, which helps when planning. With CWE, tag each finding from review or testing with its weakness class, as the **Memory-safety defects: buffer overflows** lesson did; the class entry tells you what else to look for. ATT&CK for ICS describes behaviour across a whole plant or vehicle system more than weaknesses inside one device; use it when your device is a component of such a system and you are deciding what it should log and report.
 
 These catalogues are revised regularly and their identifiers change between versions, so cite the version you used and look entries up at the source; this lesson deliberately quotes none.`,
-    { t: 'callout', kind: 'mistake', title: 'Using a catalogue as the threat model', md: `A team exports every entry of a catalogue into a spreadsheet, writes "mitigated" or "N/A" in each row, and files it as the threat model. The result is long, looks thorough and is useless for decisions: it contains no assets, no attacker, no paths, and no way to tell which of three hundred rows matters for this product. Catalogues are generic by design. Start from your assets, attackers and trees; then use the catalogue to ask "what did we miss?". The direction matters: your model first, the checklist second.` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Using a catalogue as the threat model',
+      md: `A team exports every entry of a catalogue into a spreadsheet, writes "mitigated" or "N/A" in each row, and files it as the threat model. The result is long, looks thorough and is useless for decisions: it contains no assets, no attacker, no paths, and no way to tell which of three hundred rows matters for this product. Catalogues are generic by design. Start from your assets, attackers and trees; then use the catalogue to ask "what did we miss?". The direction matters: your model first, the checklist second.`,
+    },
     `## Estimating risk under real constraints
 
 Risk combines two estimates: how **likely** is it that this path is used successfully, and how bad is the **impact** if it is? Neither can be measured for a product that has not been attacked yet. What you can do is define ordinal scales with written criteria, so that two people rate the same path the same way and the reasoning is open to challenge.
@@ -195,13 +247,29 @@ Risk combines two estimates: how **likely** is it that this path is used success
 Multiplying the two gives a number for sorting. Treat it as that and no more: the scales are ordinal, so 12 is not "twice as bad" as 6, and two risks with the same product can be very different things (frequent and trivial, or rare and catastrophic). When a ranking by score disagrees with the team's judgement, look at why. Sometimes the judgement is bias and sometimes the scale is missing something, and either is worth finding out. Keep the highest-impact rows in view whatever their score. NIST SP 800-30 describes risk assessment of this kind in general; the automotive standard ISO/SAE 21434 rates *attack feasibility* in a comparable way.
 
 Each risk goes into a risk register: one row per risk with its path, scores, controls, the estimate after controls, and what remains.`,
-    { t: 'code', lang: 'text', status: 'pseudo', code: RISK_ROW, caption: 'One row of a risk register for the fictional product. Scores use the scales above.', explain: [
-      { lines: '1-4', md: 'The risk is tied to a tree branch, an asset and an attacker description, so anyone can re-derive the scores.' },
-      { lines: '5-7', md: 'One control of each type. The preventive one carries its cost.' },
-      { lines: '9', md: 'What the controls do not cover, with a pointer to the row that does.' },
-      { lines: '10-11', md: 'The constraint the control imposes on the product. Whether a version floor consumes one-time-programmable bits depends on the chip and the bootloader design; check yours.' },
-      { lines: '12', md: 'A control without a test is a hope. The test identifier links the register to the verification plan.' },
-    ] },
+    {
+      t: 'code',
+      lang: 'text',
+      status: 'pseudo',
+      code: RISK_ROW,
+      caption: 'One row of a risk register for the fictional product. Scores use the scales above.',
+      explain: [
+        {
+          lines: '1-4',
+          md: 'The risk is tied to a tree branch, an asset and an attacker description, so anyone can re-derive the scores.',
+        },
+        { lines: '5-7', md: 'One control of each type. The preventive one carries its cost.' },
+        { lines: '9', md: 'What the controls do not cover, with a pointer to the row that does.' },
+        {
+          lines: '10-11',
+          md: 'The constraint the control imposes on the product. Whether a version floor consumes one-time-programmable bits depends on the chip and the bootloader design; check yours.',
+        },
+        {
+          lines: '12',
+          md: 'A control without a test is a hope. The test identifier links the register to the verification plan.',
+        },
+      ],
+    },
     `### The constraints
 
 A server team can usually add a control and pay for it in money. An embedded team pays in resources the product does not have spare, and a control that breaks the product's purpose will be removed by the next engineer. For each candidate control, write the cost in these terms:
@@ -211,7 +279,11 @@ A server team can usually add a control and pay for it in money. An embedded tea
 - **Memory.** A/B update slots need about twice the application flash. A verification library needs code space and stack. Measure with the map file and the stack-usage methods from Firmware Engineering.
 - **Boot time.** Hashing the whole image at every start delays the moment the device does its job. For a flight controller that must recover from a brown-out reset in the air, that delay is a safety parameter. Measure it on your target; do not estimate it.
 - **Safety.** Security instinct says *fail closed*: on any doubt, stop. A vehicle in flight has no safe "stop". A control whose response is to halt, reset or refuse commands can itself create the hazard.`,
-    { t: 'callout', kind: 'decision', title: 'What should the flight controller do when a security check fails in flight?', md: `The case to decide: the application detects, while airborne, that an update package is being offered with a bad signature, or that a runtime integrity check has failed.
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'What should the flight controller do when a security check fails in flight?',
+      md: `The case to decide: the application detects, while airborne, that an update package is being offered with a bad signature, or that a runtime integrity check has failed.
 
 **Option A: halt or reset immediately.** The standard fail-closed answer, and the right one on the ground. In the air it converts a security event into a loss of control. It also hands an adjacent attacker a way to bring the vehicle down by sending garbage: the control becomes the attack.
 
@@ -219,7 +291,8 @@ A server team can usually add a control and pay for it in money. An embedded tea
 
 **Option C, chosen: degrade, record, and defer.** In flight the controller refuses the update outright (updates are only accepted on the ground, with the motors disarmed), keeps flying on the running image, counts and reports the event to the ground station, and limits how often it will even examine such packages. After landing it refuses to arm again until the event has been reviewed.
 
-The general rule: decide the *safe state* for each operating mode first, with the people responsible for safety, and then design each security response to move towards that state. "Fail closed" means "fail to the safe state", and the safe state depends on whether the vehicle is on the bench or in the air.` },
+The general rule: decide the *safe state* for each operating mode first, with the people responsible for safety, and then design each security response to move towards that state. "Fail closed" means "fail to the safe state", and the safe state depends on whether the vehicle is on the bench or in the air.`,
+    },
     `## Choosing what to fix first, and recording what remains
 
 With trees, a control map and scored risks, the ordering follows a short procedure:
@@ -232,9 +305,18 @@ With trees, a control map and scored risks, the ordering follows a short procedu
 6. **Write down the [[Residual risk]]** for everything not fully treated: what remains, why, who accepted it, and when it will be looked at again.
 
 Now build the model yourself before ranking the candidate fixes.`,
-    { t: 'widget', name: 'threat-model', props: { template: 'blank' }, title: 'Threat model worksheet: Skylark update path', caption: 'Enter the assets, attacker descriptions (capability and objective), entry points 1 to 5 from the diagram, the tree leaves as threats, and one preventive, detective and responsive control per leaf as mitigations. The worksheet checks which areas you have mentioned; it does not judge your tree. Save it to your notebook: the exercise below uses it.' },
+    {
+      t: 'widget',
+      name: 'threat-model',
+      props: { template: 'blank' },
+      title: 'Threat model worksheet: Skylark update path',
+      caption:
+        'Enter the assets, attacker descriptions (capability and objective), entry points 1 to 5 from the diagram, the tree leaves as threats, and one preventive, detective and responsive control per leaf as mitigations. The worksheet checks which areas you have mentioned; it does not judge your tree. Save it to your notebook: the exercise below uses it.',
+    },
     { t: 'callout', kind: 'note', md: PAPER },
-    { t: 'exercise', prompt: `The Skylark team has **8 engineer-weeks**. Five candidate mitigations have been costed, and each risk scored before and after using the scales in this lesson.
+    {
+      t: 'exercise',
+      prompt: `The Skylark team has **8 engineer-weeks**. Five candidate mitigations have been costed, and each risk scored before and after using the scales in this lesson.
 
 | | Mitigation | Tree leaf | Cost (weeks) | Risk before (L × I) | Risk after (L × I) |
 |---|---|---|---|---|---|
@@ -246,11 +328,14 @@ Now build the model yourself before ranking the candidate fixes.`,
 
 Mitigations cannot be partly done. **Choose the set that gives the largest total reduction in risk score within 8 weeks, and enter that total reduction.**
 
-Then, on paper: write the order in which you would implement your chosen set and justify it; say what you would do about each mitigation you left out; and name one way in which the score-based answer could mislead the team.`, hints: [
-      'Work out the reduction for each row (before minus after) and divide by its cost. Start with the best ratio.',
-      'Reductions are 5, 8, 12, 4 and 10. After taking the best three ratios you have used 7 weeks. Does anything fit in the last week? Does swapping one item for a more expensive one do better?',
-      'For the written part: which left-out risk has the highest impact? And look again at what M4 depends on.',
-    ], answer: { type: 'number', value: 30, tol: 0 }, solution: `**Total reduction: 30**, from **M3 + M5 + M2** (1 + 3 + 3 = 7 weeks).
+Then, on paper: write the order in which you would implement your chosen set and justify it; say what you would do about each mitigation you left out; and name one way in which the score-based answer could mislead the team.`,
+      hints: [
+        'Work out the reduction for each row (before minus after) and divide by its cost. Start with the best ratio.',
+        'Reductions are 5, 8, 12, 4 and 10. After taking the best three ratios you have used 7 weeks. Does anything fit in the last week? Does swapping one item for a more expensive one do better?',
+        'For the written part: which left-out risk has the highest impact? And look again at what M4 depends on.',
+      ],
+      answer: { type: 'number', value: 30, tol: 0 },
+      solution: `**Total reduction: 30**, from **M3 + M5 + M2** (1 + 3 + 3 = 7 weeks).
 
 | | Reduction | Cost | Reduction per week |
 |---|---|---|---|
@@ -275,7 +360,8 @@ No other affordable set beats it: M3 + M5 + M1 uses all 8 weeks for 27; M3 + M2 
 - The scales are ordinal. Adding reductions treats "12" and "5 + 4 + 3" as the same, which they are not.
 - M1's likelihood of 2 is a guess about insiders and vendor infrastructure, the least knowable number in the table, attached to the worst impact.
 - The score for M5 assumes the control works as designed; verify-before-parse changes the updater's memory needs (the whole package must be staged or the format redesigned so the signature can be checked incrementally), a constraint the table does not show.
-- A reduction in score is only real if the control is verified. Each chosen mitigation needs its test in the plan.` },
+- A reduction in score is only real if the control is verified. Each chosen mitigation needs its test in the plan.`,
+    },
     `## Verifying the defence
 
 The analysis is finished only when each line of it can be checked.
@@ -291,63 +377,217 @@ The analysis is finished only when each line of it can be checked.
 Given: the same vehicle carries a payload bay with a CAN connector, so that customers can attach their own cameras and sensors. Payloads send status frames and may request power. A requested new feature lets a payload ask the flight controller to hold position while it takes a measurement.
 
 Build the analysis for the objective *"a malicious or faulty payload causes the vehicle to leave its flight plan"*. Write the attacker description (which of the five capability levels does a device plugged into the bay have, and who puts it there?). Draw a tree with at least two branches under an OR and at least one AND node; recall from the CAN material in Communication Protocols that any node on the bus can transmit any identifier. Fill a control map with at least one preventive, one detective and one responsive control per leaf, and for each control state its cost against one of the five constraints. Decide the safe state for a rejected or implausible hold request in flight. Finally, write the residual-risk statement you would ask the product owner to sign. Do this on paper; if you have two CAN nodes of your own, the detective control is something you can prototype on them.`,
-    { t: 'refs', items: [
-      { title: 'MITRE EMB3D: threat model for embedded devices', url: 'https://emb3d.mitre.org/', note: 'device properties, threats and tiered mitigations' },
-      { title: 'MITRE CWE: Common Weakness Enumeration', url: 'https://cwe.mitre.org/', note: 'includes hardware weakness classes' },
-      { title: 'MITRE ATT&CK for ICS matrix', url: 'https://attack.mitre.org/matrices/ics/' },
-      { title: 'NIST SP 800-30 Rev. 1: Guide for Conducting Risk Assessments', url: 'https://csrc.nist.gov/pubs/sp/800/30/r1/final' },
-      { title: 'ISO/SAE 21434: Road vehicles: Cybersecurity engineering', url: 'https://www.iso.org/', note: 'threat analysis and risk assessment with attack-feasibility rating; standard by title, search the ISO catalogue' },
-      { title: 'OWASP Threat Modeling', url: 'https://owasp.org/www-community/Threat_Modeling' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'MITRE EMB3D: threat model for embedded devices',
+          url: 'https://emb3d.mitre.org/',
+          note: 'device properties, threats and tiered mitigations',
+        },
+        {
+          title: 'MITRE CWE: Common Weakness Enumeration',
+          url: 'https://cwe.mitre.org/',
+          note: 'includes hardware weakness classes',
+        },
+        { title: 'MITRE ATT&CK for ICS matrix', url: 'https://attack.mitre.org/matrices/ics/' },
+        {
+          title: 'NIST SP 800-30 Rev. 1: Guide for Conducting Risk Assessments',
+          url: 'https://csrc.nist.gov/pubs/sp/800/30/r1/final',
+        },
+        {
+          title: 'ISO/SAE 21434: Road vehicles: Cybersecurity engineering',
+          url: 'https://www.iso.org/',
+          note: 'threat analysis and risk assessment with attack-feasibility rating; standard by title, search the ISO catalogue',
+        },
+        { title: 'OWASP Threat Modeling', url: 'https://owasp.org/www-community/Threat_Modeling' },
+      ],
+    },
   ],
   quiz: [
-    { q: 'In an attack tree, a node "install an old release and exploit it" has three children joined by AND. A separate node "bypass the updater" has two children joined by OR. The team can fully block exactly one leaf under each. What is the result?', kind: 'concept', choices: [
-      { t: 'The AND node is cut; the OR node is still open through its other child', ok: true, why: 'An AND node needs every child, so one block stops it. An OR node needs only one child, so the unblocked one remains a path.' },
-      { t: 'Both nodes are cut, because each has lost one of the steps it lists', why: 'Under OR the listed steps are alternatives. Removing one alternative leaves the other fully usable.' },
-      { t: 'Neither node is cut, because a tree is only cut when every leaf is blocked', why: 'That would make AND and OR identical. Where all steps are required, removing any one is sufficient.' },
-      { t: 'The OR node is cut; the AND node is still open, since two of its three steps remain', why: 'Two remaining steps out of three required do not complete the path. It is the alternatives case that survives a single block.' },
-    ] },
-    { q: 'A product is sold in shops. Its threat model rates "attacker with physical access and basic tools" as very unlikely "because they would need to get hold of a device". What is wrong with the rating?', kind: 'security', choices: [
-      { t: 'Getting a device costs only its purchase price, so possession is the cheapest capability', ok: true, why: 'For a retail product, possession is the cheapest capability there is. Likelihood should reflect what the path needs, and here it needs a purchase and a debug probe.' },
-      { t: 'Nothing; physical attacks are rare compared with remote ones and can be rated low for any product', why: 'How common an attack class is across all products says little about a device anyone can buy and open at home.' },
-      { t: 'Physical attackers always have a laboratory, so the rating should say "laboratory" instead', why: 'Opening a case and connecting to a header needs only hand tools. Collapsing the two levels hides the cheap path.' },
-      { t: 'Likelihood should not be rated at all, because only impact matters in embedded systems', why: 'Without a likelihood estimate every high-impact path looks equally urgent, and no ordering is possible.' },
-    ] },
-    { q: 'For the leaf "crafted update package delivered over the radio link", which set gives one control of each type: preventive, detective, responsive?', kind: 'security', choices: [
-      { t: 'Verify the signature before parsing; count rejected packages; lock updates after repeated failures', ok: true, why: 'The first stops the step, the second makes attempts visible, and the third limits what a persistent attacker can do once detected.' },
-      { t: 'Verify the signature before parsing; authenticate the update command; refuse updates in flight', why: 'All three act before the step succeeds. If one is bypassed, nothing here notices or reacts.' },
-      { t: 'Count rejected packages; log the sender address; report statistics to the ground station', why: 'These make the activity visible in three ways and do nothing to stop it or to limit it.' },
-      { t: 'Encrypt the package; compress the package; add a CRC to the package', why: 'Compression and a CRC are not security controls, and none of these detects or responds to a hostile sender.' },
-    ] },
-    { q: 'You want to check whether your device\'s threat model has missed any threat that applies to "a device with an exposed debug port, external flash and a wireless update mechanism". Which public catalogue is organised for exactly that lookup?', kind: 'concept', choices: [
-      { t: 'MITRE EMB3D, because it is organised by the properties a device has', ok: true, why: 'It ties threats to the properties an embedded device has and maps each to mitigations, so a feature list leads directly to candidate threats.' },
-      { t: 'CWE, because it lists every device feature together with the attacks against it', why: 'CWE classifies kinds of weakness in design and code. It is entered from a defect, not from a list of device features.' },
-      { t: 'ATT&CK for ICS, because it is the catalogue of embedded hardware weaknesses', why: 'It describes adversary behaviour across industrial control systems during an operation, not the weaknesses inside one device.' },
-      { t: 'The CVE list, because every applicable threat already has a published identifier', why: 'CVE records name specific flaws in specific products. A threat that has not yet produced a flaw in your code has no record.' },
-    ] },
-    { q: 'A reviewer finds that a length field is used in a subtraction before being checked, so a short frame produces a very large count. Why label the finding with its CWE class as well as fixing the line?', kind: 'code', choices: [
-      { t: 'The class tells you what related defects to search for and how to detect them', ok: true, why: 'One instance usually has relatives written by the same hand. The class entry describes the pattern, detection methods and mitigations, which turns one fix into a rule.' },
-      { t: 'A CWE label is required before a compiler will accept a security fix', why: 'Compilers know nothing of weakness classes. The label is for people and tracking tools.' },
-      { t: 'The label raises the CVSS score, which gets the fix scheduled sooner', why: 'A weakness class describes the kind of mistake. Severity scoring is a separate assessment of one vulnerability.' },
-      { t: 'Labelling proves the defect is exploitable, which the fix alone would not show', why: 'A class name says what kind of mistake it is. Whether this instance can be exploited depends on reachability and context.' },
-    ] },
-    { q: 'Two risks both score 10: (A) likelihood 5, impact 2: owners can unlock a paid feature on their own unit; (B) likelihood 2, impact 5: a leaked signing key compromises the fleet. How should the register treat them?', kind: 'arch', choices: [
-      { t: 'As different problems; B needs an explicit answer despite the equal score', ok: true, why: 'The product of two ordinal scales is a sorting aid. A rare, unrecoverable, fleet-wide outcome warrants a decision by someone accountable even when a frequent minor one scores the same.' },
-      { t: 'As equal, because equal scores mean equal risk by definition of the method', why: 'The scales are ordinal labels, not measurements, so equal products do not imply equal consequences.' },
-      { t: 'A first, because a likelihood of 5 means it is certain to happen and certainty outranks severity', why: 'Frequency of a low-impact event can be tolerated or priced in. It does not outrank an outcome the company might not survive.' },
-      { t: 'Neither, because a score of 10 out of 25 is below half and can be ignored', why: 'No threshold on the product alone can justify ignoring a row whose impact is at the top of the scale.' },
-    ] },
-    { q: 'A flight controller detects, while airborne, that its telemetry link is being sent malformed update packages. Which response fits the lesson\'s rule about safe states?', kind: 'arch', choices: [
-      { t: 'Keep flying, refuse updates, record and report, and block re-arming after landing', ok: true, why: 'The safe state in the air is continued controlled flight. The security response moves towards that state while preserving the evidence and denying the attacker a retry on the ground.' },
-      { t: 'Reset at once into the bootloader, because fail closed means stopping at the first sign of attack', why: 'A reset in flight is loss of control. It would let anyone in radio range bring the vehicle down by sending noise.' },
-      { t: 'Erase the keys immediately, because tamper response should destroy secrets when attacked', why: 'Bad packages on a radio link are not evidence that the hardware has been opened, and a keyless controller in flight has lost its authenticated command link.' },
-      { t: 'Ignore the packages silently, because logging in flight wastes processor time', why: 'A counter and a status flag cost almost nothing, and without them the attempt leaves no trace for anyone to act on.' },
-    ] },
-    { q: 'After the budget is spent, one high-impact risk has no implemented control. What makes leaving it acceptable from a process point of view?', kind: 'concept', choices: [
-      { t: 'A residual-risk entry with reasons, an owner, interim measures and a review date', ok: true, why: 'The gap is then a visible decision that someone accountable has taken and will revisit, not an omission waiting to be discovered.' },
-      { t: 'Removing the row from the register, so that the document shows only treated risks', why: 'Deleting the row hides the exposure from the people who would have to respond to it.' },
-      { t: 'Lowering its likelihood score until it falls below the action threshold', why: 'Changing a number without changing the system alters the paperwork and leaves the path as open as before.' },
-      { t: 'Noting that the public catalogues rate that threat as low maturity', why: 'A catalogue\'s general maturity rating is not an assessment of this product, and it is not a decision by its owner.' },
-    ] },
+    {
+      q: 'In an attack tree, a node "install an old release and exploit it" has three children joined by AND. A separate node "bypass the updater" has two children joined by OR. The team can fully block exactly one leaf under each. What is the result?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'The AND node is cut; the OR node is still open through its other child',
+          ok: true,
+          why: 'An AND node needs every child, so one block stops it. An OR node needs only one child, so the unblocked one remains a path.',
+        },
+        {
+          t: 'Both nodes are cut, because each has lost one of the steps it lists',
+          why: 'Under OR the listed steps are alternatives. Removing one alternative leaves the other fully usable.',
+        },
+        {
+          t: 'Neither node is cut, because a tree is only cut when every leaf is blocked',
+          why: 'That would make AND and OR identical. Where all steps are required, removing any one is sufficient.',
+        },
+        {
+          t: 'The OR node is cut; the AND node is still open, since two of its three steps remain',
+          why: 'Two remaining steps out of three required do not complete the path. It is the alternatives case that survives a single block.',
+        },
+      ],
+    },
+    {
+      q: 'A product is sold in shops. Its threat model rates "attacker with physical access and basic tools" as very unlikely "because they would need to get hold of a device". What is wrong with the rating?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Getting a device costs only its purchase price, so possession is the cheapest capability',
+          ok: true,
+          why: 'For a retail product, possession is the cheapest capability there is. Likelihood should reflect what the path needs, and here it needs a purchase and a debug probe.',
+        },
+        {
+          t: 'Nothing; physical attacks are rare compared with remote ones and can be rated low for any product',
+          why: 'How common an attack class is across all products says little about a device anyone can buy and open at home.',
+        },
+        {
+          t: 'Physical attackers always have a laboratory, so the rating should say "laboratory" instead',
+          why: 'Opening a case and connecting to a header needs only hand tools. Collapsing the two levels hides the cheap path.',
+        },
+        {
+          t: 'Likelihood should not be rated at all, because only impact matters in embedded systems',
+          why: 'Without a likelihood estimate every high-impact path looks equally urgent, and no ordering is possible.',
+        },
+      ],
+    },
+    {
+      q: 'For the leaf "crafted update package delivered over the radio link", which set gives one control of each type: preventive, detective, responsive?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Verify the signature before parsing; count rejected packages; lock updates after repeated failures',
+          ok: true,
+          why: 'The first stops the step, the second makes attempts visible, and the third limits what a persistent attacker can do once detected.',
+        },
+        {
+          t: 'Verify the signature before parsing; authenticate the update command; refuse updates in flight',
+          why: 'All three act before the step succeeds. If one is bypassed, nothing here notices or reacts.',
+        },
+        {
+          t: 'Count rejected packages; log the sender address; report statistics to the ground station',
+          why: 'These make the activity visible in three ways and do nothing to stop it or to limit it.',
+        },
+        {
+          t: 'Encrypt the package; compress the package; add a CRC to the package',
+          why: 'Compression and a CRC are not security controls, and none of these detects or responds to a hostile sender.',
+        },
+      ],
+    },
+    {
+      q: 'You want to check whether your device\'s threat model has missed any threat that applies to "a device with an exposed debug port, external flash and a wireless update mechanism". Which public catalogue is organised for exactly that lookup?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'MITRE EMB3D, because it is organised by the properties a device has',
+          ok: true,
+          why: 'It ties threats to the properties an embedded device has and maps each to mitigations, so a feature list leads directly to candidate threats.',
+        },
+        {
+          t: 'CWE, because it lists every device feature together with the attacks against it',
+          why: 'CWE classifies kinds of weakness in design and code. It is entered from a defect, not from a list of device features.',
+        },
+        {
+          t: 'ATT&CK for ICS, because it is the catalogue of embedded hardware weaknesses',
+          why: 'It describes adversary behaviour across industrial control systems during an operation, not the weaknesses inside one device.',
+        },
+        {
+          t: 'The CVE list, because every applicable threat already has a published identifier',
+          why: 'CVE records name specific flaws in specific products. A threat that has not yet produced a flaw in your code has no record.',
+        },
+      ],
+    },
+    {
+      q: 'A reviewer finds that a length field is used in a subtraction before being checked, so a short frame produces a very large count. Why label the finding with its CWE class as well as fixing the line?',
+      kind: 'code',
+      choices: [
+        {
+          t: 'The class tells you what related defects to search for and how to detect them',
+          ok: true,
+          why: 'One instance usually has relatives written by the same hand. The class entry describes the pattern, detection methods and mitigations, which turns one fix into a rule.',
+        },
+        {
+          t: 'A CWE label is required before a compiler will accept a security fix',
+          why: 'Compilers know nothing of weakness classes. The label is for people and tracking tools.',
+        },
+        {
+          t: 'The label raises the CVSS score, which gets the fix scheduled sooner',
+          why: 'A weakness class describes the kind of mistake. Severity scoring is a separate assessment of one vulnerability.',
+        },
+        {
+          t: 'Labelling proves the defect is exploitable, which the fix alone would not show',
+          why: 'A class name says what kind of mistake it is. Whether this instance can be exploited depends on reachability and context.',
+        },
+      ],
+    },
+    {
+      q: 'Two risks both score 10: (A) likelihood 5, impact 2: owners can unlock a paid feature on their own unit; (B) likelihood 2, impact 5: a leaked signing key compromises the fleet. How should the register treat them?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'As different problems; B needs an explicit answer despite the equal score',
+          ok: true,
+          why: 'The product of two ordinal scales is a sorting aid. A rare, unrecoverable, fleet-wide outcome warrants a decision by someone accountable even when a frequent minor one scores the same.',
+        },
+        {
+          t: 'As equal, because equal scores mean equal risk by definition of the method',
+          why: 'The scales are ordinal labels, not measurements, so equal products do not imply equal consequences.',
+        },
+        {
+          t: 'A first, because a likelihood of 5 means it is certain to happen and certainty outranks severity',
+          why: 'Frequency of a low-impact event can be tolerated or priced in. It does not outrank an outcome the company might not survive.',
+        },
+        {
+          t: 'Neither, because a score of 10 out of 25 is below half and can be ignored',
+          why: 'No threshold on the product alone can justify ignoring a row whose impact is at the top of the scale.',
+        },
+      ],
+    },
+    {
+      q: "A flight controller detects, while airborne, that its telemetry link is being sent malformed update packages. Which response fits the lesson's rule about safe states?",
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Keep flying, refuse updates, record and report, and block re-arming after landing',
+          ok: true,
+          why: 'The safe state in the air is continued controlled flight. The security response moves towards that state while preserving the evidence and denying the attacker a retry on the ground.',
+        },
+        {
+          t: 'Reset at once into the bootloader, because fail closed means stopping at the first sign of attack',
+          why: 'A reset in flight is loss of control. It would let anyone in radio range bring the vehicle down by sending noise.',
+        },
+        {
+          t: 'Erase the keys immediately, because tamper response should destroy secrets when attacked',
+          why: 'Bad packages on a radio link are not evidence that the hardware has been opened, and a keyless controller in flight has lost its authenticated command link.',
+        },
+        {
+          t: 'Ignore the packages silently, because logging in flight wastes processor time',
+          why: 'A counter and a status flag cost almost nothing, and without them the attempt leaves no trace for anyone to act on.',
+        },
+      ],
+    },
+    {
+      q: 'After the budget is spent, one high-impact risk has no implemented control. What makes leaving it acceptable from a process point of view?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'A residual-risk entry with reasons, an owner, interim measures and a review date',
+          ok: true,
+          why: 'The gap is then a visible decision that someone accountable has taken and will revisit, not an omission waiting to be discovered.',
+        },
+        {
+          t: 'Removing the row from the register, so that the document shows only treated risks',
+          why: 'Deleting the row hides the exposure from the people who would have to respond to it.',
+        },
+        {
+          t: 'Lowering its likelihood score until it falls below the action threshold',
+          why: 'Changing a number without changing the system alters the paperwork and leaves the path as open as before.',
+        },
+        {
+          t: 'Noting that the public catalogues rate that threat as low maturity',
+          why: "A catalogue's general maturity rating is not an assessment of this product, and it is not a decision by its owner.",
+        },
+      ],
+    },
   ],
 };

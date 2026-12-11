@@ -7,7 +7,8 @@ const cModel = {
   id: 'ec-c-model',
   title: 'C for people who already program',
   minutes: 60,
-  summary: 'What the compiler does with your source, how wide each type really is, and the conversion rules that silently change your numbers.',
+  summary:
+    'What the compiler does with your source, how wide each type really is, and the conversion rules that silently change your numbers.',
   skills: ['ec-fixed-width', 'ec-predict-conversions', 'ec-split-header-source'],
   blocks: [
     `## How C differs from managed languages
@@ -16,7 +17,8 @@ C is a thin layer over the machine. A variable is a fixed number of bytes at a f
 instructions, and the rules for mixing types were designed around what a CPU register can do. Python, JavaScript and
 Java hide these details. In C they decide what a program does, and code written with the habits of a managed language
 compiles and then misbehaves. For example, this loop is meant to send 300 calibration pulses:`,
-    code(C`
+    code(
+      C`
 #include <stdint.h>
 
 void send_pulses(void)
@@ -25,7 +27,10 @@ void send_pulses(void)
         pulse();
     }
 }
-`, 'pseudo', { caption: 'It compiles. It never returns.' }),
+`,
+      'pseudo',
+      { caption: 'It compiles. It never returns.' },
+    ),
     `In Python an integer grows as needed. In C a \`uint8_t\` is
 exactly eight bits of storage. It can hold 0 to 255, so \`i < 300\` is true for every value \`i\` can ever have. After 255
 the increment wraps to 0 and the loop carries on. GCC will warn about it (\`comparison is always true due to limited
@@ -58,8 +63,10 @@ That is the whole reason header files exist.
 A header (\`uart.h\`) carries declarations so that any file can \`#include\` it and call the functions. Exactly one source
 file (\`uart.c\`) carries the definitions. Break the rule in either direction and the linker tells you: no definition gives
 \`undefined reference\`, two definitions give \`multiple definition\`.`,
-    { t: 'ascii', caption: 'A two-file module. main.c never sees uart.c; it sees only the declarations in uart.h.', text:
-`uart.h   (declarations: the interface)        uart.c   (definitions: the implementation)
+    {
+      t: 'ascii',
+      caption: 'A two-file module. main.c never sees uart.c; it sees only the declarations in uart.h.',
+      text: `uart.h   (declarations: the interface)        uart.c   (definitions: the implementation)
 ---------------------------------------       ----------------------------------------
 #ifndef UART_H                                #include "uart.h"
 #define UART_H
@@ -73,7 +80,8 @@ void uart_putc(char c);                       void uart_putc(char c)        { ..
 main.c:   #include "uart.h"   ...   uart_putc('A');
           compile main.c -> main.o  (hole: uart_putc)
           compile uart.c -> uart.o  (provides: uart_init, uart_putc)
-          link main.o + uart.o -> firmware.elf` },
+          link main.o + uart.o -> firmware.elf`,
+    },
     `The \`#ifndef UART_H\` / \`#define\` / \`#endif\` wrapper is an **include guard**. Because \`#include\` is text pasting,
 a header included twice (directly and through another header) would otherwise declare its types twice.
 
@@ -107,11 +115,15 @@ types** from \`<stdint.h>\`:
 | \`uint32_t\` / \`int32_t\` | 32 bits | 0…4 294 967 295 / about ±2.1 × 10⁹ |
 | \`uint64_t\` / \`int64_t\` | 64 bits | — |
 | \`size_t\` (from \`<stddef.h>\`) | pointer-sized, unsigned | the type of \`sizeof\` and of object sizes |`,
-    { t: 'callout', kind: 'decision', title: 'Which integer type?', md:
-`- A value with a width fixed by hardware or a protocol (a register, a packet field, a sample): **\`uintN_t\`** of exactly that width.
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Which integer type?',
+      md: `- A value with a width fixed by hardware or a protocol (a register, a packet field, a sample): **\`uintN_t\`** of exactly that width.
 - A size or an array index: **\`size_t\`**.
 - A small loop counter or general arithmetic: plain \`int\` or \`uint32_t\` is fine and usually fastest on a 32-bit core. A \`uint8_t\` counter saves nothing in a register and adds wrap-around risk.
-- Bit patterns: always **unsigned**. Shifts and masks on signed values have corner cases covered in the bitwise lesson.` },
+- Bit patterns: always **unsigned**. Shifts and masks on signed values have corner cases covered in the bitwise lesson.`,
+    },
     `## The rules that change your numbers
 
 ### Integer promotion
@@ -147,7 +159,8 @@ Those three terms have precise meanings and you will meet them in every later le
 
 "It worked in the debug build" is the usual signature of undefined behaviour. Nothing checks for it at run time on a
 microcontroller. There is no exception, no stack trace, only whatever the generated instructions happen to do.`,
-    code(C`
+    code(
+      C`
 #include <stdint.h>
 #include <stdio.h>
 
@@ -171,14 +184,29 @@ int main(void)
            sizeof(char), sizeof(short), sizeof(int), sizeof(long), sizeof(void *));
     return 0;
 }
-`, 'host-tested', {
-      caption: 'On the 64-bit Linux host used to check this lesson the output is: sum8=44 sum=300 / x=4464 / n < u is 1 / n < u is 0 / sizeof: char=1 short=2 int=4 long=8 ptr=8. On a 32-bit MCU the last line ends long=4 ptr=4.',
-      explain: [
-        { lines: '7', md: 'Both operands are promoted to `int`, the CPU adds two full registers to get 300 (`0x12C`), and the store keeps only the low byte `0x2C` = 44.' },
-        { lines: '12', md: '`x += 10000` is `x = (uint16_t)((int)x + 10000)`. The result 70000 is `0x11170`; the low 16 bits are `0x1170` = 4464.' },
-        { lines: '17-18', md: 'Written plainly as `n < u`, the compiler converts `n` to `unsigned` first. `-Wextra` reports it as "comparison of integer expressions of different signedness". The two lines spell out both interpretations so the file compiles without that warning.' },
-      ] }),
-    { t: 'predict',
+`,
+      'host-tested',
+      {
+        caption:
+          'On the 64-bit Linux host used to check this lesson the output is: sum8=44 sum=300 / x=4464 / n < u is 1 / n < u is 0 / sizeof: char=1 short=2 int=4 long=8 ptr=8. On a 32-bit MCU the last line ends long=4 ptr=4.',
+        explain: [
+          {
+            lines: '7',
+            md: 'Both operands are promoted to `int`, the CPU adds two full registers to get 300 (`0x12C`), and the store keeps only the low byte `0x2C` = 44.',
+          },
+          {
+            lines: '12',
+            md: '`x += 10000` is `x = (uint16_t)((int)x + 10000)`. The result 70000 is `0x11170`; the low 16 bits are `0x1170` = 4464.',
+          },
+          {
+            lines: '17-18',
+            md: 'Written plainly as `n < u`, the compiler converts `n` to `unsigned` first. `-Wextra` reports it as "comparison of integer expressions of different signedness". The two lines spell out both interpretations so the file compiles without that warning.',
+          },
+        ],
+      },
+    ),
+    {
+      t: 'predict',
       q: 'This function is meant to return the average of two 8-bit ADC samples. What does `average(200, 100)` return?',
       code: C`
 uint8_t average(uint8_t a, uint8_t b)
@@ -186,12 +214,27 @@ uint8_t average(uint8_t a, uint8_t b)
     return (a + b) / 2;
 }`,
       choices: [
-        { t: '150', ok: true, why: 'Both operands are promoted to `int`, so the sum is 300 with no loss, the division gives 150, and 150 fits in the `uint8_t` return value. Promotion saved this code. It would break if the operands were `uint32_t` near their maximum, because then there is no wider type to promote to.' },
-        { t: '22', why: 'That would be the answer if the addition were done in 8 bits (300 wraps to 44, halved is 22). C never does arithmetic narrower than `int`: operands are promoted first.' },
-        { t: '44', why: '44 is 300 truncated to 8 bits, but the truncation happens only when a value is stored into a `uint8_t`, and here the division happens before that.' },
-        { t: 'It is undefined behaviour', why: 'Undefined behaviour needs signed overflow of the promoted type. 300 is nowhere near the limit of `int`.' },
+        {
+          t: '150',
+          ok: true,
+          why: 'Both operands are promoted to `int`, so the sum is 300 with no loss, the division gives 150, and 150 fits in the `uint8_t` return value. Promotion saved this code. It would break if the operands were `uint32_t` near their maximum, because then there is no wider type to promote to.',
+        },
+        {
+          t: '22',
+          why: 'That would be the answer if the addition were done in 8 bits (300 wraps to 44, halved is 22). C never does arithmetic narrower than `int`: operands are promoted first.',
+        },
+        {
+          t: '44',
+          why: '44 is 300 truncated to 8 bits, but the truncation happens only when a value is stored into a `uint8_t`, and here the division happens before that.',
+        },
+        {
+          t: 'It is undefined behaviour',
+          why: 'Undefined behaviour needs signed overflow of the promoted type. 300 is nowhere near the limit of `int`.',
+        },
       ],
-      reveal: 'Promotion to `int` is why small-type arithmetic usually "just works", and also why the bug moves to wherever the value is stored or compared.' },
+      reveal:
+        'Promotion to `int` is why small-type arithmetic usually "just works", and also why the bug moves to wherever the value is stored or compared.',
+    },
     clab({
       title: 'Read: widths and conversions on Bench-MCU',
       prompt: `**Predict first.** Write down the six lines this program prints on Bench-MCU (32-bit, \`int\` and \`long\` both 4 bytes, pointers 4 bytes). Then run it and compare. Explain every line you got wrong before moving on.`,
@@ -264,10 +307,12 @@ int main(void)
     return 0;
 }
 `,
-      tests: [{ name: 'output matches the conversion rules', stdout: '44 300\n-16\n0\n-1 is NOT less than 1\n4\n4 4 4\n' }],
+      tests: [
+        { name: 'output matches the conversion rules', stdout: '44 300\n-16\n0\n-1 is NOT less than 1\n4\n4 4 4\n' },
+      ],
       hints: [
         'Work each expression in two stages: first the arithmetic at the width of `int` (or wider), then the store into the destination type.',
-        '`0xF0` is 240. An `int8_t` holds −128…127, so the stored bit pattern `1111 0000` is read as a two\'s complement number: 240 − 256.',
+        "`0xF0` is 240. An `int8_t` holds −128…127, so the stored bit pattern `1111 0000` is read as a two's complement number: 240 − 256.",
         'For `n < u`, the signed operand is converted to unsigned before the comparison. What is −1 as a 32-bit unsigned value?',
       ],
       explain: `Line by line: 300 truncated to 8 bits is 44, kept as \`int\` it is 300. \`0xF0\` as a signed byte is −16. \`0xFFFFFFFF + 1\` wraps to 0, which is defined for unsigned types. \`-1\` becomes 4 294 967 295 in the comparison, so it is not less than 1. 250 + 10 = 260, minus 256 is 4. Every basic type from \`int\` up to a pointer is 4 bytes on a 32-bit MCU; on your PC \`long\` and pointers are 8.`,
@@ -288,7 +333,8 @@ what is *not* checked.
 
 \`#define\` does not create a variable or a function. It records a text replacement that is applied before the compiler
 parses anything. That makes macros useful for constants and register addresses, and treacherous when they take arguments:`,
-    code(C`
+    code(
+      C`
 #include <stdio.h>
 
 #define BAD_DOUBLE(x)  x + x
@@ -300,12 +346,19 @@ int main(void)
     printf("%d\n", 10 * GOOD_DOUBLE(3));   /* expands to 10 * ((3) + (3)) */
     return 0;
 }
-`, 'host-tested', { caption: 'Prints 33, then 60. The macro argument and the whole expansion both need parentheses.' }),
-    { t: 'callout', kind: 'mistake', title: 'Macro arguments are evaluated every time they appear', md:
-`\`GOOD_DOUBLE(read_adc())\` expands to \`((read_adc()) + (read_adc()))\` and starts **two** conversions. \`GOOD_DOUBLE(i++)\`
+`,
+      'host-tested',
+      { caption: 'Prints 33, then 60. The macro argument and the whole expansion both need parentheses.' },
+    ),
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Macro arguments are evaluated every time they appear',
+      md: `\`GOOD_DOUBLE(read_adc())\` expands to \`((read_adc()) + (read_adc()))\` and starts **two** conversions. \`GOOD_DOUBLE(i++)\`
 modifies \`i\` twice with no **sequence point** between the two changes (a sequence point is a place, such as the end of a full expression or the \`;\` of a statement, where all earlier side effects are guaranteed complete), which is undefined behaviour. When a macro behaves like a function,
 write a \`static inline\` function instead: it is type-checked, evaluates each argument once, and compiles to the same
-instructions.` },
+instructions.`,
+    },
     clab({
       title: 'Debug: the countdown that runs off the start of the buffer',
       prompt: `\`print_reversed\` should print the bytes of a buffer from last to first. Run it: it does not stop at index 0. Find out why the loop condition can never be false, fix the loop, and make sure it also handles a length of 0.
@@ -413,14 +466,18 @@ int main(void)
       ],
       explain: `The buggy macro printed 70 (\`20 + 5 * 10\`) and 2000 (\`(1000 / 5) * 10\`). Two sets of parentheses fix two different problems: \`(ms)\` protects against low-precedence operators inside the argument, the outer pair protects against operators around the macro use. A \`static inline uint32_t ms_to_ticks(uint32_t ms)\` has neither problem.`,
     }),
-    { t: 'exercise',
-      prompt: 'A battery monitor on an MCU with a **16-bit** `int` computes `uint32_t mv = adc * 3300 / 4095;` where `adc` is a `uint16_t` holding 4000. The intended result is 3223. Explain what goes wrong and give the smallest change that fixes it on every target.',
+    {
+      t: 'exercise',
+      prompt:
+        'A battery monitor on an MCU with a **16-bit** `int` computes `uint32_t mv = adc * 3300 / 4095;` where `adc` is a `uint16_t` holding 4000. The intended result is 3223. Explain what goes wrong and give the smallest change that fixes it on every target.',
       hints: [
         'What is the type of `adc * 3300` after promotion on a target where `int` is 16 bits? Is 13 200 000 representable in it?',
         'On that target a `uint16_t` cannot be represented in a 16-bit `int`, so it promotes to `unsigned int`, also 16 bits. The multiplication wraps modulo 65 536 before the result is ever widened.',
         'The type of the *destination* does not affect how the right-hand side is computed. Make one operand 32 bits wide before multiplying.',
       ],
-      solution: 'The multiplication is carried out in 16-bit `unsigned int`, so 4000 × 3300 = 13 200 000 wraps to 13 200 000 mod 65 536 = 27 264, and 27 264 / 4095 = 6. The assignment to `uint32_t` happens after the damage. Fix: `uint32_t mv = (uint32_t)adc * 3300u / 4095u;` (or write the constant as `3300UL`). On a 32-bit MCU the original line happens to work because `int` is wide enough, which is exactly why this bug survives until the code is ported.' },
+      solution:
+        'The multiplication is carried out in 16-bit `unsigned int`, so 4000 × 3300 = 13 200 000 wraps to 13 200 000 mod 65 536 = 27 264, and 27 264 / 4095 = 6. The assignment to `uint32_t` happens after the damage. Fix: `uint32_t mv = (uint32_t)adc * 3300u / 4095u;` (or write the constant as `3300UL`). On a 32-bit MCU the original line happens to work because `int` is wide enough, which is exactly why this bug survives until the code is ported.',
+    },
     `## A harder case: the same line on two targets
 
 Code is routinely developed on one chip and reused on another. Consider \`uint32_t elapsed = now - start;\` where both are
@@ -431,52 +488,162 @@ Code is routinely developed on one chip and reused on another. Consider \`uint32
 
 The rule to take away: decide the width in which each calculation must happen and state it with a cast or a correctly
 typed intermediate variable. Do not let the promotion rules decide for you.`,
-    { t: 'refs', items: [
-      { title: 'ISO/IEC 9899:201x committee draft N1570 (C11)', url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf', note: '§6.3.1 conversions, §3.4 behaviour definitions, §5.1.1.2 translation phases' },
-      { title: 'GCC manual: C implementation-defined behaviour — integers', url: 'https://gcc.gnu.org/onlinedocs/gcc/Integers-implementation.html' },
-      { title: 'SEI CERT C: INT30-C, INT31-C, INT02-C', url: 'https://wiki.sei.cmu.edu/confluence/display/c/SEI+CERT+C+Coding+Standard' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'ISO/IEC 9899:201x committee draft N1570 (C11)',
+          url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf',
+          note: '§6.3.1 conversions, §3.4 behaviour definitions, §5.1.1.2 translation phases',
+        },
+        {
+          title: 'GCC manual: C implementation-defined behaviour — integers',
+          url: 'https://gcc.gnu.org/onlinedocs/gcc/Integers-implementation.html',
+        },
+        {
+          title: 'SEI CERT C: INT30-C, INT31-C, INT02-C',
+          url: 'https://wiki.sei.cmu.edu/confluence/display/c/SEI+CERT+C+Coding+Standard',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'The linker reports `undefined reference to \'adc_read\'`. The file that calls it includes `adc.h`, which declares the function. What is the most likely cause?', kind: 'concept', choices: [
-      { t: 'No object file in the link defines `adc_read`', ok: true, why: 'The compiler was satisfied by the declaration. The linker found no object file that *defines* the symbol.' },
-      { t: 'The header `adc.h` is missing its include guard', why: 'A missing guard causes duplicate declarations or redefinition errors at compile time. It cannot make a definition disappear at link time.' },
-      { t: 'The function was called before it was declared', why: 'That is diagnosed by the compiler as an implicit declaration, one step earlier than the linker.' },
-      { t: 'The return type in the header does not match the definition', why: 'A mismatched declaration is a compile-time conflict (if the definition is visible) or silent misbehaviour. The symbol name would still resolve.' },
-    ] },
-    { q: 'What does this print on a 32-bit MCU?', code: C`
+    {
+      q: "The linker reports `undefined reference to 'adc_read'`. The file that calls it includes `adc.h`, which declares the function. What is the most likely cause?",
+      kind: 'concept',
+      choices: [
+        {
+          t: 'No object file in the link defines `adc_read`',
+          ok: true,
+          why: 'The compiler was satisfied by the declaration. The linker found no object file that *defines* the symbol.',
+        },
+        {
+          t: 'The header `adc.h` is missing its include guard',
+          why: 'A missing guard causes duplicate declarations or redefinition errors at compile time. It cannot make a definition disappear at link time.',
+        },
+        {
+          t: 'The function was called before it was declared',
+          why: 'That is diagnosed by the compiler as an implicit declaration, one step earlier than the linker.',
+        },
+        {
+          t: 'The return type in the header does not match the definition',
+          why: 'A mismatched declaration is a compile-time conflict (if the definition is visible) or silent misbehaviour. The symbol name would still resolve.',
+        },
+      ],
+    },
+    {
+      q: 'What does this print on a 32-bit MCU?',
+      code: C`
 uint8_t x = 0;
 x = x - 1;
-printf("%d\n", x);`, kind: 'code', choices: [
-      { t: '255', ok: true, why: '`x - 1` is computed as `int` and equals −1. Storing −1 into a `uint8_t` keeps the low eight bits, `0xFF`.' },
-      { t: '-1', why: 'The subtraction does produce −1 as an `int`, but the result is stored back into an unsigned 8-bit variable before it is printed.' },
-      { t: '4294967295', why: 'That would be −1 converted to a 32-bit unsigned type. The variable is only 8 bits wide.' },
-      { t: 'Undefined behaviour', why: 'Conversion to an unsigned type is fully defined: the value is reduced modulo 2⁸.' },
-    ] },
-    { q: 'A protocol document says a packet starts with "a 16-bit length, then a 32-bit sequence number". Which declarations express that reliably on every compiler?', kind: 'concept', choices: [
-      { t: '`uint16_t length; uint32_t sequence;`', ok: true, why: 'Fixed-width types have exactly the stated width on every implementation that provides them.' },
-      { t: '`short length; long sequence;`', why: '`long` is 4 bytes on a 32-bit MCU and 8 on 64-bit Linux, so host-side test tools would disagree with the firmware.' },
-      { t: '`int length; int sequence;`', why: '`int` is 16 bits on small MCUs and 32 on larger ones. Neither field would have a dependable width.' },
-      { t: '`unsigned length; unsigned long long sequence;`', why: 'Both have only minimum widths, and on common targets these are 32 and 64 bits, not 16 and 32.' },
-    ] },
-    { q: 'A function checks a user-supplied index with `if (index < sizeof(table))`, where `index` is an `int` holding −1. What happens?', kind: 'security', choices: [
-      { t: 'The check fails, because −1 is converted to a huge unsigned value', ok: true, why: '`sizeof` yields `size_t`, an unsigned type, so the signed operand is converted. Here the conversion happens to reject the bad index; reverse the comparison or mix in arithmetic and the same rule lets bad values through.' },
-      { t: 'The check passes, because −1 is less than any size a table can have', why: 'That is the mathematical answer. C compares after converting both sides to a common type, and the common type here is unsigned.' },
-      { t: 'The compiler rejects the comparison of an `int` with a `size_t`', why: 'Mixed comparisons are legal C. At most you get a warning with `-Wextra`.' },
-      { t: 'The behaviour is undefined, because a negative index is compared', why: 'Signed-to-unsigned conversion is well defined (modulo 2ⁿ). It is surprising, not undefined.' },
-    ] },
-    { q: 'Which statement about undefined behaviour is correct?', kind: 'concept', choices: [
-      { t: 'The compiler may assume it never happens, so the visible effect can change with optimisation level', ok: true, why: 'Optimisers reason "this cannot overflow / cannot be NULL here" and delete or reorder code on that basis.' },
-      { t: 'It always causes a HardFault or a reset on a microcontroller', why: 'A fault is one possible outcome. Silent corruption or apparently correct operation are just as allowed and more common.' },
-      { t: 'The compiler must document what it does in each case it meets', why: 'That obligation belongs to implementation-defined behaviour. For undefined behaviour there is no requirement at all.' },
-      { t: 'It only matters on desktop compilers; embedded compilers generate what you wrote', why: 'Embedded toolchains are the same GCC and Clang with the same optimiser. `-O2` and `-Os` are the normal settings for firmware.' },
-    ] },
-    { q: 'What does `SQUARE(n + 1)` evaluate to when `n` is 3?', code: '#define SQUARE(x) x * x', kind: 'code', choices: [
-      { t: '7', ok: true, why: 'The text becomes `n + 1 * n + 1`, which is `3 + 3 + 1`.' },
-      { t: '16', why: 'That is what a function would return. A macro substitutes text, and without parentheses the multiplication binds tighter than the additions.' },
-      { t: '10', why: 'Check the expansion again: there is only one multiplication, `1 * n`.' },
-      { t: 'It does not compile', why: 'The expansion `n + 1 * n + 1` is a perfectly valid expression, which is what makes this bug hard to see.' },
-    ] },
+printf("%d\n", x);`,
+      kind: 'code',
+      choices: [
+        {
+          t: '255',
+          ok: true,
+          why: '`x - 1` is computed as `int` and equals −1. Storing −1 into a `uint8_t` keeps the low eight bits, `0xFF`.',
+        },
+        {
+          t: '-1',
+          why: 'The subtraction does produce −1 as an `int`, but the result is stored back into an unsigned 8-bit variable before it is printed.',
+        },
+        {
+          t: '4294967295',
+          why: 'That would be −1 converted to a 32-bit unsigned type. The variable is only 8 bits wide.',
+        },
+        {
+          t: 'Undefined behaviour',
+          why: 'Conversion to an unsigned type is fully defined: the value is reduced modulo 2⁸.',
+        },
+      ],
+    },
+    {
+      q: 'A protocol document says a packet starts with "a 16-bit length, then a 32-bit sequence number". Which declarations express that reliably on every compiler?',
+      kind: 'concept',
+      choices: [
+        {
+          t: '`uint16_t length; uint32_t sequence;`',
+          ok: true,
+          why: 'Fixed-width types have exactly the stated width on every implementation that provides them.',
+        },
+        {
+          t: '`short length; long sequence;`',
+          why: '`long` is 4 bytes on a 32-bit MCU and 8 on 64-bit Linux, so host-side test tools would disagree with the firmware.',
+        },
+        {
+          t: '`int length; int sequence;`',
+          why: '`int` is 16 bits on small MCUs and 32 on larger ones. Neither field would have a dependable width.',
+        },
+        {
+          t: '`unsigned length; unsigned long long sequence;`',
+          why: 'Both have only minimum widths, and on common targets these are 32 and 64 bits, not 16 and 32.',
+        },
+      ],
+    },
+    {
+      q: 'A function checks a user-supplied index with `if (index < sizeof(table))`, where `index` is an `int` holding −1. What happens?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'The check fails, because −1 is converted to a huge unsigned value',
+          ok: true,
+          why: '`sizeof` yields `size_t`, an unsigned type, so the signed operand is converted. Here the conversion happens to reject the bad index; reverse the comparison or mix in arithmetic and the same rule lets bad values through.',
+        },
+        {
+          t: 'The check passes, because −1 is less than any size a table can have',
+          why: 'That is the mathematical answer. C compares after converting both sides to a common type, and the common type here is unsigned.',
+        },
+        {
+          t: 'The compiler rejects the comparison of an `int` with a `size_t`',
+          why: 'Mixed comparisons are legal C. At most you get a warning with `-Wextra`.',
+        },
+        {
+          t: 'The behaviour is undefined, because a negative index is compared',
+          why: 'Signed-to-unsigned conversion is well defined (modulo 2ⁿ). It is surprising, not undefined.',
+        },
+      ],
+    },
+    {
+      q: 'Which statement about undefined behaviour is correct?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'The compiler may assume it never happens, so the visible effect can change with optimisation level',
+          ok: true,
+          why: 'Optimisers reason "this cannot overflow / cannot be NULL here" and delete or reorder code on that basis.',
+        },
+        {
+          t: 'It always causes a HardFault or a reset on a microcontroller',
+          why: 'A fault is one possible outcome. Silent corruption or apparently correct operation are just as allowed and more common.',
+        },
+        {
+          t: 'The compiler must document what it does in each case it meets',
+          why: 'That obligation belongs to implementation-defined behaviour. For undefined behaviour there is no requirement at all.',
+        },
+        {
+          t: 'It only matters on desktop compilers; embedded compilers generate what you wrote',
+          why: 'Embedded toolchains are the same GCC and Clang with the same optimiser. `-O2` and `-Os` are the normal settings for firmware.',
+        },
+      ],
+    },
+    {
+      q: 'What does `SQUARE(n + 1)` evaluate to when `n` is 3?',
+      code: '#define SQUARE(x) x * x',
+      kind: 'code',
+      choices: [
+        { t: '7', ok: true, why: 'The text becomes `n + 1 * n + 1`, which is `3 + 3 + 1`.' },
+        {
+          t: '16',
+          why: 'That is what a function would return. A macro substitutes text, and without parentheses the multiplication binds tighter than the additions.',
+        },
+        { t: '10', why: 'Check the expansion again: there is only one multiplication, `1 * n`.' },
+        {
+          t: 'It does not compile',
+          why: 'The expansion `n + 1 * n + 1` is a perfectly valid expression, which is what makes this bug hard to see.',
+        },
+      ],
+    },
   ],
 };
 
@@ -516,20 +683,24 @@ Two operators do all the work:
 
 The \`*\` in a declaration (\`uint32_t *p\`) is not the dereference operator. It is part of the type and means "\`p\` is a
 pointer to \`uint32_t\`".`,
-    { t: 'ascii', caption: 'After `uint32_t x = 5; uint32_t *p = &x;` on a 32-bit little-endian MCU. The addresses are examples.', text:
-`address       contents (bytes)        C name     value
+    {
+      t: 'ascii',
+      caption: 'After `uint32_t x = 5; uint32_t *p = &x;` on a 32-bit little-endian MCU. The addresses are examples.',
+      text: `address       contents (bytes)        C name     value
 0x2000FFF8    05 00 00 00             x          5
 0x2000FFF4    F8 FF 00 20             p          0x2000FFF8   (the address of x)
 
 *p = 7;   -> CPU loads 0x2000FFF8 from p, then stores 07 00 00 00 at that address
-x         -> now 7` },
+x         -> now 7`,
+    },
     `On a 32-bit MCU every pointer is 4 bytes, whatever it points to, because an address is 32 bits.
 
 ## On hardware: a register is a dereferenced constant address
 
 A peripheral register is not a variable. Nobody declared it and it has no name the linker knows. You manufacture a
 pointer from the number in the datasheet with a cast:`,
-    code(C`
+    code(
+      C`
 #include <stdint.h>
 
 #define GPIO_OUT_ADDR 0x40000004u
@@ -543,15 +714,30 @@ void led_on(void)
 /* The same thing folded into one macro, as vendor headers do: */
 #define GPIO_OUT (*(volatile uint32_t *)0x40000004u)
 /* GPIO_OUT = 1u << 5; */
-`, 'reviewed', {
-      caption: 'Written against docs/BENCH_MCU.md. It compiles on a PC, but running it there would crash: address 0x40000004 is only a register on Bench-MCU. Try it in the lab below.',
-      explain: [
-        { lines: '7', md: 'The cast turns the integer `0x40000004` into "pointer to a 32-bit unsigned object at that address". `volatile` tells the compiler that this object can change, or have effects, outside the program\'s view; it has its own lesson.' },
-        { lines: '8', md: 'The CPU executes a 32-bit store. The address decodes to the GPIO block on the peripheral bus rather than to RAM, so the value lands in the output latch and pin 5 goes high.' },
-        { lines: '12', md: 'Read the macro from the inside out: the number, cast to a pointer, dereferenced. The result behaves like a variable called `GPIO_OUT`.' },
-      ] }),
+`,
+      'reviewed',
+      {
+        caption:
+          'Written against docs/BENCH_MCU.md. It compiles on a PC, but running it there would crash: address 0x40000004 is only a register on Bench-MCU. Try it in the lab below.',
+        explain: [
+          {
+            lines: '7',
+            md: 'The cast turns the integer `0x40000004` into "pointer to a 32-bit unsigned object at that address". `volatile` tells the compiler that this object can change, or have effects, outside the program\'s view; it has its own lesson.',
+          },
+          {
+            lines: '8',
+            md: 'The CPU executes a 32-bit store. The address decodes to the GPIO block on the peripheral bus rather than to RAM, so the value lands in the output latch and pin 5 goes high.',
+          },
+          {
+            lines: '12',
+            md: 'Read the macro from the inside out: the number, cast to a pointer, dereferenced. The result behaves like a variable called `GPIO_OUT`.',
+          },
+        ],
+      },
+    ),
     `## Worked example: out parameters`,
-    code(C`
+    code(
+      C`
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -577,14 +763,27 @@ int main(void)
     }
     return 0;
 }
-`, 'host-tested', {
-      caption: 'Prints "ok, 1650 mV" then "rejected, mv still 1650".',
-      explain: [
-        { lines: '6', md: 'The return value carries success or failure. The result travels through `mv_out`, a copy of the *address* of the caller\'s variable.' },
-        { lines: '8', md: 'A function that receives a pointer from elsewhere checks it before use. `NULL` is the conventional "points at nothing" value.' },
-        { lines: '11', md: 'One store through the pointer writes into `mv` in `main`\'s stack frame.' },
-        { lines: '18', md: '`&mv` passes the address. Passing `mv` would be a type error; passing an uninitialised pointer variable would compile and write to a random address.' },
-      ] }),
+`,
+      'host-tested',
+      {
+        caption: 'Prints "ok, 1650 mV" then "rejected, mv still 1650".',
+        explain: [
+          {
+            lines: '6',
+            md: "The return value carries success or failure. The result travels through `mv_out`, a copy of the *address* of the caller's variable.",
+          },
+          {
+            lines: '8',
+            md: 'A function that receives a pointer from elsewhere checks it before use. `NULL` is the conventional "points at nothing" value.',
+          },
+          { lines: '11', md: "One store through the pointer writes into `mv` in `main`'s stack frame." },
+          {
+            lines: '18',
+            md: '`&mv` passes the address. Passing `mv` would be a type error; passing an uninitialised pointer variable would compile and write to a random address.',
+          },
+        ],
+      },
+    ),
     `## NULL, and why it is weaker on a microcontroller
 
 \`NULL\` is a pointer value guaranteed not to point at any object. Dereferencing it is undefined behaviour. On a PC the
@@ -614,11 +813,16 @@ There are two things that can be read-only: the pointer, and what it points at. 
 \`const uint8_t *data\` in a parameter list is a promise from the function, checked by the compiler, that it will not modify the
 caller's buffer. Use it on every pointer parameter that is only read. It documents the interface and lets callers pass
 data that lives in flash.`,
-    { t: 'callout', kind: 'mistake', title: 'Declaring a pointer is not the same as having somewhere to point', md:
-`\`uint32_t *result; read_sensor(result);\` passes whatever bytes happened to be in the local variable \`result\`. The
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Declaring a pointer is not the same as having somewhere to point',
+      md: `\`uint32_t *result; read_sensor(result);\` passes whatever bytes happened to be in the local variable \`result\`. The
 function then writes four bytes to that arbitrary address. The correct form is \`uint32_t result; read_sensor(&result);\`.
-A second classic: \`int *a, b;\` declares one pointer and one \`int\`, because the \`*\` binds to the name, not to the type.` },
-    { t: 'predict',
+A second classic: \`int *a, b;\` declares one pointer and one \`int\`, because the \`*\` binds to the name, not to the type.`,
+    },
+    {
+      t: 'predict',
       q: 'What does this program print?',
       code: C`
 void reset(uint32_t value) { value = 0; }
@@ -632,12 +836,23 @@ int main(void)
     printf("%u %u\n", a, b);
 }`,
       choices: [
-        { t: '42 0', ok: true, why: '`reset` zeroes its own copy of 42, which is discarded on return. `clear` receives the address of `b` and stores 0 there.' },
-        { t: '0 0', why: 'This assumes arguments are passed by reference, as objects are in Java or Python. C copies the value of every argument, including the 42.' },
-        { t: '42 42', why: '`clear` does not change its local pointer; it writes through it, and the write lands in `main`\'s `b`.' },
+        {
+          t: '42 0',
+          ok: true,
+          why: '`reset` zeroes its own copy of 42, which is discarded on return. `clear` receives the address of `b` and stores 0 there.',
+        },
+        {
+          t: '0 0',
+          why: 'This assumes arguments are passed by reference, as objects are in Java or Python. C copies the value of every argument, including the 42.',
+        },
+        {
+          t: '42 42',
+          why: "`clear` does not change its local pointer; it writes through it, and the write lands in `main`'s `b`.",
+        },
         { t: '0 42', why: 'Check which function was given an address. Only that one can reach a variable in `main`.' },
       ],
-      reveal: 'C has only pass-by-value. "Pass by reference" is done by hand: pass the value of an address.' },
+      reveal: 'C has only pass-by-value. "Pass by reference" is done by hand: pass the value of an address.',
+    },
     clab({
       title: 'Read: follow the pointers',
       prompt: `**Predict first.** Draw three boxes for \`level\`, \`other\` and \`p\`, and update them line by line. Write down the five lines of output, then run the program.`,
@@ -784,10 +999,16 @@ int main(void)
     return 0;
 }
 `,
-      tests: [{ name: 'results, divide by zero and NULL handling', stdout: '17 / 5: ok=1 q=3 r=2\n100 / 10: ok=1 q=10 r=0\n7 / 0: ok=0 q=-1 r=-1\nnull q: ok=0\nnull r: ok=0 only=-1\n' }],
+      tests: [
+        {
+          name: 'results, divide by zero and NULL handling',
+          stdout:
+            '17 / 5: ok=1 q=3 r=2\n100 / 10: ok=1 q=10 r=0\n7 / 0: ok=0 q=-1 r=-1\nnull q: ok=0\nnull r: ok=0 only=-1\n',
+        },
+      ],
       hints: [
         'What does the caller see if the function stores `*q` and only then discovers that `r` is NULL? In what order must the checks and the stores come?',
-        'Do every check before the first store. Inside the function `q` is an address; `*q = a / b;` stores into the caller\'s variable.',
+        "Do every check before the first store. Inside the function `q` is an address; `*q = a / b;` stores into the caller's variable.",
         'The whole body is one `if` with three conditions joined by `||`, two stores, and `return true;`.',
       ],
       explain: `Validate, then commit. The \`7 / 0\` line shows \`q\` and \`r\` still at −1: a failed call left the caller's variables alone. The last line needs both NULL checks to happen before any store, otherwise \`only\` would have been overwritten with 4. Integer division by zero is undefined behaviour in C (so is \`INT_MIN / -1\`, whose result does not fit), and on a Cortex-M it can raise a UsageFault if the divide-by-zero trap is enabled. The last call is made in its own statement on purpose: written as \`printf("…", divmod(8, 2, &only, NULL), only)\`, the compiler would be free to read \`only\` before or after the call.`,
@@ -857,19 +1078,23 @@ int main(void)
 `,
       tests: [{ name: 'three numbers are parsed', stdout: '12 345 6\n' }],
       hints: [
-        'Which variable does `cursor++` change: `main`\'s `p`, or something else? Check by printing `*p` in `main` right after the first call.',
-        '`cursor++` inside the function advances a *copy* of `p`. The caller\'s `p` still points at the `1`.',
-        'To change a caller\'s `int` you pass `int *`. To change a caller\'s `const char *` you pass a pointer to it: `const char **`. Inside the function, `*cursor` is the caller\'s pointer and `**cursor` is the current character. Copy `*cursor` to a local, walk the local, then store it back with `*cursor = s;`.',
+        "Which variable does `cursor++` change: `main`'s `p`, or something else? Check by printing `*p` in `main` right after the first call.",
+        "`cursor++` inside the function advances a *copy* of `p`. The caller's `p` still points at the `1`.",
+        "To change a caller's `int` you pass `int *`. To change a caller's `const char *` you pass a pointer to it: `const char **`. Inside the function, `*cursor` is the caller's pointer and `**cursor` is the current character. Copy `*cursor` to a local, walk the local, then store it back with `*cursor = s;`.",
       ],
       explain: `Pointers are passed by value like everything else. The fix is one more level of indirection: the function receives the address of the caller's cursor and stores the advanced position through it. Working on a local copy and writing back once is easier to read than \`(**cursor)\` everywhere. Standard-library \`strtoul(str, &end, 10)\` uses the same pattern.`,
     }),
-    { t: 'exercise',
-      prompt: 'A function is declared `void log_frame(const uint8_t *const frame, size_t len);`. State which of these lines inside the function compile, and why: (a) `frame[0] = 0;` (b) `frame++;` (c) `uint8_t first = frame[0];` (d) `const uint8_t *q = frame + 1;`',
+    {
+      t: 'exercise',
+      prompt:
+        'A function is declared `void log_frame(const uint8_t *const frame, size_t len);`. State which of these lines inside the function compile, and why: (a) `frame[0] = 0;` (b) `frame++;` (c) `uint8_t first = frame[0];` (d) `const uint8_t *q = frame + 1;`',
       hints: [
         'Split the declaration at the `*`. To the left is what is pointed at, to the right is the pointer itself.',
         '`const uint8_t` on the left: the bytes are read-only through this pointer. `*const` on the right: the pointer variable cannot be re-aimed.',
       ],
-      solution: '(a) does not compile: the pointed-to bytes are `const`. (b) does not compile: the pointer itself is `const`. (c) compiles: reading is always allowed. (d) compiles: it creates a *new* pointer; `frame` is not modified, and `q` keeps the promise not to write to the bytes.' },
+      solution:
+        '(a) does not compile: the pointed-to bytes are `const`. (b) does not compile: the pointer itself is `const`. (c) compiles: reading is always allowed. (d) compiles: it creates a *new* pointer; `frame` is not modified, and `q` keeps the promise not to write to the bytes.',
+    },
     `## A harder case: who owns the memory?
 
 A pointer says where something is. It says nothing about **how long it stays there**. Consider a function that formats
@@ -878,49 +1103,141 @@ exists once the function returns; the next function call reuses those bytes. The
 the string it prints depends on what ran in between. You will fix exactly this bug in the allocation lesson. For now,
 adopt the habit that prevents it: for every pointer, be able to name the object it points at and when that object stops
 existing.`,
-    { t: 'refs', items: [
-      { title: 'C11 draft N1570 §6.5.3.2 (address and indirection operators), §6.3.2.3 (pointers)', url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf' },
-      { title: 'SEI CERT C: EXP34-C. Do not dereference null pointers', url: 'https://wiki.sei.cmu.edu/confluence/display/c/EXP34-C.+Do+not+dereference+null+pointers' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'C11 draft N1570 §6.5.3.2 (address and indirection operators), §6.3.2.3 (pointers)',
+          url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf',
+        },
+        {
+          title: 'SEI CERT C: EXP34-C. Do not dereference null pointers',
+          url: 'https://wiki.sei.cmu.edu/confluence/display/c/EXP34-C.+Do+not+dereference+null+pointers',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'On a 32-bit MCU, what is `sizeof(p)` for `uint8_t *p` and for `uint64_t *p`?', kind: 'concept', choices: [
-      { t: '4 and 4', ok: true, why: 'A pointer stores an address, and every address on this machine is 32 bits, whatever the pointed-to type.' },
-      { t: '1 and 8', why: 'Those are the sizes of the objects pointed at (`sizeof(*p)`), not of the pointers.' },
-      { t: '8 and 8', why: 'That is the answer on a 64-bit PC. Pointer size follows the address width of the target.' },
-      { t: '4 and 8', why: 'The pointed-to type changes how many bytes a dereference touches, but not how many bytes the address itself needs.' },
-    ] },
-    { q: 'What is wrong with this code?', code: C`
+    {
+      q: 'On a 32-bit MCU, what is `sizeof(p)` for `uint8_t *p` and for `uint64_t *p`?',
+      kind: 'concept',
+      choices: [
+        {
+          t: '4 and 4',
+          ok: true,
+          why: 'A pointer stores an address, and every address on this machine is 32 bits, whatever the pointed-to type.',
+        },
+        { t: '1 and 8', why: 'Those are the sizes of the objects pointed at (`sizeof(*p)`), not of the pointers.' },
+        {
+          t: '8 and 8',
+          why: 'That is the answer on a 64-bit PC. Pointer size follows the address width of the target.',
+        },
+        {
+          t: '4 and 8',
+          why: 'The pointed-to type changes how many bytes a dereference touches, but not how many bytes the address itself needs.',
+        },
+      ],
+    },
+    {
+      q: 'What is wrong with this code?',
+      code: C`
 void get_temperature(int16_t *out);
 
 void task(void)
 {
     int16_t *t;
     get_temperature(t);
-}`, kind: 'code', choices: [
-      { t: '`t` was never given an address, so the write lands somewhere arbitrary', ok: true, why: 'No `int16_t` object was ever created. It should be `int16_t t; get_temperature(&t);`.' },
-      { t: 'The call should pass `*t`, the object the pointer refers to', why: '`*t` would read an `int16_t` through the uninitialised pointer and then pass a value where an address is expected.' },
-      { t: 'Out parameters must be declared `const` so the callee cannot misuse them', why: '`const` on the pointed-to type would forbid exactly the write that an out parameter exists to perform.' },
-      { t: 'Nothing; the argument type matches the parameter, so the call is correct', why: 'The types do match, which is why the compiler accepts it. Type correctness does not make the address valid.' },
-    ] },
-    { q: 'Firmware on a Cortex-M device reads `cfg->baud` where `cfg` is NULL and `baud` is the first field. The device does not crash. What is the most likely explanation?', kind: 'arch', choices: [
-      { t: 'Address 0 is readable on that chip (flash or the vector table), so the read returns what is stored there', ok: true, why: 'There is no operating system to unmap page zero. The read succeeds and returns the first vector-table word.' },
-      { t: 'The compiler inserts a null check and substitutes a default value for the missing field', why: 'C compilers insert no run-time checks on pointer dereferences. If anything, the optimiser removes checks it considers redundant.' },
-      { t: 'NULL is not address 0 on Arm, so the pointer refers to an ordinary variable', why: 'On all mainstream embedded toolchains the null pointer is represented as address 0.' },
-      { t: 'The C standard defines reads through NULL to return 0', why: 'The C standard defines no result at all for this; what you get is the content of physical address 0.' },
-    ] },
-    { q: 'A driver function only reads the buffer it is given. Which prototype is best?', kind: 'concept', choices: [
-      { t: '`void spi_send(const uint8_t *data, size_t len);`', ok: true, why: 'The compiler enforces that the function cannot modify the caller\'s data, and callers can pass constant tables stored in flash.' },
-      { t: '`void spi_send(uint8_t *const data, size_t len);`', why: 'This makes the local pointer variable unchangeable, which is of no interest to the caller, and still permits writes to the buffer.' },
-      { t: '`void spi_send(uint8_t *data, size_t len);`', why: 'It works, but callers holding `const` data need a cast, and nothing stops the function scribbling on the buffer.' },
-      { t: '`void spi_send(uint8_t data[], const size_t len);`', why: 'An array parameter is just a pointer in disguise, and `const` on a by-value `len` protects nothing the caller cares about.' },
-    ] },
-    { q: 'Why does a function that must advance the caller\'s `char *cursor` take a `char **`?', kind: 'concept', choices: [
-      { t: 'Because the cursor is passed by value; changing it requires its address', ok: true, why: 'The same rule as for any other variable: to modify a caller\'s `T`, receive a `T *`. Here `T` is `char *`.' },
-      { t: 'Because a string is a two-dimensional array of characters, which needs two stars', why: 'A C string is a one-dimensional run of bytes ending in 0. The second `*` is about reaching the caller\'s pointer variable.' },
-      { t: 'Because `char *` parameters are read-only inside the called function', why: 'Nothing is read-only here. The function can freely change its own copy; the problem is that it is only a copy.' },
-      { t: 'To avoid copying the whole string each time the function is called', why: 'Passing `char *` already avoids copying the characters. Only the 4-byte address is copied either way.' },
-    ] },
+}`,
+      kind: 'code',
+      choices: [
+        {
+          t: '`t` was never given an address, so the write lands somewhere arbitrary',
+          ok: true,
+          why: 'No `int16_t` object was ever created. It should be `int16_t t; get_temperature(&t);`.',
+        },
+        {
+          t: 'The call should pass `*t`, the object the pointer refers to',
+          why: '`*t` would read an `int16_t` through the uninitialised pointer and then pass a value where an address is expected.',
+        },
+        {
+          t: 'Out parameters must be declared `const` so the callee cannot misuse them',
+          why: '`const` on the pointed-to type would forbid exactly the write that an out parameter exists to perform.',
+        },
+        {
+          t: 'Nothing; the argument type matches the parameter, so the call is correct',
+          why: 'The types do match, which is why the compiler accepts it. Type correctness does not make the address valid.',
+        },
+      ],
+    },
+    {
+      q: 'Firmware on a Cortex-M device reads `cfg->baud` where `cfg` is NULL and `baud` is the first field. The device does not crash. What is the most likely explanation?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Address 0 is readable on that chip (flash or the vector table), so the read returns what is stored there',
+          ok: true,
+          why: 'There is no operating system to unmap page zero. The read succeeds and returns the first vector-table word.',
+        },
+        {
+          t: 'The compiler inserts a null check and substitutes a default value for the missing field',
+          why: 'C compilers insert no run-time checks on pointer dereferences. If anything, the optimiser removes checks it considers redundant.',
+        },
+        {
+          t: 'NULL is not address 0 on Arm, so the pointer refers to an ordinary variable',
+          why: 'On all mainstream embedded toolchains the null pointer is represented as address 0.',
+        },
+        {
+          t: 'The C standard defines reads through NULL to return 0',
+          why: 'The C standard defines no result at all for this; what you get is the content of physical address 0.',
+        },
+      ],
+    },
+    {
+      q: 'A driver function only reads the buffer it is given. Which prototype is best?',
+      kind: 'concept',
+      choices: [
+        {
+          t: '`void spi_send(const uint8_t *data, size_t len);`',
+          ok: true,
+          why: "The compiler enforces that the function cannot modify the caller's data, and callers can pass constant tables stored in flash.",
+        },
+        {
+          t: '`void spi_send(uint8_t *const data, size_t len);`',
+          why: 'This makes the local pointer variable unchangeable, which is of no interest to the caller, and still permits writes to the buffer.',
+        },
+        {
+          t: '`void spi_send(uint8_t *data, size_t len);`',
+          why: 'It works, but callers holding `const` data need a cast, and nothing stops the function scribbling on the buffer.',
+        },
+        {
+          t: '`void spi_send(uint8_t data[], const size_t len);`',
+          why: 'An array parameter is just a pointer in disguise, and `const` on a by-value `len` protects nothing the caller cares about.',
+        },
+      ],
+    },
+    {
+      q: "Why does a function that must advance the caller's `char *cursor` take a `char **`?",
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Because the cursor is passed by value; changing it requires its address',
+          ok: true,
+          why: "The same rule as for any other variable: to modify a caller's `T`, receive a `T *`. Here `T` is `char *`.",
+        },
+        {
+          t: 'Because a string is a two-dimensional array of characters, which needs two stars',
+          why: "A C string is a one-dimensional run of bytes ending in 0. The second `*` is about reaching the caller's pointer variable.",
+        },
+        {
+          t: 'Because `char *` parameters are read-only inside the called function',
+          why: 'Nothing is read-only here. The function can freely change its own copy; the problem is that it is only a copy.',
+        },
+        {
+          t: 'To avoid copying the whole string each time the function is called',
+          why: 'Passing `char *` already avoids copying the characters. Only the 4-byte address is copied either way.',
+        },
+      ],
+    },
   ],
 };
 
@@ -929,7 +1246,8 @@ const ptrArith = {
   id: 'ec-pointer-arithmetic',
   title: 'Pointer arithmetic and arrays',
   minutes: 65,
-  summary: 'Adding to a pointer moves it by whole elements. Arrays are contiguous memory with no length attached, so every bound is your job.',
+  summary:
+    'Adding to a pointer moves it by whole elements. Arrays are contiguous memory with no length attached, so every bound is your job.',
   skills: ['ec-pointer-arith', 'ec-bounds'],
   blocks: [
     `## Why array bounds are the programmer's job
@@ -940,14 +1258,18 @@ accessed this way, and nothing checks the bounds at run time. Code that gets a l
 wrong bytes, usually with no error reported. For example, this checksum routine gives the right answer for a 4-byte test frame on a
 32-bit MCU, but with 64-byte frames it covers only the first four bytes, so corruption in the other sixty goes
 undetected:`,
-    code(C`
+    code(
+      C`
 uint32_t checksum(const uint8_t *data)
 {
     uint32_t sum = 0;
     for (size_t i = 0; i < sizeof(data); i++) sum += data[i];
     return sum;
 }
-`, 'pseudo', { caption: 'It always sums exactly 4 bytes on a 32-bit MCU (8 on a 64-bit PC).' }),
+`,
+      'pseudo',
+      { caption: 'It always sums exactly 4 bytes on a 32-bit MCU (8 on a 64-bit PC).' },
+    ),
     `The cause involves three things covered below: what an array is in C, what happens to it when it is passed to a
 function, and what \`sizeof\` measures.
 
@@ -991,7 +1313,8 @@ That explains the checksum bug at the start of this lesson. \`sizeof\` is evalua
 
 So **every function that takes a buffer also takes its length**. The element-count idiom for a real array is
 \`sizeof(arr) / sizeof(arr[0])\`.`,
-    code(C`
+    code(
+      C`
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -1028,14 +1351,30 @@ int main(void)
     printf("%u %u %u\n", (unsigned)words[2], (unsigned)*(words + 2), (unsigned)2[words]);
     return 0;
 }
-`, 'host-tested', {
-      caption: 'Prints "55 55", "elements=4", "byte distance of wp+1: 4", "30 30 30".',
-      explain: [
-        { lines: '17', md: '`data + len` points one element past the end. C allows you to *form* and compare this address, but not to dereference it.' },
-        { lines: '19', md: '`*data++` reads the byte at the current address, then advances the pointer by one element. On a Cortex-M this is a single load instruction with post-increment.' },
-        { lines: '33', md: 'Casting both pointers to `char *` measures the distance in bytes: one `uint32_t` step is 4 bytes.' },
-        { lines: '34', md: '`2[words]` is `*(2 + words)`. It is legal and you should never write it; it is here only to show that indexing is addition.' },
-      ] }),
+`,
+      'host-tested',
+      {
+        caption: 'Prints "55 55", "elements=4", "byte distance of wp+1: 4", "30 30 30".',
+        explain: [
+          {
+            lines: '17',
+            md: '`data + len` points one element past the end. C allows you to *form* and compare this address, but not to dereference it.',
+          },
+          {
+            lines: '19',
+            md: '`*data++` reads the byte at the current address, then advances the pointer by one element. On a Cortex-M this is a single load instruction with post-increment.',
+          },
+          {
+            lines: '33',
+            md: 'Casting both pointers to `char *` measures the distance in bytes: one `uint32_t` step is 4 bytes.',
+          },
+          {
+            lines: '34',
+            md: '`2[words]` is `*(2 + words)`. It is legal and you should never write it; it is here only to show that indexing is addition.',
+          },
+        ],
+      },
+    ),
     `## On hardware: there is no bounds check
 
 When \`buf[i]\` is executed with \`i\` too large, the CPU computes the address and performs the access. What is there?
@@ -1046,19 +1385,35 @@ When \`buf[i]\` is executed with \`i\` too large, the CPU computes the address a
 
 The first two are far more common than the third. Bench-MCU models this faithfully: memory is a flat byte array and an
 out-of-range write lands on whatever is next.`,
-    { t: 'callout', kind: 'mistake', title: 'Off by one', md:
-`An array of \`N\` elements has valid indices \`0\` to \`N − 1\`. The loop \`for (i = 0; i <= N; i++)\` performs \`N + 1\` iterations
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Off by one',
+      md: `An array of \`N\` elements has valid indices \`0\` to \`N − 1\`. The loop \`for (i = 0; i <= N; i++)\` performs \`N + 1\` iterations
 and touches one element past the end. The safe shape is always \`i < N\`. For strings, remember the terminating zero byte:
-a 7-character name needs an 8-byte array.` },
-    { t: 'predict',
+a 7-character name needs an 8-byte array.`,
+    },
+    {
+      t: 'predict',
       q: 'On a 32-bit little-endian MCU, `uint16_t *p` points at address `0x2000_0010`. After `p += 3;`, what address does it hold?',
       choices: [
         { t: '0x2000_0016', ok: true, why: 'Three elements of 2 bytes each: 0x10 + 3 × 2 = 0x16.' },
-        { t: '0x2000_0013', why: 'That adds 3 bytes. Pointer arithmetic counts in elements of the pointed-to type, and a `uint16_t` is 2 bytes.' },
-        { t: '0x2000_001C', why: 'That would be right for a 4-byte element such as `uint32_t`. Check the size of the type this pointer refers to.' },
-        { t: '0x2000_0040', why: 'Adding to a pointer is not a shift or a multiplication of the address itself; only the offset is scaled.' },
+        {
+          t: '0x2000_0013',
+          why: 'That adds 3 bytes. Pointer arithmetic counts in elements of the pointed-to type, and a `uint16_t` is 2 bytes.',
+        },
+        {
+          t: '0x2000_001C',
+          why: 'That would be right for a 4-byte element such as `uint32_t`. Check the size of the type this pointer refers to.',
+        },
+        {
+          t: '0x2000_0040',
+          why: 'Adding to a pointer is not a shift or a multiplication of the address itself; only the offset is scaled.',
+        },
       ],
-      reveal: 'The scaling is why casting a pointer to a different type changes what `+ 1` means. Byte-level work is done through `uint8_t *`.' },
+      reveal:
+        'The scaling is why casting a pointer to a different type changes what `+ 1` means. Byte-level work is done through `uint8_t *`.',
+    },
     clab({
       title: 'Read: steps, sizes and bytes',
       prompt: `**Predict first.** Bench-MCU is little-endian with 4-byte pointers. Write down the seven lines, then run.`,
@@ -1267,7 +1622,12 @@ int main(void)
     return 0;
 }
 `,
-      tests: [{ name: 'the neighbouring field and the next record survive, layout unchanged', stdout: 'user=dana level=3\nuser=root level=9\nsize=9\n' }],
+      tests: [
+        {
+          name: 'the neighbouring field and the next record survive, layout unchanged',
+          stdout: 'user=dana level=3\nuser=root level=9\nsize=9\n',
+        },
+      ],
       hints: [
         'Nothing assigns to `access_level`, so some other write must be landing on its byte. Which byte of the struct holds `access_level`, counted from the start of the struct?',
         'Count the iterations of the loop in `clear_name`. The last one uses `i == 8`.',
@@ -1371,15 +1731,28 @@ int main(void)
       explain: `The function returns an address inside the caller's buffer, and the caller turns it back into an offset by pointer subtraction. The third call proves the bound is honoured: the value is physically present at index 5, but the caller said only 5 bytes are valid. A receive routine that searched past the valid length would be parsing stale data from an earlier frame.`,
     }),
     insertLab,
-    { t: 'exercise',
-      prompt: 'A function receives `uint8_t *rx` and `size_t len`, and must interpret the 4 bytes starting at offset `off` as a field. Write the condition that rejects every `off` for which the read would go out of bounds. Be careful: `off` and `len` are both `size_t`.',
+    {
+      t: 'exercise',
+      prompt:
+        'A function receives `uint8_t *rx` and `size_t len`, and must interpret the 4 bytes starting at offset `off` as a field. Write the condition that rejects every `off` for which the read would go out of bounds. Be careful: `off` and `len` are both `size_t`.',
       hints: [
         'The obvious condition is `off + 4 <= len`. What happens to `off + 4` when `off` is close to the maximum `size_t`?',
         '`len - 4` is also dangerous: if `len` is 2, the unsigned subtraction wraps to a huge number.',
         'Check the two things separately, in an order that makes each subtraction safe.',
       ],
-      solution: '`if (len < 4 || off > len - 4) { reject; }`. The first test makes `len - 4` safe to compute; the second then compares without any addition that could wrap. The tempting `off + 4 > len` wraps for `off = 0xFFFFFFFE` (the sum is 2) and lets the read through. The defensive C lesson returns to this.',
-      answer: { type: 'text', accept: ['.*len\\s*<\\s*4\\s*\\)?\\s*\\|\\|.*off\\s*>\\s*\\(?\\s*len\\s*-\\s*4.*', '.*off\\s*>=?\\s*len\\s*\\)?\\s*\\|\\|.*len\\s*-\\s*off\\s*<\\s*4.*', '.*len\\s*<\\s*4\\s*\\)?\\s*\\|\\|.*len\\s*-\\s*4\\s*\\)?\\s*<\\s*off.*'], nudge: 'Type the whole reject condition, two tests joined by `||`. Look for a form that subtracts from `len` only after checking that the subtraction cannot wrap, and never adds to `off`.' } },
+      solution:
+        '`if (len < 4 || off > len - 4) { reject; }`. The first test makes `len - 4` safe to compute; the second then compares without any addition that could wrap. The tempting `off + 4 > len` wraps for `off = 0xFFFFFFFE` (the sum is 2) and lets the read through. The defensive C lesson returns to this.',
+      answer: {
+        type: 'text',
+        accept: [
+          '.*len\\s*<\\s*4\\s*\\)?\\s*\\|\\|.*off\\s*>\\s*\\(?\\s*len\\s*-\\s*4.*',
+          '.*off\\s*>=?\\s*len\\s*\\)?\\s*\\|\\|.*len\\s*-\\s*off\\s*<\\s*4.*',
+          '.*len\\s*<\\s*4\\s*\\)?\\s*\\|\\|.*len\\s*-\\s*4\\s*\\)?\\s*<\\s*off.*',
+        ],
+        nudge:
+          'Type the whole reject condition, two tests joined by `||`. Look for a form that subtracts from `len` only after checking that the subtraction cannot wrap, and never adds to `off`.',
+      },
+    },
     `## A harder case: two-dimensional data and type-changing casts
 
 A display driver holds a frame buffer \`uint8_t fb[64][128]\` (64 rows of 128 bytes). \`fb[r]\` is itself an array of 128
@@ -1389,47 +1762,134 @@ applies; only the element type changed.
 The rule also explains a real hazard. Casting \`uint8_t *rx\` to \`uint32_t *\` to "read a word at offset 1" changes the
 step size, and it creates a pointer that may not be suitably aligned for a 4-byte load. Whether that works depends on
 the CPU. The alignment lesson shows what happens and what to write instead.`,
-    { t: 'refs', items: [
-      { title: 'C11 draft N1570 §6.5.6 (additive operators), §6.3.2.1 (array-to-pointer conversion), §6.5.2.1 (subscripting)', url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf' },
-      { title: 'SEI CERT C: ARR30-C. Do not form or use out-of-bounds pointers or array subscripts', url: 'https://wiki.sei.cmu.edu/confluence/display/c/ARR30-C.+Do+not+form+or+use+out-of-bounds+pointers+or+array+subscripts' },
-      { title: 'SEI CERT C: ARR01-C. Do not apply the sizeof operator to a pointer when taking the size of an array', url: 'https://wiki.sei.cmu.edu/confluence/display/c/ARR01-C.+Do+not+apply+the+sizeof+operator+to+a+pointer+when+taking+the+size+of+an+array' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title:
+            'C11 draft N1570 §6.5.6 (additive operators), §6.3.2.1 (array-to-pointer conversion), §6.5.2.1 (subscripting)',
+          url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf',
+        },
+        {
+          title: 'SEI CERT C: ARR30-C. Do not form or use out-of-bounds pointers or array subscripts',
+          url: 'https://wiki.sei.cmu.edu/confluence/display/c/ARR30-C.+Do+not+form+or+use+out-of-bounds+pointers+or+array+subscripts',
+        },
+        {
+          title: 'SEI CERT C: ARR01-C. Do not apply the sizeof operator to a pointer when taking the size of an array',
+          url: 'https://wiki.sei.cmu.edu/confluence/display/c/ARR01-C.+Do+not+apply+the+sizeof+operator+to+a+pointer+when+taking+the+size+of+an+array',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'What does this print on a 32-bit MCU?', code: C`
+    {
+      q: 'What does this print on a 32-bit MCU?',
+      code: C`
 void show(uint16_t table[8])
 {
     printf("%d\n", (int)sizeof(table));
-}`, kind: 'code', choices: [
-      { t: '4', ok: true, why: 'An array parameter is adjusted to a pointer; the `8` is ignored by the compiler. A pointer is 4 bytes here.' },
-      { t: '16', why: 'That is the size of a real `uint16_t[8]` array. A parameter declared with array syntax is a pointer, so `sizeof` measures the pointer.' },
-      { t: '8', why: 'Neither the element count nor a 64-bit pointer size applies on this target.' },
-      { t: '2', why: 'That would be `sizeof(table[0])`, one element.' },
-    ] },
-    { q: '`uint32_t *p` holds `0x2000_0000`. Which expression reads the byte at address `0x2000_0005`?', kind: 'code', choices: [
-      { t: '`*((uint8_t *)p + 5)`', ok: true, why: 'Convert to a byte pointer first, so that `+ 5` advances 5 bytes, then dereference one byte.' },
-      { t: '`*(uint8_t *)(p + 5)`', why: 'Here `+ 5` is applied while the pointer is still `uint32_t *`, moving 20 bytes before the cast.' },
-      { t: '`*(p + 5)`', why: 'This advances five 4-byte elements and reads a whole 32-bit word at `0x2000_0014`.' },
-      { t: '`p[1] >> 5`', why: 'A shift moves bits within a value. It does not select a byte by address.' },
-    ] },
-    { q: 'A local `char cmd[16]` is filled by a loop that runs while `i <= 16`. On a typical MCU, what is the most likely immediate effect of the final iteration?', kind: 'arch', choices: [
-      { t: 'A byte next to the array on the stack is overwritten, with no error', ok: true, why: 'The CPU performs the store at `cmd + 16`, which is valid RAM belonging to another local or saved register.' },
-      { t: 'The CPU raises a bounds-check exception when the index reaches 16', why: 'There is no bounds information in the generated code, and mainstream MCU cores have no such exception for ordinary RAM.' },
-      { t: 'The compiler refuses to compile a loop that can run past the array', why: 'The index is a run-time value. At best some compilers warn in simple cases with optimisation enabled.' },
-      { t: 'The write is ignored because the array is already full', why: 'Arrays have no "full" state. A store instruction to a RAM address always stores.' },
-    ] },
-    { q: 'Why is `const uint8_t *end = buf + len;` followed by `while (p < end)` a valid loop bound, even though `end` points outside the array?', kind: 'concept', choices: [
-      { t: 'C permits forming and comparing a one-past-the-end pointer, but not dereferencing it', ok: true, why: 'The one-past-the-end address is explicitly allowed for exactly this idiom.' },
-      { t: 'Because reading one element past the end is harmless on a microcontroller', why: 'Reading it is undefined behaviour. The loop is correct only because it never dereferences `end`.' },
-      { t: 'Because every array has a hidden terminator element after the last one, like a string', why: 'Only string literals get a terminating zero. Ordinary arrays have nothing after the last element that belongs to them.' },
-      { t: 'It is not valid; it works only by accident on common compilers', why: 'This is one of the few guarantees the standard makes about addresses outside an object.' },
-    ] },
-    { q: 'A function needs the number of elements in `static const uint16_t lut[] = {…};` defined in the same file. Which is correct?', kind: 'code', choices: [
-      { t: '`sizeof(lut) / sizeof(lut[0])`', ok: true, why: 'In the scope where `lut` is an array, `sizeof(lut)` is the total size in bytes; dividing by the element size gives the count.' },
-      { t: '`sizeof(lut)`', why: 'That is the size in bytes. For 2-byte elements it is twice the element count, so a loop would run off the end.' },
-      { t: '`strlen(lut)`', why: '`strlen` counts bytes up to the first zero byte in a `char` string. A lookup table may contain zeros or none at all.' },
-      { t: '`sizeof(lut) / sizeof(&lut[0])`', why: 'Taking the address of the first element gives a pointer, and `sizeof` then reports the pointer size.' },
-    ] },
+}`,
+      kind: 'code',
+      choices: [
+        {
+          t: '4',
+          ok: true,
+          why: 'An array parameter is adjusted to a pointer; the `8` is ignored by the compiler. A pointer is 4 bytes here.',
+        },
+        {
+          t: '16',
+          why: 'That is the size of a real `uint16_t[8]` array. A parameter declared with array syntax is a pointer, so `sizeof` measures the pointer.',
+        },
+        { t: '8', why: 'Neither the element count nor a 64-bit pointer size applies on this target.' },
+        { t: '2', why: 'That would be `sizeof(table[0])`, one element.' },
+      ],
+    },
+    {
+      q: '`uint32_t *p` holds `0x2000_0000`. Which expression reads the byte at address `0x2000_0005`?',
+      kind: 'code',
+      choices: [
+        {
+          t: '`*((uint8_t *)p + 5)`',
+          ok: true,
+          why: 'Convert to a byte pointer first, so that `+ 5` advances 5 bytes, then dereference one byte.',
+        },
+        {
+          t: '`*(uint8_t *)(p + 5)`',
+          why: 'Here `+ 5` is applied while the pointer is still `uint32_t *`, moving 20 bytes before the cast.',
+        },
+        { t: '`*(p + 5)`', why: 'This advances five 4-byte elements and reads a whole 32-bit word at `0x2000_0014`.' },
+        { t: '`p[1] >> 5`', why: 'A shift moves bits within a value. It does not select a byte by address.' },
+      ],
+    },
+    {
+      q: 'A local `char cmd[16]` is filled by a loop that runs while `i <= 16`. On a typical MCU, what is the most likely immediate effect of the final iteration?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'A byte next to the array on the stack is overwritten, with no error',
+          ok: true,
+          why: 'The CPU performs the store at `cmd + 16`, which is valid RAM belonging to another local or saved register.',
+        },
+        {
+          t: 'The CPU raises a bounds-check exception when the index reaches 16',
+          why: 'There is no bounds information in the generated code, and mainstream MCU cores have no such exception for ordinary RAM.',
+        },
+        {
+          t: 'The compiler refuses to compile a loop that can run past the array',
+          why: 'The index is a run-time value. At best some compilers warn in simple cases with optimisation enabled.',
+        },
+        {
+          t: 'The write is ignored because the array is already full',
+          why: 'Arrays have no "full" state. A store instruction to a RAM address always stores.',
+        },
+      ],
+    },
+    {
+      q: 'Why is `const uint8_t *end = buf + len;` followed by `while (p < end)` a valid loop bound, even though `end` points outside the array?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'C permits forming and comparing a one-past-the-end pointer, but not dereferencing it',
+          ok: true,
+          why: 'The one-past-the-end address is explicitly allowed for exactly this idiom.',
+        },
+        {
+          t: 'Because reading one element past the end is harmless on a microcontroller',
+          why: 'Reading it is undefined behaviour. The loop is correct only because it never dereferences `end`.',
+        },
+        {
+          t: 'Because every array has a hidden terminator element after the last one, like a string',
+          why: 'Only string literals get a terminating zero. Ordinary arrays have nothing after the last element that belongs to them.',
+        },
+        {
+          t: 'It is not valid; it works only by accident on common compilers',
+          why: 'This is one of the few guarantees the standard makes about addresses outside an object.',
+        },
+      ],
+    },
+    {
+      q: 'A function needs the number of elements in `static const uint16_t lut[] = {…};` defined in the same file. Which is correct?',
+      kind: 'code',
+      choices: [
+        {
+          t: '`sizeof(lut) / sizeof(lut[0])`',
+          ok: true,
+          why: 'In the scope where `lut` is an array, `sizeof(lut)` is the total size in bytes; dividing by the element size gives the count.',
+        },
+        {
+          t: '`sizeof(lut)`',
+          why: 'That is the size in bytes. For 2-byte elements it is twice the element count, so a loop would run off the end.',
+        },
+        {
+          t: '`strlen(lut)`',
+          why: '`strlen` counts bytes up to the first zero byte in a `char` string. A lookup table may contain zeros or none at all.',
+        },
+        {
+          t: '`sizeof(lut) / sizeof(&lut[0])`',
+          why: 'Taking the address of the first element gives a pointer, and `sizeof` then reports the pointer size.',
+        },
+      ],
+    },
   ],
 };
 
@@ -1438,7 +1898,8 @@ const bitwise = {
   id: 'ec-bitwise',
   title: 'Bitwise operations',
   minutes: 50,
-  summary: 'AND, OR, XOR, NOT and shifts on fixed-width values, the traps with signed operands, and reading hexadecimal without a calculator.',
+  summary:
+    'AND, OR, XOR, NOT and shifts on fixed-width values, the traps with signed operands, and reading hexadecimal without a calculator.',
   skills: ['ec-bitwise-ops', 'ec-hex-fluency'],
   blocks: [
     `## Why firmware works on individual bits
@@ -1483,7 +1944,8 @@ Do not confuse them with the logical operators \`&&\`, \`||\` and \`!\`, which t
 
 A **mask** is a constant with 1s in the positions you care about. \`1u << n\` is the mask for bit *n*; \`0xFu << 4\` is the
 mask for the four bits 4 to 7.`,
-    code(C`
+    code(
+      C`
 #include <stdint.h>
 #include <stdio.h>
 
@@ -1501,13 +1963,26 @@ int main(void)
     printf("%d\n", (a & 0x04) != 0);       /* is bit 2 set?                */
     return 0;
 }
-`, 'host-tested', {
-      caption: 'Prints 05, AF, 5A, 50, 0A, FFFFFF5A, 5A, 1.',
-      explain: [
-        { lines: '11', md: '`a << 4` is computed as `int` and equals `0xA50`. The cast to `uint8_t` keeps the low byte. Without the cast, `%02X` would print `A50`.' },
-        { lines: '13', md: '`a` is promoted to the `int` value `0x000000A5` *before* `~` is applied, so all 24 upper bits become 1. This matters whenever you compare `~x` with an 8- or 16-bit value.' },
-        { lines: '15', md: 'AND with a single-bit mask gives either 0 or the mask value (here 4), never 1. Compare with `!= 0` to obtain a clean true/false.' },
-      ] }),
+`,
+      'host-tested',
+      {
+        caption: 'Prints 05, AF, 5A, 50, 0A, FFFFFF5A, 5A, 1.',
+        explain: [
+          {
+            lines: '11',
+            md: '`a << 4` is computed as `int` and equals `0xA50`. The cast to `uint8_t` keeps the low byte. Without the cast, `%02X` would print `A50`.',
+          },
+          {
+            lines: '13',
+            md: '`a` is promoted to the `int` value `0x000000A5` *before* `~` is applied, so all 24 upper bits become 1. This matters whenever you compare `~x` with an 8- or 16-bit value.',
+          },
+          {
+            lines: '15',
+            md: 'AND with a single-bit mask gives either 0 or the mask value (here 4), never 1. Compare with `!= 0` to obtain a clean true/false.',
+          },
+        ],
+      },
+    ),
     `## Shifts: three rules that prevent undefined behaviour
 
 1. **Shift unsigned values.** Right-shifting a negative signed value is implementation-defined (GCC and Clang copy the sign bit, an *arithmetic* shift). Left-shifting a negative value is undefined behaviour, and so is left-shifting a non-negative signed value when the mathematical result does not fit in the type, which includes moving a 1 into the sign bit (C11 §6.5.7).
@@ -1515,7 +1990,8 @@ int main(void)
 3. **The literal \`1\` is a signed \`int\`.** \`1 << 31\` moves a 1 into the sign bit: undefined behaviour. Write \`1u << 31\`. In mask definitions, always put the \`u\` suffix: \`(1u << n)\`.
 
 Promotion adds a fourth, subtle trap: a \`uint8_t\` operand is promoted to **signed** \`int\` before shifting.`,
-    code(C`
+    code(
+      C`
 #include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -1533,26 +2009,54 @@ int main(void)
     printf("%" PRIX32 "\n", (uint32_t)neg >> 28); /* logical shift of the bit pattern  */
     return 0;
 }
-`, 'host-tested', {
-      caption: 'Prints 80000000, 0000000080000000, -4, F. Written without the casts, `msb << 24` is a signed-int shift into the sign bit, and assigning that negative int to a uint64_t gives FFFFFFFF80000000.',
-      explain: [
-        { lines: '8', md: 'The cast makes the left operand a 32-bit unsigned value before the shift, so bit 7 can move to bit 31 without touching a sign bit.' },
-        { lines: '14', md: 'An arithmetic right shift keeps the sign: `1111…1000` becomes `1111…1100`. The C standard lets a compiler choose a logical shift instead. GCC documents that it sign-extends.' },
-        { lines: '15', md: 'After the cast to unsigned, zeros are shifted in from the left, so only the top four bits (all 1) remain.' },
-      ] }),
-    { t: 'callout', kind: 'mistake', title: 'Precedence: == binds tighter than &', md:
-`\`if (status & 0x04 == 0x04)\` is parsed as \`status & (0x04 == 0x04)\`, which is \`status & 1\`. Shifts bind tighter than \`&\`
+`,
+      'host-tested',
+      {
+        caption:
+          'Prints 80000000, 0000000080000000, -4, F. Written without the casts, `msb << 24` is a signed-int shift into the sign bit, and assigning that negative int to a uint64_t gives FFFFFFFF80000000.',
+        explain: [
+          {
+            lines: '8',
+            md: 'The cast makes the left operand a 32-bit unsigned value before the shift, so bit 7 can move to bit 31 without touching a sign bit.',
+          },
+          {
+            lines: '14',
+            md: 'An arithmetic right shift keeps the sign: `1111…1000` becomes `1111…1100`. The C standard lets a compiler choose a logical shift instead. GCC documents that it sign-extends.',
+          },
+          {
+            lines: '15',
+            md: 'After the cast to unsigned, zeros are shifted in from the left, so only the top four bits (all 1) remain.',
+          },
+        ],
+      },
+    ),
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Precedence: == binds tighter than &',
+      md: `\`if (status & 0x04 == 0x04)\` is parsed as \`status & (0x04 == 0x04)\`, which is \`status & 1\`. Shifts bind tighter than \`&\`
 but looser than \`+\`: \`x & 0xF0 >> 4\` is \`x & 0x0F\`, and \`1 << n + 1\` is \`1 << (n + 1)\`. Parenthesise every bitwise
-sub-expression. \`-Wall\` includes \`-Wparentheses\`, which reports the first form.` },
-    { t: 'predict',
+sub-expression. \`-Wall\` includes \`-Wparentheses\`, which reports the first form.`,
+    },
+    {
+      t: 'predict',
       q: 'A status byte holds `0x5C`. What is `(status >> 2) & 0x07`?',
       choices: [
-        { t: '7', ok: true, why: '`0x5C` is `0101 1100`. Shifted right by 2 it is `0001 0111`; the low three bits are `111`.' },
+        {
+          t: '7',
+          ok: true,
+          why: '`0x5C` is `0101 1100`. Shifted right by 2 it is `0001 0111`; the low three bits are `111`.',
+        },
         { t: '4', why: 'That is `0x5C & 0x07` without the shift. The shift happens first because of the parentheses.' },
         { t: '0x17', why: 'That is the value after the shift alone. The AND then discards everything above bit 2.' },
-        { t: '0x1C', why: 'That would be masking with `0x1C` in place, leaving the field at its original position instead of moving it down to bit 0.' },
+        {
+          t: '0x1C',
+          why: 'That would be masking with `0x1C` in place, leaving the field at its original position instead of moving it down to bit 0.',
+        },
       ],
-      reveal: 'Shift-then-mask extracts a multi-bit field as a small number. The next lesson uses it on real registers.' },
+      reveal:
+        'Shift-then-mask extracts a multi-bit field as a small number. The next lesson uses it on real registers.',
+    },
     clab({
       title: 'Read: operators at int width',
       prompt: `**Predict first.** Write each value in binary if it helps. Nine lines; note which ones are affected by promotion to \`int\`.`,
@@ -1753,14 +2257,22 @@ int main(void)
       ],
       explain: `Two precedence bugs. The flag test examined bit 0 instead of bit 2, and the field extraction masked the low two bits instead of bits 5:4. C's precedence for \`&\`, \`^\` and \`|\` is lower than for comparisons, a historical accident its designers later acknowledged. Parenthesise every mask operation and build with \`-Wall\`.`,
     }),
-    { t: 'exercise',
+    {
+      t: 'exercise',
       prompt: 'Without a calculator: a 32-bit register reads `0x0000_A040`. Which bit numbers are set?',
       hints: [
         'Write the non-zero hex digits in binary: `A` = 1010, `4` = 0100.',
         'The rightmost digit covers bits 3:0, the next 7:4, then 11:8, then 15:12.',
       ],
-      solution: 'Digit `4` is in the second position (bits 7:4) and is `0100`, so bit 6 is set. Digit `A` is in the fourth position (bits 15:12) and is `1010`, so bits 15 and 13 are set. Answer: bits 6, 13 and 15.',
-      answer: { type: 'text', accept: ['^\\D*6\\D+13\\D+15\\D*$', '^\\D*15\\D+13\\D+6\\D*$'], nudge: 'List three bit numbers. Convert each non-zero hex digit to four binary digits and count positions from 0 at the right.' } },
+      solution:
+        'Digit `4` is in the second position (bits 7:4) and is `0100`, so bit 6 is set. Digit `A` is in the fourth position (bits 15:12) and is `1010`, so bits 15 and 13 are set. Answer: bits 6, 13 and 15.',
+      answer: {
+        type: 'text',
+        accept: ['^\\D*6\\D+13\\D+15\\D*$', '^\\D*15\\D+13\\D+6\\D*$'],
+        nudge:
+          'List three bit numbers. Convert each non-zero hex digit to four binary digits and count positions from 0 at the right.',
+      },
+    },
     `## A harder case: assembling a multi-byte value
 
 A sensor sends a 24-bit reading as three bytes, most significant first. On an MCU with a **16-bit \`int\`** (an AVR, an
@@ -1772,49 +2284,139 @@ destination width *before* shifting:
 
 On a 32-bit MCU the uncast version happens to work for three bytes and fails for the fourth (\`b[0] << 24\` with the top
 bit set). Write the casts every time and the code is correct on both.`,
-    { t: 'refs', items: [
-      { title: 'C11 draft N1570 §6.5.7 (bitwise shift operators), §6.5.3.3 (unary ~), §6.5.10–6.5.12', url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf' },
-      { title: 'GCC manual: integers implementation — right shift of negative values', url: 'https://gcc.gnu.org/onlinedocs/gcc/Integers-implementation.html' },
-      { title: 'SEI CERT C: INT34-C. Do not shift an expression by a negative number of bits or by greater than or equal to the number of bits that exist in the operand', url: 'https://wiki.sei.cmu.edu/confluence/display/c/INT34-C.+Do+not+shift+an+expression+by+a+negative+number+of+bits+or+by+greater+than+or+equal+to+the+number+of+bits+that+exist+in+the+operand' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'C11 draft N1570 §6.5.7 (bitwise shift operators), §6.5.3.3 (unary ~), §6.5.10–6.5.12',
+          url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf',
+        },
+        {
+          title: 'GCC manual: integers implementation — right shift of negative values',
+          url: 'https://gcc.gnu.org/onlinedocs/gcc/Integers-implementation.html',
+        },
+        {
+          title:
+            'SEI CERT C: INT34-C. Do not shift an expression by a negative number of bits or by greater than or equal to the number of bits that exist in the operand',
+          url: 'https://wiki.sei.cmu.edu/confluence/display/c/INT34-C.+Do+not+shift+an+expression+by+a+negative+number+of+bits+or+by+greater+than+or+equal+to+the+number+of+bits+that+exist+in+the+operand',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'Which expression is the mask for bits 11 down to 8 of a 32-bit register?', kind: 'code', choices: [
-      { t: '`0xFu << 8`', ok: true, why: 'Four 1 bits (`0xF`) moved up so the lowest sits at bit 8: `0x0000_0F00`.' },
-      { t: '`0x8u << 11`', why: 'That is a single bit, at position 14. A four-bit field needs four adjacent 1s.' },
-      { t: '`0xFu << 11`', why: 'The shift count is the position of the field\'s *lowest* bit. This mask covers bits 14:11.' },
-      { t: '`(1u << 11) | (1u << 8)`', why: 'That sets only the two end bits and leaves bits 10 and 9 out of the mask.' },
-    ] },
-    { q: 'Why should a mask for bit 31 be written `1u << 31` rather than `1 << 31`?', kind: 'concept', choices: [
-      { t: '`1` is a signed `int`, and shifting a 1 into its sign bit is undefined', ok: true, why: 'The unsigned literal has no sign bit, so every one of its 32 bit positions is an ordinary value bit.' },
-      { t: 'Because `1 << 31` evaluates to 0 when `int` is 32 bits wide', why: 'On common compilers it produces the bit pattern you wanted, which is why the bug goes unnoticed. The standard gives no guarantee.' },
-      { t: 'The `u` suffix makes the constant 64 bits wide, so the shift cannot overflow', why: '`u` changes signedness only. The constant stays the width of `unsigned int`.' },
-      { t: 'It is only a style convention; both forms compile to the same thing', why: 'There is a real semantic difference: one form is fully defined, the other is not, and sanitizers report it.' },
-    ] },
-    { q: '`uint8_t x = 0x0F;` Which condition is true?', kind: 'code', choices: [
-      { t: '`(uint8_t)~x == 0xF0`', ok: true, why: 'The cast truncates the promoted result `0xFFFFFFF0` back to `0xF0` before comparing.' },
-      { t: '`~x == (uint8_t)0xF0`', why: '`~` is applied after promotion to `int`, producing `0xFFFFFFF0`, which is not equal to 240.' },
-      { t: '`!x == 0xF0`', why: '`!` is logical NOT: it yields 0 or 1, never a bit pattern.' },
-      { t: '`-x == 0xF0`', why: 'Arithmetic negation gives −15. Two\'s complement negation is "invert, then add one", not inversion alone.' },
-    ] },
-    { q: 'A 12-bit ADC result arrives left-aligned in a 16-bit word (bits 15:4). Which expression gives the sample as a number 0–4095?', kind: 'code', choices: [
-      { t: '`raw >> 4`', ok: true, why: 'Shifting right by 4 moves bit 4 to bit 0. With an unsigned 16-bit `raw`, zeros fill the top.' },
-      { t: '`raw & 0xFFF0`', why: 'This clears the unused low bits but leaves the value 16 times too large.' },
-      { t: '`raw << 4`', why: 'This moves the sample further up and, once stored in 16 bits, throws away its top four bits.' },
-      { t: '`raw / 4`', why: 'Dividing by 4 is a shift by 2. Moving down four positions is a division by 16.' },
-    ] },
-    { q: 'What is `0x04 && 0x02`, and what is `0x04 & 0x02`?', kind: 'concept', choices: [
-      { t: '1 and 0', ok: true, why: 'Logical AND asks "are both non-zero?" and yields 1. Bitwise AND compares bit positions, and these two values share none.' },
-      { t: '0 and 0', why: 'Logical operators do not look at individual bits. Any non-zero operand counts as true.' },
-      { t: '1 and 6', why: 'A result of 6 would be the bitwise OR of the two values.' },
-      { t: '6 and 0', why: '`&&` always produces 0 or 1, never a combination of the operands\' bits.' },
-    ] },
-    { q: 'What does `x ^ x` evaluate to for any unsigned `x`, and why is XOR used for toggling?', kind: 'concept', choices: [
-      { t: '0; XOR with 1 flips a bit and XOR with 0 leaves it unchanged', ok: true, why: 'Each bit XORed with itself is 0. With a mask, exactly the masked bits are inverted.' },
-      { t: '`x`; XOR copies the bits that are set', why: 'Copying the set bits describes OR or AND with itself. XOR reports where two operands *differ*.' },
-      { t: 'All ones; XOR sets every bit that appears in either of its operands', why: 'That describes OR followed by something else. Identical operands never differ in any position.' },
-      { t: '`2 * x`; XOR adds without carry', why: 'XOR is addition without carry, but adding without carry cancels identical bits rather than doubling them.' },
-    ] },
+    {
+      q: 'Which expression is the mask for bits 11 down to 8 of a 32-bit register?',
+      kind: 'code',
+      choices: [
+        { t: '`0xFu << 8`', ok: true, why: 'Four 1 bits (`0xF`) moved up so the lowest sits at bit 8: `0x0000_0F00`.' },
+        { t: '`0x8u << 11`', why: 'That is a single bit, at position 14. A four-bit field needs four adjacent 1s.' },
+        {
+          t: '`0xFu << 11`',
+          why: "The shift count is the position of the field's *lowest* bit. This mask covers bits 14:11.",
+        },
+        {
+          t: '`(1u << 11) | (1u << 8)`',
+          why: 'That sets only the two end bits and leaves bits 10 and 9 out of the mask.',
+        },
+      ],
+    },
+    {
+      q: 'Why should a mask for bit 31 be written `1u << 31` rather than `1 << 31`?',
+      kind: 'concept',
+      choices: [
+        {
+          t: '`1` is a signed `int`, and shifting a 1 into its sign bit is undefined',
+          ok: true,
+          why: 'The unsigned literal has no sign bit, so every one of its 32 bit positions is an ordinary value bit.',
+        },
+        {
+          t: 'Because `1 << 31` evaluates to 0 when `int` is 32 bits wide',
+          why: 'On common compilers it produces the bit pattern you wanted, which is why the bug goes unnoticed. The standard gives no guarantee.',
+        },
+        {
+          t: 'The `u` suffix makes the constant 64 bits wide, so the shift cannot overflow',
+          why: '`u` changes signedness only. The constant stays the width of `unsigned int`.',
+        },
+        {
+          t: 'It is only a style convention; both forms compile to the same thing',
+          why: 'There is a real semantic difference: one form is fully defined, the other is not, and sanitizers report it.',
+        },
+      ],
+    },
+    {
+      q: '`uint8_t x = 0x0F;` Which condition is true?',
+      kind: 'code',
+      choices: [
+        {
+          t: '`(uint8_t)~x == 0xF0`',
+          ok: true,
+          why: 'The cast truncates the promoted result `0xFFFFFFF0` back to `0xF0` before comparing.',
+        },
+        {
+          t: '`~x == (uint8_t)0xF0`',
+          why: '`~` is applied after promotion to `int`, producing `0xFFFFFFF0`, which is not equal to 240.',
+        },
+        { t: '`!x == 0xF0`', why: '`!` is logical NOT: it yields 0 or 1, never a bit pattern.' },
+        {
+          t: '`-x == 0xF0`',
+          why: 'Arithmetic negation gives −15. Two\'s complement negation is "invert, then add one", not inversion alone.',
+        },
+      ],
+    },
+    {
+      q: 'A 12-bit ADC result arrives left-aligned in a 16-bit word (bits 15:4). Which expression gives the sample as a number 0–4095?',
+      kind: 'code',
+      choices: [
+        {
+          t: '`raw >> 4`',
+          ok: true,
+          why: 'Shifting right by 4 moves bit 4 to bit 0. With an unsigned 16-bit `raw`, zeros fill the top.',
+        },
+        { t: '`raw & 0xFFF0`', why: 'This clears the unused low bits but leaves the value 16 times too large.' },
+        {
+          t: '`raw << 4`',
+          why: 'This moves the sample further up and, once stored in 16 bits, throws away its top four bits.',
+        },
+        { t: '`raw / 4`', why: 'Dividing by 4 is a shift by 2. Moving down four positions is a division by 16.' },
+      ],
+    },
+    {
+      q: 'What is `0x04 && 0x02`, and what is `0x04 & 0x02`?',
+      kind: 'concept',
+      choices: [
+        {
+          t: '1 and 0',
+          ok: true,
+          why: 'Logical AND asks "are both non-zero?" and yields 1. Bitwise AND compares bit positions, and these two values share none.',
+        },
+        { t: '0 and 0', why: 'Logical operators do not look at individual bits. Any non-zero operand counts as true.' },
+        { t: '1 and 6', why: 'A result of 6 would be the bitwise OR of the two values.' },
+        { t: '6 and 0', why: "`&&` always produces 0 or 1, never a combination of the operands' bits." },
+      ],
+    },
+    {
+      q: 'What does `x ^ x` evaluate to for any unsigned `x`, and why is XOR used for toggling?',
+      kind: 'concept',
+      choices: [
+        {
+          t: '0; XOR with 1 flips a bit and XOR with 0 leaves it unchanged',
+          ok: true,
+          why: 'Each bit XORed with itself is 0. With a mask, exactly the masked bits are inverted.',
+        },
+        {
+          t: '`x`; XOR copies the bits that are set',
+          why: 'Copying the set bits describes OR or AND with itself. XOR reports where two operands *differ*.',
+        },
+        {
+          t: 'All ones; XOR sets every bit that appears in either of its operands',
+          why: 'That describes OR followed by something else. Identical operands never differ in any position.',
+        },
+        {
+          t: '`2 * x`; XOR adds without carry',
+          why: 'XOR is addition without carry, but adding without carry cancels identical bits rather than doubling them.',
+        },
+      ],
+    },
   ],
 };
 

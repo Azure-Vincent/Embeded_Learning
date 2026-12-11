@@ -3,8 +3,11 @@
 const lessons = [
   // ------------------------------------------------------------------ 5
   {
-    id: 'proto-spi', title: 'SPI: a shift register with a clock', minutes: 45,
-    summary: 'Four wires, four clock modes, chip-select framing, and how to read the timing diagram that serves as the specification.',
+    id: 'proto-spi',
+    title: 'SPI: a shift register with a clock',
+    minutes: 45,
+    summary:
+      'Four wires, four clock modes, chip-select framing, and how to read the timing diagram that serves as the specification.',
     skills: ['proto-spi-mode'],
     blocks: [
       `## What SPI is for
@@ -47,9 +50,10 @@ Controller and peripheral must agree on two things about the clock:
 | 3 | 1 | 1 | high | rising | falling |
 
 Modes 0 and 3 both sample on the **rising** edge and differ only in the idle level; many chips accept either. Modes 1 and 2 sample on the falling edge.`,
-      { t: 'ascii', caption: 'One byte, 0xA5 = 1010 0101, MSB first, in mode 0 and in mode 3. ^ marks the sampling edge.',
-        text:
-`Mode 0 (CPOL=0, CPHA=0)
+      {
+        t: 'ascii',
+        caption: 'One byte, 0xA5 = 1010 0101, MSB first, in mode 0 and in mode 3. ^ marks the sampling edge.',
+        text: `Mode 0 (CPOL=0, CPHA=0)
 CS    ‾‾\\_________________________________________________/‾‾
 SCLK  _____/‾\\__/‾\\__/‾\\__/‾\\__/‾\\__/‾\\__/‾\\__/‾\\________
 MOSI  ---<  1  ><  0 ><  1 ><  0 ><  0 ><  1 ><  0 ><  1 >---
@@ -61,16 +65,41 @@ CS    ‾‾\\_________________________________________________/‾‾
 SCLK  ‾‾‾‾‾\\_/‾‾\\_/‾‾\\_/‾‾\\_/‾‾\\_/‾‾\\_/‾‾\\_/‾‾\\_/‾‾‾‾‾‾‾‾
 MOSI  -----<  1 ><  0 ><  1 ><  0 ><  0 ><  1 ><  0 ><  1 >--
               ^     ^     ^     ^     ^     ^     ^     ^
-      first falling edge puts the bit out, the rising edge samples it` },
-      { t: 'predict', q: 'A controller in mode 0 talks to a peripheral that expects mode 1 (same idle level, opposite sampling edge). What does the peripheral receive?',
+      first falling edge puts the bit out, the rising edge samples it`,
+      },
+      {
+        t: 'predict',
+        q: 'A controller in mode 0 talks to a peripheral that expects mode 1 (same idle level, opposite sampling edge). What does the peripheral receive?',
         choices: [
-          { t: 'Bytes that look like the right ones shifted by one bit', ok: true, why: 'Sampling on the edge where the sender shifts means reading either the previous or the next bit, consistently. The bytes come out rotated by one position.' },
-          { t: 'Nothing at all: a mode mismatch stops the peripheral from accepting any clocks', why: 'Nothing in SPI checks the mode. Every clock edge still moves a bit, so data always arrives; it is just the wrong data.' },
-          { t: 'The correct data with the bit order of every byte reversed', why: 'Bit order (MSB or LSB first) is a separate setting. The clock mode changes when a bit is read, not the order the bits are sent in.' },
+          {
+            t: 'Bytes that look like the right ones shifted by one bit',
+            ok: true,
+            why: 'Sampling on the edge where the sender shifts means reading either the previous or the next bit, consistently. The bytes come out rotated by one position.',
+          },
+          {
+            t: 'Nothing at all: a mode mismatch stops the peripheral from accepting any clocks',
+            why: 'Nothing in SPI checks the mode. Every clock edge still moves a bit, so data always arrives; it is just the wrong data.',
+          },
+          {
+            t: 'The correct data with the bit order of every byte reversed',
+            why: 'Bit order (MSB or LSB first) is a separate setting. The clock mode changes when a bit is read, not the order the bits are sent in.',
+          },
         ],
-        reveal: 'A wrong mode gives values that are **almost** right: 0x9F read as 0x3E or 0xCF, an ID of 0x42 read as 0x84 or 0x21. Seeing a known constant arrive doubled, halved or off by a bit is the fingerprint of a CPHA error. Read the device\'s ID register first, precisely because you know what it should be.' },
-      { t: 'widget', name: 'spi-analyzer', props: { mode: 0 }, caption: 'Run the ID read in mode 0, then change only the controller\'s mode and compare the bytes it reads.' },
-      { t: 'widget', name: 'logic-analyzer', props: { capture: 'spi-mode0' }, caption: 'Decode MOSI and MISO by hand: find CS falling, then read each data line at the rising clock edges.' },
+        reveal:
+          "A wrong mode gives values that are **almost** right: 0x9F read as 0x3E or 0xCF, an ID of 0x42 read as 0x84 or 0x21. Seeing a known constant arrive doubled, halved or off by a bit is the fingerprint of a CPHA error. Read the device's ID register first, precisely because you know what it should be.",
+      },
+      {
+        t: 'widget',
+        name: 'spi-analyzer',
+        props: { mode: 0 },
+        caption: "Run the ID read in mode 0, then change only the controller's mode and compare the bytes it reads.",
+      },
+      {
+        t: 'widget',
+        name: 'logic-analyzer',
+        props: { capture: 'spi-mode0' },
+        caption: 'Decode MOSI and MISO by hand: find CS falling, then read each data line at the rising clock edges.',
+      },
       `## The datasheet timing diagram is the specification
 Because nothing is standard, every SPI datasheet has a timing diagram. Read it in this order:
 
@@ -81,21 +110,51 @@ Because nothing is standard, every SPI datasheet has a timing diagram. Read it i
 5. **Limits**: maximum SCLK frequency (often lower for reads than for writes), CS set-up time before the first clock, CS hold time after the last, and the minimum time CS must stay high between transactions.
 
 If the diagram shows SCLK low while CS falls and data stable across the rising edges, it is mode 0. If the clock is high at both ends and data is stable across rising edges, mode 3.`,
-      { t: 'exercise', prompt: 'A datasheet timing diagram shows SCLK **high** while CS is high. After CS falls, SDI changes on each **falling** edge of SCLK and is drawn stable (with t_SU and t_H marked) around each **rising** edge. Which SPI mode is this? Answer 0, 1, 2 or 3.',
-        hints: ['The idle level of the clock gives CPOL.', 'Clock idles high → CPOL = 1. Now: is the sampling edge the first edge after idle or the second?', 'From idle-high the first edge is falling, the second is rising. Sampling on the second edge means CPHA = 1.'],
-        solution: 'CPOL = 1 (idles high). The first edge is falling, where data changes; the second edge is rising, where it is sampled → CPHA = 1. **Mode 3.**',
-        answer: { type: 'number', value: 3, tol: 0 } },
-      { t: 'widget', name: 'logic-analyzer', props: { capture: 'spi-mode3' }, caption: 'The same kind of transaction from a mode 3 device. Check the clock\'s idle level first, then decide which edges to read on.' },
-      { t: 'callout', kind: 'mistake', title: 'CPHA is not "rising or falling"',
+      {
+        t: 'exercise',
+        prompt:
+          'A datasheet timing diagram shows SCLK **high** while CS is high. After CS falls, SDI changes on each **falling** edge of SCLK and is drawn stable (with t_SU and t_H marked) around each **rising** edge. Which SPI mode is this? Answer 0, 1, 2 or 3.',
+        hints: [
+          'The idle level of the clock gives CPOL.',
+          'Clock idles high → CPOL = 1. Now: is the sampling edge the first edge after idle or the second?',
+          'From idle-high the first edge is falling, the second is rising. Sampling on the second edge means CPHA = 1.',
+        ],
+        solution:
+          'CPOL = 1 (idles high). The first edge is falling, where data changes; the second edge is rising, where it is sampled → CPHA = 1. **Mode 3.**',
+        answer: { type: 'number', value: 3, tol: 0 },
+      },
+      {
+        t: 'widget',
+        name: 'logic-analyzer',
+        props: { capture: 'spi-mode3' },
+        caption:
+          "The same kind of transaction from a mode 3 device. Check the clock's idle level first, then decide which edges to read on.",
+      },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'CPHA is not "rising or falling"',
         md: `The tempting shortcut is "CPHA 0 means sample on the rising edge". It is true only when the clock idles low. CPHA counts edges **from the idle level**: 0 = sample on the first edge away from idle, 1 = sample on the edge that returns to idle. Which direction that edge has depends on CPOL. To name the mode of a capture, always take three steps in this order:
 
 1. Clock level while CS is high → **CPOL**.
 2. Find the edge around which the data lines are steady → the **sampling edge** (the data changes on the other one).
 3. Is the sampling edge the first edge after idle, or the second? First → **CPHA 0**, second → **CPHA 1**.
 
-Mode = 2 × CPOL + CPHA. A falling sampling edge is mode 1 on an idle-low clock and mode 2 on an idle-high clock.` },
-      { t: 'widget', name: 'spi-analyzer', props: { mode: 0, challenge: 'identify-mode' }, caption: 'Unlabelled captures in a random mode. Apply the three steps, answer, then take a new capture. Repeat until you have named all four modes correctly.' },
-      { t: 'code', lang: 'c', status: 'idf-checked', caption: 'Reading a 3-byte ID with ESP-IDF\'s SPI controller driver (every call, type and field checked against the ESP-IDF v6.1 headers; not compiled as a whole and not run on a board)',
+Mode = 2 × CPOL + CPHA. A falling sampling edge is mode 1 on an idle-low clock and mode 2 on an idle-high clock.`,
+      },
+      {
+        t: 'widget',
+        name: 'spi-analyzer',
+        props: { mode: 0, challenge: 'identify-mode' },
+        caption:
+          'Unlabelled captures in a random mode. Apply the three steps, answer, then take a new capture. Repeat until you have named all four modes correctly.',
+      },
+      {
+        t: 'code',
+        lang: 'c',
+        status: 'idf-checked',
+        caption:
+          "Reading a 3-byte ID with ESP-IDF's SPI controller driver (every call, type and field checked against the ESP-IDF v6.1 headers; not compiled as a whole and not run on a board)",
         code: String.raw`#include "driver/spi_master.h"
 
 static spi_device_handle_t dev;
@@ -127,68 +186,189 @@ esp_err_t flash_read_id(uint8_t id[3])
     return err;
 }`,
         explain: [
-          { lines: '13-18', md: 'Mode, speed and the CS pin belong to the **device**, not the bus, because different chips on the same three wires may need different settings. The driver reprograms the peripheral before each transaction.' },
-          { lines: '24-26', md: 'One transaction of 32 clocks with CS held low throughout. `length` is in **bits**. The three zero bytes exist only to generate clocks for the reply.' },
-          { lines: '27', md: 'A return of `ESP_OK` means the clocks were generated. It says nothing about whether a device answered. Validate the ID against the datasheet value.' },
-          { lines: '28', md: '`rx[0]` was clocked in while the command was going out; the peripheral had nothing to say yet, so it is discarded. Forgetting this offset is a common off-by-one.' },
-        ] },
+          {
+            lines: '13-18',
+            md: 'Mode, speed and the CS pin belong to the **device**, not the bus, because different chips on the same three wires may need different settings. The driver reprograms the peripheral before each transaction.',
+          },
+          {
+            lines: '24-26',
+            md: 'One transaction of 32 clocks with CS held low throughout. `length` is in **bits**. The three zero bytes exist only to generate clocks for the reply.',
+          },
+          {
+            lines: '27',
+            md: 'A return of `ESP_OK` means the clocks were generated. It says nothing about whether a device answered. Validate the ID against the datasheet value.',
+          },
+          {
+            lines: '28',
+            md: '`rx[0]` was clocked in while the command was going out; the peripheral had nothing to say yet, so it is discarded. Forgetting this offset is a common off-by-one.',
+          },
+        ],
+      },
       `## More than one peripheral
 - **Separate chip selects**: SCLK, MOSI and MISO are shared; each peripheral gets its own CS line. Simple, any device can be addressed alone, and each can use its own mode and speed. Costs one pin per device.
 - **Daisy chain**: one CS for all; the data output of each device feeds the data input of the next, forming one long shift register. To write three 8-bit devices you clock 24 bits and raise CS, at which point all three latch their part. Saves pins; works only with parts designed for it (shift registers, some DACs and LED drivers), and every transfer is as long as the whole chain.
 
 ## Speed and wiring
 SPI's clock edges are fast, and the data path is a round trip: the controller's clock edge travels to the peripheral, the peripheral takes some nanoseconds to put its bit on MISO (the clock-to-output time in its datasheet), and that bit travels back, all before the controller's next sampling edge. Long wires add delay and ringing. On a breadboard with 15 cm jumpers, a few megahertz is realistic; tens of megahertz need short traces on a PCB with a solid ground. When an SPI link is unreliable, the first experiment is always to **lower the clock**: if errors disappear, the problem is signal integrity or timing, not your protocol code.`,
-      { t: 'widget', name: 'protocol-debug', props: { scenario: 'spi-mode' }, caption: 'A sensor whose ID register reads back a value that is nearly, but not quite, the one in the datasheet.' },
-      { t: 'callout', kind: 'mistake', title: 'All 0xFF or all 0x00 is not data',
-        md: 'Every byte reading 0xFF usually means MISO is being pulled high and nothing is driving it: wrong CS pin, CS polarity inverted, the device unpowered or held in reset, or MISO not connected. Every byte 0x00 points to MISO shorted or stuck low, or a device that is selected but received a command it does not answer. In both cases the peripheral is not talking, and no amount of changing the mode will help. Check CS at the device\'s pin first.' },
-      { t: 'callout', kind: 'decision', title: 'Why SPI here and not I2C?',
-        md: 'Choose SPI for speed and for streaming large amounts of data: displays, flash memory, SD cards, fast ADCs. You pay with pins (three plus one per device), with the absence of any presence detection, and with having to read a different timing diagram for every chip. For a handful of slow sensors I2C is less wiring and tells you when a device is missing.' },
+      {
+        t: 'widget',
+        name: 'protocol-debug',
+        props: { scenario: 'spi-mode' },
+        caption:
+          'A sensor whose ID register reads back a value that is nearly, but not quite, the one in the datasheet.',
+      },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'All 0xFF or all 0x00 is not data',
+        md: "Every byte reading 0xFF usually means MISO is being pulled high and nothing is driving it: wrong CS pin, CS polarity inverted, the device unpowered or held in reset, or MISO not connected. Every byte 0x00 points to MISO shorted or stuck low, or a device that is selected but received a command it does not answer. In both cases the peripheral is not talking, and no amount of changing the mode will help. Check CS at the device's pin first.",
+      },
+      {
+        t: 'callout',
+        kind: 'decision',
+        title: 'Why SPI here and not I2C?',
+        md: 'Choose SPI for speed and for streaming large amounts of data: displays, flash memory, SD cards, fast ADCs. You pay with pins (three plus one per device), with the absence of any presence detection, and with having to read a different timing diagram for every chip. For a handful of slow sensors I2C is less wiring and tells you when a device is missing.',
+      },
       `## A harder case
 Example: a flash chip's datasheet allows 50 MHz for most commands but 20 MHz for the plain "read data" command, and an accelerometer on the same bus allows 10 MHz and uses mode 3 while the flash uses mode 0.
 
 The two can share SCLK, MOSI and MISO, because speed and mode are per-transaction properties, set while that device's CS is low. What must hold is that each device ignores the bus while its CS is high (including clock edges in a mode it does not use, which is true of well-behaved parts because CS high resets their logic) and releases MISO. The risk is the clock's idle level changing between transactions: the driver must set the new idle level **before** asserting the next CS, or the peripheral sees a spurious edge. A logic analyser on CS and SCLK shows this immediately.`,
-      { t: 'refs', items: [
-        { title: 'ESP-IDF: SPI master driver (docs source)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/spi_master.rst', note: 'Modes, timing considerations, transaction structure.' },
-      ] },
+      {
+        t: 'refs',
+        items: [
+          {
+            title: 'ESP-IDF: SPI master driver (docs source)',
+            url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/spi_master.rst',
+            note: 'Modes, timing considerations, transaction structure.',
+          },
+        ],
+      },
     ],
     quiz: [
-      { q: 'How does an SPI controller read one byte from a peripheral?', kind: 'concept', choices: [
-        { t: 'It transmits a dummy byte; the same eight clocks shift the reply in', ok: true, why: 'The two shift registers form a ring, so every transferred byte is an exchange. Reading requires generating clocks, which means sending something.' },
-        { t: 'It sets a read/write line and waits for the peripheral to clock the data out', why: 'A peripheral never generates the clock, and SPI has no direction line. Any read/write flag is a bit inside the command byte, defined by the device.' },
-        { t: 'It releases MOSI so that the peripheral can drive both data lines during the reply', why: 'Each data line has a fixed direction. The peripheral only ever drives MISO.' },
-      ] },
-      { q: 'A capture shows SCLK low before CS falls, and MOSI changing on falling clock edges. Which mode is the controller using?', kind: 'concept', choices: [
-        { t: 'Mode 0', ok: true, why: 'Idle low gives CPOL 0. Data changes on falling edges, so it is sampled on rising edges, which are the first edges after idle: CPHA 0.' },
-        { t: 'Mode 1', why: 'Mode 1 also idles low, but it changes data on the rising edge and samples on the falling edge.' },
-        { t: 'Mode 3', why: 'Mode 3 samples on rising edges too, but its clock idles high, which is not what the capture shows.' },
-      ] },
-      { q: 'Every byte read from a newly wired SPI sensor is 0xFF, in all four modes. What should you check first?', kind: 'circuit', choices: [
-        { t: 'That CS reaches the device and goes low, and that the device is powered', ok: true, why: 'A constant 0xFF means nothing is driving MISO. An unselected or unpowered device leaves the line to its pull-up, whatever the mode.' },
-        { t: 'The bit order setting, since MSB-first and LSB-first devices read each other as 0xFF', why: 'Reversing the bit order of 0xFF still gives 0xFF. The line never changes, so no setting that reinterprets the bits can matter.' },
-        { t: 'Whether the clock is too slow for the device to recognise the command', why: 'SPI peripherals are static logic clocked by SCLK. Most have no minimum clock frequency, and a slow clock does not stop MISO being driven.' },
-      ] },
-      { q: 'Firmware raises CS after the command byte and lowers it again before reading the reply. The device returns nonsense. Why?', kind: 'code', choices: [
-        { t: 'CS rising ended the transaction, so the device treated what followed as a new command', ok: true, why: 'CS frames the transaction. Most devices clear their bit counter and command decoder when it goes high.' },
-        { t: 'CS must be toggled between every byte, and the firmware toggled it too few times', why: 'A few parts want that, but the usual rule is the opposite: CS stays low across command, address and data.' },
-        { t: 'Raising CS switches the device to the other clock mode until the next power cycle', why: 'CS has no effect on polarity or phase. Its role is selection and framing.' },
-      ] },
-      { q: 'Three 8-bit shift-register outputs are daisy-chained on one CS. The controller clocks out the bytes 0x11, 0x22, 0x33 in that order and raises CS. Which device ends up holding 0x11?', kind: 'arch', choices: [
-        { t: 'The one furthest from the controller', ok: true, why: 'The chain is one 24-bit shift register. The first byte in is pushed along by the later ones and ends at the far end.' },
-        { t: 'The one nearest the controller, because it receives the first byte', why: 'The nearest device holds whatever was shifted in last. Earlier bits have moved on down the chain.' },
-        { t: 'All three, since they share MOSI and latch the same data', why: 'In a daisy chain only the first device is connected to MOSI. The others take their input from the previous device\'s output.' },
-      ] },
-      { q: 'An SPI link works at 1 MHz on a breadboard and gives occasional wrong bits at 20 MHz. The settings are correct. What is the most likely explanation?', kind: 'circuit', choices: [
-        { t: 'Wire delay, ringing and output delay no longer fit in half a clock period', ok: true, why: 'At 20 MHz half a period is 25 ns. Long jumpers and the device\'s output delay can use that up, so MISO is sampled before it is valid.' },
-        { t: 'The peripheral switches to a different clock mode above a certain speed', why: 'A device\'s mode is fixed by its design. Higher speed shrinks timing margins; it does not alter polarity or phase.' },
-        { t: 'The pull-up resistors are too large for the edges to rise in time at 20 MHz', why: 'SPI lines are driven push-pull in both directions, so edge speed is not set by pull-ups.' },
-      ] },
+      {
+        q: 'How does an SPI controller read one byte from a peripheral?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'It transmits a dummy byte; the same eight clocks shift the reply in',
+            ok: true,
+            why: 'The two shift registers form a ring, so every transferred byte is an exchange. Reading requires generating clocks, which means sending something.',
+          },
+          {
+            t: 'It sets a read/write line and waits for the peripheral to clock the data out',
+            why: 'A peripheral never generates the clock, and SPI has no direction line. Any read/write flag is a bit inside the command byte, defined by the device.',
+          },
+          {
+            t: 'It releases MOSI so that the peripheral can drive both data lines during the reply',
+            why: 'Each data line has a fixed direction. The peripheral only ever drives MISO.',
+          },
+        ],
+      },
+      {
+        q: 'A capture shows SCLK low before CS falls, and MOSI changing on falling clock edges. Which mode is the controller using?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Mode 0',
+            ok: true,
+            why: 'Idle low gives CPOL 0. Data changes on falling edges, so it is sampled on rising edges, which are the first edges after idle: CPHA 0.',
+          },
+          {
+            t: 'Mode 1',
+            why: 'Mode 1 also idles low, but it changes data on the rising edge and samples on the falling edge.',
+          },
+          {
+            t: 'Mode 3',
+            why: 'Mode 3 samples on rising edges too, but its clock idles high, which is not what the capture shows.',
+          },
+        ],
+      },
+      {
+        q: 'Every byte read from a newly wired SPI sensor is 0xFF, in all four modes. What should you check first?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'That CS reaches the device and goes low, and that the device is powered',
+            ok: true,
+            why: 'A constant 0xFF means nothing is driving MISO. An unselected or unpowered device leaves the line to its pull-up, whatever the mode.',
+          },
+          {
+            t: 'The bit order setting, since MSB-first and LSB-first devices read each other as 0xFF',
+            why: 'Reversing the bit order of 0xFF still gives 0xFF. The line never changes, so no setting that reinterprets the bits can matter.',
+          },
+          {
+            t: 'Whether the clock is too slow for the device to recognise the command',
+            why: 'SPI peripherals are static logic clocked by SCLK. Most have no minimum clock frequency, and a slow clock does not stop MISO being driven.',
+          },
+        ],
+      },
+      {
+        q: 'Firmware raises CS after the command byte and lowers it again before reading the reply. The device returns nonsense. Why?',
+        kind: 'code',
+        choices: [
+          {
+            t: 'CS rising ended the transaction, so the device treated what followed as a new command',
+            ok: true,
+            why: 'CS frames the transaction. Most devices clear their bit counter and command decoder when it goes high.',
+          },
+          {
+            t: 'CS must be toggled between every byte, and the firmware toggled it too few times',
+            why: 'A few parts want that, but the usual rule is the opposite: CS stays low across command, address and data.',
+          },
+          {
+            t: 'Raising CS switches the device to the other clock mode until the next power cycle',
+            why: 'CS has no effect on polarity or phase. Its role is selection and framing.',
+          },
+        ],
+      },
+      {
+        q: 'Three 8-bit shift-register outputs are daisy-chained on one CS. The controller clocks out the bytes 0x11, 0x22, 0x33 in that order and raises CS. Which device ends up holding 0x11?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'The one furthest from the controller',
+            ok: true,
+            why: 'The chain is one 24-bit shift register. The first byte in is pushed along by the later ones and ends at the far end.',
+          },
+          {
+            t: 'The one nearest the controller, because it receives the first byte',
+            why: 'The nearest device holds whatever was shifted in last. Earlier bits have moved on down the chain.',
+          },
+          {
+            t: 'All three, since they share MOSI and latch the same data',
+            why: "In a daisy chain only the first device is connected to MOSI. The others take their input from the previous device's output.",
+          },
+        ],
+      },
+      {
+        q: 'An SPI link works at 1 MHz on a breadboard and gives occasional wrong bits at 20 MHz. The settings are correct. What is the most likely explanation?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'Wire delay, ringing and output delay no longer fit in half a clock period',
+            ok: true,
+            why: "At 20 MHz half a period is 25 ns. Long jumpers and the device's output delay can use that up, so MISO is sampled before it is valid.",
+          },
+          {
+            t: 'The peripheral switches to a different clock mode above a certain speed',
+            why: "A device's mode is fixed by its design. Higher speed shrinks timing margins; it does not alter polarity or phase.",
+          },
+          {
+            t: 'The pull-up resistors are too large for the edges to rise in time at 20 MHz',
+            why: 'SPI lines are driven push-pull in both directions, so edge speed is not set by pull-ups.',
+          },
+        ],
+      },
     ],
   },
 
   // ------------------------------------------------------------------ 6
   {
-    id: 'proto-can', title: 'CAN bus: many nodes, no controller', minutes: 45,
-    summary: 'Differential dominant and recessive bits, arbitration by identifier, the frame fields, and the error handling that makes CAN dependable.',
+    id: 'proto-can',
+    title: 'CAN bus: many nodes, no controller',
+    minutes: 45,
+    summary:
+      'Differential dominant and recessive bits, arbitration by identifier, the frame fields, and the error handling that makes CAN dependable.',
     skills: ['proto-can-arb'],
     blocks: [
       `## What CAN is for
@@ -209,9 +389,10 @@ If any node sends dominant, the bus is dominant, whatever the others do. That is
 Each end of the cable has a **120 Ω** resistor between CAN_H and CAN_L. The resistors match the cable's characteristic impedance, which stops edges reflecting from the ends, and they are what pulls the pair back together for a recessive bit. A quick check on an unpowered bus: a multimeter between CAN_H and CAN_L should read about **60 Ω** (two 120 Ω resistors in parallel). 120 Ω means one terminator is missing; 40 Ω means there is one too many.
 
 A microcontroller cannot drive this itself. Its CAN **controller** (the logic) has two ordinary logic pins, TX and RX, and you add a CAN **transceiver** chip that converts them to and from the differential pair. On Espressif chips the controller peripheral is called **TWAI** (two-wire automotive interface). On the original ESP32, the ESP32-S3, C3 and C6 it speaks classical CAN only; it too needs an external transceiver.`,
-      { t: 'ascii', caption: 'A CAN bus: a line with a terminator at each end and short stubs to each node',
-        text:
-`        120 Ω                                                   120 Ω
+      {
+        t: 'ascii',
+        caption: 'A CAN bus: a line with a terminator at each end and short stubs to each node',
+        text: `        120 Ω                                                   120 Ω
    +----/\\/\\/----+                                         +----/\\/\\/----+
    |             |                                         |             |
  CAN_H ==========+===========+================+============+========== CAN_H
@@ -220,7 +401,8 @@ A microcontroller cannot drive this itself. Its CAN **controller** (the logic) h
             [transceiver] [transceiver]  [transceiver]
               TX | RX       TX | RX        TX | RX
             [ MCU + CAN  ] [ MCU + CAN ] [ ESP32 TWAI ]
-             controller     controller     controller` },
+             controller     controller     controller`,
+      },
       `## Messages have identifiers, not addresses
 A CAN frame is not sent *to* anyone. It carries an **identifier** that says what the message *is* ("engine speed", "door status"), and every node receives every frame and keeps the ones it cares about. The identifier is 11 bits in the base format and 29 bits in the extended format.
 
@@ -234,22 +416,46 @@ Any node may start transmitting when the bus is idle. If two start in the same b
 - A node that sends dominant always reads dominant, and carries on.
 
 At the first bit where the identifiers differ, the node with the 0 wins. So the **numerically lowest identifier wins**, and the winning frame is not damaged. No time is lost and nothing is retransmitted. The loser tries again when the bus is next idle.`,
-      { t: 'predict', q: 'Three nodes start transmitting at the same instant with identifiers 0x65A, 0x659 and 0x6D0. Which one wins arbitration, and at which point do the others drop out?',
+      {
+        t: 'predict',
+        q: 'Three nodes start transmitting at the same instant with identifiers 0x65A, 0x659 and 0x6D0. Which one wins arbitration, and at which point do the others drop out?',
         choices: [
-          { t: '0x659 wins. 0x6D0 drops out first, then 0x65A at the second-to-last bit', ok: true, why: '0x65A = 110 0101 1010, 0x659 = 110 0101 1001, 0x6D0 = 110 1101 0000. Reading from the left, 0x6D0 is first to send a 1 where the others send 0; 0x65A and 0x659 then differ at bit 1.' },
-          { t: '0x6D0 wins, because its identifier contains the most dominant (0) bits', why: 'The count of zeros is irrelevant. What decides it is who has a 0 at the first bit position, reading from the most significant end, where the identifiers differ.' },
-          { t: '0x65A wins, because its transmitter was the first to reach the bus', why: 'All three started in the same bit time, and nothing favours a sender except the bits of its identifier.' },
-          { t: 'Nobody wins; all three frames are corrupted and are retried after a random delay', why: 'That is how collision-detecting networks without bitwise arbitration behave. On a wired-AND bus the lowest identifier passes through undamaged.' },
+          {
+            t: '0x659 wins. 0x6D0 drops out first, then 0x65A at the second-to-last bit',
+            ok: true,
+            why: '0x65A = 110 0101 1010, 0x659 = 110 0101 1001, 0x6D0 = 110 1101 0000. Reading from the left, 0x6D0 is first to send a 1 where the others send 0; 0x65A and 0x659 then differ at bit 1.',
+          },
+          {
+            t: '0x6D0 wins, because its identifier contains the most dominant (0) bits',
+            why: 'The count of zeros is irrelevant. What decides it is who has a 0 at the first bit position, reading from the most significant end, where the identifiers differ.',
+          },
+          {
+            t: '0x65A wins, because its transmitter was the first to reach the bus',
+            why: 'All three started in the same bit time, and nothing favours a sender except the bits of its identifier.',
+          },
+          {
+            t: 'Nobody wins; all three frames are corrupted and are retried after a random delay',
+            why: 'That is how collision-detecting networks without bitwise arbitration behave. On a wired-AND bus the lowest identifier passes through undamaged.',
+          },
         ],
-        reveal: 'Lowest identifier wins: 0x659. Design consequence: assign low identifiers to urgent messages. Two nodes must never transmit the **same** identifier with different data, because then arbitration cannot separate them and the frames collide in the data field.' },
-      { t: 'widget', name: 'can-arbitration', caption: 'Give the nodes identifiers and step through bit by bit. At each bit, say which nodes are still transmitting before you advance.' },
+        reveal:
+          'Lowest identifier wins: 0x659. Design consequence: assign low identifiers to urgent messages. Two nodes must never transmit the **same** identifier with different data, because then arbitration cannot separate them and the frames collide in the data field.',
+      },
+      {
+        t: 'widget',
+        name: 'can-arbitration',
+        caption:
+          'Give the nodes identifiers and step through bit by bit. At each bit, say which nodes are still transmitting before you advance.',
+      },
       `## The frame`,
-      { t: 'ascii', caption: 'Classical CAN data frame, base format (11-bit identifier). Field widths in bits.',
-        text:
-`| SOF | Identifier | RTR | IDE | r0 | DLC |    Data     |   CRC   | CRC del | ACK | ACK del |  EOF  |
+      {
+        t: 'ascii',
+        caption: 'Classical CAN data frame, base format (11-bit identifier). Field widths in bits.',
+        text: `| SOF | Identifier | RTR | IDE | r0 | DLC |    Data     |   CRC   | CRC del | ACK | ACK del |  EOF  |
 |  1  |     11     |  1  |  1  | 1  |  4  | 0..64 (0-8B)|   15    |    1    |  1  |    1    |   7   |
 |<---- arbitration ----->|<--- control --->|             |<-- CRC field -->|<- ACK field ->|
-|<---------------- bit stuffing applies from SOF to the end of the CRC ---->|` },
+|<---------------- bit stuffing applies from SOF to the end of the CRC ---->|`,
+      },
       `- **SOF**: one dominant bit. Its falling edge synchronises every node.
 - **Identifier** and **RTR**: the arbitration field. RTR is dominant for a data frame, recessive for a remote request, so data beats a request for the same identifier.
 - **IDE**: distinguishes base from extended format. **DLC**: data length code, 0 to 8 bytes.
@@ -270,19 +476,46 @@ To stop a faulty node from destroying every frame for ever, each controller keep
 Each bit is divided into time quanta. You configure how many quanta lie before and after the **sample point**, typically placed around 75 to 87 % of the way through the bit so that the signal has had time to travel the length of the cable and settle. All nodes must be configured for the same bit rate, and the sample points should be similar. Because arbitration needs a bit to travel to the far end and back within one bit time, bus length limits the bit rate: 1 Mbit/s is usable to a few tens of metres, 125 kbit/s to several hundred.
 
 **CAN FD** (flexible data rate) keeps the arbitration scheme and adds two things: up to 64 data bytes per frame, and a switch to a higher bit rate for the data portion, after arbitration is over and only one node is transmitting. Classical-only controllers do not tolerate FD frames (they see the FD-specific bits as errors and destroy the frame), so check what each node supports. In ESP-IDF v6.1 only a few newer chips declare an FD-capable TWAI controller (\`SOC_TWAI_FD_SUPPORTED\` is set for the ESP32-C5 and ESP32-H4, not for the ESP32, S3, C3 or C6).`,
-      { t: 'exercise', prompt: 'A classical CAN data frame with 8 data bytes has 111 bits including the 3-bit gap that must follow it, before any stuff bits. At 500 kbit/s, how many microseconds does it occupy the bus (ignoring stuff bits)?',
-        hints: ['How long does one bit last at this bit rate?', 'One bit at 500 kbit/s lasts 1 / 500 000 s = 2 µs.', '111 bits × 2 µs.'],
-        solution: '111 × 2 µs = **222 µs**. Stuff bits can add up to roughly 20 % in the worst case. So a 500 kbit/s bus carries at most about 4000 full frames per second, and a low-priority message waits behind every higher-priority one: worst-case latency is a system design calculation, not a property of one node.',
-        answer: { type: 'number', value: 222, tol: 2, unit: 'µs' } },
-      { t: 'exercise', prompt: `A probe on a transceiver's RX pin shows a frame starting on an idle bus. Written as logic levels (0 = dominant, 1 = recessive), one per bit time, the first thirteen bits are:
+      {
+        t: 'exercise',
+        prompt:
+          'A classical CAN data frame with 8 data bytes has 111 bits including the 3-bit gap that must follow it, before any stuff bits. At 500 kbit/s, how many microseconds does it occupy the bus (ignoring stuff bits)?',
+        hints: [
+          'How long does one bit last at this bit rate?',
+          'One bit at 500 kbit/s lasts 1 / 500 000 s = 2 µs.',
+          '111 bits × 2 µs.',
+        ],
+        solution:
+          '111 × 2 µs = **222 µs**. Stuff bits can add up to roughly 20 % in the worst case. So a 500 kbit/s bus carries at most about 4000 full frames per second, and a low-priority message waits behind every higher-priority one: worst-case latency is a system design calculation, not a property of one node.',
+        answer: { type: 'number', value: 222, tol: 2, unit: 'µs' },
+      },
+      {
+        t: 'exercise',
+        prompt: `A probe on a transceiver's RX pin shows a frame starting on an idle bus. Written as logic levels (0 = dominant, 1 = recessive), one per bit time, the first thirteen bits are:
 
 \`0 0 1 1 1 1 1 0 0 0 1 0 1\`
 
 The first bit is SOF. What is the 11-bit identifier? Answer in hex (for example 0x123).`,
-        hints: ['Receivers do not see the identifier directly: the transmitter has inserted extra bits according to one rule. Where in this sequence does that rule fire?', 'After five identical bits in a row the next bit is a stuff bit of the opposite level and carries no data. Bits 3 to 7 here are five 1s, so the 0 after them must be removed. (SOF counts towards a run too, but here the run it starts is only two bits long.)', 'Drop SOF and the stuff bit. The remaining bits, most significant first, are 0 1 1 1 1 1 0 0 1 0 1. Group them 011 1110 0101.'],
-        solution: 'Remove SOF: `0 1 1 1 1 1 0 0 0 1 0 1`. The five consecutive 1s are followed by a stuff bit (the first 0 after them); delete it: `0 1 1 1 1 1 0 0 1 0 1`. Read most significant bit first: 011 1110 0101 = **0x3E5**. Reading the first eleven bits after SOF without de-stuffing gives 0x3E2, a different message, which is why you cannot decode CAN by counting bit positions, and why a decoder needs the exact bit rate to know how many bits a long run contains.',
-        answer: { type: 'text', accept: ['^\\s*(0x)?3e5\\s*$'], nudge: 'If you got 0x3E2 you kept the stuff bit: after five identical bits in a row, the next bit is not data. If you got something else, check that you dropped SOF and read most significant bit first.' } },
-      { t: 'code', lang: 'c', status: 'idf-checked', caption: 'Sending one classical CAN frame with ESP-IDF\'s TWAI node driver (every call, type and field checked against the ESP-IDF v6.1 headers esp_twai.h and esp_twai_onchip.h; not compiled as a whole and not run on a board)',
+        hints: [
+          'Receivers do not see the identifier directly: the transmitter has inserted extra bits according to one rule. Where in this sequence does that rule fire?',
+          'After five identical bits in a row the next bit is a stuff bit of the opposite level and carries no data. Bits 3 to 7 here are five 1s, so the 0 after them must be removed. (SOF counts towards a run too, but here the run it starts is only two bits long.)',
+          'Drop SOF and the stuff bit. The remaining bits, most significant first, are 0 1 1 1 1 1 0 0 1 0 1. Group them 011 1110 0101.',
+        ],
+        solution:
+          'Remove SOF: `0 1 1 1 1 1 0 0 0 1 0 1`. The five consecutive 1s are followed by a stuff bit (the first 0 after them); delete it: `0 1 1 1 1 1 0 0 1 0 1`. Read most significant bit first: 011 1110 0101 = **0x3E5**. Reading the first eleven bits after SOF without de-stuffing gives 0x3E2, a different message, which is why you cannot decode CAN by counting bit positions, and why a decoder needs the exact bit rate to know how many bits a long run contains.',
+        answer: {
+          type: 'text',
+          accept: ['^\\s*(0x)?3e5\\s*$'],
+          nudge:
+            'If you got 0x3E2 you kept the stuff bit: after five identical bits in a row, the next bit is not data. If you got something else, check that you dropped SOF and read most significant bit first.',
+        },
+      },
+      {
+        t: 'code',
+        lang: 'c',
+        status: 'idf-checked',
+        caption:
+          "Sending one classical CAN frame with ESP-IDF's TWAI node driver (every call, type and field checked against the ESP-IDF v6.1 headers esp_twai.h and esp_twai_onchip.h; not compiled as a whole and not run on a board)",
         code: String.raw`#include "esp_twai.h"
 #include "esp_twai_onchip.h"
 
@@ -315,63 +548,184 @@ esp_err_t can_send_speed(uint16_t rpm)
     return twai_node_transmit_wait_all_done(node, 100);
 }`,
         explain: [
-          { lines: '9', md: 'TX and RX are the logic-level pins that go to the **transceiver**, not to the bus. The pin numbers are examples; choose them from your board\'s pin table.' },
-          { lines: '10', md: 'Bit rate and sample point (800 per mille = 80 % of the bit). The driver works out the time quanta. Every node on the bus must use the same bit rate.' },
-          { lines: '11', md: 'With -1 the controller retries a frame for ever, as the CAN standard describes. This is the setting that produces the "one node on the bench" symptom below; `.flags.enable_self_test = 1` makes the controller not require an ACK, for a single-node first test.' },
-          { lines: '22', md: 'A base-format (11-bit) data frame: `ide` and `rtr` are left at 0. The identifier 0x123 is also the priority of this message in arbitration.' },
-          { lines: '20-21, 28', md: 'The driver does not copy the frame. It keeps the pointers and sends from an interrupt, so the frame and its data buffer must stay valid until the transmission has finished. That is why both are `static` here; a frame on the stack of a function that returns early would be read after it has gone.' },
-          { lines: '30', md: 'Blocks until the queue is empty, which means the frame was acknowledged by another node (or the time ran out). `ESP_ERR_TIMEOUT` here on a bench with a single node is the missing ACK, not a software bug.' },
-        ] },
-      { t: 'callout', kind: 'mistake', title: 'One node on the bench',
-        md: 'A single CAN node, correctly wired and terminated, appears broken: it transmits the same frame over and over and its error counter climbs. Nothing is wrong. Nobody is there to fill the ACK slot. Add a second node (a USB-CAN adapter in normal, not listen-only, mode counts), or use the controller\'s self-test or no-ACK mode for a first check. The opposite mistake is leaving an analyser in normal mode on someone else\'s bus, where it acknowledges frames that would otherwise have gone unacknowledged; use listen-only mode to observe.' },
-      { t: 'callout', kind: 'security', title: 'CAN has no notion of who sent a frame',
-        md: 'Any node can transmit any identifier, and receivers have no way to tell. The CRC detects accidental corruption only. A node that is compromised, or a device plugged into the bus, can impersonate any message, and can also force another node bus-off by corrupting its frames. Authenticity has to be added above CAN with a message authentication code and a freshness counter; the security section covers how. Experiment only on a bench network you own.' },
+          {
+            lines: '9',
+            md: "TX and RX are the logic-level pins that go to the **transceiver**, not to the bus. The pin numbers are examples; choose them from your board's pin table.",
+          },
+          {
+            lines: '10',
+            md: 'Bit rate and sample point (800 per mille = 80 % of the bit). The driver works out the time quanta. Every node on the bus must use the same bit rate.',
+          },
+          {
+            lines: '11',
+            md: 'With -1 the controller retries a frame for ever, as the CAN standard describes. This is the setting that produces the "one node on the bench" symptom below; `.flags.enable_self_test = 1` makes the controller not require an ACK, for a single-node first test.',
+          },
+          {
+            lines: '22',
+            md: 'A base-format (11-bit) data frame: `ide` and `rtr` are left at 0. The identifier 0x123 is also the priority of this message in arbitration.',
+          },
+          {
+            lines: '20-21, 28',
+            md: 'The driver does not copy the frame. It keeps the pointers and sends from an interrupt, so the frame and its data buffer must stay valid until the transmission has finished. That is why both are `static` here; a frame on the stack of a function that returns early would be read after it has gone.',
+          },
+          {
+            lines: '30',
+            md: 'Blocks until the queue is empty, which means the frame was acknowledged by another node (or the time ran out). `ESP_ERR_TIMEOUT` here on a bench with a single node is the missing ACK, not a software bug.',
+          },
+        ],
+      },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'One node on the bench',
+        md: "A single CAN node, correctly wired and terminated, appears broken: it transmits the same frame over and over and its error counter climbs. Nothing is wrong. Nobody is there to fill the ACK slot. Add a second node (a USB-CAN adapter in normal, not listen-only, mode counts), or use the controller's self-test or no-ACK mode for a first check. The opposite mistake is leaving an analyser in normal mode on someone else's bus, where it acknowledges frames that would otherwise have gone unacknowledged; use listen-only mode to observe.",
+      },
+      {
+        t: 'callout',
+        kind: 'security',
+        title: 'CAN has no notion of who sent a frame',
+        md: 'Any node can transmit any identifier, and receivers have no way to tell. The CRC detects accidental corruption only. A node that is compromised, or a device plugged into the bus, can impersonate any message, and can also force another node bus-off by corrupting its frames. Authenticity has to be added above CAN with a message authentication code and a freshness counter; the security section covers how. Experiment only on a bench network you own.',
+      },
       `## A harder case
 Example: a three-node bus works on the bench with 30 cm of wire and no termination at all. Installed in a machine with 25 m of cable, it produces bursts of error frames at 500 kbit/s but runs at 125 kbit/s.
 
 On 30 cm the reflections from the unterminated ends die away within a fraction of a bit, and the transceivers' internal biasing is enough to return the bus to recessive. Over 25 m an edge takes on the order of 125 ns each way, reflections arrive well into the bit, and without the terminators the recessive level recovers slowly. At 125 kbit/s (8 µs bits) the sample point is still after the mess; at 500 kbit/s (2 µs) it is not. The fix is two 120 Ω terminators at the two physical ends, verified with the 60 Ω measurement, and not a lower bit rate.`,
-      { t: 'refs', items: [
-        { title: 'ESP-IDF: TWAI driver (docs source)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/twai.rst', note: 'Espressif\'s CAN-compatible controller; transceiver wiring, bit timing, error states.' },
-      ] },
+      {
+        t: 'refs',
+        items: [
+          {
+            title: 'ESP-IDF: TWAI driver (docs source)',
+            url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/twai.rst',
+            note: "Espressif's CAN-compatible controller; transceiver wiring, bit timing, error states.",
+          },
+        ],
+      },
     ],
     quiz: [
-      { q: 'Nodes with identifiers 0x120 and 0x0F0 begin transmitting simultaneously. What happens?', kind: 'concept', choices: [
-        { t: '0x0F0 wins at the first differing bit; 0x120 retries later; no frame is damaged', ok: true, why: '0x0F0 has a 0 in the bit worth 0x100 where 0x120 has a 1. Dominant overrides recessive, and the node that sent recessive withdraws.' },
-        { t: '0x120 wins, because higher identifiers carry higher priority on the bus', why: 'Priority follows the electrical rule that a dominant 0 overrides a recessive 1, so smaller numbers win.' },
-        { t: 'Both frames are destroyed in the collision and both nodes retransmit after a delay', why: 'Destruction is what happens on buses without bitwise arbitration. Here the losing node stops before it has disturbed any bit of the winner.' },
-      ] },
-      { q: 'With power off, a multimeter between CAN_H and CAN_L reads 120 Ω. What does that tell you?', kind: 'circuit', choices: [
-        { t: 'Only one termination resistor is present', ok: true, why: 'Two 120 Ω terminators in parallel read 60 Ω. A reading of 120 Ω means one of them is missing.' },
-        { t: 'The bus is correctly terminated with the standard 120 Ω', why: 'Correct termination is two resistors, one at each end, and they are in parallel as seen by the meter.' },
-        { t: 'There is a short between the two wires somewhere along the cable', why: 'A short would read close to 0 Ω, not the value of a single terminator.' },
-      ] },
-      { q: 'Why does CAN insert a stuff bit after five identical bits?', kind: 'concept', choices: [
-        { t: 'To guarantee enough edges for receivers to stay synchronised', ok: true, why: 'Receivers re-align on transitions. Without stuffing, a long run of equal bits would let their timing drift.' },
-        { t: 'To pad every frame to the same length so that timing is predictable', why: 'Stuffing makes frame length depend on content. It does the opposite of equalising lengths.' },
-        { t: 'To add redundancy from which a receiver can correct a damaged bit', why: 'Stuff bits carry no information about the data. Detection comes from the CRC and from stuffing-rule violations; nothing in CAN corrects errors.' },
-      ] },
-      { q: 'A newly built node is the only device on a correctly terminated bus. It sends one frame. What do you observe?', kind: 'arch', choices: [
-        { t: 'It retransmits the frame continuously: nobody fills the ACK slot', ok: true, why: 'The transmitter needs at least one receiver to drive the ACK bit dominant. Without it the frame counts as failed and is sent again.' },
-        { t: 'It sends the frame once and reports success, since nothing collided with it', why: 'Success requires an acknowledgement from another node. A lone transmitter never gets one.' },
-        { t: 'It goes bus-off after the first frame because the error counter overflows', why: 'Missing acknowledgements make the node error passive, but by the standard\'s rules that particular error then stops increasing the counter, so it keeps retrying instead.' },
-      ] },
-      { q: 'Why can a microcontroller with a built-in CAN (or TWAI) controller not be wired straight to the bus?', kind: 'circuit', choices: [
-        { t: 'Its TX and RX are logic-level pins; a transceiver makes the differential levels', ok: true, why: 'The controller implements the protocol. Driving and sensing the differential pair, with its fault tolerance, is the transceiver\'s job.' },
-        { t: 'The controller cannot generate the CRC and stuff bits without a transceiver', why: 'CRC, stuffing, arbitration and error handling are all done by the controller logic. The transceiver is purely electrical.' },
-        { t: 'It can be, using two open-drain GPIOs with pull-ups as CAN_H and CAN_L', why: 'Open-drain pins give a single-ended wired-AND, not a differential pair with the voltage levels and common-mode range other CAN nodes expect.' },
-      ] },
-      { q: 'What stops a node with a faulty transmitter from blocking a CAN bus for ever?', kind: 'security', choices: [
-        { t: 'Its transmit error counter rises until the controller goes bus-off', ok: true, why: 'Fault confinement is built into every controller: persistent errors take the node itself off the bus.' },
-        { t: 'The other nodes detect the faulty node and vote to disconnect it from the bus', why: 'No node has authority over another and there is no such message. Each controller judges only itself, using its own counters.' },
-        { t: 'The termination resistors absorb the energy of the faulty frames', why: 'Terminators are passive parts that prevent reflections. They have no effect on which frames are sent.' },
-      ] },
+      {
+        q: 'Nodes with identifiers 0x120 and 0x0F0 begin transmitting simultaneously. What happens?',
+        kind: 'concept',
+        choices: [
+          {
+            t: '0x0F0 wins at the first differing bit; 0x120 retries later; no frame is damaged',
+            ok: true,
+            why: '0x0F0 has a 0 in the bit worth 0x100 where 0x120 has a 1. Dominant overrides recessive, and the node that sent recessive withdraws.',
+          },
+          {
+            t: '0x120 wins, because higher identifiers carry higher priority on the bus',
+            why: 'Priority follows the electrical rule that a dominant 0 overrides a recessive 1, so smaller numbers win.',
+          },
+          {
+            t: 'Both frames are destroyed in the collision and both nodes retransmit after a delay',
+            why: 'Destruction is what happens on buses without bitwise arbitration. Here the losing node stops before it has disturbed any bit of the winner.',
+          },
+        ],
+      },
+      {
+        q: 'With power off, a multimeter between CAN_H and CAN_L reads 120 Ω. What does that tell you?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'Only one termination resistor is present',
+            ok: true,
+            why: 'Two 120 Ω terminators in parallel read 60 Ω. A reading of 120 Ω means one of them is missing.',
+          },
+          {
+            t: 'The bus is correctly terminated with the standard 120 Ω',
+            why: 'Correct termination is two resistors, one at each end, and they are in parallel as seen by the meter.',
+          },
+          {
+            t: 'There is a short between the two wires somewhere along the cable',
+            why: 'A short would read close to 0 Ω, not the value of a single terminator.',
+          },
+        ],
+      },
+      {
+        q: 'Why does CAN insert a stuff bit after five identical bits?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'To guarantee enough edges for receivers to stay synchronised',
+            ok: true,
+            why: 'Receivers re-align on transitions. Without stuffing, a long run of equal bits would let their timing drift.',
+          },
+          {
+            t: 'To pad every frame to the same length so that timing is predictable',
+            why: 'Stuffing makes frame length depend on content. It does the opposite of equalising lengths.',
+          },
+          {
+            t: 'To add redundancy from which a receiver can correct a damaged bit',
+            why: 'Stuff bits carry no information about the data. Detection comes from the CRC and from stuffing-rule violations; nothing in CAN corrects errors.',
+          },
+        ],
+      },
+      {
+        q: 'A newly built node is the only device on a correctly terminated bus. It sends one frame. What do you observe?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'It retransmits the frame continuously: nobody fills the ACK slot',
+            ok: true,
+            why: 'The transmitter needs at least one receiver to drive the ACK bit dominant. Without it the frame counts as failed and is sent again.',
+          },
+          {
+            t: 'It sends the frame once and reports success, since nothing collided with it',
+            why: 'Success requires an acknowledgement from another node. A lone transmitter never gets one.',
+          },
+          {
+            t: 'It goes bus-off after the first frame because the error counter overflows',
+            why: "Missing acknowledgements make the node error passive, but by the standard's rules that particular error then stops increasing the counter, so it keeps retrying instead.",
+          },
+        ],
+      },
+      {
+        q: 'Why can a microcontroller with a built-in CAN (or TWAI) controller not be wired straight to the bus?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'Its TX and RX are logic-level pins; a transceiver makes the differential levels',
+            ok: true,
+            why: "The controller implements the protocol. Driving and sensing the differential pair, with its fault tolerance, is the transceiver's job.",
+          },
+          {
+            t: 'The controller cannot generate the CRC and stuff bits without a transceiver',
+            why: 'CRC, stuffing, arbitration and error handling are all done by the controller logic. The transceiver is purely electrical.',
+          },
+          {
+            t: 'It can be, using two open-drain GPIOs with pull-ups as CAN_H and CAN_L',
+            why: 'Open-drain pins give a single-ended wired-AND, not a differential pair with the voltage levels and common-mode range other CAN nodes expect.',
+          },
+        ],
+      },
+      {
+        q: 'What stops a node with a faulty transmitter from blocking a CAN bus for ever?',
+        kind: 'security',
+        choices: [
+          {
+            t: 'Its transmit error counter rises until the controller goes bus-off',
+            ok: true,
+            why: 'Fault confinement is built into every controller: persistent errors take the node itself off the bus.',
+          },
+          {
+            t: 'The other nodes detect the faulty node and vote to disconnect it from the bus',
+            why: 'No node has authority over another and there is no such message. Each controller judges only itself, using its own counters.',
+          },
+          {
+            t: 'The termination resistors absorb the energy of the faulty frames',
+            why: 'Terminators are passive parts that prevent reflections. They have no effect on which frames are sent.',
+          },
+        ],
+      },
     ],
   },
 
   // ------------------------------------------------------------------ 7
   {
-    id: 'proto-usb', title: 'USB fundamentals', minutes: 40,
-    summary: 'Enough USB to understand what happens when you plug a board in, and why it shows up as the device node it does.',
+    id: 'proto-usb',
+    title: 'USB fundamentals',
+    minutes: 40,
+    summary:
+      'Enough USB to understand what happens when you plug a board in, and why it shows up as the device node it does.',
     skills: ['proto-usb-enum'],
     blocks: [
       `## What USB is, at overview depth
@@ -444,28 +798,65 @@ Many development boards do not connect the MCU to USB at all. They carry a separ
 Other chips have a USB device controller inside and present a **CDC-ACM** interface themselves, so they appear as **\`/dev/ttyACM*\`**. The ESP32-S3, C3 and C6 contain a fixed-function **USB Serial/JTAG controller** that provides a CDC-ACM console, flashing and JTAG debugging over one cable (on the ESP32-S3 its D+ and D− are GPIO20 and GPIO19). There is no UART in that path at all: the "baud rate" you select is ignored, because bytes travel in USB packets. The original ESP32 has no USB hardware, which is why its boards always carry a bridge. The ESP32-S3 additionally has a USB OTG controller on which your firmware can implement its own device classes.
 
 The device name identifies the driver, and the driver identifies the hardware. These commands show both:`,
-      { t: 'code', lang: 'bash', status: 'reviewed', caption: 'Identifying a USB serial device on Linux (standard tools; output depends on your hardware)',
+      {
+        t: 'code',
+        lang: 'bash',
+        status: 'reviewed',
+        caption: 'Identifying a USB serial device on Linux (standard tools; output depends on your hardware)',
         code: String.raw`lsusb                          # one line per device: bus, address, VID:PID, name
 sudo dmesg --follow            # leave running, then plug the board in
 lsusb -v -d 303a:              # full descriptors for devices with this vendor ID
 udevadm info -q property -n /dev/ttyACM0 | grep -E 'ID_VENDOR|ID_MODEL|ID_USB_DRIVER'
 ls -l /dev/serial/by-id/       # stable names that do not change with plug order`,
         explain: [
-          { lines: '2', md: 'The kernel log shows enumeration as it happens: the new address, the VID:PID, the strings, and which driver claimed which interface. If nothing at all appears when you plug in, the fault is electrical: cable (many are charge-only, with no data wires), pull-up, or power.' },
-          { lines: '3', md: 'Prints the descriptor tree described above. Look for `bInterfaceClass`: 2 and 10 are the CDC control and data interfaces, 3 is HID, 8 is mass storage, 255 is vendor-specific. Replace the vendor ID with the one `lsusb` printed for your device.' },
-          { lines: '5', md: '`ttyUSB0` and `ttyACM0` are handed out in plug order. The `by-id` links are derived from the descriptors and serial number, so scripts should use those.' },
-        ] },
-      { t: 'predict', q: 'You open the serial monitor on an ESP32-S3 board connected through its built-in USB Serial/JTAG port, with the monitor set to 9600 baud. The firmware prints to the console. What do you see?',
-        choices: [
-          { t: 'Correct text: there is no UART in the path, so the baud setting has no effect', ok: true, why: 'The bytes travel as USB bulk packets from the chip\'s USB controller. A CDC-ACM device receives the requested baud rate as a control message and, having no UART, is free to ignore it.' },
-          { t: 'Garbage, because the firmware\'s console runs at 115200 baud and the monitor at 9600', why: 'A baud mismatch needs an asynchronous UART link with two clocks. Here the data is carried in USB packets with their own timing and error checking.' },
-          { t: 'Nothing, because a CDC-ACM port only opens when both ends agree on the baud rate', why: 'Opening the port sends the line settings to the device as information. The device does not have to act on them and the host does not wait for agreement.' },
+          {
+            lines: '2',
+            md: 'The kernel log shows enumeration as it happens: the new address, the VID:PID, the strings, and which driver claimed which interface. If nothing at all appears when you plug in, the fault is electrical: cable (many are charge-only, with no data wires), pull-up, or power.',
+          },
+          {
+            lines: '3',
+            md: 'Prints the descriptor tree described above. Look for `bInterfaceClass`: 2 and 10 are the CDC control and data interfaces, 3 is HID, 8 is mass storage, 255 is vendor-specific. Replace the vendor ID with the one `lsusb` printed for your device.',
+          },
+          {
+            lines: '5',
+            md: '`ttyUSB0` and `ttyACM0` are handed out in plug order. The `by-id` links are derived from the descriptors and serial number, so scripts should use those.',
+          },
         ],
-        reveal: 'Correct text. The same test on a board with a bridge chip gives garbage, because there the setting configures a real UART inside the bridge. This is a quick way to tell which kind of board you have, alongside the device name.' },
-      { t: 'exercise', prompt: 'A full-speed bulk endpoint has a maximum packet size of 64 bytes. Suppose the host fits 19 such packets for this device into every 1 ms frame. What throughput is that in kilobytes per second (1 kB = 1000 bytes)?',
-        hints: ['How many bytes cross the bus in one frame, and how many frames are there in a second?', 'Bytes per frame = packets per frame × bytes per packet = 19 × 64 = 1216 bytes per millisecond.', 'Multiply by 1000 frames per second and divide by 1000 for kB.'],
-        solution: '19 × 64 = 1216 bytes per 1 ms frame = **1216 kB/s**, about 1.2 MB/s. That is the order of the ceiling for full-speed bulk transfers, and bulk has no guaranteed share: other devices on the same bus reduce it. Compare 11.5 kB/s for a 115200-baud UART, which is the reason native-USB boards flash so much faster.',
-        answer: { type: 'number', value: 1216, tol: 5, unit: 'kB/s' } },
+      },
+      {
+        t: 'predict',
+        q: 'You open the serial monitor on an ESP32-S3 board connected through its built-in USB Serial/JTAG port, with the monitor set to 9600 baud. The firmware prints to the console. What do you see?',
+        choices: [
+          {
+            t: 'Correct text: there is no UART in the path, so the baud setting has no effect',
+            ok: true,
+            why: "The bytes travel as USB bulk packets from the chip's USB controller. A CDC-ACM device receives the requested baud rate as a control message and, having no UART, is free to ignore it.",
+          },
+          {
+            t: "Garbage, because the firmware's console runs at 115200 baud and the monitor at 9600",
+            why: 'A baud mismatch needs an asynchronous UART link with two clocks. Here the data is carried in USB packets with their own timing and error checking.',
+          },
+          {
+            t: 'Nothing, because a CDC-ACM port only opens when both ends agree on the baud rate',
+            why: 'Opening the port sends the line settings to the device as information. The device does not have to act on them and the host does not wait for agreement.',
+          },
+        ],
+        reveal:
+          'Correct text. The same test on a board with a bridge chip gives garbage, because there the setting configures a real UART inside the bridge. This is a quick way to tell which kind of board you have, alongside the device name.',
+      },
+      {
+        t: 'exercise',
+        prompt:
+          'A full-speed bulk endpoint has a maximum packet size of 64 bytes. Suppose the host fits 19 such packets for this device into every 1 ms frame. What throughput is that in kilobytes per second (1 kB = 1000 bytes)?',
+        hints: [
+          'How many bytes cross the bus in one frame, and how many frames are there in a second?',
+          'Bytes per frame = packets per frame × bytes per packet = 19 × 64 = 1216 bytes per millisecond.',
+          'Multiply by 1000 frames per second and divide by 1000 for kB.',
+        ],
+        solution:
+          '19 × 64 = 1216 bytes per 1 ms frame = **1216 kB/s**, about 1.2 MB/s. That is the order of the ceiling for full-speed bulk transfers, and bulk has no guaranteed share: other devices on the same bus reduce it. Compare 11.5 kB/s for a 115200-baud UART, which is the reason native-USB boards flash so much faster.',
+        answer: { type: 'number', value: 1216, tol: 5, unit: 'kB/s' },
+      },
       `### Reading a descriptor byte by byte
 \`lsusb -v\` decodes descriptors for you, but they are only a few bytes each and you should be able to read one raw, because that is what a protocol analyser or a firmware source file shows. Every descriptor starts with its own length and a type code (1 = device, 2 = configuration, 4 = interface, 5 = endpoint). Multi-byte fields are **little-endian**. An endpoint descriptor has seven bytes:
 
@@ -479,61 +870,181 @@ ls -l /dev/serial/by-id/       # stable names that do not change with plug order
 | 6 | bInterval | polling interval for interrupt and isochronous endpoints (frames; 1 ms each at full speed) |
 
 Worked example: \`07 05 81 02 40 00 00\`. Length 7, type 5 (endpoint). Address 0x81 = 1000 0001: IN, endpoint 1. Attributes 0x02: bulk. Maximum packet 0x0040 = 64 bytes. This is the data-in pipe of a typical full-speed CDC-ACM serial port: "EP1 IN, bulk, 64 bytes".`,
-      { t: 'exercise', prompt: 'A full-speed device returns this endpoint descriptor: `07 05 02 03 08 00 0A`. Describe the endpoint in the form `EP<number> <IN or OUT> <transfer type>`, for example `EP1 IN bulk`.',
-        hints: ['Which byte holds the direction and the number, and which holds the transfer type? Use the table of offsets.', 'Byte 2 is 0x02 = 0000 0010: look at bit 7 for the direction and the low four bits for the number. Byte 3 is 0x03: look at its two lowest bits.', 'Bit 7 of 0x02 is 0, so the host sends to this endpoint. 0x03 in the attributes is the fourth transfer type in the list.'],
-        solution: '**EP2 OUT interrupt.** 0x02 has bit 7 clear (OUT, host-to-device) and endpoint number 2; attributes 0x03 = interrupt. The remaining bytes say 8 bytes per packet (0x0008, low byte first) and a polling interval of 0x0A = 10 frames = 10 ms. A small OUT interrupt endpoint like this is how a HID device receives output reports, for example a keyboard\'s LED states.',
-        answer: { type: 'text', accept: ['^\\s*(ep|endpoint)\\s*0?2[\\s,]+out[\\s,]+interrupt\\s*$'], nudge: 'Direction is bit 7 of the third byte (0x02 has it clear). The transfer type is the low two bits of the fourth byte: 0 control, 1 isochronous, 2 bulk, 3 interrupt.' } },
-      { t: 'callout', kind: 'mistake', title: 'The charge-only cable',
-        md: 'Many USB cables shipped with chargers and gadgets contain only the two power wires. The board powers up, its LED lights, and the computer sees nothing, with no `dmesg` line at all. Before debugging drivers, try a cable you have personally used for data. Label the charge-only ones or throw them away.' },
-      { t: 'callout', kind: 'security', title: 'A USB device is whatever its descriptors claim',
-        md: 'The host trusts the descriptors. A microcontroller can enumerate as a keyboard and type commands, which is the basis of "bad USB" attacks, and a device you are testing may expose a DFU or debug interface that hands over its firmware. When you assess a device you own, read its full descriptor tree: unexpected interfaces are entry points. When you design one, expose only the interfaces the product needs.' },
+      {
+        t: 'exercise',
+        prompt:
+          'A full-speed device returns this endpoint descriptor: `07 05 02 03 08 00 0A`. Describe the endpoint in the form `EP<number> <IN or OUT> <transfer type>`, for example `EP1 IN bulk`.',
+        hints: [
+          'Which byte holds the direction and the number, and which holds the transfer type? Use the table of offsets.',
+          'Byte 2 is 0x02 = 0000 0010: look at bit 7 for the direction and the low four bits for the number. Byte 3 is 0x03: look at its two lowest bits.',
+          'Bit 7 of 0x02 is 0, so the host sends to this endpoint. 0x03 in the attributes is the fourth transfer type in the list.',
+        ],
+        solution:
+          "**EP2 OUT interrupt.** 0x02 has bit 7 clear (OUT, host-to-device) and endpoint number 2; attributes 0x03 = interrupt. The remaining bytes say 8 bytes per packet (0x0008, low byte first) and a polling interval of 0x0A = 10 frames = 10 ms. A small OUT interrupt endpoint like this is how a HID device receives output reports, for example a keyboard's LED states.",
+        answer: {
+          type: 'text',
+          accept: ['^\\s*(ep|endpoint)\\s*0?2[\\s,]+out[\\s,]+interrupt\\s*$'],
+          nudge:
+            'Direction is bit 7 of the third byte (0x02 has it clear). The transfer type is the low two bits of the fourth byte: 0 control, 1 isochronous, 2 bulk, 3 interrupt.',
+        },
+      },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'The charge-only cable',
+        md: 'Many USB cables shipped with chargers and gadgets contain only the two power wires. The board powers up, its LED lights, and the computer sees nothing, with no `dmesg` line at all. Before debugging drivers, try a cable you have personally used for data. Label the charge-only ones or throw them away.',
+      },
+      {
+        t: 'callout',
+        kind: 'security',
+        title: 'A USB device is whatever its descriptors claim',
+        md: 'The host trusts the descriptors. A microcontroller can enumerate as a keyboard and type commands, which is the basis of "bad USB" attacks, and a device you are testing may expose a DFU or debug interface that hands over its firmware. When you assess a device you own, read its full descriptor tree: unexpected interfaces are entry points. When you design one, expose only the interfaces the product needs.',
+      },
       `## A harder case
 Example: a custom board with a native-USB MCU enumerates on one laptop but gives "device descriptor read/64, error -71" on another, through the same cable.
 
 The failure is in step 2 of enumeration, so no driver or class is involved yet: this is signal quality or power. The differences between two hosts are their port's drive strength, the VBUS voltage under load, and timing margins. Candidates in order: VBUS sagging when the board's regulator starts (measure it at the board); missing or wrong series resistors and long, unmatched D+/D− traces; the MCU's USB clock coming from an RC oscillator that is outside USB's tolerance. Full-speed USB demands a far more accurate clock than a UART does, which is why USB designs use a crystal or a clock-recovery scheme. The reasoning is the same as for a UART tolerance budget, at a different scale.`,
-      { t: 'refs', items: [
-        { title: 'USB-IF document library', url: 'https://www.usb.org/documents', note: 'USB 2.0 specification and class specifications (CDC, HID, MSC, DFU). URL not load-tested from this environment.' },
-        { title: 'ESP-IDF: USB Serial/JTAG controller console (docs source)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-guides/usb-serial-jtag-console.rst', note: 'Which chips have it, which pins, and its limitations.' },
-      ] },
+      {
+        t: 'refs',
+        items: [
+          {
+            title: 'USB-IF document library',
+            url: 'https://www.usb.org/documents',
+            note: 'USB 2.0 specification and class specifications (CDC, HID, MSC, DFU). URL not load-tested from this environment.',
+          },
+          {
+            title: 'ESP-IDF: USB Serial/JTAG controller console (docs source)',
+            url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-guides/usb-serial-jtag-console.rst',
+            note: 'Which chips have it, which pins, and its limitations.',
+          },
+        ],
+      },
     ],
     quiz: [
-      { q: 'A board appears as `/dev/ttyUSB0`. What does that most likely tell you about its hardware?', kind: 'arch', choices: [
-        { t: 'A separate USB-to-UART bridge chip sits between the connector and the MCU', ok: true, why: 'ttyUSB names are created by the kernel\'s vendor-specific USB-serial drivers, which serve bridge chips. A real UART lies behind it.' },
-        { t: 'The MCU has a USB controller and implements the CDC-ACM class itself', why: 'A CDC-ACM interface is claimed by the cdc_acm driver, which names its ports ttyACM.' },
-        { t: 'The board is acting as a USB host and the PC has attached to it as a device', why: 'A host does not appear as a device node on another host. The board enumerated as a device.' },
-      ] },
-      { q: 'In which order do these enumeration steps happen?', kind: 'concept', choices: [
-        { t: 'Reset → read device descriptor → set address → read configuration → set configuration', ok: true, why: 'The device must first be reachable at the default address so the host can identify it, then be given its own address before the detailed descriptors are read and a configuration chosen.' },
-        { t: 'Set address → reset → read device descriptor → read configuration → set configuration', why: 'A reset returns the device to address 0, so an address assigned before the reset would be lost.' },
-        { t: 'Set configuration → read configuration → read device descriptor → set address → reset', why: 'The host cannot choose a configuration it has not read yet, and the reset comes first because it puts the device into a known state.' },
-      ] },
-      { q: 'Which transfer type suits a USB microphone, and why?', kind: 'concept', choices: [
-        { t: 'Isochronous: guaranteed bandwidth each frame, and no retry of late samples', ok: true, why: 'Audio needs a steady rate more than perfection. Retransmitting a damaged packet would only delay the samples behind it.' },
-        { t: 'Bulk: it is reliable, so no audio sample is ever lost or has to be repeated', why: 'Bulk gets whatever bus time is left over, with no timing guarantee. Reliable delivery that arrives late produces gaps in audio.' },
-        { t: 'Interrupt: the microphone interrupts the host whenever it has new samples', why: 'No USB device can initiate a transfer. Interrupt endpoints are polled by the host and are meant for small, occasional reports.' },
-      ] },
-      { q: 'A custom device needs to exchange 32-byte status reports with a PC application, and users must not have to install a driver on any operating system. Which class is the usual choice?', kind: 'arch', choices: [
-        { t: 'HID, using generic reports', ok: true, why: 'Every major OS ships a HID driver and lets applications exchange reports with generic HID devices.' },
-        { t: 'Vendor-specific, since a custom class avoids all standard drivers', why: 'A vendor-specific interface has no standard driver, so each operating system needs one supplied or configured.' },
-        { t: 'Mass storage, with the reports written to a file', why: 'Mass storage presents a block device with a file system. Passing small live reports through it would mean abusing files as a message channel.' },
-      ] },
-      { q: 'You plug in a board. Its power LED lights, but `dmesg` shows no new lines at all. What is the most likely cause?', kind: 'circuit', choices: [
-        { t: 'The host never saw a pull-up on D+ or D−: charge-only cable or pull-up not enabled', ok: true, why: 'Attachment is detected purely by a data line being pulled high. With no data wires, or no pull-up, the host has nothing to react to.' },
-        { t: 'The driver for the device is not installed, so the kernel ignores the device silently', why: 'A missing driver still produces kernel messages showing the new device and its IDs. Complete silence means enumeration never began.' },
-        { t: 'The baud rate is wrong, so the host cannot read the descriptors', why: 'Baud rate is a property of a UART behind a bridge. It plays no part in whether the host detects a USB device.' },
-      ] },
-      { q: 'An endpoint is described as "EP1 IN, bulk". Which way does its data flow?', kind: 'concept', choices: [
-        { t: 'From the device to the host', ok: true, why: 'Directions are always named from the host\'s side: IN means into the host.' },
-        { t: 'From the host to the device', why: 'That would be an OUT endpoint. The naming follows the host\'s point of view even in device firmware.' },
-        { t: 'Both ways, since bulk endpoints are bidirectional', why: 'Only the control endpoint carries data in both directions. Every other endpoint has one fixed direction.' },
-      ] },
+      {
+        q: 'A board appears as `/dev/ttyUSB0`. What does that most likely tell you about its hardware?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'A separate USB-to-UART bridge chip sits between the connector and the MCU',
+            ok: true,
+            why: "ttyUSB names are created by the kernel's vendor-specific USB-serial drivers, which serve bridge chips. A real UART lies behind it.",
+          },
+          {
+            t: 'The MCU has a USB controller and implements the CDC-ACM class itself',
+            why: 'A CDC-ACM interface is claimed by the cdc_acm driver, which names its ports ttyACM.',
+          },
+          {
+            t: 'The board is acting as a USB host and the PC has attached to it as a device',
+            why: 'A host does not appear as a device node on another host. The board enumerated as a device.',
+          },
+        ],
+      },
+      {
+        q: 'In which order do these enumeration steps happen?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Reset → read device descriptor → set address → read configuration → set configuration',
+            ok: true,
+            why: 'The device must first be reachable at the default address so the host can identify it, then be given its own address before the detailed descriptors are read and a configuration chosen.',
+          },
+          {
+            t: 'Set address → reset → read device descriptor → read configuration → set configuration',
+            why: 'A reset returns the device to address 0, so an address assigned before the reset would be lost.',
+          },
+          {
+            t: 'Set configuration → read configuration → read device descriptor → set address → reset',
+            why: 'The host cannot choose a configuration it has not read yet, and the reset comes first because it puts the device into a known state.',
+          },
+        ],
+      },
+      {
+        q: 'Which transfer type suits a USB microphone, and why?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Isochronous: guaranteed bandwidth each frame, and no retry of late samples',
+            ok: true,
+            why: 'Audio needs a steady rate more than perfection. Retransmitting a damaged packet would only delay the samples behind it.',
+          },
+          {
+            t: 'Bulk: it is reliable, so no audio sample is ever lost or has to be repeated',
+            why: 'Bulk gets whatever bus time is left over, with no timing guarantee. Reliable delivery that arrives late produces gaps in audio.',
+          },
+          {
+            t: 'Interrupt: the microphone interrupts the host whenever it has new samples',
+            why: 'No USB device can initiate a transfer. Interrupt endpoints are polled by the host and are meant for small, occasional reports.',
+          },
+        ],
+      },
+      {
+        q: 'A custom device needs to exchange 32-byte status reports with a PC application, and users must not have to install a driver on any operating system. Which class is the usual choice?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'HID, using generic reports',
+            ok: true,
+            why: 'Every major OS ships a HID driver and lets applications exchange reports with generic HID devices.',
+          },
+          {
+            t: 'Vendor-specific, since a custom class avoids all standard drivers',
+            why: 'A vendor-specific interface has no standard driver, so each operating system needs one supplied or configured.',
+          },
+          {
+            t: 'Mass storage, with the reports written to a file',
+            why: 'Mass storage presents a block device with a file system. Passing small live reports through it would mean abusing files as a message channel.',
+          },
+        ],
+      },
+      {
+        q: 'You plug in a board. Its power LED lights, but `dmesg` shows no new lines at all. What is the most likely cause?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'The host never saw a pull-up on D+ or D−: charge-only cable or pull-up not enabled',
+            ok: true,
+            why: 'Attachment is detected purely by a data line being pulled high. With no data wires, or no pull-up, the host has nothing to react to.',
+          },
+          {
+            t: 'The driver for the device is not installed, so the kernel ignores the device silently',
+            why: 'A missing driver still produces kernel messages showing the new device and its IDs. Complete silence means enumeration never began.',
+          },
+          {
+            t: 'The baud rate is wrong, so the host cannot read the descriptors',
+            why: 'Baud rate is a property of a UART behind a bridge. It plays no part in whether the host detects a USB device.',
+          },
+        ],
+      },
+      {
+        q: 'An endpoint is described as "EP1 IN, bulk". Which way does its data flow?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'From the device to the host',
+            ok: true,
+            why: "Directions are always named from the host's side: IN means into the host.",
+          },
+          {
+            t: 'From the host to the device',
+            why: "That would be an OUT endpoint. The naming follows the host's point of view even in device firmware.",
+          },
+          {
+            t: 'Both ways, since bulk endpoints are bidirectional',
+            why: 'Only the control endpoint carries data in both directions. Every other endpoint has one fixed direction.',
+          },
+        ],
+      },
     ],
   },
 
   // ------------------------------------------------------------------ 8
   {
-    id: 'proto-roles', title: 'Roles on a bus: controller and peripheral', minutes: 25,
-    summary: 'Who drives the clock, who may speak when, and how to read documents written with either the old or the new names.',
+    id: 'proto-roles',
+    title: 'Roles on a bus: controller and peripheral',
+    minutes: 25,
+    summary:
+      'Who drives the clock, who may speak when, and how to read documents written with either the old or the new names.',
     skills: ['proto-roles'],
     blocks: [
       `## Why roles and names need sorting out
@@ -580,17 +1091,43 @@ MOSI/MISO, COPI/CIPO and PICO/POCI name the **wire**: the same name appears at b
 **USB** uses host and device (or function); **CAN** just says node.
 
 This course writes controller/peripheral, uses target for I2C where the specification does, and keeps MOSI/MISO as signal names because most current datasheets and tools still print them.`,
-      { t: 'predict', q: 'A sensor\'s datasheet labels its SPI pins SCLK, CS, SDI and SDO. Your MCU\'s SPI peripheral has pins named SCK, MOSI, MISO and a GPIO for chip select. Which MCU pin connects to the sensor\'s SDO?',
+      {
+        t: 'predict',
+        q: "A sensor's datasheet labels its SPI pins SCLK, CS, SDI and SDO. Your MCU's SPI peripheral has pins named SCK, MOSI, MISO and a GPIO for chip select. Which MCU pin connects to the sensor's SDO?",
         choices: [
-          { t: 'MISO', ok: true, why: 'SDO is the sensor\'s serial data output. Data leaving the peripheral travels to the controller on the wire the controller calls MISO.' },
-          { t: 'MOSI', why: 'MOSI is the controller\'s output. Joining it to the sensor\'s output puts two push-pull drivers on one wire.' },
-          { t: 'Either, because the driver can swap the pins', why: 'Some chips can remap pins, but the electrical fact stands: an output must go to an input. The names are what you have to translate first.' },
+          {
+            t: 'MISO',
+            ok: true,
+            why: "SDO is the sensor's serial data output. Data leaving the peripheral travels to the controller on the wire the controller calls MISO.",
+          },
+          {
+            t: 'MOSI',
+            why: "MOSI is the controller's output. Joining it to the sensor's output puts two push-pull drivers on one wire.",
+          },
+          {
+            t: 'Either, because the driver can swap the pins',
+            why: 'Some chips can remap pins, but the electrical fact stands: an output must go to an input. The names are what you have to translate first.',
+          },
         ],
-        reveal: 'SDO (sensor out) → MISO (controller in); SDI (sensor in) ← MOSI (controller out). When pins are named from the chip\'s own point of view, cross them; when they are named after the wire (MOSI, MISO, COPI, CIPO), connect like to like.' },
-      { t: 'exercise', prompt: 'An older document shows an I2C "slave address 0x3C" and an SPI pin called "SS". Write the modern I2C role name for the device that owns address 0x3C (one word).',
-        hints: ['It is the term used in UM10204 revision 7 for the device that responds to an address.', 'Controller is the other role.'],
-        solution: '**Target.** The address 0x3C itself is unchanged. "SS" (slave select) is the same wire as CS (chip select).',
-        answer: { type: 'text', accept: ['^\\s*target\\s*$', '^\\s*peripheral\\s*$'], nudge: 'Think of the I2C specification\'s current pair of role names: controller and …' } },
+        reveal:
+          "SDO (sensor out) → MISO (controller in); SDI (sensor in) ← MOSI (controller out). When pins are named from the chip's own point of view, cross them; when they are named after the wire (MOSI, MISO, COPI, CIPO), connect like to like.",
+      },
+      {
+        t: 'exercise',
+        prompt:
+          'An older document shows an I2C "slave address 0x3C" and an SPI pin called "SS". Write the modern I2C role name for the device that owns address 0x3C (one word).',
+        hints: [
+          'It is the term used in UM10204 revision 7 for the device that responds to an address.',
+          'Controller is the other role.',
+        ],
+        solution:
+          '**Target.** The address 0x3C itself is unchanged. "SS" (slave select) is the same wire as CS (chip select).',
+        answer: {
+          type: 'text',
+          accept: ['^\\s*target\\s*$', '^\\s*peripheral\\s*$'],
+          nudge: "Think of the I2C specification's current pair of role names: controller and …",
+        },
+      },
       `## What the role costs the peripheral
 Because a peripheral cannot speak first, events that originate at the peripheral need a plan:
 
@@ -599,42 +1136,123 @@ Because a peripheral cannot speak first, events that originate at the peripheral
 - **Switch to a peer bus**: if many nodes generate events, a bus designed for it (CAN) may fit better than polling everyone.
 
 And because a peripheral must respond to a clock it does not control, **being** an I2C target or SPI peripheral in firmware is harder than being the controller: the response must be ready when the controller's clock arrives. I2C lets a target stretch the clock to gain time; SPI gives no such help, which is why SPI peripheral firmware prepares its reply before CS falls.`,
-      { t: 'widget', name: 'spi-analyzer', props: { mode: 3 }, caption: 'Watch which lines the controller drives and which the peripheral drives during the register read, and note when MISO first carries meaningful data.' },
-      { t: 'callout', kind: 'mistake', title: 'Two controllers by accident',
-        md: 'Two development boards joined by SPI or I2C, both running example code written for the controller role, will both drive SCLK (push-pull contention on SPI) or both issue START conditions and wait for a target that does not exist (I2C). One side must be configured, and written, as the peripheral or target. When joining two MCUs, decide the roles on paper first, and consider whether a UART, which has no roles, is the simpler link.' },
-      { t: 'callout', kind: 'decision', title: 'Which side should be the controller?',
-        md: 'Make the controller the device that knows *when* data is needed and has the more flexible timing, usually the main processor. Make the peripheral the device with simple, fixed behaviour. If both sides have events to report at arbitrary times and neither is obviously in charge, a peer link (UART with a framed protocol, or CAN) avoids the polling problem altogether.' },
+      {
+        t: 'widget',
+        name: 'spi-analyzer',
+        props: { mode: 3 },
+        caption:
+          'Watch which lines the controller drives and which the peripheral drives during the register read, and note when MISO first carries meaningful data.',
+      },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'Two controllers by accident',
+        md: 'Two development boards joined by SPI or I2C, both running example code written for the controller role, will both drive SCLK (push-pull contention on SPI) or both issue START conditions and wait for a target that does not exist (I2C). One side must be configured, and written, as the peripheral or target. When joining two MCUs, decide the roles on paper first, and consider whether a UART, which has no roles, is the simpler link.',
+      },
+      {
+        t: 'callout',
+        kind: 'decision',
+        title: 'Which side should be the controller?',
+        md: 'Make the controller the device that knows *when* data is needed and has the more flexible timing, usually the main processor. Make the peripheral the device with simple, fixed behaviour. If both sides have events to report at arbitrary times and neither is obviously in charge, a peer link (UART with a framed protocol, or CAN) avoids the polling problem altogether.',
+      },
       `## A harder case
 In the 2024 eCTF design, the reference code makes the application processor the I2C controller and the two components I2C peripherals (see \`docs/FACTS.md\`). Take the requirement that a component must tell the application processor about an event within 10 ms, with no spare wire for an interrupt.
 
 The component cannot start a transfer. The application processor must poll each component at least every 10 ms, less the time a poll takes; and it must cope with a component that does not answer (a NACK, or a stretched clock that never ends) without stalling the poll of the other. The role assignment also affects security: the controller decides who speaks, so a peripheral that needs to *refuse* something can only do it in the content of its reply. The choice of roles is therefore an architectural decision as well as a wiring one.`,
     ],
     quiz: [
-      { q: 'A temperature sensor on I2C detects an over-temperature condition. How can it get the controller\'s attention?', kind: 'arch', choices: [
-        { t: 'Through a separate alert pin, or by being polled; it cannot start a transfer', ok: true, why: 'A target only responds when addressed. Event signalling needs either polling or a wire outside the bus.' },
-        { t: 'By sending a START condition followed by the controller\'s own address', why: 'Starting a transfer is the controller role. An ordinary sensor has no logic for it, and the MCU is usually not listening as a target.' },
-        { t: 'By holding SCL low until the controller notices and reads its status register', why: 'Stretching is only legitimate inside a transfer addressed to that device. Holding the clock at other times blocks the bus for everyone.' },
-      ] },
-      { q: 'Chip A has pins DIN and DOUT; chip B (the controller) has pins labelled COPI and CIPO. Which connection is correct?', kind: 'circuit', choices: [
-        { t: 'COPI → DIN and CIPO ← DOUT', ok: true, why: 'COPI is controller-out, so it feeds the peripheral\'s data input; the peripheral\'s data output feeds CIPO, controller-in.' },
-        { t: 'COPI → DOUT and CIPO ← DIN', why: 'That joins the controller\'s output to the peripheral\'s output, and leaves two inputs facing each other with nothing driving them.' },
-        { t: 'It depends on the SPI mode', why: 'The mode sets clock polarity and phase. Which pin is an output and which is an input is fixed by the hardware.' },
-      ] },
-      { q: 'A 2014 datasheet says "the master generates SCL; the slave may hold SCL low". In current I2C terminology this reads:', kind: 'concept', choices: [
-        { t: 'The controller generates SCL; the target may stretch the clock', ok: true, why: 'UM10204 revision 7 renamed the roles controller and target. The behaviour described is unchanged.' },
-        { t: 'The host generates SCL; the device may stretch the clock', why: 'Host and device are the role names USB uses. The I2C specification chose different words.' },
-        { t: 'The transmitter generates SCL; the receiver may stretch the clock', why: 'Transmitter and receiver describe the direction of the current byte, which changes within a transaction. The clock always comes from the same role.' },
-      ] },
-      { q: 'Which bus allows a node to transmit without being asked, while more than two nodes share the wires?', kind: 'concept', choices: [
-        { t: 'CAN', ok: true, why: 'Any CAN node may start a frame when the bus is idle, and bitwise arbitration resolves simultaneous starts.' },
-        { t: 'SPI', why: 'An SPI peripheral can only shift data while the controller selects it and supplies clocks.' },
-        { t: 'USB', why: 'A USB device waits for the host to poll it, even on its so-called interrupt endpoints.' },
-      ] },
-      { q: 'Two MCUs must exchange messages; both produce events at unpredictable times. Which link needs the least protocol machinery to let either side speak first?', kind: 'arch', choices: [
-        { t: 'A UART: each direction has its own wire, so either end may transmit at any time', ok: true, why: 'Full duplex on separate wires with no roles means no polling, no arbitration and no interrupt line.' },
-        { t: 'SPI with one MCU as peripheral: SPI is full duplex, so the peripheral can send whenever it likes', why: 'The peripheral MCU cannot start a transfer, so it needs an extra request line or constant polling by the other.' },
-        { t: 'I2C with one MCU as target, because any device on the bus may issue a START', why: 'The target MCU has the same limitation: it speaks only when addressed, so its events must be polled for.' },
-      ] },
+      {
+        q: "A temperature sensor on I2C detects an over-temperature condition. How can it get the controller's attention?",
+        kind: 'arch',
+        choices: [
+          {
+            t: 'Through a separate alert pin, or by being polled; it cannot start a transfer',
+            ok: true,
+            why: 'A target only responds when addressed. Event signalling needs either polling or a wire outside the bus.',
+          },
+          {
+            t: "By sending a START condition followed by the controller's own address",
+            why: 'Starting a transfer is the controller role. An ordinary sensor has no logic for it, and the MCU is usually not listening as a target.',
+          },
+          {
+            t: 'By holding SCL low until the controller notices and reads its status register',
+            why: 'Stretching is only legitimate inside a transfer addressed to that device. Holding the clock at other times blocks the bus for everyone.',
+          },
+        ],
+      },
+      {
+        q: 'Chip A has pins DIN and DOUT; chip B (the controller) has pins labelled COPI and CIPO. Which connection is correct?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'COPI → DIN and CIPO ← DOUT',
+            ok: true,
+            why: "COPI is controller-out, so it feeds the peripheral's data input; the peripheral's data output feeds CIPO, controller-in.",
+          },
+          {
+            t: 'COPI → DOUT and CIPO ← DIN',
+            why: "That joins the controller's output to the peripheral's output, and leaves two inputs facing each other with nothing driving them.",
+          },
+          {
+            t: 'It depends on the SPI mode',
+            why: 'The mode sets clock polarity and phase. Which pin is an output and which is an input is fixed by the hardware.',
+          },
+        ],
+      },
+      {
+        q: 'A 2014 datasheet says "the master generates SCL; the slave may hold SCL low". In current I2C terminology this reads:',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'The controller generates SCL; the target may stretch the clock',
+            ok: true,
+            why: 'UM10204 revision 7 renamed the roles controller and target. The behaviour described is unchanged.',
+          },
+          {
+            t: 'The host generates SCL; the device may stretch the clock',
+            why: 'Host and device are the role names USB uses. The I2C specification chose different words.',
+          },
+          {
+            t: 'The transmitter generates SCL; the receiver may stretch the clock',
+            why: 'Transmitter and receiver describe the direction of the current byte, which changes within a transaction. The clock always comes from the same role.',
+          },
+        ],
+      },
+      {
+        q: 'Which bus allows a node to transmit without being asked, while more than two nodes share the wires?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'CAN',
+            ok: true,
+            why: 'Any CAN node may start a frame when the bus is idle, and bitwise arbitration resolves simultaneous starts.',
+          },
+          {
+            t: 'SPI',
+            why: 'An SPI peripheral can only shift data while the controller selects it and supplies clocks.',
+          },
+          { t: 'USB', why: 'A USB device waits for the host to poll it, even on its so-called interrupt endpoints.' },
+        ],
+      },
+      {
+        q: 'Two MCUs must exchange messages; both produce events at unpredictable times. Which link needs the least protocol machinery to let either side speak first?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'A UART: each direction has its own wire, so either end may transmit at any time',
+            ok: true,
+            why: 'Full duplex on separate wires with no roles means no polling, no arbitration and no interrupt line.',
+          },
+          {
+            t: 'SPI with one MCU as peripheral: SPI is full duplex, so the peripheral can send whenever it likes',
+            why: 'The peripheral MCU cannot start a transfer, so it needs an extra request line or constant polling by the other.',
+          },
+          {
+            t: 'I2C with one MCU as target, because any device on the bus may issue a START',
+            why: 'The target MCU has the same limitation: it speaks only when addressed, so its events must be polled for.',
+          },
+        ],
+      },
     ],
   },
 ];

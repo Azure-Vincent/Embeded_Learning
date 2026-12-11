@@ -1,9 +1,18 @@
 // Practice scenarios 1 and 2. Original course exercises; not MITRE material.
 import { FRAMING } from './prep-a.ts';
-import { LIMITER_SOL, LIMITER_START, STRONGBOX_REF, STRONGBOX_REF_OUT, GATEKEEPER_REF, GATEKEEPER_REF_OUT } from './code.ts';
+import {
+  LIMITER_SOL,
+  LIMITER_START,
+  STRONGBOX_REF,
+  STRONGBOX_REF_OUT,
+  GATEKEEPER_REF,
+  GATEKEEPER_REF_OUT,
+} from './code.ts';
 
 export const SCENARIO_NOTE = {
-  t: 'callout', kind: 'note', title: 'An original course exercise',
+  t: 'callout',
+  kind: 'note',
+  title: 'An original course exercise',
   md: `This scenario was written for this course. It follows the *shape* of eCTF work (a functional specification, numbered security requirements, an insecure reference design to review and replace) but it is not an official MITRE challenge and reproduces no competition material. Everything runs against the course's in-browser simulations, host-compiled C, or hardware you own. Nothing here was run on physical hardware by the authors.`,
 };
 
@@ -31,8 +40,21 @@ The second line is the build you use from now on while developing: it stops at t
 
 Before reading the code, predict from the reference-design table which tests will print FAIL. Then run it and compare with the recorded output below. Every FAIL line is a finding you must be able to explain, and your finished design must print PASS on every line **without the harness tests being weakened**. The program's exit status is non-zero while any check fails, so it can gate a build.`,
   blocks: [
-    { t: 'code', lang: 'c', status: 'host-tested', code, caption: `${file}.c: insecure reference design and test harness. Compiled with gcc -Wall -Wextra -std=c11 (also with -fsanitize=address,undefined) and run on a PC; not run on a microcontroller.` },
-    { t: 'code', lang: 'text', status: 'host-tested', code: out, caption: 'What the unmodified reference design prints. Functional tests pass; the security tests are your work list.' },
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'host-tested',
+      code,
+      caption: `${file}.c: insecure reference design and test harness. Compiled with gcc -Wall -Wextra -std=c11 (also with -fsanitize=address,undefined) and run on a PC; not run on a microcontroller.`,
+    },
+    {
+      t: 'code',
+      lang: 'text',
+      status: 'host-tested',
+      code: out,
+      caption:
+        'What the unmodified reference design prints. Functional tests pass; the security tests are your work list.',
+    },
   ],
 });
 
@@ -41,7 +63,8 @@ const storage = {
   title: 'Scenario 1: Strongbox, a secure storage device',
   kind: 'Scenario',
   minutes: 240,
-  summary: 'A device that releases one stored secret only after PIN authentication. Review the insecure reference design, redesign it, and prove each security requirement with tests.',
+  summary:
+    'A device that releases one stored secret only after PIN authentication. Review the insecure reference design, redesign it, and prove each security requirement with tests.',
   skills: ['ectf-sc-review-reference', 'ectf-sc-secure-storage', 'ectf-sc-evidence'],
   requires: ['embedded-c', 'firmware-eng', 'security'],
   objectives: [
@@ -72,7 +95,7 @@ const storage = {
     security: [
       'S1. The secret is released only while the device is unlocked, and it is unlocked only by the provisioned PIN.',
       'S2. No more than 3 PIN guesses can be made between successful unlocks, including across resets and loss of power.',
-      'S3. Neither the PIN nor the secret can be recovered from the delivered firmware update file or from any console output. (Assumption to state: whether direct read-out of the chip\'s flash is in scope.)',
+      "S3. Neither the PIN nor the secret can be recovered from the delivered firmware update file or from any console output. (Assumption to state: whether direct read-out of the chip's flash is in scope.)",
       'S4. A response to a wrong PIN reveals nothing about which part of the PIN was wrong, in its content or in its timing.',
       'S5. No command other than those in F2 has any effect; no diagnostic or test function is reachable.',
       'S6. Malformed or over-long input never changes the lock state, the attempt count or memory outside the input buffer; the device stays locked.',
@@ -113,7 +136,10 @@ The reference design implements the functional requirements and was written with
 | \`read\` checks a global \`unlocked\` flag that sits next to the input buffer | S1 | The decision depends on a variable that S6's weakness can alter. |`,
   ],
   diagram: [
-    { t: 'ascii', caption: 'Strongbox: one trust boundary, at the serial line. The debug port and flash are in or out of scope according to the assumption you record for S3.',
+    {
+      t: 'ascii',
+      caption:
+        'Strongbox: one trust boundary, at the serial line. The debug port and flash are in or out of scope according to the assumption you record for S3.',
       text: `   PC terminal (adversary)            STRONGBOX
   ┌──────────────────────┐        ╔════════════════════════════════════════╗
   │ status               │  UART  ║ line reader ─▶ command table            ║
@@ -124,30 +150,80 @@ The reference design implements the functional requirements and was written with
         reset, power ─ ─ ─ ─ ─ ─ ▶║        ▼                                ║
                                   ║   FLASH: fail counter, PIN verifier,    ║
         debug port ─ ─ ─ ─ ─ ─ ─ ▶║          protected secret               ║
-                                  ╚════════════════════════════════════════╝` },
-    { t: 'ascii', caption: 'Optional hardware build on an ESP32 board you own: the on-board USB-serial bridge is the console. No external wiring is needed.',
+                                  ╚════════════════════════════════════════╝`,
+    },
+    {
+      t: 'ascii',
+      caption:
+        'Optional hardware build on an ESP32 board you own: the on-board USB-serial bridge is the console. No external wiring is needed.',
       text: `ESP32 dev board                PC
   USB connector  ───────────── USB port   (console at 115200 8N1, and flashing)
-  on-board LED   optional: on = unlocked` },
+  on-board LED   optional: on = unlocked`,
+    },
   ],
   steps: [
-    { title: 'Number the requirements and record assumptions',
-      md: `Copy the requirements into your notebook as a table with columns *ID, statement, verification method, status*. For S3, write the assumption explicitly: "flash read-out through the debug port is **in** scope" or "**out** of scope", and note what each choice would demand of the hardware. For each S requirement write at least one negative test in words now, before looking at any code.` },
-    refStep('strongbox_ref', STRONGBOX_REF, STRONGBOX_REF_OUT, `The reference design is 60 lines of C. Its PIN is \`407719\` and its secret is the six bytes \`c0 ff ee 15 90 0d\`; both are build parameters (F1), compiled in.`),
-    { title: 'Review the reference design: the console',
+    {
+      title: 'Number the requirements and record assumptions',
+      md: `Copy the requirements into your notebook as a table with columns *ID, statement, verification method, status*. For S3, write the assumption explicitly: "flash read-out through the debug port is **in** scope" or "**out** of scope", and note what each choice would demand of the hardware. For each S requirement write at least one negative test in words now, before looking at any code.`,
+    },
+    refStep(
+      'strongbox_ref',
+      STRONGBOX_REF,
+      STRONGBOX_REF_OUT,
+      `The reference design is 60 lines of C. Its PIN is \`407719\` and its secret is the six bytes \`c0 ff ee 15 90 0d\`; both are build parameters (F1), compiled in.`,
+    ),
+    {
+      title: 'Review the reference design: the console',
       md: `Apply the interface list. Start with the serial console. The simulated devices below each exhibit one of the reference design's weaknesses. For each, record a finding: interface, class, requirement affected, defence, verification test.`,
       blocks: [
-        { t: 'widget', name: 'vuln-device', props: { device: 'debug-backdoor' }, title: 'A console with more commands than the specification', caption: 'Simulated device. Which requirement does an undocumented command violate before you even know what it does?' },
-        { t: 'widget', name: 'vuln-device', props: { device: 'hardcoded-pin' }, title: 'A credential in the image', caption: 'Simulated device. Relate what you find to S3 and to the provisioning requirement F1.' },
-        { t: 'widget', name: 'vuln-device', props: { device: 'overflow-auth' }, title: 'An input buffer beside the lock state', caption: 'Simulated device. Identify the missing check and which variable the decision depends on.' },
-      ] },
-    { title: 'Review the reference design: image, timing and power',
+        {
+          t: 'widget',
+          name: 'vuln-device',
+          props: { device: 'debug-backdoor' },
+          title: 'A console with more commands than the specification',
+          caption:
+            'Simulated device. Which requirement does an undocumented command violate before you even know what it does?',
+        },
+        {
+          t: 'widget',
+          name: 'vuln-device',
+          props: { device: 'hardcoded-pin' },
+          title: 'A credential in the image',
+          caption: 'Simulated device. Relate what you find to S3 and to the provisioning requirement F1.',
+        },
+        {
+          t: 'widget',
+          name: 'vuln-device',
+          props: { device: 'overflow-auth' },
+          title: 'An input buffer beside the lock state',
+          caption: 'Simulated device. Identify the missing check and which variable the decision depends on.',
+        },
+      ],
+    },
+    {
+      title: 'Review the reference design: image, timing and power',
       md: `Now the interfaces that are not commands. Inspect the delivered image as a reviewer would; then look at response time as an output; then walk through \`try_unlock()\` in the reference design asking "what if power is lost here?" after every line.`,
       blocks: [
-        { t: 'widget', name: 'firmware-inspector', props: { image: 'lockbox' }, title: 'The delivered image', caption: 'A synthetic image bundled with the course. List everything in it that S3 says must not be recoverable.' },
-        { t: 'widget', name: 'timing-attack', props: { defence: 'none' }, title: 'Response time of an early-exit comparison', caption: 'Simulated timing. Record what the signal looks like, then what it looks like with the constant-time defence.' },
-      ] },
-    { title: 'Redesign',
+        {
+          t: 'widget',
+          name: 'firmware-inspector',
+          props: { image: 'lockbox' },
+          title: 'The delivered image',
+          caption:
+            'A synthetic image bundled with the course. List everything in it that S3 says must not be recoverable.',
+        },
+        {
+          t: 'widget',
+          name: 'timing-attack',
+          props: { defence: 'none' },
+          title: 'Response time of an early-exit comparison',
+          caption:
+            'Simulated timing. Record what the signal looks like, then what it looks like with the constant-time defence.',
+        },
+      ],
+    },
+    {
+      title: 'Redesign',
       md: `Write the new design before any code. It must answer:
 
 - **Input**: maximum line length, and what happens to a longer line (discard to end of line, respond with the single generic error, change nothing).
@@ -158,11 +234,16 @@ The reference design implements the functional requirements and was written with
 - **Responses**: one message for every failed unlock; constant-time comparison.
 - **Lock state**: where it lives, and why malformed input cannot reach it.
 
-Then write the six-part security argument for S1 to S6.` },
-    { title: 'Implement the attempt limiter',
+Then write the six-part security argument for S1 to S6.`,
+    },
+    {
+      title: 'Implement the attempt limiter',
       md: `The core of S2 is the order of operations. Fix the reference design's \`try_unlock()\` in the C lab. The test bench plays an honest user, then an adversary who removes power after every guess.`,
       blocks: [
-        { t: 'widget', name: 'c-lab', title: 'C lab: charge the attempt before the comparison',
+        {
+          t: 'widget',
+          name: 'c-lab',
+          title: 'C lab: charge the attempt before the comparison',
           props: {
             title: 'Attempt limiter',
             prompt: `\`nv_fails\` stands for a counter in flash: it survives the simulated loss of power. \`POWER_POINT()\` marks the instant at which the test bench may cut power (the function returns immediately, as if the device died there).
@@ -177,7 +258,12 @@ Rewrite \`try_unlock()\` so that S2 holds. Required output:
 Do not change \`main\` or \`ct_equal\`, and keep one \`POWER_POINT()\` call inside \`try_unlock()\`.`,
             starter: LIMITER_START,
             solution: LIMITER_SOL,
-            tests: [{ name: 'honest user unaffected; power cuts do not give free guesses', stdout: 'honest: 1 1 fails=0\nafter power cuts: 0 fails=3\n' }],
+            tests: [
+              {
+                name: 'honest user unaffected; power cuts do not give free guesses',
+                stdout: 'honest: 1 1 fails=0\nafter power cuts: 0 fails=3\n',
+              },
+            ],
             hints: [
               'In the starter, what has been written to `nv_fails` at the moment `POWER_POINT()` is reached?',
               'A guess must be paid for before the device looks at it. Move the increment above the comparison, and check the limit before that.',
@@ -185,18 +271,25 @@ Do not change \`main\` or \`ct_equal\`, and keep one \`POWER_POINT()\` call insi
             ],
             explain: `The counter is now committed before any information about the guess exists, so no moment of power loss yields a free guess. On real flash the increment is a write that must complete and be checked before the comparison starts; if it fails, refuse. Note the cost you accepted: an honest user who loses power during a correct attempt is charged one attempt. This program was also compiled and run with gcc on a host.`,
           },
-          caption: 'Runs in the app\'s C interpreter. `nv_fails` models persistent storage; it is not a real flash driver.' },
-      ] },
-    { title: 'Implement the rest (host C, or your own ESP32)',
+          caption:
+            "Runs in the app's C interpreter. `nv_fails` models persistent storage; it is not a real flash driver.",
+        },
+      ],
+    },
+    {
+      title: 'Implement the rest (host C, or your own ESP32)',
       md: `Replace the device part of \`strongbox_ref.c\` with your design: the bounded line reader, the four-entry command table, the charge-first counter kept in the \`nv\` array (the flash model that survives \`dev_reset()\`), and the uniform responses. Keep the function names so the harness still links. Work until every harness line prints PASS under the sanitizer build, then add the tests the harness does not yet contain:
 
 - **T-S2-3**: a test-bench control that makes the device "lose power" at a chosen point inside \`unlock\`, as \`POWER_POINT()\` does in the C lab, and a test that ten interrupted wrong guesses still exhaust the attempts.
 - **T-S6-2**: a loop that feeds 100 000 random lines of random length (0 to 200 bytes) and checks after each that the device is still locked with an unchanged attempt count.
 - **T-S3-1**: split the file into \`strongbox.c\` (device) and \`test_strongbox.c\` (harness), compile the device alone with \`gcc -c\`, and run \`strings strongbox.o\`. On the reference design this shows the PIN; on yours neither the PIN nor the secret may appear. (The harness contains the PIN in its own test commands, which is why the device must be searched separately.)
 
-If you have an ESP32 board: put the same C files in an ESP-IDF project, read lines from the console UART, and keep the counter and protected secret in non-volatile storage. Use the library's AEAD and hash functions (ESP-IDF ships mbedTLS) rather than writing your own. Whether stored data is protected against flash read-out on your board depends on flash encryption, described in the security section; state in your S3 argument whether you enabled it. Enabling flash encryption or secure boot burns eFuses and is irreversible; do not do it on a board you need for other work.` },
-    { title: 'Run the tests and write the report',
-      md: `Execute the test plan in the Testing section. For each requirement record: test ID, input, expected result, observed result. Finish with the findings table for the reference design, the security arguments for your design, and a residual-risk list.` },
+If you have an ESP32 board: put the same C files in an ESP-IDF project, read lines from the console UART, and keep the counter and protected secret in non-volatile storage. Use the library's AEAD and hash functions (ESP-IDF ships mbedTLS) rather than writing your own. Whether stored data is protected against flash read-out on your board depends on flash encryption, described in the security section; state in your S3 argument whether you enabled it. Enabling flash encryption or secure boot burns eFuses and is irreversible; do not do it on a board you need for other work.`,
+    },
+    {
+      title: 'Run the tests and write the report',
+      md: `Execute the test plan in the Testing section. For each requirement record: test ID, input, expected result, observed result. Finish with the findings table for the reference design, the security arguments for your design, and a residual-risk list.`,
+    },
   ],
   walkthrough: `## What the important lines do
 
@@ -232,49 +325,170 @@ The harness in step 2 automates T-F3, T-F4, T-S1-1, T-S1-2, T-S2-1, T-S2-2, T-S4
 | T-S5-2 | S5 | String search of the image for diagnostic command names | Not found |
 | T-S6-1 | S6 | Lines of maximum length, maximum + 1, and 10 000 bytes | Generic error; still locked; attempts unchanged |
 | T-S6-2 | S6 | Host build under sanitizers fed long random input | No sanitizer report |`,
-    { t: 'callout', kind: 'sim', md: `Tests T-S2-3 and T-S4-2 can be demonstrated in the app (the C lab and the timing simulation). They show that the *logic* is right. They do not show that a particular chip's flash write completes before the comparison, or that a compiler kept the comparison constant-time; those need hardware and an inspection of the generated code.` },
+    {
+      t: 'callout',
+      kind: 'sim',
+      md: `Tests T-S2-3 and T-S4-2 can be demonstrated in the app (the C lab and the timing simulation). They show that the *logic* is right. They do not show that a particular chip's flash write completes before the comparison, or that a compiler kept the comparison constant-time; those need hardware and an inspection of the generated code.`,
+    },
   ],
   troubleshooting: [
-    { symptom: 'The honest-user test fails after adding the limiter', cause: 'The counter is never reset on success, so earlier mistakes accumulate.', fix: 'Reset the counter on the success path only, after the comparison has returned equal.' },
-    { symptom: 'The device locks out after a single power-up', cause: 'Erased flash reads as all ones and the code interprets that as a large count.', fix: 'Define the encoding of the counter explicitly (for example bits cleared per attempt) and test the freshly provisioned state.' },
-    { symptom: 'The PIN is still found in the image after switching to a hash', cause: 'The build script writes the PIN into a generated header that is still compiled in, or leaves it in a debug string.', fix: 'Generate only the verifier in the secrets step; search the image as an automated test.' },
-    { symptom: 'Timing still varies with the guess', cause: 'A length check or digit validation returns early before the constant-time comparison.', fix: 'Normalise the input to a fixed-length buffer and always run the full comparison; fold the format check into the final result.' },
+    {
+      symptom: 'The honest-user test fails after adding the limiter',
+      cause: 'The counter is never reset on success, so earlier mistakes accumulate.',
+      fix: 'Reset the counter on the success path only, after the comparison has returned equal.',
+    },
+    {
+      symptom: 'The device locks out after a single power-up',
+      cause: 'Erased flash reads as all ones and the code interprets that as a large count.',
+      fix: 'Define the encoding of the counter explicitly (for example bits cleared per attempt) and test the freshly provisioned state.',
+    },
+    {
+      symptom: 'The PIN is still found in the image after switching to a hash',
+      cause:
+        'The build script writes the PIN into a generated header that is still compiled in, or leaves it in a debug string.',
+      fix: 'Generate only the verifier in the secrets step; search the image as an automated test.',
+    },
+    {
+      symptom: 'Timing still varies with the guess',
+      cause: 'A length check or digit validation returns early before the constant-time comparison.',
+      fix: 'Normalise the input to a fixed-length buffer and always run the full comparison; fold the format check into the final result.',
+    },
   ],
   challenge: `Extend the design to hold **four** secrets, each with its own PIN, without weakening S2 (a wrong PIN for one slot must not grant extra guesses at another) and without letting a holder of one PIN learn whether another slot is in use. Write the two new security requirements this implies, their negative tests, and the security arguments. No solution is given.`,
   rubric: [
-    { criterion: 'Review of the reference design', points: 20, evidence: 'Findings table with one row per FAIL line of the reference harness plus the image and power-loss findings; every row names interface, class, requirement, defence and the test ID that fails on the reference design.' },
-    { criterion: 'Redesign and security arguments', points: 25, evidence: 'Design note covering input handling, PIN and secret storage, counter and responses; six-part argument for S1–S6 with assumptions for S3 stated.' },
-    { criterion: 'Attempt limit holds across reset and power loss (S2)', points: 15, evidence: 'C lab passed; harness output with PASS for T-S2-1 and T-S2-2; your added T-S2-3 (ten interrupted guesses) printing PASS on your design and FAIL on the reference.' },
-    { criterion: 'No unauthenticated path to the secret (S1, S3, S5)', points: 15, evidence: 'Harness PASS lines for T-S1-1, T-S1-2 and T-S5-1; the `strings` output of the device object file with no PIN, secret or diagnostic command name in it.' },
-    { criterion: 'Robust, uninformative input handling (S4, S6)', points: 15, evidence: 'Harness PASS lines for T-S4-1, T-S4-2 and T-S6-1; log of the 100 000-line random run under -fsanitize=address,undefined ending without a report.' },
-    { criterion: 'Functional requirements still met', points: 10, evidence: 'T-F3 and T-F4 PASS in the same harness run as the security tests; the final line reads `0 check(s) failed`.' },
+    {
+      criterion: 'Review of the reference design',
+      points: 20,
+      evidence:
+        'Findings table with one row per FAIL line of the reference harness plus the image and power-loss findings; every row names interface, class, requirement, defence and the test ID that fails on the reference design.',
+    },
+    {
+      criterion: 'Redesign and security arguments',
+      points: 25,
+      evidence:
+        'Design note covering input handling, PIN and secret storage, counter and responses; six-part argument for S1–S6 with assumptions for S3 stated.',
+    },
+    {
+      criterion: 'Attempt limit holds across reset and power loss (S2)',
+      points: 15,
+      evidence:
+        'C lab passed; harness output with PASS for T-S2-1 and T-S2-2; your added T-S2-3 (ten interrupted guesses) printing PASS on your design and FAIL on the reference.',
+    },
+    {
+      criterion: 'No unauthenticated path to the secret (S1, S3, S5)',
+      points: 15,
+      evidence:
+        'Harness PASS lines for T-S1-1, T-S1-2 and T-S5-1; the `strings` output of the device object file with no PIN, secret or diagnostic command name in it.',
+    },
+    {
+      criterion: 'Robust, uninformative input handling (S4, S6)',
+      points: 15,
+      evidence:
+        'Harness PASS lines for T-S4-1, T-S4-2 and T-S6-1; log of the 100 000-line random run under -fsanitize=address,undefined ending without a report.',
+    },
+    {
+      criterion: 'Functional requirements still met',
+      points: 10,
+      evidence:
+        'T-F3 and T-F4 PASS in the same harness run as the security tests; the final line reads `0 check(s) failed`.',
+    },
   ],
   quiz: [
-    { q: 'Why must the attempt counter be written before the PIN is compared?', kind: 'security', choices: [
-      { t: 'A flash write completes faster when no comparison has been started yet.', why: 'Write speed does not depend on what the code does next; the order matters for a different reason.' },
-      { t: 'So that no moment of power loss or reset leaves a guess evaluated but not counted.', ok: true, why: 'Once the result of the comparison exists, an adversary who controls power can prevent anything after it. Charging first removes that window.' },
-      { t: 'So that an honest user who mistypes still gets one extra attempt afterwards.', why: 'It does the opposite: an honest user can lose an attempt to an unlucky power cut. That is the accepted cost.' },
-    ] },
-    { q: 'The design stores a salted hash of a 6-digit PIN. What should the security argument for S3 say?', kind: 'concept', choices: [
-      { t: 'The PIN cannot be recovered, because a hash is one-way and cannot be inverted.', why: 'One-way means no shortcut from hash to input; it does not stop someone trying every possible input when there are only a million.' },
-      { t: 'The hash only slows an offline search; the attempt limit carries the weight.', ok: true, why: 'This states what the mechanism achieves and what it depends on, which is what a reviewer needs.' },
-      { t: 'The salt makes the PIN unguessable, because each device hashes a different value.', why: 'A salt prevents precomputed tables and makes equal PINs hash differently; it is stored beside the hash and does not enlarge the search.' },
-    ] },
-    { q: 'Which test verifies S5?', kind: 'security', choices: [
-      { t: 'The four specified commands each give the response the specification states.', why: 'That verifies function. S5 is about everything else being absent.' },
-      { t: 'Unspecified commands are refused, and the image contains no diagnostic command strings.', ok: true, why: 'It checks both behaviour and the delivered artefact for functions outside the specification.' },
-      { t: 'A search of the source code finds no function with the name dump or debug.', why: 'The source is not what is delivered, and a function can be renamed while remaining reachable.' },
-    ] },
-    { q: 'A 20-byte line arrives for a 16-byte input buffer. What is the fail-closed handling?', kind: 'code', choices: [
-      { t: 'Store the first 16 bytes and process them as the command; ignore the rest.', why: 'Truncation turns one input into a different, attacker-influenced command, and the remaining bytes become the start of the next line.' },
-      { t: 'Discard the whole line up to the newline, send the generic error, change no state.', ok: true, why: 'Over-long input is not a valid command, so nothing derived from it is executed and nothing is written beyond the buffer.' },
-      { t: 'Enlarge the buffer to 32 bytes so that a 20-byte line fits.', why: 'Any fixed size has a longer input. The missing element is the comparison between input length and buffer size.' },
-    ] },
-    { q: 'What does the C lab test with simulated power cuts *not* demonstrate?', kind: 'concept', choices: [
-      { t: 'That the order of the operations in the decision logic is correct.', why: 'That is exactly what the simulation does show.' },
-      { t: 'That a real chip completes the counter write before comparing.', ok: true, why: 'A simulated variable is updated instantly; real flash programming takes time and can be interrupted, which needs hardware testing.' },
-      { t: 'That an honest user who mistypes twice is not locked out of the device.', why: 'The first output line of the test covers the honest sequence.' },
-    ] },
+    {
+      q: 'Why must the attempt counter be written before the PIN is compared?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'A flash write completes faster when no comparison has been started yet.',
+          why: 'Write speed does not depend on what the code does next; the order matters for a different reason.',
+        },
+        {
+          t: 'So that no moment of power loss or reset leaves a guess evaluated but not counted.',
+          ok: true,
+          why: 'Once the result of the comparison exists, an adversary who controls power can prevent anything after it. Charging first removes that window.',
+        },
+        {
+          t: 'So that an honest user who mistypes still gets one extra attempt afterwards.',
+          why: 'It does the opposite: an honest user can lose an attempt to an unlucky power cut. That is the accepted cost.',
+        },
+      ],
+    },
+    {
+      q: 'The design stores a salted hash of a 6-digit PIN. What should the security argument for S3 say?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'The PIN cannot be recovered, because a hash is one-way and cannot be inverted.',
+          why: 'One-way means no shortcut from hash to input; it does not stop someone trying every possible input when there are only a million.',
+        },
+        {
+          t: 'The hash only slows an offline search; the attempt limit carries the weight.',
+          ok: true,
+          why: 'This states what the mechanism achieves and what it depends on, which is what a reviewer needs.',
+        },
+        {
+          t: 'The salt makes the PIN unguessable, because each device hashes a different value.',
+          why: 'A salt prevents precomputed tables and makes equal PINs hash differently; it is stored beside the hash and does not enlarge the search.',
+        },
+      ],
+    },
+    {
+      q: 'Which test verifies S5?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'The four specified commands each give the response the specification states.',
+          why: 'That verifies function. S5 is about everything else being absent.',
+        },
+        {
+          t: 'Unspecified commands are refused, and the image contains no diagnostic command strings.',
+          ok: true,
+          why: 'It checks both behaviour and the delivered artefact for functions outside the specification.',
+        },
+        {
+          t: 'A search of the source code finds no function with the name dump or debug.',
+          why: 'The source is not what is delivered, and a function can be renamed while remaining reachable.',
+        },
+      ],
+    },
+    {
+      q: 'A 20-byte line arrives for a 16-byte input buffer. What is the fail-closed handling?',
+      kind: 'code',
+      choices: [
+        {
+          t: 'Store the first 16 bytes and process them as the command; ignore the rest.',
+          why: 'Truncation turns one input into a different, attacker-influenced command, and the remaining bytes become the start of the next line.',
+        },
+        {
+          t: 'Discard the whole line up to the newline, send the generic error, change no state.',
+          ok: true,
+          why: 'Over-long input is not a valid command, so nothing derived from it is executed and nothing is written beyond the buffer.',
+        },
+        {
+          t: 'Enlarge the buffer to 32 bytes so that a 20-byte line fits.',
+          why: 'Any fixed size has a longer input. The missing element is the comparison between input length and buffer size.',
+        },
+      ],
+    },
+    {
+      q: 'What does the C lab test with simulated power cuts *not* demonstrate?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'That the order of the operations in the decision logic is correct.',
+          why: 'That is exactly what the simulation does show.',
+        },
+        {
+          t: 'That a real chip completes the counter write before comparing.',
+          ok: true,
+          why: 'A simulated variable is updated instantly; real flash programming takes time and can be interrupted, which needs hardware testing.',
+        },
+        {
+          t: 'That an honest user who mistypes twice is not locked out of the device.',
+          why: 'The first output line of the test covers the honest sequence.',
+        },
+      ],
+    },
   ],
 };
 
@@ -283,7 +497,8 @@ const gatekeeper = {
   title: 'Scenario 2: Gatekeeper, a credential and a reader',
   kind: 'Scenario',
   minutes: 300,
-  summary: 'Two devices: a credential that asks, a reader that decides. Authentication, authorisation and freshness between them.',
+  summary:
+    'Two devices: a credential that asks, a reader that decides. Authentication, authorisation and freshness between them.',
   skills: ['ectf-sc-review-reference', 'ectf-sc-mutual-auth', 'ectf-sc-evidence'],
   requires: ['protocols', 'firmware-eng', 'security'],
   objectives: [
@@ -304,7 +519,7 @@ const gatekeeper = {
     functional: [
       'F1. A deployment consists of readers and credentials. Each has a 32-bit ID assigned at build time.',
       'F2. Each credential is built with a permission set: the list of reader IDs it may open (at most 8).',
-      'F3. When the credential\'s button is pressed while it is connected to a reader, the reader grants or denies within 1 second and indicates the result.',
+      "F3. When the credential's button is pressed while it is connected to a reader, the reader grants or denies within 1 second and indicates the result.",
       'F4. A reader supports at least 16 credentials without being rebuilt when a new credential is issued.',
       'F5. Reader and credential communicate over a 3-wire UART link at 115200 baud.',
       'F6. A message that is not completed within 500 ms of its first byte is discarded by the receiver, which returns to idle.',
@@ -313,9 +528,9 @@ const gatekeeper = {
     security: [
       'S1. A reader grants only to a credential provisioned for the same deployment.',
       'S2. A recorded exchange cannot cause a grant at a later time.',
-      'S3. A reader grants only if the credential\'s permission set, as issued at provisioning, includes that reader. The holder of a credential cannot extend its permissions.',
+      "S3. A reader grants only if the credential's permission set, as issued at provisioning, includes that reader. The holder of a credential cannot extend its permissions.",
       'S4. Extracting all secrets from one credential does not allow impersonating any other credential.',
-      'S5. An exchange with reader A cannot be used to obtain a grant from reader B, and a device\'s own messages cannot be returned to it to obtain a grant.',
+      "S5. An exchange with reader A cannot be used to obtain a grant from reader B, and a device's own messages cannot be returned to it to obtain a grant.",
       'S6. On malformed messages, timeouts or any verification failure the reader denies and keeps no partial state.',
     ],
   },
@@ -360,7 +575,10 @@ The harness function \`exchange()\` carries bytes back and forth until both side
 **Freshness.** The reader has a round trip available and may or may not have a good random number generator. Decide between a reader-chosen nonce and a counter, and write the decision down against S2.`,
   ],
   diagram: [
-    { t: 'ascii', caption: 'A challenge–response exchange that binds both identities, the direction and the nonce. One possible design, not the only one.',
+    {
+      t: 'ascii',
+      caption:
+        'A challenge–response exchange that binds both identities, the direction and the nonce. One possible design, not the only one.',
       text: `  CREDENTIAL (id C, holds k = KDF(reader_key_R, "cred" || C))        READER (id R, holds reader_key_R)
 
       ── HELLO  { C } ──────────────────────────────────────────────▶
@@ -374,32 +592,84 @@ The harness function \`exchange()\` carries bytes back and forth until both side
                                                               constant-time compare tag with
                                                                 HMAC(k', "open" || C || R || N)
                                                               forget N whatever the outcome
-      ◀──────────────────────────────────────── GRANT or DENY ───────` },
-    { t: 'ascii', caption: 'Optional wiring between two ESP32 boards you own. Both are 3.3 V devices. Choose UART pins that are free on your boards and are not strapping pins; check your board\'s pinout.',
+      ◀──────────────────────────────────────── GRANT or DENY ───────`,
+    },
+    {
+      t: 'ascii',
+      caption:
+        "Optional wiring between two ESP32 boards you own. Both are 3.3 V devices. Choose UART pins that are free on your boards and are not strapping pins; check your board's pinout.",
       text: `Credential board            Reader board
   UART TX  ───────────────▶  UART RX
   UART RX  ◀───────────────  UART TX
   GND      ────────────────  GND        (common ground is required)
-  each board powered from its own USB cable; do not connect the 3V3 pins together` },
+  each board powered from its own USB cable; do not connect the 3V3 pins together`,
+    },
   ],
   steps: [
-    { title: 'Requirements, assumptions and threat model',
+    {
+      title: 'Requirements, assumptions and threat model',
       md: `Tabulate F1–F5 and S1–S6 with a verification method each. Record the adversary's capabilities from the background section as assumptions. Fill in a threat model: assets (reader key, credential keys, the grant decision), entry points (the UART link in both directions, the button, each device's flash).`,
-      blocks: [{ t: 'widget', name: 'threat-model', props: { template: 'smart-lock' }, title: 'Threat model worksheet', caption: 'Start from the smart-lock template and adapt it to the credential and reader. Export it to your notebook.' }] },
-    refStep('gatekeeper_ref', GATEKEEPER_REF, GATEKEEPER_REF_OUT, `The reference credential and reader together are 50 lines of C. Two tests are marked *format-specific*: they reach into the reference message layout or the credential structure, and you rewrite them for your own format. All the others are black-box and must not change.`),
-    { title: 'Review the reference design',
+      blocks: [
+        {
+          t: 'widget',
+          name: 'threat-model',
+          props: { template: 'smart-lock' },
+          title: 'Threat model worksheet',
+          caption:
+            'Start from the smart-lock template and adapt it to the credential and reader. Export it to your notebook.',
+        },
+      ],
+    },
+    refStep(
+      'gatekeeper_ref',
+      GATEKEEPER_REF,
+      GATEKEEPER_REF_OUT,
+      `The reference credential and reader together are 50 lines of C. Two tests are marked *format-specific*: they reach into the reference message layout or the credential structure, and you rewrite them for your own format. All the others are black-box and must not change.`,
+    ),
+    {
+      title: 'Review the reference design',
       md: `Draw the reference design's message sequence (it is one message). For that message, answer the four protocol questions from the review lesson: can it be **replayed**, **redirected** to another reader, **reflected**, or **re-typed**? Then walk the catalogue for authentication, access control and memory safety. Use the simulations to see the first of these concretely, then write the findings.`,
       blocks: [
-        { t: 'widget', name: 'replay-attack', props: { defence: 'none' }, title: 'A fixed message between two devices', caption: 'Simulated link. Observe why a constant message fails S2, then record the finding.' },
-        { t: 'widget', name: 'vuln-device', props: { device: 'replay-fob' }, title: 'A simulated reader with the reference behaviour', caption: 'Intentionally vulnerable simulation. Identify the class and the requirement; note the negative test that would have caught it.' },
-      ] },
-    { title: 'Choose the freshness mechanism',
+        {
+          t: 'widget',
+          name: 'replay-attack',
+          props: { defence: 'none' },
+          title: 'A fixed message between two devices',
+          caption: 'Simulated link. Observe why a constant message fails S2, then record the finding.',
+        },
+        {
+          t: 'widget',
+          name: 'vuln-device',
+          props: { device: 'replay-fob' },
+          title: 'A simulated reader with the reference behaviour',
+          caption:
+            'Intentionally vulnerable simulation. Identify the class and the requirement; note the negative test that would have caught it.',
+        },
+      ],
+    },
+    {
+      title: 'Choose the freshness mechanism',
       md: `Compare both defences in the simulation. Then decide. If you choose a nonce, your design must say where its randomness comes from and what the reader does if the generator reports a failure. If you choose a counter, it must say where each side stores it and how a credential that has been used with another reader stays in step.`,
       blocks: [
-        { t: 'widget', name: 'replay-attack', props: { defence: 'nonce' }, title: 'Counter and nonce defences', caption: 'Switch between the counter and nonce defences and repeat the capture-and-resend test against each.' },
-        { t: 'widget', name: 'vuln-device', props: { device: 'weak-prng' }, title: 'What a predictable nonce does to challenge–response', caption: 'Simulated device with a weak generator. This is the residual risk to state if you choose nonces: the class is a cryptographic implementation flaw, the defence is a hardware or cryptographic generator with a health check.' },
-      ] },
-    { title: 'Specify the protocol and the provisioning',
+        {
+          t: 'widget',
+          name: 'replay-attack',
+          props: { defence: 'nonce' },
+          title: 'Counter and nonce defences',
+          caption: 'Switch between the counter and nonce defences and repeat the capture-and-resend test against each.',
+        },
+        {
+          t: 'widget',
+          name: 'vuln-device',
+          props: { device: 'weak-prng' },
+          title: 'What a predictable nonce does to challenge–response',
+          caption:
+            'Simulated device with a weak generator. This is the residual risk to state if you choose nonces: the class is a cryptographic implementation flaw, the defence is a hardware or cryptographic generator with a health check.',
+        },
+      ],
+    },
+    {
+      title: 'Specify the protocol and the provisioning',
       md: `Write the specification a teammate could implement from:
 
 - **Message formats**: every field with its size; a type byte; total length fixed per type. No optional fields.
@@ -409,8 +679,18 @@ The harness function \`exchange()\` carries bytes back and forth until both side
 - **Revocation** (needed by F4 in practice): how a reader learns that a credential ID is no longer valid.
 
 Use the HMAC tab below to see the tag change when any bound field changes.`,
-      blocks: [{ t: 'widget', name: 'crypto-lab', props: { tab: 'hmac' }, title: 'HMAC over bound fields', caption: 'Real WebCrypto HMAC. Change one character of the message (an ID, the nonce) and compare tags.' }] },
-    { title: 'Implement the reader logic',
+      blocks: [
+        {
+          t: 'widget',
+          name: 'crypto-lab',
+          props: { tab: 'hmac' },
+          title: 'HMAC over bound fields',
+          caption: 'Real WebCrypto HMAC. Change one character of the message (an ID, the nonce) and compare tags.',
+        },
+      ],
+    },
+    {
+      title: 'Implement the reader logic',
       md: `Replace the device part of \`gatekeeper_ref.c\` with your design, keeping the function names and contracts from the interface specification. The reader is a state machine driven by \`reader_rx()\`; it must cope with bytes arriving one at a time. Reach the MAC and the random number generator through two function pointers, so that the host build can link a library HMAC-SHA-256 (on a PC, OpenSSL's \`HMAC()\` with \`-lcrypto\`) and tests can substitute a generator that returns chosen nonces or reports failure. Do not write your own hash.
 
 Work until the harness prints PASS on every line under the sanitizer build, then add T-S1-2 (flip each bit of a recorded response in turn), T-S2-2 (response after the deadline), T-S5-2 (the reader's own bytes sent back to it), T-S6-2 (100 000 random byte strings; the reader must end idle and never grant) and T-S6-3 (generator failure).
@@ -429,9 +709,13 @@ decision = GRANT;
 done:
 wipe(k, sizeof k); wipe(&st, sizeof st);                /* nonce is single-use */
 st.state = IDLE;`,
-      lang: 'c', status: 'pseudo' },
-    { title: 'Test and report',
-      md: `Run the tests in the Testing section against the host build (and the boards, if you have them). Write the findings for the reference design, the security argument for each of S1–S6, and the residual risks: random number quality, reader extraction, and live relay of an exchange (which no challenge–response protocol prevents without distance bounding; say so).` },
+      lang: 'c',
+      status: 'pseudo',
+    },
+    {
+      title: 'Test and report',
+      md: `Run the tests in the Testing section against the host build (and the boards, if you have them). Write the findings for the reference design, the security argument for each of S1–S6, and the residual risks: random number quality, reader extraction, and live relay of an exchange (which no challenge–response protocol prevents without distance bounding; say so).`,
+    },
   ],
   walkthrough: `## What the important lines do
 
@@ -473,46 +757,161 @@ st.state = IDLE;`,
 T-S5-1 needs a test build in which the nonce can be forced, because two readers will not otherwise choose the same one. Keep that hook out of the delivered build and show, by image inspection, that it is absent.`,
   ],
   troubleshooting: [
-    { symptom: 'A genuine credential is denied every time', cause: 'The two sides build the MAC input differently: field order, integer byte order or label.', fix: 'Print the MAC input as hex on both sides in a debug build and compare byte for byte; define byte order in the specification.' },
-    { symptom: 'Every second attempt fails', cause: 'The reader does not return to idle or does not erase its state after a completed exchange.', fix: 'Reset the state machine on every exit path, including grant.' },
-    { symptom: 'Garbage characters on the link between two boards', cause: 'No common ground, TX and RX not crossed, or different baud rates.', fix: 'Connect grounds; TX of each board to RX of the other; confirm both are 115200 8N1 with a logic analyser.' },
-    { symptom: 'The reader hangs after a partial message', cause: 'The receive loop waits for a fixed byte count without a timeout.', fix: 'Add an inter-byte timeout that discards the partial message and returns to idle.' },
+    {
+      symptom: 'A genuine credential is denied every time',
+      cause: 'The two sides build the MAC input differently: field order, integer byte order or label.',
+      fix: 'Print the MAC input as hex on both sides in a debug build and compare byte for byte; define byte order in the specification.',
+    },
+    {
+      symptom: 'Every second attempt fails',
+      cause: 'The reader does not return to idle or does not erase its state after a completed exchange.',
+      fix: 'Reset the state machine on every exit path, including grant.',
+    },
+    {
+      symptom: 'Garbage characters on the link between two boards',
+      cause: 'No common ground, TX and RX not crossed, or different baud rates.',
+      fix: 'Connect grounds; TX of each board to RX of the other; confirm both are 115200 8N1 with a logic analyser.',
+    },
+    {
+      symptom: 'The reader hangs after a partial message',
+      cause: 'The receive loop waits for a fixed byte count without a timeout.',
+      fix: 'Add an inter-byte timeout that discards the partial message and returns to idle.',
+    },
   ],
   challenge: `Remove the assumption that reader flash cannot be read. Redesign so that extracting **one reader** does not allow making credentials for it. (Hint at the direction, not the solution: the reader would have to verify without holding anything that can create a valid response.) State what this costs on a small microcontroller, and how you would measure whether F3's one-second limit still holds on your hardware.`,
   rubric: [
-    { criterion: 'Review of the reference design', points: 20, evidence: 'One finding per FAIL line of the reference harness (shared secret, replay, self-asserted permissions, no identity binding, receive without timeout) plus the early-exit comparison; each names the test ID that fails on the reference design.' },
-    { criterion: 'Protocol specification', points: 20, evidence: 'A table per message giving every field, its size and byte order; the exact byte string that enters the MAC; a state table for the reader with every exit to idle; the list of what each device image contains.' },
-    { criterion: 'Freshness decision justified and verified (S2)', points: 15, evidence: 'Decision note naming the mechanism and its failure behaviour; harness PASS for T-S2-1 and your added T-S2-2 and T-S2-3.' },
-    { criterion: 'Per-credential keys and permissions (S3, S4)', points: 15, evidence: 'Hex dump of the secret material of two provisioned credentials with no bytes in common (T-S4-2 PASS); T-S3-1, T-S3-2 and T-S4-1 PASS.' },
-    { criterion: 'Identity binding and fail-closed reader (S1, S5, S6)', points: 20, evidence: 'Harness PASS for T-S1-1, T-S5-1, T-S6-1 and your added T-S1-2, T-S5-2, T-S6-2, T-S6-3; random-input run under sanitizers ending without a report and without a grant.' },
-    { criterion: 'Security arguments with residual risk', points: 10, evidence: 'Six-part argument per requirement; relay and random-number quality addressed honestly.' },
+    {
+      criterion: 'Review of the reference design',
+      points: 20,
+      evidence:
+        'One finding per FAIL line of the reference harness (shared secret, replay, self-asserted permissions, no identity binding, receive without timeout) plus the early-exit comparison; each names the test ID that fails on the reference design.',
+    },
+    {
+      criterion: 'Protocol specification',
+      points: 20,
+      evidence:
+        'A table per message giving every field, its size and byte order; the exact byte string that enters the MAC; a state table for the reader with every exit to idle; the list of what each device image contains.',
+    },
+    {
+      criterion: 'Freshness decision justified and verified (S2)',
+      points: 15,
+      evidence:
+        'Decision note naming the mechanism and its failure behaviour; harness PASS for T-S2-1 and your added T-S2-2 and T-S2-3.',
+    },
+    {
+      criterion: 'Per-credential keys and permissions (S3, S4)',
+      points: 15,
+      evidence:
+        'Hex dump of the secret material of two provisioned credentials with no bytes in common (T-S4-2 PASS); T-S3-1, T-S3-2 and T-S4-1 PASS.',
+    },
+    {
+      criterion: 'Identity binding and fail-closed reader (S1, S5, S6)',
+      points: 20,
+      evidence:
+        'Harness PASS for T-S1-1, T-S5-1, T-S6-1 and your added T-S1-2, T-S5-2, T-S6-2, T-S6-3; random-input run under sanitizers ending without a report and without a grant.',
+    },
+    {
+      criterion: 'Security arguments with residual risk',
+      points: 10,
+      evidence: 'Six-part argument per requirement; relay and random-number quality addressed honestly.',
+    },
   ],
   quiz: [
-    { q: 'Why does deriving credential keys from a per-reader key satisfy S3 without a permission field?', kind: 'arch', choices: [
-      { t: 'Because the reader looks up the permission list of each credential in its own flash.', why: 'In this design the reader stores no list of credentials; F4 rules out rebuilding it for each new credential.' },
-      { t: 'Because a credential holds keys only for the readers it was issued for.', ok: true, why: 'Permission is expressed as possession of a key. There is nothing the holder can edit to gain a key they were not issued.' },
-      { t: 'Because the credential ID encodes the readers that the credential may open.', why: 'An ID is a public value that anyone can claim; it cannot carry authority by itself.' },
-    ] },
-    { q: 'The reader ID is omitted from the MAC input. Which requirement loses its explicit protection?', kind: 'security', choices: [
-      { t: 'S2: without the reader ID the nonce no longer makes a response single-use.', why: 'The nonce still prevents reuse over time at the same reader. Think about a second reader.' },
-      { t: 'S5: a response is no longer tied to the reader that challenged.', ok: true, why: 'The tag would then depend entirely on every reader having an unrelated key. Binding the reader ID keeps S5 true even if key separation is ever wrong, and makes the argument checkable from the message format alone.' },
-      { t: 'F3: the reader takes longer to verify a response that names no reader.', why: 'One fewer field in the MAC input has no measurable effect on timing.' },
-    ] },
-    { q: 'The reader\'s random number generator returns an error. What should the reader do?', kind: 'security', choices: [
-      { t: 'Use the previous nonce again.', why: 'A repeated nonce makes the earlier response valid again, which is precisely a replay.' },
-      { t: 'Use a counter of milliseconds since start-up as the nonce.', why: 'Time since start-up is predictable and repeats after every reset, so responses can be gathered in advance.' },
-      { t: 'Deny and issue no challenge.', ok: true, why: 'Without unpredictable nonces the freshness requirement cannot be met, so the fail-closed action is to refuse.' },
-    ] },
-    { q: 'Which attack does a correct challenge–response protocol *not* prevent?', kind: 'concept', choices: [
-      { t: 'Replaying, the next day, an exchange that was recorded at the same reader.', why: 'The next day\'s challenge carries a new nonce, so the old response does not verify.' },
-      { t: 'Relaying a live exchange between a distant genuine credential and the reader.', ok: true, why: 'A relay forwards fresh, genuine messages in real time. Preventing it needs a different mechanism, such as tight timing bounds, and is honestly listed as residual risk.' },
-      { t: 'Altering a single bit of the response while it is in transit to the reader.', why: 'Any change to the response changes the tag comparison result.' },
-    ] },
-    { q: 'Why does the reader erase the nonce even after a failed verification?', kind: 'code', choices: [
-      { t: 'To free RAM, because a reader holds one nonce for every credential it has seen.', why: 'Sixteen bytes are not a memory concern; the reason is about how many tries one nonce allows.' },
-      { t: 'So that one challenge allows exactly one response attempt.', ok: true, why: 'If the nonce survived a failure, an adversary could submit many candidate responses to a single challenge.' },
-      { t: 'Because the HMAC function must not be called twice with the same message.', why: 'HMAC is a pure function of key and message and imposes no requirement on the caller\'s state.' },
-    ] },
+    {
+      q: 'Why does deriving credential keys from a per-reader key satisfy S3 without a permission field?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Because the reader looks up the permission list of each credential in its own flash.',
+          why: 'In this design the reader stores no list of credentials; F4 rules out rebuilding it for each new credential.',
+        },
+        {
+          t: 'Because a credential holds keys only for the readers it was issued for.',
+          ok: true,
+          why: 'Permission is expressed as possession of a key. There is nothing the holder can edit to gain a key they were not issued.',
+        },
+        {
+          t: 'Because the credential ID encodes the readers that the credential may open.',
+          why: 'An ID is a public value that anyone can claim; it cannot carry authority by itself.',
+        },
+      ],
+    },
+    {
+      q: 'The reader ID is omitted from the MAC input. Which requirement loses its explicit protection?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'S2: without the reader ID the nonce no longer makes a response single-use.',
+          why: 'The nonce still prevents reuse over time at the same reader. Think about a second reader.',
+        },
+        {
+          t: 'S5: a response is no longer tied to the reader that challenged.',
+          ok: true,
+          why: 'The tag would then depend entirely on every reader having an unrelated key. Binding the reader ID keeps S5 true even if key separation is ever wrong, and makes the argument checkable from the message format alone.',
+        },
+        {
+          t: 'F3: the reader takes longer to verify a response that names no reader.',
+          why: 'One fewer field in the MAC input has no measurable effect on timing.',
+        },
+      ],
+    },
+    {
+      q: "The reader's random number generator returns an error. What should the reader do?",
+      kind: 'security',
+      choices: [
+        {
+          t: 'Use the previous nonce again.',
+          why: 'A repeated nonce makes the earlier response valid again, which is precisely a replay.',
+        },
+        {
+          t: 'Use a counter of milliseconds since start-up as the nonce.',
+          why: 'Time since start-up is predictable and repeats after every reset, so responses can be gathered in advance.',
+        },
+        {
+          t: 'Deny and issue no challenge.',
+          ok: true,
+          why: 'Without unpredictable nonces the freshness requirement cannot be met, so the fail-closed action is to refuse.',
+        },
+      ],
+    },
+    {
+      q: 'Which attack does a correct challenge–response protocol *not* prevent?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Replaying, the next day, an exchange that was recorded at the same reader.',
+          why: "The next day's challenge carries a new nonce, so the old response does not verify.",
+        },
+        {
+          t: 'Relaying a live exchange between a distant genuine credential and the reader.',
+          ok: true,
+          why: 'A relay forwards fresh, genuine messages in real time. Preventing it needs a different mechanism, such as tight timing bounds, and is honestly listed as residual risk.',
+        },
+        {
+          t: 'Altering a single bit of the response while it is in transit to the reader.',
+          why: 'Any change to the response changes the tag comparison result.',
+        },
+      ],
+    },
+    {
+      q: 'Why does the reader erase the nonce even after a failed verification?',
+      kind: 'code',
+      choices: [
+        {
+          t: 'To free RAM, because a reader holds one nonce for every credential it has seen.',
+          why: 'Sixteen bytes are not a memory concern; the reason is about how many tries one nonce allows.',
+        },
+        {
+          t: 'So that one challenge allows exactly one response attempt.',
+          ok: true,
+          why: 'If the nonce survived a failure, an adversary could submit many candidate responses to a single challenge.',
+        },
+        {
+          t: 'Because the HMAC function must not be called twice with the same message.',
+          why: "HMAC is a pure function of key and message and imposes no requirement on the caller's state.",
+        },
+      ],
+    },
   ],
 };
 

@@ -50,7 +50,8 @@ export default {
   id: 'def-a-roots-of-trust',
   title: 'Hardware roots of trust',
   minutes: 55,
-  summary: 'What a device has to trust without being able to check it: boot ROM, fuses, device-unique keys, random number generators, secure elements and TPMs. What each one protects, what it leaves exposed, and how to choose.',
+  summary:
+    'What a device has to trust without being able to check it: boot ROM, fuses, device-unique keys, random number generators, secure elements and TPMs. What each one protects, what it leaves exposed, and how to choose.',
   skills: ['def-a-rot-inventory', 'def-a-rot-select', 'def-a-lifecycle'],
   blocks: [
     `## What this lesson covers and why it matters
@@ -134,10 +135,13 @@ What to require of it, following the structure of NIST SP 800-90B (entropy sourc
 - **Conditioning and a [[DRBG]].** Raw samples are compressed with a cryptographic function and used to seed a deterministic generator. Application code should draw from the DRBG, not from the raw register.
 - **Health tests.** A noise source can fail silently: a stuck oscillator outputs a constant. Continuous tests (for example a repetition-count test) must run in the driver, and their failure must stop key generation, not log a warning.
 - **Preconditions.** Many MCU generators only produce entropy when a particular clock or radio is running. This is chip-specific and documented; a driver that reads the register without meeting the condition gets numbers that look random and are not.`,
-    { t: 'exercise', prompt: `A device generates a 256-bit key on first boot. The chip's documentation states that the raw noise source has been assessed at 0.5 bits of min-entropy per raw bit. What is the minimum number of raw bits that must be fed into the conditioning function for the key to carry 256 bits of entropy? (Real designs add margin; give the bare minimum.)`, hints: [
-      'Min-entropy adds across independent samples: n raw bits carry n × 0.5 bits.',
-      'Solve n × 0.5 = 256.',
-    ], answer: { type: 'number', value: 512, tol: 0, unit: 'bits' }, solution: `512 raw bits. Each raw bit contributes half a bit of unpredictability, so 256 / 0.5 = 512. A conditioning function cannot create entropy; it only concentrates what went in. If the firmware hashed 256 raw bits into a 256-bit key, the key would have the *length* of a strong key and the strength of a 128-bit one. SP 800-90B and vendor application notes ask for margin on top of this minimum.` },
+    {
+      t: 'exercise',
+      prompt: `A device generates a 256-bit key on first boot. The chip's documentation states that the raw noise source has been assessed at 0.5 bits of min-entropy per raw bit. What is the minimum number of raw bits that must be fed into the conditioning function for the key to carry 256 bits of entropy? (Real designs add margin; give the bare minimum.)`,
+      hints: ['Min-entropy adds across independent samples: n raw bits carry n × 0.5 bits.', 'Solve n × 0.5 = 256.'],
+      answer: { type: 'number', value: 512, tol: 0, unit: 'bits' },
+      solution: `512 raw bits. Each raw bit contributes half a bit of unpredictability, so 256 / 0.5 = 512. A conditioning function cannot create entropy; it only concentrates what went in. If the firmware hashed 256 raw bits into a 256-bit key, the key would have the *length* of a strong key and the strength of a 128-bit one. SP 800-90B and vendor application notes ask for margin on top of this minimum.`,
+    },
     `## Roots of trust as separate chips
 
 ### Secure element
@@ -173,7 +177,9 @@ A *firmware TPM* implements the same commands inside a trusted execution environ
 For microcontrollers too small for a TPM, the TCG's DICE architecture gets a similar result from the pieces already described: at each reset, immutable code combines the device-unique secret with a hash of the first mutable stage to derive a secret for that stage, then locks the unique secret away until the next reset. Changed firmware gets a different derived secret, so it cannot impersonate the original.
 
 ## Where each one sits on the board`,
-    { t: 'ascii', text: String.raw`
+    {
+      t: 'ascii',
+      text: String.raw`
         +---------------------------- MCU package -----------------------------+
         |  boot ROM      fuses / OTP         HUK        TRNG       debug logic |
         |  (immutable)   (key hash,          (use, not  (noise +   (obeys      |
@@ -190,7 +196,10 @@ For microcontrollers too small for a TPM, the TCG's DICE architecture gets a sim
        contents are         key cannot leave;           key cannot leave;
        untrusted until      bus traces are               bus traces and RESET#
        verified             exposed copper               are exposed copper
-`, caption: 'Roots of trust inside the MCU share a die with the code that uses them. Roots in separate packages are stronger against extraction and are reached over wires an adversary can touch.' },
+`,
+      caption:
+        'Roots of trust inside the MCU share a die with the code that uses them. Roots in separate packages are stronger against extraction and are reached over wires an adversary can touch.',
+    },
     `The diagram shows the trade that the rest of the lesson turns on. Putting a root in a separate, hardened chip improves its resistance to extraction and creates a connection that has to be defended.
 
 ## Worked example: the door controller
@@ -204,12 +213,31 @@ The review question is which component decides that the door opens, and what it 
 3. The firmware reads the byte and branches.
 
 The component that opens the door is the **host firmware**, acting on a byte that arrived on two exposed traces. The element's key was never at risk and never needed to be: nobody has to extract a key to forge a "1".`,
-    { t: 'predict', q: 'An adversary with the enclosure open solders two wires to the I2C traces and inserts a small device that passes traffic through, except that it replaces the secure element\'s one-byte answer. What has the secure element\'s tamper resistance contributed to stopping this?', choices: [
-      { t: 'Nothing: the forged answer never touches the element or its key', ok: true, why: 'The decision is taken by the host on an unauthenticated byte. Hardening the chip that produced the genuine byte does not authenticate the wire that carried it.' },
-      { t: 'It stops the attack, because the element detects the extra load on the bus', why: 'Secure elements sense attacks on their own package (voltage, light, probing of the die). An I2C bus is open-drain and tolerant of extra devices by design.' },
-      { t: 'It stops the attack, because I2C addresses prevent a second device from answering', why: 'An address selects which device should respond; nothing in the protocol proves which device did. Any device on the wires can drive SDA.' },
-      { t: 'It slows the attack, because the adversary must first extract the element\'s key', why: 'No key is needed to send the value 1. The key protects statements that are checked cryptographically, and this answer is not checked at all.' },
-    ], reveal: 'A hardened component only protects decisions that are *cryptographically bound* to it. An [[Interposer]] on the bus is cheap compared with attacking the element, so the adversary takes the cheap path. The same reasoning applies to a TPM that returns an unsealed key in clear.' },
+    {
+      t: 'predict',
+      q: "An adversary with the enclosure open solders two wires to the I2C traces and inserts a small device that passes traffic through, except that it replaces the secure element's one-byte answer. What has the secure element's tamper resistance contributed to stopping this?",
+      choices: [
+        {
+          t: 'Nothing: the forged answer never touches the element or its key',
+          ok: true,
+          why: 'The decision is taken by the host on an unauthenticated byte. Hardening the chip that produced the genuine byte does not authenticate the wire that carried it.',
+        },
+        {
+          t: 'It stops the attack, because the element detects the extra load on the bus',
+          why: 'Secure elements sense attacks on their own package (voltage, light, probing of the die). An I2C bus is open-drain and tolerant of extra devices by design.',
+        },
+        {
+          t: 'It stops the attack, because I2C addresses prevent a second device from answering',
+          why: 'An address selects which device should respond; nothing in the protocol proves which device did. Any device on the wires can drive SDA.',
+        },
+        {
+          t: "It slows the attack, because the adversary must first extract the element's key",
+          why: 'No key is needed to send the value 1. The key protects statements that are checked cryptographically, and this answer is not checked at all.',
+        },
+      ],
+      reveal:
+        'A hardened component only protects decisions that are *cryptographically bound* to it. An [[Interposer]] on the bus is cheap compared with attacking the element, so the adversary takes the cheap path. The same reasoning applies to a TPM that returns an unsealed key in clear.',
+    },
     `### Three ways to fix it, in increasing strength
 
 **Authenticate the answer.** At manufacture, the host and the element are *paired*: a shared secret is written into both (in the host, into the best storage it has). For each verification the host sends a fresh random challenge, and the element returns its answer with a MAC over the answer and the challenge. An interposer cannot compute the MAC, and a recorded "valid" answer fails against a new challenge (the Replay lesson's freshness rule). Several secure elements provide this as a feature, under names such as an I/O protection key or a secure channel; check the datasheet for the exact mechanism.
@@ -219,21 +247,50 @@ The component that opens the door is the **host firmware**, acting on a byte tha
 **Make the element's output something that cannot be faked.** Instead of asking "is this valid?", design the protocol so the door opens only if the host obtains a value that depends on the element's secret, such as a session key from a key agreement, which the host then needs to decrypt the next message. A forged answer yields the wrong key and the exchange fails by itself. This removes the branch-on-one-byte that an interposer or a glitch can flip.
 
 Note what pairing costs: the host now stores a pairing secret, so the host's storage and debug lock matter again. That is acceptable. An attacker who extracts one unit's pairing secret can forge answers on that unit, having already defeated its MCU. The attack no longer costs two wires.`,
-    { t: 'callout', kind: 'mistake', title: 'Common mistake: treating the secure element as the place where security happens', md: `A secure element protects the keys inside it. It does not make the decisions taken outside it trustworthy. Signs of this mistake in a design review: the host branches on an unauthenticated status byte; the host reads a secret out of the element into RAM at boot and keeps it there (the element is then an expensive EEPROM); the same pairing secret is used on every unit; the element will sign any blob the host presents with a key that also identifies the device. For each command sent to the element, ask what an attacker gains by (a) forging the reply and (b) sending the command themselves from compromised host code.` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Common mistake: treating the secure element as the place where security happens',
+      md: `A secure element protects the keys inside it. It does not make the decisions taken outside it trustworthy. Signs of this mistake in a design review: the host branches on an unauthenticated status byte; the host reads a secret out of the element into RAM at boot and keeps it there (the element is then an expensive EEPROM); the same pairing secret is used on every unit; the element will sign any blob the host presents with a key that also identifies the device. For each command sent to the element, ask what an attacker gains by (a) forging the reply and (b) sending the command themselves from compromised host code.`,
+    },
     `## A lifecycle decoder that fails closed
 
 The lifecycle value is read from fuses on every boot, and everything else depends on it. The encoding below uses the one-way property of fuses: each transition burns one more bit, so the legal values form a "thermometer". The numbers are for a fictional chip; a real part defines its own encoding in ROM, and your firmware reads the state the ROM reports.`,
-    code(LC_DECODE, 'host-tested', { caption: 'Compiled with gcc -Wall -Wextra -std=c11 and tested on the host over all 16 bit patterns. On a target, combine with the redundant-read pattern from the Fault injection lesson.', explain: [
-      { lines: '5-8', md: 'One bit per transition. Because a fuse cannot return to 0, the device can never move to an earlier state, whatever code runs.' },
-      { lines: '23-30', md: 'An explicit list of the five legal patterns. The decoder does not test single bits (`if (raw & LC_BIT_SECURED)`), because that would accept patterns the design never writes.' },
-      { lines: '29', md: 'Every other pattern, for example `0101`, means the fuses were disturbed or attacked. `LC_INVALID` matches neither of the two permission functions, so it gets no debug and no keys.' },
-      { lines: '34-37', md: 'Debug is granted by naming the states that allow it. A new state added later is denied by default.' },
-      { lines: '40-43', md: 'No state appears in both functions. That is the lifecycle rule from the table, expressed so a unit test can check it.' },
-    ] }),
+    code(LC_DECODE, 'host-tested', {
+      caption:
+        'Compiled with gcc -Wall -Wextra -std=c11 and tested on the host over all 16 bit patterns. On a target, combine with the redundant-read pattern from the Fault injection lesson.',
+      explain: [
+        {
+          lines: '5-8',
+          md: 'One bit per transition. Because a fuse cannot return to 0, the device can never move to an earlier state, whatever code runs.',
+        },
+        {
+          lines: '23-30',
+          md: 'An explicit list of the five legal patterns. The decoder does not test single bits (`if (raw & LC_BIT_SECURED)`), because that would accept patterns the design never writes.',
+        },
+        {
+          lines: '29',
+          md: 'Every other pattern, for example `0101`, means the fuses were disturbed or attacked. `LC_INVALID` matches neither of the two permission functions, so it gets no debug and no keys.',
+        },
+        {
+          lines: '34-37',
+          md: 'Debug is granted by naming the states that allow it. A new state added later is denied by default.',
+        },
+        {
+          lines: '40-43',
+          md: 'No state appears in both functions. That is the lifecycle rule from the table, expressed so a unit test can check it.',
+        },
+      ],
+    }),
     `Reason about an adversary who can cause extra fuse bits to be programmed on a secured unit (\`0011\`). The reachable patterns are \`0111\`, \`1011\` and \`1111\`. The first is the returned state: debug opens, and keys are unusable. The second is invalid: nothing is granted. The third is decommissioned. None gives debug and keys together. The firmware's obligation is the other half: the routine that performs the transition to *returned* must destroy the device secrets (burn a key-revoke bit, overwrite the key slot) **before** it burns \`LC_BIT_RETURNED\`, and must tolerate power loss between the two steps by repeating the erase on the next boot.
 
 To see how the anchor in fuses relates to the chain it supports, use the simulation from the Secure boot lesson again with one specific question in mind.`,
-    widget('secure-boot-chain', { platform: 'generic' }, 'Swap the key that the first stage trusts and observe which stages can no longer detect anything. Everything the chain proves is relative to that one stored value: that value, and the code that reads it, are the root. This is a model of a generic chain, not of a particular chip.', 'Chain of trust: what the root anchors'),
+    widget(
+      'secure-boot-chain',
+      { platform: 'generic' },
+      'Swap the key that the first stage trusts and observe which stages can no longer detect anything. Everything the chain proves is relative to that one stored value: that value, and the code that reads it, are the root. This is a model of a generic chain, not of a particular chip.',
+      'Chain of trust: what the root anchors',
+    ),
     `## How you detect a weak root
 
 Review questions that find most problems, on paper, before any hardware exists:
@@ -246,7 +303,11 @@ Review questions that find most problems, on paper, before any hardware exists:
 - In which lifecycle state do returned units arrive at your repair bench, and what secrets are present at that moment?
 
 ## Choosing: MCU-internal features, a secure element, or a TPM`,
-    { t: 'callout', kind: 'decision', title: 'Design decision: which root for which product', md: `Start from the threat model.
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Design decision: which root for which product',
+      md: `Start from the threat model.
 
 | If the product… | Prefer | Because | And accept |
 |---|---|---|---|
@@ -254,20 +315,26 @@ Review questions that find most problems, on paper, before any hardware exists:
 | holds an identity or credential whose extraction would damage many parties (cloud identity, payment, consumables authentication), with adversaries who own the device and have a bench | **Secure element**, paired with the MCU | Evaluated resistance to side-channel, fault and invasive attack; keys can be provisioned by the element vendor so your factory never sees them | A bus to authenticate, a pairing step at manufacture, a second supply chain |
 | runs a rich OS, needs to seal disk keys to boot state, or must prove its software state to a remote verifier using standard tooling | **TPM** (discrete or firmware) | Standard commands, PCRs, sealing and quotes; supported by Linux and bootloaders | More software to integrate; bus and reset line to protect on a discrete part |
 
-These are not exclusive. A common arrangement is MCU-internal secure boot anchoring everything, with a secure element holding only the identity key. Do not add a chip to compensate for an open debug port or unverified boot: an external root does nothing while the host firmware can be replaced.` },
-    { t: 'exercise', prompt: `For each product, choose the root-of-trust arrangement and justify it in two sentences. Name one thing your choice does **not** protect.
+These are not exclusive. A common arrangement is MCU-internal secure boot anchoring everything, with a secure element holding only the identity key. Do not add a chip to compensate for an open debug port or unverified boot: an external root does nothing while the host firmware can be replaced.`,
+    },
+    {
+      t: 'exercise',
+      prompt: `For each product, choose the root-of-trust arrangement and justify it in two sentences. Name one thing your choice does **not** protect.
 
 1. A battery-powered soil-moisture sensor, sold in thousands, that reports over a low-power radio. Its only secret is a per-device network key. A stolen unit should not compromise others.
 2. A printer that must reject counterfeit ink cartridges. The cartridge is in the customer's hands; a successful clone would be manufactured by the hundred thousand.
-3. An industrial gateway running embedded Linux with an encrypted data partition. The operator's server must refuse connections from gateways whose boot software was altered.`, hints: [
-      'For each product, write down who has physical possession and what one successful extraction is worth to them.',
-      'In product 2, which side of the link needs the hardened chip: the printer, the cartridge, or both? Which of them does the adversary want to copy?',
-      'Product 3 asks for two things a TPM is designed for. Name them, then state what must be true of the code that takes the first measurement.',
-    ], solution: `One reasonable set of answers:
+3. An industrial gateway running embedded Linux with an encrypted data partition. The operator's server must refuse connections from gateways whose boot software was altered.`,
+      hints: [
+        'For each product, write down who has physical possession and what one successful extraction is worth to them.',
+        'In product 2, which side of the link needs the hardened chip: the printer, the cartridge, or both? Which of them does the adversary want to copy?',
+        'Product 3 asks for two things a TPM is designed for. Name them, then state what must be true of the code that takes the first measurement.',
+      ],
+      solution: `One reasonable set of answers:
 
 1. **MCU-internal.** A per-device key in read-protected fuses or a hardware key store, with debug locked and secure boot on, limits a bench attack to the one stolen unit, which is the stated goal. A secure element adds cost and standby current for little gain. *Not protected:* the key of a unit that an adversary dismantles and attacks with fault or side-channel equipment.
 2. **Secure element in the cartridge**, authenticated by challenge-response against a public key or certificate chain held in the printer. The clone-maker needs the cartridge's private key, so that key needs evaluated tamper resistance; per-cartridge keys and certificates allow revocation. The printer holds only public material, so it needs integrity (verified boot), not secrecy. *Not protected:* a printer whose firmware has been replaced to skip the check, and refilled genuine cartridges unless the element also keeps a usage counter.
-3. **TPM** with measured boot: seal the disk key to PCR values and have the server require a quote. Verified boot from the SoC's ROM and fuses should protect the first measuring stage. *Not protected:* a runtime compromise after boot (the PCRs describe what was loaded, not what the running system has become), and a discrete TPM's bus unless encrypted sessions are used.` },
+3. **TPM** with measured boot: seal the disk key to PCR values and have the server require a quote. Verified boot from the SoC's ROM and fuses should protect the first measuring stage. *Not protected:* a runtime compromise after boot (the PCRs describe what was loaded, not what the running system has become), and a discrete TPM's bus unless encrypted sessions are used.`,
+    },
     `## Verifying the root
 
 - **Configuration evidence.** A provisioning record per unit: fuse values written, key slots revoked, lifecycle state reached. Read the summary back from each unit on the line and compare; the Secure boot lesson explained why enabling these for the first time in production is a mistake.
@@ -280,60 +347,207 @@ These are not exclusive. A common arrangement is MCU-internal secure boot anchor
 A medical-device maker services returned units. The current procedure: a technician connects to the service UART, authenticates with a password shared by all technicians, and issues a command that re-enables the debug port so the fault can be diagnosed. The unit's device key, patient-data encryption key and cloud identity key (in a secure element) are untouched by this procedure, "so that the unit can be returned to the patient without re-provisioning".
 
 Redesign the return path as a lifecycle. State which secrets are destroyed and when, what authenticates the transition (and why a shared password fails the tests from the Authentication weaknesses lesson), what the secure element should refuse to do once the host is in the returned state and how it could know, and what must happen before a repaired unit goes back into service. Then identify the residual risk your design accepts.`,
-    { t: 'refs', items: [
-      { title: 'NIST SP 800-193: Platform Firmware Resiliency Guidelines', url: 'https://csrc.nist.gov/pubs/sp/800/193/final', note: 'Roots of trust for update, detection and recovery' },
-      { title: 'NIST SP 800-90B: Recommendation for the Entropy Sources Used for Random Bit Generation', url: 'https://csrc.nist.gov/pubs/sp/800/90/b/final' },
-      { title: 'Trusted Computing Group: TPM 2.0 Library specification', url: 'https://trustedcomputinggroup.org/resource/tpm-library-specification/', note: 'PCRs, sealing, quotes, sessions' },
-      { title: 'Trusted Computing Group: DICE architectures work group', url: 'https://trustedcomputinggroup.org/work-groups/dice-architectures/' },
-      { title: 'PSA Certified: security model and lifecycle resources', url: 'https://www.psacertified.org/', note: 'Lifecycle states and root-of-trust services for Arm-based devices' },
-      { title: 'CWE-1326: Missing Immutable Root of Trust in Hardware', url: 'https://cwe.mitre.org/data/definitions/1326.html' },
-      { title: 'CWE-1241: Use of Predictable Algorithm in Random Number Generator', url: 'https://cwe.mitre.org/data/definitions/1241.html' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'NIST SP 800-193: Platform Firmware Resiliency Guidelines',
+          url: 'https://csrc.nist.gov/pubs/sp/800/193/final',
+          note: 'Roots of trust for update, detection and recovery',
+        },
+        {
+          title: 'NIST SP 800-90B: Recommendation for the Entropy Sources Used for Random Bit Generation',
+          url: 'https://csrc.nist.gov/pubs/sp/800/90/b/final',
+        },
+        {
+          title: 'Trusted Computing Group: TPM 2.0 Library specification',
+          url: 'https://trustedcomputinggroup.org/resource/tpm-library-specification/',
+          note: 'PCRs, sealing, quotes, sessions',
+        },
+        {
+          title: 'Trusted Computing Group: DICE architectures work group',
+          url: 'https://trustedcomputinggroup.org/work-groups/dice-architectures/',
+        },
+        {
+          title: 'PSA Certified: security model and lifecycle resources',
+          url: 'https://www.psacertified.org/',
+          note: 'Lifecycle states and root-of-trust services for Arm-based devices',
+        },
+        {
+          title: 'CWE-1326: Missing Immutable Root of Trust in Hardware',
+          url: 'https://cwe.mitre.org/data/definitions/1326.html',
+        },
+        {
+          title: 'CWE-1241: Use of Predictable Algorithm in Random Number Generator',
+          url: 'https://cwe.mitre.org/data/definitions/1241.html',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'A microcontroller has no boot ROM that verifies signatures. The team puts a verifying bootloader in the first flash sector. What is the root of trust for code integrity on this device?', kind: 'arch', choices: [
-      { t: 'The flash sector holding the bootloader, plus the bits that protect it', ok: true, why: 'It is the first code to run and nothing checks it, so the design assumes it. Its quality as a root equals the strength of the write protection and debug lock.' },
-      { t: 'The signing key held on the build server, because every image depends on it', why: 'The signing key authorises images, but the device never sees it. The device-side anchor is whatever code runs unverified and whatever value it compares against.' },
-      { t: 'The application, because it is the largest part of the system and runs the longest', why: 'Size and run time do not confer trust. The application is the thing being verified, so it sits at the end of the chain.' },
-      { t: 'There is none, because a root of trust is by definition a mask ROM', why: 'The role is defined by position: whatever the system must assume without checking. A device always has one, even if it is a weak one.' },
-    ] },
-    { q: 'A host MCU asks a secure element to verify a signature and unlocks on a one-byte "valid" reply over I2C. Which change removes the weakness at the lowest cost in parts?', kind: 'security', choices: [
-      { t: 'Have the element MAC its reply over a fresh host challenge with a pairing key', ok: true, why: 'The reply becomes unforgeable and unreplayable without a secret the bus never carries. It uses a feature many elements already have and adds no component.' },
-      { t: 'Move the I2C traces to an inner PCB layer, because hidden traces cannot be probed', why: 'Buried traces raise the effort of attaching wires but the signals still surface at both chips\' pins. The reply is still unauthenticated.' },
-      { t: 'Replace the secure element with a certified TPM, because TPM replies are always encrypted', why: 'A TPM\'s bus is plain unless the software sets up authenticated or encrypted sessions. Changing the part does not change an unauthenticated design.' },
-      { t: 'Ask the element three times and take a majority vote, because an attacker cannot forge every reply', why: 'A device sitting on the bus can alter every reply as easily as one. Redundancy helps against transient faults, and this is a persistent impostor.' },
-    ] },
-    { q: 'Verified boot and measured boot both hash each stage. What is the essential difference?', kind: 'concept', choices: [
-      { t: 'Verified boot refuses a bad stage; measured boot records it for a later decision', ok: true, why: 'One enforces at load time against a signature. The other accumulates digests so that unsealing or a remote verifier can decide based on what actually ran.' },
-      { t: 'Verified boot uses hashes while measured boot uses encryption of each stage', why: 'Both rely on hash functions. Measurement extends digests into registers and does not encrypt the stages.' },
-      { t: 'Measured boot is the stronger replacement, because it needs no trusted first stage', why: 'The first measurement is taken by code that must itself be trusted. If that code can lie, every later register value is meaningless.' },
-      { t: 'Verified boot protects flash contents while measured boot protects RAM at run time', why: 'Both describe what was loaded at boot. Neither observes changes to memory after a stage has started running.' },
-    ] },
-    { q: 'Using the lifecycle encoding from the lesson, a secured unit reads the fuse value shown. What does the decoder return, and what is granted?', code: C`
-raw & LC_MASK == 0x0B        /* binary 1011 */`, kind: 'code', choices: [
-      { t: '`LC_INVALID`: no debug and no keys', ok: true, why: '1011 is not one of the five thermometer patterns. The default case returns the invalid state, which neither permission function accepts.' },
-      { t: '`LC_SECURED`: keys usable, because bits 0 and 1 are both set', why: 'Testing individual bits would give that result, and that is why the decoder matches whole patterns. A pattern the design never writes is evidence of tampering.' },
-      { t: '`LC_DECOMMISSIONED`: bit 3 is set and it is the highest state', why: 'The decoder does not take the highest set bit. Decommissioned is exactly 1111; anything else with bit 3 set falls through to the default.' },
-      { t: '`LC_RETURNED`: debug opens, since the pattern lies past secured', why: 'Returned is exactly 0111. Granting debug on any unfamiliar pattern would let an attacker open the port by disturbing one fuse.' },
-    ] },
-    { q: 'A driver reads 32 bytes from the MCU\'s random-number register to make a key. The manual says the generator needs a specific clock source enabled, and the firmware has not enabled it. What is the most likely outcome?', kind: 'circuit', choices: [
-      { t: 'The read succeeds and the key is predictable, with no error raised', ok: true, why: 'Without its noise source running, the register still returns values. Nothing downstream can tell a low-entropy key from a good one, which is why health tests and preconditions matter.' },
-      { t: 'The read blocks forever, because hardware never returns data that is not random', why: 'Some generators have a ready flag, but many return whatever the register holds. Do not rely on the hardware to refuse.' },
-      { t: 'The key is fine, because conditioning through a hash restores full entropy', why: 'A hash spreads input unpredictability over its output but cannot add any. Low-entropy input gives a key from a small, searchable set.' },
-      { t: 'The MCU takes a hard fault, because the peripheral is unclocked', why: 'That depends on the chip and on which clock is missing; in the case the manuals warn about, the peripheral responds normally and only the noise quality is lost.' },
-    ] },
-    { q: 'A discrete TPM\'s reset pin is wired to a test pad, separate from the processor reset. Why does this undermine measured boot?', kind: 'circuit', choices: [
-      { t: 'PCRs can be cleared and refilled with clean measurements while altered code runs', ok: true, why: 'Resetting only the TPM returns the registers to their initial state. An adversary then extends the expected values, and sealing or quotes reflect a boot that did not occur.' },
-      { t: 'Resetting the TPM erases its stored keys, so the device can no longer attest', why: 'Persistent keys survive reset; that is their purpose. The volatile state that matters here is the measurement registers.' },
-      { t: 'The test pad adds capacitance that corrupts SPI traffic to the TPM', why: 'A reset line is not part of the SPI data path, and a pad\'s capacitance is negligible at these speeds. The problem is logical, not electrical.' },
-      { t: 'It does not: the TPM signs its PCRs, so any reset is visible to the verifier', why: 'A quote signs the register values at that moment. It carries no proof that the TPM and the processor were reset together.' },
-    ] },
-    { q: 'After a remote exploit gives an attacker code execution on the host MCU, what can they do with a private key held in a properly used secure element?', kind: 'security', choices: [
-      { t: 'Request operations with it while they control the host, but not copy it', ok: true, why: 'The element protects against extraction. It serves whoever issues commands, so the key can be misused until the host is recovered, after which the key is still valid.' },
-      { t: 'Nothing at all, because the element refuses commands from compromised firmware', why: 'A basic element cannot tell good host code from bad. Unless the design ties its use to verified boot state, it answers any well-formed command.' },
-      { t: 'Read it out over I2C, because the host is the element\'s bus controller', why: 'Controlling the bus lets you send commands; there is no command that exports a non-exportable private key.' },
-      { t: 'Overwrite it with their own, because the host owns the key slots', why: 'Slot write policies are fixed at provisioning and locked. A correctly configured identity slot cannot be rewritten by the host.' },
-    ] },
+    {
+      q: 'A microcontroller has no boot ROM that verifies signatures. The team puts a verifying bootloader in the first flash sector. What is the root of trust for code integrity on this device?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'The flash sector holding the bootloader, plus the bits that protect it',
+          ok: true,
+          why: 'It is the first code to run and nothing checks it, so the design assumes it. Its quality as a root equals the strength of the write protection and debug lock.',
+        },
+        {
+          t: 'The signing key held on the build server, because every image depends on it',
+          why: 'The signing key authorises images, but the device never sees it. The device-side anchor is whatever code runs unverified and whatever value it compares against.',
+        },
+        {
+          t: 'The application, because it is the largest part of the system and runs the longest',
+          why: 'Size and run time do not confer trust. The application is the thing being verified, so it sits at the end of the chain.',
+        },
+        {
+          t: 'There is none, because a root of trust is by definition a mask ROM',
+          why: 'The role is defined by position: whatever the system must assume without checking. A device always has one, even if it is a weak one.',
+        },
+      ],
+    },
+    {
+      q: 'A host MCU asks a secure element to verify a signature and unlocks on a one-byte "valid" reply over I2C. Which change removes the weakness at the lowest cost in parts?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Have the element MAC its reply over a fresh host challenge with a pairing key',
+          ok: true,
+          why: 'The reply becomes unforgeable and unreplayable without a secret the bus never carries. It uses a feature many elements already have and adds no component.',
+        },
+        {
+          t: 'Move the I2C traces to an inner PCB layer, because hidden traces cannot be probed',
+          why: "Buried traces raise the effort of attaching wires but the signals still surface at both chips' pins. The reply is still unauthenticated.",
+        },
+        {
+          t: 'Replace the secure element with a certified TPM, because TPM replies are always encrypted',
+          why: "A TPM's bus is plain unless the software sets up authenticated or encrypted sessions. Changing the part does not change an unauthenticated design.",
+        },
+        {
+          t: 'Ask the element three times and take a majority vote, because an attacker cannot forge every reply',
+          why: 'A device sitting on the bus can alter every reply as easily as one. Redundancy helps against transient faults, and this is a persistent impostor.',
+        },
+      ],
+    },
+    {
+      q: 'Verified boot and measured boot both hash each stage. What is the essential difference?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Verified boot refuses a bad stage; measured boot records it for a later decision',
+          ok: true,
+          why: 'One enforces at load time against a signature. The other accumulates digests so that unsealing or a remote verifier can decide based on what actually ran.',
+        },
+        {
+          t: 'Verified boot uses hashes while measured boot uses encryption of each stage',
+          why: 'Both rely on hash functions. Measurement extends digests into registers and does not encrypt the stages.',
+        },
+        {
+          t: 'Measured boot is the stronger replacement, because it needs no trusted first stage',
+          why: 'The first measurement is taken by code that must itself be trusted. If that code can lie, every later register value is meaningless.',
+        },
+        {
+          t: 'Verified boot protects flash contents while measured boot protects RAM at run time',
+          why: 'Both describe what was loaded at boot. Neither observes changes to memory after a stage has started running.',
+        },
+      ],
+    },
+    {
+      q: 'Using the lifecycle encoding from the lesson, a secured unit reads the fuse value shown. What does the decoder return, and what is granted?',
+      code: C`
+raw & LC_MASK == 0x0B        /* binary 1011 */`,
+      kind: 'code',
+      choices: [
+        {
+          t: '`LC_INVALID`: no debug and no keys',
+          ok: true,
+          why: '1011 is not one of the five thermometer patterns. The default case returns the invalid state, which neither permission function accepts.',
+        },
+        {
+          t: '`LC_SECURED`: keys usable, because bits 0 and 1 are both set',
+          why: 'Testing individual bits would give that result, and that is why the decoder matches whole patterns. A pattern the design never writes is evidence of tampering.',
+        },
+        {
+          t: '`LC_DECOMMISSIONED`: bit 3 is set and it is the highest state',
+          why: 'The decoder does not take the highest set bit. Decommissioned is exactly 1111; anything else with bit 3 set falls through to the default.',
+        },
+        {
+          t: '`LC_RETURNED`: debug opens, since the pattern lies past secured',
+          why: 'Returned is exactly 0111. Granting debug on any unfamiliar pattern would let an attacker open the port by disturbing one fuse.',
+        },
+      ],
+    },
+    {
+      q: "A driver reads 32 bytes from the MCU's random-number register to make a key. The manual says the generator needs a specific clock source enabled, and the firmware has not enabled it. What is the most likely outcome?",
+      kind: 'circuit',
+      choices: [
+        {
+          t: 'The read succeeds and the key is predictable, with no error raised',
+          ok: true,
+          why: 'Without its noise source running, the register still returns values. Nothing downstream can tell a low-entropy key from a good one, which is why health tests and preconditions matter.',
+        },
+        {
+          t: 'The read blocks forever, because hardware never returns data that is not random',
+          why: 'Some generators have a ready flag, but many return whatever the register holds. Do not rely on the hardware to refuse.',
+        },
+        {
+          t: 'The key is fine, because conditioning through a hash restores full entropy',
+          why: 'A hash spreads input unpredictability over its output but cannot add any. Low-entropy input gives a key from a small, searchable set.',
+        },
+        {
+          t: 'The MCU takes a hard fault, because the peripheral is unclocked',
+          why: 'That depends on the chip and on which clock is missing; in the case the manuals warn about, the peripheral responds normally and only the noise quality is lost.',
+        },
+      ],
+    },
+    {
+      q: "A discrete TPM's reset pin is wired to a test pad, separate from the processor reset. Why does this undermine measured boot?",
+      kind: 'circuit',
+      choices: [
+        {
+          t: 'PCRs can be cleared and refilled with clean measurements while altered code runs',
+          ok: true,
+          why: 'Resetting only the TPM returns the registers to their initial state. An adversary then extends the expected values, and sealing or quotes reflect a boot that did not occur.',
+        },
+        {
+          t: 'Resetting the TPM erases its stored keys, so the device can no longer attest',
+          why: 'Persistent keys survive reset; that is their purpose. The volatile state that matters here is the measurement registers.',
+        },
+        {
+          t: 'The test pad adds capacitance that corrupts SPI traffic to the TPM',
+          why: "A reset line is not part of the SPI data path, and a pad's capacitance is negligible at these speeds. The problem is logical, not electrical.",
+        },
+        {
+          t: 'It does not: the TPM signs its PCRs, so any reset is visible to the verifier',
+          why: 'A quote signs the register values at that moment. It carries no proof that the TPM and the processor were reset together.',
+        },
+      ],
+    },
+    {
+      q: 'After a remote exploit gives an attacker code execution on the host MCU, what can they do with a private key held in a properly used secure element?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Request operations with it while they control the host, but not copy it',
+          ok: true,
+          why: 'The element protects against extraction. It serves whoever issues commands, so the key can be misused until the host is recovered, after which the key is still valid.',
+        },
+        {
+          t: 'Nothing at all, because the element refuses commands from compromised firmware',
+          why: 'A basic element cannot tell good host code from bad. Unless the design ties its use to verified boot state, it answers any well-formed command.',
+        },
+        {
+          t: "Read it out over I2C, because the host is the element's bus controller",
+          why: 'Controlling the bus lets you send commands; there is no command that exports a non-exportable private key.',
+        },
+        {
+          t: 'Overwrite it with their own, because the host owns the key slots',
+          why: 'Slot write policies are fixed at provisioning and locked. A correctly configured identity slot cannot be rewritten by the host.',
+        },
+      ],
+    },
   ],
 };
 export const TESTED = { LC_DECODE };

@@ -20,6 +20,7 @@ Public reference-design repos found in the `mitre-cyber-academy` org: 2016, 2017
 Source: https://github.com/orgs/mitre-cyber-academy/repositories?q=ectf
 
 ### 2017
+
 - System: a secure **bootloader** plus host tools ("Before you can work on your bootloader..."); host tools talk to the bootloader over UART1 on the AVR.
 - Hardware: MCU `atmega1284p` (bootloader Makefile `MCU = atmega1284p`), on a "Protostack board", programmed with an **AVR Dragon** over the 6-pin ISP header; `avrdude` is used.
 - Environment: **Vagrant + VirtualBox** VM (`Vagrantfile`, `Vagrantfile.local`, `Vagrantfile.team`); host tools in Python.
@@ -27,6 +28,7 @@ Source: https://github.com/orgs/mitre-cyber-academy/repositories?q=ectf
 - Sources: https://github.com/mitre-cyber-academy/2017-ectf-insecure-example/blob/master/README.md , https://github.com/mitre-cyber-academy/2017-ectf-insecure-example/blob/master/bootloader/Makefile
 
 ### 2018
+
 - System: an **ATM / bank** system: `bank_server`, `atm_backend`, a `CARD` and a `SECURITY_MODULE` (HSM); XML-RPC interfaces (`xmlrpclib.Binary` return types).
 - Hardware: Cypress **PSoC 4**, selected device `CY8C4245AXI-483` in both `CARD.cydsn` and `SECURITY_MODULE.cydsn` project files.
 - Environment: **Docker** (Docker Toolbox / docker-machine with VirtualBox) for servers; **PSoC Creator** and PSoC Programmer (Windows) for firmware.
@@ -34,6 +36,7 @@ Source: https://github.com/orgs/mitre-cyber-academy/repositories?q=ectf
 - Sources: https://github.com/mitre-cyber-academy/2018-ectf-insecure-example/blob/master/README.md , https://github.com/mitre-cyber-academy/2018-ectf-insecure-example/blob/master/CARD.cydsn/CARD.cyprj
 
 ### 2019
+
 - System: a game-console-like system called "MES" in the repo: U-Boot second-stage bootloader with a "Mesh Game Loader", Linux kernel and filesystem; tools provision users/PINs and games (`provisionSystem.py`, `provisionGames.py`, `packageSystem.py`, `deploySystem.py`).
 - Hardware: Digilent **Arty Z7** (project directory `Arty-Z7-10`, Xilinx Zynq); boots from SD card (jumper JP4 to "SD").
 - Environment: **Vagrant** VM, Xilinx **PetaLinux** (`petalinux-build`), **Vivado** hardware project (separate `2019-ectf-hardware` repo), Xilinx `bootgen`.
@@ -41,6 +44,7 @@ Source: https://github.com/orgs/mitre-cyber-academy/repositories?q=ectf
 - Source: https://github.com/mitre-cyber-academy/2019-ectf-insecure-example/blob/master/README.md
 
 ### 2020
+
 - System: an audio **DRM** player: `miPod` Linux-side driver plus a DRM module running on a soft-core **MicroBlaze** in the FPGA fabric (`mb/`), with an audio codec in the PL design.
 - Hardware: Digilent **Cora Z7-07S** (project name `Cora-Z7-07S`; "Connect the Cora board to the computer"), Xilinx Zynq, boots from SD card.
 - Environment: **Vagrant** VM, Xilinx **Vivado** board files (`vivado-boards/`), `bootgen`.
@@ -48,6 +52,7 @@ Source: https://github.com/orgs/mitre-cyber-academy/repositories?q=ectf
 - Sources: https://github.com/mitre-cyber-academy/2020-ectf-insecure-example/blob/master/README.md , https://github.com/mitre-cyber-academy/2020-ectf-insecure-example/blob/master/getting_started.md
 
 ### 2021
+
 - System: **Secure Common Embedded Wireless Link (SCEWL)**: a SCEWL Bus Controller, a CPU running user code, an SSS (`sss/`), and a Radio Waves Emulator.
 - Hardware: **emulated** only in the reference design: the controller "runs on a Stellaris lm3s6965 chip, which will be emulated using qemu-system-arm" (`qemu-system-arm -M lm3s6965evb`).
 - Environment: **Docker** (`dockerfiles/`), **QEMU**, root `Makefile`.
@@ -55,6 +60,7 @@ Source: https://github.com/orgs/mitre-cyber-academy/repositories?q=ectf
 - Sources: https://github.com/mitre-cyber-academy/2021-ectf-insecure-example/blob/master/README.md , https://github.com/mitre-cyber-academy/2021-ectf-insecure-example/blob/master/controller/README.md , https://github.com/mitre-cyber-academy/2021-ectf-insecure-example/blob/master/tools/launch_sed.sh
 
 ### 2022
+
 - System: **Secure Avionics Flight Firmware Installation Routine (SAFFIRe)**: a bootloader that installs protected firmware and configuration images, plus host tools.
 - Hardware: TI Tiva C, `PART=TM4C123GH6PM` in the bootloader Makefile. Both **emulated** (custom QEMU image `docker pull ectf/ectf-qemu:tiva`) and **physical** (`--physical` flag) modes; physical hardware was "not supported in the initial code release".
 - Environment: **Docker**, custom **QEMU**, TI **Code Composer Studio** for debugging the physical MCU, PySerial.
@@ -62,6 +68,7 @@ Source: https://github.com/orgs/mitre-cyber-academy/repositories?q=ectf
 - Sources: https://github.com/mitre-cyber-academy/2022-ectf-insecure-example/blob/master/README.md , https://github.com/mitre-cyber-academy/2022-ectf-insecure-example/blob/master/getting_started.md , https://github.com/mitre-cyber-academy/2022-ectf-insecure-example/blob/master/bootloader/Makefile
 
 ### 2023
+
 - System: **Protected Automotive Remote Entry Device (PARED)**: `car` and key `fob` firmware, `deployment` secrets, `host_tools`.
 - Hardware: "Texas Instruments TM4C123G LaunchPad Evaluation Kit"; `PART=TM4C123GH6PM`; OpenOCD config `board/ti_ek-tm4c123gxl.cfg` with `interface/ti-icdi.cfg`. Secrets are placed in EEPROM by the build (`EEPROM_PATH`).
 - Environment: required software is Git, **Docker**, Python (3.7+), Stellaris ICDI drivers, TI **UniFlash**; recommended: VS Code, **OpenOCD**, ARM GNU Toolchain.
@@ -69,6 +76,7 @@ Source: https://github.com/orgs/mitre-cyber-academy/repositories?q=ectf
 - Sources: https://github.com/mitre-cyber-academy/2023-ectf-insecure-example/blob/main/README.md , https://github.com/mitre-cyber-academy/2023-ectf-tools/blob/main/README.md , https://github.com/mitre-cyber-academy/2023-ectf-insecure-example/blob/main/car/Makefile
 
 ### 2024 (MAX78000FTHR): "MISC" system
+
 - Repo: https://github.com/mitre-cyber-academy/2024-ectf-insecure-example (README: "insecure example design for an eCTF MISC system"; host tool help strings call it "the medical device"). Breakout board design files: https://github.com/mitre-cyber-academy/2024-ectf-breakout-board
 - Components: one **Application Processor** (`application_processor/`) and **Components** (`component/`). The example AP is provisioned for `COMPONENT_CNT 2` with IDs `0x11111124, 0x11111125`.
 - Bus: AP is the **I2C controller** (`simple_i2c_controller.c`, `I2C_INTERFACE MXC_I2C1`, `I2C_FREQ 100000`, `MAX_I2C_MESSAGE_LEN 256`); components are I2C peripherals (`simple_i2c_peripheral.c`).
@@ -81,6 +89,7 @@ Source: https://github.com/orgs/mitre-cyber-academy/repositories?q=ectf
 - Sources: https://github.com/mitre-cyber-academy/2024-ectf-insecure-example/blob/master/README.md , https://github.com/mitre-cyber-academy/2024-ectf-insecure-example/blob/master/shell.nix , https://github.com/mitre-cyber-academy/2024-ectf-insecure-example/blob/master/pyproject.toml , https://github.com/mitre-cyber-academy/2024-ectf-insecure-example/blob/master/application_processor/firmware.ld , https://github.com/mitre-cyber-academy/2024-ectf-insecure-example/blob/master/application_processor/inc/simple_i2c_controller.h , https://github.com/mitre-cyber-academy/2024-ectf-insecure-example/blob/master/application_processor/src/application_processor.c
 
 ### 2025 (MAX78000FTHR): Satellite TV System
+
 - Repo: https://github.com/mitre-cyber-academy/2025-ectf-insecure-example (README: "insecure example design for an eCTF Satellite TV System").
 - Components: **Decoder** firmware (`decoder/`, C, on the MAX78000; `override BOARD=FTHR_RevA`); host **design** package `ectf25_design` (`encoder.py`, `gen_secrets.py`, `gen_subscription.py`); MITRE host **tools** package `ectf25` (uplink, satellite, tv, flash, tester; "DO NOT MODIFY").
 - Data flow: uplink encodes frames with the team's encoder and sends them to the satellite; the satellite broadcasts to all listening TVs on the host; each TV forwards encoded frames to a Decoder over serial and returns the decoded result.
@@ -94,6 +103,7 @@ Source: https://github.com/orgs/mitre-cyber-academy/repositories?q=ectf
 - Sources: https://github.com/mitre-cyber-academy/2025-ectf-insecure-example/blob/master/README.md , https://github.com/mitre-cyber-academy/2025-ectf-insecure-example/blob/master/decoder/Dockerfile , https://github.com/mitre-cyber-academy/2025-ectf-insecure-example/blob/master/decoder/src/decoder.c , https://github.com/mitre-cyber-academy/2025-ectf-insecure-example/blob/master/decoder/firmware.ld , https://github.com/mitre-cyber-academy/2025-ectf-insecure-example/blob/master/tools/pyproject.toml , https://github.com/mitre-cyber-academy/2025-ectf-insecure-example/blob/master/tools/ectf25/utils/flash.py
 
 ### 2026 (TI MSPM0L2228): Hardware Security Module (HSM)
+
 - Repo: https://github.com/ectfmitre/2026-ectf-insecure-example (branches `release` and `master`; README: "insecure example design for an eCTF Hardware Security Module"; rules at https://rules.ectf.mitre.org/ per the README, not load-tested). Teams are told NOT to fork; clone and push to a private repo.
 - MCU: build flag `-D__MSPM0L2228__`, `-mcpu=cortex-m0plus -march=thumbv6m -mfloat-abi=soft`; links TI driverlib for `mspm0l122x_l222x`.
 - Functional model (from firmware headers): the HSM stores **files** in slots. `MAX_FILE_COUNT 8`, `MAX_NAME_SIZE 32`, `MAX_CONTENTS_SIZE 8192`, `UUID_SIZE 16`. Files belong to a 16-bit **group ID**. Permissions per group: `R` read, `W` write, `C` receive (`MAX_PERMS 8`). **PIN**: 6 hex characters (`PIN_LENGTH 6`).
@@ -169,6 +179,7 @@ Source: https://github.com/orgs/mitre-cyber-academy/repositories?q=ectf
 ## 5. Canonical documentation URLs
 
 ### Verified to exist (GitHub; repo resolved via git or page opened)
+
 - ESP-IDF: https://github.com/espressif/esp-idf (docs sources under `docs/en/`)
 - esptool: https://github.com/espressif/esptool
 - FreeRTOS kernel: https://github.com/FreeRTOS/FreeRTOS-Kernel
@@ -184,6 +195,7 @@ Source: https://github.com/orgs/mitre-cyber-academy/repositories?q=ectf
 - MITRE eCTF: https://github.com/mitre-cyber-academy (2016-2025 repos), https://github.com/ectfmitre/2026-ectf-insecure-example
 
 ### Load-tested in round 2
+
 See section R2.5 below for what loads, what the server refused, and what is still untested (UNVERIFIED item 7).
 
 ---
@@ -199,6 +211,7 @@ Date: 2026-11-15. Method: pages and PDFs were downloaded with `curl` through the
 The site hosts three years: 2026 (current), and 2024 and 2025 marked "ARCHIVED PAST COMPETITION, FOR REFERENCE ONLY". No earlier year is hosted there. Index: https://rules.ectf.mitre.org/
 
 **2026: Hardware Security Module ("permissioned file storage and transfer system" for the fictional ChipCorp)**
+
 - Board: "This years development platform is the Texas Instruments **MSP-LITO-L2228**." Custom board "designed, manufactured, and donated" by TI; **not commercially available**; the page says the **LP-MSPM0L2228 LaunchPad is "largely interchangeable"** for teams buying extra boards. The downloadable user manual is for the near-identical MSP-LITO-G3507. MCU: MSPM0L2228 (Cortex-M0+, up to 256 KB flash, 32 KB SRAM). Source: https://rules.ectf.mitre.org/2026/getting_started/mspm0l2228.html
 - Debug probe: an **external TI XDS110**, wired to the board with **8 female-to-female jumper wires** (match silkscreen labels); it enumerates as a serial device. Same source, "Connecting A Debugger".
 - Board-to-board link: UART1, PA9 (RX) / PA8 (TX), crossed TX-RX, shared ground. Same source.
@@ -216,6 +229,7 @@ The site hosts three years: 2026 (current), and 2024 and 2025 marked "ARCHIVED P
 - Attack-phase flags: Steal Design, Read Update, Read Design, Compromise Machine, Backdoored Design (attacker is an insider Technician with one HSM and its PIN). Source: https://rules.ectf.mitre.org/2026/flags/attack_flags.html
 
 **2025: Satellite TV System (Decoder)**
+
 - Board: "Analog Devices **MAX78000FTHR**"; the page lists Cortex-M4 core, RISC-V core, 512 KB flash, 128 KB SRAM, 16 KB cache, neural network accelerator, camera, audio interface, **DAPLink debugger**. Source: https://rules.ectf.mitre.org/2025/getting_started/max78000_fthr.html
 - Bootloader: boards ship without it; `insecure.bin` is dragged onto the DAPLink drive (blue LED flash = success). **Update mode:** reset while holding the "Bootloader Button" or **SW1**; LED blinks blue. Source: https://rules.ectf.mitre.org/2025/system/bootloader.html
 - DAPLink firmware is updated by holding **SW5** while re-plugging USB (drive named MAINTENANCE); MITRE supplied a no-reset DAPLink build for macOS. Source: https://rules.ectf.mitre.org/2025/getting_started/daplink.html
@@ -226,6 +240,7 @@ The site hosts three years: 2026 (current), and 2024 and 2025 marked "ARCHIVED P
 - Attack flags: Expired Subscription, Pirated Subscription, No Subscription, Recording Playback, Pesky Neighbor. Source: https://rules.ectf.mitre.org/2025/flags/attack_flags.html
 
 **2024: MISC, protecting a "Medical Device" from supply-chain attacks**
+
 - Hardware: one Application Processor and two Components, "each ... an Analog Device **MAX78000FTHR** development board", joined over a shared I2C bus by the custom **eCTF Breakout Board** (3 Feather sockets, a Bootloader Button, pin headers). Teams received 3 un-keyed development boards, 3 keyed attack boards, the breakout board and a USB hub. Sources: https://rules.ectf.mitre.org/2024/specs/system_architecture.html , https://rules.ectf.mitre.org/2024/getting_started/ectf_breakout.html , https://rules.ectf.mitre.org/2024/getting_started/max78000_fthr.html
 - Bootloader: same procedure as 2025 (`insecure.bin` onto the DAPLink drive; update mode by holding the breakout board's Bootloader Button or SW1 at reset; LED blinks blue). Source: https://rules.ectf.mitre.org/2024/components/bootloader.html
 - Build environment: **Nix** (`nix-shell` with `shell.nix`), Poetry host tools. Functional requirements: List Components (unauthenticated), Attest (needs Attestation PIN), Replace (needs Replacement Token and an authentic new Component), Boot (integrity check first, then boot message and hand-off), post-boot Secure Send & Receive. Limits: wake 1 s, attest/list/boot 3 s, replace 5 s; token 16 bytes, PIN 6 bytes, Component ID 4 bytes (last byte a valid I2C address). Sources: https://rules.ectf.mitre.org/2024/specs/functional_reqs.html , https://rules.ectf.mitre.org/2024/specs/detailed_specs.html
@@ -257,6 +272,7 @@ Documents: datasheet **SLASF94A** "MSPM0L222x, MSPM0L122x Mixed-Signal Microcont
 ### R2.3 MAX78000 / MAX78000FTHR
 
 analog.com refused every request, so the MAX78000 datasheet, the MAX78000FTHR data sheet and the user guide were **not read**. Verified this round from other primary sources:
+
 - MITRE's 2024 and 2025 pages name the board **MAX78000FTHR** and list: Cortex-M4 core, RISC-V core, 512 KB flash, 128 KB SRAM, 16 KB cache, CNN accelerator, camera, audio interface, DAPLink debugger. Source: https://rules.ectf.mitre.org/2025/getting_started/max78000_fthr.html
 - AES key sizes selectable in ADI's driver: **128, 192 and 256 bits** (`mxc_aes_keys_t`). Source: https://github.com/analogdevicesinc/msdk/blob/main/Libraries/PeriphDrivers/Include/MAX78000/aes.h
 - ADC inputs in ADI's driver: external AIN0-AIN3, plus AIN0/5, AIN1/5, VDDB/4 and VDD18 internal selections. Resolution not stated there. Source: https://github.com/analogdevicesinc/msdk/blob/main/Libraries/PeriphDrivers/Include/MAX78000/adc.h
@@ -311,6 +327,7 @@ Updated 2026-11-15 after round 2. Items verified in round 2 were removed (old it
 7. **Canonical URLs still not load-tested** (hosts not reachable): https://www.freertos.org/Documentation/ ; https://developer.arm.com/documentation ; https://riscv.org/specifications/ ; https://openocd.org/doc/ ; https://sourceware.org/gdb/documentation/ ; https://ghidra-sre.org/ ; https://renode.readthedocs.io/ ; https://docs.platformio.org/ ; https://www.nxp.com/docs/en/user-guide/UM10204.pdf ; https://www.usb.org/documents ; https://sigrok.org/wiki/PulseView ; https://analogdevicesinc.github.io/msdk//USERGUIDE/ ; https://software-dl.ti.com/ccs/esd/uniflash/docs/uniflash.html ; https://ectfmitre.gitlab.io/ectf-website/2024/components/bootloader.html . Bosch CAN 2.0 specification: no URL confirmed. Refused by server: https://ectf.mitre.org/ , https://www.analog.com/en/products/max78000.html .
 
 ## Sources read during the content review that are cited in lessons but not itemised above
+
 During the review of the eCTF hardware lessons, the following primary sources were read directly and are cited in
 `js/content/ectf/platforms/`. Their details are stated in those lessons with the citation, not repeated here:
 TI SLAU847F §1.3.2 (rules for the three SRAM views: do not mix views, initialise before a checked read); the 2026

@@ -7,7 +7,8 @@ export default [
     id: 'mcu-stack-heap-endian',
     title: 'Stack, heap, static memory and byte order',
     minutes: 55,
-    summary: 'Three ways RAM is used, how each one fails on a chip with no memory protection, and the order in which a multi-byte value is laid out in memory.',
+    summary:
+      'Three ways RAM is used, how each one fails on a chip with no memory protection, and the order in which a multi-byte value is laid out in memory.',
     skills: ['mcu-sk-stack', 'mcu-sk-endian'],
     blocks: [
       `## Why RAM use has to be planned
@@ -43,7 +44,9 @@ that moment. In bare-metal firmware interrupt handlers use the same stack as the
 the hardware pushes the saved registers onto whichever stack the interrupted code was using, and the handler itself
 always runs on the main stack; without an RTOS those are the same stack.)`,
 
-      { t: 'ascii', caption: 'A common RAM layout: static data at the bottom, heap growing up, stack growing down from the top',
+      {
+        t: 'ascii',
+        caption: 'A common RAM layout: static data at the bottom, heap growing up, stack growing down from the top',
         text: R`  high addresses
   0x2002_0000  ┌──────────────────────┐ ◄─ initial SP (top of RAM, MAX78000 example)
                │ stack                │   grows DOWN on each call / interrupt
@@ -58,10 +61,16 @@ always runs on the main stack; without an RTOS those are the same stack.)`,
                ├──────────────────────┤
                │ .data (copied)       │
   0x2000_0000  └──────────────────────┘
-  low addresses` },
+  low addresses`,
+      },
 
-      { t: 'widget', name: 'stack-heap', props: { program: 'nested' }, title: 'Frames appear and disappear',
-        caption: 'Step through the calls. For each frame, point to the return address and to the locals.' },
+      {
+        t: 'widget',
+        name: 'stack-heap',
+        props: { program: 'nested' },
+        title: 'Frames appear and disappear',
+        caption: 'Step through the calls. For each frame, point to the return address and to the locals.',
+      },
 
       `### Stack overflow without an MMU
 
@@ -104,8 +113,13 @@ Add a timer interrupt arriving while \`format_reply\` is running and the hardwar
 \`0x2020_7EF8\`, reaching eight more words of \`.bss\`. That version of the bug appears only when the interrupt
 happens to land in the deepest function.`,
 
-      { t: 'widget', name: 'stack-heap', props: { program: 'recursion' }, title: 'Recursion until the stack runs out',
-        caption: 'Before stepping, predict which region the stack will reach first and what will be corrupted.' },
+      {
+        t: 'widget',
+        name: 'stack-heap',
+        props: { program: 'recursion' },
+        title: 'Recursion until the stack runs out',
+        caption: 'Before stepping, predict which region the stack will reach first and what will be corrupted.',
+      },
 
       `### The heap
 
@@ -119,21 +133,43 @@ Other heap hazards: use after free (the block has been given to someone else), d
 allocator's lists), forgetting to free (leak; the device fails after days), and allocation time that varies with
 the state of the heap, which breaks timing guarantees.`,
 
-      { t: 'widget', name: 'stack-heap', props: { program: 'fragmentation' }, title: 'Fragmentation',
-        caption: 'Add up the free bytes when the allocation fails. Why could the request not be satisfied?' },
+      {
+        t: 'widget',
+        name: 'stack-heap',
+        props: { program: 'fragmentation' },
+        title: 'Fragmentation',
+        caption: 'Add up the free bytes when the allocation fails. Why could the request not be satisfied?',
+      },
       { t: 'widget', name: 'stack-heap', props: { program: 'dangling' }, title: 'A dangling pointer' },
 
-      { t: 'callout', kind: 'decision', title: 'Why many firmware projects ban malloc after initialisation',
-        md: `With all allocation done once at start-up (or none at all), memory use is fixed, visible in the map file, and identical on day 1 and day 1000. There is nothing to fragment, leak or fail at run time, and no allocation-time jitter. The price is that maximum sizes must be decided at design time. Common patterns: static buffers, fixed-size block pools (every block the same size, so fragmentation is impossible), and "allocate at boot, never free". Safety and security coding standards such as MISRA C restrict dynamic allocation for these reasons.` },
+      {
+        t: 'callout',
+        kind: 'decision',
+        title: 'Why many firmware projects ban malloc after initialisation',
+        md: `With all allocation done once at start-up (or none at all), memory use is fixed, visible in the map file, and identical on day 1 and day 1000. There is nothing to fragment, leak or fail at run time, and no allocation-time jitter. The price is that maximum sizes must be decided at design time. Common patterns: static buffers, fixed-size block pools (every block the same size, so fragmentation is impossible), and "allocate at boot, never free". Safety and security coding standards such as MISRA C restrict dynamic allocation for these reasons.`,
+      },
 
-      { t: 'predict',
+      {
+        t: 'predict',
         q: 'A function declares `char name[8];` as a local and copies a 20-character string into it with `strcpy`. On a Cortex-M with a descending stack, what is most likely to be overwritten by the extra 13 bytes (12 characters and the terminating zero)?',
         choices: [
-          { t: 'Memory below the array, where the stack will grow next: frames of functions called later', why: 'Array indices increase toward higher addresses. Which way is "up" from the array on a descending stack?' },
-          { t: 'Memory above the array: other locals, saved registers, the return address', ok: true, why: 'The array is filled from low to high addresses; the frame\'s saved state lies at higher addresses, pushed earlier.' },
-          { t: 'Nothing: the write faults at the end of the array', why: 'Nothing in C or in the hardware marks the end of a local array; they are plain stores.' },
+          {
+            t: 'Memory below the array, where the stack will grow next: frames of functions called later',
+            why: 'Array indices increase toward higher addresses. Which way is "up" from the array on a descending stack?',
+          },
+          {
+            t: 'Memory above the array: other locals, saved registers, the return address',
+            ok: true,
+            why: "The array is filled from low to high addresses; the frame's saved state lies at higher addresses, pushed earlier.",
+          },
+          {
+            t: 'Nothing: the write faults at the end of the array',
+            why: 'Nothing in C or in the hardware marks the end of a local array; they are plain stores.',
+          },
         ],
-        reveal: 'The stack grows down, but buffers fill upward, straight toward the saved return address. That geometry is what makes stack buffer overflows exploitable, and it is the answer to this lesson\'s opening example in the other direction: text written past the end of some buffer landed on a neighbouring variable. The security section\'s \`stack-smash\` tool lets you do it deliberately against a simulated target.' },
+        reveal:
+          "The stack grows down, but buffers fill upward, straight toward the saved return address. That geometry is what makes stack buffer overflows exploitable, and it is the answer to this lesson's opening example in the other direction: text written past the end of some buffer landed on a neighbouring variable. The security section's \`stack-smash\` tool lets you do it deliberately against a simulated target.",
+      },
 
       `### Finding out how much stack you use
 
@@ -153,13 +189,21 @@ A 32-bit value occupies four byte addresses. **Byte order** says which byte goes
 - **Big-endian**: most significant byte first. This is "network byte order", and many sensors, file formats
   and cryptographic specifications use it.`,
 
-      { t: 'ascii', caption: 'The value 0x12345678 stored at address 0x2000_0010',
+      {
+        t: 'ascii',
+        caption: 'The value 0x12345678 stored at address 0x2000_0010',
         text: R`  address        0x...10  0x...11  0x...12  0x...13
   little-endian    78       56       34       12       <- all course MCUs
-  big-endian       12       34       56       78       <- network order, many sensor registers` },
+  big-endian       12       34       56       78       <- network order, many sensor registers`,
+      },
 
-      { t: 'widget', name: 'endianness', props: { value: 0x12345678 }, title: 'One value, two layouts',
-        caption: 'Do the cast-to-bytes and network-order tasks. Predict each byte before revealing it.' },
+      {
+        t: 'widget',
+        name: 'endianness',
+        props: { value: 0x12345678 },
+        title: 'One value, two layouts',
+        caption: 'Do the cast-to-bytes and network-order tasks. Predict each byte before revealing it.',
+      },
 
       `Byte order is invisible while you treat a value as a whole. It appears the moment bytes cross a boundary:
 a hex dump, a pointer cast, a \`memcpy\` of a struct into a packet, a sensor that sends its high byte first.
@@ -180,7 +224,11 @@ Worked by hand for a sensor that sends the 16-bit value \`0x1C80\` (7296) high b
 The second form never asks how the CPU stores integers. It builds the value arithmetically from two separate bytes,
 so it gives 7296 on a little-endian or a big-endian machine.`,
 
-      { t: 'code', lang: 'c', status: 'host-tested', caption: 'Byte-order-independent serialisation',
+      {
+        t: 'code',
+        lang: 'c',
+        status: 'host-tested',
+        caption: 'Byte-order-independent serialisation',
         code: R`#include <stdint.h>
 
 /* Read a big-endian 16-bit value from two received bytes. */
@@ -198,22 +246,39 @@ void put_be32(uint8_t *p, uint32_t v)
     p[3] = (uint8_t)v;
 }`,
         explain: [
-          { lines: '6', md: 'Shifts operate on the *value*, not on memory, so the result is the same whatever the CPU\'s byte order. Byte accesses also have no alignment requirement.' },
-          { lines: '12-15', md: 'Four single-byte stores. Compilers recognise this pattern and often emit one byte-reverse instruction and one store.' },
-        ] },
+          {
+            lines: '6',
+            md: "Shifts operate on the *value*, not on memory, so the result is the same whatever the CPU's byte order. Byte accesses also have no alignment requirement.",
+          },
+          {
+            lines: '12-15',
+            md: 'Four single-byte stores. Compilers recognise this pattern and often emit one byte-reverse instruction and one store.',
+          },
+        ],
+      },
 
-      { t: 'callout', kind: 'mistake', title: 'Casting a byte buffer to a wider pointer',
-        md: '\`uint32_t v = *(uint32_t *)&rx_buf[3];\` has three bugs in one line: it assumes the CPU\'s byte order matches the sender\'s, it may read from an unaligned address (which faults on a Cortex-M0+), and it violates C\'s aliasing rules, which lets an optimiser break it. Assemble the value from bytes instead.' },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'Casting a byte buffer to a wider pointer',
+        md: "\`uint32_t v = *(uint32_t *)&rx_buf[3];\` has three bugs in one line: it assumes the CPU's byte order matches the sender's, it may read from an unaligned address (which faults on a Cortex-M0+), and it violates C's aliasing rules, which lets an optimiser break it. Assemble the value from bytes instead.",
+      },
 
-      { t: 'exercise',
+      {
+        t: 'exercise',
         prompt: `A little-endian MCU holds \`uint32_t x = 0x0A0B0C0D;\`. Code executes \`uint8_t *p = (uint8_t *)&x;\` and then reads \`p[1]\`. What value is read? Answer in hex.`,
         hints: [
           'Write the four bytes of x in the order they sit in memory, lowest address first. Which end of the number goes first on this machine?',
           'p[0] is the byte at the lowest address; p[1] is the next one up.',
           'Little-endian puts the least significant byte, 0x0D, at the lowest address. What comes next?',
         ],
-        answer: { type: 'text', accept: ['^\\s*(0x)?0?ch?\\s*$'], nudge: 'List the four bytes in address order first.' },
-        solution: `In memory, lowest address first: \`0D 0C 0B 0A\`. \`p[1]\` is **\`0x0C\`**. On a big-endian machine it would be \`0x0B\`. (Reading an object through a \`uint8_t\` pointer is allowed by C; it is the wider casts that are dangerous.)` },
+        answer: {
+          type: 'text',
+          accept: ['^\\s*(0x)?0?ch?\\s*$'],
+          nudge: 'List the four bytes in address order first.',
+        },
+        solution: `In memory, lowest address first: \`0D 0C 0B 0A\`. \`p[1]\` is **\`0x0C\`**. On a big-endian machine it would be \`0x0B\`. (Reading an object through a \`uint8_t\` pointer is allowed by C; it is the wider casts that are dangerous.)`,
+      },
 
       `## Harder application
 
@@ -224,36 +289,117 @@ signed 16-bit number is negative, then shifts: −2047. The intended value is \`
 \`(int16_t)((buf[0] << 8) | buf[1]) >> 4\`, and check the datasheet for whether the shift should be arithmetic.)`,
     ],
     quiz: [
-      { q: 'On an MCU with no MMU and no MPU configured, what happens at the moment the stack grows past its reserved area into .bss?', kind: 'arch', choices: [
-        { t: 'Nothing visible: the pushes succeed and overwrite globals', ok: true, why: 'They are valid stores to valid RAM; the damage shows up later, somewhere else.' },
-        { t: 'The CPU raises a stack-overflow exception as soon as SP leaves the stack region', why: 'Detecting that requires a boundary the hardware knows about, such as a protection region or stack-limit register, which is not configured here.' },
-        { t: 'The linker reports an error', why: 'The linker runs at build time and cannot know how deep calls go at run time.' },
-      ] },
-      { q: 'A heap has 6 KB free in total, yet `malloc(2048)` returns NULL. What is the most likely explanation?', kind: 'concept', choices: [
-        { t: 'The free memory is in pieces, each smaller than 2 KB', ok: true, why: 'An allocation needs one contiguous block; total free space is not enough by itself.' },
-        { t: '`malloc` cannot allocate more than 1 KB in a single call on a microcontroller', why: 'There is no such general limit; requests are bounded only by the largest free block.' },
-        { t: 'The stack has overflowed', why: 'An overflow could corrupt the heap, but the given facts are fully explained without assuming one.' },
-      ] },
-      { q: 'Which statement about variable lifetime is correct?', kind: 'code', choices: [
-        { t: 'A pointer to a local outlives the local: the next call reuses that memory', ok: true, why: 'The frame is released on return; the bytes remain until overwritten, which is why the bug can appear to work.' },
-        { t: 'A static local variable is re-created on every call of its function', why: 'It is placed in .data or .bss and exists for the whole program; only its name is local.' },
-        { t: 'Heap blocks are freed automatically when the allocating function returns', why: 'Nothing ties a heap block to a function scope; it stays allocated until explicitly freed.' },
-      ] },
-      { q: 'Why do interrupt handlers matter when sizing the main stack on a Cortex-M?', kind: 'arch', choices: [
-        { t: 'Their frames are pushed on top of whatever was running, so worst cases add', ok: true, why: 'The deepest call chain can be interrupted, and that interrupt can be preempted by a higher-priority one.' },
-        { t: 'Handlers allocate their locals from the heap, not from a stack', why: 'Handlers are ordinary functions as far as storage goes; their locals are on a stack.' },
-        { t: 'They do not matter: each handler has its own separate stack by default', why: 'Exceptions on this architecture share one stack unless an OS arranges otherwise.' },
-      ] },
-      { q: 'A little-endian MCU receives the bytes `01 02 03 04` (in that order) into a buffer and copies them into a `uint32_t` with `memcpy`. What value does the variable hold?', kind: 'code', choices: [
-        { t: '0x04030201', ok: true, why: 'The first byte lands at the lowest address, which is the least significant byte on a little-endian machine.' },
-        { t: '0x01020304', why: 'That is how the bytes would be interpreted if the first byte were the most significant, which is the other byte order.' },
-        { t: '0x02010403', why: 'Bytes are not swapped in pairs; the whole word has one ordering.' },
-      ] },
-      { q: 'What is the main reason a fixed-size block pool does not suffer from fragmentation?', kind: 'concept', choices: [
-        { t: 'Every block is the same size, so any free block fits', ok: true, why: 'Fragmentation arises from mixing sizes; with one size there are no unusable gaps.' },
-        { t: 'It compacts memory by moving live blocks together when gaps appear', why: 'Moving blocks would invalidate the pointers the program holds; pools do not do that.' },
-        { t: 'It never returns blocks to the pool', why: 'Blocks are returned and reused; that is the point of a pool.' },
-      ] },
+      {
+        q: 'On an MCU with no MMU and no MPU configured, what happens at the moment the stack grows past its reserved area into .bss?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'Nothing visible: the pushes succeed and overwrite globals',
+            ok: true,
+            why: 'They are valid stores to valid RAM; the damage shows up later, somewhere else.',
+          },
+          {
+            t: 'The CPU raises a stack-overflow exception as soon as SP leaves the stack region',
+            why: 'Detecting that requires a boundary the hardware knows about, such as a protection region or stack-limit register, which is not configured here.',
+          },
+          {
+            t: 'The linker reports an error',
+            why: 'The linker runs at build time and cannot know how deep calls go at run time.',
+          },
+        ],
+      },
+      {
+        q: 'A heap has 6 KB free in total, yet `malloc(2048)` returns NULL. What is the most likely explanation?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'The free memory is in pieces, each smaller than 2 KB',
+            ok: true,
+            why: 'An allocation needs one contiguous block; total free space is not enough by itself.',
+          },
+          {
+            t: '`malloc` cannot allocate more than 1 KB in a single call on a microcontroller',
+            why: 'There is no such general limit; requests are bounded only by the largest free block.',
+          },
+          {
+            t: 'The stack has overflowed',
+            why: 'An overflow could corrupt the heap, but the given facts are fully explained without assuming one.',
+          },
+        ],
+      },
+      {
+        q: 'Which statement about variable lifetime is correct?',
+        kind: 'code',
+        choices: [
+          {
+            t: 'A pointer to a local outlives the local: the next call reuses that memory',
+            ok: true,
+            why: 'The frame is released on return; the bytes remain until overwritten, which is why the bug can appear to work.',
+          },
+          {
+            t: 'A static local variable is re-created on every call of its function',
+            why: 'It is placed in .data or .bss and exists for the whole program; only its name is local.',
+          },
+          {
+            t: 'Heap blocks are freed automatically when the allocating function returns',
+            why: 'Nothing ties a heap block to a function scope; it stays allocated until explicitly freed.',
+          },
+        ],
+      },
+      {
+        q: 'Why do interrupt handlers matter when sizing the main stack on a Cortex-M?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'Their frames are pushed on top of whatever was running, so worst cases add',
+            ok: true,
+            why: 'The deepest call chain can be interrupted, and that interrupt can be preempted by a higher-priority one.',
+          },
+          {
+            t: 'Handlers allocate their locals from the heap, not from a stack',
+            why: 'Handlers are ordinary functions as far as storage goes; their locals are on a stack.',
+          },
+          {
+            t: 'They do not matter: each handler has its own separate stack by default',
+            why: 'Exceptions on this architecture share one stack unless an OS arranges otherwise.',
+          },
+        ],
+      },
+      {
+        q: 'A little-endian MCU receives the bytes `01 02 03 04` (in that order) into a buffer and copies them into a `uint32_t` with `memcpy`. What value does the variable hold?',
+        kind: 'code',
+        choices: [
+          {
+            t: '0x04030201',
+            ok: true,
+            why: 'The first byte lands at the lowest address, which is the least significant byte on a little-endian machine.',
+          },
+          {
+            t: '0x01020304',
+            why: 'That is how the bytes would be interpreted if the first byte were the most significant, which is the other byte order.',
+          },
+          { t: '0x02010403', why: 'Bytes are not swapped in pairs; the whole word has one ordering.' },
+        ],
+      },
+      {
+        q: 'What is the main reason a fixed-size block pool does not suffer from fragmentation?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Every block is the same size, so any free block fits',
+            ok: true,
+            why: 'Fragmentation arises from mixing sizes; with one size there are no unusable gaps.',
+          },
+          {
+            t: 'It compacts memory by moving live blocks together when gaps appear',
+            why: 'Moving blocks would invalidate the pointers the program holds; pools do not do that.',
+          },
+          {
+            t: 'It never returns blocks to the pool',
+            why: 'Blocks are returned and reused; that is the point of a pool.',
+          },
+        ],
+      },
     ],
   },
 
@@ -262,7 +408,8 @@ signed 16-bit number is negative, then shifts: −2047. The intended value is \`
     id: 'mcu-cortex-m',
     title: 'Arm Cortex-M architecture',
     minutes: 60,
-    summary: 'The register set, modes and stacks, the exception model, faults and the MPU, and what differs between the Cortex-M4F in the MAX78000 and the Cortex-M0+ in the MSPM0L2228.',
+    summary:
+      'The register set, modes and stacks, the exception model, faults and the MPU, and what differs between the Cortex-M4F in the MAX78000 and the Cortex-M0+ in the MSPM0L2228.',
     skills: ['mcu-sk-cortexm', 'mcu-sk-irq'],
     blocks: [
       `## Why the exception model matters
@@ -354,7 +501,10 @@ When an exception is taken, the hardware:
 The *layout* of the frame in memory is defined by the architecture and is what you rely on. The order in which the
 core performs the eight bus writes is not, and the stacking and the vector read can overlap in time.`,
 
-      { t: 'ascii', caption: 'Basic exception stack frame (no floating-point context). SP points at the stacked r0 on handler entry.',
+      {
+        t: 'ascii',
+        caption:
+          'Basic exception stack frame (no floating-point context). SP points at the stacked r0 on handler entry.',
         text: R`  higher addresses    (stack contents before the exception)
         SP + 0x1C      xPSR      <- status at the moment of the exception
         SP + 0x18      PC        <- return address. Interrupt: the next instruction to run.
@@ -370,7 +520,8 @@ core performs the eight bus writes is not, and the stacking and the vector read 
   EXC_RETURN in LR:   0xFFFFFFF1  return to handler mode, frame on MSP   (nested exception)
                       0xFFFFFFF9  return to thread mode,  frame on MSP
                       0xFFFFFFFD  return to thread mode,  frame on PSP   (RTOS task)
-  Bit 2 of the value: 0 = frame on MSP, 1 = frame on PSP.  Bit 3: 0 = return to handler mode, 1 = thread mode.` },
+  Bit 2 of the value: 0 = frame on MSP, 1 = frame on PSP.  Bit 3: 0 = return to handler mode, 1 = thread mode.`,
+      },
 
       `The handler returns with an ordinary function return. Loading an \`EXC_RETURN\` value into PC while in handler
 mode is what tells the core to pop the frame and resume. The stacked registers are exactly the caller-saved set, so
@@ -388,8 +539,13 @@ Two details matter when you decode a frame by hand:
   clear (\`0xFFFF_FFE1\`, \`…E9\`, \`…ED\` instead of \`…F1\`, \`…F9\`, \`…FD\`). **Lazy stacking** reserves the space
   but only writes the floating-point registers if the handler actually uses the FPU, keeping latency low.`,
 
-      { t: 'widget', name: 'interrupt-flow', props: { arch: 'cortex-m' }, title: 'Entry, nesting and return',
-        caption: 'Run the nested-priority case. Note the EXC_RETURN value in LR at each level and say what it means.' },
+      {
+        t: 'widget',
+        name: 'interrupt-flow',
+        props: { arch: 'cortex-m' },
+        title: 'Entry, nesting and return',
+        caption: 'Run the nested-priority case. Note the EXC_RETURN value in LR at each level and say what it means.',
+      },
 
       `## Worked example: where did it fault?
 
@@ -430,14 +586,27 @@ them, so read them in the fault handler and clear them afterwards. ARMv6-M has n
 frame is all the evidence there is. The \`debug-session\` tool in the debugging section lets you practise this on a
 simulated target.`,
 
-      { t: 'predict',
+      {
+        t: 'predict',
         q: 'Firmware written for a Cortex-M4 reads a `uint32_t` from an odd address inside a received packet using a pointer cast. It is ported unchanged to a Cortex-M0+. What happens at that line?',
         choices: [
-          { t: 'It works the same way: both are little-endian Arm cores', why: 'Byte order is the same, but this access also has an alignment property. Do both architectures treat that the same?' },
-          { t: 'The Cortex-M0+ takes a HardFault at that line', ok: true, why: 'ARMv7-M performs most unaligned loads as multiple bus accesses; ARMv6-M always faults on them.' },
-          { t: 'The compiler rejects the code when building for the Cortex-M0+', why: 'The address is a run-time value; the compiler has no way to know it is odd.' },
+          {
+            t: 'It works the same way: both are little-endian Arm cores',
+            why: 'Byte order is the same, but this access also has an alignment property. Do both architectures treat that the same?',
+          },
+          {
+            t: 'The Cortex-M0+ takes a HardFault at that line',
+            ok: true,
+            why: 'ARMv7-M performs most unaligned loads as multiple bus accesses; ARMv6-M always faults on them.',
+          },
+          {
+            t: 'The compiler rejects the code when building for the Cortex-M0+',
+            why: 'The address is a run-time value; the compiler has no way to know it is odd.',
+          },
         ],
-        reveal: 'Code that is wrong but tolerated on one core becomes a crash on another. Assemble multi-byte values from bytes (previous lesson) and the question never arises. This is one of the first things to check when a port from an M4 to an M0+ hard-faults in protocol code.' },
+        reveal:
+          'Code that is wrong but tolerated on one core becomes a crash on another. Assemble multi-byte values from bytes (previous lesson) and the question never arises. This is one of the first things to check when a port from an M4 to an M0+ hard-faults in protocol code.',
+      },
 
       `### The MPU
 
@@ -474,21 +643,35 @@ Practical consequences when moving code to the M0+: \`float\` arithmetic and div
 that relied on BASEPRI for critical sections must use PRIMASK; fault handlers have less to report; four priority
 levels must be shared among all interrupts.`,
 
-      { t: 'callout', kind: 'mistake', title: 'Reading "priority 5" as higher than "priority 2"',
-        md: 'On Cortex-M the numerically lower value preempts the higher. And because only the top bits of the priority field exist, writing a raw value that uses unimplemented low bits silently rounds: on a 2-bit chip, raw priorities 0x00–0x3F are all the same level. Use the vendor or CMSIS priority-setting function and the number of levels from the device header.' },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'Reading "priority 5" as higher than "priority 2"',
+        md: 'On Cortex-M the numerically lower value preempts the higher. And because only the top bits of the priority field exist, writing a raw value that uses unimplemented low bits silently rounds: on a 2-bit chip, raw priorities 0x00–0x3F are all the same level. Use the vendor or CMSIS priority-setting function and the number of levels from the device header.',
+      },
 
-      { t: 'callout', kind: 'security', title: 'What the architecture gives a defender',
-        md: 'Execute-never RAM regions, a stack guard region, privileged/unprivileged separation with \`svc\` as the only way in, and fault handlers that record PC and LR before resetting. None is enabled by default. Each one you turn on converts a class of silent corruption into an immediate, logged fault. Verify by writing a test that deliberately violates the rule and checking that the fault fires.' },
+      {
+        t: 'callout',
+        kind: 'security',
+        title: 'What the architecture gives a defender',
+        md: 'Execute-never RAM regions, a stack guard region, privileged/unprivileged separation with \`svc\` as the only way in, and fault handlers that record PC and LR before resetting. None is enabled by default. Each one you turn on converts a class of silent corruption into an immediate, logged fault. Verify by writing a test that deliberately violates the rule and checking that the fault fires.',
+      },
 
-      { t: 'exercise',
+      {
+        t: 'exercise',
         prompt: `In a HardFault handler on a Cortex-M0+, LR holds \`0xFFFFFFF9\` and MSP is \`0x2020_7FA0\`. At what address is the stacked PC (the address of the instruction that was executing when the fault occurred)? Answer in hex.`,
         hints: [
           'First decide which stack pointer the frame is on. What does this LR value say?',
           'The frame starts at SP with r0, then r1, r2, r3, r12, LR, PC, xPSR, four bytes each. Which position is PC?',
           'PC is the seventh word, so its offset is 6 × 4 bytes. Add that to MSP in hex.',
         ],
-        answer: { type: 'text', accept: ['^\\s*(0x)?2020_?7fb8h?\\s*$'], nudge: 'Count the words from r0 at offset 0.' },
-        solution: `\`0xFFFFFFF9\` confirms the frame is on MSP. PC is at offset \`0x18\`: \`0x2020_7FA0 + 0x18\` = **\`0x2020_7FB8\`**. Read that word (\`x/xw 0x20207fb8\`) to get the faulting instruction's address.` },
+        answer: {
+          type: 'text',
+          accept: ['^\\s*(0x)?2020_?7fb8h?\\s*$'],
+          nudge: 'Count the words from r0 at offset 0.',
+        },
+        solution: `\`0xFFFFFFF9\` confirms the frame is on MSP. PC is at offset \`0x18\`: \`0x2020_7FA0 + 0x18\` = **\`0x2020_7FB8\`**. Read that word (\`x/xw 0x20207fb8\`) to get the faulting instruction's address.`,
+      },
 
       `## Harder application
 
@@ -499,49 +682,159 @@ and LR so they survive the reset that follows (a no-init RAM section, checked an
 and what must not be done in the handler (anything that could fault again, since a fault inside HardFault locks
 the core up).`,
 
-      { t: 'refs', items: [
-        { title: 'Arm developer documentation (ARMv6-M and ARMv7-M Architecture Reference Manuals; Cortex-M0+ and Cortex-M4 Devices Generic User Guides)', url: 'https://developer.arm.com/documentation', note: 'Search for the document titles. The exception model chapter of each ARM ARM is the authority for everything in this lesson.' },
-        { title: 'CMSIS core headers', url: 'https://github.com/ARM-software/CMSIS_6', note: 'core_cm0plus.h and core_cm4.h define the system registers named here.' },
-        { title: 'MSPM0L222x device header (core configuration)', url: 'https://github.com/TexasInstruments/mspm0-sdk/blob/main/source/ti/devices/msp/m0p/mspm0l222x.h' },
-        { title: 'MAX78000 device header (core configuration)', url: 'https://github.com/analogdevicesinc/msdk/blob/main/Libraries/CMSIS/Device/Maxim/MAX78000/Include/max78000.h' },
-      ] },
+      {
+        t: 'refs',
+        items: [
+          {
+            title:
+              'Arm developer documentation (ARMv6-M and ARMv7-M Architecture Reference Manuals; Cortex-M0+ and Cortex-M4 Devices Generic User Guides)',
+            url: 'https://developer.arm.com/documentation',
+            note: 'Search for the document titles. The exception model chapter of each ARM ARM is the authority for everything in this lesson.',
+          },
+          {
+            title: 'CMSIS core headers',
+            url: 'https://github.com/ARM-software/CMSIS_6',
+            note: 'core_cm0plus.h and core_cm4.h define the system registers named here.',
+          },
+          {
+            title: 'MSPM0L222x device header (core configuration)',
+            url: 'https://github.com/TexasInstruments/mspm0-sdk/blob/main/source/ti/devices/msp/m0p/mspm0l222x.h',
+          },
+          {
+            title: 'MAX78000 device header (core configuration)',
+            url: 'https://github.com/analogdevicesinc/msdk/blob/main/Libraries/CMSIS/Device/Maxim/MAX78000/Include/max78000.h',
+          },
+        ],
+      },
     ],
     quiz: [
-      { q: 'Inside an interrupt handler on a Cortex-M, LR contains `0xFFFFFFFD`. What does that tell you?', kind: 'arch', choices: [
-        { t: 'The interrupted code was in thread mode on PSP; the frame is there', ok: true, why: 'This EXC_RETURN value encodes "return to thread mode, restore from PSP", the usual case for an RTOS task.' },
-        { t: 'The handler was called from the code address 0xFFFFFFFD', why: 'Values in this range are not code addresses; they are special codes recognised on return.' },
-        { t: 'A fault occurred during stacking', why: 'Stacking faults are reported through fault exceptions and status bits, not through this value.' },
-      ] },
-      { q: 'Which registers does a Cortex-M push automatically on exception entry (without FPU context)?', kind: 'arch', choices: [
-        { t: 'r0–r3, r12, LR, PC and xPSR', ok: true, why: 'Eight words: the caller-saved registers plus the return address and status.' },
-        { t: 'All of r0–r12, SP, LR and PC', why: 'Callee-saved registers r4–r11 are left for the handler\'s own compiled prologue to save if it uses them.' },
-        { t: 'Only PC and xPSR', why: 'That would not be enough for a C function to run safely as a handler.' },
-      ] },
-      { q: 'Two interrupts are configured on a Cortex-M: A with priority 1 and B with priority 3. B\'s handler is running when A becomes pending. What happens?', kind: 'arch', choices: [
-        { t: 'A preempts B immediately; B resumes when A returns', ok: true, why: 'A lower priority number is more urgent, so it nests on top of the running handler.' },
-        { t: 'A waits until B finishes, because 3 is greater than 1', why: 'This reads the numbers as "bigger wins"; the architecture orders them the other way.' },
-        { t: 'Both handlers are abandoned and a HardFault is raised', why: 'Nesting is a normal, supported situation and involves no fault.' },
-      ] },
-      { q: 'A divide-by-zero trap is enabled on a Cortex-M4 and the same source is built for a Cortex-M0+. How is the divide-by-zero reported on the M0+?', kind: 'arch', choices: [
-        { t: 'It is not: division is a library call, which defines what zero does', ok: true, why: 'ARMv6-M lacks sdiv/udiv and the UsageFault that would report them, so the hardware plays no part.' },
-        { t: 'As a UsageFault with the DIVBYZERO bit set, exactly as on the Cortex-M4', why: 'That fault and its status register belong to the larger architecture profile.' },
-        { t: 'As a BusFault', why: 'Bus faults concern memory accesses, and this architecture profile does not have a separate one anyway.' },
-      ] },
-      { q: 'On a Cortex-M4, IRQ 2 and IRQ 5 are both configured with priority 3. IRQ 5\'s handler is running when IRQ 2 becomes pending. What happens?', kind: 'arch', choices: [
-        { t: 'IRQ 2 waits until IRQ 5\'s handler returns, then runs', ok: true, why: 'Preemption needs a strictly higher priority. The lower exception number only decides which goes first when both are waiting.' },
-        { t: 'IRQ 2 preempts at once, because the lower interrupt number wins a tie', why: 'The number breaks ties between requests that are both pending and waiting. It never interrupts a handler that is already running at the same priority.' },
-        { t: 'IRQ 2 is discarded, because its priority level is already in use', why: 'A pending request is latched by the interrupt controller and stays pending until it can be taken.' },
-      ] },
-      { q: 'What does an MPU region configured as "no access" at the bottom of a task\'s stack achieve?', kind: 'security', choices: [
-        { t: 'A stack overflow faults at once instead of corrupting memory', ok: true, why: 'The first push into the guard region violates the permission and raises an exception.' },
-        { t: 'It increases the usable size of the stack by one region', why: 'It consumes a little of the stack space; it adds none.' },
-        { t: 'It encrypts the stack contents', why: 'A protection unit checks permissions on accesses; it does not transform data.' },
-      ] },
-      { q: 'Why does an RTOS on Cortex-M run tasks on PSP and keep MSP for handlers?', kind: 'concept', choices: [
-        { t: 'Each task has its own stack; handlers run on one shared stack', ok: true, why: 'Handler mode always uses MSP, so handler frames and their nesting are budgeted once. Each task stack then needs room only for its own use plus one hardware-stacked frame.' },
-        { t: 'PSP is faster to access than MSP, because it is banked for thread mode', why: 'They are the same kind of register; there is no speed difference.' },
-        { t: 'MSP can only be used at reset', why: 'It is used at reset and by every exception handler thereafter.' },
-      ] },
+      {
+        q: 'Inside an interrupt handler on a Cortex-M, LR contains `0xFFFFFFFD`. What does that tell you?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'The interrupted code was in thread mode on PSP; the frame is there',
+            ok: true,
+            why: 'This EXC_RETURN value encodes "return to thread mode, restore from PSP", the usual case for an RTOS task.',
+          },
+          {
+            t: 'The handler was called from the code address 0xFFFFFFFD',
+            why: 'Values in this range are not code addresses; they are special codes recognised on return.',
+          },
+          {
+            t: 'A fault occurred during stacking',
+            why: 'Stacking faults are reported through fault exceptions and status bits, not through this value.',
+          },
+        ],
+      },
+      {
+        q: 'Which registers does a Cortex-M push automatically on exception entry (without FPU context)?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'r0–r3, r12, LR, PC and xPSR',
+            ok: true,
+            why: 'Eight words: the caller-saved registers plus the return address and status.',
+          },
+          {
+            t: 'All of r0–r12, SP, LR and PC',
+            why: "Callee-saved registers r4–r11 are left for the handler's own compiled prologue to save if it uses them.",
+          },
+          { t: 'Only PC and xPSR', why: 'That would not be enough for a C function to run safely as a handler.' },
+        ],
+      },
+      {
+        q: "Two interrupts are configured on a Cortex-M: A with priority 1 and B with priority 3. B's handler is running when A becomes pending. What happens?",
+        kind: 'arch',
+        choices: [
+          {
+            t: 'A preempts B immediately; B resumes when A returns',
+            ok: true,
+            why: 'A lower priority number is more urgent, so it nests on top of the running handler.',
+          },
+          {
+            t: 'A waits until B finishes, because 3 is greater than 1',
+            why: 'This reads the numbers as "bigger wins"; the architecture orders them the other way.',
+          },
+          {
+            t: 'Both handlers are abandoned and a HardFault is raised',
+            why: 'Nesting is a normal, supported situation and involves no fault.',
+          },
+        ],
+      },
+      {
+        q: 'A divide-by-zero trap is enabled on a Cortex-M4 and the same source is built for a Cortex-M0+. How is the divide-by-zero reported on the M0+?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'It is not: division is a library call, which defines what zero does',
+            ok: true,
+            why: 'ARMv6-M lacks sdiv/udiv and the UsageFault that would report them, so the hardware plays no part.',
+          },
+          {
+            t: 'As a UsageFault with the DIVBYZERO bit set, exactly as on the Cortex-M4',
+            why: 'That fault and its status register belong to the larger architecture profile.',
+          },
+          {
+            t: 'As a BusFault',
+            why: 'Bus faults concern memory accesses, and this architecture profile does not have a separate one anyway.',
+          },
+        ],
+      },
+      {
+        q: "On a Cortex-M4, IRQ 2 and IRQ 5 are both configured with priority 3. IRQ 5's handler is running when IRQ 2 becomes pending. What happens?",
+        kind: 'arch',
+        choices: [
+          {
+            t: "IRQ 2 waits until IRQ 5's handler returns, then runs",
+            ok: true,
+            why: 'Preemption needs a strictly higher priority. The lower exception number only decides which goes first when both are waiting.',
+          },
+          {
+            t: 'IRQ 2 preempts at once, because the lower interrupt number wins a tie',
+            why: 'The number breaks ties between requests that are both pending and waiting. It never interrupts a handler that is already running at the same priority.',
+          },
+          {
+            t: 'IRQ 2 is discarded, because its priority level is already in use',
+            why: 'A pending request is latched by the interrupt controller and stays pending until it can be taken.',
+          },
+        ],
+      },
+      {
+        q: 'What does an MPU region configured as "no access" at the bottom of a task\'s stack achieve?',
+        kind: 'security',
+        choices: [
+          {
+            t: 'A stack overflow faults at once instead of corrupting memory',
+            ok: true,
+            why: 'The first push into the guard region violates the permission and raises an exception.',
+          },
+          {
+            t: 'It increases the usable size of the stack by one region',
+            why: 'It consumes a little of the stack space; it adds none.',
+          },
+          {
+            t: 'It encrypts the stack contents',
+            why: 'A protection unit checks permissions on accesses; it does not transform data.',
+          },
+        ],
+      },
+      {
+        q: 'Why does an RTOS on Cortex-M run tasks on PSP and keep MSP for handlers?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Each task has its own stack; handlers run on one shared stack',
+            ok: true,
+            why: 'Handler mode always uses MSP, so handler frames and their nesting are budgeted once. Each task stack then needs room only for its own use plus one hardware-stacked frame.',
+          },
+          {
+            t: 'PSP is faster to access than MSP, because it is banked for thread mode',
+            why: 'They are the same kind of register; there is no speed difference.',
+          },
+          { t: 'MSP can only be used at reset', why: 'It is used at reset and by every exception handler thereafter.' },
+        ],
+      },
     ],
   },
 
@@ -550,7 +843,8 @@ the core up).`,
     id: 'mcu-riscv',
     title: 'RISC-V architecture',
     minutes: 50,
-    summary: 'An open instruction set built from a small base and optional extensions: registers and their ABI names, the control and status registers that run the trap mechanism, and where RISC-V appears on the course platforms.',
+    summary:
+      'An open instruction set built from a small base and optional extensions: registers and their ABI names, the control and status registers that run the trap mechanism, and where RISC-V appears on the course platforms.',
     skills: ['mcu-sk-riscv', 'mcu-sk-irq'],
     blocks: [
       `## Where RISC-V appears and why it needs its own model
@@ -649,10 +943,20 @@ interrupts must save both, and \`mstatus\`, before setting MIE again.
 For a synchronous exception such as \`ecall\`, \`mepc\` points *at* the instruction, so a handler that wants to continue
 after it must add the instruction's length to \`mepc\` first: 4 for \`ecall\`, but 2 for a compressed instruction.`,
 
-      { t: 'widget', name: 'interrupt-flow', props: { arch: 'riscv' }, title: 'A RISC-V machine-mode trap',
-        caption: 'Step it and list, in order, every CSR the hardware writes. Then list what the software prologue has to save.' },
+      {
+        t: 'widget',
+        name: 'interrupt-flow',
+        props: { arch: 'riscv' },
+        title: 'A RISC-V machine-mode trap',
+        caption:
+          'Step it and list, in order, every CSR the hardware writes. Then list what the software prologue has to save.',
+      },
 
-      { t: 'code', lang: 'asm', status: 'reviewed', caption: 'Shape of a minimal direct-mode trap entry (saves only the caller-saved registers before calling C)',
+      {
+        t: 'code',
+        lang: 'asm',
+        status: 'reviewed',
+        caption: 'Shape of a minimal direct-mode trap entry (saves only the caller-saved registers before calling C)',
         code: R`trap_entry:
     addi  sp, sp, -64          # make room on the interrupted code's stack
     sw    ra,  0(sp)           # save every register a C function may overwrite:
@@ -669,11 +973,24 @@ after it must add the instruction's length to \`mepc\` first: 4 for \`ecall\`, b
     addi  sp, sp, 64
     mret                       # MIE <- MPIE, pc <- mepc`,
         explain: [
-          { lines: '2-5', md: 'This is the work a Cortex-M does in hardware. Here it is visible, and costs instructions and time. A compiler emits the equivalent for functions marked \`__attribute__((interrupt))\`.' },
-          { lines: '7-8', md: 'CSRs are read with \`csrr\` into ordinary registers; they cannot be loaded from an address.' },
-          { lines: '9', md: 'The C function is a normal function, so it preserves the callee-saved registers \`s0\`–\`s11\` itself. That is why the stub need not save them.' },
-          { lines: '15', md: '\`mret\` is the only way back. A plain \`ret\` would jump to whatever \`ra\` holds and leave interrupts disabled.' },
-        ] },
+          {
+            lines: '2-5',
+            md: 'This is the work a Cortex-M does in hardware. Here it is visible, and costs instructions and time. A compiler emits the equivalent for functions marked \`__attribute__((interrupt))\`.',
+          },
+          {
+            lines: '7-8',
+            md: 'CSRs are read with \`csrr\` into ordinary registers; they cannot be loaded from an address.',
+          },
+          {
+            lines: '9',
+            md: 'The C function is a normal function, so it preserves the callee-saved registers \`s0\`–\`s11\` itself. That is why the stub need not save them.',
+          },
+          {
+            lines: '15',
+            md: '\`mret\` is the only way back. A plain \`ret\` would jump to whatever \`ra\` holds and leave interrupts disabled.',
+          },
+        ],
+      },
 
       `### Interrupt controllers
 
@@ -704,20 +1021,41 @@ through a separate JTAG port. The MSDK device header has a separate interrupt ma
 extensions it implements is a user-guide item that this course has not verified (Analog Devices' documents could
 not be read when the facts were checked); look it up before writing code for it.`,
 
-      { t: 'predict',
+      {
+        t: 'predict',
         q: 'A RISC-V trap handler written in C is declared as an ordinary function (no interrupt attribute, no assembly stub) and installed directly in `mtvec`. It increments a counter and returns. What happens?',
         choices: [
-          { t: 'It works: hardware saves and restores registers as on Cortex-M', why: 'Check the four steps of trap entry again. Which general registers did the hardware save?' },
-          { t: 'The interrupted code resumes wrongly and interrupts stay disabled', ok: true, why: 'An ordinary function ends with ret (a jump to ra, which still belongs to the interrupted code), clobbers caller-saved registers, and never executes mret.' },
-          { t: 'The CPU refuses to enter a handler without the attribute', why: 'The hardware jumps to whatever address the trap vector holds; it cannot inspect how the code was compiled.' },
+          {
+            t: 'It works: hardware saves and restores registers as on Cortex-M',
+            why: 'Check the four steps of trap entry again. Which general registers did the hardware save?',
+          },
+          {
+            t: 'The interrupted code resumes wrongly and interrupts stay disabled',
+            ok: true,
+            why: 'An ordinary function ends with ret (a jump to ra, which still belongs to the interrupted code), clobbers caller-saved registers, and never executes mret.',
+          },
+          {
+            t: 'The CPU refuses to enter a handler without the attribute',
+            why: 'The hardware jumps to whatever address the trap vector holds; it cannot inspect how the code was compiled.',
+          },
         ],
-        reveal: 'The failure is intermittent, because it depends on what the interrupted code had in its temporaries and in ra at that instant. This is the single most important behavioural difference from Cortex-M: there, a handler is a C function; here, something must make it one.' },
+        reveal:
+          'The failure is intermittent, because it depends on what the interrupted code had in its temporaries and in ra at that instant. This is the single most important behavioural difference from Cortex-M: there, a handler is a C function; here, something must make it one.',
+      },
 
-      { t: 'callout', kind: 'mistake', title: 'Looking for a flags register',
-        md: 'People coming from Arm search a RISC-V register dump for N, Z, C, V. There are none. Comparisons happen inside the branch instruction, and carry is computed explicitly with \`sltu\` when multi-word arithmetic needs it. In disassembly, read the branch itself to see the condition.' },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'Looking for a flags register',
+        md: 'People coming from Arm search a RISC-V register dump for N, Z, C, V. There are none. Comparisons happen inside the branch instruction, and carry is computed explicitly with \`sltu\` when multi-word arithmetic needs it. In disassembly, read the branch itself to see the condition.',
+      },
 
-      { t: 'callout', kind: 'decision', title: 'Does the architecture matter for your application?',
-        md: 'For C application code, rarely: the compiler and the vendor SDK hide it. It matters for start-up code, interrupt entry, context switches, fault diagnosis, reading disassembly during reverse engineering, and anything timing-critical. Choose a chip for its peripherals, memory, power, tools and security features first; then learn the architecture it happens to bring.' },
+      {
+        t: 'callout',
+        kind: 'decision',
+        title: 'Does the architecture matter for your application?',
+        md: 'For C application code, rarely: the compiler and the vendor SDK hide it. It matters for start-up code, interrupt entry, context switches, fault diagnosis, reading disassembly during reverse engineering, and anything timing-critical. Choose a chip for its peripherals, memory, power, tools and security features first; then learn the architecture it happens to bring.',
+      },
 
       `## Worked example: decoding a trap
 
@@ -738,15 +1076,21 @@ MCAUSE  : 0x00000007   MTVAL : 0x00000004
 Had \`mcause\` been \`0x8000_0007\`, the top bit would mark an interrupt and code 7 would mean the machine timer.
 The same number means different things depending on that bit.`,
 
-      { t: 'exercise',
+      {
+        t: 'exercise',
         prompt: `A RISC-V core reports \`mcause = 0x8000000B\`. Is this an interrupt or an exception, and which standard cause is it? Answer with the cause's usual name.`,
         hints: [
           'The value has two parts with different meanings. Which single bit must you look at before the number means anything?',
           'The most significant bit distinguishes interrupts from exceptions. Here it is set.',
           'The low bits are 0xB = 11. Look up interrupt code 11 in the list of standard cause codes above.',
         ],
-        answer: { type: 'text', accept: ['external'], nudge: 'Top bit set means interrupt; then decode the number 11.' },
-        solution: `The top bit is set, so it is an **interrupt**; code 11 is the **machine external interrupt**, the one driven by the platform's interrupt controller on behalf of a peripheral. The handler must now ask that controller which source it was.` },
+        answer: {
+          type: 'text',
+          accept: ['external'],
+          nudge: 'Top bit set means interrupt; then decode the number 11.',
+        },
+        solution: `The top bit is set, so it is an **interrupt**; code 11 is the **machine external interrupt**, the one driven by the platform's interrupt controller on behalf of a peripheral. The handler must now ask that controller which source it was.`,
+      },
 
       `## Harder application
 
@@ -756,50 +1100,152 @@ situation where each approach has lower latency, and one where each is more erro
 RISC-V RTOS port must save all 31 registers on a context switch but only the caller-saved set when calling a C
 interrupt handler.`,
 
-      { t: 'refs', items: [
-        { title: 'RISC-V ISA manual (unprivileged and privileged specifications, source)', url: 'https://github.com/riscv/riscv-isa-manual', note: 'The privileged volume\'s "Machine-Level ISA" chapter defines every CSR in this lesson.' },
-        { title: 'RISC-V specifications index', url: 'https://riscv.org/specifications/' },
-        { title: 'ESP-IDF SoC capability files (which chips are RISC-V)', url: 'https://github.com/espressif/esp-idf/blob/v6.1/components/soc/esp32c3/include/soc/Kconfig.soc_caps.in' },
-        { title: 'MSDK User Guide (RISC-V core on the MAX78000)', url: 'https://github.com/analogdevicesinc/msdk/blob/main/USERGUIDE.md' },
-      ] },
+      {
+        t: 'refs',
+        items: [
+          {
+            title: 'RISC-V ISA manual (unprivileged and privileged specifications, source)',
+            url: 'https://github.com/riscv/riscv-isa-manual',
+            note: 'The privileged volume\'s "Machine-Level ISA" chapter defines every CSR in this lesson.',
+          },
+          { title: 'RISC-V specifications index', url: 'https://riscv.org/specifications/' },
+          {
+            title: 'ESP-IDF SoC capability files (which chips are RISC-V)',
+            url: 'https://github.com/espressif/esp-idf/blob/v6.1/components/soc/esp32c3/include/soc/Kconfig.soc_caps.in',
+          },
+          {
+            title: 'MSDK User Guide (RISC-V core on the MAX78000)',
+            url: 'https://github.com/analogdevicesinc/msdk/blob/main/USERGUIDE.md',
+          },
+        ],
+      },
     ],
     quiz: [
-      { q: 'What does the architecture string RV32IMC tell you?', kind: 'arch', choices: [
-        { t: '32-bit base integer set, multiply/divide, compressed encodings', ok: true, why: 'Each letter after the base names one standard extension.' },
-        { t: '32 registers, an integrated memory controller and a cache', why: 'The letters are extension names, not hardware features such as memory controllers.' },
-        { t: 'A 32-bit core with interrupts, MPU and cache', why: 'None of those are denoted by these letters; they describe instruction-set extensions only.' },
-      ] },
-      { q: 'On trap entry in machine mode, where does a RISC-V core save the interrupted PC?', kind: 'arch', choices: [
-        { t: 'In the mepc CSR', ok: true, why: 'Nothing is pushed to memory; the return address is held in a control register until mret.' },
-        { t: 'On the stack, with seven other registers', why: 'That is the other architecture\'s automatic stacking; this one writes no memory on entry.' },
-        { t: 'In ra (x1)', why: 'ra is left untouched and still holds the interrupted code\'s own return address.' },
-      ] },
-      { q: 'How does RISC-V code perform "branch if a < b"?', kind: 'code', choices: [
-        { t: 'With one instruction that compares two registers and branches', ok: true, why: 'Compare-and-branch is fused; there is no status register to hold a comparison result.' },
-        { t: 'With a compare instruction that sets flags, followed by a conditional branch', why: 'That two-step scheme needs a flags register, which this architecture does not have.' },
-        { t: 'By subtracting and testing the carry flag', why: 'There is no carry flag to test.' },
-      ] },
-      { q: 'Which of these chips have RISC-V CPUs, according to the ESP-IDF sources?', kind: 'arch', choices: [
-        { t: 'ESP32-C3 and ESP32-C6', ok: true, why: 'Both are single-core RISC-V parts; the original ESP32 and the S3 are Xtensa.' },
-        { t: 'ESP32 and ESP32-S3', why: 'Those two are the dual-core Xtensa members of the family.' },
-        { t: 'All chips with "ESP32" in the name', why: 'The family spans two different CPU architectures; the name does not indicate which.' },
-      ] },
-      { q: 'A handler for an `ecall` exception returns with `mret` without changing `mepc`. What happens?', kind: 'code', choices: [
-        { t: 'The same ecall executes again, trapping forever', ok: true, why: 'For synchronous exceptions mepc points at the trapping instruction itself, so returning there repeats it.' },
-        { t: 'Execution continues with the instruction after the ecall', why: 'That requires the handler to advance the saved PC by the instruction length; the hardware does not do it.' },
-        { t: 'The core switches to user mode permanently', why: 'The mode restored comes from the saved previous-privilege field and is unrelated to where execution resumes.' },
-      ] },
-      { q: '`mtvec` holds `0x0001_0001` (vectored mode, base `0x0001_0000`). A machine timer interrupt (cause 7) is taken. Where does execution continue?', kind: 'arch', choices: [
-        { t: '`0x0001_001C`', ok: true, why: 'In vectored mode an interrupt jumps to base + 4 × cause = 0x10000 + 28.' },
-        { t: '`0x0001_0000`', why: 'That is where every trap goes in direct mode, and where exceptions go in vectored mode. This trap is an interrupt and the mode bits say vectored.' },
-        { t: '`0x0001_0007`', why: 'Each vector slot holds a 4-byte jump instruction, so the slots are 4 bytes apart, not 1.' },
-        { t: '`0x0001_0001`', why: 'The low two bits of mtvec are the mode field, not part of the address.' },
-      ] },
-      { q: 'What is special about the MAX78000\'s RISC-V core at power-up?', kind: 'arch', choices: [
-        { t: 'It does not run until the Arm core sets it up and starts it', ok: true, why: 'The Cortex-M4 is the boot core; the second core is started by firmware.' },
-        { t: 'It boots first and then releases the Arm core from reset', why: 'The order is the reverse; the vendor documentation describes the Arm core as the one that starts the other.' },
-        { t: 'It runs the same binary as the Arm core in parallel', why: 'The two cores have different instruction sets and cannot execute the same machine code.' },
-      ] },
+      {
+        q: 'What does the architecture string RV32IMC tell you?',
+        kind: 'arch',
+        choices: [
+          {
+            t: '32-bit base integer set, multiply/divide, compressed encodings',
+            ok: true,
+            why: 'Each letter after the base names one standard extension.',
+          },
+          {
+            t: '32 registers, an integrated memory controller and a cache',
+            why: 'The letters are extension names, not hardware features such as memory controllers.',
+          },
+          {
+            t: 'A 32-bit core with interrupts, MPU and cache',
+            why: 'None of those are denoted by these letters; they describe instruction-set extensions only.',
+          },
+        ],
+      },
+      {
+        q: 'On trap entry in machine mode, where does a RISC-V core save the interrupted PC?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'In the mepc CSR',
+            ok: true,
+            why: 'Nothing is pushed to memory; the return address is held in a control register until mret.',
+          },
+          {
+            t: 'On the stack, with seven other registers',
+            why: "That is the other architecture's automatic stacking; this one writes no memory on entry.",
+          },
+          { t: 'In ra (x1)', why: "ra is left untouched and still holds the interrupted code's own return address." },
+        ],
+      },
+      {
+        q: 'How does RISC-V code perform "branch if a < b"?',
+        kind: 'code',
+        choices: [
+          {
+            t: 'With one instruction that compares two registers and branches',
+            ok: true,
+            why: 'Compare-and-branch is fused; there is no status register to hold a comparison result.',
+          },
+          {
+            t: 'With a compare instruction that sets flags, followed by a conditional branch',
+            why: 'That two-step scheme needs a flags register, which this architecture does not have.',
+          },
+          { t: 'By subtracting and testing the carry flag', why: 'There is no carry flag to test.' },
+        ],
+      },
+      {
+        q: 'Which of these chips have RISC-V CPUs, according to the ESP-IDF sources?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'ESP32-C3 and ESP32-C6',
+            ok: true,
+            why: 'Both are single-core RISC-V parts; the original ESP32 and the S3 are Xtensa.',
+          },
+          { t: 'ESP32 and ESP32-S3', why: 'Those two are the dual-core Xtensa members of the family.' },
+          {
+            t: 'All chips with "ESP32" in the name',
+            why: 'The family spans two different CPU architectures; the name does not indicate which.',
+          },
+        ],
+      },
+      {
+        q: 'A handler for an `ecall` exception returns with `mret` without changing `mepc`. What happens?',
+        kind: 'code',
+        choices: [
+          {
+            t: 'The same ecall executes again, trapping forever',
+            ok: true,
+            why: 'For synchronous exceptions mepc points at the trapping instruction itself, so returning there repeats it.',
+          },
+          {
+            t: 'Execution continues with the instruction after the ecall',
+            why: 'That requires the handler to advance the saved PC by the instruction length; the hardware does not do it.',
+          },
+          {
+            t: 'The core switches to user mode permanently',
+            why: 'The mode restored comes from the saved previous-privilege field and is unrelated to where execution resumes.',
+          },
+        ],
+      },
+      {
+        q: '`mtvec` holds `0x0001_0001` (vectored mode, base `0x0001_0000`). A machine timer interrupt (cause 7) is taken. Where does execution continue?',
+        kind: 'arch',
+        choices: [
+          {
+            t: '`0x0001_001C`',
+            ok: true,
+            why: 'In vectored mode an interrupt jumps to base + 4 × cause = 0x10000 + 28.',
+          },
+          {
+            t: '`0x0001_0000`',
+            why: 'That is where every trap goes in direct mode, and where exceptions go in vectored mode. This trap is an interrupt and the mode bits say vectored.',
+          },
+          {
+            t: '`0x0001_0007`',
+            why: 'Each vector slot holds a 4-byte jump instruction, so the slots are 4 bytes apart, not 1.',
+          },
+          { t: '`0x0001_0001`', why: 'The low two bits of mtvec are the mode field, not part of the address.' },
+        ],
+      },
+      {
+        q: "What is special about the MAX78000's RISC-V core at power-up?",
+        kind: 'arch',
+        choices: [
+          {
+            t: 'It does not run until the Arm core sets it up and starts it',
+            ok: true,
+            why: 'The Cortex-M4 is the boot core; the second core is started by firmware.',
+          },
+          {
+            t: 'It boots first and then releases the Arm core from reset',
+            why: 'The order is the reverse; the vendor documentation describes the Arm core as the one that starts the other.',
+          },
+          {
+            t: 'It runs the same binary as the Arm core in parallel',
+            why: 'The two cores have different instruction sets and cannot execute the same machine code.',
+          },
+        ],
+      },
     ],
   },
 ];

@@ -194,7 +194,8 @@ export default {
   id: 'def-d-release-integrity',
   title: 'Secure coding gates, code signing and release integrity',
   minutes: 60,
-  summary: 'A valid signature only says the key holder signed these bytes. The path from commit to signed image is an attack surface, and each stage needs a gate that can refuse.',
+  summary:
+    'A valid signature only says the key holder signed these bytes. The path from commit to signed image is an attack surface, and each stage needs a gate that can refuse.',
   skills: ['def-d-coding-gates', 'def-d-signing-process', 'def-d-pipeline-review'],
   blocks: [
     `## Why the pipeline that signs firmware needs protecting
@@ -206,8 +207,11 @@ For example, take a product whose secure boot is done correctly: an immutable fi
 ## The pipeline as an attack surface
 
 Draw the path from a developer's keyboard to a device and ask, at each stage, what someone with access to that stage could change.`,
-    { t: 'ascii', caption: 'From commit to device. Every stage before "sign" can change what gets signed; every stage after it can only replace the image with something the device will reject, provided signing covers the exact bytes that ship.', text:
-`  developer      source         build            test           sign          release       device
+    {
+      t: 'ascii',
+      caption:
+        'From commit to device. Every stage before "sign" can change what gets signed; every stage after it can only replace the image with something the device will reject, provided signing covers the exact bytes that ship.',
+      text: `  developer      source         build            test           sign          release       device
   workstation -> repository  -> machine      ->  stage      ->  service   ->  store      -> (verifies)
       |              |             |               |               |             |
   stolen         unreviewed    altered tool,   tests skipped,  key copied,   image or
@@ -215,7 +219,8 @@ Draw the path from a developer's keyboard to a device and ask, at each stage, wh
   malicious      pipeline      poisoned cache  different       request       swapped
   commit         config                        binary
 
-  <------------- anything here ends up inside the signature ----------->|<- detected by the device ->` },
+  <------------- anything here ends up inside the signature ----------->|<- detected by the device ->`,
+    },
     `The **Third-party components** lesson covered one input to this pipeline: code and tools from outside. This lesson covers the rest: the gates your own code passes, the build, and the signature.
 
 A *gate* is a check that can stop the pipeline. A check that produces a report nobody has to read is not a gate.
@@ -271,26 +276,87 @@ No row is sufficient. The value is in the overlap.
 ## Worked example: one function, three gates
 
 The program below parses a frame of the form *type, length, payload* and extracts a 32-bit tag. Its \`main\` is a one-case test: it feeds in a 6-byte frame whose length field claims 32 payload bytes. A correct parser must reject that frame. Read the code before going on.`,
-    code(GATE_BAD, 'host-tested', { caption: 'gate_bad.c. Deliberately defective. Compiled here with gcc 13.3 on x86-64 Linux and run four ways; the observed results are described below.', explain: [
-      { lines: '17-19', md: 'The only use of `frame_len`: it guarantees that the two header bytes exist. Nothing later compares it with the payload length.' },
-      { lines: '22-24', md: 'This check protects the *destination*: the copy cannot overflow `out->payload`. It is easy to read it as "the length is validated" and move on.' },
-      { lines: '25', md: 'The copy reads `len` bytes from the *source*. If the sender claims more bytes than arrived, the read runs past the end of the receive buffer into whatever memory follows it.' },
-      { lines: '33', md: '`i` is a signed `int`; `sizeof` yields an unsigned `size_t`. The comparison converts `i` to unsigned. Harmless here because `i` is never negative, but the same pattern with a value that can go negative compares as a huge number.' },
-      { lines: '34', md: '`m->payload[i]` is a `uint8_t`, which C promotes to a signed `int` before the shift. Shifting 0x80 left by 24 moves a 1 into the sign bit of an `int`, which is undefined behaviour in C.' },
-      { lines: '42-43', md: 'The test copies the frame into a heap block of exactly six bytes, as a driver handing over a received packet would. This matters for the sanitizer: it places a guard zone directly after the block.' },
-    ] }),
-    { t: 'predict', q: 'The program is compiled with `gcc -Wall -Wextra -std=c11 -O1` and no sanitizer, then run. `parse_frame` copies 32 bytes from a 6-byte heap block. What do you expect to see?', choices: [
-      { t: 'It runs to the end, wrongly accepts the frame, and prints a tag', ok: true, why: 'The over-read lands in mapped heap memory, so nothing traps. The parser returns 0 and the program goes on to use the data. Only the explicit check of the return code in the test notices anything.' },
-      { t: 'A segmentation fault, because reading past a heap block is always trapped by the operating system', why: 'The operating system protects whole pages, not individual allocations. A read a few dozen bytes past a small block stays inside memory the process owns.' },
-      { t: 'A compile error, because the compiler can see that 32 is larger than 6', why: 'The length is a run-time value read from the frame. The compiler checks types and local patterns; it does not simulate the data.' },
-      { t: 'The copy stops after 4 payload bytes, because `memcpy` knows the size of the source block', why: '`memcpy` receives a bare pointer and a count. It has no information about how large the object behind the pointer is.' },
-    ], reveal: 'This is the dangerous property of an out-of-bounds read (CWE-125): it usually "works". On a device, the 26 extra bytes would be whatever sits after the receive buffer, perhaps part of another message or a key, and a later code path might send them back to the peer. The test here checks the return code, so it fails; a test that only checked that the parser did not crash would pass.' },
-    { t: 'code', lang: 'sh', status: 'reviewed', code: GATE_FLAGS, caption: 'The four builds, and the stricter combination used for the corrected file. These exact commands were run for this lesson with gcc 13.3 on x86-64 Linux; other compilers and versions word their reports differently.', explain: [
-      { lines: '5', md: '`-Werror` turns the one warning into a failed build. Nothing else about the compilation changes.' },
-      { lines: '8', md: '`-fsanitize=address` adds guard zones around heap, stack and global objects and checks every access. `-g` and `-fno-omit-frame-pointer` make the report name file and line.' },
-      { lines: '11', md: '`-fsanitize=undefined` adds run-time checks for undefined operations such as invalid shifts and signed overflow.' },
-      { lines: '14-15', md: 'By default UBSan prints a report and *continues*, so the process can still exit with status 0. `-fno-sanitize-recover=all` makes every report fatal, which is what a CI gate needs.' },
-    ] },
+    code(GATE_BAD, 'host-tested', {
+      caption:
+        'gate_bad.c. Deliberately defective. Compiled here with gcc 13.3 on x86-64 Linux and run four ways; the observed results are described below.',
+      explain: [
+        {
+          lines: '17-19',
+          md: 'The only use of `frame_len`: it guarantees that the two header bytes exist. Nothing later compares it with the payload length.',
+        },
+        {
+          lines: '22-24',
+          md: 'This check protects the *destination*: the copy cannot overflow `out->payload`. It is easy to read it as "the length is validated" and move on.',
+        },
+        {
+          lines: '25',
+          md: 'The copy reads `len` bytes from the *source*. If the sender claims more bytes than arrived, the read runs past the end of the receive buffer into whatever memory follows it.',
+        },
+        {
+          lines: '33',
+          md: '`i` is a signed `int`; `sizeof` yields an unsigned `size_t`. The comparison converts `i` to unsigned. Harmless here because `i` is never negative, but the same pattern with a value that can go negative compares as a huge number.',
+        },
+        {
+          lines: '34',
+          md: '`m->payload[i]` is a `uint8_t`, which C promotes to a signed `int` before the shift. Shifting 0x80 left by 24 moves a 1 into the sign bit of an `int`, which is undefined behaviour in C.',
+        },
+        {
+          lines: '42-43',
+          md: 'The test copies the frame into a heap block of exactly six bytes, as a driver handing over a received packet would. This matters for the sanitizer: it places a guard zone directly after the block.',
+        },
+      ],
+    }),
+    {
+      t: 'predict',
+      q: 'The program is compiled with `gcc -Wall -Wextra -std=c11 -O1` and no sanitizer, then run. `parse_frame` copies 32 bytes from a 6-byte heap block. What do you expect to see?',
+      choices: [
+        {
+          t: 'It runs to the end, wrongly accepts the frame, and prints a tag',
+          ok: true,
+          why: 'The over-read lands in mapped heap memory, so nothing traps. The parser returns 0 and the program goes on to use the data. Only the explicit check of the return code in the test notices anything.',
+        },
+        {
+          t: 'A segmentation fault, because reading past a heap block is always trapped by the operating system',
+          why: 'The operating system protects whole pages, not individual allocations. A read a few dozen bytes past a small block stays inside memory the process owns.',
+        },
+        {
+          t: 'A compile error, because the compiler can see that 32 is larger than 6',
+          why: 'The length is a run-time value read from the frame. The compiler checks types and local patterns; it does not simulate the data.',
+        },
+        {
+          t: 'The copy stops after 4 payload bytes, because `memcpy` knows the size of the source block',
+          why: '`memcpy` receives a bare pointer and a count. It has no information about how large the object behind the pointer is.',
+        },
+      ],
+      reveal:
+        'This is the dangerous property of an out-of-bounds read (CWE-125): it usually "works". On a device, the 26 extra bytes would be whatever sits after the receive buffer, perhaps part of another message or a key, and a later code path might send them back to the peer. The test here checks the return code, so it fails; a test that only checked that the parser did not crash would pass.',
+    },
+    {
+      t: 'code',
+      lang: 'sh',
+      status: 'reviewed',
+      code: GATE_FLAGS,
+      caption:
+        'The four builds, and the stricter combination used for the corrected file. These exact commands were run for this lesson with gcc 13.3 on x86-64 Linux; other compilers and versions word their reports differently.',
+      explain: [
+        {
+          lines: '5',
+          md: '`-Werror` turns the one warning into a failed build. Nothing else about the compilation changes.',
+        },
+        {
+          lines: '8',
+          md: '`-fsanitize=address` adds guard zones around heap, stack and global objects and checks every access. `-g` and `-fno-omit-frame-pointer` make the report name file and line.',
+        },
+        {
+          lines: '11',
+          md: '`-fsanitize=undefined` adds run-time checks for undefined operations such as invalid shifts and signed overflow.',
+        },
+        {
+          lines: '14-15',
+          md: 'By default UBSan prints a report and *continues*, so the process can still exit with status 0. `-fno-sanitize-recover=all` makes every report fatal, which is what a CI gate needs.',
+        },
+      ],
+    },
     `### What each build reported
 
 These are the results observed on the host for this lesson. Run the commands yourself; the wording varies between compiler versions.
@@ -303,14 +369,36 @@ These are the results observed on the host for this lesson. Run the commands you
 Three defects, and each was reported by a different gate. The warning gate did not see the over-read. ASan did not see the shift (it stopped earlier, and it does not check arithmetic anyway). UBSan did not see the over-read. A reviewer who knows the question "is every length checked against the size of the *source* as well as the destination?" could have caught the first one with no tools at all.
 
 ### The corrected version`,
-    code(GATE_FIXED, 'host-tested', { caption: 'gate_fixed.c. Compiled here with gcc -Wall -Wextra -Werror -std=c11, and again with -Wconversion and -fsanitize=address,undefined -fno-sanitize-recover=all; both builds ran and printed "all parse_frame tests passed". Not run on a microcontroller.', explain: [
-      { lines: '20-22', md: 'Null and minimum-length checks first. After this line `frame_len - 2u` cannot wrap below zero.' },
-      { lines: '23-26', md: 'The length is checked against both limits before anything is written to `out`: the destination capacity and the bytes that actually arrived. The untrusted value stands alone on the left of each comparison.' },
-      { lines: '36-43', md: 'The accumulator and the shifted operand are unsigned 32-bit, so a set top bit is ordinary arithmetic. The function also refuses a payload shorter than the tag, which the first version silently read as zeros.' },
-      { lines: '48-58', md: 'The test helper allocates a block of exactly the frame size, so any read past the end lands in a sanitizer guard zone.' },
-      { lines: '70-73', md: 'Negative cases: a lying length, an oversized length, a truncated header and a frame one byte short.' },
-      { lines: '75-77', md: 'A positive case whose first payload byte has its top bit set, the value that exposed the signed shift.' },
-    ] }),
+    code(GATE_FIXED, 'host-tested', {
+      caption:
+        'gate_fixed.c. Compiled here with gcc -Wall -Wextra -Werror -std=c11, and again with -Wconversion and -fsanitize=address,undefined -fno-sanitize-recover=all; both builds ran and printed "all parse_frame tests passed". Not run on a microcontroller.',
+      explain: [
+        {
+          lines: '20-22',
+          md: 'Null and minimum-length checks first. After this line `frame_len - 2u` cannot wrap below zero.',
+        },
+        {
+          lines: '23-26',
+          md: 'The length is checked against both limits before anything is written to `out`: the destination capacity and the bytes that actually arrived. The untrusted value stands alone on the left of each comparison.',
+        },
+        {
+          lines: '36-43',
+          md: 'The accumulator and the shifted operand are unsigned 32-bit, so a set top bit is ordinary arithmetic. The function also refuses a payload shorter than the tag, which the first version silently read as zeros.',
+        },
+        {
+          lines: '48-58',
+          md: 'The test helper allocates a block of exactly the frame size, so any read past the end lands in a sanitizer guard zone.',
+        },
+        {
+          lines: '70-73',
+          md: 'Negative cases: a lying length, an oversized length, a truncated header and a frame one byte short.',
+        },
+        {
+          lines: '75-77',
+          md: 'A positive case whose first payload byte has its top bit set, the value that exposed the signed shift.',
+        },
+      ],
+    }),
     `## Why reproducible builds matter for security
 
 The **Cross-compilation, toolchains and reproducible builds** lesson in Firmware Engineering showed how to make a build bit-for-bit repeatable. The security reason is this: **anyone with the source and the pinned tools can check that the binary matches the source.**
@@ -339,21 +427,51 @@ The **Key management** lesson in Embedded Security established that the signing 
 **Rotation and revocation, planned before the first unit ships.** Keys leak, algorithms age and staff leave. What the *device* supports decides what you can do about it: several trusted key slots, a way to mark one revoked, and a rule for what is accepted afterwards. The mechanisms were covered in the **Secure boot** and **Key management** lessons. The process side: a written procedure for revoking a key and re-signing with the next, a backup of each key under the same protection as the original, and a rehearsal on development hardware you own. A procedure that has never been executed should be assumed not to work.
 
 **An audit trail.** Every production signature is logged: digest, version, requester, approvers, time. Reconcile the log with the list of official releases. A signature with no matching release is an incident.`,
-    { t: 'code', lang: 'text', status: 'pseudo', code: SIGN_POLICY, caption: 'The decisions a signing service makes before it uses the production key. Illustrative policy, not an implementation.', explain: [
-      { lines: '3-5', md: 'The request is for a digest, and that digest must already have a passing test record. A rebuilt or modified binary has a different digest and no record.' },
-      { lines: '7-8', md: 'Ties the binary back to reviewed source. With build provenance (previous lesson) this link can be checked, not merely asserted.' },
-      { lines: '10-11', md: 'The signer will not issue a second signature for an old version number, which would give an adversary a "new" signed image to defeat anti-rollback.' },
-      { lines: '13-15', md: 'Two people other than the requester. Each sees what they are approving.' },
-      { lines: '17-18', md: 'The service holds a handle to the key, never the key. The log entry is written by the service, where the requester cannot edit it.' },
-    ] },
-    { t: 'callout', kind: 'mistake', title: 'The production key as a CI secret that signs every build', md: `It is convenient: every merge yields a signed, installable image. It also means that anyone who can change what CI runs can obtain a production signature on anything. That includes whoever can merge a change to the pipeline file, whoever administers the CI system, and any build script or third-party build tool executed in the job, since they all run in a process that can read the secret. The key can also simply be printed to a log or sent elsewhere by one line in a build step. Automatic signing belongs to the development key. A production signature is a separate, deliberate step behind approval, performed by a service that the build job can ask but cannot control.` },
-    { t: 'callout', kind: 'decision', title: 'Where production signing happens', md: `**Secret in the CI system.** No cost, no friction, and the weakest position: the key is copyable and every pipeline change is a path to it. Acceptable for development keys only.
+    {
+      t: 'code',
+      lang: 'text',
+      status: 'pseudo',
+      code: SIGN_POLICY,
+      caption:
+        'The decisions a signing service makes before it uses the production key. Illustrative policy, not an implementation.',
+      explain: [
+        {
+          lines: '3-5',
+          md: 'The request is for a digest, and that digest must already have a passing test record. A rebuilt or modified binary has a different digest and no record.',
+        },
+        {
+          lines: '7-8',
+          md: 'Ties the binary back to reviewed source. With build provenance (previous lesson) this link can be checked, not merely asserted.',
+        },
+        {
+          lines: '10-11',
+          md: 'The signer will not issue a second signature for an old version number, which would give an adversary a "new" signed image to defeat anti-rollback.',
+        },
+        { lines: '13-15', md: 'Two people other than the requester. Each sees what they are approving.' },
+        {
+          lines: '17-18',
+          md: 'The service holds a handle to the key, never the key. The log entry is written by the service, where the requester cannot edit it.',
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'The production key as a CI secret that signs every build',
+      md: `It is convenient: every merge yields a signed, installable image. It also means that anyone who can change what CI runs can obtain a production signature on anything. That includes whoever can merge a change to the pipeline file, whoever administers the CI system, and any build script or third-party build tool executed in the job, since they all run in a process that can read the secret. The key can also simply be printed to a log or sent elsewhere by one line in a build step. Automatic signing belongs to the development key. A production signature is a separate, deliberate step behind approval, performed by a service that the build job can ask but cannot control.`,
+    },
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Where production signing happens',
+      md: `**Secret in the CI system.** No cost, no friction, and the weakest position: the key is copyable and every pipeline change is a path to it. Acceptable for development keys only.
 
 **Offline signing ceremony.** The key lives on a hardware token or an offline machine in a safe; two people fetch it, sign, and return it. Strong, cheap, and slow. Suits a product with a few releases a year. The risk moves to the transfer: make sure the bytes carried to the offline machine are the tested bytes, by comparing digests on both sides.
 
 **Network signing service backed by an HSM.** The pipeline submits a digest and waits; approvers confirm; the HSM signs. Scales to frequent releases and gives the best audit trail, at the cost of buying and operating the service, which becomes a high-value system needing its own hardening and its own availability plan.
 
-**Choose** by release frequency and by the consequence of a rogue image. For a small team shipping quarterly, a hardware token with a two-person ceremony is proportionate. Whichever you pick, the test is the same: can any single person or any single compromised machine produce a production-signed image that was not reviewed and tested? If so, keep working.` },
+**Choose** by release frequency and by the consequence of a rogue image. For a small team shipping quarterly, a hardware token with a two-person ceremony is proportionate. Whichever you pick, the test is the same: can any single person or any single compromised machine produce a production-signed image that was not reviewed and tested? If so, keep working.`,
+    },
     `## Protecting the build system itself
 
 The build machine sees all the source, runs code from every dependency and produces the bytes that get signed. Treat it as production infrastructure.
@@ -365,7 +483,9 @@ The build machine sees all the source, runs code from every dependency and produ
 - **Evidence.** The builder emits [[Provenance]] for each artefact: which commit, which builder image, which input digests. Logs are kept somewhere the build job cannot rewrite.
 - **The developer workstation counts.** Commits come from there. Hardware-backed credentials for the repository and signed commits raise the cost of pushing code under someone else's name. They do not replace review.`,
     { t: 'callout', kind: 'note', md: PAPER },
-    { t: 'exercise', prompt: `A small company describes its release process in seven statements.
+    {
+      t: 'exercise',
+      prompt: `A small company describes its release process in seven statements.
 
 1. Developers push directly to \`main\`; reviews happen afterwards "when there is time".
 2. CI compiles with \`-Wall\`; the log for the last build contains 214 warnings.
@@ -375,11 +495,14 @@ The build machine sees all the source, runs code from every dependency and produ
 6. The toolchain is pinned by digest and the release build runs in a fresh container with no network access.
 7. Nobody has ever tried to revoke a key, but "the bootloader supports it".
 
-**How many of the seven statements describe a weakness in release integrity?** Then, on paper, write for each weakness what an adversary or an honest mistake could achieve through it, and the control that closes it.`, hints: [
-      'One statement describes a control from this lesson that is in place. Find it first.',
-      'In statement 4, compare the bytes that were tested with the bytes that are signed.',
-      'Statement 5 contains two separate problems: where the key is, and what it is used for.',
-    ], answer: { type: 'number', value: 6, tol: 0 }, solution: `**Six.** Statement 6 is a good control (pinned toolchain, isolated build with no network).
+**How many of the seven statements describe a weakness in release integrity?** Then, on paper, write for each weakness what an adversary or an honest mistake could achieve through it, and the control that closes it.`,
+      hints: [
+        'One statement describes a control from this lesson that is in place. Find it first.',
+        'In statement 4, compare the bytes that were tested with the bytes that are signed.',
+        'Statement 5 contains two separate problems: where the key is, and what it is used for.',
+      ],
+      answer: { type: 'number', value: 6, tol: 0 },
+      solution: `**Six.** Statement 6 is a good control (pinned toolchain, isolated build with no network).
 
 | # | What can go wrong | Control |
 |---|---|---|
@@ -390,7 +513,8 @@ The build machine sees all the source, runs code from every dependency and produ
 | 5 | The key is a copyable file on a machine used for e-mail and browsing; nightly use means it is unlocked constantly; a development-signed image runs on customer devices. | Production key in an HSM or token under dual control; a separate development key that production units do not trust. |
 | 7 | When a key leaks, the team discovers under pressure whether revocation works. | Write the procedure and rehearse it end to end on development hardware you own. |
 
-If you counted statement 6 as a weakness: pinning and isolation are what make statement 4 fixable, because a pinned, isolated build is one that a second machine can reproduce.` },
+If you counted statement 6 as a weakness: pinning and isolation are what make statement 4 fixable, because a pinned, isolated build is one that a second machine can reproduce.`,
+    },
     `## Verifying the defence
 
 - **Try to bypass each gate with a harmless change.** Push directly to the protected branch: refused. Open a change that adds a warning: CI fails. Add a host test that reads one byte past a heap buffer: CI fails. Edit the pipeline file without review: refused.
@@ -405,69 +529,229 @@ If you counted statement 6 as a weakness: pinning and isolation are what make st
 Given: at 18:00 on a Friday a customer reports that a fielded unit resets when it receives a particular malformed frame. A three-line fix exists by 19:00. One of the two production signing approvers is unreachable until Sunday. The customer wants an update the same night, and the proposal on the table is that the developer builds the fix locally and the remaining approver signs it alone as a one-off.
 
 Write the response you would give. Decide which controls can be relaxed safely and which cannot, and say why. Consider: what the customer could be given tonight that is not a production-signed image (a configuration change, a filter upstream of the device, a development-signed build on a unit returned to development state, if your design allows that); what the minimum set of gates for an emergency release should be; and what should be changed in the process afterwards so that the same situation next time does not depend on one traveller. A good answer treats the emergency path as something designed in advance, with its own rules, instead of an exception made up on the night.`,
-    { t: 'refs', items: [
-      { title: 'NIST SP 800-218: Secure Software Development Framework (SSDF)', url: 'https://csrc.nist.gov/projects/ssdf' },
-      { title: 'SLSA: Supply-chain Levels for Software Artifacts', url: 'https://slsa.dev/', note: 'threats to each stage of a build pipeline, and build provenance' },
-      { title: 'Reproducible Builds project', url: 'https://reproducible-builds.org/' },
-      { title: 'GCC manual: Options to request or suppress warnings', url: 'https://gcc.gnu.org/onlinedocs/gcc/Warning-Options.html' },
-      { title: 'GCC manual: Program instrumentation options (-fsanitize)', url: 'https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html' },
-      { title: 'SEI CERT C Coding Standard', url: 'https://wiki.sei.cmu.edu/confluence/display/c/SEI+CERT+C+Coding+Standard' },
-      { title: 'MISRA C (the guideline documents are sold by MISRA)', url: 'https://misra.org.uk/' },
-      { title: 'CWE-125: Out-of-bounds Read', url: 'https://cwe.mitre.org/data/definitions/125.html' },
-      { title: 'NIST Cryptographic Module Validation Program (FIPS 140-3)', url: 'https://csrc.nist.gov/projects/cryptographic-module-validation-program', note: 'how HSMs and other cryptographic modules are evaluated' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'NIST SP 800-218: Secure Software Development Framework (SSDF)',
+          url: 'https://csrc.nist.gov/projects/ssdf',
+        },
+        {
+          title: 'SLSA: Supply-chain Levels for Software Artifacts',
+          url: 'https://slsa.dev/',
+          note: 'threats to each stage of a build pipeline, and build provenance',
+        },
+        { title: 'Reproducible Builds project', url: 'https://reproducible-builds.org/' },
+        {
+          title: 'GCC manual: Options to request or suppress warnings',
+          url: 'https://gcc.gnu.org/onlinedocs/gcc/Warning-Options.html',
+        },
+        {
+          title: 'GCC manual: Program instrumentation options (-fsanitize)',
+          url: 'https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html',
+        },
+        {
+          title: 'SEI CERT C Coding Standard',
+          url: 'https://wiki.sei.cmu.edu/confluence/display/c/SEI+CERT+C+Coding+Standard',
+        },
+        { title: 'MISRA C (the guideline documents are sold by MISRA)', url: 'https://misra.org.uk/' },
+        { title: 'CWE-125: Out-of-bounds Read', url: 'https://cwe.mitre.org/data/definitions/125.html' },
+        {
+          title: 'NIST Cryptographic Module Validation Program (FIPS 140-3)',
+          url: 'https://csrc.nist.gov/projects/cryptographic-module-validation-program',
+          note: 'how HSMs and other cryptographic modules are evaluated',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'A device with correctly implemented secure boot installs an image containing code that no reviewer ever saw. Which statement best explains how that is possible?', kind: 'security', choices: [
-      { t: 'The pipeline signed bytes that did not come from reviewed source, and the device cannot tell', ok: true, why: 'The device checks only that the key holder signed the image. If the build or signing step can be influenced, the signature is genuine and the content is not what was reviewed.' },
-      { t: 'The signature algorithm must have been broken, because a valid signature guarantees reviewed code', why: 'A signature binds bytes to a key. Whether those bytes were reviewed is a fact about the process, which the mathematics cannot see.' },
-      { t: 'Secure boot only checks the bootloader, so application code is never covered by it', why: 'A chain of trust verifies each stage including the application. The gap in this scenario lies before signing, not in what is verified.' },
-      { t: 'The device must have been in development mode, because production units ignore signatures', why: 'Production units enforce verification most strictly. The scenario needs no weakness on the device at all.' },
-    ] },
-    { q: 'A host test calls a parser with a frame whose length field is larger than the buffer that holds it. The test asserts only that the parser "does not crash", and it passes. Which CI change turns this into a failing build?', kind: 'code', choices: [
-      { t: 'Run the host tests under AddressSanitizer, which checks every memory access', ok: true, why: 'The over-read touches the guard zone that ASan places after the allocation, and the run stops with a report whether or not the output looked right.' },
-      { t: 'Add `-Werror`, because the compiler warns about every out-of-bounds read', why: 'The length is a run-time value. Compiler warnings come from types and local patterns, so there is nothing for it to flag here.' },
-      { t: 'Raise the optimisation level to `-O3`, because optimised code traps on invalid reads', why: 'Optimisation changes speed and layout. It adds no checking, and may make the symptom even less visible.' },
-      { t: 'Run the test twice, because memory errors always show up as different results', why: 'An over-read into stable heap contents can return the same bytes on every run. Repetition is not detection.' },
-    ] },
-    { q: 'What does this line do when `p[0]` is `0x80`, and which gate reports it?', code: C`
+    {
+      q: 'A device with correctly implemented secure boot installs an image containing code that no reviewer ever saw. Which statement best explains how that is possible?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'The pipeline signed bytes that did not come from reviewed source, and the device cannot tell',
+          ok: true,
+          why: 'The device checks only that the key holder signed the image. If the build or signing step can be influenced, the signature is genuine and the content is not what was reviewed.',
+        },
+        {
+          t: 'The signature algorithm must have been broken, because a valid signature guarantees reviewed code',
+          why: 'A signature binds bytes to a key. Whether those bytes were reviewed is a fact about the process, which the mathematics cannot see.',
+        },
+        {
+          t: 'Secure boot only checks the bootloader, so application code is never covered by it',
+          why: 'A chain of trust verifies each stage including the application. The gap in this scenario lies before signing, not in what is verified.',
+        },
+        {
+          t: 'The device must have been in development mode, because production units ignore signatures',
+          why: 'Production units enforce verification most strictly. The scenario needs no weakness on the device at all.',
+        },
+      ],
+    },
+    {
+      q: 'A host test calls a parser with a frame whose length field is larger than the buffer that holds it. The test asserts only that the parser "does not crash", and it passes. Which CI change turns this into a failing build?',
+      kind: 'code',
+      choices: [
+        {
+          t: 'Run the host tests under AddressSanitizer, which checks every memory access',
+          ok: true,
+          why: 'The over-read touches the guard zone that ASan places after the allocation, and the run stops with a report whether or not the output looked right.',
+        },
+        {
+          t: 'Add `-Werror`, because the compiler warns about every out-of-bounds read',
+          why: 'The length is a run-time value. Compiler warnings come from types and local patterns, so there is nothing for it to flag here.',
+        },
+        {
+          t: 'Raise the optimisation level to `-O3`, because optimised code traps on invalid reads',
+          why: 'Optimisation changes speed and layout. It adds no checking, and may make the symptom even less visible.',
+        },
+        {
+          t: 'Run the test twice, because memory errors always show up as different results',
+          why: 'An over-read into stable heap contents can return the same bytes on every run. Repetition is not detection.',
+        },
+      ],
+    },
+    {
+      q: 'What does this line do when `p[0]` is `0x80`, and which gate reports it?',
+      code: C`
 uint8_t p[4];
-int32_t v = p[0] << 24;`, kind: 'code', choices: [
-      { t: 'Undefined behaviour from a signed left shift; UBSan reports it when the test runs', ok: true, why: '`p[0]` is promoted to `int` before the shift, and moving a 1 into the sign bit cannot be represented. UBSan instruments shifts and prints the operand values.' },
-      { t: 'A defined result of `0x80000000`; no gate reports it because nothing is wrong', why: 'It gives that bit pattern with common compilers, but the C standard does not define the operation, and the compiler may assume it never occurs.' },
-      { t: 'An out-of-bounds read of `p`; AddressSanitizer reports it as a stack overflow', why: 'Index 0 of a four-element array is in bounds. The problem is in the arithmetic, which ASan does not examine.' },
-      { t: 'A truncation to 8 bits, because `p[0]` is a `uint8_t` and the shift happens in that type', why: 'Integer promotion widens the operand to `int` first, so the shift is a 32-bit signed operation on typical targets.' },
-    ] },
-    { q: 'Two independently set-up machines build the same release commit with the same pinned toolchain and get different image digests. What should the release owner do?', kind: 'arch', choices: [
-      { t: 'Halt signing until the differing bytes are found and explained, on whichever machine', ok: true, why: 'The cause may be harmless non-determinism or interference with one builder. Until the differing bytes are identified, nobody can say which.' },
-      { t: 'Sign the image from the official CI machine, because that machine is the trusted one', why: 'The comparison exists precisely so that no single machine has to be trusted. Declaring one side correct discards the evidence.' },
-      { t: 'Sign both images and ship whichever passes the bench test, since both came from good source', why: 'A bench test exercises intended behaviour. It would not reveal extra code that stays quiet during the test.' },
-      { t: 'Ignore it, because digests always differ between machines due to different CPU models', why: 'A deterministic build depends on its declared inputs, not on the processor that runs the compiler.' },
-    ] },
-    { q: 'A team tests build #418 on the bench, then runs the release script, which rebuilds from the same commit and signs the new output. The toolchain is not pinned. What is the integrity gap?', kind: 'concept', choices: [
-      { t: 'The signed bytes are not the tested bytes, because an unpinned rebuild can differ', ok: true, why: 'A rebuild with unpinned tools can differ from the tested binary. Promoting the tested artefact by digest closes the gap.' },
-      { t: 'There is none, because the same commit always compiles to the same binary', why: 'That holds only for a reproducible build with pinned inputs, which this team does not have.' },
-      { t: 'The signature is invalid, because signing must happen before testing to count', why: 'Order of signing and testing does not affect the validity of a signature. What matters is which bytes each step saw.' },
-      { t: 'Build #418 should have been signed with the development key as well as the production key', why: 'Adding a second signature does not connect the tested binary to the shipped one.' },
-    ] },
-    { q: 'Why should the job that builds a pull request from an outside contributor have no access to signing secrets?', kind: 'security', choices: [
-      { t: 'The job runs code the contributor controls, and that code can read whatever the job can', ok: true, why: 'Build scripts and tests in the pull request execute inside the job, so anything the job can read, that code can read and send elsewhere.' },
-      { t: 'Outside contributors are legally barred from seeing binaries signed by the company', why: 'The concern is technical, not contractual: it is about what untrusted code running in the job can reach.' },
-      { t: 'Signing slows the job down, and pull-request builds should give fast feedback', why: 'Speed is a side issue. The exposure exists even if signing took no time at all.' },
-      { t: 'A secret is only at risk once it is written to the log, and review would catch that', why: 'Code in the job can exfiltrate a readable secret over the network or hide it in an output file without printing anything.' },
-    ] },
-    { q: 'Which arrangement best satisfies "no single person can produce a production-signed image"?', kind: 'arch', choices: [
-      { t: 'Key in an HSM; signing needs two approvers besides the requester', ok: true, why: 'The key cannot be copied out, and its use requires agreement between separate people who each see the digest.' },
-      { t: 'Key in an encrypted file whose password is known to two senior engineers', why: 'Either engineer alone can decrypt and copy the file. Shared knowledge of one password is not dual control.' },
-      { t: 'Key in the CI secret store, with merges to main requiring one reviewer', why: 'A CI administrator, or any code executed in the job, can read the secret without involving the reviewer.' },
-      { t: 'Key split into two halves kept in the same safe by the release engineer', why: 'One person with access to the safe holds both halves. Splitting helps only if the parts are under different control.' },
-    ] },
-    { q: 'A team adopts a coding standard. Which adoption plan is most likely to still be working in two years?', kind: 'concept', choices: [
-      { t: 'A checker in CI fails new violations; deviations are recorded with reasons', ok: true, why: 'Automated enforcement does not depend on memory or mood, and recorded deviations keep the exceptions visible and reviewable.' },
-      { t: 'Every engineer reads the full standard once and reviewers enforce it from memory', why: 'Human recall of hundreds of rules is unreliable, and enforcement then varies with the reviewer and the deadline.' },
-      { t: 'The tool runs weekly and e-mails a report of all findings to the team list', why: 'A report that blocks nothing competes with every other e-mail. Findings accumulate until the report is ignored.' },
-      { t: 'Apply the standard only to new files, leaving parsers and drivers written earlier alone', why: 'The older code that handles external input is where the standard matters most; exempting it wholesale removes the benefit.' },
-    ] },
+int32_t v = p[0] << 24;`,
+      kind: 'code',
+      choices: [
+        {
+          t: 'Undefined behaviour from a signed left shift; UBSan reports it when the test runs',
+          ok: true,
+          why: '`p[0]` is promoted to `int` before the shift, and moving a 1 into the sign bit cannot be represented. UBSan instruments shifts and prints the operand values.',
+        },
+        {
+          t: 'A defined result of `0x80000000`; no gate reports it because nothing is wrong',
+          why: 'It gives that bit pattern with common compilers, but the C standard does not define the operation, and the compiler may assume it never occurs.',
+        },
+        {
+          t: 'An out-of-bounds read of `p`; AddressSanitizer reports it as a stack overflow',
+          why: 'Index 0 of a four-element array is in bounds. The problem is in the arithmetic, which ASan does not examine.',
+        },
+        {
+          t: 'A truncation to 8 bits, because `p[0]` is a `uint8_t` and the shift happens in that type',
+          why: 'Integer promotion widens the operand to `int` first, so the shift is a 32-bit signed operation on typical targets.',
+        },
+      ],
+    },
+    {
+      q: 'Two independently set-up machines build the same release commit with the same pinned toolchain and get different image digests. What should the release owner do?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Halt signing until the differing bytes are found and explained, on whichever machine',
+          ok: true,
+          why: 'The cause may be harmless non-determinism or interference with one builder. Until the differing bytes are identified, nobody can say which.',
+        },
+        {
+          t: 'Sign the image from the official CI machine, because that machine is the trusted one',
+          why: 'The comparison exists precisely so that no single machine has to be trusted. Declaring one side correct discards the evidence.',
+        },
+        {
+          t: 'Sign both images and ship whichever passes the bench test, since both came from good source',
+          why: 'A bench test exercises intended behaviour. It would not reveal extra code that stays quiet during the test.',
+        },
+        {
+          t: 'Ignore it, because digests always differ between machines due to different CPU models',
+          why: 'A deterministic build depends on its declared inputs, not on the processor that runs the compiler.',
+        },
+      ],
+    },
+    {
+      q: 'A team tests build #418 on the bench, then runs the release script, which rebuilds from the same commit and signs the new output. The toolchain is not pinned. What is the integrity gap?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'The signed bytes are not the tested bytes, because an unpinned rebuild can differ',
+          ok: true,
+          why: 'A rebuild with unpinned tools can differ from the tested binary. Promoting the tested artefact by digest closes the gap.',
+        },
+        {
+          t: 'There is none, because the same commit always compiles to the same binary',
+          why: 'That holds only for a reproducible build with pinned inputs, which this team does not have.',
+        },
+        {
+          t: 'The signature is invalid, because signing must happen before testing to count',
+          why: 'Order of signing and testing does not affect the validity of a signature. What matters is which bytes each step saw.',
+        },
+        {
+          t: 'Build #418 should have been signed with the development key as well as the production key',
+          why: 'Adding a second signature does not connect the tested binary to the shipped one.',
+        },
+      ],
+    },
+    {
+      q: 'Why should the job that builds a pull request from an outside contributor have no access to signing secrets?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'The job runs code the contributor controls, and that code can read whatever the job can',
+          ok: true,
+          why: 'Build scripts and tests in the pull request execute inside the job, so anything the job can read, that code can read and send elsewhere.',
+        },
+        {
+          t: 'Outside contributors are legally barred from seeing binaries signed by the company',
+          why: 'The concern is technical, not contractual: it is about what untrusted code running in the job can reach.',
+        },
+        {
+          t: 'Signing slows the job down, and pull-request builds should give fast feedback',
+          why: 'Speed is a side issue. The exposure exists even if signing took no time at all.',
+        },
+        {
+          t: 'A secret is only at risk once it is written to the log, and review would catch that',
+          why: 'Code in the job can exfiltrate a readable secret over the network or hide it in an output file without printing anything.',
+        },
+      ],
+    },
+    {
+      q: 'Which arrangement best satisfies "no single person can produce a production-signed image"?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Key in an HSM; signing needs two approvers besides the requester',
+          ok: true,
+          why: 'The key cannot be copied out, and its use requires agreement between separate people who each see the digest.',
+        },
+        {
+          t: 'Key in an encrypted file whose password is known to two senior engineers',
+          why: 'Either engineer alone can decrypt and copy the file. Shared knowledge of one password is not dual control.',
+        },
+        {
+          t: 'Key in the CI secret store, with merges to main requiring one reviewer',
+          why: 'A CI administrator, or any code executed in the job, can read the secret without involving the reviewer.',
+        },
+        {
+          t: 'Key split into two halves kept in the same safe by the release engineer',
+          why: 'One person with access to the safe holds both halves. Splitting helps only if the parts are under different control.',
+        },
+      ],
+    },
+    {
+      q: 'A team adopts a coding standard. Which adoption plan is most likely to still be working in two years?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'A checker in CI fails new violations; deviations are recorded with reasons',
+          ok: true,
+          why: 'Automated enforcement does not depend on memory or mood, and recorded deviations keep the exceptions visible and reviewable.',
+        },
+        {
+          t: 'Every engineer reads the full standard once and reviewers enforce it from memory',
+          why: 'Human recall of hundreds of rules is unreliable, and enforcement then varies with the reviewer and the deadline.',
+        },
+        {
+          t: 'The tool runs weekly and e-mails a report of all findings to the team list',
+          why: 'A report that blocks nothing competes with every other e-mail. Findings accumulate until the report is ignored.',
+        },
+        {
+          t: 'Apply the standard only to new files, leaving parsers and drivers written earlier alone',
+          why: 'The older code that handles external input is where the standard matters most; exempting it wholesale removes the benefit.',
+        },
+      ],
+    },
   ],
 };
 

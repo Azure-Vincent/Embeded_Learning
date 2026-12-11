@@ -7,7 +7,10 @@ const PATHS = {
   menu: ['M4 6h16M4 12h16M4 18h16'],
   close: ['M6 6l12 12M18 6L6 18'],
   search: ['M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14z', 'M20 20l-4.2-4.2'],
-  sun: ['M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z', 'M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'],
+  sun: [
+    'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z',
+    'M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  ],
   moon: ['M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'],
   auto: ['M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z', 'M12 3v18', 'M12 7a5 5 0 0 1 0 10'],
   check: ['M5 12.5l4.5 4.5L19 7.5'],
@@ -22,7 +25,10 @@ const PATHS = {
   glossary: ['M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z', 'M5 17a3 3 0 0 1 3-3h9'],
   trouble: ['M12 3l9.5 17H2.5z', 'M12 10v4', 'M12 17v.5'],
   sources: ['M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1', 'M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'],
-  settings: ['M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z', 'M19 12a7 7 0 0 0-.1-1.2l2-1.6l-2-3.4l-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1l-2 3.4l2 1.6A7 7 0 0 0 5 12a7 7 0 0 0 .1 1.2l-2 1.6l2 3.4l2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1l2-3.4l-2-1.6c.1-.4.1-.8.1-1.2z'],
+  settings: [
+    'M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z',
+    'M19 12a7 7 0 0 0-.1-1.2l2-1.6l-2-3.4l-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1l-2 3.4l2 1.6A7 7 0 0 0 5 12a7 7 0 0 0 .1 1.2l-2 1.6l2 3.4l2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1l2-3.4l-2-1.6c.1-.4.1-.8.1-1.2z',
+  ],
   info: ['M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z', 'M12 11v6', 'M12 7.5v.5'],
   alert: ['M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z', 'M12 7v6', 'M12 16.5v.5'],
   arrowRight: ['M5 12h14', 'M13 6l6 6l-6 6'],
@@ -36,21 +42,45 @@ const PATHS = {
 };
 
 export function icon(name, cls = 'icon') {
-  return s('svg', { class: cls, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' },
-    (PATHS[name] || PATHS.info).map((d) => s('path', { d })));
+  return s(
+    'svg',
+    {
+      class: cls,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': 1.8,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'aria-hidden': 'true',
+      focusable: 'false',
+    },
+    (PATHS[name] || PATHS.info).map((d) => s('path', { d })),
+  );
 }
 
 // ---- Notifications ---------------------------------------------------------------------------
 let tray;
 /** Show a short, non-blocking message. kind: 'ok' | 'bad' | 'info'. Announced to screen readers. */
 export function toast(message, kind = 'ok', ms = 3200, key = null) {
-  if (!tray) { tray = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }); document.body.append(tray); }
+  if (!tray) {
+    tray = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' });
+    document.body.append(tray);
+  }
   // A notification with the same key replaces the previous one (e.g. repeated theme changes); at most three show.
   if (key) tray.querySelector(`[data-key="${key}"]`)?.remove();
   while (tray.children.length >= 3) tray.firstElementChild.remove();
-  const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 180); };
-  const el = h('div', { class: 'toast ' + kind, dataset: key ? { key } : undefined }, icon(kind === 'bad' ? 'alert' : kind === 'info' ? 'info' : 'check'), h('span', {}, message),
-    h('button', { type: 'button', 'aria-label': 'Dismiss notification', onclick: close }, '✕'));
+  const close = () => {
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 180);
+  };
+  const el = h(
+    'div',
+    { class: 'toast ' + kind, dataset: key ? { key } : undefined },
+    icon(kind === 'bad' ? 'alert' : kind === 'info' ? 'info' : 'check'),
+    h('span', {}, message),
+    h('button', { type: 'button', 'aria-label': 'Dismiss notification', onclick: close }, '✕'),
+  );
   tray.append(el);
   setTimeout(close, ms);
   return el;
@@ -64,14 +94,27 @@ export function confirmDialog({ title, body = '', confirm = 'Confirm', cancel = 
     const ok = h('button', { type: 'button', class: 'btn' + (danger ? ' danger solid' : '') }, confirm);
     const no = h('button', { type: 'button', class: 'btn ghost' }, cancel);
     const titleId = 'dlg-' + Math.random().toString(36).slice(2);
-    const dlg = h('dialog', { class: 'dlg', 'aria-labelledby': titleId },
+    const dlg = h(
+      'dialog',
+      { class: 'dlg', 'aria-labelledby': titleId },
       h('div', { class: 'dlg-body' }, h('h2', { id: titleId }, title), body ? h('p', {}, body) : null),
-      h('div', { class: 'dlg-actions' }, no, ok));
-    const done = (v) => { dlg.close(); dlg.remove(); back?.focus?.(); resolve(v); };
-    ok.onclick = () => done(true); no.onclick = () => done(false);
-    dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(false); });
+      h('div', { class: 'dlg-actions' }, no, ok),
+    );
+    const done = (v) => {
+      dlg.close();
+      dlg.remove();
+      back?.focus?.();
+      resolve(v);
+    };
+    ok.onclick = () => done(true);
+    no.onclick = () => done(false);
+    dlg.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      done(false);
+    });
     document.body.append(dlg);
-    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    if (dlg.showModal) dlg.showModal();
+    else dlg.setAttribute('open', '');
     (danger ? no : ok).focus();
   });
 }
@@ -79,6 +122,14 @@ export function confirmDialog({ title, body = '', confirm = 'Confirm', cancel = 
 // ---- Empty and loading states ------------------------------------------------------------------
 /** A clear "nothing here yet" panel that says why and what to do next. */
 export function emptyState({ icon: ic = 'info', title, text, actions = [] }) {
-  return h('div', { class: 'empty-state' }, icon(ic), h('h2', {}, title), text ? h('p', {}, text) : null, actions.length ? h('div', { class: 'row' }, actions) : null);
+  return h(
+    'div',
+    { class: 'empty-state' },
+    icon(ic),
+    h('h2', {}, title),
+    text ? h('p', {}, text) : null,
+    actions.length ? h('div', { class: 'row' }, actions) : null,
+  );
 }
-export const loading = (label = 'Loading…') => h('div', { class: 'loading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), label);
+export const loading = (label = 'Loading…') =>
+  h('div', { class: 'loading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), label);

@@ -1,6 +1,6 @@
 // C sources shown in part e. Generated verbatim from files compiled with gcc -Wall -Wextra -std=c11 and run on the host.
 // EVLOG_C was also run under -fsanitize=address,undefined with the tests in EVLOG_TEST_C.
-const C = (strings, ...vals) => String.raw(strings, ...vals).replace(/^\n/, "");
+const C = (strings, ...vals) => String.raw(strings, ...vals).replace(/^\n/, '');
 
 export const EVLOG_C = C`
 #include <stdbool.h>

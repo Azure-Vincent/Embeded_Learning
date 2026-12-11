@@ -55,7 +55,8 @@ export default {
   id: 'def-d-dependencies',
   title: 'Third-party components and provenance',
   minutes: 55,
-  summary: 'Most of a firmware image is code you did not write, running on parts you did not make. How to know what is in it, where each piece came from, and that what arrived is what was sent.',
+  summary:
+    'Most of a firmware image is code you did not write, running on parts you did not make. How to know what is in it, where each piece came from, and that what arrived is what was sent.',
   skills: ['def-d-component-inventory', 'def-d-pin-verify', 'def-d-hw-provenance'],
   blocks: [
     `## What the supply chain is and why it needs an inventory
@@ -88,12 +89,16 @@ The **Security lifecycle** lesson in Embedded Security listed "SBOM generated" a
 Two of these deserve attention because they are so easy to miss. The **compiler runtime and C library** never appear in your source tree: the linker pulls them from wherever the toolchain is installed, so two developers with different toolchain versions ship different \`memcpy\` implementations. A [[Binary blob]] is code with no source available to you. You cannot review it, rebuild it or patch it; you can only identify it by its hash and trust the supplier.
 
 A component your component depends on is a **transitive dependency**. The SDK contains a TCP/IP stack, which contains its own copy of a compression routine. You chose one thing and received three.`,
-    { t: 'ascii', caption: 'Illustrative proportions of the fictional 310 KB image. The slice the team wrote and reviews is the smallest one. Measure your own image with the linker map file (the **Compilation, linking and the tools that inspect the result** lesson in Firmware Engineering shows how).', text:
-`  0 KB                                                              310 KB
+    {
+      t: 'ascii',
+      caption:
+        'Illustrative proportions of the fictional 310 KB image. The slice the team wrote and reviews is the smallest one. Measure your own image with the linker map file (the **Compilation, linking and the tools that inspect the result** lesson in Firmware Engineering shows how).',
+      text: `  0 KB                                                              310 KB
   |-- app --|---- vendor SDK + HAL ----|- RTOS -|--- TCP/IP + TLS ---|-libc-|- radio blob -|
   |   40    |           85             |   25   |         95         |  20  |      45      |
    ^^^^^^^^^
-   written and reviewed by the team: about 13 %` },
+   written and reviewed by the team: about 13 %`,
+    },
     `## What can go wrong
 
 Each failure below has a different mechanism, so each needs a different control. Learn to tell them apart.
@@ -124,12 +129,31 @@ Firmware projects are exposed to this mainly through their *host-side* tooling. 
 ### 5. Counterfeit or remarked hardware
 
 The supply chain is not only software. A part may be a **remarked** device (a cheaper or lower-grade part with its markings sanded off and reprinted), a **recycled** part pulled from scrap boards and sold as new, a clone, or a genuine part that failed the manufacturer's test and left through the back door. Consequences range from early failure outside the temperature range to a secure element that is not one. The usual entry point is a shortage: the authorised channel has a forty-week lead time and a broker has stock today.`,
-    { t: 'predict', q: 'A build script runs `git clone https://git.example.org/cryptolib` and builds whatever the default branch contains. The connection uses HTTPS with certificate checking. Which of the five failures does the HTTPS connection prevent?', choices: [
-      { t: 'Only modification in transit between that server and the build machine', ok: true, why: 'TLS authenticates the server and protects the bytes on the wire. What the server chooses to send, and which commit the branch points to today, are outside what it can guarantee.' },
-      { t: 'Tampering of any kind, because the certificate proves the code is authentic', why: 'A certificate identifies the server you connected to. It makes no statement about the files that server stores, which could have been replaced by whoever controls or has compromised it.' },
-      { t: 'A malicious maintainer, because HTTPS would reject a commit that was not reviewed', why: 'Transport security has no knowledge of commits or reviews. A hostile commit pushed by an authorised account travels over the same protected connection.' },
-      { t: 'Shipping a known-vulnerable version, because the build always gets the newest code', why: 'The newest code is also unreviewed and unreleased code, and it is different on each build. It replaces one problem with another: no two builds contain the same thing.' },
-    ], reveal: 'The script has two separate defects. It does not *pin*: the branch name is a moving pointer, so the input changes without any change in your repository. And it does not *verify*: nothing compares what arrived with a value you recorded when you last reviewed it. The rest of this lesson fixes both.' },
+    {
+      t: 'predict',
+      q: 'A build script runs `git clone https://git.example.org/cryptolib` and builds whatever the default branch contains. The connection uses HTTPS with certificate checking. Which of the five failures does the HTTPS connection prevent?',
+      choices: [
+        {
+          t: 'Only modification in transit between that server and the build machine',
+          ok: true,
+          why: 'TLS authenticates the server and protects the bytes on the wire. What the server chooses to send, and which commit the branch points to today, are outside what it can guarantee.',
+        },
+        {
+          t: 'Tampering of any kind, because the certificate proves the code is authentic',
+          why: 'A certificate identifies the server you connected to. It makes no statement about the files that server stores, which could have been replaced by whoever controls or has compromised it.',
+        },
+        {
+          t: 'A malicious maintainer, because HTTPS would reject a commit that was not reviewed',
+          why: 'Transport security has no knowledge of commits or reviews. A hostile commit pushed by an authorised account travels over the same protected connection.',
+        },
+        {
+          t: 'Shipping a known-vulnerable version, because the build always gets the newest code',
+          why: 'The newest code is also unreviewed and unreleased code, and it is different on each build. It replaces one problem with another: no two builds contain the same thing.',
+        },
+      ],
+      reveal:
+        'The script has two separate defects. It does not *pin*: the branch name is a moving pointer, so the input changes without any change in your repository. And it does not *verify*: nothing compares what arrived with a value you recorded when you last reviewed it. The rest of this lesson fixes both.',
+    },
     `## The software bill of materials
 
 An [[SBOM]] (software bill of materials) is a machine-readable inventory of the components in one specific build. The US NTIA's "minimum elements" document, a useful baseline, asks for these fields per component: supplier name, component name, version, other unique identifiers, the dependency relationship (what includes what), the author of the SBOM data, and a timestamp.
@@ -140,12 +164,32 @@ Two formats dominate. You do not need their details to start, only what each is 
 - **CycloneDX**, an OWASP project also published as an Ecma standard. It began with security use in mind and describes components, services, dependencies and vulnerabilities.
 
 Both let a component carry a **package URL** (purl), a compact identifier of the form *type/namespace/name@version* that vulnerability databases can match against, and both can carry cryptographic hashes of the component.`,
-    { t: 'code', lang: 'json', status: 'pseudo', code: SBOM_SKETCH, caption: 'An abridged sketch in the shape of a CycloneDX JSON document for a fictional product. The field names follow the CycloneDX specification, but this fragment was written by hand and not validated against the schema: generate real SBOMs with a tool and check them with the validator the project publishes.', explain: [
-      { lines: '4-7', md: 'The SBOM describes one build of one product. A different version, or the same version built with a different configuration, needs its own document.' },
-      { lines: '9-16', md: 'A source component identified three ways: by name and version, by a package URL that a vulnerability feed can match, and by a hash that ties the entry to exact bytes.' },
-      { lines: '17-23', md: 'A binary blob. There is no package URL because no public package exists; the hash is the only identity it has. Its internal contents are invisible to you and to the SBOM.' },
-      { lines: '25-27', md: 'The dependency graph. Real documents go several levels deep, which is how a transitive dependency becomes visible.' },
-    ] },
+    {
+      t: 'code',
+      lang: 'json',
+      status: 'pseudo',
+      code: SBOM_SKETCH,
+      caption:
+        'An abridged sketch in the shape of a CycloneDX JSON document for a fictional product. The field names follow the CycloneDX specification, but this fragment was written by hand and not validated against the schema: generate real SBOMs with a tool and check them with the validator the project publishes.',
+      explain: [
+        {
+          lines: '4-7',
+          md: 'The SBOM describes one build of one product. A different version, or the same version built with a different configuration, needs its own document.',
+        },
+        {
+          lines: '9-16',
+          md: 'A source component identified three ways: by name and version, by a package URL that a vulnerability feed can match, and by a hash that ties the entry to exact bytes.',
+        },
+        {
+          lines: '17-23',
+          md: 'A binary blob. There is no package URL because no public package exists; the hash is the only identity it has. Its internal contents are invisible to you and to the SBOM.',
+        },
+        {
+          lines: '25-27',
+          md: 'The dependency graph. Real documents go several levels deep, which is how a transitive dependency becomes visible.',
+        },
+      ],
+    },
     `### What an SBOM does not tell you
 
 An SBOM is an inventory. Treat it as the input to analysis and be clear about what it leaves out:
@@ -169,23 +213,53 @@ Two words that are often confused:
 You need both. A pin without verification trusts the download. Verification without a pin has nothing fixed to compare against.
 
 **What counts as a pin?** In git, a branch name is a pointer that moves with every push. A tag is also a pointer; by convention it is not moved, but the person who controls the repository can move it. A full commit hash names content: it is computed over the commit's tree and history, so it cannot be made to refer to different files without a hash collision. (Git historically uses SHA-1 for this; newer repository formats support SHA-256. Check what your hosting supports.) For archives and blobs, the pin is a SHA-256 digest recorded in your repository. For host-side package managers, the pin is a **lockfile**: a generated file listing the exact version and digest of every direct and transitive package.`,
-    { t: 'code', lang: 'sh', status: 'reviewed', code: FETCH_VERIFY, caption: 'A fetch step that pins and verifies. The URL, file names and commit hash are placeholders. Not run here; adapt it to your build system and test the failure path by corrupting one byte of a downloaded file.', explain: [
-      { lines: '1-4', md: 'The expected digests live in your repository. Changing one is a visible, reviewable diff, and that review is the moment a human decides to trust a new version.' },
-      { lines: '8-9', md: '`--fail` makes an HTTP error a failure. Without it an error page would be saved under the archive name and the next step would report a confusing hash mismatch.' },
-      { lines: '13', md: 'The comparison is against the committed file, not against a digest downloaded from the same server as the archive.' },
-      { lines: '16-17', md: 'A detached checkout of a full hash. If the upstream branch moves or a tag is re-pointed, this build is unaffected.' },
-    ] },
-    { t: 'callout', kind: 'mistake', title: 'Verifying against a hash from the same place as the file', md: `A script downloads \`lib.tar.gz\` and \`lib.tar.gz.sha256\` from the same server and compares them. This detects a corrupted transfer. It does not detect tampering, because whoever can replace the archive can replace the digest next to it. The reference value must arrive by a path the adversary does not control: your own repository (recorded when you reviewed that version), or a signature made with a key whose public half you obtained and pinned earlier. The same reasoning applies to signatures: checking a signature against a public key fetched in the same step proves nothing.` },
+    {
+      t: 'code',
+      lang: 'sh',
+      status: 'reviewed',
+      code: FETCH_VERIFY,
+      caption:
+        'A fetch step that pins and verifies. The URL, file names and commit hash are placeholders. Not run here; adapt it to your build system and test the failure path by corrupting one byte of a downloaded file.',
+      explain: [
+        {
+          lines: '1-4',
+          md: 'The expected digests live in your repository. Changing one is a visible, reviewable diff, and that review is the moment a human decides to trust a new version.',
+        },
+        {
+          lines: '8-9',
+          md: '`--fail` makes an HTTP error a failure. Without it an error page would be saved under the archive name and the next step would report a confusing hash mismatch.',
+        },
+        {
+          lines: '13',
+          md: 'The comparison is against the committed file, not against a digest downloaded from the same server as the archive.',
+        },
+        {
+          lines: '16-17',
+          md: 'A detached checkout of a full hash. If the upstream branch moves or a tag is re-pointed, this build is unaffected.',
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Verifying against a hash from the same place as the file',
+      md: `A script downloads \`lib.tar.gz\` and \`lib.tar.gz.sha256\` from the same server and compares them. This detects a corrupted transfer. It does not detect tampering, because whoever can replace the archive can replace the digest next to it. The reference value must arrive by a path the adversary does not control: your own repository (recorded when you reviewed that version), or a signature made with a key whose public half you obtained and pinned earlier. The same reasoning applies to signatures: checking a signature against a public key fetched in the same step proves nothing.`,
+    },
     `**Hash or signature?** A recorded hash says "these are the same bytes I accepted before". It is simple, and it is the right tool for an input you have already chosen. A signature says "the holder of this key published these bytes", which lets you accept a *new* release you have not seen before, provided you trust the key and obtained it properly. Signatures do not help against the compromised-maintainer case: the hostile release is correctly signed. That case is handled by not updating automatically, by reading the changes when you move a pin, and by waiting before adopting brand-new releases unless they fix something you need.
 
 **Updating a pin is a deliberate act.** Pinning is sometimes blamed for failure 1 (the stale vulnerable version). The cause there is the missing owner, not the pin. Each component needs a named owner who watches its advisories and proposes pin changes; the pin makes each change a reviewed event instead of something that happens silently on an arbitrary build.`,
-    { t: 'callout', kind: 'decision', title: 'Vendoring or fetching at build time?', md: `[[Vendoring]] means committing a copy of the third-party source into your own repository (or a mirror you control). The alternative is to fetch it from upstream during each build.
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Vendoring or fetching at build time?',
+      md: `[[Vendoring]] means committing a copy of the third-party source into your own repository (or a mirror you control). The alternative is to fetch it from upstream during each build.
 
 **Vendoring** gives you builds that work offline and in ten years, when the upstream server may no longer exist; this matters for products supported for a decade or more. The exact source is in your history and in your review tooling. The costs: repository size, the temptation to edit the copy in place (after which it is a private fork that no advisory describes accurately), and losing track of which upstream version the copy is.
 
 **Fetching** keeps the repository small and makes the upstream version explicit in the lock data. The costs: every build depends on external servers being up, unchanged and honest, and a release branch may become unbuildable when a server disappears.
 
-**A common choice for long-lived firmware:** vendor or mirror everything needed to build a release, record the upstream version and digest beside each copy, keep local changes as separate patch files, and forbid unreviewed edits inside vendored directories. Git submodules pinned to commit hashes on a mirror you control are a workable middle path. Fetching unpinned inputs from the internet inside a release build is the one option to rule out.` },
+**A common choice for long-lived firmware:** vendor or mirror everything needed to build a release, record the upstream version and digest beside each copy, keep local changes as separate patch files, and forbid unreviewed edits inside vendored directories. Git submodules pinned to commit hashes on a mirror you control are a workable middle path. Fetching unpinned inputs from the internet inside a release build is the one option to rule out.`,
+    },
     `## Hardware provenance
 
 The same questions apply to the parts on the board: what is it, where did it come from, and is what arrived what was ordered?
@@ -216,7 +290,9 @@ The steps follow the order of the three questions at the start of this lesson.
 
 With the row complete, the team can read the advisory, see that their version is in the affected range, and start the triage that lesson 3 describes.`,
     { t: 'callout', kind: 'note', md: PAPER },
-    { t: 'exercise', prompt: `The component list below is everything the team behind a fictional telemetry node could reconstruct for last year's release.
+    {
+      t: 'exercise',
+      prompt: `The component list below is everything the team behind a fictional telemetry node could reconstruct for last year's release.
 
 | # | Component | How it enters the build | Version on record | Verification | Owner |
 |---|---|---|---|---|---|
@@ -231,11 +307,14 @@ With the row complete, the team can read the advisory, see that their version is
 
 **First, a number:** for how many of the eight entries do the records let you name the exact upstream version that went into last year's release?
 
-**Then, on paper:** label each entry *unpinned*, *unverifiable*, *unowned* (more than one label may apply) and write one action for each problem.`, hints: [
-      'A branch name tells you where the build looked, not what it found on the day of the release.',
-      'Entries 2 and 7 are frozen in the repository, so the *bytes* are known. Is the upstream *version* known? Could you match an advisory that says "versions before 4.2 are affected"?',
-      'Being pinned and verified does not make an entry healthy. Look at the owner column of entry 5.',
-    ], answer: { type: 'number', value: 2, tol: 0 }, solution: `**Two entries: 1 and 5.** Entry 1 is pinned by commit hash; entry 5 has a vendor version and a digest that the build checks.
+**Then, on paper:** label each entry *unpinned*, *unverifiable*, *unowned* (more than one label may apply) and write one action for each problem.`,
+      hints: [
+        'A branch name tells you where the build looked, not what it found on the day of the release.',
+        'Entries 2 and 7 are frozen in the repository, so the *bytes* are known. Is the upstream *version* known? Could you match an advisory that says "versions before 4.2 are affected"?',
+        'Being pinned and verified does not make an entry healthy. Look at the owner column of entry 5.',
+      ],
+      answer: { type: 'number', value: 2, tol: 0 },
+      solution: `**Two entries: 1 and 5.** Entry 1 is pinned by commit hash; entry 5 has a vendor version and a digest that the build checks.
 
 | # | Labels | Action |
 |---|---|---|
@@ -248,7 +327,8 @@ With the row complete, the team can read the advisory, see that their version is
 | 7 | unverifiable, unowned, origin unknown | Find the real upstream project and adopt a released version of it, or replace it with a maintained parser. Until then, treat it as your own code: review it and fuzz it on the host. Also check its licence. |
 | 8 | unpinned, unverifiable | Generate a lockfile with exact versions and digests; install only from it; make the CI maintainer the owner of its updates. This tool builds and signs the image, so it deserves the same care as the firmware. |
 
-Note what the count hides. Entries 2 and 7 never change between builds, which feels safe, but an advisory cannot be matched against "unknown". Entry 5 passes every technical check and still has nobody responsible for it.` },
+Note what the count hides. Entries 2 and 7 never change between builds, which feels safe, but an advisory cannot be matched against "unknown". Entry 5 passes every technical check and still has nobody responsible for it.`,
+    },
     `## Verifying the defence
 
 How do you know the controls in this lesson are working, not just written down?
@@ -264,59 +344,200 @@ How do you know the controls in this lesson are working, not just written down?
 Given: the specified SPI flash chip is unavailable for six months, and the contract manufacturer proposes an "equivalent" part from a broker, with the same footprint and command set. The schedule is tight, and firmware tests pass on five sample boards.
 
 Write the questions you would need answered before agreeing, covering at least: the traceability of the proposed parts; what a passing functional test on five samples does and does not show; which security properties of your design depend on the flash chip (think about write-protection features, any one-time-programmable area, and what the **Flash encryption** lesson in Embedded Security assumed about external flash); what incoming inspection would be proportionate; and how the substitution should be recorded so that affected serial numbers can be found later. Then state what you would propose instead if the answers are not available.`,
-    { t: 'refs', items: [
-      { title: 'NTIA: Software Bill of Materials', url: 'https://www.ntia.gov/sbom', note: 'includes "The Minimum Elements For a Software Bill of Materials"' },
-      { title: 'CISA: Software Bill of Materials (SBOM)', url: 'https://www.cisa.gov/sbom' },
-      { title: 'SPDX specification', url: 'https://spdx.dev/' },
-      { title: 'OWASP CycloneDX', url: 'https://cyclonedx.org/' },
-      { title: 'SLSA: Supply-chain Levels for Software Artifacts', url: 'https://slsa.dev/', note: 'build provenance and its assurance levels' },
-      { title: 'NIST: Cybersecurity Supply Chain Risk Management (SP 800-161)', url: 'https://csrc.nist.gov/projects/cyber-supply-chain-risk-management' },
-      { title: 'OWASP Software Component Verification Standard', url: 'https://owasp.org/www-project-software-component-verification-standard/' },
-      { title: 'SAE AS5553 (counterfeit electrical, electronic and electromechanical parts: avoidance, detection, mitigation and disposition) and SAE AS6171 (test methods for suspect/counterfeit parts)', url: 'https://www.sae.org/', note: 'standards by title; search the SAE catalogue' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'NTIA: Software Bill of Materials',
+          url: 'https://www.ntia.gov/sbom',
+          note: 'includes "The Minimum Elements For a Software Bill of Materials"',
+        },
+        { title: 'CISA: Software Bill of Materials (SBOM)', url: 'https://www.cisa.gov/sbom' },
+        { title: 'SPDX specification', url: 'https://spdx.dev/' },
+        { title: 'OWASP CycloneDX', url: 'https://cyclonedx.org/' },
+        {
+          title: 'SLSA: Supply-chain Levels for Software Artifacts',
+          url: 'https://slsa.dev/',
+          note: 'build provenance and its assurance levels',
+        },
+        {
+          title: 'NIST: Cybersecurity Supply Chain Risk Management (SP 800-161)',
+          url: 'https://csrc.nist.gov/projects/cyber-supply-chain-risk-management',
+        },
+        {
+          title: 'OWASP Software Component Verification Standard',
+          url: 'https://owasp.org/www-project-software-component-verification-standard/',
+        },
+        {
+          title:
+            'SAE AS5553 (counterfeit electrical, electronic and electromechanical parts: avoidance, detection, mitigation and disposition) and SAE AS6171 (test methods for suspect/counterfeit parts)',
+          url: 'https://www.sae.org/',
+          note: 'standards by title; search the SAE catalogue',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'A firmware repository contains a directory `third_party/tcpip/` that has not changed in four years and has no version file. An advisory says "versions before 4.2 are affected". What is the first thing the team must do?', kind: 'concept', choices: [
-      { t: 'Identify which upstream release the directory holds, as advisories use upstream versions', ok: true, why: 'Until the copy is identified, the advisory cannot be matched to the product at all. Comparing file hashes with candidate upstream releases is the usual method.' },
-      { t: 'Nothing, because code that has not changed in four years is stable and therefore unaffected', why: 'Unchanged local files mean no fixes were taken either. Age of the local copy says nothing about whether it falls in the affected range.' },
-      { t: 'Replace the directory with the newest upstream release today, because newest is always safest', why: 'A blind jump across years of releases changes behaviour in untested ways, and the team still would not know whether shipped units are affected.' },
-      { t: 'Scan the directory with a manifest-based SBOM tool, because the tool will report the version', why: 'Such tools read package metadata. A bare directory of C files with no manifest gives them nothing to read.' },
-    ] },
-    { q: 'Which reference does a build pin to if it must get identical source next year, even if the upstream maintainers reorganise their repository?', kind: 'concept', choices: [
-      { t: 'A full commit hash, because it is derived from the content it names', ok: true, why: 'The hash is derived from the content and history, so it cannot be re-pointed at different files the way a name can.' },
-      { t: 'A release tag such as `v2.1.0`, because tags are permanent by design in git', why: 'A tag is a named pointer. Convention says not to move it, but whoever controls the repository can delete and recreate it.' },
-      { t: 'The `stable` branch, because that branch only receives tested commits', why: 'Any branch is a moving pointer: its content next year is whatever was pushed in the meantime.' },
-      { t: 'The repository URL over HTTPS, because the certificate fixes the content', why: 'The URL and certificate identify a server. They do not identify a revision of the code stored there.' },
-    ] },
-    { q: 'A script downloads `sdk.zip` and `sdk.zip.sha256` from the same vendor server, checks that they match, and proceeds. What does this check establish?', kind: 'security', choices: [
-      { t: 'That the archive was not corrupted in transfer, and nothing about who published the file', ok: true, why: 'Anyone able to replace the archive on that server can replace the digest beside it, so the check has no value against deliberate tampering.' },
-      { t: 'That the archive is the one the vendor intended to publish, because SHA-256 cannot be forged', why: 'The strength of the hash function is not in question. The issue is that the reference value comes from the same place as the file.' },
-      { t: 'That the archive contains no known vulnerabilities, because the vendor hashed a clean build', why: 'A digest identifies bytes. It carries no information about the quality or safety of what those bytes do.' },
-      { t: 'That the vendor signed the archive, because a hash file is a form of digital signature', why: 'A signature requires a private key and can be checked with a public one. A bare digest can be computed by anybody for any file.' },
-    ] },
-    { q: 'An SBOM for release 3.2.0 lists a TLS library at a version with a published flaw in its certificate-revocation code. What can you conclude from the SBOM alone?', kind: 'security', choices: [
-      { t: 'The component is in the build; whether the flaw matters here still needs a separate triage', ok: true, why: 'The inventory shows presence. Whether the function is compiled in, reachable and exploitable in this configuration is a separate analysis.' },
-      { t: 'The product is exploitable, because the SBOM proves the vulnerable function is linked', why: 'An SBOM lists components, not which of their functions survived configuration and linker garbage collection.' },
-      { t: 'The product is safe, because an SBOM is only produced for builds that passed a scan', why: 'Generating an inventory is independent of any scan result. The document describes contents, not their health.' },
-      { t: 'Nothing, because SBOM version fields are free text and cannot be matched to advisories', why: 'Identifiers such as package URLs exist precisely so that feeds can be matched against entries automatically.' },
-    ] },
-    { q: 'A team vendors a crypto library and, over two years, fixes three small bugs directly in the vendored files. What is the main supply-chain consequence?', kind: 'arch', choices: [
-      { t: 'The copy no longer equals any upstream version, so advisories cannot be matched to it', ok: true, why: 'Advisories and fixes are written against upstream releases. A silently modified copy cannot be matched reliably or updated cleanly; keeping changes as separate patches avoids this.' },
-      { t: 'None, because vendored code is frozen and cannot be affected by upstream problems', why: 'Flaws present in the copied version stay in the copy. Freezing stops new upstream bugs arriving and equally stops fixes.' },
-      { t: 'The library is now more secure than upstream, because three bugs were removed from it', why: 'Three local fixes do not offset every upstream fix made in two years, and local edits to cryptographic code are a risk of their own.' },
-      { t: 'The build becomes non-reproducible, because edited files hash differently on each machine', why: 'Committed files have the same content everywhere. Reproducibility is unaffected; identifiability is what suffers.' },
-    ] },
-    { q: 'Firmware tests pass on five boards built with flash chips bought from a broker during a shortage. What does that result show about the parts?', kind: 'circuit', choices: [
-      { t: 'Only that those five samples performed the tested functions at room conditions on that day', ok: true, why: 'A remarked or recycled part can pass a functional test and still fail over temperature, endurance or retention, or lack a feature the test did not exercise.' },
-      { t: 'The lot is genuine, because a counterfeit could not implement the SPI command set correctly', why: 'Clones and remarked lower-grade parts of the same family implement the common command set well enough to pass basic tests.' },
-      { t: 'The lot is traceable, because working parts must have come from the original manufacturer', why: 'Traceability is a documented chain of custody. No electrical result can create that paper trail after the fact.' },
-      { t: 'Nothing whatsoever, because functional testing can never detect counterfeit parts', why: 'Functional and parametric tests do catch some counterfeits. They are a useful detective control with limited coverage.' },
-    ] },
-    { q: 'Where is the most appropriate place to detect that a contract manufacturer provisioned 200 more devices than were ordered?', kind: 'arch', choices: [
-      { t: 'A count of per-device credentials issued by a key service that you control outside the factory', ok: true, why: 'If each device needs material released by a system outside the factory, that system sees every provisioning event and can be reconciled against the order.' },
-      { t: 'The firmware, which can count how many sibling devices exist and refuse to boot above a limit', why: 'A device has no reliable view of how many other units were made, and anything it stores can be reproduced on the extra units.' },
-      { t: 'The SBOM, because it lists every unit that was built from a given firmware release', why: 'An SBOM describes the software contents of a build. It has no per-unit records.' },
-      { t: 'Incoming inspection of the chips, because over-production shows up as remarked parts', why: 'Extra units can be built from entirely genuine parts. Inspection of components addresses a different problem.' },
-    ] },
+    {
+      q: 'A firmware repository contains a directory `third_party/tcpip/` that has not changed in four years and has no version file. An advisory says "versions before 4.2 are affected". What is the first thing the team must do?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Identify which upstream release the directory holds, as advisories use upstream versions',
+          ok: true,
+          why: 'Until the copy is identified, the advisory cannot be matched to the product at all. Comparing file hashes with candidate upstream releases is the usual method.',
+        },
+        {
+          t: 'Nothing, because code that has not changed in four years is stable and therefore unaffected',
+          why: 'Unchanged local files mean no fixes were taken either. Age of the local copy says nothing about whether it falls in the affected range.',
+        },
+        {
+          t: 'Replace the directory with the newest upstream release today, because newest is always safest',
+          why: 'A blind jump across years of releases changes behaviour in untested ways, and the team still would not know whether shipped units are affected.',
+        },
+        {
+          t: 'Scan the directory with a manifest-based SBOM tool, because the tool will report the version',
+          why: 'Such tools read package metadata. A bare directory of C files with no manifest gives them nothing to read.',
+        },
+      ],
+    },
+    {
+      q: 'Which reference does a build pin to if it must get identical source next year, even if the upstream maintainers reorganise their repository?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'A full commit hash, because it is derived from the content it names',
+          ok: true,
+          why: 'The hash is derived from the content and history, so it cannot be re-pointed at different files the way a name can.',
+        },
+        {
+          t: 'A release tag such as `v2.1.0`, because tags are permanent by design in git',
+          why: 'A tag is a named pointer. Convention says not to move it, but whoever controls the repository can delete and recreate it.',
+        },
+        {
+          t: 'The `stable` branch, because that branch only receives tested commits',
+          why: 'Any branch is a moving pointer: its content next year is whatever was pushed in the meantime.',
+        },
+        {
+          t: 'The repository URL over HTTPS, because the certificate fixes the content',
+          why: 'The URL and certificate identify a server. They do not identify a revision of the code stored there.',
+        },
+      ],
+    },
+    {
+      q: 'A script downloads `sdk.zip` and `sdk.zip.sha256` from the same vendor server, checks that they match, and proceeds. What does this check establish?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'That the archive was not corrupted in transfer, and nothing about who published the file',
+          ok: true,
+          why: 'Anyone able to replace the archive on that server can replace the digest beside it, so the check has no value against deliberate tampering.',
+        },
+        {
+          t: 'That the archive is the one the vendor intended to publish, because SHA-256 cannot be forged',
+          why: 'The strength of the hash function is not in question. The issue is that the reference value comes from the same place as the file.',
+        },
+        {
+          t: 'That the archive contains no known vulnerabilities, because the vendor hashed a clean build',
+          why: 'A digest identifies bytes. It carries no information about the quality or safety of what those bytes do.',
+        },
+        {
+          t: 'That the vendor signed the archive, because a hash file is a form of digital signature',
+          why: 'A signature requires a private key and can be checked with a public one. A bare digest can be computed by anybody for any file.',
+        },
+      ],
+    },
+    {
+      q: 'An SBOM for release 3.2.0 lists a TLS library at a version with a published flaw in its certificate-revocation code. What can you conclude from the SBOM alone?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'The component is in the build; whether the flaw matters here still needs a separate triage',
+          ok: true,
+          why: 'The inventory shows presence. Whether the function is compiled in, reachable and exploitable in this configuration is a separate analysis.',
+        },
+        {
+          t: 'The product is exploitable, because the SBOM proves the vulnerable function is linked',
+          why: 'An SBOM lists components, not which of their functions survived configuration and linker garbage collection.',
+        },
+        {
+          t: 'The product is safe, because an SBOM is only produced for builds that passed a scan',
+          why: 'Generating an inventory is independent of any scan result. The document describes contents, not their health.',
+        },
+        {
+          t: 'Nothing, because SBOM version fields are free text and cannot be matched to advisories',
+          why: 'Identifiers such as package URLs exist precisely so that feeds can be matched against entries automatically.',
+        },
+      ],
+    },
+    {
+      q: 'A team vendors a crypto library and, over two years, fixes three small bugs directly in the vendored files. What is the main supply-chain consequence?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'The copy no longer equals any upstream version, so advisories cannot be matched to it',
+          ok: true,
+          why: 'Advisories and fixes are written against upstream releases. A silently modified copy cannot be matched reliably or updated cleanly; keeping changes as separate patches avoids this.',
+        },
+        {
+          t: 'None, because vendored code is frozen and cannot be affected by upstream problems',
+          why: 'Flaws present in the copied version stay in the copy. Freezing stops new upstream bugs arriving and equally stops fixes.',
+        },
+        {
+          t: 'The library is now more secure than upstream, because three bugs were removed from it',
+          why: 'Three local fixes do not offset every upstream fix made in two years, and local edits to cryptographic code are a risk of their own.',
+        },
+        {
+          t: 'The build becomes non-reproducible, because edited files hash differently on each machine',
+          why: 'Committed files have the same content everywhere. Reproducibility is unaffected; identifiability is what suffers.',
+        },
+      ],
+    },
+    {
+      q: 'Firmware tests pass on five boards built with flash chips bought from a broker during a shortage. What does that result show about the parts?',
+      kind: 'circuit',
+      choices: [
+        {
+          t: 'Only that those five samples performed the tested functions at room conditions on that day',
+          ok: true,
+          why: 'A remarked or recycled part can pass a functional test and still fail over temperature, endurance or retention, or lack a feature the test did not exercise.',
+        },
+        {
+          t: 'The lot is genuine, because a counterfeit could not implement the SPI command set correctly',
+          why: 'Clones and remarked lower-grade parts of the same family implement the common command set well enough to pass basic tests.',
+        },
+        {
+          t: 'The lot is traceable, because working parts must have come from the original manufacturer',
+          why: 'Traceability is a documented chain of custody. No electrical result can create that paper trail after the fact.',
+        },
+        {
+          t: 'Nothing whatsoever, because functional testing can never detect counterfeit parts',
+          why: 'Functional and parametric tests do catch some counterfeits. They are a useful detective control with limited coverage.',
+        },
+      ],
+    },
+    {
+      q: 'Where is the most appropriate place to detect that a contract manufacturer provisioned 200 more devices than were ordered?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'A count of per-device credentials issued by a key service that you control outside the factory',
+          ok: true,
+          why: 'If each device needs material released by a system outside the factory, that system sees every provisioning event and can be reconciled against the order.',
+        },
+        {
+          t: 'The firmware, which can count how many sibling devices exist and refuse to boot above a limit',
+          why: 'A device has no reliable view of how many other units were made, and anything it stores can be reproduced on the extra units.',
+        },
+        {
+          t: 'The SBOM, because it lists every unit that was built from a given firmware release',
+          why: 'An SBOM describes the software contents of a build. It has no per-unit records.',
+        },
+        {
+          t: 'Incoming inspection of the chips, because over-production shows up as remarked parts',
+          why: 'Extra units can be built from entirely genuine parts. Inspection of components addresses a different problem.',
+        },
+      ],
+    },
   ],
 };

@@ -6,8 +6,11 @@ const C = String.raw;
 
 /* ============================================================== 4. HAL */
 const hal = {
-  id: 'fw-hal', title: 'Hardware abstraction layers', minutes: 50,
-  summary: 'Where to draw the line between logic and hardware, two ways to implement the boundary in C, and how the same application runs on a PC, a fake and a microcontroller.',
+  id: 'fw-hal',
+  title: 'Hardware abstraction layers',
+  minutes: 50,
+  summary:
+    'Where to draw the line between logic and hardware, two ways to implement the boundary in C, and how the same application runs on a PC, a fake and a microcontroller.',
   skills: ['fw-hal-design', 'fw-host-test'],
   blocks: [
     `## Why firmware needs a hardware boundary
@@ -32,7 +35,11 @@ A HAL is an **interface**: a header file declaring what the application needs fr
 \`\`\`
 
 The complete interface of this section's example:`,
-    { t: 'code', lang: 'c', status: 'host-tested', caption: 'examples/firmware-eng/include/hal.h (excerpt)',
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'host-tested',
+      caption: 'examples/firmware-eng/include/hal.h (excerpt)',
       code: C`typedef enum { HAL_PIN_LATCH, HAL_PIN_LED, HAL_PIN_COUNT } hal_pin_t;
 
 void     hal_init(void);
@@ -41,10 +48,20 @@ void     hal_uart_write(uint8_t byte);         /* may wait for the transmitter, 
 uint32_t hal_millis(void);                     /* monotonic, wraps after 2^32 ms           */
 void     hal_gpio_write(hal_pin_t pin, bool level);`,
       explain: [
-        { lines: '1', md: 'Pins are named by **role** (`HAL_PIN_LATCH`), not by number. Which physical pin the latch is on is the port\'s business. The application cannot even express "GPIO 32".' },
-        { lines: '4', md: '`hal_uart_read` never blocks: it returns false when nothing is waiting. The contract is in the comment because the type cannot express it. A port that blocks here would freeze the whole application.' },
-        { lines: '6', md: 'Time is exposed as "milliseconds since boot, wrapping", the one thing the lock logic needs. Not a timer handle, not a prescaler.' },
-      ] },
+        {
+          lines: '1',
+          md: 'Pins are named by **role** (`HAL_PIN_LATCH`), not by number. Which physical pin the latch is on is the port\'s business. The application cannot even express "GPIO 32".',
+        },
+        {
+          lines: '4',
+          md: '`hal_uart_read` never blocks: it returns false when nothing is waiting. The contract is in the comment because the type cannot express it. A port that blocks here would freeze the whole application.',
+        },
+        {
+          lines: '6',
+          md: 'Time is exposed as "milliseconds since boot, wrapping", the one thing the lock logic needs. Not a timer handle, not a prescaler.',
+        },
+      ],
+    },
 
     `### What to abstract, and what not to
 
@@ -61,7 +78,12 @@ What does **not** belong in the application-facing HAL:
 - **One-time configuration** such as clock trees, pin multiplexing and baud rates. That happens inside \`hal_init()\` and is different on every chip. Trying to make "configure a UART" portable produces a struct with forty fields that no two chips interpret the same way.
 - **Every feature of every peripheral.** Abstract what you use. An interface designed for hypothetical future needs is always wrong about them.
 - **Timing-critical inner loops.** If a bit-banged protocol needs 200 ns edges, the loop lives in the port.`,
-    { t: 'callout', kind: 'note', title: 'HAL, BSP and driver: three words used loosely', md: `Vendors call their peripheral libraries "HAL" (STM32 HAL, ESP-IDF's \`hal\` component, TI DriverLib, the MSDK peripheral drivers). Those abstract over *one vendor's chip family*. The HAL in this lesson is **yours**: it abstracts over vendors, and on each target it is implemented *using* that vendor's library. A **BSP** (board support package) describes one board: which pin is the LED, which UART is the console. The MSDK's \`FTHR_RevA\` board files are a BSP: they record, for example, that the Feather's console is UART0 at 115200 and its RGB LED is on P2.0 to P2.2, active low.` },
+    {
+      t: 'callout',
+      kind: 'note',
+      title: 'HAL, BSP and driver: three words used loosely',
+      md: `Vendors call their peripheral libraries "HAL" (STM32 HAL, ESP-IDF's \`hal\` component, TI DriverLib, the MSDK peripheral drivers). Those abstract over *one vendor's chip family*. The HAL in this lesson is **yours**: it abstracts over vendors, and on each target it is implemented *using* that vendor's library. A **BSP** (board support package) describes one board: which pin is the LED, which UART is the console. The MSDK's \`FTHR_RevA\` board files are a BSP: they record, for example, that the Feather's console is UART0 at 115200 and its RGB LED is on P2.0 to P2.2, active low.`,
+    },
 
     `## Two ways to implement the boundary in C
 
@@ -82,7 +104,11 @@ $(BUILD)/doorlock: $(APP) port/hal_posix.c port/main_posix.c | $(BUILD)
 ### A table of function pointers
 
 Put the operations in a struct and pass a pointer to it:`,
-    { t: 'code', lang: 'c', status: 'host-tested', caption: 'A HAL as a table of function pointers: two backends in one program.',
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'host-tested',
+      caption: 'A HAL as a table of function pointers: two backends in one program.',
       code: C`#include <stdint.h>
 #include <stdio.h>
 
@@ -118,15 +144,30 @@ int main(void)
     return 0;
 }`,
       explain: [
-        { lines: '5-8', md: 'The struct is the interface. Each member is the address of a function with a fixed signature.' },
-        { lines: '14', md: '`hal->uart_write(...)` loads the function address from the table and makes an indirect call. On Cortex-M that is a load plus `blx`: a few cycles more than a direct call, and the compiler cannot inline through it.' },
-        { lines: '20', md: 'A `const` table lives in flash. That matters for security as well as RAM: a table in RAM is a set of function pointers an attacker with a memory-write bug can redirect.' },
-      ] },
-    { t: 'callout', kind: 'decision', title: 'Which one?', md: `**Link-time substitution** is the default for firmware: zero run-time cost, direct calls the compiler can inline, no pointers to corrupt, and a missing function is a link error instead of a NULL call. Its limit: one implementation per program.
+        {
+          lines: '5-8',
+          md: 'The struct is the interface. Each member is the address of a function with a fixed signature.',
+        },
+        {
+          lines: '14',
+          md: '`hal->uart_write(...)` loads the function address from the table and makes an indirect call. On Cortex-M that is a load plus `blx`: a few cycles more than a direct call, and the compiler cannot inline through it.',
+        },
+        {
+          lines: '20',
+          md: 'A `const` table lives in flash. That matters for security as well as RAM: a table in RAM is a set of function pointers an attacker with a memory-write bug can redirect.',
+        },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Which one?',
+      md: `**Link-time substitution** is the default for firmware: zero run-time cost, direct calls the compiler can inline, no pointers to corrupt, and a missing function is a link error instead of a NULL call. Its limit: one implementation per program.
 
 **Function-pointer tables** are for when one image needs several implementations *at the same time*: two I2C buses with different hardware behind the same sensor driver, or a storage layer over both internal flash and an SD card. Drivers for bus devices almost always take a bus object for that reason (next lesson).
 
-Avoid the third way, \`#ifdef TARGET_ESP32\` scattered through application code. Every new target touches every file, and no single build ever compiles all the branches, so they rot.` },
+Avoid the third way, \`#ifdef TARGET_ESP32\` scattered through application code. Every new target touches every file, and no single build ever compiles all the branches, so they rot.`,
+    },
 
     `## Worked example: one application, four backends
 
@@ -140,7 +181,12 @@ Avoid the third way, \`#ifdef TARGET_ESP32\` scattered through application code.
 | \`hal_esp32.c\` | ESP32, ESP-IDF | IDF UART driver | \`esp_timer_get_time\` | compiled for the \`esp32\` target with ESP-IDF v6.1; not run on a board |
 
 The fake is the backend used most often. Its core:`,
-    { t: 'code', lang: 'c', status: 'host-tested', caption: 'examples/firmware-eng/port/hal_fake.c (excerpt): inputs are scripted, outputs recorded, time is a variable.',
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'host-tested',
+      caption:
+        'examples/firmware-eng/port/hal_fake.c (excerpt): inputs are scripted, outputs recorded, time is a variable.',
       code: C`void hal_init(void) { }
 
 bool hal_uart_read(uint8_t *byte)
@@ -165,12 +211,23 @@ void hal_gpio_write(hal_pin_t pin, bool level)
     s_pins[pin] = level;
 }`,
       explain: [
-        { lines: '3-8', md: 'The "UART" hands out bytes a test pushed earlier, and reports no data when they run out: the same contract as the real port.' },
-        { lines: '10-15', md: 'Transmitted bytes are appended to a string the test can compare. The `assert` guards the fake itself: test tooling that silently overflows would produce confusing failures.' },
+        {
+          lines: '3-8',
+          md: 'The "UART" hands out bytes a test pushed earlier, and reports no data when they run out: the same contract as the real port.',
+        },
+        {
+          lines: '10-15',
+          md: 'Transmitted bytes are appended to a string the test can compare. The `assert` guards the fake itself: test tooling that silently overflows would produce confusing failures.',
+        },
         { lines: '17', md: 'Time does not pass by itself. A test advancing it by 30 000 ms takes nanoseconds.' },
-      ] },
+      ],
+    },
     `A test that uses the fake follows. It reads as a specification of the product:`,
-    { t: 'code', lang: 'c', status: 'host-tested', caption: 'examples/firmware-eng/tests/test_app.c (excerpt)',
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'host-tested',
+      caption: 'examples/firmware-eng/tests/test_app.c (excerpt)',
       code: C`static void test_wrong_pin_three_times_locks_out(void)
 {
     start();
@@ -186,24 +243,56 @@ void hal_gpio_write(hal_pin_t pin, bool level)
     send("PIN 4921\n");  CHECK_STR(fake_tx(), "OK\n");
 }`,
       explain: [
-        { lines: '4-6', md: 'Each `send` pushes text into the fake UART, runs one `app_poll()` and leaves the reply in `fake_tx()`.' },
+        {
+          lines: '4-6',
+          md: 'Each `send` pushes text into the fake UART, runs one `app_poll()` and leaves the reply in `fake_tx()`.',
+        },
         { lines: '8', md: 'The security-relevant line: the correct PIN, during lockout, is refused.' },
-        { lines: '10-11', md: 'Thirty seconds pass instantly. On a bench this test would take half a minute per run and nobody would run it.' },
-      ] },
-
-    { t: 'predict', q: 'The fake HAL\'s clock starts at 0 for every test. The seven-week bug from the start of this lesson concerns the millisecond counter wrapping at 2³². Which fake-HAL capability lets a test reproduce it in microseconds?',
-      choices: [
-        { t: 'A function that sets the fake clock to any value', ok: true, why: 'With `fake_set_ms(0xFFFFF000)` the test starts just before the wrap, unlocks, advances past it and checks that the relock still happens at the right time.' },
-        { t: 'A loop that advances the fake clock one millisecond at a time, 4 billion times', why: 'Advancing one millisecond per iteration would work in principle and take minutes per test; the fake can simply be told what time it is.' },
-        { t: 'It cannot be tested on a host, because host integers are 64-bit', why: 'The code uses `uint32_t`, which is exactly 32 bits on every platform, so the wrap happens identically on the host.' },
+        {
+          lines: '10-11',
+          md: 'Thirty seconds pass instantly. On a bench this test would take half a minute per run and nobody would run it.',
+        },
       ],
-      reveal: '`tests/test_lock.c` contains exactly this test (`test_timeout_across_counter_wrap`). It starts at `0xFFFFF000`, crosses the wrap, and passes because `lock.c` compares times with a wrapped subtraction.' },
+    },
+
+    {
+      t: 'predict',
+      q: "The fake HAL's clock starts at 0 for every test. The seven-week bug from the start of this lesson concerns the millisecond counter wrapping at 2³². Which fake-HAL capability lets a test reproduce it in microseconds?",
+      choices: [
+        {
+          t: 'A function that sets the fake clock to any value',
+          ok: true,
+          why: 'With `fake_set_ms(0xFFFFF000)` the test starts just before the wrap, unlocks, advances past it and checks that the relock still happens at the right time.',
+        },
+        {
+          t: 'A loop that advances the fake clock one millisecond at a time, 4 billion times',
+          why: 'Advancing one millisecond per iteration would work in principle and take minutes per test; the fake can simply be told what time it is.',
+        },
+        {
+          t: 'It cannot be tested on a host, because host integers are 64-bit',
+          why: 'The code uses `uint32_t`, which is exactly 32 bits on every platform, so the wrap happens identically on the host.',
+        },
+      ],
+      reveal:
+        '`tests/test_lock.c` contains exactly this test (`test_timeout_across_counter_wrap`). It starts at `0xFFFFF000`, crosses the wrap, and passes because `lock.c` compares times with a wrapped subtraction.',
+    },
 
     { t: 'widget', name: 'c-lab', props: clFakeHal },
-    { t: 'callout', kind: 'mistake', title: 'A fake that is kinder than the hardware', md: `If the fake UART never reports "no data", never drops a byte and transmits instantly, the application is only tested against a device that does not exist. A fake must honour the **contract** of the interface, including the awkward parts: "read may return false", "write may take time", "time wraps". The best fakes also let a test *inject* faults: make the next write fail, deliver bytes one at a time, jump the clock.` },
-    { t: 'callout', kind: 'security', md: `A HAL is also a security boundary you can review. If the only way to drive the latch is \`hal_gpio_write(HAL_PIN_LATCH, …)\`, then a search for that one call shows every place the door can open (in the example: exactly one line in \`app.c\`). When any file can write any GPIO register, that question has no short answer.` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'A fake that is kinder than the hardware',
+      md: `If the fake UART never reports "no data", never drops a byte and transmits instantly, the application is only tested against a device that does not exist. A fake must honour the **contract** of the interface, including the awkward parts: "read may return false", "write may take time", "time wraps". The best fakes also let a test *inject* faults: make the next write fail, deliver bytes one at a time, jump the clock.`,
+    },
+    {
+      t: 'callout',
+      kind: 'security',
+      md: `A HAL is also a security boundary you can review. If the only way to drive the latch is \`hal_gpio_write(HAL_PIN_LATCH, …)\`, then a search for that one call shows every place the door can open (in the example: exactly one line in \`app.c\`). When any file can write any GPIO register, that question has no short answer.`,
+    },
 
-    { t: 'exercise', prompt: `**Design exercise: where does the boundary go, and how is it implemented?** A battery-powered soil sensor measures moisture, shows it on a small display and sends it by radio once a minute. Version 1 uses an analogue probe on an ADC pin; version 2 will use a digital probe on I2C. The firmware must be unit-tested on a PC.
+    {
+      t: 'exercise',
+      prompt: `**Design exercise: where does the boundary go, and how is it implemented?** A battery-powered soil sensor measures moisture, shows it on a small display and sends it by radio once a minute. Version 1 uses an analogue probe on an ADC pin; version 2 will use a digital probe on I2C. The firmware must be unit-tested on a PC.
 
 Three interfaces have been proposed for the measurement:
 
@@ -225,58 +314,158 @@ Choose one, and choose link-time substitution or a function-pointer table to imp
 
 **Link-time substitution** because one image contains exactly one probe: calls are direct, a missing implementation is a link error, and there is no pointer table in memory to corrupt. A **function-pointer table** would be the right answer only if a single image had to support both probes at once and pick one at run time (for example by detecting which is fitted at boot); you would then pay an indirect call and a NULL check per use.
 
-What decides it is the question "what changes independently of what?" The probe changes; the meaning of "moisture" does not. The boundary goes between them.` },
+What decides it is the question "what changes independently of what?" The probe changes; the meaning of "moisture" does not. The boundary goes between them.`,
+    },
 
     `## Harder application
 
 The lock gains a keypad read over I2C and must store the bad-attempt counter in non-volatile memory so that power-cycling does not reset the lockout. Design the additions to \`hal.h\`: write the function declarations and, for each, one comment line stating its contract (blocking? units? what can fail?). Then decide what the fake needs so that a test can (a) simulate a power cycle and (b) simulate a write to non-volatile memory that fails.
 
 Things to check in your answer: Did "I2C" appear in the application-facing interface, or did you abstract the *keypad* ("is a key waiting, and which")? Does your storage function return a status? Can the fake keep its storage across \`app_init()\` so that a "reboot" is just a second call to it?`,
-    { t: 'refs', items: [
-      { title: 'ESP-IDF Programming Guide: UART driver', url: 'https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/peripherals/uart.html' },
-      { title: 'Analog Devices MSDK: FTHR_RevA board.h (a board support package)', url: 'https://github.com/analogdevicesinc/msdk/blob/main/Libraries/Boards/MAX78000/FTHR_RevA/Include/board.h' },
-      { title: 'GNU Make manual', url: 'https://www.gnu.org/software/make/manual/make.html' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'ESP-IDF Programming Guide: UART driver',
+          url: 'https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/peripherals/uart.html',
+        },
+        {
+          title: 'Analog Devices MSDK: FTHR_RevA board.h (a board support package)',
+          url: 'https://github.com/analogdevicesinc/msdk/blob/main/Libraries/Boards/MAX78000/FTHR_RevA/Include/board.h',
+        },
+        { title: 'GNU Make manual', url: 'https://www.gnu.org/software/make/manual/make.html' },
+      ],
+    },
   ],
   quiz: [
-    { q: 'Which declaration belongs in an application-facing HAL for a thermostat?', kind: 'arch', choices: [
-      { t: '`int32_t hal_temperature_millic(void);`', ok: true, why: 'It states what the application needs (a temperature, with units) and leaves the sensor type, bus and conversion to the port.' },
-      { t: '`void hal_i2c1_write_reg(uint8_t addr, uint8_t reg, uint8_t val);`', why: 'It names a specific bus instance and a register-level operation. A target with an analogue sensor on an ADC could not implement it.' },
-      { t: '`void hal_set_gpio_alternate_function(int port, int pin, int af);`', why: 'Pin multiplexing is one-time, chip-specific configuration. It belongs inside the port\'s init, not in what the logic can call.' },
-      { t: '`uint32_t hal_read_register(uint32_t address);`', why: 'This exports the hardware wholesale instead of abstracting it; application code using it is tied to one chip\'s register map.' },
-    ] },
-    { q: 'With link-time substitution, what happens if a port forgets to implement `hal_millis()`?', kind: 'code', choices: [
-      { t: 'The build stops at the link with "undefined reference to `hal_millis`"', ok: true, why: 'The application\'s object file contains an unresolved symbol and no linked object defines it. The error appears at build time, which is the safest possible moment.' },
-      { t: 'The program crashes at run time when the function is called', why: 'That is the failure mode of a function-pointer table with a NULL entry. A missing plain function cannot get past the linker.' },
-      { t: 'The compiler substitutes a default returning 0', why: 'C has no default implementations; a declared but undefined function is an error at link time (weak symbols are an explicit opt-in).' },
-    ] },
-    { q: 'Why is a fake HAL with a controllable clock more useful for testing timeouts than a real board?', kind: 'concept', choices: [
-      { t: 'Tests can set time to any value instantly and repeatably, even across the counter wrap', ok: true, why: 'Determinism and speed: a 30-second lockout or a 49-day wrap is one assignment, and the outcome does not depend on scheduling or bench conditions.' },
-      { t: 'The PC clock that drives the fake is far more accurate than an MCU crystal', why: 'Accuracy is irrelevant; the fake does not use the PC clock at all. Its value is that time is under the test\'s control.' },
-      { t: 'A real board cannot run a timeout of more than a few seconds without its watchdog resetting it', why: 'Boards run long timeouts fine; what is impractical is waiting for them in every test run.' },
-    ] },
-    { q: 'A sensor driver must work on two I2C buses in the same firmware, one hardware I2C and one bit-banged. Which technique fits?', kind: 'arch', choices: [
-      { t: 'Pass the driver a bus object containing function pointers', ok: true, why: 'Two implementations must coexist in one image and be selected per device instance, which is what a run-time table provides.' },
-      { t: 'Link-time substitution: build the driver once and link both bus files', why: 'The linker can bind each function name to only one definition per image, so both buses could not be present together.' },
-      { t: '`#ifdef` around each bus call in the driver, selecting the bus per build', why: 'A compile-time switch also selects one implementation for the whole build, and it scatters target knowledge through the driver.' },
-    ] },
-    { q: 'Application code contains `#ifdef CONFIG_IDF_TARGET_ESP32 … #else … #endif` in eleven places. What is the main maintenance problem?', kind: 'arch', choices: [
-      { t: 'No build compiles every branch, so the untested ones rot unnoticed', ok: true, why: 'Conditional compilation multiplies the code variants while each build only checks one of them. A HAL confines the differences to one file per target.' },
-      { t: 'Each `#ifdef` is evaluated at run time, so eleven of them slow the firmware down', why: 'Conditional compilation is resolved before the compiler proper runs and has no run-time cost. The cost is in human maintenance and untested code.' },
-      { t: '`#ifdef` on a `CONFIG_` symbol is not valid C11 and only works with GCC', why: 'It is standard C. The objection is to where it is used, not to its legality.' },
-    ] },
-    { q: 'In the example\'s `hal.h`, why is the pin type an enum of roles (`HAL_PIN_LATCH`) instead of an integer pin number?', kind: 'security', choices: [
-      { t: 'The application cannot name a pin it has no business driving, and each board maps roles to pins', ok: true, why: 'A role enum narrows what the logic can do to what it should do, and moves board knowledge into the port.' },
-      { t: 'An enum is passed in a register, so it is faster than an integer pin number', why: 'They compile to the same integer operations. The benefit is in what the interface permits, not in speed.' },
-      { t: 'GPIO numbers above 31 do not fit in an `int`, so chips with more pins need a different type', why: 'They fit easily. The design reason is restricting and decoupling, not range.' },
-    ] },
+    {
+      q: 'Which declaration belongs in an application-facing HAL for a thermostat?',
+      kind: 'arch',
+      choices: [
+        {
+          t: '`int32_t hal_temperature_millic(void);`',
+          ok: true,
+          why: 'It states what the application needs (a temperature, with units) and leaves the sensor type, bus and conversion to the port.',
+        },
+        {
+          t: '`void hal_i2c1_write_reg(uint8_t addr, uint8_t reg, uint8_t val);`',
+          why: 'It names a specific bus instance and a register-level operation. A target with an analogue sensor on an ADC could not implement it.',
+        },
+        {
+          t: '`void hal_set_gpio_alternate_function(int port, int pin, int af);`',
+          why: "Pin multiplexing is one-time, chip-specific configuration. It belongs inside the port's init, not in what the logic can call.",
+        },
+        {
+          t: '`uint32_t hal_read_register(uint32_t address);`',
+          why: "This exports the hardware wholesale instead of abstracting it; application code using it is tied to one chip's register map.",
+        },
+      ],
+    },
+    {
+      q: 'With link-time substitution, what happens if a port forgets to implement `hal_millis()`?',
+      kind: 'code',
+      choices: [
+        {
+          t: 'The build stops at the link with "undefined reference to `hal_millis`"',
+          ok: true,
+          why: "The application's object file contains an unresolved symbol and no linked object defines it. The error appears at build time, which is the safest possible moment.",
+        },
+        {
+          t: 'The program crashes at run time when the function is called',
+          why: 'That is the failure mode of a function-pointer table with a NULL entry. A missing plain function cannot get past the linker.',
+        },
+        {
+          t: 'The compiler substitutes a default returning 0',
+          why: 'C has no default implementations; a declared but undefined function is an error at link time (weak symbols are an explicit opt-in).',
+        },
+      ],
+    },
+    {
+      q: 'Why is a fake HAL with a controllable clock more useful for testing timeouts than a real board?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Tests can set time to any value instantly and repeatably, even across the counter wrap',
+          ok: true,
+          why: 'Determinism and speed: a 30-second lockout or a 49-day wrap is one assignment, and the outcome does not depend on scheduling or bench conditions.',
+        },
+        {
+          t: 'The PC clock that drives the fake is far more accurate than an MCU crystal',
+          why: "Accuracy is irrelevant; the fake does not use the PC clock at all. Its value is that time is under the test's control.",
+        },
+        {
+          t: 'A real board cannot run a timeout of more than a few seconds without its watchdog resetting it',
+          why: 'Boards run long timeouts fine; what is impractical is waiting for them in every test run.',
+        },
+      ],
+    },
+    {
+      q: 'A sensor driver must work on two I2C buses in the same firmware, one hardware I2C and one bit-banged. Which technique fits?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Pass the driver a bus object containing function pointers',
+          ok: true,
+          why: 'Two implementations must coexist in one image and be selected per device instance, which is what a run-time table provides.',
+        },
+        {
+          t: 'Link-time substitution: build the driver once and link both bus files',
+          why: 'The linker can bind each function name to only one definition per image, so both buses could not be present together.',
+        },
+        {
+          t: '`#ifdef` around each bus call in the driver, selecting the bus per build',
+          why: 'A compile-time switch also selects one implementation for the whole build, and it scatters target knowledge through the driver.',
+        },
+      ],
+    },
+    {
+      q: 'Application code contains `#ifdef CONFIG_IDF_TARGET_ESP32 … #else … #endif` in eleven places. What is the main maintenance problem?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'No build compiles every branch, so the untested ones rot unnoticed',
+          ok: true,
+          why: 'Conditional compilation multiplies the code variants while each build only checks one of them. A HAL confines the differences to one file per target.',
+        },
+        {
+          t: 'Each `#ifdef` is evaluated at run time, so eleven of them slow the firmware down',
+          why: 'Conditional compilation is resolved before the compiler proper runs and has no run-time cost. The cost is in human maintenance and untested code.',
+        },
+        {
+          t: '`#ifdef` on a `CONFIG_` symbol is not valid C11 and only works with GCC',
+          why: 'It is standard C. The objection is to where it is used, not to its legality.',
+        },
+      ],
+    },
+    {
+      q: "In the example's `hal.h`, why is the pin type an enum of roles (`HAL_PIN_LATCH`) instead of an integer pin number?",
+      kind: 'security',
+      choices: [
+        {
+          t: 'The application cannot name a pin it has no business driving, and each board maps roles to pins',
+          ok: true,
+          why: 'A role enum narrows what the logic can do to what it should do, and moves board knowledge into the port.',
+        },
+        {
+          t: 'An enum is passed in a register, so it is faster than an integer pin number',
+          why: 'They compile to the same integer operations. The benefit is in what the interface permits, not in speed.',
+        },
+        {
+          t: 'GPIO numbers above 31 do not fit in an `int`, so chips with more pins need a different type',
+          why: 'They fit easily. The design reason is restricting and decoupling, not range.',
+        },
+      ],
+    },
   ],
 };
 
 /* ============================================================== 5. Drivers */
 const drivers = {
-  id: 'fw-drivers', title: 'Device drivers', minutes: 65,
-  summary: 'The anatomy of a driver, how blocking, interrupt-driven and DMA designs differ, and the habits that make one trustworthy: status codes, timeouts on every wait, and a stated reentrancy rule.',
+  id: 'fw-drivers',
+  title: 'Device drivers',
+  minutes: 65,
+  summary:
+    'The anatomy of a driver, how blocking, interrupt-driven and DMA designs differ, and the habits that make one trustworthy: status codes, timeouts on every wait, and a stated reentrancy rule.',
   skills: ['fw-driver-write'],
   blocks: [
     `## What a driver is responsible for
@@ -312,7 +501,12 @@ Two kinds of driver appear in every project:
     `## Worked example: a register-level ADC driver for Bench-MCU
 
 Bench-MCU's ADC has three registers (see \`docs/BENCH_MCU.md\`): \`ADC_CTRL\` (bit 0 \`START\`, bits 4 to 7 channel), \`ADC_STATUS\` (bit 0 \`DONE\`) and \`ADC_DATA\` (12-bit result). A complete driver:`,
-    { t: 'code', lang: 'c', status: 'interp', caption: 'A polling ADC driver for Bench-MCU. Run in the course interpreter with two queued samples (2048, 100); it printed status 0 with those values, then −1 for each bad argument.',
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'interp',
+      caption:
+        'A polling ADC driver for Bench-MCU. Run in the course interpreter with two queued samples (2048, 100); it printed status 0 with those values, then −1 for each bad argument.',
       code: C`#include <stdint.h>
 #include <stdio.h>
 
@@ -382,15 +576,37 @@ int main(void)
     return 0;
 }`,
       explain: [
-        { lines: '5', md: 'One status type for the whole driver. Zero is success; each failure has its own negative value so the caller can tell "you called me wrongly" from "the hardware did not answer".' },
-        { lines: '11-16', md: 'Bit positions and limits are named once. `ADC_CH_MASK` documents the field even though this function builds the whole register value.' },
+        {
+          lines: '5',
+          md: 'One status type for the whole driver. Zero is success; each failure has its own negative value so the caller can tell "you called me wrongly" from "the hardware did not answer".',
+        },
+        {
+          lines: '11-16',
+          md: 'Bit positions and limits are named once. `ADC_CH_MASK` documents the field even though this function builds the whole register value.',
+        },
         { lines: '18', md: 'Private state is `static`: invisible outside this file. Nothing else can set `s_busy`.' },
-        { lines: '32', md: 'Arguments are validated before any register is touched. A channel of 16 shifted into the register would spill into bit 8.' },
-        { lines: '33-34', md: 'The reentrancy guard. If an interrupt handler calls `adc_read` while the main loop is in the middle of a conversion, it gets `ADC_ERR_BUSY` instead of restarting the converter under the first caller. (On a real target the test-and-set of `s_busy` would itself need to be atomic: do it with interrupts masked.)' },
-        { lines: '36', md: 'One write selects the channel and sets START. Writing the whole register is deliberate: there are no other bits to preserve, and a single store cannot be interrupted halfway.' },
-        { lines: '38-45', md: 'The wait has a budget. On timeout the driver counts the event, releases the guard and reports. Every exit path clears `s_busy`: forgetting that on an error path locks the driver for ever.' },
-        { lines: '47', md: 'Mask to 12 bits. If reserved upper bits ever read non-zero, they do not leak into the result.' },
-      ] },
+        {
+          lines: '32',
+          md: 'Arguments are validated before any register is touched. A channel of 16 shifted into the register would spill into bit 8.',
+        },
+        {
+          lines: '33-34',
+          md: 'The reentrancy guard. If an interrupt handler calls `adc_read` while the main loop is in the middle of a conversion, it gets `ADC_ERR_BUSY` instead of restarting the converter under the first caller. (On a real target the test-and-set of `s_busy` would itself need to be atomic: do it with interrupts masked.)',
+        },
+        {
+          lines: '36',
+          md: 'One write selects the channel and sets START. Writing the whole register is deliberate: there are no other bits to preserve, and a single store cannot be interrupted halfway.',
+        },
+        {
+          lines: '38-45',
+          md: 'The wait has a budget. On timeout the driver counts the event, releases the guard and reports. Every exit path clears `s_busy`: forgetting that on an error path locks the driver for ever.',
+        },
+        {
+          lines: '47',
+          md: 'Mask to 12 bits. If reserved upper bits ever read non-zero, they do not leak into the result.',
+        },
+      ],
+    },
 
     `### Blocking, interrupt-driven, DMA
 
@@ -403,7 +619,11 @@ The same peripheral can be driven three ways. The difference is who waits.
 | **DMA** | Hardware copies data between peripheral and RAM by itself; one interrupt at the end (or half-way) | Free, and not interrupted per byte | High data rates: audio, fast SPI, UART above a few hundred kbaud |
 
 Interrupt-driven and DMA drivers are **asynchronous**: the call returns before the work is done. The driver then needs a way to report completion: a callback, a flag the main loop polls, or an RTOS semaphore or queue. That is state, so an asynchronous driver is a small state machine (idle → busy → done / error).`,
-    { t: 'code', lang: 'c', status: 'pseudo', caption: 'Shape of an interrupt-driven UART receive path: the ISR is the ring buffer\'s producer.',
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'pseudo',
+      caption: "Shape of an interrupt-driven UART receive path: the ISR is the ring buffer's producer.",
       code: C`/* Called by hardware when a byte has arrived. Keep it short. */
 void uart0_rx_isr(void)
 {
@@ -421,9 +641,16 @@ bool uart0_read_byte(uint8_t *out)
     return rb_get(&s_rx_fifo, out);           /* consumer side */
 }`,
       explain: [
-        { lines: '5', md: 'An overrun means bytes were lost *in the hardware*, before the ISR ran. Counting it separately from FIFO drops tells you which of two different problems you have: interrupts masked too long, or the main loop too slow.' },
-        { lines: '6-9', md: 'Drain in a loop: several bytes may be waiting, and leaving one behind can mean no further interrupt on some UARTs.' },
-      ] },
+        {
+          lines: '5',
+          md: 'An overrun means bytes were lost *in the hardware*, before the ISR ran. Counting it separately from FIFO drops tells you which of two different problems you have: interrupts masked too long, or the main loop too slow.',
+        },
+        {
+          lines: '6-9',
+          md: 'Drain in a loop: several bytes may be waiting, and leaving one behind can mean no further interrupt on some UARTs.',
+        },
+      ],
+    },
 
     `### The five rules
 
@@ -437,27 +664,61 @@ bool uart0_read_byte(uint8_t *out)
 
 **5. Validate what comes from outside**: arguments from callers, lengths and IDs from devices. A device on a bus is outside.`,
     { t: 'widget', name: 'c-lab', props: clTimeout },
-    { t: 'predict', q: 'A UART transmit function writes each byte to the data register without checking the transmitter-ready flag. It is asked to send `"HELLO\\r\\n"` at 115200 baud on a CPU that executes millions of instructions per second. What appears on the wire?',
+    {
+      t: 'predict',
+      q: 'A UART transmit function writes each byte to the data register without checking the transmitter-ready flag. It is asked to send `"HELLO\\r\\n"` at 115200 baud on a CPU that executes millions of instructions per second. What appears on the wire?',
       choices: [
-        { t: 'Only some of the bytes: a write during the previous byte\'s shifting is lost', ok: true, why: 'One byte takes about 87 µs to send. The loop writes the next one within a microsecond or so, long before the shift register is free.' },
-        { t: 'All bytes, because a UART queues every byte written to its data register', why: 'A UART without a FIFO has room for one byte in flight (plus at most one holding register). Even with a hardware FIFO, an unchecked loop overruns it once the message is longer than the FIFO.' },
-        { t: 'All bytes, but squeezed together at a higher baud rate than the one that was configured', why: 'The baud rate comes from the divisor register and does not depend on how fast the software writes.' },
-        { t: 'Nothing at all: the first collision makes the transmitter shut down', why: 'The first write finds the transmitter idle and is sent normally, and a collision does not disable anything; it is the following bytes that are affected.' },
+        {
+          t: "Only some of the bytes: a write during the previous byte's shifting is lost",
+          ok: true,
+          why: 'One byte takes about 87 µs to send. The loop writes the next one within a microsecond or so, long before the shift register is free.',
+        },
+        {
+          t: 'All bytes, because a UART queues every byte written to its data register',
+          why: 'A UART without a FIFO has room for one byte in flight (plus at most one holding register). Even with a hardware FIFO, an unchecked loop overruns it once the message is longer than the FIFO.',
+        },
+        {
+          t: 'All bytes, but squeezed together at a higher baud rate than the one that was configured',
+          why: 'The baud rate comes from the divisor register and does not depend on how fast the software writes.',
+        },
+        {
+          t: 'Nothing at all: the first collision makes the transmitter shut down',
+          why: 'The first write finds the transmitter idle and is sent normally, and a collision does not disable anything; it is the following bytes that are affected.',
+        },
       ],
-      reveal: 'The symptom on a terminal is a message with letters missing (`HLO`), which people often misdiagnose as a baud-rate or wiring problem. Now write the driver properly:' },
+      reveal:
+        'The symptom on a terminal is a message with letters missing (`HLO`), which people often misdiagnose as a baud-rate or wiring problem. Now write the driver properly:',
+    },
     { t: 'widget', name: 'c-lab', props: clUartTx },
-    { t: 'callout', kind: 'mistake', title: 'Returning an error that nobody reads', md: `\`sensor_read(&t);\` with the return value ignored, followed by code that uses \`t\`. On a failed read \`t\` is whatever was there before, often a plausible old temperature, so the system runs on stale data and looks healthy. Build with \`-Wall -Wextra\`, mark status-returning functions \`__attribute__((warn_unused_result))\` (GCC and Clang), and treat the warning as an error.` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Returning an error that nobody reads',
+      md: `\`sensor_read(&t);\` with the return value ignored, followed by code that uses \`t\`. On a failed read \`t\` is whatever was there before, often a plausible old temperature, so the system runs on stale data and looks healthy. Build with \`-Wall -Wextra\`, mark status-returning functions \`__attribute__((warn_unused_result))\` (GCC and Clang), and treat the warning as an error.`,
+    },
 
     `## A bus-device driver layered on an I2C HAL
 
 A device driver's inputs are a **bus** and an **address**. It turns "read the temperature" into bus transactions and bus bytes into engineering units. The bus is passed in as an object, so the same driver source serves two sensors on two different buses, and a test can hand it a fake bus.
 
 The visualizer below shows a register read on the wire: start, address + write, register number, repeated start, address + read, data bytes, stop.`,
-    { t: 'widget', name: 'i2c-visualizer', props: { device: 'tmp102' }, caption: 'The I2C transaction a temperature-sensor driver issues for one reading.' },
+    {
+      t: 'widget',
+      name: 'i2c-visualizer',
+      props: { device: 'tmp102' },
+      caption: 'The I2C transaction a temperature-sensor driver issues for one reading.',
+    },
     { t: 'widget', name: 'c-lab', props: clI2cSensor },
-    { t: 'callout', kind: 'decision', title: 'Where does unit conversion belong?', md: `In the device driver. Raw counts are meaningful only together with the device's datasheet, and the driver is the one place that has read it. The application should see \`int32_t\` milli-degrees, not a 12-bit left-justified two's-complement value. Use integers scaled to the smallest unit you need (m°C, mV, µA); floating point costs code size and, on cores without an FPU such as the Cortex-M0+ in the MSPM0L2228 (built with \`-mfloat-abi=soft\` in the 2026 eCTF reference design), considerable time.` },
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Where does unit conversion belong?',
+      md: `In the device driver. Raw counts are meaningful only together with the device's datasheet, and the driver is the one place that has read it. The application should see \`int32_t\` milli-degrees, not a 12-bit left-justified two's-complement value. Use integers scaled to the smallest unit you need (m°C, mV, µA); floating point costs code size and, on cores without an FPU such as the Cortex-M0+ in the MSPM0L2228 (built with \`-mfloat-abi=soft\` in the 2026 eCTF reference design), considerable time.`,
+    },
 
-    { t: 'exercise', prompt: `**Design exercise: blocking, interrupt-driven or DMA?** For each data path choose a driver style and justify it with a number. Assume a single-core MCU executing roughly 10 million instructions per second, on which taking any interrupt costs about 5 µs of CPU time in total (entry, a short handler, exit).
+    {
+      t: 'exercise',
+      prompt: `**Design exercise: blocking, interrupt-driven or DMA?** For each data path choose a driver style and justify it with a number. Assume a single-core MCU executing roughly 10 million instructions per second, on which taking any interrupt costs about 5 µs of CPU time in total (entry, a short handler, exit).
 
 1. Reading a 12-bit ADC whose conversion takes 2 µs, once every 100 ms, from the main loop.
 2. Receiving console commands on a UART at 115200 baud (8N1).
@@ -466,14 +727,15 @@ The visualizer below shows a register read on the wire: start, address + write, 
       hints: [
         'For each path work out two numbers: how long one operation takes, and how many bytes (or events) per second arrive.',
         'An interrupt per byte costs about 5 µs. Multiply by the byte rate: what fraction of each second would the CPU spend in the handler? When the wait is *shorter* than the interrupt overhead, what is the cheapest thing to do?',
-        'I2C at 100 kbit/s moves one byte (9 clock periods with its acknowledge bit) in 90 µs. How long does a 4-byte transaction take, and what is the superloop\'s budget?',
+        "I2C at 100 kbit/s moves one byte (9 clock periods with its acknowledge bit) in 90 µs. How long does a 4-byte transaction take, and what is the superloop's budget?",
       ],
       solution: `1. **Blocking (polling), with a poll limit.** The wait is 2 µs: shorter than the 5 µs it would cost just to take an interrupt, and invisible next to a 100 ms period. An interrupt-driven driver would be slower *and* more complicated.
 2. **Interrupt-driven RX into a ring buffer.** 11 520 bytes/s × 5 µs ≈ 58 ms of handler time per second, about 6 % of the CPU in the worst case, and far less for typed commands. Polling from the main loop would lose bytes whenever a pass takes longer than one byte time (87 µs) times the hardware FIFO depth. DMA would work but buys little at this rate and makes "a line has arrived" harder to detect.
 3. **DMA.** 2 Mbit/s is 250 000 bytes/s. One interrupt per byte would need 250 000 × 5 µs = 1.25 s of CPU per second: impossible. DMA moves the bytes in hardware and interrupts once per half-buffer, a few hundred times a second.
 4. **Interrupt-driven (or a state machine stepped by the I2C interrupt), not blocking.** Four bytes plus addressing is about 0.4 to 0.5 ms of bus time: half the superloop's 1 ms budget if you block for it, and a hang if the sensor does not answer and there is no timeout. Started from the loop and completed by the interrupt, it costs the loop microseconds. Blocking with a timeout would be defensible only if the 1 ms duty were relaxed.
 
-The method, not the answers, is what transfers: **compare the wait with the cost of an interrupt, and the event rate with the CPU you can spare.**` },
+The method, not the answers, is what transfers: **compare the wait with the cost of an interrupt, and the event rate with the CPU you can spare.**`,
+    },
 
     `## Harder application
 
@@ -482,55 +744,161 @@ Design the driver for an SPI flash chip used to store firmware update images. Wr
 Constraints to design around: a page program takes on the order of a millisecond and a sector erase tens to hundreds of milliseconds (take the real figures from the part's datasheet, AC characteristics table); the device reports "busy" through a status register you must poll; writes can only clear bits, so a sector must be erased first; and an update must survive power loss at any moment.
 
 Check your design against these questions. Is erase blocking for hundreds of milliseconds, or is there a \`flash_busy()\` poll so the main loop keeps running? What does \`flash_write\` return if the device is still busy, and if the range crosses the end of the chip? Is there a read-back verify? Who is allowed to call it: could the logging module and the updater interleave commands?`,
-    { t: 'refs', items: [
-      { title: 'SEI CERT C: ERR33-C. Detect and handle standard library errors', url: 'https://wiki.sei.cmu.edu/confluence/display/c/ERR33-C.+Detect+and+handle+standard+library+errors' },
-      { title: 'GCC manual: common function attributes (warn_unused_result)', url: 'https://gcc.gnu.org/onlinedocs/gcc/Common-Function-Attributes.html' },
-      { title: 'Texas Instruments MSPM0 SDK (DriverLib source and examples)', url: 'https://github.com/TexasInstruments/mspm0-sdk' },
-      { title: 'Analog Devices MSDK (peripheral drivers for MAX78000)', url: 'https://github.com/analogdevicesinc/msdk' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'SEI CERT C: ERR33-C. Detect and handle standard library errors',
+          url: 'https://wiki.sei.cmu.edu/confluence/display/c/ERR33-C.+Detect+and+handle+standard+library+errors',
+        },
+        {
+          title: 'GCC manual: common function attributes (warn_unused_result)',
+          url: 'https://gcc.gnu.org/onlinedocs/gcc/Common-Function-Attributes.html',
+        },
+        {
+          title: 'Texas Instruments MSPM0 SDK (DriverLib source and examples)',
+          url: 'https://github.com/TexasInstruments/mspm0-sdk',
+        },
+        {
+          title: 'Analog Devices MSDK (peripheral drivers for MAX78000)',
+          url: 'https://github.com/analogdevicesinc/msdk',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'What is wrong with this driver function?', kind: 'code', code: C`void i2c_wait_done(void)
+    {
+      q: 'What is wrong with this driver function?',
+      kind: 'code',
+      code: C`void i2c_wait_done(void)
 {
     while ((I2C_STATUS & I2C_DONE) == 0) { }
-}`, choices: [
-      { t: 'It has no timeout and no way to report failure', ok: true, why: 'The only exit depends on the hardware behaving. A stuck bus, a missing device or a lost clock edge makes the loop infinite, and `void` leaves the caller no way to learn of it.' },
-      { t: 'Polling a status register is not allowed; interrupts must be used', why: 'Polling is a legitimate technique for short waits. The defect is the unbounded wait, not the polling.' },
-      { t: 'The loop body is empty, so the compiler will remove the loop', why: 'The register is accessed through a `volatile` pointer, so each iteration really reads it; the loop is not removed.' },
-      { t: '`== 0` should be `!= 0`', why: 'The loop is meant to continue while DONE is clear; that comparison is as intended.' },
-    ] },
-    { q: 'An interrupt-driven UART driver and the main loop share a ring buffer. In which function is `rb_put` called?', kind: 'arch', choices: [
-      { t: 'In the RX interrupt handler; the main loop only calls `rb_get`', ok: true, why: 'The ISR moves each byte from the hardware into the FIFO immediately; the main loop consumes at its own pace. One writer per index keeps it lock-free.' },
-      { t: 'In the main loop, after it has polled the UART and found a byte available', why: 'Then the byte waits in the single hardware register until the main loop gets round to it, which is exactly the overrun the buffer is there to prevent.' },
-      { t: 'In both the handler and the main loop, so that no byte can be missed', why: 'Two producers would both write the head index, breaking the single-producer rule and corrupting the buffer.' },
-    ] },
-    { q: 'When does DMA have a clear advantage over a per-byte interrupt?', kind: 'concept', choices: [
-      { t: 'At high data rates, where an interrupt per byte would eat most of the CPU', ok: true, why: 'Each interrupt costs entry, handler and exit time. At hundreds of kilobytes per second that overhead dominates; DMA moves the bytes in hardware and interrupts once per block.' },
-      { t: 'Whenever a transfer is longer than a single byte, because DMA costs nothing to set up', why: 'For short, slow transfers the setup cost and complexity of DMA outweigh a handful of interrupts.' },
-      { t: 'When the peripheral has no status register for an interrupt handler to read', why: 'DMA is triggered by the same peripheral requests as interrupts; it does not replace status reporting.' },
-    ] },
-    { q: 'A driver\'s `read` function fails halfway. What should it do with the caller\'s output buffer?', kind: 'concept', choices: [
-      { t: 'Leave it as it was, or report how many bytes are valid, and return an error', ok: true, why: 'Callers that mishandle the error then at least operate on old or obviously absent data, and callers that check it know precisely what they have.' },
-      { t: 'Fill it with zeros so that no stale data remains, and return success', why: 'Zero is a valid reading for many sensors. Reporting success with invented data hides the failure completely.' },
-      { t: 'Leave the partial data in place and return success, since most of the bytes are valid', why: 'The caller would treat a mixture of new and stale bytes as a complete, valid result.' },
-    ] },
-    { q: 'A temperature driver\'s `init` reads the device\'s ID register and compares it with the expected value. What does this buy you?', kind: 'concept', choices: [
-      { t: 'It tells "no device", "bus fault" and "wrong device" apart at start-up', ok: true, why: 'An identity check converts three silent failure modes into explicit error codes at the earliest possible moment.' },
-      { t: 'It calibrates the driver to the individual part, which makes readings more accurate', why: 'Accuracy is a property of the sensor and its configuration; the ID check only establishes that the right part is answering.' },
-      { t: 'The I2C specification requires an ID read before any other register access', why: 'I2C defines addressing and acknowledgement only. ID registers are a convention of individual devices, and using them is a design choice.' },
-    ] },
-    { q: 'Why must an ISR-callable driver function not take a mutex?', kind: 'arch', choices: [
-      { t: 'The interrupted code may hold the mutex and cannot run to release it until the ISR returns', ok: true, why: 'An ISR cannot block: the holder of the mutex is below it on the same CPU and will not progress, so the wait would never end. RTOSes forbid blocking calls in ISRs for this reason.' },
-      { t: 'Taking and releasing a mutex costs too many cycles for the microsecond budget of an interrupt handler', why: 'The issue is not speed but deadlock: waiting in an ISR for a resource owned by interrupted code can never succeed.' },
-      { t: 'ISRs run on a separate interrupt core, where the task-level mutex does not exist', why: 'On a single-core MCU the ISR runs on the same CPU, which is exactly why it cannot wait for the code it interrupted.' },
-    ] },
+}`,
+      choices: [
+        {
+          t: 'It has no timeout and no way to report failure',
+          ok: true,
+          why: 'The only exit depends on the hardware behaving. A stuck bus, a missing device or a lost clock edge makes the loop infinite, and `void` leaves the caller no way to learn of it.',
+        },
+        {
+          t: 'Polling a status register is not allowed; interrupts must be used',
+          why: 'Polling is a legitimate technique for short waits. The defect is the unbounded wait, not the polling.',
+        },
+        {
+          t: 'The loop body is empty, so the compiler will remove the loop',
+          why: 'The register is accessed through a `volatile` pointer, so each iteration really reads it; the loop is not removed.',
+        },
+        {
+          t: '`== 0` should be `!= 0`',
+          why: 'The loop is meant to continue while DONE is clear; that comparison is as intended.',
+        },
+      ],
+    },
+    {
+      q: 'An interrupt-driven UART driver and the main loop share a ring buffer. In which function is `rb_put` called?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'In the RX interrupt handler; the main loop only calls `rb_get`',
+          ok: true,
+          why: 'The ISR moves each byte from the hardware into the FIFO immediately; the main loop consumes at its own pace. One writer per index keeps it lock-free.',
+        },
+        {
+          t: 'In the main loop, after it has polled the UART and found a byte available',
+          why: 'Then the byte waits in the single hardware register until the main loop gets round to it, which is exactly the overrun the buffer is there to prevent.',
+        },
+        {
+          t: 'In both the handler and the main loop, so that no byte can be missed',
+          why: 'Two producers would both write the head index, breaking the single-producer rule and corrupting the buffer.',
+        },
+      ],
+    },
+    {
+      q: 'When does DMA have a clear advantage over a per-byte interrupt?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'At high data rates, where an interrupt per byte would eat most of the CPU',
+          ok: true,
+          why: 'Each interrupt costs entry, handler and exit time. At hundreds of kilobytes per second that overhead dominates; DMA moves the bytes in hardware and interrupts once per block.',
+        },
+        {
+          t: 'Whenever a transfer is longer than a single byte, because DMA costs nothing to set up',
+          why: 'For short, slow transfers the setup cost and complexity of DMA outweigh a handful of interrupts.',
+        },
+        {
+          t: 'When the peripheral has no status register for an interrupt handler to read',
+          why: 'DMA is triggered by the same peripheral requests as interrupts; it does not replace status reporting.',
+        },
+      ],
+    },
+    {
+      q: "A driver's `read` function fails halfway. What should it do with the caller's output buffer?",
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Leave it as it was, or report how many bytes are valid, and return an error',
+          ok: true,
+          why: 'Callers that mishandle the error then at least operate on old or obviously absent data, and callers that check it know precisely what they have.',
+        },
+        {
+          t: 'Fill it with zeros so that no stale data remains, and return success',
+          why: 'Zero is a valid reading for many sensors. Reporting success with invented data hides the failure completely.',
+        },
+        {
+          t: 'Leave the partial data in place and return success, since most of the bytes are valid',
+          why: 'The caller would treat a mixture of new and stale bytes as a complete, valid result.',
+        },
+      ],
+    },
+    {
+      q: "A temperature driver's `init` reads the device's ID register and compares it with the expected value. What does this buy you?",
+      kind: 'concept',
+      choices: [
+        {
+          t: 'It tells "no device", "bus fault" and "wrong device" apart at start-up',
+          ok: true,
+          why: 'An identity check converts three silent failure modes into explicit error codes at the earliest possible moment.',
+        },
+        {
+          t: 'It calibrates the driver to the individual part, which makes readings more accurate',
+          why: 'Accuracy is a property of the sensor and its configuration; the ID check only establishes that the right part is answering.',
+        },
+        {
+          t: 'The I2C specification requires an ID read before any other register access',
+          why: 'I2C defines addressing and acknowledgement only. ID registers are a convention of individual devices, and using them is a design choice.',
+        },
+      ],
+    },
+    {
+      q: 'Why must an ISR-callable driver function not take a mutex?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'The interrupted code may hold the mutex and cannot run to release it until the ISR returns',
+          ok: true,
+          why: 'An ISR cannot block: the holder of the mutex is below it on the same CPU and will not progress, so the wait would never end. RTOSes forbid blocking calls in ISRs for this reason.',
+        },
+        {
+          t: 'Taking and releasing a mutex costs too many cycles for the microsecond budget of an interrupt handler',
+          why: 'The issue is not speed but deadlock: waiting in an ISR for a resource owned by interrupted code can never succeed.',
+        },
+        {
+          t: 'ISRs run on a separate interrupt core, where the task-level mutex does not exist',
+          why: 'On a single-core MCU the ISR runs on the same CPU, which is exactly why it cannot wait for the code it interrupted.',
+        },
+      ],
+    },
   ],
 };
 
 /* ============================================================== 6. Architecture */
 const arch = {
-  id: 'fw-arch', title: 'Modular firmware architecture', minutes: 60,
-  summary: 'Layers and the direction dependencies may point, how to keep state out of global-variable soup, when a superloop is enough and when it is not, and firmware-wide policies for errors, assertions, logging and versions.',
+  id: 'fw-arch',
+  title: 'Modular firmware architecture',
+  minutes: 60,
+  summary:
+    'Layers and the direction dependencies may point, how to keep state out of global-variable soup, when a superloop is enough and when it is not, and firmware-wide policies for errors, assertions, logging and versions.',
   skills: ['fw-architecture'],
   blocks: [
     `## What architecture is for
@@ -547,8 +915,9 @@ None of these is a bug. Together they mean every change risks breaking something
     `## Layers and the dependency rule
 
 Firmware divides naturally into layers:`,
-    { t: 'ascii', text:
-`  ┌───────────────────────────────────────────────────────────────┐
+    {
+      t: 'ascii',
+      text: `  ┌───────────────────────────────────────────────────────────────┐
   │ Application      what the product does: lock policy, commands │   app.c
   ├───────────────────────────────────────────────────────────────┤
   │ Services         reusable logic, no hardware: ring buffer,    │   ringbuf.c line_rx.c
@@ -564,7 +933,8 @@ Firmware divides naturally into layers:`,
   └───────────────────────────────────────────────────────────────┘
         ▲ calls go DOWN.  Nothing calls UP: lower layers reach upward only
           through callbacks or events that the upper layer registered.`,
-      caption: 'Layers of a firmware project, with the files of examples/firmware-eng mapped onto them.' },
+      caption: 'Layers of a firmware project, with the files of examples/firmware-eng mapped onto them.',
+    },
     `**The dependency rule:** a file may \`#include\` headers from its own layer and from layers *below* it. Never from above.
 
 Why it matters:
@@ -584,7 +954,12 @@ A global variable is an interface with no rules: any line in the program may rea
 **2. Expose behaviour, not data.** Instead of \`extern uint32_t rx_dropped;\` offer \`uint32_t app_rx_dropped(void);\`. Readers cannot corrupt it, and you can later change how it is stored.
 
 **3. Put a module's state in a context struct** when there can be more than one instance (two UARTs, three sensors, or a unit test that wants a fresh one):`,
-    { t: 'code', lang: 'c', status: 'host-tested', caption: 'examples/firmware-eng/src/app.c (excerpt): module state is file-local; outputs are derived from state in one place.',
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'host-tested',
+      caption:
+        'examples/firmware-eng/src/app.c (excerpt): module state is file-local; outputs are derived from state in one place.',
       code: C`/* All module state is file-local. Other modules reach it only through app.h. */
 static uint8_t   s_rx_storage[APP_RX_FIFO_SIZE];
 static ringbuf_t s_rx;
@@ -610,12 +985,27 @@ void app_poll(void)
     hal_gpio_write(HAL_PIN_LED, s_lock.state == LOCK_LOCKOUT);
 }`,
       explain: [
-        { lines: '2-5', md: '`static` at file scope gives internal linkage: these names do not exist for the linker outside `app.o`. The `nm` output in the next lesson shows them with a lower-case `b`.' },
-        { lines: '3-5', md: 'The services (`ringbuf_t`, `line_rx_t`, `lock_t`) are context structs: the service code has no state of its own, so the tests can create as many as they like.' },
-        { lines: '13', md: 'The portable pump: on a port with an RX interrupt, the ISR calls `app_on_rx_byte` and `hal_uart_read` simply returns false.' },
+        {
+          lines: '2-5',
+          md: '`static` at file scope gives internal linkage: these names do not exist for the linker outside `app.o`. The `nm` output in the next lesson shows them with a lower-case `b`.',
+        },
+        {
+          lines: '3-5',
+          md: 'The services (`ringbuf_t`, `line_rx_t`, `lock_t`) are context structs: the service code has no state of its own, so the tests can create as many as they like.',
+        },
+        {
+          lines: '13',
+          md: 'The portable pump: on a port with an RX interrupt, the ISR calls `app_on_rx_byte` and `hal_uart_read` simply returns false.',
+        },
         { lines: '21-23', md: 'The only two lines in the application that drive outputs.' },
-      ] },
-    { t: 'callout', kind: 'mistake', title: 'The "utils.h" that includes everything', md: `A header such as \`common.h\` or \`globals.h\` that every file includes and that declares every shared variable. It removes the compile errors that would have told you about bad dependencies, makes every file depend on every other, and forces a full rebuild on any change. Each module gets its own header containing only what its *users* need.` },
+      ],
+    },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'The "utils.h" that includes everything',
+      md: `A header such as \`common.h\` or \`globals.h\` that every file includes and that declares every shared variable. It removes the compile errors that would have told you about bad dependencies, makes every file depend on every other, and forces a full rebuild on any change. Each module gets its own header containing only what its *users* need.`,
+    },
 
     `### Configuration
 
@@ -639,18 +1029,37 @@ A wrong value then fails the build instead of the product.`,
     `## Superloop or RTOS?
 
 The **superloop** is \`for (;;) { poll_a(); poll_b(); poll_c(); }\` with interrupts doing the time-critical capture. An **RTOS** gives each activity its own task and stack and switches between them pre-emptively.`,
-    { t: 'callout', kind: 'decision', title: 'How to choose', md: `Stay with a **superloop** while all of these hold: every \`poll\` function is non-blocking; the worst-case time for one full pass is shorter than your tightest *main-loop* deadline (interrupts cover the microsecond-level ones); and the number of activities is small enough to reason about. It needs no kernel, one stack, and its timing is easy to measure: the worst loop time.
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'How to choose',
+      md: `Stay with a **superloop** while all of these hold: every \`poll\` function is non-blocking; the worst-case time for one full pass is shorter than your tightest *main-loop* deadline (interrupts cover the microsecond-level ones); and the number of activities is small enough to reason about. It needs no kernel, one stack, and its timing is easy to measure: the worst loop time.
 
 Move to an **RTOS** when: activities have very different deadlines (a 1 ms control loop next to a 200 ms flash write); you need blocking-style code for a complex protocol stack; or the vendor's middleware requires it. ESP-IDF applications always run on FreeRTOS: \`app_main\` is itself a task. The price is one stack per task (each needs its own budget from the stack lesson), shared-data hazards between tasks, and new failure modes such as priority inversion and deadlock, which the RTOS section covers.
 
-The modules in this section work in both: \`app_poll()\` is called from a superloop on Bench-MCU and from a FreeRTOS task on ESP32.` },
-    { t: 'predict', q: 'A superloop has three poll functions taking 0.2 ms, 0.3 ms and (when it writes a log line to flash) up to 25 ms. UART bytes arrive at 115200 baud and are read by *polling* in the first function, with no RX interrupt and a UART that holds one received byte. What happens during a flash write?',
+The modules in this section work in both: \`app_poll()\` is called from a superloop on Bench-MCU and from a FreeRTOS task on ESP32.`,
+    },
+    {
+      t: 'predict',
+      q: 'A superloop has three poll functions taking 0.2 ms, 0.3 ms and (when it writes a log line to flash) up to 25 ms. UART bytes arrive at 115200 baud and are read by *polling* in the first function, with no RX interrupt and a UART that holds one received byte. What happens during a flash write?',
       choices: [
-        { t: 'About 290 bytes arrive during the 25 ms and all but one are lost to overrun', ok: true, why: '11 520 bytes/s × 0.025 s = 288 bytes. With no interrupt and a one-byte receiver, each new byte overwrites the unread one.' },
-        { t: 'Nothing is lost: the bytes wait in the UART until the loop comes round to read them', why: 'There is nowhere for them to wait. Without an interrupt-fed FIFO the hardware keeps only the most recent byte.' },
-        { t: 'The UART slows the sender down automatically until the loop is reading again', why: 'Only if hardware flow control (RTS/CTS) is wired and enabled, which was not stated. A plain three-wire UART has no back-pressure.' },
+        {
+          t: 'About 290 bytes arrive during the 25 ms and all but one are lost to overrun',
+          ok: true,
+          why: '11 520 bytes/s × 0.025 s = 288 bytes. With no interrupt and a one-byte receiver, each new byte overwrites the unread one.',
+        },
+        {
+          t: 'Nothing is lost: the bytes wait in the UART until the loop comes round to read them',
+          why: 'There is nowhere for them to wait. Without an interrupt-fed FIFO the hardware keeps only the most recent byte.',
+        },
+        {
+          t: 'The UART slows the sender down automatically until the loop is reading again',
+          why: 'Only if hardware flow control (RTS/CTS) is wired and enabled, which was not stated. A plain three-wire UART has no back-pressure.',
+        },
       ],
-      reveal: 'This is "missed events in a superloop". The cure is one of: capture in an interrupt into a ring buffer sized for the 25 ms (the first lesson\'s calculation: 512 bytes); split the slow operation into steps that each take well under a byte time times the hardware FIFO depth; or move the slow work to a lower-priority RTOS task.' },
+      reveal:
+        'This is "missed events in a superloop". The cure is one of: capture in an interrupt into a ring buffer sized for the 25 ms (the first lesson\'s calculation: 512 bytes); split the slow operation into steps that each take well under a byte time times the hardware FIFO depth; or move the slow work to a lower-priority RTOS task.',
+    },
 
     `## An error-handling strategy
 
@@ -663,7 +1072,12 @@ Decide once, for the whole firmware, and write it down:
 **Never use an assertion on outside input.** If an attacker can trigger an assert, they have a reset button. Outside input gets validated and rejected with an error code.
 
 **Define the safe state.** When something unrecoverable happens (assertion, hard fault, stack overflow hook), what do the outputs do? For a lock: latch closed. For a heater: off. Then record why (a reset-reason code in a no-init RAM section or a flash log) and reset or halt.`,
-    { t: 'code', lang: 'c', status: 'host-tested', caption: 'Compile-time log levels, a firmware assert, and the distinction between a caller\'s bad input and an internal bug. Output shown below.',
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'host-tested',
+      caption:
+        "Compile-time log levels, a firmware assert, and the distinction between a caller's bad input and an internal bug. Output shown below.",
       code: C`#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -729,12 +1143,25 @@ int main(void)
     return 0;
 }`,
       explain: [
-        { lines: '11-13', md: 'The level is chosen per build. `-DLOG_LEVEL=LOG_ERROR` on the compiler command line overrides the default.' },
-        { lines: '17-18', md: '`(level) <= LOG_LEVEL` compares two constants, so the optimiser removes the whole statement for disabled levels. In this file, built with `-Os`, the object\'s text section was 234 bytes at `LOG_ERROR` and 497 bytes at `LOG_DEBUG`. The `do { } while (0)` makes the macro behave as one statement after an `if`.' },
-        { lines: '21-26', md: 'On a target this handler would put outputs in their safe state, save file and line where they survive a reset, and reset. `__FILE__` strings cost flash; some projects log a numeric module ID instead.' },
+        {
+          lines: '11-13',
+          md: 'The level is chosen per build. `-DLOG_LEVEL=LOG_ERROR` on the compiler command line overrides the default.',
+        },
+        {
+          lines: '17-18',
+          md: "`(level) <= LOG_LEVEL` compares two constants, so the optimiser removes the whole statement for disabled levels. In this file, built with `-Os`, the object's text section was 234 bytes at `LOG_ERROR` and 497 bytes at `LOG_DEBUG`. The `do { } while (0)` makes the macro behave as one statement after an `if`.",
+        },
+        {
+          lines: '21-26',
+          md: 'On a target this handler would put outputs in their safe state, save file and line where they survive a reset, and reset. `__FILE__` strings cost flash; some projects log a numeric module ID instead.',
+        },
         { lines: '34-38', md: 'An internal helper asserts its precondition. If this fires, the module has a bug.' },
-        { lines: '41-51', md: 'The public function validates and returns an error. A bad channel number from a command line is a normal event, logged at WARN.' },
-      ] },
+        {
+          lines: '41-51',
+          md: 'The public function validates and returns an error. A bad channel number from a command line is a normal event, logged at WARN.',
+        },
+      ],
+    },
     `Built with the default level and run, it prints:
 
 \`\`\`
@@ -746,7 +1173,12 @@ ASSERT logassert.c:36
 \`\`\`
 
 and exits with status 3 from the assert handler.`,
-    { t: 'callout', kind: 'security', title: 'Logging and secrets', md: `Debug logs are a classic leak: a log line that prints a received packet prints the PIN inside it, and a UART console left enabled in a release build hands that to anyone with a serial adapter. Decide per level what may be printed, compile \`LOG_DEBUG\` out of release images, and never log keys, PINs or raw authentication data at any level. The course's \`vuln-device\` simulations include devices that fail in exactly this way so you can see it from the attacker's side.` },
+    {
+      t: 'callout',
+      kind: 'security',
+      title: 'Logging and secrets',
+      md: `Debug logs are a classic leak: a log line that prints a received packet prints the PIN inside it, and a UART console left enabled in a release build hands that to anyone with a serial adapter. Decide per level what may be printed, compile \`LOG_DEBUG\` out of release images, and never log keys, PINs or raw authentication data at any level. The course's \`vuln-device\` simulations include devices that fail in exactly this way so you can see it from the attacker's side.`,
+    },
 
     `## Versioning the firmware image
 
@@ -757,13 +1189,21 @@ Once more than one device exists you must be able to answer: *exactly which buil
 - Ideally not the build date: it makes two builds of the same source differ (the reproducible-builds lesson explains why that matters).
 
 An updater or bootloader also needs a machine-readable **image header** at a fixed position: magic number, version, length, integrity check. Field order matters because the struct's in-memory layout *is* the file format. Explore that here, then write the validator.`,
-    { t: 'widget', name: 'struct-layout', props: { source: `struct image_header {
+    {
+      t: 'widget',
+      name: 'struct-layout',
+      props: {
+        source: `struct image_header {
     uint32_t magic;
     uint16_t ver_major;
     uint16_t ver_minor;
     uint32_t length;
     uint32_t crc;
-};` }, caption: 'The image header packs into 16 bytes with no padding. Try moving a uint16_t between two uint32_t fields and watch padding appear.' },
+};`,
+      },
+      caption:
+        'The image header packs into 16 bytes with no padding. Try moving a uint16_t between two uint32_t fields and watch padding appear.',
+    },
     { t: 'widget', name: 'c-lab', props: clImageHeader },
 
     `## Harder application
@@ -773,45 +1213,145 @@ The starting point is a 4000-line \`main.c\` for a battery-powered sensor node. 
 Propose a module breakdown. For each module give: its layer, its public functions (names only), what state it owns, and which other modules it may include. Then answer: which modules can be unit-tested on the host unchanged? What is the smallest HAL that supports them? Where does the conversion from raw sensor counts to physical units happen, and where is the decision "the battery is low, stop transmitting" made?
 
 A sound answer has the averaging filter, command parser and transmit policy as hardware-free services, a sensor driver taking a bus object, and an application that owns the policy decisions. If your design has the sensor driver deciding when to transmit, the dependency arrow is pointing up.`,
-    { t: 'refs', items: [
-      { title: 'ESP-IDF Programming Guide: Project Configuration (Kconfig)', url: 'https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/kconfig.html' },
-      { title: 'SEI CERT C: DCL15-C. Declare file-scope objects or functions that do not need external linkage as static', url: 'https://wiki.sei.cmu.edu/confluence/display/c/DCL15-C.+Declare+file-scope+objects+or+functions+that+do+not+need+external+linkage+as+static' },
-      { title: 'Semantic Versioning 2.0.0', url: 'https://semver.org/' },
-      { title: 'MISRA C (coding guidelines; the documents are sold by MISRA, context only)', url: 'https://misra.org.uk/' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'ESP-IDF Programming Guide: Project Configuration (Kconfig)',
+          url: 'https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/kconfig.html',
+        },
+        {
+          title:
+            'SEI CERT C: DCL15-C. Declare file-scope objects or functions that do not need external linkage as static',
+          url: 'https://wiki.sei.cmu.edu/confluence/display/c/DCL15-C.+Declare+file-scope+objects+or+functions+that+do+not+need+external+linkage+as+static',
+        },
+        { title: 'Semantic Versioning 2.0.0', url: 'https://semver.org/' },
+        {
+          title: 'MISRA C (coding guidelines; the documents are sold by MISRA, context only)',
+          url: 'https://misra.org.uk/',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'A UART driver file contains `#include "app.h"` so that its ISR can call `app_on_rx_byte()`. What is the architectural objection?', kind: 'arch', choices: [
-      { t: 'A lower layer now depends on the application and cannot be reused or tested without it', ok: true, why: 'The dependency arrow points upward. The same effect is achieved without it by having the application register a callback or poll the driver.' },
-      { t: 'An ISR is not allowed to call any function defined in another source file', why: 'They may call functions (short, non-blocking ones). The issue is which layer the function\'s name belongs to.' },
-      { t: 'Every header a driver includes adds that module\'s declarations to the driver\'s RAM footprint', why: 'A header of declarations adds nothing to RAM. The cost is coupling, not memory.' },
-    ] },
-    { q: 'Which is the best use of an assertion?', kind: 'code', choices: [
-      { t: 'Checking an index that callers inside the module must keep in range', ok: true, why: 'A violated internal precondition is a programming error; stopping at once with file and line is the fastest route to the bug.' },
-      { t: 'Checking that a length byte received over UART is within the buffer size', why: 'Received data is outside input and will be wrong sometimes, by accident or on purpose. If that trips an assert, anyone on the wire can reset the device at will.' },
-      { t: 'Checking whether an I2C sensor acknowledged its address', why: 'A missing acknowledgement is an expected run-time failure of the environment, to be reported with a status code and handled.' },
-      { t: 'Checking that the user typed the correct PIN', why: 'A wrong PIN is ordinary input the product must handle as part of its normal behaviour.' },
-    ] },
-    { q: 'Why should release builds compile debug logging out, not merely disable it at run time?', kind: 'security', choices: [
-      { t: 'The code and its strings are absent from the image, so there is nothing to dump or re-enable', ok: true, why: 'Strings in the image reveal internals to anyone who dumps it, and a run-time switch is one corrupted variable away from turning the leak back on.' },
-      { t: 'A run-time check of the log level on every call is too slow for real-time firmware', why: 'A single integer comparison is cheap. The reasons are image size and exposure, not speed.' },
-      { t: 'The C standard forbids `printf`-style logging once `NDEBUG` is defined', why: 'The language says nothing about build configurations; this is an engineering policy.' },
-    ] },
-    { q: 'Module A needs to read module B\'s packet counter. Which interface is best?', kind: 'arch', choices: [
-      { t: '`uint32_t b_packet_count(void);` in `b.h`; the counter is `static` in `b.c`', ok: true, why: 'A gets read access only, B keeps the freedom to change the representation, and no other file can modify the counter.' },
-      { t: '`extern uint32_t b_packet_count;` in `b.h`; the counter is a global in `b.c`', why: 'Every file that includes the header can now write the counter as well as read it, and its type and atomicity are frozen as part of the interface.' },
-      { t: 'Write `extern uint32_t packet_count;` at the top of `a.c`, so that no header is needed', why: 'A private extern bypasses the header, so the compiler cannot check that the declaration matches the definition if either changes.' },
-    ] },
-    { q: 'A design has a 2 ms motor control loop, a display update taking 30 ms, and a network stack that is written in blocking style. Superloop or RTOS, and why?', kind: 'arch', choices: [
-      { t: 'RTOS: the 2 ms loop must pre-empt the 30 ms update, and the network code needs to block', ok: true, why: 'Pre-emption lets the 2 ms loop interrupt the 30 ms update, and separate task stacks let blocking code wait without holding up anything else.' },
-      { t: 'Superloop: its fixed calling order is more deterministic, which is exactly what a 2 ms loop needs', why: 'A superloop\'s worst-case latency is the sum of everything else in the loop, here at least 30 ms, which breaks the 2 ms requirement.' },
-      { t: 'RTOS: the scheduler makes every activity run faster than it would in a loop', why: 'An RTOS adds context-switch overhead. It improves responsiveness of high-priority work, not raw speed.' },
-    ] },
-    { q: 'A firmware image header is defined as `struct { uint8_t type; uint32_t length; uint16_t version; }` and written to flash with `memcpy` of the struct. What is the hidden problem on a 32-bit ABI?', kind: 'code', choices: [
-      { t: 'Padding: 3 bytes after `type` and 2 at the end, so 12 bytes are stored, some of them unspecified', ok: true, why: 'Natural alignment places `length` at offset 4 and rounds the size up to a multiple of 4. A tool or another compiler that assumes 7 packed bytes will misread every field after the first.' },
-      { t: '`memcpy` copies only the first member of a struct; the rest must be copied field by field', why: 'It copies any object byte for byte, all members and the padding included, which is precisely how the gaps end up in flash.' },
-      { t: 'On a little-endian CPU the fields are stored in reverse order, `version` first', why: 'Endianness affects the byte order within each multi-byte field, not the order of the fields.' },
-    ] },
+    {
+      q: 'A UART driver file contains `#include "app.h"` so that its ISR can call `app_on_rx_byte()`. What is the architectural objection?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'A lower layer now depends on the application and cannot be reused or tested without it',
+          ok: true,
+          why: 'The dependency arrow points upward. The same effect is achieved without it by having the application register a callback or poll the driver.',
+        },
+        {
+          t: 'An ISR is not allowed to call any function defined in another source file',
+          why: "They may call functions (short, non-blocking ones). The issue is which layer the function's name belongs to.",
+        },
+        {
+          t: "Every header a driver includes adds that module's declarations to the driver's RAM footprint",
+          why: 'A header of declarations adds nothing to RAM. The cost is coupling, not memory.',
+        },
+      ],
+    },
+    {
+      q: 'Which is the best use of an assertion?',
+      kind: 'code',
+      choices: [
+        {
+          t: 'Checking an index that callers inside the module must keep in range',
+          ok: true,
+          why: 'A violated internal precondition is a programming error; stopping at once with file and line is the fastest route to the bug.',
+        },
+        {
+          t: 'Checking that a length byte received over UART is within the buffer size',
+          why: 'Received data is outside input and will be wrong sometimes, by accident or on purpose. If that trips an assert, anyone on the wire can reset the device at will.',
+        },
+        {
+          t: 'Checking whether an I2C sensor acknowledged its address',
+          why: 'A missing acknowledgement is an expected run-time failure of the environment, to be reported with a status code and handled.',
+        },
+        {
+          t: 'Checking that the user typed the correct PIN',
+          why: 'A wrong PIN is ordinary input the product must handle as part of its normal behaviour.',
+        },
+      ],
+    },
+    {
+      q: 'Why should release builds compile debug logging out, not merely disable it at run time?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'The code and its strings are absent from the image, so there is nothing to dump or re-enable',
+          ok: true,
+          why: 'Strings in the image reveal internals to anyone who dumps it, and a run-time switch is one corrupted variable away from turning the leak back on.',
+        },
+        {
+          t: 'A run-time check of the log level on every call is too slow for real-time firmware',
+          why: 'A single integer comparison is cheap. The reasons are image size and exposure, not speed.',
+        },
+        {
+          t: 'The C standard forbids `printf`-style logging once `NDEBUG` is defined',
+          why: 'The language says nothing about build configurations; this is an engineering policy.',
+        },
+      ],
+    },
+    {
+      q: "Module A needs to read module B's packet counter. Which interface is best?",
+      kind: 'arch',
+      choices: [
+        {
+          t: '`uint32_t b_packet_count(void);` in `b.h`; the counter is `static` in `b.c`',
+          ok: true,
+          why: 'A gets read access only, B keeps the freedom to change the representation, and no other file can modify the counter.',
+        },
+        {
+          t: '`extern uint32_t b_packet_count;` in `b.h`; the counter is a global in `b.c`',
+          why: 'Every file that includes the header can now write the counter as well as read it, and its type and atomicity are frozen as part of the interface.',
+        },
+        {
+          t: 'Write `extern uint32_t packet_count;` at the top of `a.c`, so that no header is needed',
+          why: 'A private extern bypasses the header, so the compiler cannot check that the declaration matches the definition if either changes.',
+        },
+      ],
+    },
+    {
+      q: 'A design has a 2 ms motor control loop, a display update taking 30 ms, and a network stack that is written in blocking style. Superloop or RTOS, and why?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'RTOS: the 2 ms loop must pre-empt the 30 ms update, and the network code needs to block',
+          ok: true,
+          why: 'Pre-emption lets the 2 ms loop interrupt the 30 ms update, and separate task stacks let blocking code wait without holding up anything else.',
+        },
+        {
+          t: 'Superloop: its fixed calling order is more deterministic, which is exactly what a 2 ms loop needs',
+          why: "A superloop's worst-case latency is the sum of everything else in the loop, here at least 30 ms, which breaks the 2 ms requirement.",
+        },
+        {
+          t: 'RTOS: the scheduler makes every activity run faster than it would in a loop',
+          why: 'An RTOS adds context-switch overhead. It improves responsiveness of high-priority work, not raw speed.',
+        },
+      ],
+    },
+    {
+      q: 'A firmware image header is defined as `struct { uint8_t type; uint32_t length; uint16_t version; }` and written to flash with `memcpy` of the struct. What is the hidden problem on a 32-bit ABI?',
+      kind: 'code',
+      choices: [
+        {
+          t: 'Padding: 3 bytes after `type` and 2 at the end, so 12 bytes are stored, some of them unspecified',
+          ok: true,
+          why: 'Natural alignment places `length` at offset 4 and rounds the size up to a multiple of 4. A tool or another compiler that assumes 7 packed bytes will misread every field after the first.',
+        },
+        {
+          t: '`memcpy` copies only the first member of a struct; the rest must be copied field by field',
+          why: 'It copies any object byte for byte, all members and the padding included, which is precisely how the gaps end up in flash.',
+        },
+        {
+          t: 'On a little-endian CPU the fields are stored in reverse order, `version` first',
+          why: 'Endianness affects the byte order within each multi-byte field, not the order of the fields.',
+        },
+      ],
+    },
   ],
 };
 

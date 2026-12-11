@@ -6,7 +6,8 @@ const history = {
   id: 'ectf-plat-history',
   title: 'What MITRE eCTF is and how its hardware has changed',
   minutes: 35,
-  summary: 'Ten years of reference designs, six processor families. The platform is a variable; the year’s rules are the authority.',
+  summary:
+    'Ten years of reference designs, six processor families. The platform is a variable; the year’s rules are the authority.',
   skills: ['ectf-plat-year-map'],
   blocks: [
     `## Why the competition platform cannot be assumed in advance
@@ -24,7 +25,12 @@ Two things this course cannot give you, and says so:
 - The **authoritative wording** of a year's rules, scoring and security requirements. Those live on MITRE's rules site, [rules.ectf.mitre.org](${S.rules}), which hosts 2026 and — marked "archived past competition, for reference only" — 2024 and 2025. This track summarises what those pages say and links them; when a summary and the page differ, the page wins. No rules site was found for 2017–2023.
 - Anything official. The exercises and scenarios in this track are written for this course. They copy the *shape* of eCTF work, not its content.`,
 
-    { t: 'callout', kind: 'warn', title: 'The repositories are not where you might guess', md: `MITRE's public reference designs for 2016–2025 are under [github.com/mitre-cyber-academy](${S.mcaOrg}). The 2026 reference design is under [github.com/ectfmitre](${S.y2026}). The account \`github.com/ectf\` is **not** MITRE's: it is an unrelated account with a single 2016 repository${src('account page', S.notEctf, 'MITRE org repository list', S.mcaRepos)}. Cloning the wrong repository is a cheap mistake to make and an expensive one to discover late.` },
+    {
+      t: 'callout',
+      kind: 'warn',
+      title: 'The repositories are not where you might guess',
+      md: `MITRE's public reference designs for 2016–2025 are under [github.com/mitre-cyber-academy](${S.mcaOrg}). The 2026 reference design is under [github.com/ectfmitre](${S.y2026}). The account \`github.com/ectf\` is **not** MITRE's: it is an unrelated account with a single 2016 repository${src('account page', S.notEctf, 'MITRE org repository list', S.mcaRepos)}. Cloning the wrong repository is a cheap mistake to make and an expensive one to discover late.`,
+    },
 
     `## Year by year, from the reference repositories
 
@@ -45,10 +51,15 @@ Every row below comes from a file in that year's reference repository (README, M
 
 Sources per year: 2017${src('README', S.y2017readme, 'bootloader Makefile', S.y2017make)}; 2018${src('README', S.y2018readme, 'CARD project file', S.y2018proj)}; 2019${src('README', S.y2019readme)}; 2020${src('README', S.y2020readme)}; 2021${src('README', S.y2021readme, 'controller README', S.y2021ctrl)}; 2022${src('README', S.y2022readme, 'bootloader Makefile', S.y2022make)}; 2023${src('README', S.y2023readme, 'tools README', S.y2023tools, 'car Makefile', S.y2023make)}; 2024${src('README', S.y2024readme, 'shell.nix', S.y2024nix)}; 2025${src('README', S.y2025readme, 'Dockerfile', S.y2025docker)}; 2026${src('README', S.y2026readme, 'Dockerfile', S.y2026docker, 'firmware Makefile', S.y2026make)}. Board names for 2024–2026 are from the rules pages${src('2024 architecture', S.r24arch, '2025 board', S.r25board, '2026 board', S.r26board)}.`,
 
-    { t: 'callout', kind: 'note', title: 'What this table does not claim', md: `- The READMEs for 2017 and 2018 do not state an official theme name, and the 2019 README does not expand "MES". Those cells describe the system, nothing more.
+    {
+      t: 'callout',
+      kind: 'note',
+      title: 'What this table does not claim',
+      md: `- The READMEs for 2017 and 2018 do not state an official theme name, and the 2019 README does not expand "MES". Those cells describe the system, nothing more.
 - For 2024–2026 the board names come from the rules pages, not the repositories: a repository proves the MCU (a compiler define, a board support package), never the board in the box. The 2026 board is the example to remember — the MCU's obvious evaluation board is TI's LP-MSPM0L2228 LaunchPad, but the kit is a custom **MSP-LITO-L2228** that is not sold commercially; the rules call the LaunchPad "largely interchangeable"${src('2026 board page', S.r26board)}.
 - No rules site was found for 2017–2023; those READMEs point at older MITRE pages.
-- None of the rows is an ESP32. This course teaches on the ESP32 for reasons given in the next lesson, not because eCTF used it.` },
+- None of the rows is an ESP32. This course teaches on the ESP32 for reasons given in the next lesson, not because eCTF used it.`,
+    },
 
     `## Reading the table as an engineer
 
@@ -61,7 +72,9 @@ Sort the rows by what actually changes between years:
 
 What does *not* change: every year has a functional specification, security requirements, host tools that talk to the device over a defined interface, a build that injects per-device secrets, and a reference design that is deliberately insecure.`,
 
-    { t: 'predict', q: `Two consecutive years, 2024 and 2025, used the same MCU and the same board support package. A team member proposes reusing the 2024 build environment unchanged for 2025 "because it's the same chip". Before reading on: what, specifically, would you check first, and what do you expect to find?`,
+    {
+      t: 'predict',
+      q: `Two consecutive years, 2024 and 2025, used the same MCU and the same board support package. A team member proposes reusing the 2024 build environment unchanged for 2025 "because it's the same chip". Before reading on: what, specifically, would you check first, and what do you expect to find?`,
       reveal: `Check the build files of the two reference repositories, not the chip. You would find that almost everything around the chip changed${src('2024 shell.nix', S.y2024nix, '2025 Dockerfile', S.y2025docker)}:
 
 - Environment: Nix shell + Poetry (2024) became Docker + plain \`venv\`/pip (2025).
@@ -69,13 +82,26 @@ What does *not* change: every year has a functional specification, security requ
 - Host tools: console scripts named \`ectf_*\` (2024) became \`python -m ectf25.*\` modules (2025).
 - System shape: several boards on I2C (2024) became one Decoder board talking to the host over UART (2025).
 
-What stayed the same is narrow and worth knowing precisely: the linker layout. Both years place the MITRE bootloader at \`0x10000000\` and team firmware at \`0x1000E000\`${src('2024 firmware.ld', S.y2024ld, '2025 firmware.ld', S.y2025ld)}. "Same chip" told you one true thing and hid four changes.` },
+What stayed the same is narrow and worth knowing precisely: the linker layout. Both years place the MITRE bootloader at \`0x10000000\` and team firmware at \`0x1000E000\`${src('2024 firmware.ld', S.y2024ld, '2025 firmware.ld', S.y2025ld)}. "Same chip" told you one true thing and hid four changes.`,
+    },
 
-    { t: 'callout', kind: 'mistake', title: 'Preparing for last year’s board', md: `The common error is to treat the most recent reference design as a preview of next year. The table shows consecutive-year reuse exactly twice in ten years (TM4C123 in 2022–2023, MAX78000 in 2024–2025), and in both cases the tooling or the hardware mode changed anyway. Use old reference designs to practise *the process* — reading a spec, finding the trust boundary, building reproducibly — and treat every chip-specific fact as provisional until the current year's kit and rules are in your hands.` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Preparing for last year’s board',
+      md: `The common error is to treat the most recent reference design as a preview of next year. The table shows consecutive-year reuse exactly twice in ten years (TM4C123 in 2022–2023, MAX78000 in 2024–2025), and in both cases the tooling or the hardware mode changed anyway. Use old reference designs to practise *the process* — reading a spec, finding the trust boundary, building reproducibly — and treat every chip-specific fact as provisional until the current year's kit and rules are in your hands.`,
+    },
 
-    { t: 'callout', kind: 'decision', title: 'Why this track goes deep on three platforms only', md: `It would be possible to give every year a chapter. This track instead covers the ESP32 (the board this course's labs use), the MAX78000 (eCTF 2024 and 2025) and the MSPM0L2228 (eCTF 2026). Three is enough to make every comparison three-sided — Xtensa/RISC-V vs Cortex-M4F vs Cortex-M0+ — and the two eCTF parts are the ones whose reference repositories and SDKs were actually read for the fact sheet. The older years are evidence for one claim only: the platform changes.` },
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Why this track goes deep on three platforms only',
+      md: `It would be possible to give every year a chapter. This track instead covers the ESP32 (the board this course's labs use), the MAX78000 (eCTF 2024 and 2025) and the MSPM0L2228 (eCTF 2026). Three is enough to make every comparison three-sided — Xtensa/RISC-V vs Cortex-M4F vs Cortex-M0+ — and the two eCTF parts are the ones whose reference repositories and SDKs were actually read for the fact sheet. The older years are evidence for one claim only: the platform changes.`,
+    },
 
-    { t: 'exercise', prompt: `Without opening a browser, use the table to answer: in how many of the ten years 2017–2026 could a team have completed the *reference* build and flash flow using only \`arm-none-eabi-gcc\` and OpenOCD, with no vendor-specific build or flashing tool? Write the number, then justify each year you counted.`,
+    {
+      t: 'exercise',
+      prompt: `Without opening a browser, use the table to answer: in how many of the ten years 2017–2026 could a team have completed the *reference* build and flash flow using only \`arm-none-eabi-gcc\` and OpenOCD, with no vendor-specific build or flashing tool? Write the number, then justify each year you counted.`,
       hints: [
         `Go row by row and ask two questions: is the core an Arm microcontroller at all, and does the row name a tool that is not GCC/OpenOCD as part of the reference flow?`,
         `2017 is AVR. 2018 uses PSoC Creator. 2019 and 2020 are Zynq boards built with PetaLinux/Vivado. 2021 is emulated (nothing to flash). 2024 and 2025 flash through a MITRE bootloader, and 2024 uses an Analog Devices OpenOCD fork. 2026 uses TI Arm Clang.`,
@@ -90,7 +116,8 @@ What stayed the same is narrow and worth knowing precisely: the linker layout. B
 - 2026: the reference design compiles with TI Arm Clang, not \`arm-none-eabi-gcc\`, and the MITRE bootloader is installed with TI UniFlash.
 
 If you answered 1 (for 2023) you read the table carefully; the difference is whether "recommended" counts. Either way the transferable conclusion is the same: a generic toolchain is necessary background, and each year adds something you have to learn from that year's documents.`,
-      answer: { type: 'number', value: 0, tol: 1 } },
+      answer: { type: 'number', value: 0, tol: 1 },
+    },
 
     `## What the security requirements looked like, 2024–2026
 
@@ -118,58 +145,161 @@ Every row is a statement about what an attacker must **not** achieve, and none n
 
 Task: assume next year's kit is announced with only a part number you have never seen. From the pattern above, and before you have any documents, write down the list of questions whose answers you will need in the first two days. A good list has at least: core and instruction set; flash and RAM base addresses and sizes; who owns the first bytes of flash (a provided bootloader, or you); how firmware is transferred (debug probe, serial bootloader, mass storage); compiler and SDK version pinned by the reference build; how per-device secrets get into the image; which interfaces the host tools use; and which hardware security features exist *and are permitted by the rules*. Lesson 6 turns that list into a procedure, and the lab makes you run it.`,
 
-    { t: 'refs', items: [
-      { title: 'MITRE eCTF reference designs, 2016–2025 (mitre-cyber-academy)', url: S.mcaRepos },
-      { title: 'MITRE eCTF 2026 insecure example (ectfmitre)', url: S.y2026 },
-      { title: 'MITRE eCTF rules site (2026; 2024 and 2025 archived)', url: S.rules, note: 'The authority for those years’ rules.' },
-      { title: 'eCTF 2026 security requirements', url: S.r26sec },
-      { title: 'eCTF 2025 security requirements', url: S.r25sec },
-      { title: 'eCTF 2024 security requirements', url: S.r24sec },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        { title: 'MITRE eCTF reference designs, 2016–2025 (mitre-cyber-academy)', url: S.mcaRepos },
+        { title: 'MITRE eCTF 2026 insecure example (ectfmitre)', url: S.y2026 },
+        {
+          title: 'MITRE eCTF rules site (2026; 2024 and 2025 archived)',
+          url: S.rules,
+          note: 'The authority for those years’ rules.',
+        },
+        { title: 'eCTF 2026 security requirements', url: S.r26sec },
+        { title: 'eCTF 2025 security requirements', url: S.r25sec },
+        { title: 'eCTF 2024 security requirements', url: S.r24sec },
+      ],
+    },
   ],
   quiz: [
-    { kind: 'concept', q: `A classmate says "eCTF is an Arm Cortex-M competition". Which evidence from the reference repositories best tests that claim?`,
+    {
+      kind: 'concept',
+      q: `A classmate says "eCTF is an Arm Cortex-M competition". Which evidence from the reference repositories best tests that claim?`,
       choices: [
-        { t: 'The 2017 bootloader Makefile sets `MCU = atmega1284p`, an 8-bit AVR, not an Arm part', ok: true, why: 'A universal claim is tested by looking for a counter-example. An AVR is outside the Cortex-M family, and the 2019–2020 Zynq boards running Linux are too.' },
-        { t: 'The 2023 README recommends the Arm GNU toolchain and OpenOCD for development', why: 'One year recommending an Arm toolchain supports the claim for that year only; a general claim needs a check against every year.' },
-        { t: 'The 2021 design runs its controller under `qemu-system-arm` rather than on a board', why: 'That shows an Arm target was emulated in one year; it says nothing about the years that used other families.' },
-        { t: 'The 2026 Makefile passes `-mcpu=cortex-m0plus` to the TI Arm Clang compiler', why: 'This confirms the claim for one year. A universal statement is tested by looking for counter-examples, not confirming instances.' },
-      ] },
-    { kind: 'arch', q: `In 2024 and 2025 team firmware is linked at \`0x1000E000\` although MAX78000 flash begins at \`0x10000000\`. What does that gap tell you about how firmware reaches the board in those years?`,
+        {
+          t: 'The 2017 bootloader Makefile sets `MCU = atmega1284p`, an 8-bit AVR, not an Arm part',
+          ok: true,
+          why: 'A universal claim is tested by looking for a counter-example. An AVR is outside the Cortex-M family, and the 2019–2020 Zynq boards running Linux are too.',
+        },
+        {
+          t: 'The 2023 README recommends the Arm GNU toolchain and OpenOCD for development',
+          why: 'One year recommending an Arm toolchain supports the claim for that year only; a general claim needs a check against every year.',
+        },
+        {
+          t: 'The 2021 design runs its controller under `qemu-system-arm` rather than on a board',
+          why: 'That shows an Arm target was emulated in one year; it says nothing about the years that used other families.',
+        },
+        {
+          t: 'The 2026 Makefile passes `-mcpu=cortex-m0plus` to the TI Arm Clang compiler',
+          why: 'This confirms the claim for one year. A universal statement is tested by looking for counter-examples, not confirming instances.',
+        },
+      ],
+    },
+    {
+      kind: 'arch',
+      q: `In 2024 and 2025 team firmware is linked at \`0x1000E000\` although MAX78000 flash begins at \`0x10000000\`. What does that gap tell you about how firmware reaches the board in those years?`,
       choices: [
-        { t: 'Something else owns the first 0xE000 bytes and is what receives and starts your image', ok: true, why: 'The linker scripts name that region BOOTLOADER: the MITRE bootloader lives there, and team images are transferred through it rather than written from the base of flash.' },
-        { t: 'The first 0xE000 bytes of flash are factory test data on that part and must be skipped by every application', why: 'Linker regions express ownership decisions made by a design, not properties of the silicon; look at what the region is called in the script.' },
-        { t: 'The vector table of every Cortex-M4 must sit 0xE000 above the flash base', why: 'The architecture does not fix such an offset; where the table sits is a property of the particular boot arrangement.' },
-        { t: 'The RISC-V core boots from the first 0xE000 bytes, so the Arm core’s code has to start after it', why: 'Nothing in the linker script assigns that region to the second core; the region’s name says what it is for.' },
-      ] },
-    { kind: 'concept', q: `Before the 2026 kit arrives, a teammate orders spare boards. The reference Makefile says \`-D__MSPM0L2228__\`, so they buy TI’s LP-MSPM0L2228 LaunchPad and assume it *is* the competition board. What does the evidence support?`,
+        {
+          t: 'Something else owns the first 0xE000 bytes and is what receives and starts your image',
+          ok: true,
+          why: 'The linker scripts name that region BOOTLOADER: the MITRE bootloader lives there, and team images are transferred through it rather than written from the base of flash.',
+        },
+        {
+          t: 'The first 0xE000 bytes of flash are factory test data on that part and must be skipped by every application',
+          why: 'Linker regions express ownership decisions made by a design, not properties of the silicon; look at what the region is called in the script.',
+        },
+        {
+          t: 'The vector table of every Cortex-M4 must sit 0xE000 above the flash base',
+          why: 'The architecture does not fix such an offset; where the table sits is a property of the particular boot arrangement.',
+        },
+        {
+          t: 'The RISC-V core boots from the first 0xE000 bytes, so the Arm core’s code has to start after it',
+          why: 'Nothing in the linker script assigns that region to the second core; the region’s name says what it is for.',
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `Before the 2026 kit arrives, a teammate orders spare boards. The reference Makefile says \`-D__MSPM0L2228__\`, so they buy TI’s LP-MSPM0L2228 LaunchPad and assume it *is* the competition board. What does the evidence support?`,
       choices: [
-        { t: 'The Makefile proves the MCU only; the rules name a custom board, the MSP-LITO-L2228', ok: true, why: 'A compiler define identifies the chip. The board in the kit is defined by the rules, which describe the LaunchPad as "largely interchangeable" — close, with a different button, LED and probe arrangement.' },
-        { t: 'The Makefile define identifies the board as well, since each TI microcontroller has exactly one evaluation board', why: 'A microcontroller can sit on any number of boards. The define selects device headers, not a PCB.' },
-        { t: 'The LaunchPad cannot be used at all, because eCTF firmware only runs on boards supplied by MITRE', why: 'The rules provide a separate bootloader build for LaunchPad boards, so they are usable; they are just not identical.' },
-        { t: 'Nothing can be known about the 2026 hardware until the physical kit has been opened and inspected', why: 'The rules site and the reference repository are public and state both the MCU and the board before any kit arrives.' },
-      ] },
-    { kind: 'security', q: `You are asked to practise for an upcoming eCTF by attacking the 2023 PARED reference design. Which framing is correct?`,
+        {
+          t: 'The Makefile proves the MCU only; the rules name a custom board, the MSP-LITO-L2228',
+          ok: true,
+          why: 'A compiler define identifies the chip. The board in the kit is defined by the rules, which describe the LaunchPad as "largely interchangeable" — close, with a different button, LED and probe arrangement.',
+        },
+        {
+          t: 'The Makefile define identifies the board as well, since each TI microcontroller has exactly one evaluation board',
+          why: 'A microcontroller can sit on any number of boards. The define selects device headers, not a PCB.',
+        },
+        {
+          t: 'The LaunchPad cannot be used at all, because eCTF firmware only runs on boards supplied by MITRE',
+          why: 'The rules provide a separate bootloader build for LaunchPad boards, so they are usable; they are just not identical.',
+        },
+        {
+          t: 'Nothing can be known about the 2026 hardware until the physical kit has been opened and inspected',
+          why: 'The rules site and the reference repository are public and state both the MCU and the board before any kit arrives.',
+        },
+      ],
+    },
+    {
+      kind: 'security',
+      q: `You are asked to practise for an upcoming eCTF by attacking the 2023 PARED reference design. Which framing is correct?`,
       choices: [
-        { t: 'Attack your own build of it, on hardware or emulation you control, to practise the method', ok: true, why: 'Reference designs are intentionally vulnerable and public, which makes them legitimate practice targets when you run them yourself. Expect next year’s platform and system to differ.' },
-        { t: 'Its vulnerabilities will reappear in this year’s designs, so memorise the list', why: 'Each year has a new system and new requirements; the transferable part is the method of finding weaknesses, not the list.' },
-        { t: 'It is representative of how production car key fobs are built, so findings apply to real vehicles', why: 'It is a teaching design built to be insecure; drawing conclusions about commercial products from it is unsupported.' },
-        { t: 'Because the code is public, any device running similar firmware is a fair target for the same attacks', why: 'Authorisation comes from owning the target or having permission, never from the availability of example code.' },
-      ] },
-    { kind: 'concept', q: `Across the ten years, which element of the competition setup has been the most stable?`,
+        {
+          t: 'Attack your own build of it, on hardware or emulation you control, to practise the method',
+          ok: true,
+          why: 'Reference designs are intentionally vulnerable and public, which makes them legitimate practice targets when you run them yourself. Expect next year’s platform and system to differ.',
+        },
+        {
+          t: 'Its vulnerabilities will reappear in this year’s designs, so memorise the list',
+          why: 'Each year has a new system and new requirements; the transferable part is the method of finding weaknesses, not the list.',
+        },
+        {
+          t: 'It is representative of how production car key fobs are built, so findings apply to real vehicles',
+          why: 'It is a teaching design built to be insecure; drawing conclusions about commercial products from it is unsupported.',
+        },
+        {
+          t: 'Because the code is public, any device running similar firmware is a fair target for the same attacks',
+          why: 'Authorisation comes from owning the target or having permission, never from the availability of example code.',
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `Across the ten years, which element of the competition setup has been the most stable?`,
       choices: [
-        { t: 'A functional specification, security requirements and an insecure reference design', ok: true, why: 'Every repository has this shape, whatever the chip: a reference implementation, host-side tools and a defined interface between them.' },
-        { t: 'The use of Docker containers to make every reference build reproducible', why: 'Vagrant, Nix and vendor IDEs all appear in the table; containerisation was used in some years, not all.' },
-        { t: 'Flashing team firmware over a debug probe with a recent OpenOCD', why: 'Flashing has used ISP programmers, SD cards, vendor tools and serial bootloaders in different years.' },
-        { t: 'A 32-bit microcontroller with at least 256 KB of internal flash', why: 'The 2017 part is 8-bit and two years used Linux-class boards booting from SD; memory size is not a constant.' },
-      ] },
-    { kind: 'security', q: `eCTF 2025 SR2 says a Decoder decodes only genuine frames from its own Satellite System; SR3 says it decodes only frames with strictly increasing timestamps. An attacker records a genuine frame and sends it again an hour later. Which requirement is the one that forbids decoding it?`,
+        {
+          t: 'A functional specification, security requirements and an insecure reference design',
+          ok: true,
+          why: 'Every repository has this shape, whatever the chip: a reference implementation, host-side tools and a defined interface between them.',
+        },
+        {
+          t: 'The use of Docker containers to make every reference build reproducible',
+          why: 'Vagrant, Nix and vendor IDEs all appear in the table; containerisation was used in some years, not all.',
+        },
+        {
+          t: 'Flashing team firmware over a debug probe with a recent OpenOCD',
+          why: 'Flashing has used ISP programmers, SD cards, vendor tools and serial bootloaders in different years.',
+        },
+        {
+          t: 'A 32-bit microcontroller with at least 256 KB of internal flash',
+          why: 'The 2017 part is 8-bit and two years used Linux-class boards booting from SD; memory size is not a constant.',
+        },
+      ],
+    },
+    {
+      kind: 'security',
+      q: `eCTF 2025 SR2 says a Decoder decodes only genuine frames from its own Satellite System; SR3 says it decodes only frames with strictly increasing timestamps. An attacker records a genuine frame and sends it again an hour later. Which requirement is the one that forbids decoding it?`,
       choices: [
-        { t: 'SR3: the replayed frame is authentic, but its timestamp does not increase', ok: true, why: 'A replayed frame carries a valid proof of origin, so an authenticity check passes. Only a freshness rule — here, timestamps that must increase — rejects it.' },
-        { t: 'SR2: a frame that has been sent before is no longer a genuine frame from the satellite', why: 'Genuineness concerns who produced the frame. A bit-for-bit copy of a real frame was produced by the real system.' },
-        { t: 'Neither: both requirements are met, because the frame was valid when it was first transmitted', why: 'SR3 is evaluated when the frame arrives at the decoder, against the timestamps it has already seen.' },
-        { t: 'Both equally: authenticity and freshness are two names for the same property', why: 'They are separate properties with separate mechanisms; a design can have either one without the other.' },
-      ] },
+        {
+          t: 'SR3: the replayed frame is authentic, but its timestamp does not increase',
+          ok: true,
+          why: 'A replayed frame carries a valid proof of origin, so an authenticity check passes. Only a freshness rule — here, timestamps that must increase — rejects it.',
+        },
+        {
+          t: 'SR2: a frame that has been sent before is no longer a genuine frame from the satellite',
+          why: 'Genuineness concerns who produced the frame. A bit-for-bit copy of a real frame was produced by the real system.',
+        },
+        {
+          t: 'Neither: both requirements are met, because the frame was valid when it was first transmitted',
+          why: 'SR3 is evaluated when the frame arrives at the decoder, against the timestamps it has already seen.',
+        },
+        {
+          t: 'Both equally: authenticity and freshness are two names for the same property',
+          why: 'They are separate properties with separate mechanisms; a design can have either one without the other.',
+        },
+      ],
+    },
   ],
 };
 
@@ -177,7 +307,8 @@ const esp32 = {
   id: 'ectf-plat-esp32',
   title: 'ESP32 as the introductory platform',
   minutes: 40,
-  summary: 'A cheap board with real secure boot, flash encryption and eFuses to learn on — and a different machine from any eCTF kit.',
+  summary:
+    'A cheap board with real secure boot, flash encryption and eFuses to learn on — and a different machine from any eCTF kit.',
   skills: ['ectf-plat-esp32-security'],
   blocks: [
     `## Why this course practises on the ESP32
@@ -201,7 +332,13 @@ The core names come from the datasheets, not the configuration files: the ESP32 
 
 Neither Xtensa nor RISC-V is Arm. The eCTF 2024–2025 part (MAX78000) and the eCTF 2026 part (MSPM0L2228) both have an Arm Cortex-M core as their main processor (lessons 3 and 4). So the ESP32 already differs from those kits at the level of the instruction set, the exception model and the debugger.`,
 
-    { t: 'widget', name: 'mcu-block-diagram', props: { platform: 'esp32' }, caption: 'Click through the ESP32 blocks. Note what is on the chip and what is outside it — in particular, where program flash lives.' },
+    {
+      t: 'widget',
+      name: 'mcu-block-diagram',
+      props: { platform: 'esp32' },
+      caption:
+        'Click through the ESP32 blocks. Note what is on the chip and what is outside it — in particular, where program flash lives.',
+    },
 
     `## Where the code lives: external flash
 
@@ -214,7 +351,13 @@ This one fact shapes the whole security design. Anyone with a soldering iron or 
 
 They answer different threats — confidentiality of stored code and data versus authenticity of what runs — and are usually enabled together.`,
 
-    { t: 'widget', name: 'memory-map', props: { platform: 'esp32' }, caption: 'Find the regions that are backed by external flash through the cache, and the ones that are internal RAM or mask ROM.' },
+    {
+      t: 'widget',
+      name: 'memory-map',
+      props: { platform: 'esp32' },
+      caption:
+        'Find the regions that are backed by external flash through the cache, and the ones that are internal RAM or mask ROM.',
+    },
 
     `## Boot chain and Secure Boot V2
 
@@ -224,7 +367,12 @@ After reset, code in the mask ROM (\`0x40000000\`–\`0x40070000\` on the ESP32$
 
 The trust anchor is the part an attacker cannot rewrite: the mask ROM and the [[eFuse]] bits that hold (a digest of) the public key and the enable flags.`,
 
-    { t: 'widget', name: 'boot-sequence', props: { platform: 'esp32' }, caption: 'Step from reset to app. At each stage ask: who verified this stage, and with what key stored where?' },
+    {
+      t: 'widget',
+      name: 'boot-sequence',
+      props: { platform: 'esp32' },
+      caption: 'Step from reset to app. At each stage ask: who verified this stage, and with what key stored where?',
+    },
 
     `## Flash encryption: two different schemes under one name
 
@@ -235,24 +383,50 @@ Source for both${src('flash-encryption.rst', S.idfFe)}.
 
 Two consequences an engineer should draw without being told. First, a tutorial written for one family member can be wrong for another even though both say "flash encryption". Second, neither scheme authenticates: encryption stops reading, it does not stop an attacker *changing* ciphertext. That is secure boot's job.`,
 
-    { t: 'callout', kind: 'security', title: 'eFuses are one-way, and fault injection is a documented limit', md: `eFuse bits can be programmed once and not cleared. That is what makes them a trust anchor, and also what makes a mistake permanent: a board with secure boot enabled against a key you have lost is finished. Practise the whole flow on a board you are prepared to lose, and read the ESP-IDF security guides end to end first.
+    {
+      t: 'callout',
+      kind: 'security',
+      title: 'eFuses are one-way, and fault injection is a documented limit',
+      md: `eFuse bits can be programmed once and not cleared. That is what makes them a trust anchor, and also what makes a mistake permanent: a board with secure boot enabled against a key you have lost is finished. Practise the whole flow on a board you are prepared to lose, and read the ESP-IDF security guides end to end first.
 
 Hardware protections also have published limits. Espressif's own vulnerability list records CVE-2023-35818, advisory AR2023-005: bypassing Secure Boot and Flash Encryption using electromagnetic fault injection, applicable to ESP32 chip revisions v3.0/v3.1${src('vulnerabilities.rst', S.idfVuln)}. Two earlier advisories concern older silicon: CVE-2019-15894 (fault injection bypasses the Secure Boot digest check at start-up) and CVE-2019-17391 (a fault just after reset defeats eFuse read protection and exposes the flash-encryption and secure-boot keys). For the second, Espressif states there is no software mitigation for deployed parts and that the ESP32-D0WD-V3 "has checks in ROM which prevent this attack"${src('CVE-2019-15894 advisory', S.espAdv15894, 'CVE-2019-17391 advisory', S.espAdv17391)}.
 
 Put those together carefully. Revision 3 closed *those two* attacks; AR2023-005 then showed a different fault-injection attack on revision 3 itself, and says there is "no immediate mitigation". So "V3 fixes fault injection" is false. The accurate sentence is: V3 has ROM checks against the 2019 attacks and is still subject to the 2023 one. (The researchers' own write-ups and the NVD entries were not read for this course; the statements above are Espressif's.)
 
-Defence, and how to check it: treat physical access as a threat-model decision, not something secure boot makes disappear; keep long-term secrets off devices that will be in an attacker's hands where the design allows; and verify eFuse state on your own board with the read-only summary command in Espressif's esptool suite (confirm the exact command name in the [esptool repository](${S.esptool})).` },
+Defence, and how to check it: treat physical access as a threat-model decision, not something secure boot makes disappear; keep long-term secrets off devices that will be in an attacker's hands where the design allows; and verify eFuse state on your own board with the read-only summary command in Espressif's esptool suite (confirm the exact command name in the [esptool repository](${S.esptool})).`,
+    },
 
-    { t: 'callout', kind: 'mistake', title: 'Assuming GPIO is GPIO', md: `On the original ESP32, GPIO0, 2, 5, 12 and 15 are strapping pins sampled at reset; GPIO34–39 are input-only with no software pull resistors; GPIO12–15 are the JTAG pins; and ADC2 pins cannot be used while Wi-Fi is in use${src('ESP-IDF GPIO reference', S.idfGpio)}. A circuit that pulls a strapping pin the wrong way stops the board booting. None of these particular rules carries over to a MAX78000 or an MSPM0 — but every chip has *some* list like this, and finding it is a first-day job.` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Assuming GPIO is GPIO',
+      md: `On the original ESP32, GPIO0, 2, 5, 12 and 15 are strapping pins sampled at reset; GPIO34–39 are input-only with no software pull resistors; GPIO12–15 are the JTAG pins; and ADC2 pins cannot be used while Wi-Fi is in use${src('ESP-IDF GPIO reference', S.idfGpio)}. A circuit that pulls a strapping pin the wrong way stops the board booting. None of these particular rules carries over to a MAX78000 or an MSPM0 — but every chip has *some* list like this, and finding it is a first-day job.`,
+    },
 
-    { t: 'predict', q: `You have a working flashing script for an original ESP32 that writes the second-stage bootloader at offset 0x1000, the partition table at 0x8000 and the app at 0x10000. You point the same script, unchanged, at an ESP32-C3 board with a bootloader built for the C3. What happens at reset, and why?`,
+    {
+      t: 'predict',
+      q: `You have a working flashing script for an original ESP32 that writes the second-stage bootloader at offset 0x1000, the partition table at 0x8000 and the app at 0x10000. You point the same script, unchanged, at an ESP32-C3 board with a bootloader built for the C3. What happens at reset, and why?`,
       choices: [
-        { t: 'The ROM finds no valid bootloader where it looks, so the board does not start the app', ok: true, why: 'The C3 ROM expects the second-stage bootloader at flash offset 0x0. The image written at 0x1000 is intact but the ROM never looks there.' },
-        { t: 'It boots normally, because the ROM scans the flash for a valid bootloader header and starts it', why: 'The ROM does not search. The bootloader offset is a fixed property of each chip’s ROM.' },
-        { t: 'The bootloader starts, but it ignores the partition table and so cannot find the app', why: 'The partition table is read by the second-stage bootloader, which has to be found and started first.' },
-        { t: 'The C3’s ROM rejects the image, because the script was written for an Xtensa chip', why: 'The bootloader was built for the right chip, and a flashing script has no instruction set; think about where the ROM reads from.' },
+        {
+          t: 'The ROM finds no valid bootloader where it looks, so the board does not start the app',
+          ok: true,
+          why: 'The C3 ROM expects the second-stage bootloader at flash offset 0x0. The image written at 0x1000 is intact but the ROM never looks there.',
+        },
+        {
+          t: 'It boots normally, because the ROM scans the flash for a valid bootloader header and starts it',
+          why: 'The ROM does not search. The bootloader offset is a fixed property of each chip’s ROM.',
+        },
+        {
+          t: 'The bootloader starts, but it ignores the partition table and so cannot find the app',
+          why: 'The partition table is read by the second-stage bootloader, which has to be found and started first.',
+        },
+        {
+          t: 'The C3’s ROM rejects the image, because the script was written for an Xtensa chip',
+          why: 'The bootloader was built for the right chip, and a flashing script has no instruction set; think about where the ROM reads from.',
+        },
       ],
-      reveal: `The ROM-fixed bootloader offset is \`0x1000\` on the original ESP32 and \`0x0\` on the S3, C3 and C6${src('ROM caps, ESP32', S.idfRom32, 'ROM caps, C3', S.idfRomC3)}. Same vendor, same SDK, same word "ESP32" on the box — different offset. If two members of one family differ in where the first-stage loader looks, assume nothing about a chip from a different vendor.` },
+      reveal: `The ROM-fixed bootloader offset is \`0x1000\` on the original ESP32 and \`0x0\` on the S3, C3 and C6${src('ROM caps, ESP32', S.idfRom32, 'ROM caps, C3', S.idfRomC3)}. Same vendor, same SDK, same word "ESP32" on the box — different offset. If two members of one family differ in where the first-stage loader looks, assume nothing about a chip from a different vendor.`,
+    },
 
     `## Why it is a good learning board
 
@@ -271,9 +445,16 @@ Defence, and how to check it: treat physical access as a threat-model decision, 
 | Who chooses the security features? | You, in ESP-IDF configuration | The competition rules decide what you may enable; a feature the chip has can be off-limits |
 | What runs underneath? | ESP-IDF, which is built on FreeRTOS | The eCTF reference designs are structured around the vendor SDK for that year; whether an RTOS is used is a per-year, per-team decision to check |`,
 
-    { t: 'callout', kind: 'decision', title: 'Learn the mechanism on the ESP32, then re-derive the facts', md: `The alternative would be to learn directly on a past competition board. That gives accurate facts for one year and the same transfer problem next year, at higher cost and with thinner public material. The choice here is to learn the *mechanisms* — a ROM that anchors trust, keys in one-time-programmable storage, a verified boot chain, encrypted storage, debug lock-down — where they are cheapest to practise, and then to practise re-deriving the chip-specific facts for the MAX78000 and MSPM0L2228 from their own documents.` },
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Learn the mechanism on the ESP32, then re-derive the facts',
+      md: `The alternative would be to learn directly on a past competition board. That gives accurate facts for one year and the same transfer problem next year, at higher cost and with thinner public material. The choice here is to learn the *mechanisms* — a ROM that anchors trust, keys in one-time-programmable storage, a verified boot chain, encrypted storage, debug lock-down — where they are cheapest to practise, and then to practise re-deriving the chip-specific facts for the MAX78000 and MSPM0L2228 from their own documents.`,
+    },
 
-    { t: 'exercise', prompt: `An ESP32-based product stores a per-device secret in its application image. The team enables flash encryption but not secure boot, arguing "the attacker cannot read the flash, so they cannot learn the secret or do anything useful". Using only what this lesson has said about what each feature does, describe one concrete attack the team has not ruled out, and say which feature addresses it.`,
+    {
+      t: 'exercise',
+      prompt: `An ESP32-based product stores a per-device secret in its application image. The team enables flash encryption but not secure boot, arguing "the attacker cannot read the flash, so they cannot learn the secret or do anything useful". Using only what this lesson has said about what each feature does, describe one concrete attack the team has not ruled out, and say which feature addresses it.`,
       hints: [
         `Separate the two properties: who can *read* stored bytes, and who decides *what code runs*.`,
         `Flash encryption as described here does not authenticate. What can someone with physical access to the flash chip still do to its contents, even without understanding them?`,
@@ -281,7 +462,8 @@ Defence, and how to check it: treat physical access as a threat-model decision, 
       ],
       solution: `Flash encryption gives confidentiality of the stored bytes; it does not decide what the CPU is allowed to execute. Without secure boot nothing verifies the bootloader or app before they run, so the remaining attack is on **authenticity**: an attacker with access to the flash chip (or to the download interface, if it has not been restricted) tries to get the device to run code of their choosing, and that code runs with the device's own decryption in effect, so it can simply output the secret. How much work that takes depends on details — whether the attacker can produce validly encrypted content, whether download mode has been locked down — which is exactly why "they cannot read it" is not an argument. Modifying ciphertext to corrupt or roll back code is also not prevented by encryption alone.
 
-The feature that addresses it is **secure boot**: the ROM verifies the second-stage bootloader and the bootloader verifies the app, so unsigned code does not run. The general rule: confidentiality and authenticity are separate properties and each needs its own mechanism. To verify the defence on a board you own, enable both, then confirm that an unsigned image is refused at boot and that the eFuse summary shows the enable bits set.` },
+The feature that addresses it is **secure boot**: the ROM verifies the second-stage bootloader and the bootloader verifies the app, so unsigned code does not run. The general rule: confidentiality and authenticity are separate properties and each needs its own mechanism. To verify the defence on a board you own, enable both, then confirm that an unsigned image is refused at boot and that the eFuse summary shows the enable bits set.`,
+    },
 
     `## Working on the board: pins, electrical limits and interfaces
 
@@ -306,7 +488,13 @@ Two things that table does **not** contain, although you will read both online: 
 
 **ADC.** Two 12-bit SAR ADCs. The reference is 1100 mV by design and varies from chip to chip, which is why ESP-IDF has a calibration layer. The usable input range depends on the attenuation setting (datasheet Table 4-4): 100–950 mV, 100–1250 mV, 150–1750 mV and 150–2450 mV for attenuation 0 to 3${src('ESP32 datasheet v5.3', S.esp32ds, 'adc_calibration.rst', S.idfAdcCal)}. The ADC does not read down to 0 V or up to 3.3 V.`,
 
-    { t: 'code', lang: 'c', status: 'idf-checked', caption: 'Configuring one output and one input with the ESP-IDF v6.1 GPIO driver. Each call and constant was checked against driver/gpio.h; the fragment was not compiled as a program or run on a board.', code: String.raw`#include "driver/gpio.h"
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'idf-checked',
+      caption:
+        'Configuring one output and one input with the ESP-IDF v6.1 GPIO driver. Each call and constant was checked against driver/gpio.h; the fragment was not compiled as a program or run on a board.',
+      code: String.raw`#include "driver/gpio.h"
 
 void pins_init(void)
 {
@@ -333,10 +521,20 @@ void pins_init(void)
     (void)pressed;
 }`,
       explain: [
-        { lines: '5-12', md: '`pin_bit_mask` is a 64-bit mask, one bit per GPIO number, so one call can configure several pins. `gpio_config` routes the pad to the GPIO function and enables its output driver. GPIO4 is chosen because it is not a strapping pin, not a flash pin and not input-only.' },
-        { lines: '14-21', md: 'An input with the internal pull-up (about 45 kΩ) enabled: the pin reads 1 when the button is open and 0 when the button connects it to ground. The same code on GPIO34–39 would leave the pin floating, because those pads have no internal pull resistors.' },
-        { lines: '23-24', md: '`gpio_set_level` writes the output register; `gpio_get_level` samples the pad. "Pressed" is level 0 because the button pulls the pin low.' },
-      ] },
+        {
+          lines: '5-12',
+          md: '`pin_bit_mask` is a 64-bit mask, one bit per GPIO number, so one call can configure several pins. `gpio_config` routes the pad to the GPIO function and enables its output driver. GPIO4 is chosen because it is not a strapping pin, not a flash pin and not input-only.',
+        },
+        {
+          lines: '14-21',
+          md: 'An input with the internal pull-up (about 45 kΩ) enabled: the pin reads 1 when the button is open and 0 when the button connects it to ground. The same code on GPIO34–39 would leave the pin floating, because those pads have no internal pull resistors.',
+        },
+        {
+          lines: '23-24',
+          md: '`gpio_set_level` writes the output register; `gpio_get_level` samples the pad. "Pressed" is level 0 because the button pulls the pin low.',
+        },
+      ],
+    },
 
     `## Development environment, build and flash
 
@@ -360,7 +558,9 @@ You should see the ROM's boot messages, then the second-stage bootloader's log, 
 - Inputs are limited to VDD + 0.3 V; the ADC covers roughly 0.1–2.45 V at most and needs calibration.
 - eFuse changes are permanent, and published fault-injection attacks exist for every revision of the original ESP32.`,
 
-    { t: 'exercise', prompt: `A sensor board powered from 1.8 V drives a logic output straight into an ESP32 GPIO. The ESP32's VDD is 3.3 V. Using the datasheet thresholds in this lesson: (a) what is the lowest input voltage the ESP32 is guaranteed to read as a 1? Enter it in volts. (b) Will the sensor's "high" of at most 1.8 V be read reliably? (c) Is the ESP32's own output high safe for the sensor's 1.8 V input?`,
+    {
+      t: 'exercise',
+      prompt: `A sensor board powered from 1.8 V drives a logic output straight into an ESP32 GPIO. The ESP32's VDD is 3.3 V. Using the datasheet thresholds in this lesson: (a) what is the lowest input voltage the ESP32 is guaranteed to read as a 1? Enter it in volts. (b) Will the sensor's "high" of at most 1.8 V be read reliably? (c) Is the ESP32's own output high safe for the sensor's 1.8 V input?`,
       hints: [
         `Which row of the table tells you what the *input* needs, as opposed to what the output delivers?`,
         `V_IH is at least 0.75 × VDD. The region between V_IL and V_IH is not guaranteed to read as either level.`,
@@ -373,68 +573,171 @@ You should see the ROM's boot messages, then the second-stage bootloader's log, 
 (c) Not without checking the sensor's datasheet: the ESP32 drives at least 0.8 × 3.3 V = 2.64 V, well above a 1.8 V supply. Unless the sensor's inputs are specified to tolerate that, it needs level shifting in this direction too.
 
 The fix is a level shifter (or a sensor variant with 3.3 V I/O). The method transfers to any chip: find V_IH and V_IL as fractions of the supply in the DC characteristics table, compute them for *your* supply, and compare with the other device's guaranteed output levels — both directions.`,
-      answer: { type: 'number', value: 2.475, tol: 0.03, unit: 'V' } },
+      answer: { type: 'number', value: 2.475, tol: 0.03, unit: 'V' },
+    },
 
     `## Harder application
 
 Take the table "why it is not a substitute" and turn each row into a question you could answer about *any* chip in ten minutes with its documentation: where is the program stored; what core; how is firmware installed; who is allowed to turn on which security feature; what software layer sits under the application. Then answer them for the ESP32-C3 using only the sources cited in this lesson, noting for each answer the file it came from. Lessons 3 and 4 answer the same questions for the two eCTF parts, and lesson 5 puts the three side by side.`,
 
-    { t: 'refs', items: [
-      { title: 'ESP-IDF v6.1: Secure Boot V2', url: S.idfSb2 },
-      { title: 'ESP-IDF v6.1: Flash encryption', url: S.idfFe },
-      { title: 'ESP-IDF v6.1: Security vulnerabilities list (includes AR2023-005 / CVE-2023-35818)', url: S.idfVuln },
-      { title: 'ESP-IDF v6.1: ESP32 GPIO notes (strapping pins, input-only pins, ADC2)', url: S.idfGpio },
-      { title: 'ESP-IDF v6.1: ESP32 memory map (soc.h)', url: S.idfSoc },
-      { title: 'ESP32 Series Datasheet (v5.3): core, DC characteristics (Table 5-3), ADC (Table 4-4)', url: S.esp32ds },
-      { title: 'Espressif advisory: fault injection and eFuse protections (CVE-2019-17391)', url: S.espAdv17391 },
-      { title: 'Espressif advisory: fault injection and Secure Boot (CVE-2019-15894)', url: S.espAdv15894 },
-      { title: 'ESP-IDF v6.1: JTAG debugging guide', url: S.idfJtag },
-      { title: 'ESP-IDF Programming Guide (rendered; "stable" showed v6.1.1 when checked)', url: S.idfGuide },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        { title: 'ESP-IDF v6.1: Secure Boot V2', url: S.idfSb2 },
+        { title: 'ESP-IDF v6.1: Flash encryption', url: S.idfFe },
+        { title: 'ESP-IDF v6.1: Security vulnerabilities list (includes AR2023-005 / CVE-2023-35818)', url: S.idfVuln },
+        { title: 'ESP-IDF v6.1: ESP32 GPIO notes (strapping pins, input-only pins, ADC2)', url: S.idfGpio },
+        { title: 'ESP-IDF v6.1: ESP32 memory map (soc.h)', url: S.idfSoc },
+        {
+          title: 'ESP32 Series Datasheet (v5.3): core, DC characteristics (Table 5-3), ADC (Table 4-4)',
+          url: S.esp32ds,
+        },
+        { title: 'Espressif advisory: fault injection and eFuse protections (CVE-2019-17391)', url: S.espAdv17391 },
+        { title: 'Espressif advisory: fault injection and Secure Boot (CVE-2019-15894)', url: S.espAdv15894 },
+        { title: 'ESP-IDF v6.1: JTAG debugging guide', url: S.idfJtag },
+        { title: 'ESP-IDF Programming Guide (rendered; "stable" showed v6.1.1 when checked)', url: S.idfGuide },
+      ],
+    },
   ],
   quiz: [
-    { kind: 'security', q: `A design enables Secure Boot V2 on an ESP32 but leaves flash encryption off. Which threat remains open by design?`,
+    {
+      kind: 'security',
+      q: `A design enables Secure Boot V2 on an ESP32 but leaves flash encryption off. Which threat remains open by design?`,
       choices: [
-        { t: 'Reading the firmware, and any secrets in it, from the external flash chip', ok: true, why: 'Secure boot checks signatures; it does not hide the stored bytes, and on this chip the program sits in a flash device outside the SoC.' },
-        { t: 'Running an application image that has not been signed with the project’s key', why: 'Refusing unsigned code is precisely what the verified boot chain provides.' },
-        { t: 'Replacing the second-stage bootloader with one that carries no valid signature', why: 'The ROM verifies the second-stage bootloader under Secure Boot V2, so this is the case the feature covers.' },
-        { t: 'Clearing the secure-boot eFuses again so that the chip accepts any image', why: 'eFuse bits are one-time programmable; they cannot be returned to the unprogrammed state.' },
-      ] },
-    { kind: 'arch', q: `You are handed an "ESP32" board and asked whether Secure Boot V2 can be enabled. What do you need to find out first?`,
+        {
+          t: 'Reading the firmware, and any secrets in it, from the external flash chip',
+          ok: true,
+          why: 'Secure boot checks signatures; it does not hide the stored bytes, and on this chip the program sits in a flash device outside the SoC.',
+        },
+        {
+          t: 'Running an application image that has not been signed with the project’s key',
+          why: 'Refusing unsigned code is precisely what the verified boot chain provides.',
+        },
+        {
+          t: 'Replacing the second-stage bootloader with one that carries no valid signature',
+          why: 'The ROM verifies the second-stage bootloader under Secure Boot V2, so this is the case the feature covers.',
+        },
+        {
+          t: 'Clearing the secure-boot eFuses again so that the chip accepts any image',
+          why: 'eFuse bits are one-time programmable; they cannot be returned to the unprogrammed state.',
+        },
+      ],
+    },
+    {
+      kind: 'arch',
+      q: `You are handed an "ESP32" board and asked whether Secure Boot V2 can be enabled. What do you need to find out first?`,
       choices: [
-        { t: 'Which family member it is, and its chip revision', ok: true, why: 'Availability depends on both: for example the original ESP32 needs revision v3.0 or later, and the C3 needs v0.3 or later.' },
-        { t: 'How much flash the module carries: 4, 8 or 16 MB', why: 'Flash size affects what fits, not whether the ROM contains the V2 verification scheme.' },
-        { t: 'Whether the application is going to use Wi-Fi or Bluetooth', why: 'Radio use constrains ADC2 pins on some chips; it has no bearing on the ROM’s boot verification.' },
-        { t: 'Whether the board exposes a USB Serial/JTAG connector', why: 'That affects how you debug and flash, not which secure boot scheme the silicon supports.' },
-      ] },
-    { kind: 'concept', q: `Why does the original ESP32’s use of external SPI flash matter to a threat model more than the internal flash of a typical Cortex-M microcontroller?`,
+        {
+          t: 'Which family member it is, and its chip revision',
+          ok: true,
+          why: 'Availability depends on both: for example the original ESP32 needs revision v3.0 or later, and the C3 needs v0.3 or later.',
+        },
+        {
+          t: 'How much flash the module carries: 4, 8 or 16 MB',
+          why: 'Flash size affects what fits, not whether the ROM contains the V2 verification scheme.',
+        },
+        {
+          t: 'Whether the application is going to use Wi-Fi or Bluetooth',
+          why: 'Radio use constrains ADC2 pins on some chips; it has no bearing on the ROM’s boot verification.',
+        },
+        {
+          t: 'Whether the board exposes a USB Serial/JTAG connector',
+          why: 'That affects how you debug and flash, not which secure boot scheme the silicon supports.',
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `Why does the original ESP32’s use of external SPI flash matter to a threat model more than the internal flash of a typical Cortex-M microcontroller?`,
       choices: [
-        { t: 'The image can be read or rewritten at the flash chip’s pins, bypassing the CPU', ok: true, why: 'An external memory device is a separate attack surface with its own accessible bus, so storage needs its own protection.' },
-        { t: 'External flash is slower than internal flash, which makes timing attacks on the firmware easier', why: 'Speed of storage is not what timing side channels on secret-dependent code depend on.' },
-        { t: 'External flash cannot hold signed images, so secure boot is unavailable on such chips', why: 'Signature blocks are just data in the image; the storage location does not prevent signing.' },
-        { t: 'Internal flash can never be read by an attacker, whereas external flash always can', why: 'Internal flash is harder to reach, not unreachable; debug ports and fault injection exist. The point is relative exposure.' },
-      ] },
-    { kind: 'concept', q: `A blog post describes ESP32 flash encryption as "XTS-AES". For which chip is that description wrong, according to ESP-IDF’s documentation?`,
+        {
+          t: 'The image can be read or rewritten at the flash chip’s pins, bypassing the CPU',
+          ok: true,
+          why: 'An external memory device is a separate attack surface with its own accessible bus, so storage needs its own protection.',
+        },
+        {
+          t: 'External flash is slower than internal flash, which makes timing attacks on the firmware easier',
+          why: 'Speed of storage is not what timing side channels on secret-dependent code depend on.',
+        },
+        {
+          t: 'External flash cannot hold signed images, so secure boot is unavailable on such chips',
+          why: 'Signature blocks are just data in the image; the storage location does not prevent signing.',
+        },
+        {
+          t: 'Internal flash can never be read by an attacker, whereas external flash always can',
+          why: 'Internal flash is harder to reach, not unreachable; debug ports and fault injection exist. The point is relative exposure.',
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `A blog post describes ESP32 flash encryption as "XTS-AES". For which chip is that description wrong, according to ESP-IDF’s documentation?`,
       choices: [
-        { t: 'The original ESP32, which uses AES-256 with a per-block key tweak', ok: true, why: 'The original chip’s scheme derives a per-block key from the main key and the flash offset; XTS-AES arrived with the newer chips.' },
-        { t: 'The ESP32-S3, which uses a 256-bit or 512-bit key held in eFuses', why: 'The S3 is one of the chips documented as using XTS-AES, with a 256- or 512-bit key.' },
-        { t: 'The ESP32-C3, which supports only the 256-bit key option', why: 'The C3 is documented as XTS-AES with the 256-bit key option only.' },
-        { t: 'None of them, because the whole family shares a single scheme', why: 'The documentation describes two distinct schemes within the family, which is why chip-specific reading matters.' },
-      ] },
-    { kind: 'security', q: `A datasheet for a module says it contains an ESP32-D0WD-V3. A colleague concludes: "V3 fixed the fault-injection attacks, so with Secure Boot V2 and flash encryption a stolen device keeps its keys." Which reply matches Espressif’s advisories?`,
+        {
+          t: 'The original ESP32, which uses AES-256 with a per-block key tweak',
+          ok: true,
+          why: 'The original chip’s scheme derives a per-block key from the main key and the flash offset; XTS-AES arrived with the newer chips.',
+        },
+        {
+          t: 'The ESP32-S3, which uses a 256-bit or 512-bit key held in eFuses',
+          why: 'The S3 is one of the chips documented as using XTS-AES, with a 256- or 512-bit key.',
+        },
+        {
+          t: 'The ESP32-C3, which supports only the 256-bit key option',
+          why: 'The C3 is documented as XTS-AES with the 256-bit key option only.',
+        },
+        {
+          t: 'None of them, because the whole family shares a single scheme',
+          why: 'The documentation describes two distinct schemes within the family, which is why chip-specific reading matters.',
+        },
+      ],
+    },
+    {
+      kind: 'security',
+      q: `A datasheet for a module says it contains an ESP32-D0WD-V3. A colleague concludes: "V3 fixed the fault-injection attacks, so with Secure Boot V2 and flash encryption a stolen device keeps its keys." Which reply matches Espressif’s advisories?`,
       choices: [
-        { t: 'V3’s ROM checks block the two 2019 attacks; AR2023-005 is a later attack on revisions v3.0/v3.1 themselves', ok: true, why: 'CVE-2019-17391 and CVE-2019-15894 are addressed in the V3 ROM. CVE-2023-35818 then showed an EMFI bypass on v3.0 and v3.1 with no immediate mitigation, so physical access stays in the threat model.' },
-        { t: 'Correct: revision 3 added ROM checks, and no fault-injection advisory applies to revision 3 parts', why: 'Espressif’s own vulnerability list records an advisory that names chip revisions v3.0 and v3.1 specifically.' },
-        { t: 'Wrong, because V3 changed nothing: the 2019 eFuse read-out attack works unchanged on every revision', why: 'The advisory for that attack states that the D0WD-V3 has checks in ROM which prevent it. The remaining exposure is a different, later attack.' },
-        { t: 'Correct, provided the device also runs the latest ESP-IDF release, which patches the remaining issue', why: 'The 2023 advisory states there is no immediate mitigation; a fault injected into the boot ROM’s execution is not repaired by application software.' },
-      ] },
-    { kind: 'circuit', q: `A 5 V sensor output is wired straight to an ESP32 GPIO because "a forum says the pins are 5 V tolerant". What does the ESP32 datasheet (v5.3) actually give you to decide with?`,
+        {
+          t: 'V3’s ROM checks block the two 2019 attacks; AR2023-005 is a later attack on revisions v3.0/v3.1 themselves',
+          ok: true,
+          why: 'CVE-2019-17391 and CVE-2019-15894 are addressed in the V3 ROM. CVE-2023-35818 then showed an EMFI bypass on v3.0 and v3.1 with no immediate mitigation, so physical access stays in the threat model.',
+        },
+        {
+          t: 'Correct: revision 3 added ROM checks, and no fault-injection advisory applies to revision 3 parts',
+          why: 'Espressif’s own vulnerability list records an advisory that names chip revisions v3.0 and v3.1 specifically.',
+        },
+        {
+          t: 'Wrong, because V3 changed nothing: the 2019 eFuse read-out attack works unchanged on every revision',
+          why: 'The advisory for that attack states that the D0WD-V3 has checks in ROM which prevent it. The remaining exposure is a different, later attack.',
+        },
+        {
+          t: 'Correct, provided the device also runs the latest ESP-IDF release, which patches the remaining issue',
+          why: 'The 2023 advisory states there is no immediate mitigation; a fault injected into the boot ROM’s execution is not repaired by application software.',
+        },
+      ],
+    },
+    {
+      kind: 'circuit',
+      q: `A 5 V sensor output is wired straight to an ESP32 GPIO because "a forum says the pins are 5 V tolerant". What does the ESP32 datasheet (v5.3) actually give you to decide with?`,
       choices: [
-        { t: 'An input maximum of VDD + 0.3 V, which is 3.6 V here, and no 5 V-tolerance statement', ok: true, why: 'With VDD at 3.3 V the stated limit is 3.6 V. A 5 V signal exceeds it, so it needs a divider or a level shifter whatever a forum reports.' },
-        { t: 'A statement that all digital inputs tolerate 5 V as long as the pin is configured as an input', why: 'No such statement appears in the datasheet’s electrical characteristics; the only input limit given is tied to VDD.' },
-        { t: 'A 12 mA recommended input current, which a series resistor can be sized to respect', why: 'That figure is widely quoted but does not appear in the datasheet, and a current figure would not replace a voltage limit anyway.' },
-        { t: 'An absolute maximum of 3.6 V on the supply pins only, which places no limit on signal pins', why: 'The supply limit is one row; the DC characteristics separately bound the input voltage relative to VDD.' },
-      ] },
+        {
+          t: 'An input maximum of VDD + 0.3 V, which is 3.6 V here, and no 5 V-tolerance statement',
+          ok: true,
+          why: 'With VDD at 3.3 V the stated limit is 3.6 V. A 5 V signal exceeds it, so it needs a divider or a level shifter whatever a forum reports.',
+        },
+        {
+          t: 'A statement that all digital inputs tolerate 5 V as long as the pin is configured as an input',
+          why: 'No such statement appears in the datasheet’s electrical characteristics; the only input limit given is tied to VDD.',
+        },
+        {
+          t: 'A 12 mA recommended input current, which a series resistor can be sized to respect',
+          why: 'That figure is widely quoted but does not appear in the datasheet, and a current figure would not replace a voltage limit anyway.',
+        },
+        {
+          t: 'An absolute maximum of 3.6 V on the supply pins only, which places no limit on signal pins',
+          why: 'The supply limit is one row; the DC characteristics separately bound the input voltage relative to VDD.',
+        },
+      ],
+    },
   ],
 };
 
@@ -442,7 +745,8 @@ const max78000 = {
   id: 'ectf-plat-max78000',
   title: 'Analog Devices MAX78000FTHR (eCTF 2024 and 2025)',
   minutes: 50,
-  summary: 'A Cortex-M4F with a RISC-V coprocessor, flash at 0x10000000, an on-board DAPLink — and two years of quite different build tooling around it.',
+  summary:
+    'A Cortex-M4F with a RISC-V coprocessor, flash at 0x10000000, an on-board DAPLink — and two years of quite different build tooling around it.',
   skills: ['ectf-plat-max78000-map'],
   blocks: [
     `## What you need to know about this platform, and why
@@ -461,9 +765,19 @@ Analog Devices describes the MAX78000 as an "Artificial Intelligence Microcontro
 - **Peripherals** (instance counts from the header): UART ×4 (UART3 is the low-power UART), I2C ×3, SPI ×2 on the Arm core, timers ×6 (two low-power), GPIO ports ×4, watchdog ×2, ADC, DMA, RTC, wake-up timer, 1-Wire master, I2S, a parallel camera interface, a low-power comparator, and 8 semaphores for communication between the two cores${src('max78000.h', S.maxHdr)}.
 - **Security-relevant peripherals:** an AES engine with separate AES key registers, a true random number generator (TRNG) and a CRC unit${src('max78000.h', S.maxHdr)}.`,
 
-    { t: 'widget', name: 'mcu-block-diagram', props: { platform: 'max78000' }, caption: 'Locate the two cores, the flash, the SRAM and the security peripherals. Which blocks does the Cortex-M4 own at reset?' },
+    {
+      t: 'widget',
+      name: 'mcu-block-diagram',
+      props: { platform: 'max78000' },
+      caption:
+        'Locate the two cores, the flash, the SRAM and the security peripherals. Which blocks does the Cortex-M4 own at reset?',
+    },
 
-    { t: 'callout', kind: 'note', title: 'Still not verified — look these up before you rely on them', md: `The MAX78000 facts in this lesson come from Analog Devices' SDK on GitHub and from MITRE's rules pages. Analog Devices' own site returned an empty reply to every request when the fact sheet was checked, so **no MAX78000 datasheet or user guide was read**. The following are therefore not stated here:
+    {
+      t: 'callout',
+      kind: 'note',
+      title: 'Still not verified — look these up before you rely on them',
+      md: `The MAX78000 facts in this lesson come from Analog Devices' SDK on GitHub and from MITRE's rules pages. Analog Devices' own site returned an empty reply to every request when the fact sheet was checked, so **no MAX78000 datasheet or user guide was read**. The following are therefore not stated here:
 
 | Item | Where to confirm |
 |---|---|
@@ -474,7 +788,8 @@ Analog Devices describes the MAX78000 as an "Artificial Intelligence Microcontro
 | TRNG and CNN accelerator details | MAX78000 datasheet and user guide |
 | The feather board's microphone part number | MAX78000FTHR board data sheet and schematic |
 
-Verified since the first version of this lesson: the AES driver's key sizes (128, 192 and 256 bits)${src('aes.h', S.maxAes)}, and the board parts the BSP builds drivers for (see below). Product page (not read): ${N.max78000}.` },
+Verified since the first version of this lesson: the AES driver's key sizes (128, 192 and 256 bits)${src('aes.h', S.maxAes)}, and the board parts the BSP builds drivers for (see below). Product page (not read): ${N.max78000}.`,
+    },
 
     `## The board: MAX78000FTHR
 
@@ -489,13 +804,20 @@ MITRE's 2025 board page lists the same headline features: Cortex-M4 core, RISC-V
 
 The board carries its own debug adapter: "an integrated MAX32625PICO ('PICO') debug adapter", which appears to the host as a **DAPLINK** mass-storage drive. Holding SW5 while plugging in puts the adapter into MAINTENANCE mode for updating the adapter's own firmware. Dropping a file named \`erase.act\` on the DAPLINK drive mass-erases the target${src('MAX78000 Feather README', S.maxFthr)}.`,
 
-    { t: 'callout', kind: 'hw', title: 'Two processors share that USB cable', md: `The USB connector is wired to the debug adapter (a separate MAX32625 microcontroller), not directly to the MAX78000. When "the board" misbehaves, decide which of the two you are talking to: the DAPLINK drive and the debug connection belong to the adapter; your firmware's console output is the MAX78000's UART0 relayed through it. The MAINTENANCE drive is the *adapter's* bootloader, not the target's.` },
+    {
+      t: 'callout',
+      kind: 'hw',
+      title: 'Two processors share that USB cable',
+      md: `The USB connector is wired to the debug adapter (a separate MAX32625 microcontroller), not directly to the MAX78000. When "the board" misbehaves, decide which of the two you are talking to: the DAPLINK drive and the debug connection belong to the adapter; your firmware's console output is the MAX78000's UART0 relayed through it. The MAINTENANCE drive is the *adapter's* bootloader, not the target's.`,
+    },
 
     `## Memory map, and the layout eCTF puts on top of it
 
 The chip gives you 512 KB of flash from \`0x10000000\`. The stock MSDK linker script lets an application use it from the start${src('max78000.ld', S.maxLd)}. The eCTF 2024 and 2025 reference designs do not. Their \`firmware.ld\` divides flash like this${src('2024 firmware.ld', S.y2024ld, '2025 firmware.ld', S.y2025ld)}:`,
 
-    { t: 'ascii', text: `eCTF 2024 / 2025 reference layout on the MAX78000 (from firmware.ld)
+    {
+      t: 'ascii',
+      text: `eCTF 2024 / 2025 reference layout on the MAX78000 (from firmware.ld)
 
 0x1007FFFF ┌──────────────────────────┐
            │ ROM_BL_PAGE   len 0x2000 │  0x1007E000
@@ -509,16 +831,28 @@ The chip gives you 512 KB of flash from \`0x10000000\`. The stock MSDK linker sc
 
 0x2001FFFF ┌──────────────────────────┐
            │ SRAM         len 0x20000 │  0x20000000
-0x20000000 └──────────────────────────┘`, caption: 'Region names and lengths are those in the reference linker scripts. Check: 0xE000 + 0x38000 + 0x38000 + 0x2000 = 0x80000, the whole 512 KB.' },
+0x20000000 └──────────────────────────┘`,
+      caption:
+        'Region names and lengths are those in the reference linker scripts. Check: 0xE000 + 0x38000 + 0x38000 + 0x2000 = 0x80000, the whole 512 KB.',
+    },
 
-    { t: 'widget', name: 'memory-map', props: { platform: 'max78000' }, caption: 'Explore the chip-level map, then overlay the eCTF layout above in your head: which chip-level region does each linker region sit inside?' },
+    {
+      t: 'widget',
+      name: 'memory-map',
+      props: { platform: 'max78000' },
+      caption:
+        'Explore the chip-level map, then overlay the eCTF layout above in your head: which chip-level region does each linker region sit inside?',
+    },
 
     `This layout is why an SDK example built outside the reference project does not run under the eCTF bootloader. An example built with the stock linker script is linked to run from \`0x10000000\`. The eCTF bootloader occupies that address and expects a team image linked at \`0x1000E000\`. The C is the same, but the addresses baked into the vector table and into every absolute reference are different, so the image does not run.`,
 
-    { t: 'predict', q: `The 2025 flashing tool defines \`PAGE_SIZE = 8192\` and \`APP_PAGES = 28\`. Before calculating anything: do you expect 28 × 8192 to equal the length of one of the linker regions above? Which one, and what would it mean if it did not?`,
+    {
+      t: 'predict',
+      q: `The 2025 flashing tool defines \`PAGE_SIZE = 8192\` and \`APP_PAGES = 28\`. Before calculating anything: do you expect 28 × 8192 to equal the length of one of the linker regions above? Which one, and what would it mean if it did not?`,
       reveal: `28 × 8192 = 229 376 = \`0x38000\`, exactly the length of the team FLASH region${src('flash.py', S.y2025flash, '2025 firmware.ld', S.y2025ld)}. And 8192 = \`0x2000\` is the chip's flash page size from the device header. Three independent files — the vendor header, the linker script and the host flasher — agree, which is how you gain confidence in a layout you cannot yet test on hardware.
 
-If they had *disagreed*, that would be a finding: either the tool can write beyond the region the linker uses, or part of the region can never be updated. Cross-checking constants between the host tool and the firmware's linker script is a cheap habit that finds real bugs.` },
+If they had *disagreed*, that would be a finding: either the tool can write beyond the region the linker uses, or part of the region can never be updated. Cross-checking constants between the host tool and the firmware's linker script is a cheap habit that finds real bugs.`,
+    },
 
     `## Boot process, as far as the sources go
 
@@ -528,7 +862,13 @@ If they had *disagreed*, that would be a finding: either the tool can write beyo
 
 There are two builds of that bootloader. Design-phase boards ship **without** any bootloader; you install the unprotected \`insecure.bin\`. Attack-phase boards arrive with a keyed **secure bootloader** preinstalled, "which disables debug functionality"${src('2025 secure-bootloader removal', S.r25sbl)}. What the secure build checks, and how images for it are protected, is not published — only its externally visible behaviour is verified.`,
 
-    { t: 'widget', name: 'boot-sequence', props: { platform: 'max78000' }, caption: 'Step the boot sequence. Mark each stage as "verified from a source" or "check the user guide" — the widget shows which is which.' },
+    {
+      t: 'widget',
+      name: 'boot-sequence',
+      props: { platform: 'max78000' },
+      caption:
+        'Step the boot sequence. Mark each stage as "verified from a source" or "check the user guide" — the widget shows which is which.',
+    },
 
     `## The 2024 system and its tooling
 
@@ -548,7 +888,12 @@ There are two builds of that bootloader. Design-phase boards ship **without** an
 
 **Tooling.** **Docker**. The decoder's Dockerfile starts from \`ubuntu:24.04\`, installs \`gcc-arm-none-eabi\`, \`gdb-multiarch\` and make, and downloads MSDK tag \`v2024_02\`. Host Python is a plain \`venv\` with \`pip install\`, Python 3.11 or later${src('Dockerfile', S.y2025docker, 'tools pyproject', S.y2025py)}.`,
 
-    { t: 'code', lang: 'bash', status: 'reviewed', caption: 'eCTF 2025 reference build and flash, as given in the 2025 repository. Not run here.', code: `# host tools and design package
+    {
+      t: 'code',
+      lang: 'bash',
+      status: 'reviewed',
+      caption: 'eCTF 2025 reference build and flash, as given in the 2025 repository. Not run here.',
+      code: `# host tools and design package
 python -m venv .venv && . .venv/bin/activate
 pip install ./tools/
 pip install -e ./design/
@@ -565,18 +910,38 @@ docker run --rm -v ./build_out:/out -v ./:/decoder \\
 # 3. flash through the eCTF bootloader (update mode: hold SW1 during reset; LED blinks blue)
 python -m ectf25.utils.flash ./build_out/max78000.bin /dev/ttyACM0`,
       explain: [
-        { lines: '7', md: 'Secrets are generated by the *team’s* Python code and written to a JSON file. Whatever that file contains is what the firmware build and the encoder share, so its design is a security decision.' },
-        { lines: '11-13', md: 'The container gets three mounts: the source, the secrets, and an output directory. `DECODER_ID` is the per-device identity injected at build time. The build emits `max78000.elf` and `max78000.bin`.' },
-        { lines: '15-16', md: 'The flasher talks to the MITRE bootloader over the serial port at 115200 baud and writes the team region page by page. It only gets an answer if the board is in update mode. The port name is an example; yours will differ.' },
-      ] },
+        {
+          lines: '7',
+          md: 'Secrets are generated by the *team’s* Python code and written to a JSON file. Whatever that file contains is what the firmware build and the encoder share, so its design is a security decision.',
+        },
+        {
+          lines: '11-13',
+          md: 'The container gets three mounts: the source, the secrets, and an output directory. `DECODER_ID` is the per-device identity injected at build time. The build emits `max78000.elf` and `max78000.bin`.',
+        },
+        {
+          lines: '15-16',
+          md: 'The flasher talks to the MITRE bootloader over the serial port at 115200 baud and writes the team region page by page. It only gets an answer if the board is in update mode. The port name is an example; yours will differ.',
+        },
+      ],
+    },
 
     `Source for the commands${src('2025 README', S.y2025readme, 'flash.py', S.y2025flash, '2025 bootloader', S.r25boot)}.
 
 **What changed from 2024 to 2025**, all from the two repositories: Nix + Poetry became Docker + pip/venv; MSDK \`v2023_06\` became \`v2024_02\`; \`ectf_*\` console scripts became \`python -m ectf25.*\` modules; a multi-board I2C system became a single board on UART; and a secrets JSON generated by team Python replaced the \`deployment/\` Makefile. The linker layout did not change.`,
 
-    { t: 'callout', kind: 'mistake', title: 'Using whatever MSDK you already have installed', md: `The reference builds pin the SDK: \`v2023_06\` in 2024, \`v2024_02\` in 2025. Building the same source against a different MSDK release can change driver behaviour, startup code or default clock setup. If your image behaves differently from a teammate's, compare the toolchain and SDK versions before you compare the C. The whole purpose of the Nix shell and the Dockerfile is to make that comparison unnecessary — so build inside them.` },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Using whatever MSDK you already have installed',
+      md: `The reference builds pin the SDK: \`v2023_06\` in 2024, \`v2024_02\` in 2025. Building the same source against a different MSDK release can change driver behaviour, startup code or default clock setup. If your image behaves differently from a teammate's, compare the toolchain and SDK versions before you compare the C. The whole purpose of the Nix shell and the Dockerfile is to make that comparison unnecessary — so build inside them.`,
+    },
 
-    { t: 'callout', kind: 'decision', title: 'Flash through the bootloader, debug through the probe', md: `There are two ways to put bytes into the MAX78000's flash: the MITRE bootloader over serial, and the on-board debug adapter (drag-and-drop on DAPLINK, or OpenOCD with a debugger). The reference flow uses the bootloader for team images because that is the path the competition infrastructure uses. The debug adapter remains the tool for *understanding* your firmware — the MSDK toolchain includes an OpenOCD build and GDB for this${src('MSDK README', S.msdkReadme)} — but writing the whole flash through it, or mass-erasing with \`erase.act\`, clears the flash that holds the bootloader at \`0x10000000\`, so expect to reinstall it. Whether a debugger may be attached at all in a given phase is a rules question; check that year's rules.` },
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Flash through the bootloader, debug through the probe',
+      md: `There are two ways to put bytes into the MAX78000's flash: the MITRE bootloader over serial, and the on-board debug adapter (drag-and-drop on DAPLINK, or OpenOCD with a debugger). The reference flow uses the bootloader for team images because that is the path the competition infrastructure uses. The debug adapter remains the tool for *understanding* your firmware — the MSDK toolchain includes an OpenOCD build and GDB for this${src('MSDK README', S.msdkReadme)} — but writing the whole flash through it, or mass-erasing with \`erase.act\`, clears the flash that holds the bootloader at \`0x10000000\`, so expect to reinstall it. Whether a debugger may be attached at all in a given phase is a rules question; check that year's rules.`,
+    },
 
     `## Debugging workflow
 
@@ -603,7 +968,13 @@ Limits you can already reason about from verified facts:
 
 On the MAX78000 a pin is described by one structure and configured by one call. The LED and button tables below are the ones in the \`FTHR_RevA\` board support package${src('board.c', S.maxBoardC, 'gpio.h', S.maxGpio)}.`,
 
-    { t: 'code', lang: 'c', status: 'reviewed', caption: 'MAX78000FTHR: the red LED (P2.0) and the push-button on P0.2 with the MSDK GPIO driver. Names and fields were checked against gpio.h, uart.h and board.c on the MSDK main branch; the eCTF years pin older tags (v2023_06, v2024_02), so check the same headers at your tag. Not compiled or run here.', code: String.raw`#include "mxc_device.h"
+    {
+      t: 'code',
+      lang: 'c',
+      status: 'reviewed',
+      caption:
+        'MAX78000FTHR: the red LED (P2.0) and the push-button on P0.2 with the MSDK GPIO driver. Names and fields were checked against gpio.h, uart.h and board.c on the MSDK main branch; the eCTF years pin older tags (v2023_06, v2024_02), so check the same headers at your tag. Not compiled or run here.',
+      code: String.raw`#include "mxc_device.h"
 #include "gpio.h"
 #include "uart.h"
 
@@ -628,17 +999,32 @@ void board_pins_init(void)
     MXC_UART_Init(MXC_UART0, 115200, MXC_UART_IBRO_CLK);  /* console */
 }`,
       explain: [
-        { lines: '5-7', md: 'Port, pin mask, function, pad (pull) setting, I/O supply selection and drive strength — the six fields of `mxc_gpio_cfg_t`. `MXC_GPIO_FUNC_OUT` makes P2.0 a plain output; the `ALT1`–`ALT4` values of the same field hand the pad to a peripheral instead. That one field is this chip’s pin multiplexer.' },
-        { lines: '9-11', md: 'The button input uses the pad’s pull-up, so an open button reads 1 and a pressed one reads 0. `VSSEL` chooses which of the chip’s two I/O supply rails the pad uses: a per-pin electrical decision that has no equivalent on the ESP32 or the MSPM0.' },
-        { lines: '18-20', md: 'The board’s LEDs are **active low**: clearing the output bit drives the pin low and lights the LED. `OutSet` turns it off. Getting this backwards is the commonest first-hour confusion on this board.' },
-        { lines: '23', md: 'The console is UART0 at 115200 baud, clocked here from the 7.3728 MHz IBRO as the BSP does. It reaches your PC through the DAPLink adapter’s serial bridge, not through a USB port on the MAX78000 itself.' },
-      ] },
+        {
+          lines: '5-7',
+          md: 'Port, pin mask, function, pad (pull) setting, I/O supply selection and drive strength — the six fields of `mxc_gpio_cfg_t`. `MXC_GPIO_FUNC_OUT` makes P2.0 a plain output; the `ALT1`–`ALT4` values of the same field hand the pad to a peripheral instead. That one field is this chip’s pin multiplexer.',
+        },
+        {
+          lines: '9-11',
+          md: 'The button input uses the pad’s pull-up, so an open button reads 1 and a pressed one reads 0. `VSSEL` chooses which of the chip’s two I/O supply rails the pad uses: a per-pin electrical decision that has no equivalent on the ESP32 or the MSPM0.',
+        },
+        {
+          lines: '18-20',
+          md: 'The board’s LEDs are **active low**: clearing the output bit drives the pin low and lights the LED. `OutSet` turns it off. Getting this backwards is the commonest first-hour confusion on this board.',
+        },
+        {
+          lines: '23',
+          md: 'The console is UART0 at 115200 baud, clocked here from the 7.3728 MHz IBRO as the BSP does. It reaches your PC through the DAPLink adapter’s serial bridge, not through a USB port on the MAX78000 itself.',
+        },
+      ],
+    },
 
     `**Communication interfaces as the eCTF designs used them.** 2024: \`MXC_I2C1\` at 100 kHz between the Application Processor (controller) and the Components (peripherals), messages up to 256 bytes — a shared bus that anyone holding the hardware can watch and drive. 2025: UART0 at 115200 baud to the host. The chip also has two more UARTs, a low-power UART, two SPI ports, I2S and a 1-Wire master that neither design uses; unused peripherals still belong on your attack-surface list if their pins are reachable.
 
 **Interrupt priorities.** The device header sets \`__NVIC_PRIO_BITS\` to 3, so the Cortex-M4 here has 8 priority levels${src('max78000.h', S.maxHdr)}. Keep the number in mind for lesson 5.`,
 
-    { t: 'exercise', prompt: `Your 2025 decoder firmware has grown. The linker reports the image's flash usage as 232 000 bytes. Using only the layout in this lesson: (a) does it fit in the team FLASH region, and by how many bytes does it fit or overflow? (b) How many whole 8 KB pages does the team region contain? Enter the answer to (b).`,
+    {
+      t: 'exercise',
+      prompt: `Your 2025 decoder firmware has grown. The linker reports the image's flash usage as 232 000 bytes. Using only the layout in this lesson: (a) does it fit in the team FLASH region, and by how many bytes does it fit or overflow? (b) How many whole 8 KB pages does the team region contain? Enter the answer to (b).`,
       hints: [
         `The team FLASH region has length 0x38000. Convert it to decimal.`,
         `0x38000 = 3 × 65536 + 8 × 4096 = 196 608 + 32 768.`,
@@ -649,77 +1035,197 @@ void board_pins_init(void)
 (b) 229 376 / 8 192 = **28** pages, matching \`APP_PAGES = 28\` in the 2025 flasher.
 
 Transfer: the RESERVED region above the team region is the same length, but its name tells you it is not yours. Before "fixing" an overflow by enlarging the FLASH region in the linker script, find out from the rules who owns the memory you would be taking.`,
-      answer: { type: 'number', value: 28, tol: 0, unit: 'pages' } },
+      answer: { type: 'number', value: 28, tol: 0, unit: 'pages' },
+    },
 
     `## Harder application
 
 In 2024, an Application Processor and two Components were three separate MAX78000 boards on one I2C bus, each with its own DAPLink adapter and its own copy of the bootloader. Draw the system and mark every place a secret could exist (AP flash, each Component's flash, the host's deployment files, RAM at run time) and every wire an attacker with the hardware could reach (I2C, three UARTs, three debug ports). Then do the same for the 2025 single-decoder system. Which system has more trust boundaries, and which of them are created by the *hardware* rather than by the specification? Keep the drawing — the scenarios later in this track use the same technique.`,
 
-    { t: 'refs', items: [
-      { title: 'Analog Devices MSDK (repository)', url: S.msdk },
-      { title: 'MSDK: MAX78000 device header (cores, memory, peripherals)', url: S.maxHdr },
-      { title: 'MaximAI_Documentation: MAX78000 Feather README (PICO debug adapter, DAPLINK)', url: S.maxFthr },
-      { title: 'MITRE eCTF 2024 insecure example', url: S.y2024 },
-      { title: 'MITRE eCTF 2025 insecure example', url: S.y2025 },
-      { title: 'MITRE eCTF 2024 breakout board design files', url: S.y2024breakout },
-      { title: 'eCTF 2025 rules: MAX78000FTHR board', url: S.r25board },
-      { title: 'eCTF 2025 rules: eCTF bootloader (update mode, insecure and secure builds)', url: S.r25boot },
-      { title: 'eCTF 2025 rules: OpenOCD', url: S.r25openocd },
-      { title: 'eCTF 2025 rules: security requirements', url: S.r25sec },
-      { title: 'eCTF 2024 rules: security requirements', url: S.r24sec },
-      { title: 'MSDK User Guide (rendered)', url: N.msdkGuideSite, note: 'URL taken from the MSDK README; not load-tested.' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        { title: 'Analog Devices MSDK (repository)', url: S.msdk },
+        { title: 'MSDK: MAX78000 device header (cores, memory, peripherals)', url: S.maxHdr },
+        { title: 'MaximAI_Documentation: MAX78000 Feather README (PICO debug adapter, DAPLINK)', url: S.maxFthr },
+        { title: 'MITRE eCTF 2024 insecure example', url: S.y2024 },
+        { title: 'MITRE eCTF 2025 insecure example', url: S.y2025 },
+        { title: 'MITRE eCTF 2024 breakout board design files', url: S.y2024breakout },
+        { title: 'eCTF 2025 rules: MAX78000FTHR board', url: S.r25board },
+        { title: 'eCTF 2025 rules: eCTF bootloader (update mode, insecure and secure builds)', url: S.r25boot },
+        { title: 'eCTF 2025 rules: OpenOCD', url: S.r25openocd },
+        { title: 'eCTF 2025 rules: security requirements', url: S.r25sec },
+        { title: 'eCTF 2024 rules: security requirements', url: S.r24sec },
+        {
+          title: 'MSDK User Guide (rendered)',
+          url: N.msdkGuideSite,
+          note: 'URL taken from the MSDK README; not load-tested.',
+        },
+      ],
+    },
   ],
   quiz: [
-    { kind: 'arch', q: `An MSDK example built with the stock \`max78000.ld\` runs when programmed directly with the debug adapter on a bare board, but not when sent through the eCTF 2025 bootloader. What is the most likely cause?`,
+    {
+      kind: 'arch',
+      q: `An MSDK example built with the stock \`max78000.ld\` runs when programmed directly with the debug adapter on a bare board, but not when sent through the eCTF 2025 bootloader. What is the most likely cause?`,
       choices: [
-        { t: 'It is linked to run at 0x10000000, but team images must be linked at 0x1000E000', ok: true, why: 'The stock script uses flash from its base; the competition layout reserves the first 0xE000 bytes for the bootloader, so the image’s absolute addresses are wrong.' },
-        { t: 'The example uses the FPU, which the bootloader leaves disabled when it starts an image', why: 'Nothing in the sources says the bootloader changes FPU state; look at what differs between the two linker scripts.' },
-        { t: 'Images built inside Docker are big-endian, while the bare board expects little-endian', why: 'Byte order is a property of the target and toolchain configuration, not of building in a container.' },
-        { t: 'The SRAM base address differs between the stock script and the eCTF script', why: 'Both linker scripts place SRAM at 0x20000000 with the same length; the difference is in flash.' },
-      ] },
-    { kind: 'concept', q: `The MAX78000FTHR enumerates on USB as a DAPLINK drive. Which statement is correct?`,
+        {
+          t: 'It is linked to run at 0x10000000, but team images must be linked at 0x1000E000',
+          ok: true,
+          why: 'The stock script uses flash from its base; the competition layout reserves the first 0xE000 bytes for the bootloader, so the image’s absolute addresses are wrong.',
+        },
+        {
+          t: 'The example uses the FPU, which the bootloader leaves disabled when it starts an image',
+          why: 'Nothing in the sources says the bootloader changes FPU state; look at what differs between the two linker scripts.',
+        },
+        {
+          t: 'Images built inside Docker are big-endian, while the bare board expects little-endian',
+          why: 'Byte order is a property of the target and toolchain configuration, not of building in a container.',
+        },
+        {
+          t: 'The SRAM base address differs between the stock script and the eCTF script',
+          why: 'Both linker scripts place SRAM at 0x20000000 with the same length; the difference is in flash.',
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `The MAX78000FTHR enumerates on USB as a DAPLINK drive. Which statement is correct?`,
       choices: [
-        { t: 'The drive is presented by the on-board MAX32625PICO debug adapter', ok: true, why: 'The adapter is a separate microcontroller from the MAX78000; the mass-storage drive, debug connection and serial bridge are all its functions.' },
-        { t: 'The drive is the MAX78000’s internal flash, exposed to the host as a small filesystem', why: 'The target’s flash is not a filesystem; files dropped on the drive are interpreted by the adapter, which then programs the target.' },
-        { t: 'The drive is provided by the MITRE bootloader once it has been installed', why: 'The bootloader communicates over serial; the drive exists even on a blank target because the adapter provides it.' },
-        { t: 'The drive appears only in MAINTENANCE mode, when SW5 is held', why: 'MAINTENANCE mode is the adapter’s own firmware-update mode; normal operation shows DAPLINK.' },
-      ] },
-    { kind: 'security', q: `A teammate proposes storing a long-term key in the last page of the team FLASH region "because nobody will look there". Which objection is grounded in what this lesson established?`,
+        {
+          t: 'The drive is presented by the on-board MAX32625PICO debug adapter',
+          ok: true,
+          why: 'The adapter is a separate microcontroller from the MAX78000; the mass-storage drive, debug connection and serial bridge are all its functions.',
+        },
+        {
+          t: 'The drive is the MAX78000’s internal flash, exposed to the host as a small filesystem',
+          why: 'The target’s flash is not a filesystem; files dropped on the drive are interpreted by the adapter, which then programs the target.',
+        },
+        {
+          t: 'The drive is provided by the MITRE bootloader once it has been installed',
+          why: 'The bootloader communicates over serial; the drive exists even on a blank target because the adapter provides it.',
+        },
+        {
+          t: 'The drive appears only in MAINTENANCE mode, when SW5 is held',
+          why: 'MAINTENANCE mode is the adapter’s own firmware-update mode; normal operation shows DAPLINK.',
+        },
+      ],
+    },
+    {
+      kind: 'security',
+      q: `A teammate proposes storing a long-term key in the last page of the team FLASH region "because nobody will look there". Which objection is grounded in what this lesson established?`,
       choices: [
-        { t: 'It is ordinary internal flash; an obscure location adds no protection', ok: true, why: 'What matters is whether flash can be read via debug, bootloader or software, and that must be established from the user guide and the rules — not where in the region the bytes sit.' },
-        { t: 'The last page of the team region is erased by the bootloader on every boot, so the key would be lost', why: 'Nothing in the sources says any team page is erased at boot; do not invent behaviour for the bootloader.' },
-        { t: 'Keys must be stored in the RISC-V core’s private memory, which the Arm core cannot read', why: 'The sources describe no private key storage belonging to the second core.' },
-        { t: 'The AES key registers make it impossible to keep key bytes anywhere in flash', why: 'The key registers are a peripheral you may use; they do not prevent data being written to flash.' },
-      ] },
-    { kind: 'concept', q: `Which change between the 2024 and 2025 reference designs would most affect a team’s *threat model*, as opposed to its build scripts?`,
+        {
+          t: 'It is ordinary internal flash; an obscure location adds no protection',
+          ok: true,
+          why: 'What matters is whether flash can be read via debug, bootloader or software, and that must be established from the user guide and the rules — not where in the region the bytes sit.',
+        },
+        {
+          t: 'The last page of the team region is erased by the bootloader on every boot, so the key would be lost',
+          why: 'Nothing in the sources says any team page is erased at boot; do not invent behaviour for the bootloader.',
+        },
+        {
+          t: 'Keys must be stored in the RISC-V core’s private memory, which the Arm core cannot read',
+          why: 'The sources describe no private key storage belonging to the second core.',
+        },
+        {
+          t: 'The AES key registers make it impossible to keep key bytes anywhere in flash',
+          why: 'The key registers are a peripheral you may use; they do not prevent data being written to flash.',
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `Which change between the 2024 and 2025 reference designs would most affect a team’s *threat model*, as opposed to its build scripts?`,
       choices: [
-        { t: 'Three boards on a shared I2C bus became one board on a UART to the host', ok: true, why: 'The set of devices, the buses between them and who can sit on those buses defines the trust boundaries; that changed completely.' },
-        { t: 'The Nix shell and Poetry environment were replaced by Docker and a plain pip install', why: 'That changes how the build is reproduced, not which parties and channels exist in the deployed system.' },
-        { t: 'The pinned MSDK release moved from tag v2023_06 to tag v2024_02', why: 'An SDK update can fix or introduce bugs, but it does not redefine the system’s assets and adversaries.' },
-        { t: 'Host tools were renamed from `ectf_*` console scripts to `python -m ectf25.*` modules', why: 'Invocation syntax is an interface detail for the developer, not a change in what an attacker can reach.' },
-      ] },
-    { kind: 'arch', q: `Your 2025 practice design uses AES-192 through the MAX78000’s hardware engine. You are now planning the same design for the MSPM0L2228. What do the sources tell you?`,
+        {
+          t: 'Three boards on a shared I2C bus became one board on a UART to the host',
+          ok: true,
+          why: 'The set of devices, the buses between them and who can sit on those buses defines the trust boundaries; that changed completely.',
+        },
+        {
+          t: 'The Nix shell and Poetry environment were replaced by Docker and a plain pip install',
+          why: 'That changes how the build is reproduced, not which parties and channels exist in the deployed system.',
+        },
+        {
+          t: 'The pinned MSDK release moved from tag v2023_06 to tag v2024_02',
+          why: 'An SDK update can fix or introduce bugs, but it does not redefine the system’s assets and adversaries.',
+        },
+        {
+          t: 'Host tools were renamed from `ectf_*` console scripts to `python -m ectf25.*` modules',
+          why: 'Invocation syntax is an interface detail for the developer, not a change in what an attacker can reach.',
+        },
+      ],
+    },
+    {
+      kind: 'arch',
+      q: `Your 2025 practice design uses AES-192 through the MAX78000’s hardware engine. You are now planning the same design for the MSPM0L2228. What do the sources tell you?`,
       choices: [
-        { t: 'It does not carry over: the MAX78000 driver offers 128/192/256-bit keys, TI’s AESADV only 128 and 256', ok: true, why: 'Two blocks both called "AES" differ in supported key sizes. The MSDK header and the TI datasheet each state their own list, and 192 appears in only one.' },
-        { t: 'It carries over unchanged, because every hardware AES engine implements all three standard key sizes', why: 'The AES standard defines three key sizes; a given hardware block need not implement all of them. Read each vendor’s list.' },
-        { t: 'Neither chip supports AES-192, since low-power microcontrollers only implement the 128-bit variant', why: 'Power class does not determine key size; that is a guess, and the MSDK driver header lists 192.' },
-        { t: 'It cannot be decided, because neither vendor documents key sizes outside the datasheet', why: 'The MAX78000 key sizes are in the public MSDK driver header, and the TI ones are in its datasheet.' },
-      ] },
-    { kind: 'code', q: `The 2025 flasher uses \`PAGE_SIZE = 8192\` and \`APP_PAGES = 28\`; the linker gives the team region length \`0x38000\`. A teammate edits the linker script to make the team region \`0x3A000\` long to fit a larger image. What happens?`,
+        {
+          t: 'It does not carry over: the MAX78000 driver offers 128/192/256-bit keys, TI’s AESADV only 128 and 256',
+          ok: true,
+          why: 'Two blocks both called "AES" differ in supported key sizes. The MSDK header and the TI datasheet each state their own list, and 192 appears in only one.',
+        },
+        {
+          t: 'It carries over unchanged, because every hardware AES engine implements all three standard key sizes',
+          why: 'The AES standard defines three key sizes; a given hardware block need not implement all of them. Read each vendor’s list.',
+        },
+        {
+          t: 'Neither chip supports AES-192, since low-power microcontrollers only implement the 128-bit variant',
+          why: 'Power class does not determine key size; that is a guess, and the MSDK driver header lists 192.',
+        },
+        {
+          t: 'It cannot be decided, because neither vendor documents key sizes outside the datasheet',
+          why: 'The MAX78000 key sizes are in the public MSDK driver header, and the TI ones are in its datasheet.',
+        },
+      ],
+    },
+    {
+      kind: 'code',
+      q: `The 2025 flasher uses \`PAGE_SIZE = 8192\` and \`APP_PAGES = 28\`; the linker gives the team region length \`0x38000\`. A teammate edits the linker script to make the team region \`0x3A000\` long to fit a larger image. What happens?`,
       choices: [
-        { t: 'The link succeeds, but the flasher still transfers only 28 pages of 8192 bytes', ok: true, why: 'The last 0x2000 bytes are never written, and that page belongs to another region. A linker script describes where you intend code to go; it grants no ownership.' },
-        { t: 'The flasher adapts automatically, because it reads the region size from the ELF file', why: 'The flasher works from fixed constants and a binary file; it does not derive the region size from your link.' },
-        { t: 'The linker rejects the script, because a region length must be a power of two', why: 'Region lengths need not be powers of two; the existing length 0x38000 is not one either.' },
-        { t: 'The extra page is taken from the top of SRAM, reducing the space left for the stack', why: 'Flash and SRAM are separate address ranges; enlarging a flash region cannot consume RAM.' },
-      ] },
-    { kind: 'concept', q: `During the 2025 attack phase a teammate cannot attach GDB to an attack board with the command that worked all through the design phase. The wiring and the OpenOCD version are unchanged. What is the most likely reason?`,
+        {
+          t: 'The link succeeds, but the flasher still transfers only 28 pages of 8192 bytes',
+          ok: true,
+          why: 'The last 0x2000 bytes are never written, and that page belongs to another region. A linker script describes where you intend code to go; it grants no ownership.',
+        },
+        {
+          t: 'The flasher adapts automatically, because it reads the region size from the ELF file',
+          why: 'The flasher works from fixed constants and a binary file; it does not derive the region size from your link.',
+        },
+        {
+          t: 'The linker rejects the script, because a region length must be a power of two',
+          why: 'Region lengths need not be powers of two; the existing length 0x38000 is not one either.',
+        },
+        {
+          t: 'The extra page is taken from the top of SRAM, reducing the space left for the stack',
+          why: 'Flash and SRAM are separate address ranges; enlarging a flash region cannot consume RAM.',
+        },
+      ],
+    },
+    {
+      kind: 'concept',
+      q: `During the 2025 attack phase a teammate cannot attach GDB to an attack board with the command that worked all through the design phase. The wiring and the OpenOCD version are unchanged. What is the most likely reason?`,
       choices: [
-        { t: 'Attack boards carry the secure bootloader, which disables debug', ok: true, why: 'The rules state that the preinstalled secure bootloader disables debug functionality. The design-phase boards ran the unprotected build, which leaves the debug port open.' },
-        { t: 'The DAPLink adapter was put into MAINTENANCE mode when the board was shipped to the team', why: 'MAINTENANCE mode is entered by holding SW5 while plugging in, and it changes the drive name; it is not a property a board ships with.' },
-        { t: 'GDB can only attach while the board is in update mode with the blue LED blinking', why: 'Update mode concerns the serial bootloader protocol; on design boards the debug port works in either mode.' },
-        { t: 'The RISC-V core has taken over the debug port, which it shares with the Arm core', why: 'The second core is debugged over a separate JTAG port and does not start unless the Arm core starts it.' },
-      ] },
+        {
+          t: 'Attack boards carry the secure bootloader, which disables debug',
+          ok: true,
+          why: 'The rules state that the preinstalled secure bootloader disables debug functionality. The design-phase boards ran the unprotected build, which leaves the debug port open.',
+        },
+        {
+          t: 'The DAPLink adapter was put into MAINTENANCE mode when the board was shipped to the team',
+          why: 'MAINTENANCE mode is entered by holding SW5 while plugging in, and it changes the drive name; it is not a property a board ships with.',
+        },
+        {
+          t: 'GDB can only attach while the board is in update mode with the blue LED blinking',
+          why: 'Update mode concerns the serial bootloader protocol; on design boards the debug port works in either mode.',
+        },
+        {
+          t: 'The RISC-V core has taken over the debug port, which it shares with the Arm core',
+          why: 'The second core is debugged over a separate JTAG port and does not start unless the Arm core starts it.',
+        },
+      ],
+    },
   ],
 };
 

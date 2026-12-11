@@ -7,7 +7,8 @@ const registers = {
   id: 'ec-registers',
   title: 'Bit masking and register manipulation',
   minutes: 80,
-  summary: 'Set, clear, toggle and test single bits, update multi-bit fields without disturbing their neighbours, and recognise registers where the usual idioms are wrong.',
+  summary:
+    'Set, clear, toggle and test single bits, update multi-bit fields without disturbing their neighbours, and recognise registers where the usual idioms are wrong.',
   skills: ['ec-reg-bits', 'ec-reg-fields', 'ec-reg-w1c'],
   blocks: [
     `## Why a register write must leave the other bits alone
@@ -17,12 +18,16 @@ because one peripheral register usually holds many independent settings. \`GPIO_
 and a control register packs several fields into one word. A driver that ignores this breaks whatever shares the
 register. For example, on a board with LEDs on GPIO pins 3, 5 and 9, this function lights the requested LED and turns
 off the other two:`,
-    code(C`
+    code(
+      C`
 void led_on(uint32_t pin)
 {
     GPIO_OUT = 1u << pin;
 }
-`, 'pseudo', { caption: 'led_on(3) lights LED 3. led_on(5) lights LED 5 and LED 3 goes dark.' }),
+`,
+      'pseudo',
+      { caption: 'led_on(3) lights LED 3. led_on(5) lights LED 5 and LED 3 goes dark.' },
+    ),
     `\`=\` writes all 32 bits of the register. The value \`1u << 5\` has a 1 in bit 5 and **zeros everywhere else**, and
 those zeros are written too. A register shared by sixteen pins needs operations that change one bit and leave the other
 fifteen exactly as they were. This lesson covers those operations, the same idea for multi-bit fields, and the
@@ -41,8 +46,18 @@ interest in a CPU register, and **write** the whole value back. C's compound ass
 | Test bit *n* | \`if (reg & (1u << n))\` | every other bit is masked to 0, so the result is non-zero only if bit *n* is 1 |
 
 \`reg |= mask\` is shorthand for \`reg = reg | mask\`: one load from the register's address, one OR, one store.`,
-    { t: 'widget', name: 'register-bits', props: { challenge: 'set-bit' }, caption: 'Set one bit without changing any other. Type a C expression and watch which bits change.' },
-    { t: 'widget', name: 'register-bits', props: { challenge: 'clear-bit' }, caption: 'Clear one bit. The mask must be inverted before the AND.' },
+    {
+      t: 'widget',
+      name: 'register-bits',
+      props: { challenge: 'set-bit' },
+      caption: 'Set one bit without changing any other. Type a C expression and watch which bits change.',
+    },
+    {
+      t: 'widget',
+      name: 'register-bits',
+      props: { challenge: 'clear-bit' },
+      caption: 'Clear one bit. The mask must be inverted before the AND.',
+    },
     { t: 'widget', name: 'register-bits', props: { challenge: 'toggle' }, caption: 'Toggle a bit with XOR.' },
     clab({
       title: 'Debug: LEDs that switch each other off',
@@ -121,7 +136,13 @@ int main(void)
     return 0;
 }
 `,
-      tests: [{ name: 'only the addressed pin changes', stdout: 'DIR=0228 OUT=0208\n', regs: { GPIO_DIR: 0x228, GPIO_OUT: 0x208 } }],
+      tests: [
+        {
+          name: 'only the addressed pin changes',
+          stdout: 'DIR=0228 OUT=0208\n',
+          regs: { GPIO_DIR: 0x228, GPIO_OUT: 0x208 },
+        },
+      ],
       hints: [
         'Print `GPIO_DIR` after each `led_init` call (or reason it through). How many bits of the register does `=` write, and what value do the bits other than `pin` receive?',
         'After the three `led_init` calls only pin 9 is an output: each call replaced the whole direction register. `led_off` is the worst of the three: `~(1u << 5)` has a 1 in *every* other position, and `=` writes them all.',
@@ -134,7 +155,8 @@ int main(void)
 Many settings need more than one bit. On Bench-MCU the ADC channel number occupies bits 7:4 of \`ADC_CTRL\`. Real chips
 are full of such fields: a pin's function select, a clock divider, a UART word length. A field is described by its
 **shift** (position of its lowest bit) and its **mask** (ones across its width, in place):`,
-    code(C`
+    code(
+      C`
 #define ADC_CTRL_CH_SHIFT  4
 #define ADC_CTRL_CH_MASK   (0xFu << ADC_CTRL_CH_SHIFT)     /* 0x000000F0 */
 
@@ -146,25 +168,64 @@ uint32_t tmp = ADC_CTRL;                               /* read             */
 tmp &= ~ADC_CTRL_CH_MASK;                              /* clear the field  */
 tmp |= (new_ch << ADC_CTRL_CH_SHIFT) & ADC_CTRL_CH_MASK;   /* insert       */
 ADC_CTRL = tmp;                                        /* write once       */
-`, 'pseudo', {
-      caption: 'The two field idioms. Complete, running versions are in the labs below.',
-      explain: [
-        { lines: '5', md: 'Mask first, then shift. The result is a small number, 0 to 15.' },
-        { lines: '9', md: 'Without this step, ORing channel 2 (`0010`) onto an existing channel 5 (`0101`) would leave `0111`, channel 7. A field must be cleared before it is written, because OR can only add 1s.' },
-        { lines: '10', md: 'The final `& MASK` stops an out-of-range `new_ch` (say 16) from spilling into the bits above the field.' },
-        { lines: '11', md: 'A single store. The hardware never sees the half-finished value with the field cleared, which matters when a field selects something live such as a clock source.' },
-      ] }),
-    { t: 'widget', name: 'register-bits', props: { challenge: 'field-read' }, caption: 'Extract a multi-bit field as a number.' },
-    { t: 'widget', name: 'register-bits', props: { challenge: 'field-write' }, caption: 'Replace a field without disturbing the bits around it.' },
-    { t: 'predict',
+`,
+      'pseudo',
+      {
+        caption: 'The two field idioms. Complete, running versions are in the labs below.',
+        explain: [
+          { lines: '5', md: 'Mask first, then shift. The result is a small number, 0 to 15.' },
+          {
+            lines: '9',
+            md: 'Without this step, ORing channel 2 (`0010`) onto an existing channel 5 (`0101`) would leave `0111`, channel 7. A field must be cleared before it is written, because OR can only add 1s.',
+          },
+          {
+            lines: '10',
+            md: 'The final `& MASK` stops an out-of-range `new_ch` (say 16) from spilling into the bits above the field.',
+          },
+          {
+            lines: '11',
+            md: 'A single store. The hardware never sees the half-finished value with the field cleared, which matters when a field selects something live such as a clock source.',
+          },
+        ],
+      },
+    ),
+    {
+      t: 'widget',
+      name: 'register-bits',
+      props: { challenge: 'field-read' },
+      caption: 'Extract a multi-bit field as a number.',
+    },
+    {
+      t: 'widget',
+      name: 'register-bits',
+      props: { challenge: 'field-write' },
+      caption: 'Replace a field without disturbing the bits around it.',
+    },
+    {
+      t: 'predict',
       q: 'A control register holds `0x0000_0050` (channel field, bits 7:4, is 5). Code selects channel 2 with `CTRL |= (2u << 4);`. What channel is selected afterwards?',
       choices: [
-        { t: '7', ok: true, why: '`0101 | 0010` is `0111`. OR cannot turn the existing 1 bits off, so the old and new values are merged.' },
-        { t: '2', why: 'That needs the old field cleared first. OR alone only ever adds 1 bits to what is already there.' },
-        { t: '5', why: 'The OR does change the register: bit 5 of the register (value bit 1 of the field) goes from 0 to 1.' },
-        { t: '0', why: 'Nothing in this statement clears bits. A field only becomes 0 through an AND with an inverted mask.' },
+        {
+          t: '7',
+          ok: true,
+          why: '`0101 | 0010` is `0111`. OR cannot turn the existing 1 bits off, so the old and new values are merged.',
+        },
+        {
+          t: '2',
+          why: 'That needs the old field cleared first. OR alone only ever adds 1 bits to what is already there.',
+        },
+        {
+          t: '5',
+          why: 'The OR does change the register: bit 5 of the register (value bit 1 of the field) goes from 0 to 1.',
+        },
+        {
+          t: '0',
+          why: 'Nothing in this statement clears bits. A field only becomes 0 through an AND with an inverted mask.',
+        },
       ],
-      reveal: 'This bug hides during bring-up, when the field starts at 0 after reset and the first write appears to work.' },
+      reveal:
+        'This bug hides during bring-up, when the field starts at 0 after reset and the first write appears to work.',
+    },
     clab({
       title: 'Write: select an ADC channel and convert',
       prompt: `Implement \`adc_read(channel)\` for the Bench-MCU ADC (see the register table in \`docs/BENCH_MCU.md\`):
@@ -231,7 +292,13 @@ int main(void)
     return 0;
 }
 `,
-      tests: [{ name: 'three conversions, channel field replaced each time', adc: [1000, 4095, 7], stdout: 'ch3=1000\nch10=4095\nch1=7\nctrl=10\n' }],
+      tests: [
+        {
+          name: 'three conversions, channel field replaced each time',
+          adc: [1000, 4095, 7],
+          stdout: 'ch3=1000\nch10=4095\nch1=7\nctrl=10\n',
+        },
+      ],
       hints: [
         'The starter ORs the channel in. What does the field hold after channels 3, 10 and 1 have each been ORed into it? What has to happen to the old channel before the new one goes in?',
         'Read `ADC_CTRL` into a local, AND it with `~ADC_CTRL_CH_MASK`, OR in `(channel << SHIFT) & MASK`, and write it back together with the START bit.',
@@ -266,7 +333,8 @@ Suppose a status register has two W1C flags, \`RX_DONE\` (bit 0) and \`ERROR\` (
 - \`STATUS &= ~RX_DONE;\` reads \`0x05\`, writes \`0x04\`. Bit 0 gets a 0 (no effect) and bit 2 gets a 1 (cleared). It leaves the flag you meant to clear and clears the one you did not.
 
 The model below runs on a PC. It represents the hardware side of a W1C register with a function, and replays the three statements:`,
-    code(C`
+    code(
+      C`
 #include <stdint.h>
 #include <stdio.h>
 
@@ -293,11 +361,21 @@ int main(void)
     printf("&= ~        : %02X\n", (unsigned)hw_flags);
     return 0;
 }
-`, 'host-tested', { caption: 'Prints "plain write : 04", "|=          : 00", "&= ~        : 01". Only the plain write leaves the unhandled ERROR flag pending and clears RX_DONE. This is a software model of the register behaviour, not a hardware measurement.' }),
-    { t: 'callout', kind: 'mistake', title: '|= on a write-1-to-clear register', md:
-`It looks like "set the bit" and it compiles to a read, an OR and a write. The write carries a 1 for **every flag that was
+`,
+      'host-tested',
+      {
+        caption:
+          'Prints "plain write : 04", "|=          : 00", "&= ~        : 01". Only the plain write leaves the unhandled ERROR flag pending and clears RX_DONE. This is a software model of the register behaviour, not a hardware measurement.',
+      },
+    ),
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: '|= on a write-1-to-clear register',
+      md: `It looks like "set the bit" and it compiles to a read, an OR and a write. The write carries a 1 for **every flag that was
 pending at the moment of the read**, so all of them are cleared. The symptom is an interrupt or error that occasionally
-goes missing. For W1C registers, write the mask with plain \`=\`.` },
+goes missing. For W1C registers, write the mask with plain \`=\`.`,
+    },
     `### Set, clear and toggle registers
 
 RMW has a second weakness: it takes several instructions. If an interrupt handler changes the same register between
@@ -308,10 +386,14 @@ names are vendor-specific: check the GPIO chapter of your chip's reference manua
 
 \`GPIO_SET = 1u << 5;\` is a single store. Bits written as 0 are ignored, so there is nothing to read first and nothing
 to lose. Note the operator: **plain \`=\`, not \`|=\`**. A write-only register has no meaningful value to OR with.`,
-    { t: 'callout', kind: 'decision', title: 'RMW or set/clear registers?', md:
-`- If the peripheral offers set/clear/toggle registers, **use them for pins and flags that an interrupt handler also touches**. One store cannot be interrupted half-way.
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'RMW or set/clear registers?',
+      md: `- If the peripheral offers set/clear/toggle registers, **use them for pins and flags that an interrupt handler also touches**. One store cannot be interrupted half-way.
 - For multi-bit fields there is usually no such register. Use RMW, and if an ISR writes the same register, protect the sequence with a critical section.
-- For configuration done once at start-up before interrupts are enabled, either is fine; choose what reads most clearly.` },
+- For configuration done once at start-up before interrupts are enabled, either is fine; choose what reads most clearly.`,
+    },
     clab({
       title: 'Debug: the flag that will not clear',
       prompt: `The program should toggle the LED on pin 0 once per timer period for three periods, then stop the timer and leave \`EXPIRED\` cleared. \`TIM_STATUS\` bit 0 is **write-1-to-clear**.
@@ -389,7 +471,13 @@ int main(void)
     return 0;
 }
 `,
-      tests: [{ name: 'three real periods, flag acknowledged', stdout: 'periods=3\nwaited for each one: yes\nflag=0\n', regs: { GPIO_OUT: 0x1, TIM_STATUS: 0x0 } }],
+      tests: [
+        {
+          name: 'three real periods, flag acknowledged',
+          stdout: 'periods=3\nwaited for each one: yes\nflag=0\n',
+          regs: { GPIO_OUT: 0x1, TIM_STATUS: 0x0 },
+        },
+      ],
       hints: [
         'Expand the acknowledgement into its three steps: what is read, what is computed, what is written? Then look up in the access-type table what the register does with that written value.',
         '`&= ~` reads 1, computes 0 and writes 0. Writing 0 to a W1C bit does nothing. The flag is cleared by writing a **1** to it, inside the loop, each time an expiry is handled.',
@@ -505,7 +593,8 @@ a debugger, and compile to the same instructions at any optimisation level above
 **3. A struct laid over the peripheral**, the style of Arm's CMSIS device headers. One struct type describes the
 register block, and a macro casts the block's base address to a pointer to it: \`UART0->CTRL |= 1u;\`. The struct lesson
 builds one and covers the cautions.`,
-    code(C`
+    code(
+      C`
 #include <stdint.h>
 
 /* 1. macro */
@@ -539,16 +628,30 @@ void timer_ack(void)
     reg_write_field(&TIMER0->CTRL, 0x3u, 0, 0x3u);
     (void)reg_read(&TIMER0->COUNT);
 }
-`, 'reviewed', { caption: 'Written against docs/BENCH_MCU.md; the addresses are Bench-MCU\'s and mean nothing on a real chip. Checked for compile errors with gcc -Wall -Wextra -std=c11 -c, not run.' }),
-    { t: 'exercise',
-      prompt: 'A clock-control register `CLKCTRL` has a 3-bit divider field at bits 10:8. Write a single C statement (or two) that sets the divider to 5 without changing any other bit. Then give the hex value of the register afterwards if it previously held `0x0000_0713`.',
+`,
+      'reviewed',
+      {
+        caption:
+          "Written against docs/BENCH_MCU.md; the addresses are Bench-MCU's and mean nothing on a real chip. Checked for compile errors with gcc -Wall -Wextra -std=c11 -c, not run.",
+      },
+    ),
+    {
+      t: 'exercise',
+      prompt:
+        'A clock-control register `CLKCTRL` has a 3-bit divider field at bits 10:8. Write a single C statement (or two) that sets the divider to 5 without changing any other bit. Then give the hex value of the register afterwards if it previously held `0x0000_0713`.',
       hints: [
         'Mask: three 1 bits at position 8, `0x7u << 8` = `0x700`.',
         'Clear with `& ~0x700`, insert with `| (5u << 8)`.',
         'Old value `0x713`: the field (digit at bits 11:8, lower three bits) is 7. Replace it with 5 and keep `0x13`.',
       ],
-      solution: '`CLKCTRL = (CLKCTRL & ~(0x7u << 8)) | (5u << 8);` The old field value 7 is cleared and 5 inserted: `0x0000_0513`. Using `|=` alone would have left 7 (`111 | 101 = 111`).',
-      answer: { type: 'text', accept: ['(0x)?[0_ ]*513h?'], nudge: 'Give the final register value in hex. Only bits 10:8 change; bits 7:0 keep `0x13`.' } },
+      solution:
+        '`CLKCTRL = (CLKCTRL & ~(0x7u << 8)) | (5u << 8);` The old field value 7 is cleared and 5 inserted: `0x0000_0513`. Using `|=` alone would have left 7 (`111 | 101 = 111`).',
+      answer: {
+        type: 'text',
+        accept: ['(0x)?[0_ ]*513h?'],
+        nudge: 'Give the final register value in hex. Only bits 10:8 change; bits 7:0 keep `0x13`.',
+      },
+    },
     `## A harder case: reading a datasheet register description
 
 On a chip you have not used before, every register write should be preceded by four questions, answered from the
@@ -561,49 +664,153 @@ register description in the reference manual:
 
 Apply this to Bench-MCU's \`UART_DATA\`: it is RW, but a read *pops the receive buffer*. Reading it twice "to be sure"
 discards a byte, and a debugger's live register view can do the same. Not every register is memory.`,
-    { t: 'refs', items: [
-      { title: 'Arm CMSIS-Core: peripheral access conventions', url: 'https://arm-software.github.io/CMSIS_6/latest/Core/group__peripheral__gr.html', note: 'struct-per-peripheral layout and the __IO/__I/__O access qualifiers' },
-      { title: 'CMSIS-SVD: register and field access types', url: 'https://arm-software.github.io/CMSIS_5/SVD/html/elem_registers.html', note: 'defines read-write, writeOnly, oneToClear and similar terms' },
-      { title: 'C11 draft N1570 §6.5.16.2 (compound assignment)', url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'Arm CMSIS-Core: peripheral access conventions',
+          url: 'https://arm-software.github.io/CMSIS_6/latest/Core/group__peripheral__gr.html',
+          note: 'struct-per-peripheral layout and the __IO/__I/__O access qualifiers',
+        },
+        {
+          title: 'CMSIS-SVD: register and field access types',
+          url: 'https://arm-software.github.io/CMSIS_5/SVD/html/elem_registers.html',
+          note: 'defines read-write, writeOnly, oneToClear and similar terms',
+        },
+        {
+          title: 'C11 draft N1570 §6.5.16.2 (compound assignment)',
+          url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'Which statement clears bit 4 of `CTRL` and leaves every other bit unchanged?', kind: 'code', choices: [
-      { t: '`CTRL &= ~(1u << 4);`', ok: true, why: 'The inverted mask has a single 0 at bit 4. AND forces that bit to 0 and preserves the rest.' },
-      { t: '`CTRL = CTRL & (1u << 4);`', why: 'Without the inversion the mask keeps only bit 4 and clears the other 31 bits.' },
-      { t: '`CTRL = ~(1u << 4);`', why: 'Plain assignment writes 1 to all the other bits, whatever they were before.' },
-      { t: '`CTRL ^= (1u << 4);`', why: 'XOR inverts the bit. It clears it only if it happened to be set.' },
-    ] },
-    { q: 'A W1C interrupt status register reads `0x0A` (flags 1 and 3 pending). The handler has dealt with flag 1 only. Which acknowledgement is correct?', kind: 'code', choices: [
-      { t: '`STATUS = (1u << 1);`', ok: true, why: 'A 1 is written only to flag 1. The 0 written to flag 3 has no effect, so it stays pending.' },
-      { t: '`STATUS |= (1u << 1);`', why: 'The value read back already contains flag 3, so the write carries a 1 for it too and acknowledges an event nobody handled.' },
-      { t: '`STATUS &= ~(1u << 1);`', why: 'This writes 0 to the flag you want gone (no effect) and 1 to the other pending flag (cleared).' },
-      { t: '`STATUS = 0;`', why: 'Writing 0 to a write-1-to-clear bit does nothing at all, so the interrupt would fire again immediately.' },
-    ] },
-    { q: 'Why do GPIO blocks provide separate SET and CLR registers when `OUT |= mask` already works?', kind: 'arch', choices: [
-      { t: 'A single store cannot be split by an interrupt, so concurrent changes to other pins are not lost', ok: true, why: 'Read-modify-write is several instructions. A handler that changes another bit in between has its change overwritten by the stale value.' },
-      { t: 'A write to SET or CLR completes faster on the bus than a write to OUT', why: 'Each is one bus write of the same duration. The benefit is the missing read and the atomicity, not the speed of the store.' },
-      { t: 'OUT is read-only on most microcontrollers, so it cannot be used to drive pins', why: 'The output data register is normally read/write. The extra registers exist in addition to it.' },
-      { t: 'They let you change pins on several ports at once with one instruction, which OUT cannot do', why: 'Each set/clear register belongs to one port, just like the output register it controls.' },
-    ] },
-    { q: 'A 2-bit field at bits 5:4 currently holds 3. What does `REG |= (1u << 4);` leave in the field?', kind: 'code', choices: [
-      { t: '3', ok: true, why: 'OR can only add 1 bits. The field was `11`, and ORing `01` onto it changes nothing.' },
-      { t: '1', why: 'Replacing the field with 1 needs both of its bits cleared first with an AND.' },
-      { t: '0', why: 'OR never turns a bit off, so a non-zero field cannot become 0 this way.' },
-      { t: '4', why: 'A 2-bit field can only hold 0 to 3. The value 4 is the mask\'s position, not a field content.' },
-    ] },
-    { q: 'In a field-update helper, why is the new value written as `(value << SHIFT) & MASK` rather than just `value << SHIFT`?', kind: 'security', choices: [
-      { t: 'So that a value too large for the field cannot alter the neighbouring bits', ok: true, why: 'Without the mask, an out-of-range argument silently alters adjacent configuration bits, which may control something unrelated.' },
-      { t: 'To clear the old contents of the field before the new value is ORed into the register', why: 'Clearing the old contents is done by the separate `& ~MASK` on the register value, not by masking the new value.' },
-      { t: 'Because a shift is undefined unless it is followed by an AND with a mask', why: 'A shift by a valid count is fully defined. The mask is about range, not about the shift.' },
-      { t: 'It makes the write to the register atomic with respect to interrupts', why: 'Masking is arithmetic in a CPU register. It has no influence on whether the read and the write can be separated by an interrupt.' },
-    ] },
-    { q: 'A debugger\'s peripheral view is open on a UART whose data register pops the receive FIFO when read. What might you observe?', kind: 'arch', choices: [
-      { t: 'Received bytes go missing from the firmware\'s point of view', ok: true, why: 'The debugger\'s reads have the same side effect as the firmware\'s: each one removes a byte.' },
-      { t: 'Nothing; a debugger reads registers through a path without side effects', why: 'A debugger reads memory-mapped registers through the same bus as the CPU. The peripheral cannot tell the difference.' },
-      { t: 'The UART transmits an extra byte each time the view refreshes', why: 'Transmission is triggered by writes to the data register. The view only reads.' },
-      { t: 'The baud rate changes because the divisor register is rewritten', why: 'Reading registers does not modify the divisor. The side effect here is confined to the receive FIFO.' },
-    ] },
+    {
+      q: 'Which statement clears bit 4 of `CTRL` and leaves every other bit unchanged?',
+      kind: 'code',
+      choices: [
+        {
+          t: '`CTRL &= ~(1u << 4);`',
+          ok: true,
+          why: 'The inverted mask has a single 0 at bit 4. AND forces that bit to 0 and preserves the rest.',
+        },
+        {
+          t: '`CTRL = CTRL & (1u << 4);`',
+          why: 'Without the inversion the mask keeps only bit 4 and clears the other 31 bits.',
+        },
+        {
+          t: '`CTRL = ~(1u << 4);`',
+          why: 'Plain assignment writes 1 to all the other bits, whatever they were before.',
+        },
+        { t: '`CTRL ^= (1u << 4);`', why: 'XOR inverts the bit. It clears it only if it happened to be set.' },
+      ],
+    },
+    {
+      q: 'A W1C interrupt status register reads `0x0A` (flags 1 and 3 pending). The handler has dealt with flag 1 only. Which acknowledgement is correct?',
+      kind: 'code',
+      choices: [
+        {
+          t: '`STATUS = (1u << 1);`',
+          ok: true,
+          why: 'A 1 is written only to flag 1. The 0 written to flag 3 has no effect, so it stays pending.',
+        },
+        {
+          t: '`STATUS |= (1u << 1);`',
+          why: 'The value read back already contains flag 3, so the write carries a 1 for it too and acknowledges an event nobody handled.',
+        },
+        {
+          t: '`STATUS &= ~(1u << 1);`',
+          why: 'This writes 0 to the flag you want gone (no effect) and 1 to the other pending flag (cleared).',
+        },
+        {
+          t: '`STATUS = 0;`',
+          why: 'Writing 0 to a write-1-to-clear bit does nothing at all, so the interrupt would fire again immediately.',
+        },
+      ],
+    },
+    {
+      q: 'Why do GPIO blocks provide separate SET and CLR registers when `OUT |= mask` already works?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'A single store cannot be split by an interrupt, so concurrent changes to other pins are not lost',
+          ok: true,
+          why: 'Read-modify-write is several instructions. A handler that changes another bit in between has its change overwritten by the stale value.',
+        },
+        {
+          t: 'A write to SET or CLR completes faster on the bus than a write to OUT',
+          why: 'Each is one bus write of the same duration. The benefit is the missing read and the atomicity, not the speed of the store.',
+        },
+        {
+          t: 'OUT is read-only on most microcontrollers, so it cannot be used to drive pins',
+          why: 'The output data register is normally read/write. The extra registers exist in addition to it.',
+        },
+        {
+          t: 'They let you change pins on several ports at once with one instruction, which OUT cannot do',
+          why: 'Each set/clear register belongs to one port, just like the output register it controls.',
+        },
+      ],
+    },
+    {
+      q: 'A 2-bit field at bits 5:4 currently holds 3. What does `REG |= (1u << 4);` leave in the field?',
+      kind: 'code',
+      choices: [
+        {
+          t: '3',
+          ok: true,
+          why: 'OR can only add 1 bits. The field was `11`, and ORing `01` onto it changes nothing.',
+        },
+        { t: '1', why: 'Replacing the field with 1 needs both of its bits cleared first with an AND.' },
+        { t: '0', why: 'OR never turns a bit off, so a non-zero field cannot become 0 this way.' },
+        { t: '4', why: "A 2-bit field can only hold 0 to 3. The value 4 is the mask's position, not a field content." },
+      ],
+    },
+    {
+      q: 'In a field-update helper, why is the new value written as `(value << SHIFT) & MASK` rather than just `value << SHIFT`?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'So that a value too large for the field cannot alter the neighbouring bits',
+          ok: true,
+          why: 'Without the mask, an out-of-range argument silently alters adjacent configuration bits, which may control something unrelated.',
+        },
+        {
+          t: 'To clear the old contents of the field before the new value is ORed into the register',
+          why: 'Clearing the old contents is done by the separate `& ~MASK` on the register value, not by masking the new value.',
+        },
+        {
+          t: 'Because a shift is undefined unless it is followed by an AND with a mask',
+          why: 'A shift by a valid count is fully defined. The mask is about range, not about the shift.',
+        },
+        {
+          t: 'It makes the write to the register atomic with respect to interrupts',
+          why: 'Masking is arithmetic in a CPU register. It has no influence on whether the read and the write can be separated by an interrupt.',
+        },
+      ],
+    },
+    {
+      q: "A debugger's peripheral view is open on a UART whose data register pops the receive FIFO when read. What might you observe?",
+      kind: 'arch',
+      choices: [
+        {
+          t: "Received bytes go missing from the firmware's point of view",
+          ok: true,
+          why: "The debugger's reads have the same side effect as the firmware's: each one removes a byte.",
+        },
+        {
+          t: 'Nothing; a debugger reads registers through a path without side effects',
+          why: 'A debugger reads memory-mapped registers through the same bus as the CPU. The peripheral cannot tell the difference.',
+        },
+        {
+          t: 'The UART transmits an extra byte each time the view refreshes',
+          why: 'Transmission is triggered by writes to the data register. The view only reads.',
+        },
+        {
+          t: 'The baud rate changes because the divisor register is rewritten',
+          why: 'Reading registers does not modify the divisor. The side effect here is confined to the receive FIFO.',
+        },
+      ],
+    },
   ],
 };
 
@@ -612,7 +819,8 @@ const structs = {
   id: 'ec-structs-unions-enums',
   title: 'Structs, unions and enums',
   minutes: 85,
-  summary: 'How aggregate types are laid out in memory, how a struct is placed over a peripheral, how a table of structs can hold functions to call, and where reinterpreting bytes through a union stops being portable.',
+  summary:
+    'How aggregate types are laid out in memory, how a struct is placed over a peripheral, how a table of structs can hold functions to call, and where reinterpreting bytes through a union stops being portable.',
   skills: ['ec-struct-layout', 'ec-struct-overlay', 'ec-byte-order'],
   blocks: [
     `## Why the layout of aggregate types matters
@@ -634,7 +842,8 @@ A \`struct\` groups named fields into one object. The fields are stored **in dec
 
 The compiler may insert unused **padding** bytes between fields, and after the last one, so that every field sits at an
 address its type requires (the alignment lesson explains why). It never reorders fields.`,
-    code(C`
+    code(
+      C`
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -657,20 +866,34 @@ int main(void)
     printf("%d %u %04X\n", r.tag, (unsigned)r.value, r.crc);
     return 0;
 }
-`, 'host-tested', {
-      caption: 'Prints "sizeof=12", "tag@0 value@4 crc@8", "7 1001 BEEF". These particular numbers are the same on x86-64 and on 32-bit Arm and RISC-V.',
-      explain: [
-        { lines: '5-9', md: 'Layout: `tag` at offset 0, three padding bytes, `value` at 4–7, `crc` at 8–9, two trailing padding bytes so that the total size is a multiple of the strictest alignment (4).' },
-        { lines: '17', md: 'Designated initialisers name the fields. Any field not named is set to zero.' },
-        { lines: '19', md: '`p->value` loads the pointer, adds offset 4, and does a 32-bit load and store there.' },
-      ] }),
-    { t: 'widget', name: 'struct-layout', props: { source: 'struct record {\n  uint8_t  tag;\n  uint32_t value;\n  uint16_t crc;\n};' }, caption: 'The record from the example. Find the padding, then reorder the fields to make it smaller.' },
+`,
+      'host-tested',
+      {
+        caption:
+          'Prints "sizeof=12", "tag@0 value@4 crc@8", "7 1001 BEEF". These particular numbers are the same on x86-64 and on 32-bit Arm and RISC-V.',
+        explain: [
+          {
+            lines: '5-9',
+            md: 'Layout: `tag` at offset 0, three padding bytes, `value` at 4–7, `crc` at 8–9, two trailing padding bytes so that the total size is a multiple of the strictest alignment (4).',
+          },
+          { lines: '17', md: 'Designated initialisers name the fields. Any field not named is set to zero.' },
+          { lines: '19', md: '`p->value` loads the pointer, adds offset 4, and does a 32-bit load and store there.' },
+        ],
+      },
+    ),
+    {
+      t: 'widget',
+      name: 'struct-layout',
+      props: { source: 'struct record {\n  uint8_t  tag;\n  uint32_t value;\n  uint16_t crc;\n};' },
+      caption: 'The record from the example. Find the padding, then reorder the fields to make it smaller.',
+    },
     `## On hardware: a struct laid over a peripheral
 
 A peripheral's registers sit at consecutive offsets from a base address: on Bench-MCU the UART has \`DATA\` at +0,
 \`STATUS\` at +4, \`CTRL\` at +8 and \`BAUD\` at +12. A struct of four \`uint32_t\` fields has exactly those offsets.
 Casting the base address to a pointer to that struct gives named access to every register:`,
-    code(C`
+    code(
+      C`
 typedef struct {
     volatile uint32_t DATA;      /* 0x00 */
     volatile uint32_t STATUS;    /* 0x04 */
@@ -681,15 +904,22 @@ typedef struct {
 #define UART0 ((uart_regs_t *)0x40001000u)
 
 /* UART0->CTRL |= 1u;   compiles to: load from 0x40001008, OR, store to 0x40001008 */
-`, 'interp', { caption: 'Bench-MCU addresses (fictional). You will complete and run this in the lab below.' }),
+`,
+      'interp',
+      { caption: 'Bench-MCU addresses (fictional). You will complete and run this in the lab below.' },
+    ),
     `This is the style of Arm's CMSIS device headers, and vendors generate such headers from a machine-readable
 description of the chip. A second UART is the same struct type at a different base address, so one driver can serve
 both by taking a \`uart_regs_t *\` parameter.`,
-    { t: 'callout', kind: 'warn', title: 'Cautions for register overlays', md:
-`- **Every field must be the register's exact width** and the struct must have no unintended padding. Gaps in the register map need explicit \`uint32_t reserved[n];\` fields. Verify offsets with \`_Static_assert(offsetof(uart_regs_t, CTRL) == 0x08, "…");\`.
+    {
+      t: 'callout',
+      kind: 'warn',
+      title: 'Cautions for register overlays',
+      md: `- **Every field must be the register's exact width** and the struct must have no unintended padding. Gaps in the register map need explicit \`uint32_t reserved[n];\` fields. Verify offsets with \`_Static_assert(offsetof(uart_regs_t, CTRL) == 0x08, "…");\`.
 - **Every field must be \`volatile\`.** Otherwise the optimiser may drop or merge accesses (next lesson).
 - **Do not use bit-fields for register bits** in portable code. The order in which a compiler allocates bit-fields within a word is implementation-defined, and a bit-field write is a hidden read-modify-write of the whole register, which is wrong for W1C and write-only bits.
-- **Prefer the vendor's header** over writing your own. It was generated from the same data as the reference manual.` },
+- **Prefer the vendor's header** over writing your own. It was generated from the same data as the reference manual.`,
+    },
     clab({
       title: 'Write: a UART through a register struct',
       prompt: `The overlay type and the \`UART0\` pointer are given. Implement:
@@ -776,7 +1006,14 @@ int main(void)
     return 0;
 }
 `,
-      tests: [{ name: 'UART configured, RX_IRQ_EN preserved, three bytes sent', uartTx: 'OK\n', stdout: '16\n', regs: { UART_BAUD: 104, UART_CTRL: 0x3 } }],
+      tests: [
+        {
+          name: 'UART configured, RX_IRQ_EN preserved, three bytes sent',
+          uartTx: 'OK\n',
+          stdout: '16\n',
+          regs: { UART_BAUD: 104, UART_CTRL: 0x3 },
+        },
+      ],
       hints: [
         '`UART0` is a pointer to the struct. Which operator reaches a field through a pointer? And `main` has already set bit 1 of `CTRL`: which assignment operator keeps it?',
         'Registers are reached with `->`: `UART0->BAUD = divisor;`. Transmission is dropped while `ENABLE` is 0. Set it with `|=` in `uart0_init`; a plain `=` would clear `RX_IRQ_EN`.',
@@ -801,7 +1038,8 @@ Two legitimate uses:
 The second use exposes a property of the *machine*, not of C: **byte order**. A little-endian CPU (every Cortex-M and
 RISC-V MCU in normal configuration, the ESP32, x86) stores the least significant byte at the lowest address. A
 big-endian system stores the most significant byte first, and so do most network protocols ("network byte order").`,
-    code(C`
+    code(
+      C`
 #include <stdint.h>
 #include <stdio.h>
 
@@ -818,23 +1056,51 @@ int main(void)
     printf("sizeof=%zu\n", sizeof(v));
     return 0;
 }
-`, 'host-tested', { caption: 'On the little-endian host this prints "44 33 22 11" and "sizeof=4". A big-endian machine would print "11 22 33 44" from the same source: the output depends on the CPU.' }),
-    { t: 'widget', name: 'endianness', props: { value: 0x11223344 }, caption: 'The same 32-bit value in little- and big-endian memory.' },
-    { t: 'callout', kind: 'mistake', title: 'Parsing a protocol by overlaying a struct or union on the bytes', md:
-`It is tempting to cast a receive buffer to a \`struct header *\` and read the fields. Three separate things can be wrong:
+`,
+      'host-tested',
+      {
+        caption:
+          'On the little-endian host this prints "44 33 22 11" and "sizeof=4". A big-endian machine would print "11 22 33 44" from the same source: the output depends on the CPU.',
+      },
+    ),
+    {
+      t: 'widget',
+      name: 'endianness',
+      props: { value: 0x11223344 },
+      caption: 'The same 32-bit value in little- and big-endian memory.',
+    },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Parsing a protocol by overlaying a struct or union on the bytes',
+      md: `It is tempting to cast a receive buffer to a \`struct header *\` and read the fields. Three separate things can be wrong:
 the protocol's **byte order** may differ from the CPU's, the struct's **padding** may not match the wire layout, and the
 buffer may not be **aligned** for the struct's wider fields. The code can work on one compiler and target for years and
 fail when either changes. Parse wire formats explicitly, byte by byte, with shifts. The alignment lesson shows the
-pattern.` },
-    { t: 'predict',
+pattern.`,
+    },
+    {
+      t: 'predict',
       q: 'A packet carries a 16-bit length in **big-endian** order: the bytes `0x01 0x02` arrive in that order and are stored at `buf[0]` and `buf[1]`. A little-endian MCU executes `uint16_t len; memcpy(&len, buf, 2);`. What is `len`?',
       choices: [
-        { t: '513 (0x0201)', ok: true, why: 'The CPU treats the byte at the lower address as the least significant. `0x01` becomes the low byte and `0x02` the high byte.' },
-        { t: '258 (0x0102)', why: 'That is the value the sender meant. It would need the first byte to be treated as the most significant, which a little-endian CPU does not do.' },
+        {
+          t: '513 (0x0201)',
+          ok: true,
+          why: 'The CPU treats the byte at the lower address as the least significant. `0x01` becomes the low byte and `0x02` the high byte.',
+        },
+        {
+          t: '258 (0x0102)',
+          why: 'That is the value the sender meant. It would need the first byte to be treated as the most significant, which a little-endian CPU does not do.',
+        },
         { t: '3', why: 'The two bytes are not added; they occupy different positions within the 16-bit value.' },
-        { t: 'It depends on the compiler', why: 'The compiler copies two bytes either way. The interpretation depends on the CPU\'s byte order, and that is fixed for a given MCU.' },
+        {
+          t: 'It depends on the compiler',
+          why: "The compiler copies two bytes either way. The interpretation depends on the CPU's byte order, and that is fixed for a given MCU.",
+        },
       ],
-      reveal: 'The portable decode is `(uint16_t)((buf[0] << 8) | buf[1])`. It says which byte is the high one, so it gives 258 on every CPU.' },
+      reveal:
+        'The portable decode is `(uint16_t)((buf[0] << 8) | buf[1])`. It says which byte is the high one, so it gives 258 on every CPU.',
+    },
     clab({
       title: 'Debug: a length that is far too large',
       prompt: `Packets on this link are \`[type][length high][length low][payload…]\`, with the 16-bit length in big-endian order. \`packet_length\` returns nonsense on Bench-MCU, which is little-endian.
@@ -885,7 +1151,7 @@ int main(void)
       tests: [{ name: 'big-endian length decoded', stdout: 'len=258\nlen=16\n' }],
       hints: [
         'Write the two wrong results in hexadecimal and put them next to the two length bytes of each packet. What has happened to the bytes?',
-        '`memcpy` into a `uint16_t` uses the CPU\'s own byte order. The protocol defines a different one.',
+        "`memcpy` into a `uint16_t` uses the CPU's own byte order. The protocol defines a different one.",
         'Build the value arithmetically: the first length byte shifted left by 8, ORed with the second.',
       ],
       explain: `\`memcpy\` (like a union or a pointer cast) reproduces the machine's byte order: \`01 02\` became \`0x0201\`. The shift-and-OR form states the protocol's order in the code and is independent of the CPU. A length that is 256 times too large, used unchecked as a copy size, is how a parsing mistake becomes a buffer overflow.`,
@@ -894,7 +1160,8 @@ int main(void)
 
 An \`enum\` gives names to a set of integer constants. The first is 0 unless you say otherwise, and each following one
 is one more than its predecessor.`,
-    code(C`
+    code(
+      C`
 #include <stdio.h>
 
 typedef enum {
@@ -923,7 +1190,10 @@ int main(void)
     printf("%s\n", state_name((lock_state_t)99));
     return 0;
 }
-`, 'host-tested', { caption: 'Prints "1 await-pin", "11 alarm", "invalid".' }),
+`,
+      'host-tested',
+      { caption: 'Prints "1 await-pin", "11 alarm", "invalid".' },
+    ),
     `Enums make state machines and command codes readable, and with \`-Wall\` GCC warns when a \`switch\` over an enum
 misses a case (\`-Wswitch\`). Know their limits:
 
@@ -1034,7 +1304,8 @@ syntax: \`fn = add_one; fn(3);\`. You have already met two tables of function po
 \`irq_attach(IRQ_TIMER, timer_isr)\` on Bench-MCU stores one. Put a function pointer in a struct and you get the
 standard firmware pattern for commands, protocol message types, state handlers and driver interfaces: a
 **dispatch table**.`,
-    code(C`
+    code(
+      C`
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -1069,29 +1340,54 @@ int main(void)
     printf("entry size %zu\n", sizeof(channel_cfg_t));
     return 0;
 }
-`, 'host-tested', {
-      caption: 'Prints "ch0: 1650 mV", "ch3: 50 %", "ch5: no conversion", then "entry size 24" on the 64-bit host (two 8-byte pointers). On a 32-bit MCU an entry is 12 bytes.',
-      explain: [
-        { lines: '5', md: 'The typedef names the pointer type once. Without it the struct field would be written `uint16_t (*convert)(uint16_t raw);`.' },
-        { lines: '16-20', md: 'The table is `const`, so the linker places it in flash. Each row stores the address of a function. Adding a channel is adding a row.' },
-        { lines: '26-29', md: 'A null function pointer must be checked like any other pointer. Calling through it branches to address 0.' },
-        { lines: '30', md: '`c->convert(2048)` loads the address from the table entry and performs an indirect call (`blx` on Arm, `jalr` on RISC-V). The compiler cannot inline it, which is the price of the flexibility.' },
-      ] }),
-    { t: 'callout', kind: 'security', title: 'A function pointer in RAM is a target', md:
-`A function pointer decides where the CPU goes next. If it lives in writable memory next to a buffer, an out-of-bounds
+`,
+      'host-tested',
+      {
+        caption:
+          'Prints "ch0: 1650 mV", "ch3: 50 %", "ch5: no conversion", then "entry size 24" on the 64-bit host (two 8-byte pointers). On a 32-bit MCU an entry is 12 bytes.',
+        explain: [
+          {
+            lines: '5',
+            md: 'The typedef names the pointer type once. Without it the struct field would be written `uint16_t (*convert)(uint16_t raw);`.',
+          },
+          {
+            lines: '16-20',
+            md: 'The table is `const`, so the linker places it in flash. Each row stores the address of a function. Adding a channel is adding a row.',
+          },
+          {
+            lines: '26-29',
+            md: 'A null function pointer must be checked like any other pointer. Calling through it branches to address 0.',
+          },
+          {
+            lines: '30',
+            md: '`c->convert(2048)` loads the address from the table entry and performs an indirect call (`blx` on Arm, `jalr` on RISC-V). The compiler cannot inline it, which is the price of the flexibility.',
+          },
+        ],
+      },
+    ),
+    {
+      t: 'callout',
+      kind: 'security',
+      title: 'A function pointer in RAM is a target',
+      md: `A function pointer decides where the CPU goes next. If it lives in writable memory next to a buffer, an out-of-bounds
 write can replace it and the next call through it runs code of the attacker's choosing. Keep dispatch tables \`const\`
 (flash), validate any index or key from outside *before* using it to select an entry, and never call through an entry
 without checking it for \`NULL\`. Calling through a pointer whose type does not match the function's real signature is
-undefined behaviour, even if a cast makes the compiler accept it.` },
+undefined behaviour, even if a cast makes the compiler accept it.`,
+    },
     dispatchLab,
-    { t: 'exercise',
-      prompt: 'You must describe a register block with `CTRL` at offset 0x00, `STATUS` at 0x04, nothing documented at 0x08 and 0x0C, and `DATA` at 0x10. Write the struct, and one line that makes the compiler verify the offset of `DATA`.',
+    {
+      t: 'exercise',
+      prompt:
+        'You must describe a register block with `CTRL` at offset 0x00, `STATUS` at 0x04, nothing documented at 0x08 and 0x0C, and `DATA` at 0x10. Write the struct, and one line that makes the compiler verify the offset of `DATA`.',
       hints: [
         'Fields are placed consecutively. To move `DATA` to offset 0x10, something 8 bytes long has to occupy 0x08–0x0F.',
         'An array `uint32_t reserved[2];` is the conventional filler.',
         '`_Static_assert(offsetof(type, field) == value, "message");` fails the build if the layout is wrong.',
       ],
-      solution: '`typedef struct { volatile uint32_t CTRL; volatile uint32_t STATUS; uint32_t reserved[2]; volatile uint32_t DATA; } dev_regs_t;` and `_Static_assert(offsetof(dev_regs_t, DATA) == 0x10, "DATA offset");` (with `<stddef.h>` included). Forgetting the reserved words would place `DATA` at 0x08 and every access would silently hit the wrong register.' },
+      solution:
+        '`typedef struct { volatile uint32_t CTRL; volatile uint32_t STATUS; uint32_t reserved[2]; volatile uint32_t DATA; } dev_regs_t;` and `_Static_assert(offsetof(dev_regs_t, DATA) == 0x10, "DATA offset");` (with `<stddef.h>` included). Forgetting the reserved words would place `DATA` at 0x08 and every access would silently hit the wrong register.',
+    },
     `## A harder case: one driver, two byte orders
 
 A sensor library must run on a little-endian Cortex-M and be unit-tested on a build server, and one customer uses a
@@ -1100,49 +1396,154 @@ big-endian processor. The sensor's registers are big-endian. If the library asse
 needs a byte swap on two of the three machines and a compile-time switch to know which. Arithmetic on values is
 independent of byte order; looking at a value's bytes in memory is not. Prefer the first whenever data crosses a wire
 or is stored for another system to read.`,
-    { t: 'refs', items: [
-      { title: 'C11 draft N1570 §6.7.2.1 (structure and union specifiers), §6.7.2.2 (enumerations), §6.5.2.3 footnote 95 (union type punning)', url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf' },
-      { title: 'Arm CMSIS-Core: device header file and peripheral structs', url: 'https://arm-software.github.io/CMSIS_6/latest/Core/group__peripheral__gr.html' },
-      { title: 'GCC manual: structures, unions, enumerations and bit-fields implementation', url: 'https://gcc.gnu.org/onlinedocs/gcc/Structures-unions-enumerations-and-bit-fields-implementation.html' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title:
+            'C11 draft N1570 §6.7.2.1 (structure and union specifiers), §6.7.2.2 (enumerations), §6.5.2.3 footnote 95 (union type punning)',
+          url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf',
+        },
+        {
+          title: 'Arm CMSIS-Core: device header file and peripheral structs',
+          url: 'https://arm-software.github.io/CMSIS_6/latest/Core/group__peripheral__gr.html',
+        },
+        {
+          title: 'GCC manual: structures, unions, enumerations and bit-fields implementation',
+          url: 'https://gcc.gnu.org/onlinedocs/gcc/Structures-unions-enumerations-and-bit-fields-implementation.html',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'On a 32-bit MCU, what is `sizeof(struct { uint8_t a; uint32_t b; uint8_t c; })`?', kind: 'code', choices: [
-      { t: '12', ok: true, why: '`a` at 0, three bytes of padding, `b` at 4–7, `c` at 8, then three trailing padding bytes to make the size a multiple of 4.' },
-      { t: '6', why: 'That is the sum of the field sizes. The 4-byte field must start at a multiple of 4, which forces padding.' },
-      { t: '8', why: 'This forgets that `c` comes after `b` in memory. The compiler does not move it into the gap after `a`.' },
-      { t: '16', why: 'That rounds each of the three fields up to a full word and adds one more. Only the struct as a whole is rounded, to its own alignment of 4: 9 bytes of fields and internal padding become the next multiple of 4.' },
-    ] },
-    { q: 'Why must each field of a peripheral register struct be declared `volatile`?', kind: 'concept', choices: [
-      { t: 'So the compiler must perform every read and write exactly as written', ok: true, why: 'Without it the optimiser may cache a status value in a CPU register or merge two writes into one.' },
-      { t: 'To place the struct at the peripheral\'s address instead of in RAM', why: 'The address comes from the cast of the base address. `volatile` says nothing about location.' },
-      { t: 'To prevent the compiler from inserting padding between the fields', why: 'Padding is decided by field types and alignment. Qualifiers do not alter the layout.' },
-      { t: 'To make each access atomic with respect to interrupt handlers', why: 'A `volatile` read-modify-write is still three separate steps that an interrupt can split.' },
-    ] },
-    { q: 'A union has members `uint32_t w` and `uint8_t b[4]`. On a little-endian MCU, after `u.w = 0xCAFE0001;`, what is `u.b[3]`?', kind: 'code', choices: [
-      { t: '0xCA', ok: true, why: 'The most significant byte is stored at the highest address, which is index 3.' },
-      { t: '0x01', why: 'That is the least significant byte, which a little-endian machine stores at the lowest address, index 0.' },
-      { t: '0xFE', why: 'That is the second most significant byte and lives at index 2.' },
-      { t: '0x00', why: 'The zero byte is the second least significant one, at index 1.' },
-    ] },
-    { q: 'A state variable of enum type is read in a `switch` with a case for every enumerator and no `default`. A memory corruption sets it to 37. What happens?', kind: 'security', choices: [
-      { t: 'No case matches, so the switch is skipped and execution continues after it', ok: true, why: 'An enum variable can hold any value of its underlying integer type. Without a `default`, an unexpected value falls through silently.' },
-      { t: 'The program faults, because 37 is not a valid value for the enum type', why: 'C performs no run-time validation of enum values. Nothing detects it.' },
-      { t: 'The first case is executed, because it is the fallback when nothing matches', why: 'A switch jumps only to a matching label or to `default`. It does not pick a nearest or first case.' },
-      { t: 'The compiler prevents this at build time by checking every enumerator', why: 'The compiler can warn about missing enumerators, but it cannot know what value memory will contain at run time.' },
-    ] },
-    { q: 'A message handler table is `static handler_fn handlers[4];` in RAM, and the receive code calls `handlers[msg_type](payload);` where `msg_type` is a byte taken from the packet. What is the most serious problem?', kind: 'security', choices: [
-      { t: 'A `msg_type` of 4 or more calls through whatever bytes lie after the table', ok: true, why: 'The index comes from outside and is never checked, so the CPU loads an "address" from memory that is not part of the table and branches to it. Check `msg_type < 4` and that the entry is not `NULL` before the call.' },
-      { t: 'An indirect call is slower than a `switch`, so messages may be handled too late', why: 'An indirect call costs a few cycles more than a direct one. That is a performance detail, and it does not let a sender choose where the CPU jumps.' },
-      { t: 'Function pointers cannot be stored in an array, only in a struct', why: 'An array of function pointers is valid C; the interrupt vector table is exactly that.' },
-      { t: 'The table is `static`, so handlers defined in other source files cannot be called through it', why: '`static` makes the *name* of the table private to its file. A pointer in it can hold the address of any function of the right type, wherever that function is defined.' },
-    ] },
-    { q: 'Why is casting a received byte buffer to a `struct packet *` a fragile way to parse a protocol?', kind: 'concept', choices: [
-      { t: 'Padding, byte order and alignment are set by the compiler and CPU, not by the protocol', ok: true, why: 'Any of the three can differ from the wire format, and they change with the target or compiler options.' },
-      { t: 'A struct cannot contain `uint8_t` fields, so single bytes of the packet are lost', why: 'They can. The trouble comes from the wider fields and the gaps around them.' },
-      { t: 'The cast copies the whole buffer into a new struct, which is slow and uses the stack', why: 'A pointer cast copies nothing. It only changes how the same bytes are interpreted.' },
-      { t: 'Casting between pointer types is a compile error in standard C, so it needs an extension', why: 'C accepts explicit pointer casts between object types without complaint, which is why this mistake is common.' },
-    ] },
+    {
+      q: 'On a 32-bit MCU, what is `sizeof(struct { uint8_t a; uint32_t b; uint8_t c; })`?',
+      kind: 'code',
+      choices: [
+        {
+          t: '12',
+          ok: true,
+          why: '`a` at 0, three bytes of padding, `b` at 4–7, `c` at 8, then three trailing padding bytes to make the size a multiple of 4.',
+        },
+        {
+          t: '6',
+          why: 'That is the sum of the field sizes. The 4-byte field must start at a multiple of 4, which forces padding.',
+        },
+        {
+          t: '8',
+          why: 'This forgets that `c` comes after `b` in memory. The compiler does not move it into the gap after `a`.',
+        },
+        {
+          t: '16',
+          why: 'That rounds each of the three fields up to a full word and adds one more. Only the struct as a whole is rounded, to its own alignment of 4: 9 bytes of fields and internal padding become the next multiple of 4.',
+        },
+      ],
+    },
+    {
+      q: 'Why must each field of a peripheral register struct be declared `volatile`?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'So the compiler must perform every read and write exactly as written',
+          ok: true,
+          why: 'Without it the optimiser may cache a status value in a CPU register or merge two writes into one.',
+        },
+        {
+          t: "To place the struct at the peripheral's address instead of in RAM",
+          why: 'The address comes from the cast of the base address. `volatile` says nothing about location.',
+        },
+        {
+          t: 'To prevent the compiler from inserting padding between the fields',
+          why: 'Padding is decided by field types and alignment. Qualifiers do not alter the layout.',
+        },
+        {
+          t: 'To make each access atomic with respect to interrupt handlers',
+          why: 'A `volatile` read-modify-write is still three separate steps that an interrupt can split.',
+        },
+      ],
+    },
+    {
+      q: 'A union has members `uint32_t w` and `uint8_t b[4]`. On a little-endian MCU, after `u.w = 0xCAFE0001;`, what is `u.b[3]`?',
+      kind: 'code',
+      choices: [
+        { t: '0xCA', ok: true, why: 'The most significant byte is stored at the highest address, which is index 3.' },
+        {
+          t: '0x01',
+          why: 'That is the least significant byte, which a little-endian machine stores at the lowest address, index 0.',
+        },
+        { t: '0xFE', why: 'That is the second most significant byte and lives at index 2.' },
+        { t: '0x00', why: 'The zero byte is the second least significant one, at index 1.' },
+      ],
+    },
+    {
+      q: 'A state variable of enum type is read in a `switch` with a case for every enumerator and no `default`. A memory corruption sets it to 37. What happens?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'No case matches, so the switch is skipped and execution continues after it',
+          ok: true,
+          why: 'An enum variable can hold any value of its underlying integer type. Without a `default`, an unexpected value falls through silently.',
+        },
+        {
+          t: 'The program faults, because 37 is not a valid value for the enum type',
+          why: 'C performs no run-time validation of enum values. Nothing detects it.',
+        },
+        {
+          t: 'The first case is executed, because it is the fallback when nothing matches',
+          why: 'A switch jumps only to a matching label or to `default`. It does not pick a nearest or first case.',
+        },
+        {
+          t: 'The compiler prevents this at build time by checking every enumerator',
+          why: 'The compiler can warn about missing enumerators, but it cannot know what value memory will contain at run time.',
+        },
+      ],
+    },
+    {
+      q: 'A message handler table is `static handler_fn handlers[4];` in RAM, and the receive code calls `handlers[msg_type](payload);` where `msg_type` is a byte taken from the packet. What is the most serious problem?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'A `msg_type` of 4 or more calls through whatever bytes lie after the table',
+          ok: true,
+          why: 'The index comes from outside and is never checked, so the CPU loads an "address" from memory that is not part of the table and branches to it. Check `msg_type < 4` and that the entry is not `NULL` before the call.',
+        },
+        {
+          t: 'An indirect call is slower than a `switch`, so messages may be handled too late',
+          why: 'An indirect call costs a few cycles more than a direct one. That is a performance detail, and it does not let a sender choose where the CPU jumps.',
+        },
+        {
+          t: 'Function pointers cannot be stored in an array, only in a struct',
+          why: 'An array of function pointers is valid C; the interrupt vector table is exactly that.',
+        },
+        {
+          t: 'The table is `static`, so handlers defined in other source files cannot be called through it',
+          why: '`static` makes the *name* of the table private to its file. A pointer in it can hold the address of any function of the right type, wherever that function is defined.',
+        },
+      ],
+    },
+    {
+      q: 'Why is casting a received byte buffer to a `struct packet *` a fragile way to parse a protocol?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Padding, byte order and alignment are set by the compiler and CPU, not by the protocol',
+          ok: true,
+          why: 'Any of the three can differ from the wire format, and they change with the target or compiler options.',
+        },
+        {
+          t: 'A struct cannot contain `uint8_t` fields, so single bytes of the packet are lost',
+          why: 'They can. The trouble comes from the wider fields and the gaps around them.',
+        },
+        {
+          t: 'The cast copies the whole buffer into a new struct, which is slow and uses the stack',
+          why: 'A pointer cast copies nothing. It only changes how the same bytes are interpreted.',
+        },
+        {
+          t: 'Casting between pointer types is a compile error in standard C, so it needs an extension',
+          why: 'C accepts explicit pointer casts between object types without complaint, which is why this mistake is common.',
+        },
+      ],
+    },
   ],
 };
 
@@ -1151,7 +1552,8 @@ const volatileConst = {
   id: 'ec-volatile-const',
   title: 'volatile and const',
   minutes: 55,
-  summary: 'What the optimiser is entitled to do with memory it thinks it understands, how volatile stops it, where const data lives, and why volatile is not a lock.',
+  summary:
+    'What the optimiser is entitled to do with memory it thinks it understands, how volatile stops it, where const data lives, and why volatile is not a lock.',
   skills: ['ec-volatile', 'ec-const-placement'],
   blocks: [
     `## What volatile and const tell the compiler
@@ -1165,7 +1567,8 @@ produces code that works without optimisation and fails with it.
 For example, firmware waits for a button interrupt before starting a measurement. The interrupt handler sets a flag; \`main\` waits
 for it. During development (\`-O0\`) it works. The release build (\`-O2\`) hangs for ever in the wait loop, although the
 handler demonstrably runs. Here is the wait function:`,
-    code(C`
+    code(
+      C`
 #include <stdbool.h>
 
 bool data_ready;            /* set by an interrupt handler elsewhere */
@@ -1176,7 +1579,13 @@ void wait_for_data(void)
         /* wait */
     }
 }
-`, 'reviewed', { caption: 'This file was compiled with gcc 13.3 (x86-64) using -Wall -Wextra -std=c11 -O2 -S to produce the assembly below. It was not run: it has no main, and the optimised version does not terminate.' }),
+`,
+      'reviewed',
+      {
+        caption:
+          'This file was compiled with gcc 13.3 (x86-64) using -Wall -Wextra -std=c11 -O2 -S to produce the assembly below. It was not run: it has no main, and the optimised version does not terminate.',
+      },
+    ),
     `## What the compiler is allowed to assume
 
 The C standard describes the behaviour of a program as if it ran on an "abstract machine", and lets the compiler
@@ -1186,7 +1595,12 @@ only when the program's own visible code changes it.
 Inside \`wait_for_data\` nothing assigns to \`data_ready\`, and the loop calls no function that might. The compiler
 concludes that the value cannot change while the loop runs. It therefore reads the flag **once**, and if it was false,
 loops without ever looking again. This is the code GCC generated at \`-O2\`:`,
-    { t: 'code', lang: 'asm', status: 'host-tested', caption: 'Output of gcc 13.3 -O2 -S for x86-64, assembler directives removed. The compiler and flags are the ones used on a PC; an Arm or RISC-V build shows the same structure with different mnemonics.',
+    {
+      t: 'code',
+      lang: 'asm',
+      status: 'host-tested',
+      caption:
+        'Output of gcc 13.3 -O2 -S for x86-64, assembler directives removed. The compiler and flags are the ones used on a PC; an Arm or RISC-V build shows the same structure with different mnemonics.',
       code: C`
 wait_for_data:
 	endbr64
@@ -1199,8 +1613,12 @@ wait_for_data:
 `,
       explain: [
         { lines: '3-4', md: 'One load-and-compare of `data_ready`. If it is already non-zero, jump to the `ret`.' },
-        { lines: '5-6', md: '`.L3: jmp .L3` — an unconditional jump to itself. The flag is never read again. The interrupt handler can set it as often as it likes.' },
-      ] },
+        {
+          lines: '5-6',
+          md: '`.L3: jmp .L3` — an unconditional jump to itself. The flag is never read again. The interrupt handler can set it as often as it likes.',
+        },
+      ],
+    },
     `The compiler is not wrong. The program told it nothing about interrupts. At \`-O0\` the compiler reloads every
 variable on every use, which is why the bug is invisible in a debug build.
 
@@ -1209,7 +1627,11 @@ variable on every use, which is why the bug is invisible in a debug build.
 Declaring the object \`volatile\` tells the compiler that it may change in ways the compiler cannot see, and that reads
 and writes may have effects of their own. The rule that follows: **every read and every write in the source must be
 performed, exactly once each, in the order written.** With \`volatile bool data_ready;\` and the same flags:`,
-    { t: 'code', lang: 'asm', status: 'host-tested', caption: 'Same compiler and flags, with the single change `volatile bool data_ready;`.',
+    {
+      t: 'code',
+      lang: 'asm',
+      status: 'host-tested',
+      caption: 'Same compiler and flags, with the single change `volatile bool data_ready;`.',
       code: C`
 wait_for_data:
 	endbr64
@@ -1220,8 +1642,12 @@ wait_for_data:
 	ret
 `,
       explain: [
-        { lines: '3-6', md: 'The load from `data_ready` is now inside the loop. Each pass fetches the byte from memory again, tests it, and loops while it is zero.' },
-      ] },
+        {
+          lines: '3-6',
+          md: 'The load from `data_ready` is now inside the loop. Each pass fetches the byte from memory again, tests it, and loops while it is zero.',
+        },
+      ],
+    },
     `## Where volatile is required
 
 1. **Memory-mapped peripheral registers.** A status register changes because of hardware events. Two writes of the same value to a data register send two bytes; the compiler must not merge them. This is why \`REG32\` in the Bench-MCU header and every CMSIS register field are \`volatile\`.
@@ -1231,23 +1657,43 @@ wait_for_data:
 \`volatile\` qualifies a type the same way \`const\` does, and the same right-to-left reading applies:
 \`volatile uint32_t *p\` is a pointer to a volatile register (the usual case); \`uint32_t *volatile p\` is a volatile
 pointer variable to ordinary memory (rarely wanted).`,
-    { t: 'callout', kind: 'mistake', title: 'volatile is not atomicity', md:
-`\`volatile uint32_t count;\` followed by \`count++;\` still compiles to a load, an add and a store. An interrupt between
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'volatile is not atomicity',
+      md: `\`volatile uint32_t count;\` followed by \`count++;\` still compiles to a load, an add and a store. An interrupt between
 the load and the store can change \`count\`, and the store then overwrites that change. On an 8- or 16-bit MCU even
 *reading* a \`volatile uint32_t\` takes several instructions and can catch the value half-updated. \`volatile\` makes
-the accesses happen. It does nothing to keep them together. The interrupt lesson covers what does.` },
-    { t: 'predict',
+the accesses happen. It does nothing to keep them together. The interrupt lesson covers what does.`,
+    },
+    {
+      t: 'predict',
       q: 'A receive routine is compiled at -O2. `UART_DATA` is declared **without** volatile as `#define UART_DATA (*(uint32_t *)0x40001000u)`. What is the compiler entitled to do with this code?',
       code: C`
 uint8_t a = (uint8_t)UART_DATA;   /* first received byte  */
 uint8_t b = (uint8_t)UART_DATA;   /* second received byte */`,
       choices: [
-        { t: 'Read the register once and use the same value for both `a` and `b`', ok: true, why: 'To the compiler these are two reads of the same ordinary memory location with nothing in between that could change it, so the second read is redundant.' },
-        { t: 'Nothing unusual: two reads are written, so two reads are generated', why: 'That guarantee exists only for volatile objects. For ordinary memory the compiler preserves results, not individual accesses.' },
-        { t: 'Reject the code, because the address is not a declared variable', why: 'Casting an integer to a pointer and dereferencing it is valid C. The compiler has no idea what is at the address.' },
-        { t: 'Swap the order of the two reads', why: 'Reordering would not help it; eliminating the duplicate does. The outcome is one read, not two in a different order.' },
+        {
+          t: 'Read the register once and use the same value for both `a` and `b`',
+          ok: true,
+          why: 'To the compiler these are two reads of the same ordinary memory location with nothing in between that could change it, so the second read is redundant.',
+        },
+        {
+          t: 'Nothing unusual: two reads are written, so two reads are generated',
+          why: 'That guarantee exists only for volatile objects. For ordinary memory the compiler preserves results, not individual accesses.',
+        },
+        {
+          t: 'Reject the code, because the address is not a declared variable',
+          why: 'Casting an integer to a pointer and dereferencing it is valid C. The compiler has no idea what is at the address.',
+        },
+        {
+          t: 'Swap the order of the two reads',
+          why: 'Reordering would not help it; eliminating the duplicate does. The outcome is one read, not two in a different order.',
+        },
       ],
-      reveal: 'Each read of this register pops a byte from the receive buffer, so merging the reads loses a byte and duplicates another. With `volatile`, both reads are kept.' },
+      reveal:
+        'Each read of this register pops a byte from the receive buffer, so merging the reads loses a byte and duplicates another. With `volatile`, both reads are kept.',
+    },
     `## const: a promise not to write
 
 \`const\` says the program will not modify an object through that name. The compiler rejects attempts to do so. It has two
@@ -1264,7 +1710,8 @@ literals also live in flash.
 \`const\` does not mean "compile-time constant", and it is not a security boundary: a cast can remove it, and writing to
 an object that was *defined* const is undefined behaviour. On an MCU the write goes to a flash address, where it is
 ignored or raises a fault, depending on the chip.`,
-    code(C`
+    code(
+      C`
 #include <stdint.h>
 #include <stdio.h>
 
@@ -1284,13 +1731,24 @@ int main(void)
            (unsigned)sine_lut[1], (unsigned)gain_table[0], (unsigned)sample_count);
     return 0;
 }
-`, 'host-tested', {
-      caption: 'Prints "v1.2 v9.2 707 3 1". The section names in the comments are what a typical GCC linker script does with each definition on an MCU; on the PC they are separate regions of the process image.',
-      explain: [
-        { lines: '4', md: 'Never written, so it can stay in flash and is read in place. No RAM, no start-up copy.' },
-        { lines: '5', md: 'Writable and initialised: the start-up code copies its initial values from flash into RAM before `main` runs.' },
-        { lines: '10-11', md: '`version` points at a string literal, which must not be modified. `editable` is an array initialised *from* the literal; its bytes are ordinary writable memory.' },
-      ] }),
+`,
+      'host-tested',
+      {
+        caption:
+          'Prints "v1.2 v9.2 707 3 1". The section names in the comments are what a typical GCC linker script does with each definition on an MCU; on the PC they are separate regions of the process image.',
+        explain: [
+          { lines: '4', md: 'Never written, so it can stay in flash and is read in place. No RAM, no start-up copy.' },
+          {
+            lines: '5',
+            md: 'Writable and initialised: the start-up code copies its initial values from flash into RAM before `main` runs.',
+          },
+          {
+            lines: '10-11',
+            md: '`version` points at a string literal, which must not be modified. `editable` is an array initialised *from* the literal; its bytes are ordinary writable memory.',
+          },
+        ],
+      },
+    ),
     `## const volatile: read-only hardware
 
 The two qualifiers answer different questions and combine naturally. \`const\` says *this code* will not write.
@@ -1300,11 +1758,15 @@ The two qualifiers answer different questions and combine naturally. \`const\` s
 
 The compiler will reject \`GPIO_IN_REG = 1;\` and will re-read the register every time it is used. CMSIS spells these
 combinations \`__I\` (\`volatile const\`), \`__O\` (\`volatile\`, write-only by convention) and \`__IO\` (\`volatile\`).`,
-    { t: 'callout', kind: 'decision', title: 'When to add volatile, and when not', md:
-`Add it to registers and to data genuinely shared with an interrupt handler. Do **not** sprinkle it on variables "to be
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'When to add volatile, and when not',
+      md: `Add it to registers and to data genuinely shared with an interrupt handler. Do **not** sprinkle it on variables "to be
 safe" or to make a bug go away: every access to a volatile object is a real memory access, so the optimiser can no longer
 keep the value in a CPU register, and the code gets slower and larger. If adding \`volatile\` to an unrelated variable
-fixes a problem, the real cause is elsewhere (usually undefined behaviour or a race) and has only been hidden.` },
+fixes a problem, the real cause is elsewhere (usually undefined behaviour or a race) and has only been hidden.`,
+    },
     clab({
       title: 'Debug: writing to a string that lives in flash',
       prompt: `\`capitalise\` upper-cases the first letter of a string in place. The program stops with a bus fault instead of printing \`Hello\`.
@@ -1431,7 +1893,11 @@ int main(void)
 `,
       tests: [
         { name: 'two bytes arrive, third wait times out', uartRx: 'AB', stdout: 'got A\ngot B\ntimeout (c=?)\n' },
-        { name: 'nothing connected: every wait times out', uartRx: '', stdout: 'timeout (c=?)\ntimeout (c=?)\ntimeout (c=?)\n' },
+        {
+          name: 'nothing connected: every wait times out',
+          uartRx: '',
+          stdout: 'timeout (c=?)\ntimeout (c=?)\ntimeout (c=?)\n',
+        },
       ],
       hints: [
         'A wait loop needs two ways out. What are they here, and which one may touch `*out`?',
@@ -1440,14 +1906,18 @@ int main(void)
       ],
       explain: `Every pass of the loop dereferences a \`volatile\` pointer, so the status register is read afresh each time. That is the property the opening example lacked. A poll count is a crude timeout because its duration depends on CPU speed and optimisation level; production code compares against a hardware timer instead, but the structure is the same: every wait has an exit.`,
     }),
-    { t: 'exercise',
-      prompt: 'For each declaration say where a typical MCU toolchain places the object (flash or RAM) and whether the compiler must reload it on every use: (a) `static const uint8_t font[96][5] = {…};` (b) `volatile uint32_t tick_ms;` (c) `static uint8_t rx_buf[64];` (d) `#define ID_REG (*(const volatile uint32_t *)0x40004000u)`',
+    {
+      t: 'exercise',
+      prompt:
+        'For each declaration say where a typical MCU toolchain places the object (flash or RAM) and whether the compiler must reload it on every use: (a) `static const uint8_t font[96][5] = {…};` (b) `volatile uint32_t tick_ms;` (c) `static uint8_t rx_buf[64];` (d) `#define ID_REG (*(const volatile uint32_t *)0x40004000u)`',
       hints: [
         '`const` with an initialiser at file scope → read-only data. Anything writable → RAM.',
         'Only `volatile` forces a reload on every use.',
         'A register is neither flash nor RAM: it is at whatever address the hardware decodes.',
       ],
-      solution: '(a) Flash (`.rodata`); not reloaded — the compiler may even fold known entries into constants. (b) RAM (`.bss`, zero at start-up); reloaded on every use. (c) RAM (`.bss`); not reloaded, so if an ISR fills it, the code that reads it needs the shared *indices* or flags to be volatile or otherwise synchronised. (d) Neither: it is a peripheral register at a fixed address; reloaded on every use, and writes are rejected at compile time.' },
+      solution:
+        '(a) Flash (`.rodata`); not reloaded — the compiler may even fold known entries into constants. (b) RAM (`.bss`, zero at start-up); reloaded on every use. (c) RAM (`.bss`); not reloaded, so if an ISR fills it, the code that reads it needs the shared *indices* or flags to be volatile or otherwise synchronised. (d) Neither: it is a peripheral register at a fixed address; reloaded on every use, and writes are rejected at compile time.',
+    },
     `## A harder case: the delay loop that disappears
 
 A common bring-up trick is a busy-wait delay: \`for (uint32_t i = 0; i < 100000; i++) { }\`. At \`-O2\` the loop has no
@@ -1456,44 +1926,144 @@ to go through memory and brings the delay back, but its length still depends on 
 the clock frequency. The lesson generalises: when timing matters, use a hardware timer, which counts real clock cycles
 regardless of how the C was compiled. And when behaviour changes between \`-O0\` and \`-O2\`, the first two suspects are a
 missing \`volatile\` and undefined behaviour.`,
-    { t: 'refs', items: [
-      { title: 'C11 draft N1570 §6.7.3 (type qualifiers), §5.1.2.3 (program execution, the as-if rule)', url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf' },
-      { title: 'GCC manual: when is a volatile object accessed?', url: 'https://gcc.gnu.org/onlinedocs/gcc/Volatiles.html' },
-      { title: 'GCC manual: options that control optimization', url: 'https://gcc.gnu.org/onlinedocs/gcc/Optimize-Options.html' },
-      { title: 'SEI CERT C: DCL22-C. Use volatile for data that cannot be cached', url: 'https://wiki.sei.cmu.edu/confluence/display/c/DCL22-C.+Use+volatile+for+data+that+cannot+be+cached' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'C11 draft N1570 §6.7.3 (type qualifiers), §5.1.2.3 (program execution, the as-if rule)',
+          url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf',
+        },
+        {
+          title: 'GCC manual: when is a volatile object accessed?',
+          url: 'https://gcc.gnu.org/onlinedocs/gcc/Volatiles.html',
+        },
+        {
+          title: 'GCC manual: options that control optimization',
+          url: 'https://gcc.gnu.org/onlinedocs/gcc/Optimize-Options.html',
+        },
+        {
+          title: 'SEI CERT C: DCL22-C. Use volatile for data that cannot be cached',
+          url: 'https://wiki.sei.cmu.edu/confluence/display/c/DCL22-C.+Use+volatile+for+data+that+cannot+be+cached',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'A flag set in an ISR is polled by `while (!flag) {}` in `main`. It works at -O0 and hangs at -O2. What is the most likely cause?', kind: 'concept', choices: [
-      { t: 'The flag is not volatile, so its read was hoisted out of the loop', ok: true, why: 'Nothing visible in the loop changes the flag, so the compiler may hoist the read out of the loop.' },
-      { t: 'The optimiser removed the interrupt handler because nothing calls it', why: 'A handler referenced from the vector table is kept. The handler runs; the loop simply never looks at the result.' },
-      { t: '-O2 makes the loop so fast that the interrupt cannot occur', why: 'Interrupts are taken between instructions regardless of how tight the loop is.' },
-      { t: 'Optimised code needs more stack, and the stack is too small', why: 'Optimised code usually uses less stack, and a stack problem would not produce a clean infinite loop at this exact spot.' },
-    ] },
-    { q: 'What does `volatile` guarantee about `counter++` where `counter` is a `volatile uint32_t` shared with an ISR?', kind: 'concept', choices: [
-      { t: 'The load and the store both happen, but an interrupt can still come between them', ok: true, why: 'Volatile controls whether accesses are performed, not whether a sequence of them is indivisible.' },
-      { t: 'The increment is performed as one uninterruptible machine instruction', why: 'Load-store architectures have no such instruction for memory, and the qualifier does not ask for one.' },
-      { t: 'Interrupts are disabled automatically for the duration of the statement', why: 'Nothing in the language disables interrupts. That takes explicit code.' },
-      { t: 'The variable is placed in a protected memory region that an ISR cannot write while main uses it', why: 'A volatile variable lives in ordinary RAM. Only the compiler\'s treatment of accesses changes.' },
-    ] },
-    { q: 'A 2 KiB lookup table is defined as `uint16_t lut[1024] = { … };` at file scope and is never modified. What is the cost compared with adding `const`?', kind: 'arch', choices: [
-      { t: 'It uses 2 KiB of RAM as well as 2 KiB of flash, and is copied at start-up', ok: true, why: 'Writable initialised data lives in RAM and is initialised from an image in flash before `main`.' },
-      { t: 'None; the linker notices it is never written and moves it to flash', why: 'Placement follows the declared qualifiers. The toolchain does not prove that an object is never written through some pointer.' },
-      { t: 'It uses 2 KiB of RAM but no flash, because the values are computed at start-up', why: 'The initial values have to be stored somewhere non-volatile, or they would be lost at power-off.' },
-      { t: 'It is slower to read, because RAM is slower than flash', why: 'RAM access is at least as fast as flash on typical MCUs. The cost is memory, not read speed.' },
-    ] },
-    { q: 'Which declaration best describes a read-only hardware status register?', kind: 'code', choices: [
-      { t: '`const volatile uint32_t *status`', ok: true, why: 'The program may not write it (`const`), and its value changes on its own, so every read must be performed (`volatile`).' },
-      { t: '`const uint32_t *status`', why: 'Without `volatile` the compiler may assume the value never changes and reuse an old reading.' },
-      { t: '`volatile uint32_t *const status`', why: 'This makes the pointer itself constant but still permits writes to the register through it.' },
-      { t: '`static uint32_t *status`', why: '`static` affects linkage and lifetime of the pointer variable. It says nothing about how the register behaves.' },
-    ] },
-    { q: 'A developer "fixes" a sporadic crash by marking several unrelated local variables `volatile`. What is the best assessment?', kind: 'concept', choices: [
-      { t: 'It changed the generated code and hid the real defect instead of fixing it', ok: true, why: 'Volatile on locals changes stack layout and timing. A bug that responds to that has not been found, only moved.' },
-      { t: 'It is the correct fix; locals should be volatile in embedded code', why: 'Locals that are not shared with an ISR or accessed by hardware gain nothing from the qualifier and become slower.' },
-      { t: 'It proves that the compiler has a bug in its optimiser', why: 'Compiler bugs exist but are rare. Sensitivity to optimisation is the classic signature of a defect in the program.' },
-      { t: 'It has no effect at all, so the crash must have been fixed by something else', why: 'It does have an effect: every access now goes through memory, which changes layout and timing enough to mask problems.' },
-    ] },
+    {
+      q: 'A flag set in an ISR is polled by `while (!flag) {}` in `main`. It works at -O0 and hangs at -O2. What is the most likely cause?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'The flag is not volatile, so its read was hoisted out of the loop',
+          ok: true,
+          why: 'Nothing visible in the loop changes the flag, so the compiler may hoist the read out of the loop.',
+        },
+        {
+          t: 'The optimiser removed the interrupt handler because nothing calls it',
+          why: 'A handler referenced from the vector table is kept. The handler runs; the loop simply never looks at the result.',
+        },
+        {
+          t: '-O2 makes the loop so fast that the interrupt cannot occur',
+          why: 'Interrupts are taken between instructions regardless of how tight the loop is.',
+        },
+        {
+          t: 'Optimised code needs more stack, and the stack is too small',
+          why: 'Optimised code usually uses less stack, and a stack problem would not produce a clean infinite loop at this exact spot.',
+        },
+      ],
+    },
+    {
+      q: 'What does `volatile` guarantee about `counter++` where `counter` is a `volatile uint32_t` shared with an ISR?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'The load and the store both happen, but an interrupt can still come between them',
+          ok: true,
+          why: 'Volatile controls whether accesses are performed, not whether a sequence of them is indivisible.',
+        },
+        {
+          t: 'The increment is performed as one uninterruptible machine instruction',
+          why: 'Load-store architectures have no such instruction for memory, and the qualifier does not ask for one.',
+        },
+        {
+          t: 'Interrupts are disabled automatically for the duration of the statement',
+          why: 'Nothing in the language disables interrupts. That takes explicit code.',
+        },
+        {
+          t: 'The variable is placed in a protected memory region that an ISR cannot write while main uses it',
+          why: "A volatile variable lives in ordinary RAM. Only the compiler's treatment of accesses changes.",
+        },
+      ],
+    },
+    {
+      q: 'A 2 KiB lookup table is defined as `uint16_t lut[1024] = { … };` at file scope and is never modified. What is the cost compared with adding `const`?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'It uses 2 KiB of RAM as well as 2 KiB of flash, and is copied at start-up',
+          ok: true,
+          why: 'Writable initialised data lives in RAM and is initialised from an image in flash before `main`.',
+        },
+        {
+          t: 'None; the linker notices it is never written and moves it to flash',
+          why: 'Placement follows the declared qualifiers. The toolchain does not prove that an object is never written through some pointer.',
+        },
+        {
+          t: 'It uses 2 KiB of RAM but no flash, because the values are computed at start-up',
+          why: 'The initial values have to be stored somewhere non-volatile, or they would be lost at power-off.',
+        },
+        {
+          t: 'It is slower to read, because RAM is slower than flash',
+          why: 'RAM access is at least as fast as flash on typical MCUs. The cost is memory, not read speed.',
+        },
+      ],
+    },
+    {
+      q: 'Which declaration best describes a read-only hardware status register?',
+      kind: 'code',
+      choices: [
+        {
+          t: '`const volatile uint32_t *status`',
+          ok: true,
+          why: 'The program may not write it (`const`), and its value changes on its own, so every read must be performed (`volatile`).',
+        },
+        {
+          t: '`const uint32_t *status`',
+          why: 'Without `volatile` the compiler may assume the value never changes and reuse an old reading.',
+        },
+        {
+          t: '`volatile uint32_t *const status`',
+          why: 'This makes the pointer itself constant but still permits writes to the register through it.',
+        },
+        {
+          t: '`static uint32_t *status`',
+          why: '`static` affects linkage and lifetime of the pointer variable. It says nothing about how the register behaves.',
+        },
+      ],
+    },
+    {
+      q: 'A developer "fixes" a sporadic crash by marking several unrelated local variables `volatile`. What is the best assessment?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'It changed the generated code and hid the real defect instead of fixing it',
+          ok: true,
+          why: 'Volatile on locals changes stack layout and timing. A bug that responds to that has not been found, only moved.',
+        },
+        {
+          t: 'It is the correct fix; locals should be volatile in embedded code',
+          why: 'Locals that are not shared with an ISR or accessed by hardware gain nothing from the qualifier and become slower.',
+        },
+        {
+          t: 'It proves that the compiler has a bug in its optimiser',
+          why: 'Compiler bugs exist but are rare. Sensitivity to optimisation is the classic signature of a defect in the program.',
+        },
+        {
+          t: 'It has no effect at all, so the crash must have been fixed by something else',
+          why: 'It does have an effect: every access now goes through memory, which changes layout and timing enough to mask problems.',
+        },
+      ],
+    },
   ],
 };
 
@@ -1502,7 +2072,8 @@ const allocation = {
   id: 'ec-static-vs-dynamic',
   title: 'Static allocation versus dynamic allocation',
   minutes: 55,
-  summary: 'Where each kind of variable lives and for how long, the several meanings of static, and why firmware prefers fixed buffers and pools to malloc.',
+  summary:
+    'Where each kind of variable lives and for how long, the several meanings of static, and why firmware prefers fixed buffers and pools to malloc.',
   skills: ['ec-storage-duration', 'ec-pool-allocator'],
   blocks: [
     `## Why firmware cares where memory comes from
@@ -1531,7 +2102,12 @@ The cause is fragmentation, explained below. The lesson starts with where C obje
 The size of all static objects is known when the program is linked: it is printed in the map file and by the
 \`size\` tool. If they do not fit in RAM, **the build fails**. Stack and heap usage are decided at run time, and when
 they do not fit, the program fails in the field.`,
-    { t: 'widget', name: 'stack-heap', props: { program: 'nested' }, caption: 'Step a small program and watch static data and stack frames appear and disappear.' },
+    {
+      t: 'widget',
+      name: 'stack-heap',
+      props: { program: 'nested' },
+      caption: 'Step a small program and watch static data and stack frames appear and disappear.',
+    },
     `## The meanings of static
 
 The keyword does two unrelated jobs depending on where it appears.
@@ -1540,7 +2116,8 @@ The keyword does two unrelated jobs depending on where it appears.
 - **On a variable or function at file scope**: internal linkage. The name is private to this \`.c\` file. Another file can define its own \`static\` function of the same name without conflict, and cannot call yours. This is C's module-level \`private\`.
 
 \`extern\` is the opposite of the second meaning: a declaration that says "this object is defined in some other file".`,
-    code(C`
+    code(
+      C`
 #include <stdint.h>
 #include <stdio.h>
 
@@ -1563,17 +2140,34 @@ int main(void)
     printf("%u %u %u errors=%u\n", (unsigned)a, (unsigned)b, (unsigned)c, (unsigned)error_count);
     return 0;
 }
-`, 'host-tested', {
-      caption: 'Prints "101 102 103 errors=0".',
-      explain: [
-        { lines: '4', md: 'Lives in `.bss`: the start-up code zeroes it before `main`. No other source file can name it.' },
-        { lines: '8', md: 'One object at a fixed RAM address, shared by every call. The initialiser is applied once, as part of the `.data` copy at start-up, not each time the function runs.' },
-        { lines: '9', md: 'A stack slot (or register) that exists only during the call. Without the `= 0` it would contain leftovers.' },
-      ] }),
-    { t: 'callout', kind: 'warn', title: 'A static local makes a function non-reentrant', md:
-`All callers share the one object. If the function can be entered again before it has finished (from an interrupt
+`,
+      'host-tested',
+      {
+        caption: 'Prints "101 102 103 errors=0".',
+        explain: [
+          {
+            lines: '4',
+            md: 'Lives in `.bss`: the start-up code zeroes it before `main`. No other source file can name it.',
+          },
+          {
+            lines: '8',
+            md: 'One object at a fixed RAM address, shared by every call. The initialiser is applied once, as part of the `.data` copy at start-up, not each time the function runs.',
+          },
+          {
+            lines: '9',
+            md: 'A stack slot (or register) that exists only during the call. Without the `= 0` it would contain leftovers.',
+          },
+        ],
+      },
+    ),
+    {
+      t: 'callout',
+      kind: 'warn',
+      title: 'A static local makes a function non-reentrant',
+      md: `All callers share the one object. If the function can be entered again before it has finished (from an interrupt
 handler, another task, or simply by being called twice before the first result is used), the calls interfere. The debug
-lab below shows the second case, and the interrupt lesson the first.` },
+lab below shows the second case, and the interrupt lesson the first.`,
+    },
     `## Why malloc is avoided in firmware
 
 \`malloc\` and \`free\` are available on most MCU toolchains. Coding standards for dependable systems restrict or ban
@@ -1583,13 +2177,22 @@ them after initialisation (MISRA C has rules to that effect) for three reasons.
 and frees of different sizes, the free space is scattered in pieces. A request fails when no *single* piece is big
 enough, however much is free in total. A desktop has gigabytes and virtual memory to hide this. An MCU has kilobytes and
 no memory management unit to move things around.`,
-    { t: 'ascii', caption: 'A 64-byte heap after a mixed history. 28 bytes are free in total, but the largest free block is 12 bytes, so malloc(16) returns NULL.', text:
-`address  0        16       24      36      44     52      64
+    {
+      t: 'ascii',
+      caption:
+        'A 64-byte heap after a mixed history. 28 bytes are free in total, but the largest free block is 12 bytes, so malloc(16) returns NULL.',
+      text: `address  0        16       24      36      44     52      64
          |  used  | free 8 | used  | free 8| used | free 12|
          +--------+--------+-------+-------+------+--------+
                     ^                ^               ^
-                    +--- 8 + 8 + 12 = 28 bytes free, largest block 12 ---+` },
-    { t: 'widget', name: 'stack-heap', props: { program: 'fragmentation' }, caption: 'Step through a sequence of malloc and free calls until a request fails with memory still free.' },
+                    +--- 8 + 8 + 12 = 28 bytes free, largest block 12 ---+`,
+    },
+    {
+      t: 'widget',
+      name: 'stack-heap',
+      props: { program: 'fragmentation' },
+      caption: 'Step through a sequence of malloc and free calls until a request fails with memory still free.',
+    },
     `**Failure handling.** \`malloc\` can return \`NULL\` at any call, so every call site needs an answer to "and then
 what?". In a control loop there is rarely a good one. A design that cannot run out of memory is easier to make correct
 than one that must recover from running out at an arbitrary point.
@@ -1607,12 +2210,17 @@ is a field failure with a countdown.
 - **Fixed-block pools.** When objects really do come and go (network packets, queued messages), reserve an array of *N* identical blocks and hand them out. Every block is the same size, so fragmentation is impossible, allocation takes bounded time, and "out of blocks" is a clearly defined, testable condition. Most RTOSes provide this.
 - **Allocate once at start-up, never free.** Using \`malloc\` only during initialisation gives run-time flexibility without fragmentation.
 - **The stack**, for small short-lived data. Keep large arrays off it; stacks on MCUs are often 1–4 KiB.`,
-    { t: 'callout', kind: 'decision', title: 'Choosing where a buffer lives', md:
-`- Size known at build time and needed for the whole run → **static**.
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Choosing where a buffer lives',
+      md: `- Size known at build time and needed for the whole run → **static**.
 - Small, needed only during one function call, and the function is not deeply nested → **automatic** (stack).
 - Many same-sized objects with overlapping lifetimes → **pool**.
-- Sizes genuinely unknown until run time *and* the system can tolerate allocation failure → heap, with every result checked. This is rare in small firmware. Environments such as ESP-IDF, which run a full RTOS with a managed heap, use dynamic allocation routinely, and provide tools to monitor it.` },
-    { t: 'predict',
+- Sizes genuinely unknown until run time *and* the system can tolerate allocation failure → heap, with every result checked. This is rare in small firmware. Environments such as ESP-IDF, which run a full RTOS with a managed heap, use dynamic allocation routinely, and provide tools to monitor it.`,
+    },
+    {
+      t: 'predict',
       q: 'What is wrong with this function?',
       code: C`
 const char *device_name(uint8_t id)
@@ -1622,12 +2230,27 @@ const char *device_name(uint8_t id)
     return name;
 }`,
       choices: [
-        { t: 'It returns the address of an automatic array that no longer exists', ok: true, why: 'The caller receives a pointer into a dead stack frame. The next function call reuses those bytes.' },
-        { t: 'A function cannot return a pointer to `char`, only an integer value', why: 'Returning pointers is normal. What matters is whether the pointed-to object outlives the call.' },
-        { t: 'The array is too small for the string it has to hold', why: 'Three bytes are written into twelve. The size is not the problem here.' },
-        { t: 'Nothing; the string is copied to the caller when the function returns', why: 'Only the 4-byte address is returned. C never copies an array on return.' },
+        {
+          t: 'It returns the address of an automatic array that no longer exists',
+          ok: true,
+          why: 'The caller receives a pointer into a dead stack frame. The next function call reuses those bytes.',
+        },
+        {
+          t: 'A function cannot return a pointer to `char`, only an integer value',
+          why: 'Returning pointers is normal. What matters is whether the pointed-to object outlives the call.',
+        },
+        {
+          t: 'The array is too small for the string it has to hold',
+          why: 'Three bytes are written into twelve. The size is not the problem here.',
+        },
+        {
+          t: 'Nothing; the string is copied to the caller when the function returns',
+          why: 'Only the 4-byte address is returned. C never copies an array on return.',
+        },
       ],
-      reveal: 'GCC warns ("function returns address of local variable"). The fixes are a caller-supplied buffer, or a static buffer with the reentrancy caveat above.' },
+      reveal:
+        'GCC warns ("function returns address of local variable"). The fixes are a caller-supplied buffer, or a static buffer with the reentrancy caveat above.',
+    },
     clab({
       title: 'Debug: two labels, one buffer',
       prompt: `\`format_id\` builds a label such as \`ID-BEEF\` and returns it. \`main\` formats two IDs and prints both. The output should be:
@@ -1852,7 +2475,13 @@ int main(void)
     return 0;
 }
 `,
-      tests: [{ name: 'exhaustion, reuse and invalid frees', stdout: 'alloc -> 0\nalloc -> 1\nalloc -> 2\nalloc -> 3\nalloc -> -1\nfree block 1: 1\nalloc -> 1\nfree middle of block: 0\nfree a buffer outside the pool: 0\nfree NULL: 0\nfree block 2: 1\nfree block 2 again: 0\nblock contents: A0 A0 A3 A3\n' }],
+      tests: [
+        {
+          name: 'exhaustion, reuse and invalid frees',
+          stdout:
+            'alloc -> 0\nalloc -> 1\nalloc -> 2\nalloc -> 3\nalloc -> -1\nfree block 1: 1\nalloc -> 1\nfree middle of block: 0\nfree a buffer outside the pool: 0\nfree NULL: 0\nfree block 2: 1\nfree block 2 again: 0\nblock contents: A0 A0 A3 A3\n',
+        },
+      ],
       hints: [
         'Block *i* starts how many bytes into `pool_mem`? Going the other way: given a pointer, how do you get its byte offset, and which two properties must that offset have before you may use it as an index into `pool_used`?',
         '`pool_alloc`: scan `pool_used` for the first `false`, set it to `true`, and return `&pool_mem[i * BLOCK_SIZE]`.',
@@ -1860,15 +2489,19 @@ int main(void)
       ],
       explain: `Because every block has the same size, any free block satisfies any request: the pool cannot fragment. Allocation is at most \`POOL_BLOCKS\` steps, so its worst-case time is known. Exhaustion is an explicit \`NULL\` that the design can plan for ("drop the packet and count it"). The validation in \`pool_free\` turns a double free or a stray pointer, which would silently corrupt a general-purpose heap, into a detectable error. Without the range check, \`pool_free(other_buf)\` computes index 4 and reads \`pool_used[4]\`, which is not a flag at all but the first data byte of block 0; it then "frees" it by writing a zero there, which is why the last line of the test prints the block contents. One point of strict C: comparing pointers into *different* objects with \`<\` is formally undefined (C11 §6.5.8), although it works on every flat-address MCU; code that must be strictly conforming converts both to \`uintptr_t\` first and compares the integers. If a pool is used from both an ISR and the main loop, the scan-and-mark must be protected by a critical section.`,
     }),
-    { t: 'exercise',
-      prompt: 'An MCU has 8 KiB of RAM. The map file shows `.data` 300 bytes and `.bss` 5 200 bytes. The stack is given 1 024 bytes. A function called from `main` declares `uint8_t frame[2048];` as a local. How many bytes of RAM remain for the heap, and what happens when that function is called?',
+    {
+      t: 'exercise',
+      prompt:
+        'An MCU has 8 KiB of RAM. The map file shows `.data` 300 bytes and `.bss` 5 200 bytes. The stack is given 1 024 bytes. A function called from `main` declares `uint8_t frame[2048];` as a local. How many bytes of RAM remain for the heap, and what happens when that function is called?',
       hints: [
         '8 KiB is 8 192 bytes. Subtract the static sections and the stack reservation.',
         'The local array is automatic: it is taken from the stack, not from the remaining space.',
         'Compare the array size with the stack size.',
       ],
-      solution: '8 192 − 300 − 5 200 − 1 024 = 1 668 bytes remain for a heap. The call needs 2 048 bytes of stack for `frame` alone, twice what the stack has. The stack pointer moves down past the end of the stack region and the function writes over whatever lies below it (heap or `.bss`, depending on the linker script). Nothing checks this by default: the result is corrupted variables, not an error message. The array should be static, or the frame processed in smaller pieces.',
-      answer: { type: 'number', value: 1668, tol: 0, unit: 'bytes' } },
+      solution:
+        '8 192 − 300 − 5 200 − 1 024 = 1 668 bytes remain for a heap. The call needs 2 048 bytes of stack for `frame` alone, twice what the stack has. The stack pointer moves down past the end of the stack region and the function writes over whatever lies below it (heap or `.bss`, depending on the linker script). Nothing checks this by default: the result is corrupted variables, not an error message. The array should be static, or the frame processed in smaller pieces.',
+      answer: { type: 'number', value: 1668, tol: 0, unit: 'bytes' },
+    },
     `## A harder case: budgeting memory before writing code
 
 A sensor node has 16 KiB of RAM and must hold: a 512-byte UART receive buffer, a queue of up to 8 outgoing packets of at
@@ -1877,43 +2510,140 @@ design time (512 + 8 × 128 + 1 024 = 2 560 bytes plus stacks) and the linker co
 heap you would instead have to show that no order of packet arrivals and departures can fragment it, which is much harder
 to argue and to test. This is the engineering argument for static allocation and pools: they move a question from "what
 happens at run time" to "does it link".`,
-    { t: 'refs', items: [
-      { title: 'C11 draft N1570 §6.2.4 (storage durations of objects), §6.2.2 (linkages of identifiers), §7.22.3 (memory management functions)', url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf' },
-      { title: 'SEI CERT C: MEM30-C, MEM31-C, MEM34-C (memory management rules) and DCL30-C (declare objects with appropriate storage durations)', url: 'https://wiki.sei.cmu.edu/confluence/display/c/SEI+CERT+C+Coding+Standard' },
-      { title: 'GNU ld manual: linker map files and section placement', url: 'https://sourceware.org/binutils/docs/ld/' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title:
+            'C11 draft N1570 §6.2.4 (storage durations of objects), §6.2.2 (linkages of identifiers), §7.22.3 (memory management functions)',
+          url: 'https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf',
+        },
+        {
+          title:
+            'SEI CERT C: MEM30-C, MEM31-C, MEM34-C (memory management rules) and DCL30-C (declare objects with appropriate storage durations)',
+          url: 'https://wiki.sei.cmu.edu/confluence/display/c/SEI+CERT+C+Coding+Standard',
+        },
+        {
+          title: 'GNU ld manual: linker map files and section placement',
+          url: 'https://sourceware.org/binutils/docs/ld/',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'What does `static` mean on a function defined at file scope?', kind: 'concept', choices: [
-      { t: 'The function\'s name is visible only within that source file', ok: true, why: 'Internal linkage: the linker does not export the symbol, so other files cannot call it or clash with it.' },
-      { t: 'The function\'s local variables keep their values between calls', why: 'That requires `static` on each local variable. On the function itself the keyword affects only name visibility.' },
-      { t: 'The function is placed in RAM instead of flash', why: 'Code placement is decided by sections and the linker script, not by this keyword.' },
-      { t: 'The function cannot be interrupted', why: 'No C keyword influences interrupt masking.' },
-    ] },
-    { q: 'A heap has 600 bytes free in total and `malloc(256)` returns NULL. What is the most likely reason?', kind: 'arch', choices: [
-      { t: 'The free memory is split into pieces, none of them 256 bytes long', ok: true, why: 'An allocation needs one contiguous block. Fragmentation leaves plenty of total space with no usable piece.' },
-      { t: '`malloc` can only hand out blocks whose size is a power of two', why: 'Some allocators round sizes up, but 256 is already a power of two, and rounding does not explain a failure with 600 bytes free.' },
-      { t: 'The heap\'s bookkeeping is corrupted, which always shows up as NULL', why: 'Corruption is possible but shows up as crashes or wild behaviour. A clean NULL with free space remaining is the ordinary signature of fragmentation.' },
-      { t: 'The stack has overflowed into the heap and used the space', why: 'A stack overflow corrupts memory rather than making the allocator report failure in an orderly way.' },
-    ] },
-    { q: 'Why does a fixed-block pool not suffer from fragmentation?', kind: 'concept', choices: [
-      { t: 'All blocks are the same size, so any free block fits any request', ok: true, why: 'Fragmentation is the problem of free pieces being the wrong size. With one size there is no wrong size.' },
-      { t: 'It compacts memory after every free, moving live blocks together', why: 'Compaction would require moving live objects and updating pointers to them, which a C allocator cannot do.' },
-      { t: 'It never returns memory, so no holes can appear between blocks', why: 'Blocks are returned to the pool and reused. That is the point of a pool over allocate-once.' },
-      { t: 'It takes its blocks from the stack instead of the heap, which cannot fragment', why: 'A pool is normally a static array. Its blocks outlive any single function call.' },
-    ] },
-    { q: 'What value does an uninitialised local `uint32_t total;` hold when a function starts?', kind: 'code', choices: [
-      { t: 'Whatever earlier code left in that stack slot or register', ok: true, why: 'Automatic variables are not initialised. Reading one before assigning it is undefined behaviour.' },
-      { t: '0, because C sets every variable to zero when it is created', why: 'Zero initialisation applies to static storage only (`.bss`). The stack is reused without clearing.' },
-      { t: '0xFFFFFFFF, because unused memory reads as erased', why: 'That pattern belongs to erased flash. RAM holds whatever was last written there.' },
-      { t: 'None: the compiler refuses to compile any use of it', why: 'At most the compiler warns (`-Wuninitialized`), and only when it can see the path.' },
-    ] },
-    { q: 'A function keeps its result in a `static char buf[32]` and returns `buf`. Which use is broken?', code: 'printf("%s %s\\n", to_hex(a), to_hex(b));', kind: 'code', choices: [
-      { t: 'This one: both arguments are the same pointer, so one text is printed twice', ok: true, why: 'Both calls finish before `printf` runs, and the second call overwrote the single shared buffer.' },
-      { t: 'None; static storage makes each returned result permanent', why: 'The storage is permanent, but its contents are replaced by every call.' },
-      { t: 'It fails only when `a` equals `b`, because only then is the buffer written twice', why: 'With equal inputs the output would happen to look right. The failure appears precisely when they differ.' },
-      { t: 'It leaks 32 bytes of memory on every call', why: 'A static buffer is allocated once by the linker. Nothing is allocated per call, so nothing can leak.' },
-    ] },
+    {
+      q: 'What does `static` mean on a function defined at file scope?',
+      kind: 'concept',
+      choices: [
+        {
+          t: "The function's name is visible only within that source file",
+          ok: true,
+          why: 'Internal linkage: the linker does not export the symbol, so other files cannot call it or clash with it.',
+        },
+        {
+          t: "The function's local variables keep their values between calls",
+          why: 'That requires `static` on each local variable. On the function itself the keyword affects only name visibility.',
+        },
+        {
+          t: 'The function is placed in RAM instead of flash',
+          why: 'Code placement is decided by sections and the linker script, not by this keyword.',
+        },
+        { t: 'The function cannot be interrupted', why: 'No C keyword influences interrupt masking.' },
+      ],
+    },
+    {
+      q: 'A heap has 600 bytes free in total and `malloc(256)` returns NULL. What is the most likely reason?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'The free memory is split into pieces, none of them 256 bytes long',
+          ok: true,
+          why: 'An allocation needs one contiguous block. Fragmentation leaves plenty of total space with no usable piece.',
+        },
+        {
+          t: '`malloc` can only hand out blocks whose size is a power of two',
+          why: 'Some allocators round sizes up, but 256 is already a power of two, and rounding does not explain a failure with 600 bytes free.',
+        },
+        {
+          t: "The heap's bookkeeping is corrupted, which always shows up as NULL",
+          why: 'Corruption is possible but shows up as crashes or wild behaviour. A clean NULL with free space remaining is the ordinary signature of fragmentation.',
+        },
+        {
+          t: 'The stack has overflowed into the heap and used the space',
+          why: 'A stack overflow corrupts memory rather than making the allocator report failure in an orderly way.',
+        },
+      ],
+    },
+    {
+      q: 'Why does a fixed-block pool not suffer from fragmentation?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'All blocks are the same size, so any free block fits any request',
+          ok: true,
+          why: 'Fragmentation is the problem of free pieces being the wrong size. With one size there is no wrong size.',
+        },
+        {
+          t: 'It compacts memory after every free, moving live blocks together',
+          why: 'Compaction would require moving live objects and updating pointers to them, which a C allocator cannot do.',
+        },
+        {
+          t: 'It never returns memory, so no holes can appear between blocks',
+          why: 'Blocks are returned to the pool and reused. That is the point of a pool over allocate-once.',
+        },
+        {
+          t: 'It takes its blocks from the stack instead of the heap, which cannot fragment',
+          why: 'A pool is normally a static array. Its blocks outlive any single function call.',
+        },
+      ],
+    },
+    {
+      q: 'What value does an uninitialised local `uint32_t total;` hold when a function starts?',
+      kind: 'code',
+      choices: [
+        {
+          t: 'Whatever earlier code left in that stack slot or register',
+          ok: true,
+          why: 'Automatic variables are not initialised. Reading one before assigning it is undefined behaviour.',
+        },
+        {
+          t: '0, because C sets every variable to zero when it is created',
+          why: 'Zero initialisation applies to static storage only (`.bss`). The stack is reused without clearing.',
+        },
+        {
+          t: '0xFFFFFFFF, because unused memory reads as erased',
+          why: 'That pattern belongs to erased flash. RAM holds whatever was last written there.',
+        },
+        {
+          t: 'None: the compiler refuses to compile any use of it',
+          why: 'At most the compiler warns (`-Wuninitialized`), and only when it can see the path.',
+        },
+      ],
+    },
+    {
+      q: 'A function keeps its result in a `static char buf[32]` and returns `buf`. Which use is broken?',
+      code: 'printf("%s %s\\n", to_hex(a), to_hex(b));',
+      kind: 'code',
+      choices: [
+        {
+          t: 'This one: both arguments are the same pointer, so one text is printed twice',
+          ok: true,
+          why: 'Both calls finish before `printf` runs, and the second call overwrote the single shared buffer.',
+        },
+        {
+          t: 'None; static storage makes each returned result permanent',
+          why: 'The storage is permanent, but its contents are replaced by every call.',
+        },
+        {
+          t: 'It fails only when `a` equals `b`, because only then is the buffer written twice',
+          why: 'With equal inputs the output would happen to look right. The failure appears precisely when they differ.',
+        },
+        {
+          t: 'It leaks 32 bytes of memory on every call',
+          why: 'A static buffer is allocated once by the linker. Nothing is allocated per call, so nothing can leak.',
+        },
+      ],
+    },
   ],
 };
 

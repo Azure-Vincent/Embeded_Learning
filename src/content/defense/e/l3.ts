@@ -17,7 +17,8 @@ export default {
   id: 'def-e-incident-response',
   title: 'Investigating, containing and restoring a compromised device',
   minutes: 60,
-  summary: 'The incident-response cycle adapted to embedded products: preserving evidence before changing anything, comparing a device image with the known-good release, deciding whether the root of trust can still be relied on, containing at device and fleet level, and restoring through a path you can trust.',
+  summary:
+    'The incident-response cycle adapted to embedded products: preserving evidence before changing anything, comparing a device image with the known-good release, deciding whether the root of trust can still be relied on, containing at device and fleet level, and restoring through a path you can trust.',
   skills: ['def-e-evidence', 'def-e-image-compare', 'def-e-rot-decision', 'def-e-contain-restore'],
   blocks: [
     `## What incident response is and why the order of actions matters
@@ -33,7 +34,13 @@ For example, monitoring flags a pump-station controller, one of about 600 of the
 - It leaves the device's old keys in use, although something with unknown capabilities has been running beside them.
 
 The result is a working device and no answers. The opposite error is as real: the station pumps drinking water, and leaving a compromised controller connected for two days while a forensic report is written is not acceptable either.`,
-    { t: 'callout', kind: 'security', md: OWN + ` In an organisation, "authorised" means in writing, from whoever owns the device, before you open it. If an incident may lead to legal action, involve the people responsible for that before anyone touches the evidence; the practices below help, but they are an engineering introduction and not legal advice.` },
+    {
+      t: 'callout',
+      kind: 'security',
+      md:
+        OWN +
+        ` In an organisation, "authorised" means in writing, from whoever owns the device, before you open it. If an incident may lead to legal action, involve the people responsible for that before anyone touches the evidence; the practices below help, but they are an engineering introduction and not legal advice.`,
+    },
     `## The cycle
 
 Incident handling is usually taught as a cycle of six phases. NIST SP 800-61, the *Computer Security Incident Handling Guide*, groups the same activities slightly differently; the content is what matters. Adapted to embedded products:
@@ -58,13 +65,18 @@ The working rule is: **observe and record first, change as little as possible, a
 **2. Collect what exists off the device.** Fleet-server telemetry and exported logs, firewall and gateway records for the device's addresses, update-server records, site access records. These are often the best evidence, they are not under the attacker's control, and collecting them does not disturb the device. Some are retained for only days, so ask for them immediately.
 
 **3. Capture volatile data where possible.** RAM contents, the reset-cause register, live network connections and anything not yet written to flash vanish at power-off or reset. Whether they can be captured depends on the product. If your own production device permits an authenticated debug connection, attaching *without* resetting and saving a RAM dump follows the method in the post-mortem lesson in Hardware Debugging; check your probe's documentation, because many tools reset the target on connect by default, which destroys exactly what you came for. If the debug port is locked, as it should be on a production unit, accept that volatile state on that unit is out of reach and say so in the record. Do not weaken the lock on a fleet to make forensics easier; design an authenticated diagnostic export instead.`,
-    { t: 'callout', kind: 'decision', title: 'Pull the plug, or keep it running?', md: `**Power off immediately:** stops whatever the device is doing and freezes flash contents. Loses RAM, live connections and anything unflushed. Some malicious changes exist only in RAM and disappear completely, which removes the threat on this unit along with the evidence of it.
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Pull the plug, or keep it running?',
+      md: `**Power off immediately:** stops whatever the device is doing and freezes flash contents. Loses RAM, live connections and anything unflushed. Some malicious changes exist only in RAM and disappear completely, which removes the threat on this unit along with the evidence of it.
 
 **Keep it powered but isolated:** unplug or re-route the network first, so the device can no longer reach or be reached, then capture volatile state. Preserves the most. The device continues to control its outputs under unknown code, so this is only acceptable when the process is safe or has been switched to manual or a backup.
 
 **Keep it in service while monitoring:** occasionally justified when the device is essential and a replacement is hours away. The risk is explicit and someone with authority over the plant accepts it in writing.
 
-Safety of the controlled process outranks evidence. After that, prefer *isolate, then capture, then power off*. Whichever is chosen, the choice and the time go in the record.` },
+Safety of the controlled process outranks evidence. After that, prefer *isolate, then capture, then power off*. Whichever is chosen, the choice and the time go in the record.`,
+    },
     `**4. Image the non-volatile storage, read-only.** A [[Forensic image]] is a complete bit-for-bit copy of a storage device, taken by a method that does not write to it. For your own device:
 
 - **Read from outside the firmware.** If the suspect firmware is asked to report its own flash contents, it can answer with whatever it likes. Read an external flash chip with a programmer while the MCU is held in reset or unpowered, or read internal flash through the debug port if your production configuration permits it, as described in the lesson on identifying a chip and reading its firmware back.
@@ -75,8 +87,17 @@ Safety of the controlled process outranks evidence. After that, prefer *isolate,
 - **Know what cannot be read.** If readout protection is enabled, many MCUs allow it to be lifted only by a mass erase. That would destroy the evidence, so do not do it; record that the internal flash could not be imaged and why. Keys in a secure element or protected key storage are not readable by design. Their absence from the image is correct.
 
 **5. Keep a [[Chain of custody]] record.** This is a running note of what the item is, who has held it, when, and what was done to it. It is what lets a conclusion be defended six months later, to a customer, an insurer or a court, and it is what lets a colleague continue your work.`,
-    { t: 'ascii', text: CUSTODY, caption: 'A minimal evidence record. One per item. Fill it in as you go, not from memory afterwards.' },
-    { t: 'callout', kind: 'mistake', title: 'Investigating on the live device', md: `The natural instinct is to log in to the suspect device's console and look around: list the configuration, dump the log to the terminal, run the self-test, reboot it "to see if it comes back". Each command changes state: it appends log records (possibly pushing old ones out of the ring), alters timestamps and counters, and a reboot erases RAM and may trigger an attacker's clean-up or a pending update. You are also trusting answers given by the software you suspect. Record and image first; ask questions of the copy.` },
+    {
+      t: 'ascii',
+      text: CUSTODY,
+      caption: 'A minimal evidence record. One per item. Fill it in as you go, not from memory afterwards.',
+    },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Investigating on the live device',
+      md: `The natural instinct is to log in to the suspect device's console and look around: list the configuration, dump the log to the terminal, run the self-test, reboot it "to see if it comes back". Each command changes state: it appends log records (possibly pushing old ones out of the ring), alters timestamps and counters, and a reboot erases RAM and may trigger an attacker's clean-up or a pending update. You are also trusting answers given by the software you suspect. Record and image first; ask questions of the copy.`,
+    },
     `## Analysing the image against the known-good release
 
 The core method is comparison. You hold a [[Known-good image]] and its **release manifest** from the build pipeline: for each flash region, its offset, size and digest. Split the device image at the same offsets, hash each region, and sort the regions into three kinds.
@@ -95,7 +116,12 @@ The core method is comparison. You hold a [[Known-good image]] and its **release
 - **Update and boot metadata:** active slot, pending-update flags, rollback counter or minimum version.
 - **Log:** decode it with the documented format; verify the sequence and the integrity chain; compare its end with what the server received.
 - **Unused space:** should be in the erased state (all \`0xFF\` on NOR flash). Data there is either a remnant of earlier contents or something stored where nobody normally looks.`,
-    { t: 'callout', kind: 'note', title: 'A matching hash is a statement about bytes, not about history', md: `"The key partition matches its provisioning hash" means nobody *changed* it. It says nothing about whether somebody *read* it. Likewise an application slot that matches the release proves the stored code is genuine, not that only that code ran. Keep "unmodified" and "uncompromised" apart in your notes.` },
+    {
+      t: 'callout',
+      kind: 'note',
+      title: 'A matching hash is a statement about bytes, not about history',
+      md: `"The key partition matches its provisioning hash" means nobody *changed* it. It says nothing about whether somebody *read* it. Likewise an application slot that matches the release proves the stored code is genuine, not that only that code ran. Keep "unmodified" and "uncompromised" apart in your notes.`,
+    },
     `### Building the timeline
 
 A timeline merges every dated observation into one ordered list, with the source of each entry, so that a reader can see what is known, from where, and with what confidence. Sources, from the logging lesson:
@@ -190,91 +216,289 @@ Reasoning:
 - Containment: revoke this unit's credentials; check whether the service credential is shared across units and, if it is, rotate it fleet-wide; search fleet logs for the same three-event pattern.
 - Restoration: boot chain intact, so a verified re-flash is acceptable; restore configuration from baseline; issue new device credentials because a console session had access to whatever the console exposes.
 - Lesson: why can the service console be enabled in the field at all, and is the credential per-device?`,
-    { t: 'predict', q: 'An investigator images a returned device. The bootloader and both application slots match the release manifest exactly. The configuration differs: the update-server address points somewhere unfamiliar. The investigator concludes: "Code is unmodified, so the keys on the device are safe to keep." Is that sound?', choices: [
-      { t: 'No: matching stored code does not show what ran earlier or what was read', ok: true, why: 'The image shows the flash as it is now. A changed update source means the device may have fetched and run something else and been restored, and any code or console session with access could have read the keys without altering them.' },
-      { t: 'Yes: if every code region matches, no attacker code can ever have executed', why: 'Stored regions can be rewritten back to their original content, and code can run from RAM without touching flash. The match describes the present, not the past.' },
-      { t: 'Yes: keys can only be extracted by modifying the bootloader, which is intact', why: 'Application code, a service console or a debug session may all be able to use or read key material, depending on where it is stored; none of them requires a bootloader change.' },
-      { t: 'No: a matching SHA-256 means little, because different images often share a digest', why: 'Finding two different images with the same SHA-256 is not feasible in practice. The comparison is reliable; the inference drawn from it is what fails.' },
-    ], reveal: 'The comparison answers "are these bytes the released bytes?" and nothing more. Secrets are decided by exposure, not by modification: if something untrusted may have run with access to a key, replace the key.' },
-    { t: 'exercise', prompt: `A device's flash image is compared with the release manifest for version 5.0.3. Results:
+    {
+      t: 'predict',
+      q: 'An investigator images a returned device. The bootloader and both application slots match the release manifest exactly. The configuration differs: the update-server address points somewhere unfamiliar. The investigator concludes: "Code is unmodified, so the keys on the device are safe to keep." Is that sound?',
+      choices: [
+        {
+          t: 'No: matching stored code does not show what ran earlier or what was read',
+          ok: true,
+          why: 'The image shows the flash as it is now. A changed update source means the device may have fetched and run something else and been restored, and any code or console session with access could have read the keys without altering them.',
+        },
+        {
+          t: 'Yes: if every code region matches, no attacker code can ever have executed',
+          why: 'Stored regions can be rewritten back to their original content, and code can run from RAM without touching flash. The match describes the present, not the past.',
+        },
+        {
+          t: 'Yes: keys can only be extracted by modifying the bootloader, which is intact',
+          why: 'Application code, a service console or a debug session may all be able to use or read key material, depending on where it is stored; none of them requires a bootloader change.',
+        },
+        {
+          t: 'No: a matching SHA-256 means little, because different images often share a digest',
+          why: 'Finding two different images with the same SHA-256 is not feasible in practice. The comparison is reliable; the inference drawn from it is what fails.',
+        },
+      ],
+      reveal:
+        'The comparison answers "are these bytes the released bytes?" and nothing more. Secrets are decided by exposure, not by modification: if something untrusted may have run with access to a key, replace the key.',
+    },
+    {
+      t: 'exercise',
+      prompt: `A device's flash image is compared with the release manifest for version 5.0.3. Results:
 
 - **boot1** (first stage, verified by ROM): matches 5.0.3.
 - **boot2** (second stage, stored in ordinary flash and verified by boot1): matches no release in the archive. Its signature block is present, and checking it with the product's public key **succeeds**.
 - **app**: matches 5.0.3.
 - **config**: matches the baseline.
 
-Which row of the root-of-trust table does this evidence put you in, and what is the scope of the response: this device, or the fleet? Answer with one word for the scope, then justify it.`, hints: [
-      'boot2 is not one of your releases. Who is able to produce an image that your public key accepts?',
-      'If it was not produced by your release process, what must the party that produced it have had access to?',
-      'Does anything about that conclusion depend on which physical device you found it on?',
-    ], answer: { type: 'text', accept: ['fleet', 'whole fleet', 'all devices', 'every device', 'product'], nudge: 'Think about what a valid signature on an image you never released implies about the signing key, and which devices trust that key.' }, solution: `**Fleet.** This is the third row: an image that is not a release carries a valid signature.
+Which row of the root-of-trust table does this evidence put you in, and what is the scope of the response: this device, or the fleet? Answer with one word for the scope, then justify it.`,
+      hints: [
+        'boot2 is not one of your releases. Who is able to produce an image that your public key accepts?',
+        'If it was not produced by your release process, what must the party that produced it have had access to?',
+        'Does anything about that conclusion depend on which physical device you found it on?',
+      ],
+      answer: {
+        type: 'text',
+        accept: ['fleet', 'whole fleet', 'all devices', 'every device', 'product'],
+        nudge:
+          'Think about what a valid signature on an image you never released implies about the signing key, and which devices trust that key.',
+      },
+      solution: `**Fleet.** This is the third row: an image that is not a release carries a valid signature.
 
 Only the holder of the signing key can produce a signature the product key accepts. Either the key (or access to the signing service) is in someone else's hands, or your own organisation signed and shipped something that never went through release, which is a pipeline failure of similar seriousness. In both cases every device that trusts that key will accept such images, so verified boot no longer distinguishes your code from theirs on any unit.
 
-Response, in outline: treat it as a signing-infrastructure incident; preserve this image as the primary evidence and extract its digest as an indicator; search the fleet for it; establish from signing-service records whether and when this image was signed; revoke the key and rotate to a new one if the hardware provides key revocation or multiple key slots; if it does not, record that software alone cannot restore trust in the affected hardware. Before any of that, double-check the finding itself: confirm the read with a second image, confirm the archive is complete (an unarchived internal build would also "match no release"), and repeat the signature check with the public key taken from the hardware's key hash, not from a file.` },
+Response, in outline: treat it as a signing-infrastructure incident; preserve this image as the primary evidence and extract its digest as an indicator; search the fleet for it; establish from signing-service records whether and when this image was signed; revoke the key and rotate to a new one if the hardware provides key revocation or multiple key slots; if it does not, record that software alone cannot restore trust in the affected hardware. Before any of that, double-check the finding itself: confirm the read with a second image, confirm the archive is complete (an unarchived internal build would also "match no release"), and repeat the signature check with the public key taken from the hardware's key hash, not from a file.`,
+    },
     `## Harder application
 
 Given: a hospital reports that an infusion-pump docking station (fictional) "behaved oddly" and asks the manufacturer to fix it. It cannot be removed from the ward for more than two hours, and the hospital will not allow its network traffic to be captured. The station's MCU has readout protection enabled; its external SPI flash holds configuration and the log but not the application. The log is a single 256-record ring with a plain CRC per record and no export. The last firmware update was performed by a hospital technician from a USB stick, and nobody is sure which file was used.
 
 Write the plan. State what you would record and collect in the two hours and in what order; what you can and cannot image, and what the unreadable internal flash means for your conclusions; how you would decide about the root of trust with the evidence available; what containment is possible without network captures; how you would restore the unit and with which secrets; and which four changes to the product and to your preparation this incident justifies even if it turns out to be a false alarm.`,
-    { t: 'refs', items: [
-      { title: 'NIST SP 800-61: Computer Security Incident Handling Guide', url: 'https://csrc.nist.gov/publications/sp800', note: 'The incident-handling life cycle; check which revision is current.' },
-      { title: 'NIST SP 800-86: Guide to Integrating Forensic Techniques into Incident Response', url: 'https://csrc.nist.gov/publications/sp800', note: 'Collection, examination, analysis and reporting; order of collection.' },
-      { title: 'ISO/IEC 27037: Guidelines for identification, collection, acquisition and preservation of digital evidence', url: 'https://www.iso.org/', note: 'Evidence handling and chain of custody.' },
-      { title: 'NIST SP 800-193: Platform Firmware Resiliency Guidelines', url: 'https://csrc.nist.gov/publications/sp800', note: 'Recovery of firmware to a state of integrity, anchored in a root of trust.' },
-      { title: 'NIST SP 800-82: Guide to Operational Technology (OT) Security', url: 'https://csrc.nist.gov/publications/sp800', note: 'Incident response where the device controls a physical process.' },
-      { title: 'MITRE ATT&CK for ICS', url: 'https://attack.mitre.org/', note: 'A vocabulary for describing what an adversary did, useful in timelines and reports.' },
-      { title: 'CISA: incident response resources and playbooks', url: 'https://www.cisa.gov/', note: 'Public guidance on incident and vulnerability response.' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'NIST SP 800-61: Computer Security Incident Handling Guide',
+          url: 'https://csrc.nist.gov/publications/sp800',
+          note: 'The incident-handling life cycle; check which revision is current.',
+        },
+        {
+          title: 'NIST SP 800-86: Guide to Integrating Forensic Techniques into Incident Response',
+          url: 'https://csrc.nist.gov/publications/sp800',
+          note: 'Collection, examination, analysis and reporting; order of collection.',
+        },
+        {
+          title:
+            'ISO/IEC 27037: Guidelines for identification, collection, acquisition and preservation of digital evidence',
+          url: 'https://www.iso.org/',
+          note: 'Evidence handling and chain of custody.',
+        },
+        {
+          title: 'NIST SP 800-193: Platform Firmware Resiliency Guidelines',
+          url: 'https://csrc.nist.gov/publications/sp800',
+          note: 'Recovery of firmware to a state of integrity, anchored in a root of trust.',
+        },
+        {
+          title: 'NIST SP 800-82: Guide to Operational Technology (OT) Security',
+          url: 'https://csrc.nist.gov/publications/sp800',
+          note: 'Incident response where the device controls a physical process.',
+        },
+        {
+          title: 'MITRE ATT&CK for ICS',
+          url: 'https://attack.mitre.org/',
+          note: 'A vocabulary for describing what an adversary did, useful in timelines and reports.',
+        },
+        {
+          title: 'CISA: incident response resources and playbooks',
+          url: 'https://www.cisa.gov/',
+          note: 'Public guidance on incident and vulnerability response.',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'A technician offers to re-flash a suspect device immediately with the current release. Which consequence is the strongest reason to say "not yet"?', kind: 'concept', choices: [
-      { t: 'It destroys the evidence of what was changed and how', ok: true, why: 'The altered regions, configuration and log are what reveal the entry path and the scope. Overwriting them leaves a working device, an unknown cause and an unprotected fleet.' },
-      { t: 'It will fail, because a compromised device always refuses new firmware', why: 'Nothing guarantees refusal; many altered devices update normally. The concern is what is lost and left unfixed when it succeeds.' },
-      { t: 'It voids the warranty, because field re-flashing is not a supported operation', why: 'Field updates are a normal supported operation for most products and have no bearing on the investigation.' },
-      { t: 'It takes longer than imaging, so it delays the return to service', why: 'Re-flashing is usually the faster of the two. Speed is the temptation, not the objection.' },
-    ] },
-    { q: 'You are about to capture RAM from your own running device through its debug port. Which tool behaviour must you check first?', kind: 'arch', choices: [
-      { t: 'Whether the probe resets the target when it connects', ok: true, why: 'Many debug tools connect under reset by default. A reset clears the volatile state you intend to capture, and may change the reset-cause register as well.' },
-      { t: 'Whether the probe supports the highest SWD clock rate, because slow reads corrupt RAM', why: 'A slower clock makes the dump take longer but reads the same values; speed is a convenience here.' },
-      { t: 'Whether the probe can also erase flash, because RAM cannot be read while flash is intact', why: 'Reading RAM has no dependence on flash contents, and erasing flash would destroy the main evidence.' },
-      { t: 'Whether the probe powers the target, because the target must be power-cycled before a dump', why: 'A power cycle clears RAM entirely. The dump must be taken from the state the device is already in.' },
-    ] },
-    { q: 'Why is a flash image read by asking the device\'s running firmware to send its own contents weaker evidence than one read with an external programmer while the MCU is held in reset?', kind: 'security', choices: [
-      { t: 'The firmware under suspicion decides what bytes it reports', ok: true, why: 'Code that has been altered can return the original contents for the regions it changed. Reading the chip directly, with that code not running, removes it from the path.' },
-      { t: 'Firmware reads are always slower, and slow reads produce more bit errors', why: 'Speed does not determine correctness, and either method can be repeated and compared to check stability.' },
-      { t: 'Firmware can only read the application region, never the bootloader or data', why: 'What firmware can read depends on the product; many can read all of their own flash. The issue is whether the answer can be believed.' },
-      { t: 'An external programmer adds a cryptographic signature to the image it reads', why: 'Programmers produce raw bytes. Integrity of the file afterwards comes from the hash you compute and record.' },
-    ] },
-    { q: 'An investigator records the SHA-256 of a flash image in the evidence record immediately after reading it. What does that achieve?', kind: 'concept', choices: [
-      { t: 'Anyone can later show the analysed file is the one that was read', ok: true, why: 'Recomputing the digest and comparing it with the recorded one demonstrates that the image has not changed since acquisition, which is what makes later findings defensible.' },
-      { t: 'It proves the device was not compromised, because the hash would otherwise fail', why: 'A digest of an image exists whatever the image contains. It says nothing about compromise until compared with a reference.' },
-      { t: 'It encrypts the image so that only the investigator can open the file', why: 'A hash is a one-way summary. The file is exactly as readable as before.' },
-      { t: 'It repairs read errors, because SHA-256 includes error correction', why: 'A hash detects that something differs but cannot say what or restore it. Reading twice and comparing is what addresses unstable reads.' },
-    ] },
-    { q: 'Region comparison of a device image gives: bootloader matches the current release; application slot matches release 2.0.1 from the archive, while the fleet is on 2.6.0; configuration matches baseline. What should the investigator ask next?', kind: 'security', choices: [
-      { t: 'How 2.0.1 was installed, and what that release permitted', ok: true, why: 'A genuine older image in place of the current one is a rollback. The update records and the known weaknesses of 2.0.1 explain why someone wanted it there.' },
-      { t: 'Nothing: 2.0.1 is a genuine signed release, so the device is in a trusted state', why: 'Genuine and acceptable are different properties. An old release may contain exactly the defect an attacker needs.' },
-      { t: 'Whether the manifest for 2.6.0 is wrong, because archive hashes drift over time', why: 'Digests of fixed files do not change with age. A match with a specific older release is precise information, not noise.' },
-      { t: 'Whether the signing key has leaked, because only a leaked key lets an old image boot', why: 'Old releases were signed legitimately when they were made. Accepting one needs no key at all, only an absent or unenforced version floor.' },
-    ] },
-    { q: 'After an incident, a device\'s key partition matches the digest recorded at provisioning. The log shows that an older release with a memory-dump service command ran for three hours. What should happen to the device\'s keys?', kind: 'security', choices: [
-      { t: 'Revoke them and provision new ones', ok: true, why: 'An unchanged partition shows the keys were not modified. Software able to dump memory ran with access to them, so they must be treated as disclosed.' },
-      { t: 'Keep them, because the matching digest proves they were not touched', why: 'Reading leaves no mark on the stored bytes. The digest can only speak about writes.' },
-      { t: 'Keep them but lengthen them, because longer keys compensate for possible exposure', why: 'A disclosed key is useless at any length, and key length cannot be changed without issuing a new key anyway.' },
-      { t: 'Re-encrypt the same keys under a new wrapping key', why: 'If the plaintext keys were exposed while in use, wrapping the same values differently leaves the attacker\'s copy fully valid.' },
-    ] },
-    { q: 'The entry point in an incident was a service password that is identical on all 2,000 units. One unit is confirmed compromised. Which containment step addresses the other 1,999?', kind: 'concept', choices: [
-      { t: 'Rotate the shared password across the fleet and search for the indicators', ok: true, why: 'A secret shared by every unit is exposed for every unit. Until it is changed, each remaining device is open to the same entry, and some may already have been used.' },
-      { t: 'Isolate the compromised unit; the others are unaffected because they have not alerted', why: 'Absence of an alert is not evidence of absence, and the credential that opened one unit opens the rest.' },
-      { t: 'Re-flash the compromised unit, because removing the altered image removes the threat', why: 'That treats one symptom on one device. The path in remains available everywhere.' },
-      { t: 'Wait for the full forensic report before changing anything, to avoid disturbing evidence', why: 'Evidence on the imaged unit is already preserved. Leaving a known-exposed credential in service on the fleet extends the incident.' },
-    ] },
-    { q: 'A device is to be restored. Evidence shows its second-stage bootloader, which lives in ordinary flash, differs from every release and does not carry a valid signature, yet the device booted. Which restoration path is appropriate?', kind: 'arch', choices: [
-      { t: 'Rewrite all flash from an external programmer, verify by read-back, then find why it booted', ok: true, why: 'A stage that should have been rejected ran, so the device\'s own verification and update mechanisms cannot be relied on. Restoring from outside and reading back avoids depending on them; the reason verification was bypassed must also be found.' },
-      { t: 'Send the current release through the normal over-the-air update, because updates are signed', why: 'The update would be received, checked and installed by the very components whose behaviour is in question.' },
-      { t: 'Reboot the device several times, because verified boot will eventually reject the bad stage', why: 'Verification is deterministic. A stage accepted once under the same conditions will be accepted again.' },
-      { t: 'Restore only the configuration, because the bootloader cannot affect the application', why: 'The second stage chooses and verifies the application. Whoever controls it controls what runs next.' },
-    ] },
+    {
+      q: 'A technician offers to re-flash a suspect device immediately with the current release. Which consequence is the strongest reason to say "not yet"?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'It destroys the evidence of what was changed and how',
+          ok: true,
+          why: 'The altered regions, configuration and log are what reveal the entry path and the scope. Overwriting them leaves a working device, an unknown cause and an unprotected fleet.',
+        },
+        {
+          t: 'It will fail, because a compromised device always refuses new firmware',
+          why: 'Nothing guarantees refusal; many altered devices update normally. The concern is what is lost and left unfixed when it succeeds.',
+        },
+        {
+          t: 'It voids the warranty, because field re-flashing is not a supported operation',
+          why: 'Field updates are a normal supported operation for most products and have no bearing on the investigation.',
+        },
+        {
+          t: 'It takes longer than imaging, so it delays the return to service',
+          why: 'Re-flashing is usually the faster of the two. Speed is the temptation, not the objection.',
+        },
+      ],
+    },
+    {
+      q: 'You are about to capture RAM from your own running device through its debug port. Which tool behaviour must you check first?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Whether the probe resets the target when it connects',
+          ok: true,
+          why: 'Many debug tools connect under reset by default. A reset clears the volatile state you intend to capture, and may change the reset-cause register as well.',
+        },
+        {
+          t: 'Whether the probe supports the highest SWD clock rate, because slow reads corrupt RAM',
+          why: 'A slower clock makes the dump take longer but reads the same values; speed is a convenience here.',
+        },
+        {
+          t: 'Whether the probe can also erase flash, because RAM cannot be read while flash is intact',
+          why: 'Reading RAM has no dependence on flash contents, and erasing flash would destroy the main evidence.',
+        },
+        {
+          t: 'Whether the probe powers the target, because the target must be power-cycled before a dump',
+          why: 'A power cycle clears RAM entirely. The dump must be taken from the state the device is already in.',
+        },
+      ],
+    },
+    {
+      q: "Why is a flash image read by asking the device's running firmware to send its own contents weaker evidence than one read with an external programmer while the MCU is held in reset?",
+      kind: 'security',
+      choices: [
+        {
+          t: 'The firmware under suspicion decides what bytes it reports',
+          ok: true,
+          why: 'Code that has been altered can return the original contents for the regions it changed. Reading the chip directly, with that code not running, removes it from the path.',
+        },
+        {
+          t: 'Firmware reads are always slower, and slow reads produce more bit errors',
+          why: 'Speed does not determine correctness, and either method can be repeated and compared to check stability.',
+        },
+        {
+          t: 'Firmware can only read the application region, never the bootloader or data',
+          why: 'What firmware can read depends on the product; many can read all of their own flash. The issue is whether the answer can be believed.',
+        },
+        {
+          t: 'An external programmer adds a cryptographic signature to the image it reads',
+          why: 'Programmers produce raw bytes. Integrity of the file afterwards comes from the hash you compute and record.',
+        },
+      ],
+    },
+    {
+      q: 'An investigator records the SHA-256 of a flash image in the evidence record immediately after reading it. What does that achieve?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Anyone can later show the analysed file is the one that was read',
+          ok: true,
+          why: 'Recomputing the digest and comparing it with the recorded one demonstrates that the image has not changed since acquisition, which is what makes later findings defensible.',
+        },
+        {
+          t: 'It proves the device was not compromised, because the hash would otherwise fail',
+          why: 'A digest of an image exists whatever the image contains. It says nothing about compromise until compared with a reference.',
+        },
+        {
+          t: 'It encrypts the image so that only the investigator can open the file',
+          why: 'A hash is a one-way summary. The file is exactly as readable as before.',
+        },
+        {
+          t: 'It repairs read errors, because SHA-256 includes error correction',
+          why: 'A hash detects that something differs but cannot say what or restore it. Reading twice and comparing is what addresses unstable reads.',
+        },
+      ],
+    },
+    {
+      q: 'Region comparison of a device image gives: bootloader matches the current release; application slot matches release 2.0.1 from the archive, while the fleet is on 2.6.0; configuration matches baseline. What should the investigator ask next?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'How 2.0.1 was installed, and what that release permitted',
+          ok: true,
+          why: 'A genuine older image in place of the current one is a rollback. The update records and the known weaknesses of 2.0.1 explain why someone wanted it there.',
+        },
+        {
+          t: 'Nothing: 2.0.1 is a genuine signed release, so the device is in a trusted state',
+          why: 'Genuine and acceptable are different properties. An old release may contain exactly the defect an attacker needs.',
+        },
+        {
+          t: 'Whether the manifest for 2.6.0 is wrong, because archive hashes drift over time',
+          why: 'Digests of fixed files do not change with age. A match with a specific older release is precise information, not noise.',
+        },
+        {
+          t: 'Whether the signing key has leaked, because only a leaked key lets an old image boot',
+          why: 'Old releases were signed legitimately when they were made. Accepting one needs no key at all, only an absent or unenforced version floor.',
+        },
+      ],
+    },
+    {
+      q: "After an incident, a device's key partition matches the digest recorded at provisioning. The log shows that an older release with a memory-dump service command ran for three hours. What should happen to the device's keys?",
+      kind: 'security',
+      choices: [
+        {
+          t: 'Revoke them and provision new ones',
+          ok: true,
+          why: 'An unchanged partition shows the keys were not modified. Software able to dump memory ran with access to them, so they must be treated as disclosed.',
+        },
+        {
+          t: 'Keep them, because the matching digest proves they were not touched',
+          why: 'Reading leaves no mark on the stored bytes. The digest can only speak about writes.',
+        },
+        {
+          t: 'Keep them but lengthen them, because longer keys compensate for possible exposure',
+          why: 'A disclosed key is useless at any length, and key length cannot be changed without issuing a new key anyway.',
+        },
+        {
+          t: 'Re-encrypt the same keys under a new wrapping key',
+          why: "If the plaintext keys were exposed while in use, wrapping the same values differently leaves the attacker's copy fully valid.",
+        },
+      ],
+    },
+    {
+      q: 'The entry point in an incident was a service password that is identical on all 2,000 units. One unit is confirmed compromised. Which containment step addresses the other 1,999?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Rotate the shared password across the fleet and search for the indicators',
+          ok: true,
+          why: 'A secret shared by every unit is exposed for every unit. Until it is changed, each remaining device is open to the same entry, and some may already have been used.',
+        },
+        {
+          t: 'Isolate the compromised unit; the others are unaffected because they have not alerted',
+          why: 'Absence of an alert is not evidence of absence, and the credential that opened one unit opens the rest.',
+        },
+        {
+          t: 'Re-flash the compromised unit, because removing the altered image removes the threat',
+          why: 'That treats one symptom on one device. The path in remains available everywhere.',
+        },
+        {
+          t: 'Wait for the full forensic report before changing anything, to avoid disturbing evidence',
+          why: 'Evidence on the imaged unit is already preserved. Leaving a known-exposed credential in service on the fleet extends the incident.',
+        },
+      ],
+    },
+    {
+      q: 'A device is to be restored. Evidence shows its second-stage bootloader, which lives in ordinary flash, differs from every release and does not carry a valid signature, yet the device booted. Which restoration path is appropriate?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Rewrite all flash from an external programmer, verify by read-back, then find why it booted',
+          ok: true,
+          why: "A stage that should have been rejected ran, so the device's own verification and update mechanisms cannot be relied on. Restoring from outside and reading back avoids depending on them; the reason verification was bypassed must also be found.",
+        },
+        {
+          t: 'Send the current release through the normal over-the-air update, because updates are signed',
+          why: 'The update would be received, checked and installed by the very components whose behaviour is in question.',
+        },
+        {
+          t: 'Reboot the device several times, because verified boot will eventually reject the bad stage',
+          why: 'Verification is deterministic. A stage accepted once under the same conditions will be accepted again.',
+        },
+        {
+          t: 'Restore only the configuration, because the bootloader cannot affect the application',
+          why: 'The second stage chooses and verifies the application. Whoever controls it controls what runs next.',
+        },
+      ],
+    },
   ],
 };

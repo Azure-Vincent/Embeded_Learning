@@ -166,17 +166,18 @@ export const S = {
   esp32trm: `${ESPDOC}/esp32_technical_reference_manual_en.pdf`,
   esp32s3ds: `${ESPDOC}/esp32-s3_datasheet_en.pdf`,
   espWroom32e: `${ESPDOC}/esp32-wroom-32e_esp32-wroom-32ue_datasheet_en.pdf`,
-  espAdv15894: 'https://www.espressif.com/en/news/Espressif_Security_Advisory_Concerning_Fault_Injection_and_Secure_Boot',
+  espAdv15894:
+    'https://www.espressif.com/en/news/Espressif_Security_Advisory_Concerning_Fault_Injection_and_Secure_Boot',
   espAdv17391: 'https://www.espressif.com/en/news/Security_Advisory_Concerning_Fault_Injection_and_eFuse_Protections',
   espAdvisories: 'https://www.espressif.com/en/support/documents/advisories',
 };
 
 // Still not load-tested after round 2 (host unreachable), or refused by the server. Treat as candidates.
 export const NOT_LOADED = {
-  ectf: 'https://ectf.mitre.org/',                                          // server answered 403
+  ectf: 'https://ectf.mitre.org/', // server answered 403
   docs2024boot: 'https://ectfmitre.gitlab.io/ectf-website/2024/components/bootloader.html',
   msdkGuideSite: 'https://analogdevicesinc.github.io/msdk//USERGUIDE/',
-  max78000: 'https://www.analog.com/en/products/max78000.html',             // server returned an empty reply
+  max78000: 'https://www.analog.com/en/products/max78000.html', // server returned an empty reply
   uniflashDocs: 'https://software-dl.ti.com/ccs/esd/uniflash/docs/uniflash.html',
   armDocs: 'https://developer.arm.com/documentation',
   openocdDocs: 'https://openocd.org/doc/',

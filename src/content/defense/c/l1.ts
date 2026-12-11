@@ -17,7 +17,8 @@ export default {
   id: 'def-c-wired-buses',
   title: 'Security of wired buses: UART, SPI, I2C, CAN and USB',
   minutes: 55,
-  summary: 'The buses from the Protocols section, read again as attack surface: what someone on the wire can observe, inject and impersonate, and which links need authentication.',
+  summary:
+    'The buses from the Protocols section, read again as attack surface: what someone on the wire can observe, inject and impersonate, and which links need authentication.',
   skills: ['def-c-bus-threats', 'def-c-can-auth', 'def-c-usb-restrict'],
   blocks: [
     `## Why wired buses need a security review
@@ -63,13 +64,18 @@ Three patterns turn an on-board bus into a security problem.
 **A security decision crosses the bus as a plain value.** For example, a host MCU asks a companion chip "is this accessory genuine?" and the chip answers with one byte, 1 or 0. An interposer that cuts the trace and always answers 1 defeats the check without knowing any key. The fix is the challenge–response idea from the Replay lesson: the answer must be a MAC or signature over a fresh challenge chosen by the party making the decision, so that only the genuine chip can produce it and yesterday's answer does not work today.
 
 **A sensor value drives a safety decision.** A temperature or current reading from an I2C sensor is whatever the bus delivers. Authenticating a low-cost sensor is rarely possible, so the defence is in the consumer: range and rate-of-change checks, a second independent measurement for decisions that matter, and a defined safe reaction when readings are implausible.`,
-    { t: 'ascii', text: String.raw`   Decision in the clear                     Decision bound to a key
+    {
+      t: 'ascii',
+      text: String.raw`   Decision in the clear                     Decision bound to a key
 
    MCU  -- "genuine?" ------> IC             MCU  -- nonce N ------------> IC
    MCU  <-- 0x01 -----------  IC             MCU  <-- MAC(K, N || result)  IC
                                              MCU checks the MAC itself
    An interposer answers 0x01                An interposer without K cannot
-   for every question.                       produce a tag for a new N.`, caption: 'The same I2C exchange twice. On the right, the MCU must hold a key (or a public key) that lets it verify the answer, which is a key-management cost.' },
+   for every question.                       produce a tag for a new N.`,
+      caption:
+        'The same I2C exchange twice. On the right, the MCU must hold a key (or a public key) that lets it verify the answer, which is a key-management cost.',
+    },
     `### CAN
 
 The CAN lesson in Protocols stated the root cause in one sentence: CAN has no notion of who sent a frame. Three consequences follow from mechanisms you already know.
@@ -79,13 +85,36 @@ The CAN lesson in Protocols stated the root cause in one sentence: CAN has no no
 3. **Silencing a node through error handling.** Fault confinement makes a controller take *itself* off the bus when its transmit error counter grows too large. That is a safety feature against a faulty node. It can be turned against a healthy one by a party that deliberately disturbs that node's frames, as the Protocols lesson noted.
 
 Use the arbitration model below with the first consequence in mind. Give two nodes the same identifier, or give the "wrong" node a low identifier, and look for anything on the bus that distinguishes the sender.`,
-    widget('can-arbitration', {}, 'Arbitration is decided bit by bit on identifier value alone. Nothing in the frame, and nothing in what the other nodes see, depends on which node is transmitting.'),
-    { t: 'predict', q: 'A CAN controller adds 8 to its transmit error counter for each transmission that ends in an error, subtracts 1 for each success, and goes bus-off when the counter exceeds 255. Starting from 0, what is the smallest number of consecutive disturbed transmissions that takes a healthy node off the bus?', choices: [
-      { t: '32', ok: true, why: '32 × 8 = 256, the first value above 255. Automatic retransmission means the victim supplies those attempts itself within milliseconds. The fault-confinement rules are in ISO 11898-1.' },
-      { t: '255, because the counter must pass 255', why: 'That would be right if each error added 1. The counter rises by 8 per transmit error, which was chosen so that a faulty node is removed quickly.' },
-      { t: '128, because that is the error-passive threshold', why: 'At 128 the node becomes error passive and changes how it signals errors, but it still transmits. Bus-off is a later threshold.' },
-      { t: 'It cannot happen, because a node only counts its own faults', why: 'The node cannot tell a fault of its own from a disturbance imposed from outside: both look like a bit that read back differently from what was sent.' },
-    ], reveal: 'Thirty-two frames is a fraction of a second on a busy bus. The defensive reading: a bus-off event on a node with healthy wiring is a security-relevant event, and so is an error counter that climbs while the bus is otherwise quiet. Log both and report them, because after the genuine sender is silent a spoofed stream has no competing frames to give it away.' },
+    widget(
+      'can-arbitration',
+      {},
+      'Arbitration is decided bit by bit on identifier value alone. Nothing in the frame, and nothing in what the other nodes see, depends on which node is transmitting.',
+    ),
+    {
+      t: 'predict',
+      q: 'A CAN controller adds 8 to its transmit error counter for each transmission that ends in an error, subtracts 1 for each success, and goes bus-off when the counter exceeds 255. Starting from 0, what is the smallest number of consecutive disturbed transmissions that takes a healthy node off the bus?',
+      choices: [
+        {
+          t: '32',
+          ok: true,
+          why: '32 × 8 = 256, the first value above 255. Automatic retransmission means the victim supplies those attempts itself within milliseconds. The fault-confinement rules are in ISO 11898-1.',
+        },
+        {
+          t: '255, because the counter must pass 255',
+          why: 'That would be right if each error added 1. The counter rises by 8 per transmit error, which was chosen so that a faulty node is removed quickly.',
+        },
+        {
+          t: '128, because that is the error-passive threshold',
+          why: 'At 128 the node becomes error passive and changes how it signals errors, but it still transmits. Bus-off is a later threshold.',
+        },
+        {
+          t: 'It cannot happen, because a node only counts its own faults',
+          why: 'The node cannot tell a fault of its own from a disturbance imposed from outside: both look like a bit that read back differently from what was sent.',
+        },
+      ],
+      reveal:
+        'Thirty-two frames is a fraction of a second on a busy bus. The defensive reading: a bus-off event on a node with healthy wiring is a security-relevant event, and so is an error counter that climbs while the bus is otherwise quiet. Log both and report them, because after the genuine sender is silent a spoofed stream has no competing frames to give it away.',
+    },
     `**How an adversary gets onto a CAN bus.** Three routes, in rising order of concern: a diagnostic connector that is wired straight to the bus; a physical splice into the harness; and a compromised node, typically one with an external interface such as a radio, a USB port or a media parser. The third matters most because it needs no physical access at the time of the attack.
 
 ## Defences for CAN
@@ -93,23 +122,52 @@ Use the arbitration model below with the first consequence in mind. Give two nod
 ### 1. Authenticate the frames that matter, with freshness
 
 Add a [[Message authentication code]] computed with a key that only the legitimate sender and receivers hold, and a counter so that a recorded frame cannot be replayed. The Replay lesson covered why the counter must be inside the MAC and why state is updated only after verification. The CAN-specific difficulty is space: a classical CAN frame has 8 data bytes. Schemes therefore send a **truncated** MAC and only the low bits of the counter, and the receiver reconstructs the rest. AUTOSAR's Secure Onboard Communication (SecOC) specification standardises this pattern for vehicles; CAN FD's larger payload makes it far more comfortable.`,
-    code(CAN_AUTH, 'host-tested', { caption: 'Receiver side of an authenticated classical CAN frame: up to 3 data bytes, 1 counter byte, 4 tag bytes. Compiled and run on the host with a stand-in for `mac_compute`; not run on a CAN controller.', explain: [
-      { lines: '34-36', md: 'A counter that could wrap would let old frames become "new" again. When it nears its maximum the receiver refuses everything until the key is replaced.' },
-      { lines: '40-43', md: 'Only the low 8 bits travel in the frame. The receiver takes its stored counter, substitutes the received low byte, and if the result is not ahead of the stored value assumes the low byte has wrapped once.' },
-      { lines: '44-47', md: 'The acceptance window bounds how many frames may be lost before sender and receiver need an explicit resynchronisation. A wide window helps availability; it does not help a forger, who still needs a valid tag.' },
-      { lines: '50-57', md: 'The MAC input includes the identifier and the *full* counter, not just the bytes on the wire. Including the identifier stops a valid frame for one message being accepted as another.' },
-      { lines: '59-61', md: 'Constant-time comparison of the truncated tag, as in the side-channel lesson.' },
-      { lines: '62-66', md: 'A forged frame changes nothing except the failure count. `last_ctr` moves only for an authentic frame, so garbage cannot push the window forward.' },
-    ] }),
-    { t: 'exercise', prompt: `The frame above carries a 32-bit tag. A compromised node can inject 1000 forged frames per second and each guess is independent. On average, a blind guess succeeds once in 2³² attempts. **How many days of continuous injection does that correspond to?** (Then repeat the estimate in your head for an 8-bit tag.)`, hints: [
-      '2³² = 4 294 967 296 attempts. Divide by the injection rate to get seconds.',
-      'There are 86 400 seconds in a day.',
-    ], answer: { type: 'number', value: 49.7, tol: 0.6, unit: 'days' }, solution: `2³² ÷ 1000 per second ≈ 4.29 million seconds ≈ **49.7 days**.
+    code(CAN_AUTH, 'host-tested', {
+      caption:
+        'Receiver side of an authenticated classical CAN frame: up to 3 data bytes, 1 counter byte, 4 tag bytes. Compiled and run on the host with a stand-in for `mac_compute`; not run on a CAN controller.',
+      explain: [
+        {
+          lines: '34-36',
+          md: 'A counter that could wrap would let old frames become "new" again. When it nears its maximum the receiver refuses everything until the key is replaced.',
+        },
+        {
+          lines: '40-43',
+          md: 'Only the low 8 bits travel in the frame. The receiver takes its stored counter, substitutes the received low byte, and if the result is not ahead of the stored value assumes the low byte has wrapped once.',
+        },
+        {
+          lines: '44-47',
+          md: 'The acceptance window bounds how many frames may be lost before sender and receiver need an explicit resynchronisation. A wide window helps availability; it does not help a forger, who still needs a valid tag.',
+        },
+        {
+          lines: '50-57',
+          md: 'The MAC input includes the identifier and the *full* counter, not just the bytes on the wire. Including the identifier stops a valid frame for one message being accepted as another.',
+        },
+        { lines: '59-61', md: 'Constant-time comparison of the truncated tag, as in the side-channel lesson.' },
+        {
+          lines: '62-66',
+          md: 'A forged frame changes nothing except the failure count. `last_ctr` moves only for an authentic frame, so garbage cannot push the window forward.',
+        },
+      ],
+    }),
+    {
+      t: 'exercise',
+      prompt: `The frame above carries a 32-bit tag. A compromised node can inject 1000 forged frames per second and each guess is independent. On average, a blind guess succeeds once in 2³² attempts. **How many days of continuous injection does that correspond to?** (Then repeat the estimate in your head for an 8-bit tag.)`,
+      hints: [
+        '2³² = 4 294 967 296 attempts. Divide by the injection rate to get seconds.',
+        'There are 86 400 seconds in a day.',
+      ],
+      answer: { type: 'number', value: 49.7, tol: 0.6, unit: 'days' },
+      solution: `2³² ÷ 1000 per second ≈ 4.29 million seconds ≈ **49.7 days**.
 
 With an 8-bit tag the same sum gives 256 ÷ 1000 ≈ a quarter of a second. Tag length is a direct trade between payload bytes and forgery resistance.
 
-Two more things make the 32-bit figure acceptable in practice. The receiver's \`fail_count\` rises a thousand times a second during the attempt, which a monitor should report long before day 49. And a single accepted forgery is one frame with random content; the design should make sure that one frame cannot cause lasting harm (for example, by requiring a command to be seen in several consecutive authenticated frames before acting).` },
-    widget('replay-attack', { defence: 'counter' }, 'The counter model from the Replay lesson. Read the fob as a CAN sender and the lock as a receiver: capture a message, replay it, then send the next genuine one and check it is still accepted.'),
+Two more things make the 32-bit figure acceptable in practice. The receiver's \`fail_count\` rises a thousand times a second during the attempt, which a monitor should report long before day 49. And a single accepted forgery is one frame with random content; the design should make sure that one frame cannot cause lasting harm (for example, by requiring a command to be seen in several consecutive authenticated frames before acting).`,
+    },
+    widget(
+      'replay-attack',
+      { defence: 'counter' },
+      'The counter model from the Replay lesson. Read the fob as a CAN sender and the lock as a receiver: capture a message, replay it, then send the next genuine one and check it is still accepted.',
+    ),
     `### 2. Segment the bus with a gateway
 
 Authentication needs keys in every participating node, which older or cheaper nodes cannot hold. The structural defence is to stop arbitrary traffic reaching the bus at all. A [[Bus gateway]] is a node with two or more CAN interfaces that forwards only frames on an allow-list: this identifier, from this side to that side, at most this often, optionally with the payload checked against its defined ranges. Everything else is dropped and counted.
@@ -129,14 +187,24 @@ Most control traffic on CAN is periodic. If identifier 0x120 normally arrives ev
 | Diagnostic requests while the machine is in normal operation | Tooling attached where none is expected |
 
 Detection does not prevent the first forged frame from being acted on. It gives you an event to log, a reason to enter a safe state, and evidence for the investigation.`,
-    { t: 'callout', kind: 'decision', title: 'Authenticate, gateway or monitor?', md: `Use all three where the consequence justifies it, and choose by what each one costs.
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Authenticate, gateway or monitor?',
+      md: `Use all three where the consequence justifies it, and choose by what each one costs.
 
 - **Message authentication** is the only measure that makes a spoofed frame *rejected* by the receiver. It costs payload bytes, CPU time per frame, and key provisioning in every node (the key management lesson). Apply it to the short list of frames whose forgery is dangerous: actuation, mode changes, immobiliser and unlock messages. Authenticating every frame on a classical CAN bus usually does not fit.
 - **A gateway** needs no change to existing nodes and limits what a compromised node can reach. It does nothing about a node on the *same* segment as the target.
 - **Monitoring** is cheap and can be added late, and it protects nothing by itself.
 
-A design that picks only monitoring has decided to find out afterwards. Say so in the threat model if that is the decision.` },
-    { t: 'callout', kind: 'mistake', title: 'Treating identifier filters as access control', md: `A controller's acceptance filter discards identifiers the firmware is not interested in. It is a performance feature. It is common to see a design review answer "we only accept 0x120 from the motor controller", when the filter accepts 0x120 from anything. The same mistake appears on I2C ("only the fuel gauge is at address 0x55") and USB ("we only talk to our own vendor ID"). An address or identifier that the sender chooses for itself proves nothing.` },
+A design that picks only monitoring has decided to find out afterwards. Say so in the threat model if that is the decision.`,
+    },
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Treating identifier filters as access control',
+      md: `A controller's acceptance filter discards identifiers the firmware is not interested in. It is a performance feature. It is common to see a design review answer "we only accept 0x120 from the motor controller", when the filter accepts 0x120 from anything. The same mistake appears on I2C ("only the fuel gauge is at address 0x55") and USB ("we only talk to our own vendor ID"). An address or identifier that the sender chooses for itself proves nothing.`,
+    },
     `## USB
 
 USB differs from the other four because one end, the host, loads driver code according to what the other end says about itself. The USB lesson in Protocols put it this way: a USB device is whatever its descriptors claim. Your product may be on either side.
@@ -153,7 +221,14 @@ Defences on the host side:
 - **Do not authorise by default.** Make acceptance an explicit decision based on class, as in the fragment below.
 - **Treat content from an accepted device as untrusted input.** A file from a memory stick goes through the same signature check as a file from the network (the secure update lesson).
 - **Disable the host role entirely** if the product does not need it. Dual-role and On-The-Go controllers can often be fixed to device-only in configuration; check the controller's documentation.`,
-    { t: 'code', lang: 'sh', code: USB_AUTH, status: 'reviewed', caption: 'The Linux kernel\'s USB authorisation interface in sysfs, written against the kernel documentation ("Authorizing (or not) your USB devices to connect to the system"). Not run here. Bus and port numbers differ per system, and behaviour for internal hubs depends on kernel version.' },
+    {
+      t: 'code',
+      lang: 'sh',
+      code: USB_AUTH,
+      status: 'reviewed',
+      caption:
+        'The Linux kernel\'s USB authorisation interface in sysfs, written against the kernel documentation ("Authorizing (or not) your USB devices to connect to the system"). Not run here. Bus and port numbers differ per system, and behaviour for internal hubs depends on kernel version.',
+    },
     `Vendor and product IDs are part of the same self-declared descriptors, so an allow-list of IDs filters accidents and does not authenticate anything. USB-IF publishes an authentication specification for USB Type-C that lets a host verify a device certificate; where it is supported it replaces a claim with a proof. Check the USB-IF document library for its current status and scope.
 
 ### Your product as a device
@@ -176,7 +251,9 @@ Protecting every trace on a board is neither possible nor useful. Sort the links
 | Status, telemetry, logs | No secrets in them; otherwise leave in the clear | Acceptable |
 
 Link encryption between two chips is only as good as where the two keys live. If the key sits in external flash next to the bus it protects, the adversary reads the key by the same method as the traffic.`,
-    { t: 'exercise', prompt: `Return to the battery pack controller. Its links are:
+    {
+      t: 'exercise',
+      prompt: `Return to the battery pack controller. Its links are:
 
 1. I2C to a fuel-gauge chip (cell voltages, current, temperature).
 2. SPI to an external flash chip holding firmware and a log.
@@ -185,76 +262,229 @@ Link encryption between two chips is only as good as where the two keys live. If
 5. CAN to the machine: periodic status out, contactor commands in.
 6. USB device port presenting a CDC console and a DFU interface.
 
-The MCU, fuel gauge, flash and secure element are separate chips on one board inside a clipped plastic housing. For each link, state what an adversary on the wire gains and choose one main measure. Write your answer before opening the solution.`, hints: [
-      'Draw the tamper boundary first. Is the plastic housing one? What is inside each chip?',
-      'For each link ask what crosses it: a secret, a decision, code, a control input, or status.',
-      'Link 3 looks protected because it involves a secure element. What exactly crosses the bus, and who verifies it?',
-    ], solution: `The housing is not a tamper boundary; each chip package is.
+The MCU, fuel gauge, flash and secure element are separate chips on one board inside a clipped plastic housing. For each link, state what an adversary on the wire gains and choose one main measure. Write your answer before opening the solution.`,
+      hints: [
+        'Draw the tamper boundary first. Is the plastic housing one? What is inside each chip?',
+        'For each link ask what crosses it: a secret, a decision, code, a control input, or status.',
+        'Link 3 looks protected because it involves a secure element. What exactly crosses the bus, and who verifies it?',
+      ],
+      solution: `The housing is not a tamper boundary; each chip package is.
 
 1. **Fuel gauge (I2C)**: observation reveals nothing sensitive. Injection or impersonation feeds false cell data to protection logic. *Measure:* plausibility and rate checks in the MCU, and a hardware protection path (independent over-voltage and over-temperature cut-off) that does not depend on the bus.
 2. **External flash (SPI)**: firmware is readable and replaceable. *Measure:* secure boot so that modified firmware does not run; flash encryption if the firmware or log is confidential. The bus itself stays in the clear.
 3. **Secure element (I2C)**: the identity key never crosses the bus, which is the point of the part. The signature goes to the charger, which verifies it, so an interposer cannot forge it. What remains is that anything on the bus can *ask* the element to sign. *Measure:* accept that, or use the element's host-pairing feature if it has one so that it only serves an authenticated MCU; check its datasheet.
 4. **UART header**: boot log discloses versions; console gives control. *Measure:* remove the console from production builds or require authentication with a per-device credential; reduce the log.
 5. **CAN**: status frames are not sensitive. A forged contactor command is the example at the start of this lesson. *Measure:* authenticate contactor commands with a counter as in this lesson, require the command in consecutive authenticated frames, and monitor rate and failures. If the machine's controller cannot hold a key, a gateway on the machine side is the fallback and the residual risk is written down.
-6. **USB**: a console and an update path for whoever plugs in. *Measure:* DFU accepts only signed images with anti-rollback; drop the console interface in production or authenticate it.` },
+6. **USB**: a console and an update path for whoever plugs in. *Measure:* DFU accepts only signed images with anti-rollback; drop the console interface in production or authenticate it.`,
+    },
     `## Harder application
 
 Given: a cellular telematics module is added to an existing machine design so that the fleet can be monitored remotely. It is wired to the same CAN segment as the motor controller and the battery pack, because the status frames it needs are already there. The module runs a full network stack and receives over-the-air configuration.
 
 Write down: (a) what an adversary who compromises the module can now do on the bus, using only the three CAN consequences from this lesson; (b) a redesign using a gateway, stating exactly which identifiers may cross in each direction and at what maximum rate; (c) which frames on the control segment you would still authenticate after the gateway is in place, and why the gateway does not make that unnecessary; (d) two events the gateway should log. Compare your gateway rule set with the idea of a one-way flow in the exposure lesson when you reach it.`,
-    { t: 'refs', items: [
-      { title: 'ISO 11898-1: Road vehicles — Controller area network (CAN) — Part 1: Data link layer and physical coding sublayer', url: 'https://www.iso.org/', note: 'Fault confinement and error counter rules. Search the catalogue by number.' },
-      { title: 'AUTOSAR: Specification of Secure Onboard Communication (SecOC)', url: 'https://www.autosar.org/', note: 'Truncated MAC and freshness value for in-vehicle frames. Find it under Classic Platform standards.' },
-      { title: 'Linux kernel documentation: Authorizing (or not) your USB devices to connect to the system', url: 'https://www.kernel.org/doc/html/latest/usb/authorization.html' },
-      { title: 'USB-IF document library (USB 2.0, class specifications, USB Type-C Authentication)', url: 'https://www.usb.org/documents' },
-      { title: 'MITRE EMB3D threat model for embedded devices', url: 'https://emb3d.mitre.org/', note: 'See the networking and hardware threat categories.' },
-      { title: 'CWE-306: Missing Authentication for Critical Function', url: 'https://cwe.mitre.org/data/definitions/306.html' },
-      { title: 'CWE-319: Cleartext Transmission of Sensitive Information', url: 'https://cwe.mitre.org/data/definitions/319.html' },
-      { title: 'CWE-1299: Missing Protection Mechanism for Alternate Hardware Interface', url: 'https://cwe.mitre.org/data/definitions/1299.html' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title:
+            'ISO 11898-1: Road vehicles — Controller area network (CAN) — Part 1: Data link layer and physical coding sublayer',
+          url: 'https://www.iso.org/',
+          note: 'Fault confinement and error counter rules. Search the catalogue by number.',
+        },
+        {
+          title: 'AUTOSAR: Specification of Secure Onboard Communication (SecOC)',
+          url: 'https://www.autosar.org/',
+          note: 'Truncated MAC and freshness value for in-vehicle frames. Find it under Classic Platform standards.',
+        },
+        {
+          title: 'Linux kernel documentation: Authorizing (or not) your USB devices to connect to the system',
+          url: 'https://www.kernel.org/doc/html/latest/usb/authorization.html',
+        },
+        {
+          title: 'USB-IF document library (USB 2.0, class specifications, USB Type-C Authentication)',
+          url: 'https://www.usb.org/documents',
+        },
+        {
+          title: 'MITRE EMB3D threat model for embedded devices',
+          url: 'https://emb3d.mitre.org/',
+          note: 'See the networking and hardware threat categories.',
+        },
+        {
+          title: 'CWE-306: Missing Authentication for Critical Function',
+          url: 'https://cwe.mitre.org/data/definitions/306.html',
+        },
+        {
+          title: 'CWE-319: Cleartext Transmission of Sensitive Information',
+          url: 'https://cwe.mitre.org/data/definitions/319.html',
+        },
+        {
+          title: 'CWE-1299: Missing Protection Mechanism for Alternate Hardware Interface',
+          url: 'https://cwe.mitre.org/data/definitions/1299.html',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'A design review states: "The pack only acts on contactor commands with identifier 0x120, and the acceptance filter drops everything else, so only the machine controller can command it." What is wrong?', kind: 'security', choices: [
-      { t: 'The filter selects by identifier, which any node can transmit', ok: true, why: 'An acceptance filter narrows what the firmware has to look at. The identifier is chosen by the sender, so it carries no evidence of origin.' },
-      { t: 'Acceptance filters are unreliable and let other identifiers through under load', why: 'Hardware filters do what they are configured to do. The weakness is in what an identifier means, not in the filter mechanism.' },
-      { t: 'Nothing, provided the CRC of each accepted frame is also checked by the firmware', why: 'The controller already checks the CRC, and a CRC contains no secret. A forged frame from a working node has a perfectly valid one.' },
-      { t: 'The filter should use a 29-bit extended identifier, which is harder to guess', why: 'Identifiers are visible to every node on the bus, so there is nothing to guess. A longer identifier is just as easy to copy.' },
-    ] },
-    { q: 'An MCU asks an authentication chip over I2C whether an attached cartridge is genuine. The chip replies with a status byte. Which change removes the weakness?', kind: 'arch', choices: [
-      { t: 'Reply with a MAC over a nonce the MCU chose, checked by the MCU', ok: true, why: 'Only a holder of the key can produce a tag for a challenge it has not seen before, so an interposer has nothing to replay or invent.' },
-      { t: 'Reply with the status byte twice and compare the two copies for agreement', why: 'Repetition protects against noise. A device that is impersonating the chip sends both copies itself.' },
-      { t: 'Use a less common I2C address so that the chip is harder to find', why: 'The address is visible in every transaction on the bus and can be scanned in seconds, so obscurity does not last.' },
-      { t: 'Raise the bus speed so that an interposer cannot react in time', why: 'An interposer is a microcontroller or FPGA that handles standard bus speeds easily; timing gives no meaningful barrier.' },
-    ] },
-    { q: 'In `auth_frame_accept`, why is `last_ctr` written only after the tag comparison succeeds?', kind: 'code', choices: [
-      { t: 'So a forged frame cannot move the acceptance window', ok: true, why: 'If state changed before verification, anyone could send garbage with a high counter byte and make the next genuine frames fall outside the window.' },
-      { t: 'Because writing non-volatile memory is slow and should be deferred as long as possible', why: 'Write cost matters for design, but it is not the reason for the ordering. The ordering is about who is allowed to influence stored state.' },
-      { t: 'Because the counter value is secret until the tag has been checked', why: 'The counter is sent in the clear and is not secret. Its protection comes from being covered by the MAC.' },
-      { t: 'So that the compiler can keep the counter in a register during the comparison', why: 'Register allocation is not affected by this, and no security property depends on it.' },
-    ] },
-    { q: 'A monitor on a CAN bus sees identifier 0x120 arriving at twice its nominal rate, with payloads alternating between two different values. What is the most likely explanation?', kind: 'concept', choices: [
-      { t: 'A second transmitter is sending 0x120 alongside the genuine one', ok: true, why: 'The genuine node keeps to its schedule, so injected frames add to the rate and the two streams interleave.' },
-      { t: 'The genuine node has gone error passive and is retransmitting every frame', why: 'Retransmissions repeat the same payload after an error. They would not produce two distinct values in steady alternation.' },
-      { t: 'Bit stuffing is doubling the apparent frame count at the monitor', why: 'Stuff bits are inserted and removed within a frame by the controllers. They never change how many frames are seen.' },
-      { t: 'The bus is missing a termination resistor, which makes each frame reflect and arrive twice', why: 'Poor termination causes bit errors and error frames, not clean duplicate frames with different data.' },
-    ] },
-    { q: 'An industrial controller has a USB-A port so that technicians can load recipe files from a memory stick. Which configuration best limits the port as an attack surface?', kind: 'security', choices: [
-      { t: 'Include only the mass-storage class driver, and verify a signature on each file', ok: true, why: 'With no HID, network or serial drivers present, a device that claims those classes gets no driver, and the file content is still treated as untrusted.' },
-      { t: 'Accept only devices that present the vendor ID of an approved memory-stick brand', why: 'Vendor and product IDs are in descriptors the device writes for itself, so any device can present approved values.' },
-      { t: 'Keep every class driver enabled, but log each device that is attached', why: 'Logging records what happened after a keyboard or network interface has already been bound and used.' },
-      { t: 'Limit the port to low speed, since attack devices need high-speed USB', why: 'Keyboards are classic low-speed devices. Speed says nothing about what a device will do.' },
-    ] },
-    { q: 'Two chips on one board exchange data over SPI. In which case is leaving the link unprotected a defensible decision?', kind: 'arch', choices: [
-      { t: 'It carries display pixel data that is also visible on the screen', ok: true, why: 'Nothing secret crosses the link and no security decision depends on it, so protection would add cost without removing a threat.' },
-      { t: 'It carries a device key from external flash, because the board is inside a screwed enclosure', why: 'A screwed enclosure delays someone by minutes. The key is then readable on the bus every time the device boots.' },
-      { t: 'It carries an unlock verdict from a companion chip, because SPI is harder to tap than I2C', why: 'SPI lines are observed with the same logic analyser. Push-pull drivers make injection slightly more work, not infeasible.' },
-      { t: 'It carries firmware to be executed, because the firmware has a CRC-32 appended', why: 'A CRC detects accidental corruption only. Someone replacing the firmware recomputes it.' },
-    ] },
-    { q: 'A gateway sits between a body-electronics CAN segment and a drive-control segment. Which statement about what it achieves is accurate?', kind: 'concept', choices: [
-      { t: 'It limits which frames a body-segment node can cause on the control segment', ok: true, why: 'Forwarding by allow-list bounds the reach of a compromised node to the listed identifiers, directions and rates.' },
-      { t: 'It authenticates the sender of each forwarded frame for the receiving node', why: 'The gateway knows which segment a frame came from, not which node. Receivers still cannot tell senders apart within a segment.' },
-      { t: 'It protects control-segment nodes from each other as well as from the body segment', why: 'Nodes that share a segment still see and can send every identifier there. The gateway only stands between segments.' },
-      { t: 'It removes the need for monitoring, because disallowed frames can no longer appear', why: 'Dropped frames are exactly the events worth counting and reporting, and allowed identifiers can still be misused.' },
-    ] },
+    {
+      q: 'A design review states: "The pack only acts on contactor commands with identifier 0x120, and the acceptance filter drops everything else, so only the machine controller can command it." What is wrong?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'The filter selects by identifier, which any node can transmit',
+          ok: true,
+          why: 'An acceptance filter narrows what the firmware has to look at. The identifier is chosen by the sender, so it carries no evidence of origin.',
+        },
+        {
+          t: 'Acceptance filters are unreliable and let other identifiers through under load',
+          why: 'Hardware filters do what they are configured to do. The weakness is in what an identifier means, not in the filter mechanism.',
+        },
+        {
+          t: 'Nothing, provided the CRC of each accepted frame is also checked by the firmware',
+          why: 'The controller already checks the CRC, and a CRC contains no secret. A forged frame from a working node has a perfectly valid one.',
+        },
+        {
+          t: 'The filter should use a 29-bit extended identifier, which is harder to guess',
+          why: 'Identifiers are visible to every node on the bus, so there is nothing to guess. A longer identifier is just as easy to copy.',
+        },
+      ],
+    },
+    {
+      q: 'An MCU asks an authentication chip over I2C whether an attached cartridge is genuine. The chip replies with a status byte. Which change removes the weakness?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Reply with a MAC over a nonce the MCU chose, checked by the MCU',
+          ok: true,
+          why: 'Only a holder of the key can produce a tag for a challenge it has not seen before, so an interposer has nothing to replay or invent.',
+        },
+        {
+          t: 'Reply with the status byte twice and compare the two copies for agreement',
+          why: 'Repetition protects against noise. A device that is impersonating the chip sends both copies itself.',
+        },
+        {
+          t: 'Use a less common I2C address so that the chip is harder to find',
+          why: 'The address is visible in every transaction on the bus and can be scanned in seconds, so obscurity does not last.',
+        },
+        {
+          t: 'Raise the bus speed so that an interposer cannot react in time',
+          why: 'An interposer is a microcontroller or FPGA that handles standard bus speeds easily; timing gives no meaningful barrier.',
+        },
+      ],
+    },
+    {
+      q: 'In `auth_frame_accept`, why is `last_ctr` written only after the tag comparison succeeds?',
+      kind: 'code',
+      choices: [
+        {
+          t: 'So a forged frame cannot move the acceptance window',
+          ok: true,
+          why: 'If state changed before verification, anyone could send garbage with a high counter byte and make the next genuine frames fall outside the window.',
+        },
+        {
+          t: 'Because writing non-volatile memory is slow and should be deferred as long as possible',
+          why: 'Write cost matters for design, but it is not the reason for the ordering. The ordering is about who is allowed to influence stored state.',
+        },
+        {
+          t: 'Because the counter value is secret until the tag has been checked',
+          why: 'The counter is sent in the clear and is not secret. Its protection comes from being covered by the MAC.',
+        },
+        {
+          t: 'So that the compiler can keep the counter in a register during the comparison',
+          why: 'Register allocation is not affected by this, and no security property depends on it.',
+        },
+      ],
+    },
+    {
+      q: 'A monitor on a CAN bus sees identifier 0x120 arriving at twice its nominal rate, with payloads alternating between two different values. What is the most likely explanation?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'A second transmitter is sending 0x120 alongside the genuine one',
+          ok: true,
+          why: 'The genuine node keeps to its schedule, so injected frames add to the rate and the two streams interleave.',
+        },
+        {
+          t: 'The genuine node has gone error passive and is retransmitting every frame',
+          why: 'Retransmissions repeat the same payload after an error. They would not produce two distinct values in steady alternation.',
+        },
+        {
+          t: 'Bit stuffing is doubling the apparent frame count at the monitor',
+          why: 'Stuff bits are inserted and removed within a frame by the controllers. They never change how many frames are seen.',
+        },
+        {
+          t: 'The bus is missing a termination resistor, which makes each frame reflect and arrive twice',
+          why: 'Poor termination causes bit errors and error frames, not clean duplicate frames with different data.',
+        },
+      ],
+    },
+    {
+      q: 'An industrial controller has a USB-A port so that technicians can load recipe files from a memory stick. Which configuration best limits the port as an attack surface?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'Include only the mass-storage class driver, and verify a signature on each file',
+          ok: true,
+          why: 'With no HID, network or serial drivers present, a device that claims those classes gets no driver, and the file content is still treated as untrusted.',
+        },
+        {
+          t: 'Accept only devices that present the vendor ID of an approved memory-stick brand',
+          why: 'Vendor and product IDs are in descriptors the device writes for itself, so any device can present approved values.',
+        },
+        {
+          t: 'Keep every class driver enabled, but log each device that is attached',
+          why: 'Logging records what happened after a keyboard or network interface has already been bound and used.',
+        },
+        {
+          t: 'Limit the port to low speed, since attack devices need high-speed USB',
+          why: 'Keyboards are classic low-speed devices. Speed says nothing about what a device will do.',
+        },
+      ],
+    },
+    {
+      q: 'Two chips on one board exchange data over SPI. In which case is leaving the link unprotected a defensible decision?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'It carries display pixel data that is also visible on the screen',
+          ok: true,
+          why: 'Nothing secret crosses the link and no security decision depends on it, so protection would add cost without removing a threat.',
+        },
+        {
+          t: 'It carries a device key from external flash, because the board is inside a screwed enclosure',
+          why: 'A screwed enclosure delays someone by minutes. The key is then readable on the bus every time the device boots.',
+        },
+        {
+          t: 'It carries an unlock verdict from a companion chip, because SPI is harder to tap than I2C',
+          why: 'SPI lines are observed with the same logic analyser. Push-pull drivers make injection slightly more work, not infeasible.',
+        },
+        {
+          t: 'It carries firmware to be executed, because the firmware has a CRC-32 appended',
+          why: 'A CRC detects accidental corruption only. Someone replacing the firmware recomputes it.',
+        },
+      ],
+    },
+    {
+      q: 'A gateway sits between a body-electronics CAN segment and a drive-control segment. Which statement about what it achieves is accurate?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'It limits which frames a body-segment node can cause on the control segment',
+          ok: true,
+          why: 'Forwarding by allow-list bounds the reach of a compromised node to the listed identifiers, directions and rates.',
+        },
+        {
+          t: 'It authenticates the sender of each forwarded frame for the receiving node',
+          why: 'The gateway knows which segment a frame came from, not which node. Receivers still cannot tell senders apart within a segment.',
+        },
+        {
+          t: 'It protects control-segment nodes from each other as well as from the body segment',
+          why: 'Nodes that share a segment still see and can send every identifier there. The gateway only stands between segments.',
+        },
+        {
+          t: 'It removes the need for monitoring, because disallowed frames can no longer appear',
+          why: 'Dropped frames are exactly the events worth counting and reporting, and allowed identifiers can still be misused.',
+        },
+      ],
+    },
   ],
 };

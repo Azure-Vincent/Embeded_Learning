@@ -3,7 +3,13 @@
 // Build a test frame for the parser C lab: SOF, LEN, payload, sum8(LEN + payload).
 const frame = (s) => {
   const body = [s.length, ...[...s].map((c) => c.charCodeAt(0))];
-  return '\x7E' + String.fromCharCode(...body, body.reduce((a, x) => (a + x) & 0xFF, 0));
+  return (
+    '\x7E' +
+    String.fromCharCode(
+      ...body,
+      body.reduce((a, x) => (a + x) & 0xff, 0),
+    )
+  );
 };
 
 const CRC_REF = String.raw`/* crc_ref.c - integrity checks used in this section.
@@ -200,8 +206,11 @@ int main(void)
 const lessons = [
   // ------------------------------------------------------------------ 9
   {
-    id: 'proto-framing', title: 'Data framing and packet structures', minutes: 50,
-    summary: 'Turning a stream of bytes into messages: delimiters, byte stuffing, length fields, headers, and a parser that recovers from garbage.',
+    id: 'proto-framing',
+    title: 'Data framing and packet structures',
+    minutes: 50,
+    summary:
+      'Turning a stream of bytes into messages: delimiters, byte stuffing, length fields, headers, and a parser that recovers from garbage.',
     skills: ['proto-frame-design'],
     blocks: [
       `## What framing is
@@ -230,34 +239,56 @@ The third is the one beginners leave out. With it, a link glitches and recovers;
 With either, resynchronisation is trivial and certain: wait for the next delimiter. A delimiter can never be data.
 
 **4. Start marker plus length.** A start-of-frame byte, then a length field, then that many bytes. No transformation of the payload, and the receiver knows in advance how much to expect. But the start byte *can* occur inside the payload, so a receiver that is out of step may lock onto a false start. A check value over the frame (next lesson) is what exposes a false start; the parser then has to hunt again.`,
-      { t: 'ascii', caption: 'COBS by example: each code byte says "the next zero (or the end) is this many bytes ahead"',
-        text:
-`raw:      11 22 00 33
+      {
+        t: 'ascii',
+        caption: 'COBS by example: each code byte says "the next zero (or the end) is this many bytes ahead"',
+        text: `raw:      11 22 00 33
 encoded:  03 11 22 02 33  00
           |        |      +-- frame delimiter (the only zero on the wire)
           |        +-- 2: one data byte follows, then the end of the frame
           +-- 3: two data bytes follow, then there was a zero
 
 raw:      11 00 00 00
-encoded:  02 11 01 01 01  00` },
-      { t: 'code', lang: 'c', status: 'host-tested', caption: 'COBS encoder and decoder with self-test (compiled with gcc -Wall -Wextra -std=c11 and run; prints "COBS vectors and round trips pass")',
+encoded:  02 11 01 01 01  00`,
+      },
+      {
+        t: 'code',
+        lang: 'c',
+        status: 'host-tested',
+        caption:
+          'COBS encoder and decoder with self-test (compiled with gcc -Wall -Wextra -std=c11 and run; prints "COBS vectors and round trips pass")',
         code: COBS_REF,
         explain: [
-          { lines: '10-26', md: 'The encoder keeps a hole in the output (`code_at`) for the code byte of the current run and fills it in when it meets a zero or the end. `code` counts the non-zero bytes written since the hole, plus one.' },
-          { lines: '19-22', md: 'A run of 254 non-zero bytes fills the code byte to 0xFF, which means "254 data bytes follow and there was **no** zero". A new run then starts. This is where the one-byte-per-254 overhead comes from.' },
-          { lines: '34-35', md: 'The decoder rejects a code that is zero or that points past the end of the buffer **before** it copies anything. A decoder that trusts the code byte is a buffer over-read waiting for a corrupted frame.' },
-          { lines: '37', md: 'A zero inside the encoded data can only be corruption or a mis-detected frame boundary. Reject, do not guess.' },
-        ] },
+          {
+            lines: '10-26',
+            md: 'The encoder keeps a hole in the output (`code_at`) for the code byte of the current run and fills it in when it meets a zero or the end. `code` counts the non-zero bytes written since the hole, plus one.',
+          },
+          {
+            lines: '19-22',
+            md: 'A run of 254 non-zero bytes fills the code byte to 0xFF, which means "254 data bytes follow and there was **no** zero". A new run then starts. This is where the one-byte-per-254 overhead comes from.',
+          },
+          {
+            lines: '34-35',
+            md: 'The decoder rejects a code that is zero or that points past the end of the buffer **before** it copies anything. A decoder that trusts the code byte is a buffer over-read waiting for a corrupted frame.',
+          },
+          {
+            lines: '37',
+            md: 'A zero inside the encoded data can only be corruption or a mis-detected frame boundary. Reject, do not guess.',
+          },
+        ],
+      },
       `## Anatomy of a frame
 A typical binary frame, the kind you will design in Lab B:`,
-      { t: 'ascii', caption: 'A length-prefixed frame. The numbers are byte offsets.',
-        text:
-`  0      1      2      3      4      5 ... 4+LEN   5+LEN  6+LEN
+      {
+        t: 'ascii',
+        caption: 'A length-prefixed frame. The numbers are byte offsets.',
+        text: `  0      1      2      3      4      5 ... 4+LEN   5+LEN  6+LEN
 +------+------+------+------+------+-------------+------+------+
 | SOF  | VER  | TYPE | SEQ  | LEN  |   PAYLOAD   |   CRC-16    |
 | 0x7E |      |      |      |      |  LEN bytes  |  hi  |  lo  |
 +------+------+------+------+------+-------------+------+------+
-        \\________________ covered by the CRC ___/` },
+        \\________________ covered by the CRC ___/`,
+      },
       `- **SOF** (start of frame): a fixed byte to hunt for.
 - **VER**: protocol version. One byte now saves a painful migration later: a receiver can reject, or adapt to, frames from newer firmware instead of misreading them.
 - **TYPE**: what the message is, which tells the receiver how to interpret the payload.
@@ -272,21 +303,52 @@ Any field wider than one byte needs a stated byte order. The value 0x1234 can be
 \`buf[0] = (uint8_t)(v >> 8); buf[1] = (uint8_t)v;\` &nbsp; and &nbsp; \`v = (uint16_t)((buf[0] << 8) | buf[1]);\`
 
 That code produces the same bytes on every machine.`,
-      { t: 'widget', name: 'endianness', props: { value: 0x12345678 }, caption: 'See the same 32-bit value laid out in both byte orders, then do the network-order task.' },
+      {
+        t: 'widget',
+        name: 'endianness',
+        props: { value: 0x12345678 },
+        caption: 'See the same 32-bit value laid out in both byte orders, then do the network-order task.',
+      },
       `### TLV: fields that describe themselves
 When messages will grow new optional fields, encode each one as **type, length, value**: a tag byte, a length byte, then the data. A receiver that meets an unknown tag reads its length and skips it. Old firmware keeps working with new messages. The cost is two bytes per field and a parser that must check every length against the bytes remaining.
 
 ## The receiver is a state machine
 Bytes arrive one at a time, in an interrupt or a polling loop, and a frame may be split across any number of reads. So the parser cannot be written as "read header, then read payload". It must remember where it is between bytes. That is a **state machine**: one state per part of the frame, one byte in, at most one transition.`,
-      { t: 'widget', name: 'state-machine', props: { machine: 'uart-parser' }, caption: 'Feed the parser bytes one at a time. Try a frame with a wrong check byte, and a byte of garbage before the SOF.' },
-      { t: 'predict', q: 'A receiver uses SOF + LEN + payload + checksum framing with a 16-byte payload buffer. Noise corrupts a LEN byte from 0x04 to 0xC4 (196). The parser has no length check and no timeout. What happens next?',
+      {
+        t: 'widget',
+        name: 'state-machine',
+        props: { machine: 'uart-parser' },
+        caption:
+          'Feed the parser bytes one at a time. Try a frame with a wrong check byte, and a byte of garbage before the SOF.',
+      },
+      {
+        t: 'predict',
+        q: 'A receiver uses SOF + LEN + payload + checksum framing with a 16-byte payload buffer. Noise corrupts a LEN byte from 0x04 to 0xC4 (196). The parser has no length check and no timeout. What happens next?',
         choices: [
-          { t: 'It writes 196 bytes into the 16-byte buffer and swallows the following frames', ok: true, why: 'The parser believes the length. It keeps storing bytes past the end of the buffer and treats the next several real frames as payload of the damaged one.' },
-          { t: 'The checksum fails at the end, so the frame is dropped and no harm is done', why: 'The checksum is only examined after the claimed number of bytes has been stored. The damage happens before that point.' },
-          { t: 'It ignores the frame, because 196 is larger than any valid length', why: 'Nothing in the parser as described compares the length with a limit. A value is only invalid if code checks it.' },
+          {
+            t: 'It writes 196 bytes into the 16-byte buffer and swallows the following frames',
+            ok: true,
+            why: 'The parser believes the length. It keeps storing bytes past the end of the buffer and treats the next several real frames as payload of the damaged one.',
+          },
+          {
+            t: 'The checksum fails at the end, so the frame is dropped and no harm is done',
+            why: 'The checksum is only examined after the claimed number of bytes has been stored. The damage happens before that point.',
+          },
+          {
+            t: 'It ignores the frame, because 196 is larger than any valid length',
+            why: 'Nothing in the parser as described compares the length with a limit. A value is only invalid if code checks it.',
+          },
         ],
-        reveal: 'Both failures at once: a buffer overflow and a long loss of synchronisation. The length must be validated **the moment it arrives**, before it is used as a count. And a parser needs an inter-byte **timeout** so that a frame which never completes cannot hold it in the middle state for ever. A length field is attacker-controlled input as well as noise-controlled: this exact bug is a classic firmware vulnerability, and the security section returns to it.' },
-      { t: 'widget', name: 'packet-explorer', props: { challenge: 'find-length-bug' }, caption: 'Make a receiver that trusts LEN write past its buffer, then choose the fix that actually closes the hole.' },
+        reveal:
+          'Both failures at once: a buffer overflow and a long loss of synchronisation. The length must be validated **the moment it arrives**, before it is used as a count. And a parser needs an inter-byte **timeout** so that a frame which never completes cannot hold it in the middle state for ever. A length field is attacker-controlled input as well as noise-controlled: this exact bug is a classic firmware vulnerability, and the security section returns to it.',
+      },
+      {
+        t: 'widget',
+        name: 'packet-explorer',
+        props: { challenge: 'find-length-bug' },
+        caption:
+          'Make a receiver that trusts LEN write past its buffer, then choose the fix that actually closes the hole.',
+      },
       `## Resynchronisation after garbage
 When the parser detects an error (bad length, bad check or timeout), it must get back in step. The rules that make that work:
 
@@ -298,7 +360,10 @@ When the parser detects an error (bad length, bad check or timeout), it must get
 With a start marker and length, a false SOF inside a payload can make the parser consume the beginning of the next real frame while it finds out. It will lose a frame or two and then recover. Protocols that cannot afford that use byte stuffing, where a delimiter is never ambiguous.
 
 The exercise below builds such a parser. Its frame format is deliberately small: SOF 0x7E, a LEN byte (1 to 8), LEN payload bytes, and a check byte equal to the sum of LEN and all payload bytes modulo 256.`,
-      { t: 'widget', name: 'c-lab', title: 'Write a frame parser',
+      {
+        t: 'widget',
+        name: 'c-lab',
+        title: 'Write a frame parser',
         props: {
           title: 'A resynchronising frame parser',
           prompt: `Bytes arrive on the Bench-MCU UART. Complete \`on_byte\` so that it recognises frames of the form
@@ -412,12 +477,42 @@ int main(void)
 `,
           tests: [
             { name: 'one valid frame', uartRx: frame('hi'), ticks: 1500, stdout: '[hi]\n' },
-            { name: 'garbage before the frame, then a frame with a wrong check byte', uartRx: 'xx' + frame('hi') + '\x7E\x02ok\x00', ticks: 2500, stdout: '[hi]\nBAD\n' },
-            { name: 'an oversized length must not be believed; the next frame still decodes', uartRx: '\x7E\xC8' + frame('bench'), ticks: 2500, stdout: 'LEN\n[bench]\n' },
-            { name: 'two frames back to back', uartRx: frame('a') + frame('12345678'), ticks: 3500, stdout: '[a]\n[12345678]\n' },
-            { name: 'a zero length is rejected too; the next frame still decodes', uartRx: '\x7E\x00' + frame('ok'), ticks: 2500, stdout: 'LEN\n[ok]\n' },
-            { name: 'after a bad check byte the parser hunts again and decodes the next frame', uartRx: '\x7E\x02ok\x00' + frame('go'), ticks: 2500, stdout: 'BAD\n[go]\n' },
-            { name: 'a payload byte equal to 0x7E is data, not a new start', uartRx: frame('a~b'), ticks: 2500, stdout: '[a~b]\n' },
+            {
+              name: 'garbage before the frame, then a frame with a wrong check byte',
+              uartRx: 'xx' + frame('hi') + '\x7E\x02ok\x00',
+              ticks: 2500,
+              stdout: '[hi]\nBAD\n',
+            },
+            {
+              name: 'an oversized length must not be believed; the next frame still decodes',
+              uartRx: '\x7E\xC8' + frame('bench'),
+              ticks: 2500,
+              stdout: 'LEN\n[bench]\n',
+            },
+            {
+              name: 'two frames back to back',
+              uartRx: frame('a') + frame('12345678'),
+              ticks: 3500,
+              stdout: '[a]\n[12345678]\n',
+            },
+            {
+              name: 'a zero length is rejected too; the next frame still decodes',
+              uartRx: '\x7E\x00' + frame('ok'),
+              ticks: 2500,
+              stdout: 'LEN\n[ok]\n',
+            },
+            {
+              name: 'after a bad check byte the parser hunts again and decodes the next frame',
+              uartRx: '\x7E\x02ok\x00' + frame('go'),
+              ticks: 2500,
+              stdout: 'BAD\n[go]\n',
+            },
+            {
+              name: 'a payload byte equal to 0x7E is data, not a new start',
+              uartRx: frame('a~b'),
+              ticks: 2500,
+              stdout: '[a~b]\n',
+            },
           ],
           hints: [
             'For each state ask two questions: what must I remember from this byte, and which state comes next? Start with the error paths: where must *every* one of them lead?',
@@ -425,65 +520,175 @@ int main(void)
             'In `IN_PAYLOAD`: `buf[idx++] = b; sum = (uint8_t)(sum + b);` then, when `idx == len`, go to `WAIT_CHECK`.',
             'In `WAIT_CHECK`: if `b == sum`, write a 0 at `buf[len]` and print with `printf("[%s]\\n", (char *)buf)`. Either way, the next state is `WAIT_SOF`.',
           ],
-          explain: 'Every path out of an error leads back to `WAIT_SOF`, and the length is judged before it is ever used as a count, so no input can make `idx` pass the end of `buf`. What this parser still lacks is the inter-byte timeout: a frame that stops halfway leaves it waiting in `IN_PAYLOAD`. Lab B adds that with a reset call.',
-        } },
-      { t: 'exercise', prompt: 'A frame format is: SOF (1 byte), LEN (1 byte), payload, CRC-16 (2 bytes). The link is a UART at 115200 baud, 8N1. How many milliseconds does a frame with a 60-byte payload take to transmit?',
-        hints: ['Total bytes = 1 + 1 + 60 + 2.', '64 bytes, and each byte is 10 bits on the wire in 8N1.', '640 bits at 115 200 bits per second.'],
-        solution: '64 bytes × 10 bits = 640 bits. 640 / 115 200 = 5.56 ms. This number sets your timeouts: an inter-byte timeout must exceed one byte time (87 µs) by a healthy factor, and a response timeout must exceed the request time plus the responder\'s processing time plus the response time.',
-        answer: { type: 'number', value: 5.56, tol: 0.1, unit: 'ms' } },
-      { t: 'callout', kind: 'mistake', title: 'Sending a struct',
-        md: '`uart_write_bytes(port, &msg, sizeof msg)` with a C struct works between two identical boards running the same compiler, and breaks when either end changes: a different CPU pads the struct differently or orders bytes the other way, or a new field shifts every offset. The protocol becomes "whatever this compiler does". Define the wire format in a document, byte by byte, and write explicit encode and decode functions for it.' },
-      { t: 'callout', kind: 'decision', title: 'Which framing should you choose?',
+          explain:
+            'Every path out of an error leads back to `WAIT_SOF`, and the length is judged before it is ever used as a count, so no input can make `idx` pass the end of `buf`. What this parser still lacks is the inter-byte timeout: a frame that stops halfway leaves it waiting in `IN_PAYLOAD`. Lab B adds that with a reset call.',
+        },
+      },
+      {
+        t: 'exercise',
+        prompt:
+          'A frame format is: SOF (1 byte), LEN (1 byte), payload, CRC-16 (2 bytes). The link is a UART at 115200 baud, 8N1. How many milliseconds does a frame with a 60-byte payload take to transmit?',
+        hints: [
+          'Total bytes = 1 + 1 + 60 + 2.',
+          '64 bytes, and each byte is 10 bits on the wire in 8N1.',
+          '640 bits at 115 200 bits per second.',
+        ],
+        solution:
+          "64 bytes × 10 bits = 640 bits. 640 / 115 200 = 5.56 ms. This number sets your timeouts: an inter-byte timeout must exceed one byte time (87 µs) by a healthy factor, and a response timeout must exceed the request time plus the responder's processing time plus the response time.",
+        answer: { type: 'number', value: 5.56, tol: 0.1, unit: 'ms' },
+      },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'Sending a struct',
+        md: '`uart_write_bytes(port, &msg, sizeof msg)` with a C struct works between two identical boards running the same compiler, and breaks when either end changes: a different CPU pads the struct differently or orders bytes the other way, or a new field shifts every offset. The protocol becomes "whatever this compiler does". Define the wire format in a document, byte by byte, and write explicit encode and decode functions for it.',
+      },
+      {
+        t: 'callout',
+        kind: 'decision',
+        title: 'Which framing should you choose?',
         md: `- **Humans will read it, speed is unimportant** → text lines. Debuggable with any terminal.
 - **Binary, over a UART or anything stream-like, must recover instantly** → COBS or SLIP plus a CRC. The delimiter is never ambiguous.
 - **Binary, simple, occasional loss of a frame or two is acceptable** → start marker + length + CRC, with strict length checks and a timeout.
-- **A reliable transport already gives you message boundaries** (CAN frames, USB HID reports) → no framing needed; you still want type, sequence and version fields.` },
+- **A reliable transport already gives you message boundaries** (CAN frames, USB HID reports) → no framing needed; you still want type, sequence and version fields.`,
+      },
       `## A harder case
 Example: a firmware update protocol sends 1 KiB data blocks over a UART using SOF + 16-bit length + payload + CRC-32. The observed failure is an update that hangs at 37 % and needs a power cycle.
 
 Work out a mechanism before reading on. A corrupted length field can claim up to 65 535 bytes. If the parser accepts any 16-bit length, it now waits for some 64 kB that will never come in one piece; the sender, getting no acknowledgement, retries the same 1 KiB block, which the receiver swallows as payload, about sixty retries' worth. If the sender gives up after a few retries, both sides wait for ever. The fixes are the rules above: reject any length above the largest block the protocol defines; reset the parser when the line is idle for longer than a byte or two; and bound the number of retries with an explicit abort message so that the failure is reported instead of hanging. Each rule costs a few lines of code.`,
-      { t: 'refs', items: [
-        { title: 'RFC 1055: SLIP', url: 'https://www.rfc-editor.org/rfc/rfc1055', note: 'The original two-page description of SLIP framing, with C code. URL not load-tested from this environment.' },
-      ] },
+      {
+        t: 'refs',
+        items: [
+          {
+            title: 'RFC 1055: SLIP',
+            url: 'https://www.rfc-editor.org/rfc/rfc1055',
+            note: 'The original two-page description of SLIP framing, with C code. URL not load-tested from this environment.',
+          },
+        ],
+      },
     ],
     quiz: [
-      { q: 'A receiver reads fixed 6-byte messages from a UART with no framing. One byte is lost. What happens to the following messages?', kind: 'concept', choices: [
-        { t: 'Every later message is assembled from parts of two messages, indefinitely', ok: true, why: 'With nothing marking a boundary, the receiver keeps counting from its shifted position and never realigns.' },
-        { t: 'Only the message containing the lost byte is affected; the next one starts cleanly', why: 'That would require the receiver to find the start of the next message, which needs a marker, a gap or a check that it does not have.' },
-        { t: 'The UART reports a framing error and the driver realigns on the next message', why: 'A UART framing error concerns the stop bit of one byte. The UART knows nothing about where your multi-byte messages begin.' },
-      ] },
-      { q: 'Why does byte stuffing (SLIP, COBS) give more certain resynchronisation than a start byte plus a length field?', kind: 'concept', choices: [
-        { t: 'The delimiter value never appears inside an encoded frame', ok: true, why: 'The encoding removes the delimiter value from the data. With start+length, the start value can legitimately occur in a payload and be mistaken for a boundary.' },
-        { t: 'Stuffed frames are shorter, so fewer of them are hit by noise', why: 'Stuffing adds bytes. Its benefit is an unambiguous boundary, bought with that overhead.' },
-        { t: 'Stuffing includes error detection, so a damaged frame is recognised at once', why: 'Stuffing only reshapes the data so a delimiter can be used. Detecting corrupted content still needs a checksum or CRC.' },
-      ] },
-      { q: 'COBS-encode the two bytes `00 41`. What goes on the wire, including the delimiter?', kind: 'code', choices: [
-        { t: '01 02 41 00', ok: true, why: 'The first code is 1 (a zero comes immediately). The second code is 2: one data byte follows before the end. Then the delimiter.' },
-        { t: '02 41 01 00', why: 'That would decode to 41 00: the zero and the data byte have changed places.' },
-        { t: '00 41 00', why: 'The encoded frame must not contain a zero, or the receiver would end the frame at the first byte.' },
-      ] },
-      { q: 'A protocol sends a 16-bit sensor value by copying a C `uint16_t` to the wire with `memcpy`. It is moved from a little-endian MCU to a big-endian one at one end only. What is the effect?', kind: 'code', choices: [
-        { t: 'The two bytes are read in swapped order: 0x0102 becomes 0x0201', ok: true, why: 'memcpy sends the bytes in the CPU\'s memory order. The two CPUs disagree on which byte is the most significant.' },
-        { t: 'Nothing changes, because memcpy preserves the value on any CPU', why: 'memcpy preserves the bytes in memory order, and it is exactly that order which differs between the two machines.' },
-        { t: 'The bits within each byte are reversed, so 0x01 becomes 0x80', why: 'Endianness concerns the order of whole bytes. The bits inside a byte keep their significance.' },
-      ] },
-      { q: 'In a frame parser, when must the LEN field be range-checked?', kind: 'security', choices: [
-        { t: 'Immediately when it is received, before any payload byte is stored', ok: true, why: 'The length controls how many bytes are written. Checking it later means the overflow has already happened.' },
-        { t: 'After the CRC has been verified, since an unverified field should not be acted on', why: 'The CRC arrives after the payload. Waiting for it means storing an unchecked number of bytes first.' },
-        { t: 'It need not be checked if the CRC is strong enough', why: 'A CRC detects accidental corruption after the fact, and anyone constructing a malicious frame can attach a correct CRC to an oversized length.' },
-      ] },
-      { q: 'What is the purpose of a version field in a frame header?', kind: 'arch', choices: [
-        { t: 'So a receiver can recognise a layout it does not understand and reject it cleanly', ok: true, why: 'Devices in the field run mixed firmware versions. An explicit version turns silent misreads into a clean, reportable mismatch.' },
-        { t: 'To detect transmission errors in the header before the payload is read', why: 'Error detection is the job of the check field. A version byte could be corrupted like any other.' },
-        { t: 'To order frames so that duplicates and losses can be detected and discarded', why: 'Ordering and duplicate detection use the sequence number, which changes per frame. The version is constant for a given firmware.' },
-      ] },
+      {
+        q: 'A receiver reads fixed 6-byte messages from a UART with no framing. One byte is lost. What happens to the following messages?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Every later message is assembled from parts of two messages, indefinitely',
+            ok: true,
+            why: 'With nothing marking a boundary, the receiver keeps counting from its shifted position and never realigns.',
+          },
+          {
+            t: 'Only the message containing the lost byte is affected; the next one starts cleanly',
+            why: 'That would require the receiver to find the start of the next message, which needs a marker, a gap or a check that it does not have.',
+          },
+          {
+            t: 'The UART reports a framing error and the driver realigns on the next message',
+            why: 'A UART framing error concerns the stop bit of one byte. The UART knows nothing about where your multi-byte messages begin.',
+          },
+        ],
+      },
+      {
+        q: 'Why does byte stuffing (SLIP, COBS) give more certain resynchronisation than a start byte plus a length field?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'The delimiter value never appears inside an encoded frame',
+            ok: true,
+            why: 'The encoding removes the delimiter value from the data. With start+length, the start value can legitimately occur in a payload and be mistaken for a boundary.',
+          },
+          {
+            t: 'Stuffed frames are shorter, so fewer of them are hit by noise',
+            why: 'Stuffing adds bytes. Its benefit is an unambiguous boundary, bought with that overhead.',
+          },
+          {
+            t: 'Stuffing includes error detection, so a damaged frame is recognised at once',
+            why: 'Stuffing only reshapes the data so a delimiter can be used. Detecting corrupted content still needs a checksum or CRC.',
+          },
+        ],
+      },
+      {
+        q: 'COBS-encode the two bytes `00 41`. What goes on the wire, including the delimiter?',
+        kind: 'code',
+        choices: [
+          {
+            t: '01 02 41 00',
+            ok: true,
+            why: 'The first code is 1 (a zero comes immediately). The second code is 2: one data byte follows before the end. Then the delimiter.',
+          },
+          { t: '02 41 01 00', why: 'That would decode to 41 00: the zero and the data byte have changed places.' },
+          {
+            t: '00 41 00',
+            why: 'The encoded frame must not contain a zero, or the receiver would end the frame at the first byte.',
+          },
+        ],
+      },
+      {
+        q: 'A protocol sends a 16-bit sensor value by copying a C `uint16_t` to the wire with `memcpy`. It is moved from a little-endian MCU to a big-endian one at one end only. What is the effect?',
+        kind: 'code',
+        choices: [
+          {
+            t: 'The two bytes are read in swapped order: 0x0102 becomes 0x0201',
+            ok: true,
+            why: "memcpy sends the bytes in the CPU's memory order. The two CPUs disagree on which byte is the most significant.",
+          },
+          {
+            t: 'Nothing changes, because memcpy preserves the value on any CPU',
+            why: 'memcpy preserves the bytes in memory order, and it is exactly that order which differs between the two machines.',
+          },
+          {
+            t: 'The bits within each byte are reversed, so 0x01 becomes 0x80',
+            why: 'Endianness concerns the order of whole bytes. The bits inside a byte keep their significance.',
+          },
+        ],
+      },
+      {
+        q: 'In a frame parser, when must the LEN field be range-checked?',
+        kind: 'security',
+        choices: [
+          {
+            t: 'Immediately when it is received, before any payload byte is stored',
+            ok: true,
+            why: 'The length controls how many bytes are written. Checking it later means the overflow has already happened.',
+          },
+          {
+            t: 'After the CRC has been verified, since an unverified field should not be acted on',
+            why: 'The CRC arrives after the payload. Waiting for it means storing an unchecked number of bytes first.',
+          },
+          {
+            t: 'It need not be checked if the CRC is strong enough',
+            why: 'A CRC detects accidental corruption after the fact, and anyone constructing a malicious frame can attach a correct CRC to an oversized length.',
+          },
+        ],
+      },
+      {
+        q: 'What is the purpose of a version field in a frame header?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'So a receiver can recognise a layout it does not understand and reject it cleanly',
+            ok: true,
+            why: 'Devices in the field run mixed firmware versions. An explicit version turns silent misreads into a clean, reportable mismatch.',
+          },
+          {
+            t: 'To detect transmission errors in the header before the payload is read',
+            why: 'Error detection is the job of the check field. A version byte could be corrupted like any other.',
+          },
+          {
+            t: 'To order frames so that duplicates and losses can be detected and discarded',
+            why: 'Ordering and duplicate detection use the sequence number, which changes per frame. The version is constant for a given firmware.',
+          },
+        ],
+      },
     ],
   },
 
   // ------------------------------------------------------------------ 10
   {
-    id: 'proto-crc', title: 'Checksums and CRC', minutes: 50,
-    summary: 'What a sum, an XOR and a CRC each catch, how to compute a CRC by hand, why "CRC-16" is not a specification, and what none of them protect against.',
+    id: 'proto-crc',
+    title: 'Checksums and CRC',
+    minutes: 50,
+    summary:
+      'What a sum, an XOR and a CRC each catch, how to compute a CRC by hand, why "CRC-16" is not a specification, and what none of them protect against.',
     skills: ['proto-crc'],
     blocks: [
       `## What an error check does
@@ -499,13 +704,27 @@ All such schemes work the same way. The sender computes a short value from the m
 **Fletcher checksums** keep two running sums, the second a sum of the first, which makes the result depend on position, so reordering is detected. Better than a plain sum at nearly the same cost; you will see Fletcher-16 and its relative Adler-32 in some protocols.
 
 For the frame content \`03 A1 B2 C3\`: the sum is 0x03 + 0xA1 + 0xB2 + 0xC3 = 0x219, so the checksum is **0x19**.`,
-      { t: 'predict', q: 'A message protected by an 8-bit additive checksum arrives with two of its bytes swapped: `12 34 56` became `34 12 56`. Does the receiver notice?',
+      {
+        t: 'predict',
+        q: 'A message protected by an 8-bit additive checksum arrives with two of its bytes swapped: `12 34 56` became `34 12 56`. Does the receiver notice?',
         choices: [
-          { t: 'No. The same bytes in a different order give the same sum', ok: true, why: 'Addition is commutative. Any reordering of the bytes leaves the checksum unchanged.' },
-          { t: 'Yes. Any change to the message changes the checksum, including a reordering', why: 'Many changes leave a simple sum untouched: reordering, or two changes of equal size and opposite sign.' },
-          { t: 'Only if the two swapped bytes differ by more than 127', why: 'The size of the difference is irrelevant. Both orders add up to exactly the same total.' },
+          {
+            t: 'No. The same bytes in a different order give the same sum',
+            ok: true,
+            why: 'Addition is commutative. Any reordering of the bytes leaves the checksum unchanged.',
+          },
+          {
+            t: 'Yes. Any change to the message changes the checksum, including a reordering',
+            why: 'Many changes leave a simple sum untouched: reordering, or two changes of equal size and opposite sign.',
+          },
+          {
+            t: 'Only if the two swapped bytes differ by more than 127',
+            why: 'The size of the difference is irrelevant. Both orders add up to exactly the same total.',
+          },
         ],
-        reveal: 'Both orders sum to 0x9C. A CRC-8 gives 0x7C for the first and 0x92 for the second (the reference program below prints both). Position-blindness is the main weakness of a plain sum or XOR.' },
+        reveal:
+          'Both orders sum to 0x9C. A CRC-8 gives 0x7C for the first and 0x92 for the second (the reference program below prints both). Position-blindness is the main weakness of a plain sum or XOR.',
+      },
       `## CRC: a remainder
 A **cyclic redundancy check** treats the whole message as one long binary number and divides it by a fixed number, the **generator polynomial**. The **remainder** is the CRC. The division uses arithmetic in which there are no carries: addition and subtraction are both XOR. That is what makes it cheap in hardware: a shift register and a few XOR gates.
 
@@ -516,9 +735,10 @@ Message: \`110101\`. Generator: \`1011\` (4 bits, so the CRC has 3 bits; as a po
 
 1. Append 3 zero bits to the message: \`110101 000\`.
 2. Divide. Working left to right: wherever the leading bit is 1, XOR the generator in underneath it; where it is 0, move on.`,
-      { t: 'ascii', caption: 'Long division with XOR instead of subtraction. The quotient is not needed, only the remainder.',
-        text:
-`  1 1 0 1 0 1 0 0 0      message with three zeros appended
+      {
+        t: 'ascii',
+        caption: 'Long division with XOR instead of subtraction. The quotient is not needed, only the remainder.',
+        text: `  1 1 0 1 0 1 0 0 0      message with three zeros appended
   1 0 1 1                leading bit is 1: XOR the generator
   -------
   0 1 1 0 0 1 0 0 0
@@ -535,7 +755,8 @@ Message: \`110101\`. Generator: \`1011\` (4 bits, so the CRC has 3 bits; as a po
             -------
   0 0 0 0 0 0 1 1 1      remainder = 111
 
-  transmitted: 110101 111     (message followed by the CRC)` },
+  transmitted: 110101 111     (message followed by the CRC)`,
+      },
       `The receiver divides the nine received bits \`110101111\` by the same generator. If nothing changed, the remainder is 000. Flip any single bit and it is not.
 
 ### The same thing as a shift register
@@ -559,11 +780,31 @@ Software and hardware do not do long division on paper; they keep an n-bit **reg
 | 8 | 0xC7 | 1 | 0x8E | yes | **0x89** |
 
 The CRC-8 of 0x80 is 0x89.`,
-      { t: 'exercise', prompt: 'Compute by hand the CRC-8 (generator 0x07, register starts at 0x00, no reflection, no final XOR) of the single byte **0xC2**. Answer in hex.',
-        hints: ['Load: register = 0x00 XOR 0xC2 = 0xC2. Then eight shift steps, as in the table above.', 'Step 1: top bit of 0xC2 is 1. Shift left → 0x84. XOR 0x07 → 0x83. Step 2: top bit of 0x83 is 1. Shift → 0x06. XOR 0x07 → 0x01.', 'From 0x01 the top bit stays 0 for the remaining six steps, so the register just doubles each time: 0x02, 0x04, 0x08, …'],
-        solution: '0xC2 → 0x83 → 0x01 → 0x02 → 0x04 → 0x08 → 0x10 → 0x20 → **0x40**. Two steps XORed the generator in; the other six were plain shifts.',
-        answer: { type: 'text', accept: ['^\\s*(0x)?40\\s*$'], nudge: 'Check the first two steps: both have the top bit set, so both XOR with 0x07 after shifting. After that the register is 0x01.' } },
-      { t: 'widget', name: 'packet-explorer', props: { challenge: 'fix-crc' }, caption: 'A frame whose CRC-8 is wrong. Step the shift register through the covered bytes and repair it. Then flip single bits and watch each check react.' },
+      {
+        t: 'exercise',
+        prompt:
+          'Compute by hand the CRC-8 (generator 0x07, register starts at 0x00, no reflection, no final XOR) of the single byte **0xC2**. Answer in hex.',
+        hints: [
+          'Load: register = 0x00 XOR 0xC2 = 0xC2. Then eight shift steps, as in the table above.',
+          'Step 1: top bit of 0xC2 is 1. Shift left → 0x84. XOR 0x07 → 0x83. Step 2: top bit of 0x83 is 1. Shift → 0x06. XOR 0x07 → 0x01.',
+          'From 0x01 the top bit stays 0 for the remaining six steps, so the register just doubles each time: 0x02, 0x04, 0x08, …',
+        ],
+        solution:
+          '0xC2 → 0x83 → 0x01 → 0x02 → 0x04 → 0x08 → 0x10 → 0x20 → **0x40**. Two steps XORed the generator in; the other six were plain shifts.',
+        answer: {
+          type: 'text',
+          accept: ['^\\s*(0x)?40\\s*$'],
+          nudge:
+            'Check the first two steps: both have the top bit set, so both XOR with 0x07 after shifting. After that the register is 0x01.',
+        },
+      },
+      {
+        t: 'widget',
+        name: 'packet-explorer',
+        props: { challenge: 'fix-crc' },
+        caption:
+          'A frame whose CRC-8 is wrong. Step the shift register through the covered bytes and repair it. Then flip single bits and watch each check react.',
+      },
       `## "CRC-16" is not a specification
 A CRC algorithm has **six** parameters. Two implementations interoperate only if all six match:
 
@@ -589,15 +830,36 @@ By convention every named CRC has a **check value**: its result for the nine ASC
 | CRC-32 (Ethernet, zip, PNG) | 32 | 0x04C11DB7 | 0xFFFFFFFF | yes | 0xFFFFFFFF | 0xCBF43926 |
 
 Three different results all commonly called "CRC-16". When a datasheet says "CRC-16", look for the polynomial and the initial value, and if it gives an example frame, test your code against it. When you write a protocol document, give all six parameters **and** the check value, **and** two more things that are outside the CRC algorithm itself: exactly which bytes are covered, and the byte order of the CRC on the wire.`,
-      { t: 'code', lang: 'c', status: 'host-tested', caption: 'Reference implementations with their check values (compiled with gcc -Wall -Wextra -std=c11 and run; prints the seven values in the table and "all check values match")',
+      {
+        t: 'code',
+        lang: 'c',
+        status: 'host-tested',
+        caption:
+          'Reference implementations with their check values (compiled with gcc -Wall -Wextra -std=c11 and run; prints the seven values in the table and "all check values match")',
         code: CRC_REF,
         explain: [
-          { lines: '22-31', md: 'The CRC-8 from the worked table. `crc & 0x80` tests the top bit **before** the shift; the cast to `uint8_t` discards the bit that the shift pushes out of an 8-bit register (in C the arithmetic happens in `int`, so without the cast the register would grow).' },
-          { lines: '34-43', md: 'Same structure at 16 bits. The message byte is XORed into the **top** of the register because bits are processed most significant first.' },
-          { lines: '47-56', md: 'A reflected CRC shifts **right** and tests the **bottom** bit, with the polynomial bit-reversed (0x8005 becomes 0xA001). This processes each byte least significant bit first without reversing anything at run time.' },
-          { lines: '93-98', md: 'The byte-swap experiment from the prediction above: the two sums are equal, the two CRCs differ.' },
-        ] },
-      { t: 'widget', name: 'c-lab', title: 'Implement the checks yourself',
+          {
+            lines: '22-31',
+            md: 'The CRC-8 from the worked table. `crc & 0x80` tests the top bit **before** the shift; the cast to `uint8_t` discards the bit that the shift pushes out of an 8-bit register (in C the arithmetic happens in `int`, so without the cast the register would grow).',
+          },
+          {
+            lines: '34-43',
+            md: 'Same structure at 16 bits. The message byte is XORed into the **top** of the register because bits are processed most significant first.',
+          },
+          {
+            lines: '47-56',
+            md: 'A reflected CRC shifts **right** and tests the **bottom** bit, with the polynomial bit-reversed (0x8005 becomes 0xA001). This processes each byte least significant bit first without reversing anything at run time.',
+          },
+          {
+            lines: '93-98',
+            md: 'The byte-swap experiment from the prediction above: the two sums are equal, the two CRCs differ.',
+          },
+        ],
+      },
+      {
+        t: 'widget',
+        name: 'c-lab',
+        title: 'Implement the checks yourself',
         props: {
           title: 'Additive checksum and CRC-8',
           prompt: `Implement two functions over a byte buffer:
@@ -686,76 +948,189 @@ int main(void)
           tests: [
             { name: 'check string: sum 0xDD, CRC-8 0xF4', stdoutIncludes: 'sum8=DD crc8=F4' },
             { name: 'single byte 0x80 gives 0x89', stdoutIncludes: 'one=89' },
-            { name: 'the sum cannot see a byte swap, the CRC can', stdout: 'sum8=DD crc8=F4\none=89\nswap sum 9C 9C\nswap crc 7C 92\n' },
+            {
+              name: 'the sum cannot see a byte swap, the CRC can',
+              stdout: 'sum8=DD crc8=F4\none=89\nswap sum 9C 9C\nswap crc 7C 92\n',
+            },
           ],
           hints: [
             '`sum8`: accumulate in a `uint8_t`. The cast `(uint8_t)(s + data[i])` makes the wrap to 8 bits explicit.',
             '`crc8`: test the top bit with `crc & 0x80` **before** shifting, because the shift discards it.',
             'Inner loop body: `if (crc & 0x80) crc = (uint8_t)((crc << 1) ^ 0x07); else crc = (uint8_t)(crc << 1);`',
           ],
-          explain: 'Eight shifts per byte is the slow, clear form. Production code usually replaces the inner loop with a 256-entry lookup table (one table read per byte) or uses the MCU\'s CRC peripheral. Whatever the implementation, the check value for "123456789" is how you prove it is the CRC you meant.',
-        } },
-      { t: 'exercise', prompt: 'A frame is `7E | LEN | payload | CHECK`, where CHECK is the 8-bit additive checksum of LEN and the payload. For LEN = 0x02 and payload `4F 4B` ("OK"), what is CHECK? Answer in hex.',
+          explain:
+            'Eight shifts per byte is the slow, clear form. Production code usually replaces the inner loop with a 256-entry lookup table (one table read per byte) or uses the MCU\'s CRC peripheral. Whatever the implementation, the check value for "123456789" is how you prove it is the CRC you meant.',
+        },
+      },
+      {
+        t: 'exercise',
+        prompt:
+          'A frame is `7E | LEN | payload | CHECK`, where CHECK is the 8-bit additive checksum of LEN and the payload. For LEN = 0x02 and payload `4F 4B` ("OK"), what is CHECK? Answer in hex.',
         hints: ['Add 0x02 + 0x4F + 0x4B.', '0x4F + 0x4B = 0x9A. Add 0x02.'],
-        solution: '0x02 + 0x4F + 0x4B = **0x9C**. The total did not exceed 0xFF, so nothing was discarded. (The CRC-8 of the same three bytes is 0xB8.)',
-        answer: { type: 'text', accept: ['^\\s*(0x)?9c\\s*$'], nudge: 'Add the three covered bytes in hex. The SOF byte is not part of the sum.' } },
-      { t: 'callout', kind: 'decision', title: 'Which check for which job?',
+        solution:
+          '0x02 + 0x4F + 0x4B = **0x9C**. The total did not exceed 0xFF, so nothing was discarded. (The CRC-8 of the same three bytes is 0xB8.)',
+        answer: {
+          type: 'text',
+          accept: ['^\\s*(0x)?9c\\s*$'],
+          nudge: 'Add the three covered bytes in hex. The SOF byte is not part of the sum.',
+        },
+      },
+      {
+        t: 'callout',
+        kind: 'decision',
+        title: 'Which check for which job?',
         md: `- **CRC-8**: short frames (up to a few tens of bytes) on a short, quiet link; sensor readings.
 - **CRC-16**: general-purpose frames up to a few kilobytes. The usual choice for a UART protocol.
 - **CRC-32**: large blocks: firmware images, files, long packets.
 - **Plain sum or XOR**: only when you must interoperate with something that uses it, or as a quick sanity check on top of a link that already has a CRC.
 
-A CRC's guarantees hold up to a maximum message length that depends on the polynomial. Beyond it, double-bit errors can slip through. If you design something safety-relevant, look the polynomial's properties up rather than picking the most familiar one.` },
-      { t: 'callout', kind: 'mistake', title: 'A CRC that covers the wrong bytes',
-        md: 'The most common CRC interoperability failures are not in the algorithm: one side includes the start byte and the other does not; one covers the length field and the other only the payload; one sends the CRC high byte first and the other low byte first. If the CRC does not cover the length and type fields, a corrupted header passes unnoticed. Cover everything after the start marker, and write the range and byte order down.' },
+A CRC's guarantees hold up to a maximum message length that depends on the polynomial. Beyond it, double-bit errors can slip through. If you design something safety-relevant, look the polynomial's properties up rather than picking the most familiar one.`,
+      },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'A CRC that covers the wrong bytes',
+        md: 'The most common CRC interoperability failures are not in the algorithm: one side includes the start byte and the other does not; one covers the length field and the other only the payload; one sends the CRC high byte first and the other low byte first. If the CRC does not cover the length and type fields, a corrupted header passes unnoticed. Cover everything after the start marker, and write the range and byte order down.',
+      },
       `## What a CRC does not do
 A CRC detects **accidental** damage. It offers no protection against anyone who changes a message on purpose. The algorithm has no secret: an attacker who alters the payload simply computes the correct CRC for the altered frame and appends it. CRCs are also linear, so an attacker can even work out how to fix up the CRC for a chosen bit-flip without knowing the rest of the message.`,
-      { t: 'callout', kind: 'security', title: 'Integrity against noise is not integrity against people',
-        md: 'To detect deliberate modification you need a check that depends on a **secret key**: a message authentication code (MAC) such as HMAC-SHA-256 or AES-CMAC, or a digital signature. Only a holder of the key can produce a valid tag. Even then a recorded valid message can be **replayed**, which is why authenticated protocols also carry a counter or nonce. A MAC does not replace the CRC on a noisy link either: the CRC is cheap and tells "line noise" apart from "someone is tampering", which you will want in your logs. The security section builds both, and its `replay-attack` and `crypto-lab` tools let you break and then fix a link that has only a CRC.' },
+      {
+        t: 'callout',
+        kind: 'security',
+        title: 'Integrity against noise is not integrity against people',
+        md: 'To detect deliberate modification you need a check that depends on a **secret key**: a message authentication code (MAC) such as HMAC-SHA-256 or AES-CMAC, or a digital signature. Only a holder of the key can produce a valid tag. Even then a recorded valid message can be **replayed**, which is why authenticated protocols also carry a counter or nonce. A MAC does not replace the CRC on a noisy link either: the CRC is cheap and tells "line noise" apart from "someone is tampering", which you will want in your logs. The security section builds both, and its `replay-attack` and `crypto-lab` tools let you break and then fix a link that has only a CRC.',
+      },
       `## A harder case
 Evaluate this claim about a bootloader: it "verifies firmware with CRC-32, so a modified image cannot be installed".
 
 The CRC-32 will catch a download that was truncated or corrupted in transit, which is worth having. It does nothing to stop a modified image: whoever modifies it recomputes the four CRC bytes. The property the claim is after, that only firmware from the manufacturer installs, is **authenticity**. It needs a signature verified with a key the attacker does not have, plus protection against installing an old, vulnerable version. Security engineering depends on being exact about which property a mechanism provides; "integrity" in a datasheet nearly always means "against accidents".`,
     ],
     quiz: [
-      { q: 'Which error is an 8-bit additive checksum guaranteed to detect?', kind: 'concept', choices: [
-        { t: 'A single flipped bit anywhere in the message', ok: true, why: 'One flipped bit changes one byte by a power of two, which always changes the sum modulo 256.' },
-        { t: 'Two bytes exchanged with each other', why: 'The sum does not depend on the order of the bytes, so an exchange leaves it identical.' },
-        { t: 'One byte increased by 1 and another decreased by 1', why: 'The two changes cancel exactly in the total, so the checksum is unchanged.' },
-      ] },
-      { q: 'In the CRC-8 shift-register algorithm (generator 0x07), the register holds 0x90. What does it hold after one shift step?', kind: 'code', choices: [
-        { t: '0x27', ok: true, why: 'The top bit is 1. Shifting left gives 0x20 in 8 bits; XOR with 0x07 gives 0x27.' },
-        { t: '0x20', why: 'That is the shift alone. Because the bit shifted out was 1, the generator must also be XORed in.' },
-        { t: '0x97', why: 'That XORs the generator into the register without shifting. Each step shifts first.' },
-        { t: '0x127', why: 'The register is 8 bits wide, so the bit shifted out of the top is dropped, not kept as a ninth bit.' },
-      ] },
-      { q: 'A datasheet says "the frame ends with a CRC-16". What else must you find out before you can implement it?', kind: 'concept', choices: [
-        { t: 'Polynomial, initial value, reflection, final XOR, coverage and byte order', ok: true, why: 'Several incompatible CRCs share the name. All parameters, plus coverage and byte order, must match for the two ends to agree.' },
-        { t: 'Only the polynomial; initial value and reflection follow from the 16-bit width', why: 'CRC-16/ARC and CRC-16/MODBUS use the same polynomial and give different results because their initial values differ.' },
-        { t: 'Nothing: CRC-16 is a standard algorithm with one defined result', why: 'There is no single CRC-16. The name describes only the width.' },
-      ] },
-      { q: 'Your CRC-16/CCITT-FALSE function returns 0x29B1 for the ASCII string "123456789". What does that establish?', kind: 'code', choices: [
-        { t: 'The algorithm and parameters are right; coverage and byte order are still unchecked', ok: true, why: 'The check value validates the function. Which bytes you feed it and how you place the result in the frame are separate decisions.' },
-        { t: 'Your frames will interoperate with any device that uses CRC-16/CCITT-FALSE', why: 'Interoperability also needs the same covered range and the same byte order for the CRC field, which the check value says nothing about.' },
-        { t: 'Nothing, since one matching value out of 65 536 could easily be a coincidence', why: 'A wrong 16-bit CRC matching by chance has odds of about 1 in 65 536. The check value is the accepted test for exactly this reason.' },
-      ] },
-      { q: 'An attacker can modify frames in transit on a link protected by CRC-32. What can they do?', kind: 'security', choices: [
-        { t: 'Change the payload and recompute the CRC, producing a frame the receiver accepts', ok: true, why: 'The CRC involves no secret. Anyone can compute a valid one for any content.' },
-        { t: 'Nothing, because any change to the payload makes the CRC fail', why: 'That holds only if the CRC bytes are left alone. An attacker replaces them with the correct value for the new content.' },
-        { t: 'Only make changes that happen to leave the CRC unchanged, which takes about 2³² attempts', why: 'There is no need to search for a collision when the check field itself can be rewritten.' },
-      ] },
-      { q: 'Why do many CRCs start the register at a non-zero value such as 0xFFFF?', kind: 'concept', choices: [
-        { t: 'With a zero start, leading zero bytes leave the register unchanged and go unnoticed', ok: true, why: 'Zero XORed in and shifted stays zero. A non-zero start makes every byte, including leading zeros, change the register.' },
-        { t: 'It makes the computation faster, because fewer XOR steps are needed at the start', why: 'The starting constant has no effect on the amount of work, which is the same number of shifts and XORs.' },
-        { t: 'It keeps the CRC secret from anyone who does not know the starting value', why: 'The initial value is published as part of the algorithm. Nothing about a CRC is secret.' },
-      ] },
+      {
+        q: 'Which error is an 8-bit additive checksum guaranteed to detect?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'A single flipped bit anywhere in the message',
+            ok: true,
+            why: 'One flipped bit changes one byte by a power of two, which always changes the sum modulo 256.',
+          },
+          {
+            t: 'Two bytes exchanged with each other',
+            why: 'The sum does not depend on the order of the bytes, so an exchange leaves it identical.',
+          },
+          {
+            t: 'One byte increased by 1 and another decreased by 1',
+            why: 'The two changes cancel exactly in the total, so the checksum is unchanged.',
+          },
+        ],
+      },
+      {
+        q: 'In the CRC-8 shift-register algorithm (generator 0x07), the register holds 0x90. What does it hold after one shift step?',
+        kind: 'code',
+        choices: [
+          {
+            t: '0x27',
+            ok: true,
+            why: 'The top bit is 1. Shifting left gives 0x20 in 8 bits; XOR with 0x07 gives 0x27.',
+          },
+          {
+            t: '0x20',
+            why: 'That is the shift alone. Because the bit shifted out was 1, the generator must also be XORed in.',
+          },
+          { t: '0x97', why: 'That XORs the generator into the register without shifting. Each step shifts first.' },
+          {
+            t: '0x127',
+            why: 'The register is 8 bits wide, so the bit shifted out of the top is dropped, not kept as a ninth bit.',
+          },
+        ],
+      },
+      {
+        q: 'A datasheet says "the frame ends with a CRC-16". What else must you find out before you can implement it?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Polynomial, initial value, reflection, final XOR, coverage and byte order',
+            ok: true,
+            why: 'Several incompatible CRCs share the name. All parameters, plus coverage and byte order, must match for the two ends to agree.',
+          },
+          {
+            t: 'Only the polynomial; initial value and reflection follow from the 16-bit width',
+            why: 'CRC-16/ARC and CRC-16/MODBUS use the same polynomial and give different results because their initial values differ.',
+          },
+          {
+            t: 'Nothing: CRC-16 is a standard algorithm with one defined result',
+            why: 'There is no single CRC-16. The name describes only the width.',
+          },
+        ],
+      },
+      {
+        q: 'Your CRC-16/CCITT-FALSE function returns 0x29B1 for the ASCII string "123456789". What does that establish?',
+        kind: 'code',
+        choices: [
+          {
+            t: 'The algorithm and parameters are right; coverage and byte order are still unchecked',
+            ok: true,
+            why: 'The check value validates the function. Which bytes you feed it and how you place the result in the frame are separate decisions.',
+          },
+          {
+            t: 'Your frames will interoperate with any device that uses CRC-16/CCITT-FALSE',
+            why: 'Interoperability also needs the same covered range and the same byte order for the CRC field, which the check value says nothing about.',
+          },
+          {
+            t: 'Nothing, since one matching value out of 65 536 could easily be a coincidence',
+            why: 'A wrong 16-bit CRC matching by chance has odds of about 1 in 65 536. The check value is the accepted test for exactly this reason.',
+          },
+        ],
+      },
+      {
+        q: 'An attacker can modify frames in transit on a link protected by CRC-32. What can they do?',
+        kind: 'security',
+        choices: [
+          {
+            t: 'Change the payload and recompute the CRC, producing a frame the receiver accepts',
+            ok: true,
+            why: 'The CRC involves no secret. Anyone can compute a valid one for any content.',
+          },
+          {
+            t: 'Nothing, because any change to the payload makes the CRC fail',
+            why: 'That holds only if the CRC bytes are left alone. An attacker replaces them with the correct value for the new content.',
+          },
+          {
+            t: 'Only make changes that happen to leave the CRC unchanged, which takes about 2³² attempts',
+            why: 'There is no need to search for a collision when the check field itself can be rewritten.',
+          },
+        ],
+      },
+      {
+        q: 'Why do many CRCs start the register at a non-zero value such as 0xFFFF?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'With a zero start, leading zero bytes leave the register unchanged and go unnoticed',
+            ok: true,
+            why: 'Zero XORed in and shifted stays zero. A non-zero start makes every byte, including leading zeros, change the register.',
+          },
+          {
+            t: 'It makes the computation faster, because fewer XOR steps are needed at the start',
+            why: 'The starting constant has no effect on the amount of work, which is the same number of shifts and XORs.',
+          },
+          {
+            t: 'It keeps the CRC secret from anyone who does not know the starting value',
+            why: 'The initial value is published as part of the algorithm. Nothing about a CRC is secret.',
+          },
+        ],
+      },
     ],
   },
 
   // ------------------------------------------------------------------ 11
   {
-    id: 'proto-arbitration', title: 'Bus arbitration: who talks when', minutes: 35,
-    summary: 'How I2C and CAN resolve simultaneous senders on the wire, why SPI, UART and USB never have to, and what to do on RS-485, where the wire gives no help.',
+    id: 'proto-arbitration',
+    title: 'Bus arbitration: who talks when',
+    minutes: 35,
+    summary:
+      'How I2C and CAN resolve simultaneous senders on the wire, why SPI, UART and USB never have to, and what to do on RS-485, where the wire gives no help.',
     skills: ['proto-arbitration'],
     blocks: [
       `## What arbitration is
@@ -794,14 +1169,34 @@ So on I2C the transfer with the **lowest address** wins, a write beats a read of
 Two cases the specification does not allow arbitration to resolve: one controller sending a repeated START or a STOP at the same position where another sends a data bit. Multi-controller systems are designed so that this cannot occur, in practice by making every controller use the same transaction format for a given device.
 
 In most small systems there is exactly one I2C controller and none of this is exercised. You need to know it for two reasons: a hardware I2C peripheral can report "arbitration lost" when **noise** or a too-slow rising edge makes it read a 0 where it sent a 1; and the 2024 eCTF reference design, like many real products, puts several microcontrollers on one I2C bus.`,
-      { t: 'predict', q: 'Two I2C controllers issue START in the same instant. Controller A is writing to address 0x52; controller B is reading from address 0x50. Who wins?',
+      {
+        t: 'predict',
+        q: 'Two I2C controllers issue START in the same instant. Controller A is writing to address 0x52; controller B is reading from address 0x50. Who wins?',
         choices: [
-          { t: 'B: at the second-to-last address bit B sends 0 where A sends 1', ok: true, why: '0x52 = 1010010 and 0x50 = 1010000. The first five bits match; at the sixth, A sends 1 and B sends 0, so A reads a 0 it did not send and withdraws.' },
-          { t: 'A: a write has priority over a read, whatever the two addresses are', why: 'The R/W bit only decides between transfers whose seven address bits are identical, because it is sent after them. Here the addresses differ first.' },
-          { t: 'Neither: both transfers are corrupted and each controller retries after a STOP', why: 'The winner never has a bit overridden, so its transfer continues intact. Only the loser retries.' },
+          {
+            t: 'B: at the second-to-last address bit B sends 0 where A sends 1',
+            ok: true,
+            why: '0x52 = 1010010 and 0x50 = 1010000. The first five bits match; at the sixth, A sends 1 and B sends 0, so A reads a 0 it did not send and withdraws.',
+          },
+          {
+            t: 'A: a write has priority over a read, whatever the two addresses are',
+            why: 'The R/W bit only decides between transfers whose seven address bits are identical, because it is sent after them. Here the addresses differ first.',
+          },
+          {
+            t: 'Neither: both transfers are corrupted and each controller retries after a STOP',
+            why: 'The winner never has a bit overridden, so its transfer continues intact. Only the loser retries.',
+          },
         ],
-        reveal: 'Compare the address bytes most significant bit first: the first position where they differ decides, and the 0 wins. B continues its read undisturbed; A reports arbitration lost to its driver, waits for the STOP, and tries again.' },
-      { t: 'widget', name: 'can-arbitration', props: { challenge: 'predict-winner' }, caption: 'The same wired-AND contest with CAN identifiers. Do the task first: write the three identifiers in binary and name the winner before you answer. Then switch to the Explore tab and try two nodes whose identifiers differ only in the last bit, then two identical identifiers.' },
+        reveal:
+          'Compare the address bytes most significant bit first: the first position where they differ decides, and the 0 wins. B continues its read undisturbed; A reports arbitration lost to its driver, waits for the STOP, and tries again.',
+      },
+      {
+        t: 'widget',
+        name: 'can-arbitration',
+        props: { challenge: 'predict-winner' },
+        caption:
+          'The same wired-AND contest with CAN identifiers. Do the task first: write the three identifiers in binary and name the winner before you answer. Then switch to the Explore tab and try two nodes whose identifiers differ only in the last bit, then two identical identifiers.',
+      },
       `## Family 3: when the wire cannot arbitrate (RS-485)
 An RS-485 driver actively drives both states. Two drivers enabled at once fight, the bus carries an undefined level, and neither can reliably tell from reading back that it lost. There is no bitwise arbitration. Access has to be organised by rules that all nodes follow:
 
@@ -816,20 +1211,46 @@ Whichever scheme is used, the half-duplex line imposes its own timing rules:
 - **Driver enable.** A node enables its driver just before its start bit and must disable it right after the **last stop bit has left the pin**. That is one or more byte times later than the moment the last byte was written to the UART. Releasing too early cuts off the frame; releasing too late collides with the reply. Use the UART's "transmission complete" event, or its hardware RS-485 mode if it has one (the ESP-IDF UART driver has such a mode).
 - **Turnaround time.** After receiving a request, a responder waits a defined minimum before enabling its driver, so the requester has time to release the bus.
 - **Idle biasing.** With all drivers disabled the pair floats; a pair of bias resistors (or fail-safe receivers) holds it in the idle state so that receivers do not see noise as start bits.`,
-      { t: 'exercise', prompt: 'A controller polls 12 RS-485 nodes in turn at 19200 baud, 8N1. Each request is 8 bytes and each reply 12 bytes; allow 5 ms per node for turnaround and processing. How long is one complete polling cycle, in milliseconds?',
-        hints: ['Bytes per node = 8 + 12 = 20; each byte is 10 bits.', '200 bits at 19 200 bit/s = 10.42 ms of transmission per node.', 'Add the 5 ms allowance: 15.42 ms per node. Multiply by 12.'],
-        solution: 'Per node: 20 bytes × 10 bits / 19 200 = 10.42 ms on the wire, plus 5 ms = 15.42 ms. Twelve nodes: **≈185 ms**. So an event at a node can wait up to 185 ms before the controller hears of it. If that is too slow, raise the baud rate, shorten the frames, poll urgent nodes more often, or choose a bus where nodes can speak for themselves.',
-        answer: { type: 'number', value: 185, tol: 2, unit: 'ms' } },
+      {
+        t: 'exercise',
+        prompt:
+          'A controller polls 12 RS-485 nodes in turn at 19200 baud, 8N1. Each request is 8 bytes and each reply 12 bytes; allow 5 ms per node for turnaround and processing. How long is one complete polling cycle, in milliseconds?',
+        hints: [
+          'Bytes per node = 8 + 12 = 20; each byte is 10 bits.',
+          '200 bits at 19 200 bit/s = 10.42 ms of transmission per node.',
+          'Add the 5 ms allowance: 15.42 ms per node. Multiply by 12.',
+        ],
+        solution:
+          'Per node: 20 bytes × 10 bits / 19 200 = 10.42 ms on the wire, plus 5 ms = 15.42 ms. Twelve nodes: **≈185 ms**. So an event at a node can wait up to 185 ms before the controller hears of it. If that is too slow, raise the baud rate, shorten the frames, poll urgent nodes more often, or choose a bus where nodes can speak for themselves.',
+        answer: { type: 'number', value: 185, tol: 2, unit: 'ms' },
+      },
       `## Throughput with overhead included
 Arbitration and framing overhead are part of every bus's true throughput. Compare the time to move a 256-byte block:`,
-      { t: 'exercise', prompt: 'How many milliseconds does it take to send 256 data bytes in one I2C write at 400 kHz? Count 9 clock periods per byte, one address byte, and one clock period each for START and STOP.',
-        hints: ['Bytes on the wire: 1 address byte + 256 data bytes = 257.', '257 × 9 = 2313 clock periods, plus 2 for START and STOP = 2315.', '2315 / 400 000 s.'],
-        solution: '(257 × 9 + 2) / 400 000 = **5.79 ms**. The same 256 bytes take 22.2 ms on a UART at 115200 baud (2560 bits) and 0.205 ms on SPI at 10 MHz (2048 bits, no per-byte overhead at all). On classical CAN at 500 kbit/s they need 32 frames of about 222 µs each, at least 7.1 ms, assuming no higher-priority traffic gets in between.',
-        answer: { type: 'number', value: 5.79, tol: 0.06, unit: 'ms' } },
-      { t: 'callout', kind: 'mistake', title: 'Disabling the RS-485 driver when the transmit buffer is empty',
-        md: 'The "transmit register empty" flag rises when the last byte moves into the shift register, a full byte time before its stop bit ends. Firmware that drops driver-enable on that flag chops off the last byte: the receiver sees a frame with a damaged final byte or CRC, every time. The symptom ("CRC errors on every frame, but a capture at the sender\'s UART pin looks perfect") is typical. Wait for transmission *complete*.' },
-      { t: 'callout', kind: 'decision', title: 'Matching arbitration to the system',
-        md: 'If one device naturally runs the conversation, use a controller/peripheral bus and poll: no arbitration, fully predictable timing. If many nodes generate events and priority matters, use CAN and let the wire arbitrate. If you need long distance with simple hardware and can accept polling, RS-485 with a single controller. Avoid inventing collision-based schemes unless nothing else fits: they are the hardest to test, because the failure only happens when two nodes pick the same moment.' },
+      {
+        t: 'exercise',
+        prompt:
+          'How many milliseconds does it take to send 256 data bytes in one I2C write at 400 kHz? Count 9 clock periods per byte, one address byte, and one clock period each for START and STOP.',
+        hints: [
+          'Bytes on the wire: 1 address byte + 256 data bytes = 257.',
+          '257 × 9 = 2313 clock periods, plus 2 for START and STOP = 2315.',
+          '2315 / 400 000 s.',
+        ],
+        solution:
+          '(257 × 9 + 2) / 400 000 = **5.79 ms**. The same 256 bytes take 22.2 ms on a UART at 115200 baud (2560 bits) and 0.205 ms on SPI at 10 MHz (2048 bits, no per-byte overhead at all). On classical CAN at 500 kbit/s they need 32 frames of about 222 µs each, at least 7.1 ms, assuming no higher-priority traffic gets in between.',
+        answer: { type: 'number', value: 5.79, tol: 0.06, unit: 'ms' },
+      },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'Disabling the RS-485 driver when the transmit buffer is empty',
+        md: 'The "transmit register empty" flag rises when the last byte moves into the shift register, a full byte time before its stop bit ends. Firmware that drops driver-enable on that flag chops off the last byte: the receiver sees a frame with a damaged final byte or CRC, every time. The symptom ("CRC errors on every frame, but a capture at the sender\'s UART pin looks perfect") is typical. Wait for transmission *complete*.',
+      },
+      {
+        t: 'callout',
+        kind: 'decision',
+        title: 'Matching arbitration to the system',
+        md: 'If one device naturally runs the conversation, use a controller/peripheral bus and poll: no arbitration, fully predictable timing. If many nodes generate events and priority matters, use CAN and let the wire arbitrate. If you need long distance with simple hardware and can accept polling, RS-485 with a single controller. Avoid inventing collision-based schemes unless nothing else fits: they are the hardest to test, because the failure only happens when two nodes pick the same moment.',
+      },
       `## A harder case
 Example: two microcontrollers share a 3.3 V half-duplex single-wire UART link. Each has TX and RX tied together onto one wire, and either may start a message. Their TX pins are push-pull.
 
@@ -838,43 +1259,130 @@ The electrical problem comes first: two push-pull outputs on one wire is content
 On the wired-AND line each node hears its own transmission, and can compare. If it reads back a byte different from the one it sent, another node was transmitting. That is collision *detection* per byte (not CAN's lossless arbitration: by the time a byte mismatches, the frame is spoiled). Add a rule: on mismatch stop, wait a random time longer for the lower-priority node, retry; protect frames with a CRC; acknowledge them. These are the elements CAN is built from, derived here from the properties of the wire. The spoiled frame is the reason CAN does the comparison per bit instead.`,
     ],
     quiz: [
-      { q: 'What must a transmitter do for bitwise arbitration to work?', kind: 'concept', choices: [
-        { t: 'Read the bus during every bit and stop at once if it sent 1 but reads 0', ok: true, why: 'Detecting that another node overrode your bit, and withdrawing before disturbing anything further, is what keeps the winning frame intact.' },
-        { t: 'Wait a random time before each transmission so that two nodes rarely start together', why: 'Random delays reduce the chance of collisions on buses that cannot arbitrate. Bitwise arbitration resolves a simultaneous start directly.' },
-        { t: 'Send its frame twice so that receivers can compare the two copies', why: 'Repetition detects damage after the fact. Arbitration prevents the damage by having all but one sender withdraw.' },
-      ] },
-      { q: 'Why can two RS-485 nodes not arbitrate bit by bit the way CAN nodes do?', kind: 'circuit', choices: [
-        { t: 'Its drivers actively drive both states, so two different bits give contention', ok: true, why: 'Arbitration needs one state that is merely "not driving", which any other node can override. RS-485 has two driven states.' },
-        { t: 'RS-485 is too slow for a node to read a bit back before the next one starts', why: 'Speed is not the obstacle. RS-485 runs at rates similar to or higher than CAN.' },
-        { t: 'RS-485 transceivers cannot receive while their driver is enabled', why: 'Most transceivers can leave the receiver enabled during transmission. What is missing is a bus level that means "nobody is overriding me".' },
-      ] },
-      { q: 'Two I2C controllers start simultaneously and send exactly the same address and data. What happens?', kind: 'concept', choices: [
-        { t: 'Neither detects a conflict; the target sees one normal transfer', ok: true, why: 'Arbitration is lost only when a controller reads a bit different from the one it sent. Identical transfers never differ.' },
-        { t: 'Both lose arbitration at the first bit and retry after the bus is free', why: 'Losing requires sending 1 and reading 0. With identical bits that never occurs for either controller.' },
-        { t: 'The bus locks up, because two controllers hold SCL at the same time', why: 'Both controllers drive the same levels and the same clock, which is electrically the same as a single controller.' },
-      ] },
-      { q: 'An I2C driver on a single-controller bus occasionally reports "arbitration lost". What should you suspect?', kind: 'circuit', choices: [
-        { t: 'SDA read low when released: noise, a slow rising edge, or a misbehaving target', ok: true, why: 'The hardware reports arbitration lost whenever the line does not match what it sent, whatever the reason. With one controller the cause is electrical.' },
-        { t: 'A second controller must be hidden somewhere on the bus, perhaps inside a module', why: 'Possible in principle, but with only one controller in the design the far more common cause is a line that did not reach the high level in time.' },
-        { t: 'The target\'s address is too high to win arbitration against the controller', why: 'Address values decide between competing controllers. A target\'s address has no bearing when only one controller is transmitting.' },
-      ] },
-      { q: 'RS-485 firmware disables the driver as soon as the UART\'s transmit data register is empty. What does the receiving node see?', kind: 'code', choices: [
-        { t: 'Frames with the last byte cut short, failing the CRC each time', ok: true, why: 'The flag rises while the final byte is still being shifted out. Turning the driver off then truncates it on the wire.' },
-        { t: 'Correct frames, but with a longer gap than necessary before the reply', why: 'That is the result of waiting for transmission complete. Disabling on the empty flag acts roughly a byte time too early.' },
-        { t: 'Every byte duplicated, because the driver is switched twice per byte', why: 'Driver-enable timing cannot repeat data. It only decides how much of the bit stream reaches the cable.' },
-      ] },
-      { q: 'Twenty sensor nodes on one cable each need to report rare alarms within 5 ms, with alarms prioritised. Which approach fits best?', kind: 'arch', choices: [
-        { t: 'CAN, with the lowest identifiers given to the most urgent alarms', ok: true, why: 'Any node can transmit the moment the bus is idle, and simultaneous alarms are ordered by identifier without loss.' },
-        { t: 'RS-485 with one controller polling every node in turn at a fixed rate', why: 'A polling cycle over twenty nodes takes far longer than 5 ms at ordinary baud rates, and an alarm must wait for its node\'s turn.' },
-        { t: 'SPI with twenty chip selects, read by the controller in a loop', why: 'A peripheral cannot signal an alarm on SPI, so the controller would have to poll, and SPI is not suited to a long shared cable.' },
-      ] },
+      {
+        q: 'What must a transmitter do for bitwise arbitration to work?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Read the bus during every bit and stop at once if it sent 1 but reads 0',
+            ok: true,
+            why: 'Detecting that another node overrode your bit, and withdrawing before disturbing anything further, is what keeps the winning frame intact.',
+          },
+          {
+            t: 'Wait a random time before each transmission so that two nodes rarely start together',
+            why: 'Random delays reduce the chance of collisions on buses that cannot arbitrate. Bitwise arbitration resolves a simultaneous start directly.',
+          },
+          {
+            t: 'Send its frame twice so that receivers can compare the two copies',
+            why: 'Repetition detects damage after the fact. Arbitration prevents the damage by having all but one sender withdraw.',
+          },
+        ],
+      },
+      {
+        q: 'Why can two RS-485 nodes not arbitrate bit by bit the way CAN nodes do?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'Its drivers actively drive both states, so two different bits give contention',
+            ok: true,
+            why: 'Arbitration needs one state that is merely "not driving", which any other node can override. RS-485 has two driven states.',
+          },
+          {
+            t: 'RS-485 is too slow for a node to read a bit back before the next one starts',
+            why: 'Speed is not the obstacle. RS-485 runs at rates similar to or higher than CAN.',
+          },
+          {
+            t: 'RS-485 transceivers cannot receive while their driver is enabled',
+            why: 'Most transceivers can leave the receiver enabled during transmission. What is missing is a bus level that means "nobody is overriding me".',
+          },
+        ],
+      },
+      {
+        q: 'Two I2C controllers start simultaneously and send exactly the same address and data. What happens?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'Neither detects a conflict; the target sees one normal transfer',
+            ok: true,
+            why: 'Arbitration is lost only when a controller reads a bit different from the one it sent. Identical transfers never differ.',
+          },
+          {
+            t: 'Both lose arbitration at the first bit and retry after the bus is free',
+            why: 'Losing requires sending 1 and reading 0. With identical bits that never occurs for either controller.',
+          },
+          {
+            t: 'The bus locks up, because two controllers hold SCL at the same time',
+            why: 'Both controllers drive the same levels and the same clock, which is electrically the same as a single controller.',
+          },
+        ],
+      },
+      {
+        q: 'An I2C driver on a single-controller bus occasionally reports "arbitration lost". What should you suspect?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: 'SDA read low when released: noise, a slow rising edge, or a misbehaving target',
+            ok: true,
+            why: 'The hardware reports arbitration lost whenever the line does not match what it sent, whatever the reason. With one controller the cause is electrical.',
+          },
+          {
+            t: 'A second controller must be hidden somewhere on the bus, perhaps inside a module',
+            why: 'Possible in principle, but with only one controller in the design the far more common cause is a line that did not reach the high level in time.',
+          },
+          {
+            t: "The target's address is too high to win arbitration against the controller",
+            why: "Address values decide between competing controllers. A target's address has no bearing when only one controller is transmitting.",
+          },
+        ],
+      },
+      {
+        q: "RS-485 firmware disables the driver as soon as the UART's transmit data register is empty. What does the receiving node see?",
+        kind: 'code',
+        choices: [
+          {
+            t: 'Frames with the last byte cut short, failing the CRC each time',
+            ok: true,
+            why: 'The flag rises while the final byte is still being shifted out. Turning the driver off then truncates it on the wire.',
+          },
+          {
+            t: 'Correct frames, but with a longer gap than necessary before the reply',
+            why: 'That is the result of waiting for transmission complete. Disabling on the empty flag acts roughly a byte time too early.',
+          },
+          {
+            t: 'Every byte duplicated, because the driver is switched twice per byte',
+            why: 'Driver-enable timing cannot repeat data. It only decides how much of the bit stream reaches the cable.',
+          },
+        ],
+      },
+      {
+        q: 'Twenty sensor nodes on one cable each need to report rare alarms within 5 ms, with alarms prioritised. Which approach fits best?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'CAN, with the lowest identifiers given to the most urgent alarms',
+            ok: true,
+            why: 'Any node can transmit the moment the bus is idle, and simultaneous alarms are ordered by identifier without loss.',
+          },
+          {
+            t: 'RS-485 with one controller polling every node in turn at a fixed rate',
+            why: "A polling cycle over twenty nodes takes far longer than 5 ms at ordinary baud rates, and an alarm must wait for its node's turn.",
+          },
+          {
+            t: 'SPI with twenty chip selects, read by the controller in a loop',
+            why: 'A peripheral cannot signal an alarm on SPI, so the controller would have to poll, and SPI is not suited to a long shared cable.',
+          },
+        ],
+      },
     ],
   },
 
   // ------------------------------------------------------------------ 12
   {
-    id: 'proto-debug', title: 'Communication errors and troubleshooting', minutes: 50,
-    summary: 'A fixed order of checks from power to protocol, a catalogue of symptoms and what they mean, and how to use a logic analyser properly.',
+    id: 'proto-debug',
+    title: 'Communication errors and troubleshooting',
+    minutes: 50,
+    summary:
+      'A fixed order of checks from power to protocol, a catalogue of symptoms and what they mean, and how to use a logic analyser properly.',
     skills: ['proto-debug', 'proto-logic-analyzer'],
     blocks: [
       `## Why faults are checked in a fixed order
@@ -883,16 +1391,18 @@ Communication faults are layered. A fault at a lower layer makes everything abov
 The alternative is to change things at random. For example, when a sensor that worked yesterday returns nothing today, changing the baud rate, swapping two wires, re-flashing, trying another library and adding a delay leaves, after an hour, a different non-working system and no record of which change mattered.
 
 ## The ladder`,
-      { t: 'ascii', caption: 'Check in this order. Do not skip a rung because you are sure it is fine.',
-        text:
-`6. PROTOCOL    right command? byte order? CRC parameters? state of the device?
+      {
+        t: 'ascii',
+        caption: 'Check in this order. Do not skip a rung because you are sure it is fine.',
+        text: `6. PROTOCOL    right command? byte order? CRC parameters? state of the device?
 5. ADDRESSING  right I2C address / chip select / CAN identifier / port?
 4. TIMING      baud rate, clock mode, clock speed, bit order
 3. WIRING      TX->RX crossed? SDA/SCL swapped? MISO/MOSI? continuity? pull-ups? termination?
 2. LEVELS      3.3 V vs 5 V vs RS-232? idle levels correct? edges reach the rails?
 1. POWER + GND supply voltage AT THE CHIP? common ground between the boards?
 
-   tool:  1-3 multimeter (then oscilloscope)   4-6 logic analyser with decoders` },
+   tool:  1-3 multimeter (then oscilloscope)   4-6 logic analyser with decoders`,
+      },
       `**1. Power and ground.** Measure the supply at the device's own pins, not at the regulator. Check for a ground connection between every pair of boards. A device that is unpowered but connected to a bus can be partly powered *through* its signal pins by its protection diodes and behave bizarrely.
 
 **2. Levels.** With the bus idle, measure every line with a multimeter. UART TX: the logic supply. SDA and SCL: the pull-up rail. CS: high. CAN_H and CAN_L: both about 2.5 V. Then compare logic families: a 5 V signal into a 3.3 V pin, or RS-232 anywhere near an MCU, is a fault to fix before going further.
@@ -904,8 +1414,12 @@ The alternative is to change things at random. For example, when a sensor that w
 **5. Addressing.** Is the transaction reaching the right device? I2C address form (7-bit against 8-bit) and strap pins; the correct CS line and polarity; the right CAN identifier and filter; the right serial port on the PC.
 
 **6. Protocol.** Only now look at content: the command byte, register number, byte order, the CRC's parameters and coverage, whether the device needs an initialisation or wake-up sequence, timeouts.`,
-      { t: 'callout', kind: 'why', title: 'Why bottom-up, when the bug is usually in the software?',
-        md: 'Because the rungs are not equally expensive. Rungs 1 to 3 take two minutes with a multimeter and eliminate the faults that make every higher-level observation misleading. Skipping them costs hours when the answer turns out to be a loose ground wire, and nothing when it does not.' },
+      {
+        t: 'callout',
+        kind: 'why',
+        title: 'Why bottom-up, when the bug is usually in the software?',
+        md: 'Because the rungs are not equally expensive. Rungs 1 to 3 take two minutes with a multimeter and eliminate the faults that make every higher-level observation misleading. Skipping them costs hours when the answer turns out to be a loose ground wire, and nothing when it does not.',
+      },
       `## Symptoms and what they point to
 | Symptom | Likely layer | First suspects |
 |---|---|---|
@@ -958,23 +1472,65 @@ Cause: the pull-ups are too large for the capacitance the cable added. The evide
 Cause: the firmware toggles a GPIO that is not the one routed to the chip's CS pin. The chip was never selected, so it never drove MISO, and the pull-up supplied the 0xFF. Changing the SPI mode (rung 4) or the command (rung 6) could never have helped. The evidence was one line that did not move.
 
 In all three, the diagnosis is a sentence of the form "*this measurement* shows *this rung* is wrong". If you cannot yet say that sentence, you are still guessing: go back down the ladder and measure.`,
-      { t: 'exercise', prompt: `A CAN node on a two-node bench network retransmits the same frame without end. You measure: 5.0 V at both transceivers' supply pins and a common ground; CAN_H and CAN_L both at about 2.5 V when idle; with the power off, **120 Ω** between CAN_H and CAN_L; both nodes configured for 500 kbit/s. Which rung of the ladder (1 to 6) does the evidence say is wrong?`,
-        hints: ['Go up the ladder one rung at a time. For each measurement, ask: what value would a healthy bus give?', 'Supply, ground and idle levels are what a healthy bus shows. What should an unpowered, correctly terminated bus measure between CAN_H and CAN_L?', 'Two 120 Ω terminators in parallel read 60 Ω. A reading of 120 Ω means one of them is missing: which rung checks that termination exists at both ends?'],
-        solution: 'Rung **3**, wiring. Rungs 1 and 2 pass (supply, ground, idle levels). The 120 Ω reading is the first evidence that fails: a correctly terminated bus reads 60 Ω, so one terminator is missing. With one end unterminated, reflections corrupt bits, the receiver never sees a valid frame to acknowledge, and the transmitter retries. The bit rate (rung 4) matched and was never the problem, and you would not have known that it was irrelevant without the resistance measurement.',
-        answer: { type: 'number', value: 3, tol: 0 } },
-      { t: 'exercise', prompt: 'An I2C bus with 3.3 kΩ pull-ups to 3.3 V fails at 400 kHz. On an oscilloscope you measure a 30 %–70 % rise time of 500 ns on SCL. Estimate the bus capacitance in picofarads from that measurement.',
-        hints: ['Which formula from the I2C lesson links rise time, pull-up resistance and bus capacitance? You know two of the three.', 't_r = 0.8473 × R_p × C_b, so C_b = t_r / (0.8473 × R_p).', '500e-9 / (0.8473 × 3300), then convert farads to picofarads.'],
-        solution: 'C_b = 500 ns / (0.8473 × 3.3 kΩ) ≈ **179 pF**. With that capacitance the largest resistor that meets 300 ns is 300 ns / (0.8473 × 179 pF) ≈ 1.98 kΩ, so 1.8 kΩ would do (the minimum is 967 Ω). Turning a waveform into a component value like this is the point of measuring instead of trying resistors at random.',
-        answer: { type: 'number', value: 179, tol: 4, unit: 'pF' } },
-      { t: 'predict', q: 'Two boards exchange UART data. A is powered from a laptop, B from a battery. Only A\'s TX and B\'s RX are joined. B receives erratic data: sometimes correct, sometimes garbage, and it changes when you touch the boards. What is the fault?',
-        choices: [
-          { t: 'There is no ground connection, so B has no stable reference for A\'s signal', ok: true, why: 'Without a shared ground the voltage B sees depends on stray coupling between the two supplies, which changes with touch and position.' },
-          { t: 'The baud rates differ slightly, and touching the board shifts the oscillator', why: 'A small baud error gives errors that depend on the data and temperature, not on someone touching the board.' },
-          { t: 'B\'s RX pin needs a pull-up, because nothing defines its level between bytes', why: 'A is actively driving the line both high and low. What is missing is the return path that gives those levels a meaning at B.' },
+      {
+        t: 'exercise',
+        prompt: `A CAN node on a two-node bench network retransmits the same frame without end. You measure: 5.0 V at both transceivers' supply pins and a common ground; CAN_H and CAN_L both at about 2.5 V when idle; with the power off, **120 Ω** between CAN_H and CAN_L; both nodes configured for 500 kbit/s. Which rung of the ladder (1 to 6) does the evidence say is wrong?`,
+        hints: [
+          'Go up the ladder one rung at a time. For each measurement, ask: what value would a healthy bus give?',
+          'Supply, ground and idle levels are what a healthy bus shows. What should an unpowered, correctly terminated bus measure between CAN_H and CAN_L?',
+          'Two 120 Ω terminators in parallel read 60 Ω. A reading of 120 Ω means one of them is missing: which rung checks that termination exists at both ends?',
         ],
-        reveal: 'Rung 1. "Changes when touched" is the signature of a floating reference: your body is completing a high-impedance path. Add the ground wire. The scenario below lets you find the same fault with a meter.' },
-      { t: 'widget', name: 'protocol-debug', props: { scenario: 'no-common-ground' }, caption: 'Work up the ladder with the available measurements. Choose the diagnosis only when a measurement supports it.' },
-      { t: 'widget', name: 'protocol-debug', props: { scenario: 'wrong-address' }, caption: 'The driver was written from the datasheet and every transaction is NACKed. Which rung is this?' },
+        solution:
+          'Rung **3**, wiring. Rungs 1 and 2 pass (supply, ground, idle levels). The 120 Ω reading is the first evidence that fails: a correctly terminated bus reads 60 Ω, so one terminator is missing. With one end unterminated, reflections corrupt bits, the receiver never sees a valid frame to acknowledge, and the transmitter retries. The bit rate (rung 4) matched and was never the problem, and you would not have known that it was irrelevant without the resistance measurement.',
+        answer: { type: 'number', value: 3, tol: 0 },
+      },
+      {
+        t: 'exercise',
+        prompt:
+          'An I2C bus with 3.3 kΩ pull-ups to 3.3 V fails at 400 kHz. On an oscilloscope you measure a 30 %–70 % rise time of 500 ns on SCL. Estimate the bus capacitance in picofarads from that measurement.',
+        hints: [
+          'Which formula from the I2C lesson links rise time, pull-up resistance and bus capacitance? You know two of the three.',
+          't_r = 0.8473 × R_p × C_b, so C_b = t_r / (0.8473 × R_p).',
+          '500e-9 / (0.8473 × 3300), then convert farads to picofarads.',
+        ],
+        solution:
+          'C_b = 500 ns / (0.8473 × 3.3 kΩ) ≈ **179 pF**. With that capacitance the largest resistor that meets 300 ns is 300 ns / (0.8473 × 179 pF) ≈ 1.98 kΩ, so 1.8 kΩ would do (the minimum is 967 Ω). Turning a waveform into a component value like this is the point of measuring instead of trying resistors at random.',
+        answer: { type: 'number', value: 179, tol: 4, unit: 'pF' },
+      },
+      {
+        t: 'predict',
+        q: "Two boards exchange UART data. A is powered from a laptop, B from a battery. Only A's TX and B's RX are joined. B receives erratic data: sometimes correct, sometimes garbage, and it changes when you touch the boards. What is the fault?",
+        choices: [
+          {
+            t: "There is no ground connection, so B has no stable reference for A's signal",
+            ok: true,
+            why: 'Without a shared ground the voltage B sees depends on stray coupling between the two supplies, which changes with touch and position.',
+          },
+          {
+            t: 'The baud rates differ slightly, and touching the board shifts the oscillator',
+            why: 'A small baud error gives errors that depend on the data and temperature, not on someone touching the board.',
+          },
+          {
+            t: "B's RX pin needs a pull-up, because nothing defines its level between bytes",
+            why: 'A is actively driving the line both high and low. What is missing is the return path that gives those levels a meaning at B.',
+          },
+        ],
+        reveal:
+          'Rung 1. "Changes when touched" is the signature of a floating reference: your body is completing a high-impedance path. Add the ground wire. The scenario below lets you find the same fault with a meter.',
+      },
+      {
+        t: 'widget',
+        name: 'protocol-debug',
+        props: { scenario: 'no-common-ground' },
+        caption:
+          'Work up the ladder with the available measurements. Choose the diagnosis only when a measurement supports it.',
+      },
+      {
+        t: 'widget',
+        name: 'protocol-debug',
+        props: { scenario: 'wrong-address' },
+        caption: 'The driver was written from the datasheet and every transaction is NACKed. Which rung is this?',
+      },
       `## The logic analyser
 A **logic analyser** samples several lines at a fixed rate, compares each with a threshold, and stores 0s and 1s against time. Cheap 8-channel USB units with the open-source PulseView/sigrok software are sufficient for everything in this section. No other tool shows the exact sequence of events on several lines at once, decoded.
 
@@ -997,64 +1553,186 @@ Too low a rate does not produce an error message. It produces a clean-looking ca
 
 ### What it cannot show
 A logic analyser reports only "above threshold" or "below". It hides slow edges, ringing, levels that sit at 1.5 V, and contention. An I2C line with far too weak a pull-up may decode perfectly on the analyser, whose threshold happens to be lower than the target chip's, while the target sees nothing. Its input capacitance also loads the line slightly. When the digits look right and the system still fails, the fault is analog and you need an **oscilloscope**.`,
-      { t: 'exercise', prompt: 'Your logic analyser samples at 24 MHz with all channels active. Applying the "at least 4 samples per clock period" rule, what is the highest SPI clock frequency, in MHz, that you should trust it to decode?',
-        hints: ['Samples per clock period = sample rate ÷ clock frequency.', 'Set that ratio to 4 and solve for the clock frequency.'],
-        solution: '24 MHz / 4 = **6 MHz**, and for a comfortable 10 samples per period only 2.4 MHz. To debug a 20 MHz SPI link with this analyser, slow the bus down for the capture: logic bugs remain, and if the fault vanishes at low speed you have learnt it is a timing or signal-integrity problem.',
-        answer: { type: 'number', value: 6, tol: 0.1, unit: 'MHz' } },
-      { t: 'exercise', prompt: 'You capture a 115200-baud UART at 1 MHz. How many samples fall within each bit (to one decimal place)?',
+      {
+        t: 'exercise',
+        prompt:
+          'Your logic analyser samples at 24 MHz with all channels active. Applying the "at least 4 samples per clock period" rule, what is the highest SPI clock frequency, in MHz, that you should trust it to decode?',
+        hints: [
+          'Samples per clock period = sample rate ÷ clock frequency.',
+          'Set that ratio to 4 and solve for the clock frequency.',
+        ],
+        solution:
+          '24 MHz / 4 = **6 MHz**, and for a comfortable 10 samples per period only 2.4 MHz. To debug a 20 MHz SPI link with this analyser, slow the bus down for the capture: logic bugs remain, and if the fault vanishes at low speed you have learnt it is a timing or signal-integrity problem.',
+        answer: { type: 'number', value: 6, tol: 0.1, unit: 'MHz' },
+      },
+      {
+        t: 'exercise',
+        prompt:
+          'You capture a 115200-baud UART at 1 MHz. How many samples fall within each bit (to one decimal place)?',
         hints: ['Bit time at 115200 baud is 8.68 µs.', 'The sample period at 1 MHz is 1 µs.'],
-        solution: '1 000 000 / 115 200 = **8.7** samples per bit. Enough to decode, but a bit time read off this capture is uncertain by about 1 part in 9, too coarse to tell 115200 from a rate 5 % away. Use a higher sample rate when the question is "what exactly is the baud rate?".',
-        answer: { type: 'number', value: 8.7, tol: 0.1 } },
-      { t: 'widget', name: 'logic-analyzer', props: { capture: 'mystery' }, caption: 'Four unlabelled test points. Use idle levels and edge patterns to decide which lines belong to a bus and which bus it is, before you add a decoder.' },
-      { t: 'callout', kind: 'note', title: 'Identifying an unknown bus from its shape',
+        solution:
+          '1 000 000 / 115 200 = **8.7** samples per bit. Enough to decode, but a bit time read off this capture is uncertain by about 1 part in 9, too coarse to tell 115200 from a rate 5 % away. Use a higher sample rate when the question is "what exactly is the baud rate?".',
+        answer: { type: 'number', value: 8.7, tol: 0.1 },
+      },
+      {
+        t: 'widget',
+        name: 'logic-analyzer',
+        props: { capture: 'mystery' },
+        caption:
+          'Four unlabelled test points. Use idle levels and edge patterns to decide which lines belong to a bus and which bus it is, before you add a decoder.',
+      },
+      {
+        t: 'callout',
+        kind: 'note',
+        title: 'Identifying an unknown bus from its shape',
         md: `- One line idling high with irregular bursts of low pulses whose widths are multiples of one unit → **UART**. The unit is the bit time.
 - Two lines idling high; one shows evenly spaced pulses in groups of nine, the other changes only while the first is low → **I2C** (the regular one is SCL).
 - One line that goes low for the duration of a burst (CS), one with regular pulses in multiples of eight (SCLK), one or two with data → **SPI**. The clock's level before the burst gives CPOL.
-- A line that never changes is power, ground, or an idle signal such as an interrupt or reset; a single pulse unrelated to the bursts is likely one of those too.` },
-      { t: 'callout', kind: 'mistake', title: 'Changing two things at once',
-        md: 'If TX and RX are swapped and the baud rate is changed in the same attempt, and the link still does not work, there is no way to know whether the wiring was right before. Change one thing, observe, and either keep it for a stated reason or put it back. Keep notes: a list of "measured 3.29 V at the sensor\'s VDD pin; SDA idle 3.3 V; SCL idle 0.1 V" is what lets you, or a colleague, see the answer.' },
-      { t: 'callout', kind: 'security', title: 'The same tools read other people\'s buses',
-        md: 'Everything in this lesson (identifying a bus from its idle levels, finding a baud rate from the narrowest pulse, decoding with a logic analyser) is also the first step of hardware security assessment: an unlabelled header on a product is often a UART console or a flash chip\'s SPI bus. Practise it on hardware you own. As a designer, assume anyone can do it to your product: debug consoles need authentication or removal, and secrets must not cross a board-level bus in the clear. The security section develops this.' },
+- A line that never changes is power, ground, or an idle signal such as an interrupt or reset; a single pulse unrelated to the bursts is likely one of those too.`,
+      },
+      {
+        t: 'callout',
+        kind: 'mistake',
+        title: 'Changing two things at once',
+        md: 'If TX and RX are swapped and the baud rate is changed in the same attempt, and the link still does not work, there is no way to know whether the wiring was right before. Change one thing, observe, and either keep it for a stated reason or put it back. Keep notes: a list of "measured 3.29 V at the sensor\'s VDD pin; SDA idle 3.3 V; SCL idle 0.1 V" is what lets you, or a colleague, see the answer.',
+      },
+      {
+        t: 'callout',
+        kind: 'security',
+        title: "The same tools read other people's buses",
+        md: "Everything in this lesson (identifying a bus from its idle levels, finding a baud rate from the narrowest pulse, decoding with a logic analyser) is also the first step of hardware security assessment: an unlabelled header on a product is often a UART console or a flash chip's SPI bus. Practise it on hardware you own. As a designer, assume anyone can do it to your product: debug consoles need authentication or removal, and secrets must not cross a board-level bus in the clear. The security section develops this.",
+      },
       `## A harder case
 Example: a board reads an SPI accelerometer correctly on the bench. In the product, mounted next to a motor driver and connected by a 20 cm ribbon cable, roughly one reading in a thousand is wildly wrong. The firmware and all settings are identical.
 
 Walk the ladder with the known facts. Power: is the sensor's supply dipping when the motor switches? (Oscilloscope on its VDD pin, triggered on the motor PWM.) Ground: does motor current share the cable's ground wire? Levels and wiring: 20 cm of ribbon puts SCLK beside MISO (crosstalk) and adds capacitance that slows edges. Timing: is the SPI clock near the limit for that cable? Experiments, one at a time: lower the clock by a factor of ten; stop the motor; re-order the ribbon so each signal has a ground neighbour. Whichever experiment removes the errors names the mechanism. Then, because no cable is perfect, add what the protocol lacks: read the device's ID or status alongside the data as a sanity check, and reject implausible readings.`,
-      { t: 'refs', items: [
-        { title: 'sigrok wiki: protocol decoders', url: 'https://sigrok.org/wiki/Protocol_decoders', note: 'The decoders available in PulseView and sigrok-cli. URL not load-tested from this environment.' },
-        { title: 'PulseView (source repository)', url: 'https://github.com/sigrokproject/pulseview' },
-      ] },
+      {
+        t: 'refs',
+        items: [
+          {
+            title: 'sigrok wiki: protocol decoders',
+            url: 'https://sigrok.org/wiki/Protocol_decoders',
+            note: 'The decoders available in PulseView and sigrok-cli. URL not load-tested from this environment.',
+          },
+          { title: 'PulseView (source repository)', url: 'https://github.com/sigrokproject/pulseview' },
+        ],
+      },
     ],
     quiz: [
-      { q: 'An I2C sensor never acknowledges. What do you check first?', kind: 'circuit', choices: [
-        { t: 'Supply at the sensor\'s pins and the idle level of SDA and SCL, with a multimeter', ok: true, why: 'Power and levels are the lowest rungs. If the device is unpowered or a line is not pulled up, nothing higher can work.' },
-        { t: 'The register address in the read command, against the datasheet\'s register map', why: 'A wrong register affects the data returned after the address is acknowledged. The address byte itself is failing here.' },
-        { t: 'Whether a different I2C library, or the vendor\'s example code, gets an acknowledge', why: 'Swapping software before confirming power, levels and wiring tests the layer least likely to explain a total absence of acknowledgement.' },
-      ] },
-      { q: 'A capture of a 2 MHz SPI transfer taken at a 4 MHz sample rate shows data apparently changing on the sampling edge and some bytes with 7 clocks. What is the most probable explanation?', kind: 'concept', choices: [
-        { t: 'The sample rate is too low: edges are misplaced and narrow pulses are missed', ok: true, why: 'Two samples per clock period cannot place clock and data edges in order or guarantee every pulse is seen. The capture, not the bus, is wrong.' },
-        { t: 'The controller is using the wrong SPI mode, which moves data onto the sampling edge', why: 'A wrong mode still produces eight clocks per byte. Missing clock pulses point to the measurement.' },
-        { t: 'The peripheral is stretching the clock, which hides one pulse in some bytes', why: 'SPI has no clock stretching: the peripheral cannot influence SCLK at all.' },
-      ] },
-      { q: 'A logic analyser decodes an I2C transaction perfectly, yet the target does not respond. An oscilloscope would most likely reveal:', kind: 'circuit', choices: [
-        { t: 'Slow rising edges, or a high level that does not reach the target\'s threshold', ok: true, why: 'The analyser reduces the waveform to above or below its own threshold. A marginal analog signal can satisfy the analyser and not the chip.' },
-        { t: 'A different sequence of bytes from the one the logic analyser decoded', why: 'Both instruments observe the same wire. The oscilloscope adds voltage and edge-shape information; it does not change the logical content.' },
-        { t: 'A wrong I2C address in the first byte, which the decoder displayed incorrectly', why: 'A wrong address is visible in the decoded bytes, which is exactly what the logic analyser is good at showing.' },
-      ] },
-      { q: 'Which measurement tells you the most about a UART link that is completely silent, in the least time?', kind: 'circuit', choices: [
-        { t: 'A multimeter reading of each board\'s TX and RX pins at idle', ok: true, why: 'A TX pin idles at the supply voltage. Two readings show which pins are outputs, whether they are crossed, and whether anything is driving the line.' },
-        { t: 'A long logic-analyser capture with a UART decoder at several baud rates', why: 'That explores timing, a higher rung. If the wires are not crossed or a board is unpowered, there is nothing on the line to decode.' },
-        { t: 'Reading the UART error counters in firmware', why: 'With no signal arriving the receiver records neither data nor errors, so the counters stay at zero and tell you nothing new.' },
-      ] },
-      { q: 'An SPI link fails about once per thousand transfers in the product but never on the bench. Slowing the clock from 8 MHz to 1 MHz makes the errors disappear. What have you learnt?', kind: 'arch', choices: [
-        { t: 'The fault is timing margin or signal integrity, not the command sequence', ok: true, why: 'A logic error in the protocol would occur at any speed. Dependence on clock rate points to the physical layer.' },
-        { t: 'The device\'s datasheet maximum clock is wrong and should be reported to the vendor', why: 'The datasheet figure assumes clean signals at the pins. The cable and environment have reduced the margin, which is a different matter.' },
-        { t: 'The firmware has a race condition that only shows at high bus speeds', why: 'A race in firmware would depend on software timing, not on the bus clock. The experiment changed only the bus speed.' },
-      ] },
-      { q: 'Probing an unknown 4-pin header: pin 1 reads 0 V, pin 2 a steady 3.3 V that does not drop under a 10 kΩ load to ground, pin 3 sits at 3.3 V with brief bursts of low pulses at power-up, pin 4 floats near 3.3 V. What is the most likely function?', kind: 'security', choices: [
-        { t: 'A UART: pin 1 ground, pin 2 supply, pin 3 TX, pin 4 RX', ok: true, why: 'A line idling high with bursts of pulses at boot is a transmitting UART; a weakly pulled-up line that never moves is its receive input.' },
-        { t: 'An I2C bus: pin 2 pull-up supply, pin 3 SDA, pin 4 SCL', why: 'I2C needs a clock line that pulses in step with the data. A line that never changes while the other carries data is not SCL.' },
-        { t: 'An SPI bus without chip select: pin 3 MOSI, pin 4 MISO', why: 'SPI activity needs a regular clock burst on one line. Only one line here shows any transitions.' },
-      ] },
+      {
+        q: 'An I2C sensor never acknowledges. What do you check first?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: "Supply at the sensor's pins and the idle level of SDA and SCL, with a multimeter",
+            ok: true,
+            why: 'Power and levels are the lowest rungs. If the device is unpowered or a line is not pulled up, nothing higher can work.',
+          },
+          {
+            t: "The register address in the read command, against the datasheet's register map",
+            why: 'A wrong register affects the data returned after the address is acknowledged. The address byte itself is failing here.',
+          },
+          {
+            t: "Whether a different I2C library, or the vendor's example code, gets an acknowledge",
+            why: 'Swapping software before confirming power, levels and wiring tests the layer least likely to explain a total absence of acknowledgement.',
+          },
+        ],
+      },
+      {
+        q: 'A capture of a 2 MHz SPI transfer taken at a 4 MHz sample rate shows data apparently changing on the sampling edge and some bytes with 7 clocks. What is the most probable explanation?',
+        kind: 'concept',
+        choices: [
+          {
+            t: 'The sample rate is too low: edges are misplaced and narrow pulses are missed',
+            ok: true,
+            why: 'Two samples per clock period cannot place clock and data edges in order or guarantee every pulse is seen. The capture, not the bus, is wrong.',
+          },
+          {
+            t: 'The controller is using the wrong SPI mode, which moves data onto the sampling edge',
+            why: 'A wrong mode still produces eight clocks per byte. Missing clock pulses point to the measurement.',
+          },
+          {
+            t: 'The peripheral is stretching the clock, which hides one pulse in some bytes',
+            why: 'SPI has no clock stretching: the peripheral cannot influence SCLK at all.',
+          },
+        ],
+      },
+      {
+        q: 'A logic analyser decodes an I2C transaction perfectly, yet the target does not respond. An oscilloscope would most likely reveal:',
+        kind: 'circuit',
+        choices: [
+          {
+            t: "Slow rising edges, or a high level that does not reach the target's threshold",
+            ok: true,
+            why: 'The analyser reduces the waveform to above or below its own threshold. A marginal analog signal can satisfy the analyser and not the chip.',
+          },
+          {
+            t: 'A different sequence of bytes from the one the logic analyser decoded',
+            why: 'Both instruments observe the same wire. The oscilloscope adds voltage and edge-shape information; it does not change the logical content.',
+          },
+          {
+            t: 'A wrong I2C address in the first byte, which the decoder displayed incorrectly',
+            why: 'A wrong address is visible in the decoded bytes, which is exactly what the logic analyser is good at showing.',
+          },
+        ],
+      },
+      {
+        q: 'Which measurement tells you the most about a UART link that is completely silent, in the least time?',
+        kind: 'circuit',
+        choices: [
+          {
+            t: "A multimeter reading of each board's TX and RX pins at idle",
+            ok: true,
+            why: 'A TX pin idles at the supply voltage. Two readings show which pins are outputs, whether they are crossed, and whether anything is driving the line.',
+          },
+          {
+            t: 'A long logic-analyser capture with a UART decoder at several baud rates',
+            why: 'That explores timing, a higher rung. If the wires are not crossed or a board is unpowered, there is nothing on the line to decode.',
+          },
+          {
+            t: 'Reading the UART error counters in firmware',
+            why: 'With no signal arriving the receiver records neither data nor errors, so the counters stay at zero and tell you nothing new.',
+          },
+        ],
+      },
+      {
+        q: 'An SPI link fails about once per thousand transfers in the product but never on the bench. Slowing the clock from 8 MHz to 1 MHz makes the errors disappear. What have you learnt?',
+        kind: 'arch',
+        choices: [
+          {
+            t: 'The fault is timing margin or signal integrity, not the command sequence',
+            ok: true,
+            why: 'A logic error in the protocol would occur at any speed. Dependence on clock rate points to the physical layer.',
+          },
+          {
+            t: "The device's datasheet maximum clock is wrong and should be reported to the vendor",
+            why: 'The datasheet figure assumes clean signals at the pins. The cable and environment have reduced the margin, which is a different matter.',
+          },
+          {
+            t: 'The firmware has a race condition that only shows at high bus speeds',
+            why: 'A race in firmware would depend on software timing, not on the bus clock. The experiment changed only the bus speed.',
+          },
+        ],
+      },
+      {
+        q: 'Probing an unknown 4-pin header: pin 1 reads 0 V, pin 2 a steady 3.3 V that does not drop under a 10 kΩ load to ground, pin 3 sits at 3.3 V with brief bursts of low pulses at power-up, pin 4 floats near 3.3 V. What is the most likely function?',
+        kind: 'security',
+        choices: [
+          {
+            t: 'A UART: pin 1 ground, pin 2 supply, pin 3 TX, pin 4 RX',
+            ok: true,
+            why: 'A line idling high with bursts of pulses at boot is a transmitting UART; a weakly pulled-up line that never moves is its receive input.',
+          },
+          {
+            t: 'An I2C bus: pin 2 pull-up supply, pin 3 SDA, pin 4 SCL',
+            why: 'I2C needs a clock line that pulses in step with the data. A line that never changes while the other carries data is not SCL.',
+          },
+          {
+            t: 'An SPI bus without chip select: pin 3 MOSI, pin 4 MISO',
+            why: 'SPI activity needs a regular clock burst on one line. Only one line here shows any transitions.',
+          },
+        ],
+      },
     ],
   },
 ];

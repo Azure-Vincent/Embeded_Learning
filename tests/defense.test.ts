@@ -20,7 +20,8 @@ test('the map has seven domains and every listed unit exists', () => {
 test('every lesson of the Defense in Depth section appears on the map', () => {
   const onMap = new Set(DOMAINS.flatMap((d) => [...d.base, ...d.apply, ...d.defend]));
   const sec = C.section('defense');
-  for (const u of [...sec.lessons, ...sec.labs]) if (u.id !== 'def-intro-field') assert.ok(onMap.has(u.id), `${u.id} is not on the map`);
+  for (const u of [...sec.lessons, ...sec.labs])
+    if (u.id !== 'def-intro-field') assert.ok(onMap.has(u.id), `${u.id} is not on the map`);
 });
 
 test('security implications attach to existing lessons and point at existing lessons', () => {
@@ -36,5 +37,6 @@ test('security implications attach to existing lessons and point at existing les
 });
 
 test('implications are not attached to lessons with no direct security link', () => {
-  for (const id of ['elec-vir', 'elec-kirchhoff', 'elec-rc', 'fnd-how-to-learn']) assert.equal(implications[id], undefined);
+  for (const id of ['elec-vir', 'elec-kirchhoff', 'elec-rc', 'fnd-how-to-learn'])
+    assert.equal(implications[id], undefined);
 });

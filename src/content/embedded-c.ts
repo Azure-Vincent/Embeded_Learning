@@ -6,11 +6,17 @@ import labs from './embedded-c/lab.ts';
 import { intro, skills, glossary, troubleshooting, refs } from './embedded-c/meta.ts';
 
 export default {
-  id: 'embedded-c', title: 'Embedded C', track: 'programming', requires: ['mcu-architecture'],
-  tagline: 'C as it meets the machine: types, pointers, bits, registers, volatile, interrupts and the habits that keep firmware correct.',
+  id: 'embedded-c',
+  title: 'Embedded C',
+  track: 'programming',
+  requires: ['mcu-architecture'],
+  tagline:
+    'C as it meets the machine: types, pointers, bits, registers, volatile, interrupts and the habits that keep firmware correct.',
   intro,
   skills,
   lessons: [...lessonsA, ...lessonsB, ...lessonsC],
   labs,
-  glossary, troubleshooting, refs,
+  glossary,
+  troubleshooting,
+  refs,
 };

@@ -115,7 +115,8 @@ export default {
   id: 'def-a-tee',
   title: 'Trusted execution environments and hardware isolation',
   minutes: 55,
-  summary: 'Two worlds on one processor: how TrustZone for Armv8-M, TrustZone with a trusted OS on Cortex-A, and RISC-V PMP separate a small trusted side from everything else, and why the interface between the worlds becomes the place attacks go.',
+  summary:
+    'Two worlds on one processor: how TrustZone for Armv8-M, TrustZone with a trusted OS on Cortex-A, and RISC-V PMP separate a small trusted side from everything else, and why the interface between the worlds becomes the place attacks go.',
   skills: ['def-a-tee-partition', 'def-a-secure-api-review', 'def-a-ns-pointer-check'],
   blocks: [
     `## Why a device needs isolation the kernel cannot override
@@ -165,7 +166,9 @@ Two units decide the attribute of an address:
 The processor combines the two results and uses the **more secure** one. Out of reset, before the SAU is enabled, the address space is treated as Secure, and the processor starts in the Secure state. Secure boot code therefore runs first, programs the SAU, assigns peripherals and interrupts to a world, and only then starts the non-secure image. Peripheral assignment is done by vendor-specific logic alongside the SAU; its name and registers differ on every chip family.
 
 An access from the Non-secure state to a Secure address does not return data. It raises a fault that is handled in the Secure state.`,
-    { t: 'ascii', text: String.raw`
+    {
+      t: 'ascii',
+      text: String.raw`
    Non-secure world                      |  Secure world
                                          |
    application tasks   (unprivileged)    |  secure services: crypto, storage,
@@ -179,7 +182,10 @@ An access from the Non-secure state to a Secure address does not return data. It
    non-secure interrupts                 |  TRNG, secure interrupts
                                          |
    -------------------------- one processor, one die -----------------------
-`, caption: 'The boundary is drawn by address attribution. The only way in from the left is a call that lands on a secure gateway in the non-secure callable region.' },
+`,
+      caption:
+        'The boundary is drawn by address attribution. The only way in from the left is a call that lands on a secure gateway in the non-secure callable region.',
+    },
     `### Entering and leaving the secure world
 
 A function call from non-secure code into secure code is an ordinary branch with one hardware-enforced condition: the first instruction executed at the destination must be a **secure gateway** instruction (\`SG\`), and it must be located in memory attributed as non-secure callable ([[Non-secure callable region]]). A branch from the Non-secure state to any other secure address faults. That is the mechanism that turns "the secure world" into a fixed list of entry points.
@@ -219,7 +225,11 @@ RISC-V has no built-in pair of worlds. It has privilege modes: machine mode (**M
 A TEE on such a chip is built by convention: a small M-mode monitor is the secure world, and everything else, including the RTOS kernel, is pushed down to U-mode behind PMP. That takes more porting work than on Armv8-M, where the non-secure RTOS stays privileged in its own world. Later extensions to the PMP rules, and vendor-specific world-style mechanisms, exist; check the RISC-V privileged specification and your chip's manual for what is implemented. The ESP32 family in this course includes both Xtensa and RISC-V parts, and the isolation features differ between them.
 
 ## What belongs on the secure side`,
-    { t: 'callout', kind: 'decision', title: 'Design decision: put in only what must survive a normal-world compromise', md: `For each candidate, ask: *if an attacker has full control of the normal world, including its kernel, what must still hold?*
+    {
+      t: 'callout',
+      kind: 'decision',
+      title: 'Design decision: put in only what must survive a normal-world compromise',
+      md: `For each candidate, ask: *if an attacker has full control of the normal world, including its kernel, what must still hold?*
 
 | Inside | Why |
 |---|---|
@@ -236,18 +246,38 @@ A TEE on such a chip is built by convention: a small M-mode monitor is the secur
 | The RTOS and device drivers | They do not need the keys; they need the *results* of key operations |
 | Application logic | Changes every release |
 
-**Why small matters.** Everything in the secure world can reach every key. The secure world is the system's trusted computing base: its defect count scales with its size, a defect there is a total compromise, and it is the hardest part to update because it verifies updates. A secure side of a few thousand reviewed lines with a handful of entry points can be audited. One that has grown a TLS stack "for convenience" has recreated the problem it was meant to solve. (TF-M can further separate secure services from each other; consult its documentation on isolation levels if your secure side has more than one tenant.)` },
+**Why small matters.** Everything in the secure world can reach every key. The secure world is the system's trusted computing base: its defect count scales with its size, a defect there is a total compromise, and it is the hardest part to update because it verifies updates. A secure side of a few thousand reviewed lines with a handful of entry points can be audited. One that has grown a TLS stack "for convenience" has recreated the problem it was meant to solve. (TF-M can further separate secure services from each other; consult its documentation on isolation levels if your secure side has more than one tenant.)`,
+    },
     `## The secure API is the attack surface
 
 The hardware makes it impossible for the normal world to read secure memory directly. It does nothing about a secure function that reads or writes secure memory **on the normal world's behalf**. Every entry function receives arguments chosen by a potentially hostile caller and runs with full secure privileges. This is the **[[Confused deputy]]** problem: a privileged component is tricked into misusing its authority for a less-privileged requester.
 
 For example, in a service that signs a message, the caller passes a pointer to the message, its length, and a pointer to where the signature should go.`,
-    { t: 'predict', q: 'The non-secure caller passes, as the *output* pointer, the address of the secure world\'s own table of key-usage permissions. The secure function does not check where the pointer points. What happens?', choices: [
-      { t: 'The secure function overwrites its own permission table with signature bytes', ok: true, why: 'Secure code may write to secure memory, so the hardware sees a legal access. The caller has chosen where privileged code writes, which is a write primitive into the trusted side.' },
-      { t: 'The processor faults, because a non-secure pointer value cannot name a secure address', why: 'A pointer is a number; attribution is checked when an access happens, against the state of the code performing it. The access is performed by secure code.' },
-      { t: 'The write is silently redirected to non-secure memory, because the request came from that world', why: 'The hardware has no record of which world supplied a pointer value. Only the secure function can decide to honour or reject it.' },
-      { t: 'Nothing: the SAU blocks any write whose address originated in the non-secure world', why: 'The SAU attributes addresses to worlds. It does not track the origin of the data in a register.' },
-    ], reveal: 'The isolation hardware enforces the boundary against *direct* access. Indirect access through a service is the service\'s responsibility. The same flaw with an *input* pointer turns the function into a read primitive: "sign the 32 bytes at this address" applied to key storage leaks information about the key.' },
+    {
+      t: 'predict',
+      q: "The non-secure caller passes, as the *output* pointer, the address of the secure world's own table of key-usage permissions. The secure function does not check where the pointer points. What happens?",
+      choices: [
+        {
+          t: 'The secure function overwrites its own permission table with signature bytes',
+          ok: true,
+          why: 'Secure code may write to secure memory, so the hardware sees a legal access. The caller has chosen where privileged code writes, which is a write primitive into the trusted side.',
+        },
+        {
+          t: 'The processor faults, because a non-secure pointer value cannot name a secure address',
+          why: 'A pointer is a number; attribution is checked when an access happens, against the state of the code performing it. The access is performed by secure code.',
+        },
+        {
+          t: 'The write is silently redirected to non-secure memory, because the request came from that world',
+          why: 'The hardware has no record of which world supplied a pointer value. Only the secure function can decide to honour or reject it.',
+        },
+        {
+          t: 'Nothing: the SAU blocks any write whose address originated in the non-secure world',
+          why: 'The SAU attributes addresses to worlds. It does not track the origin of the data in a register.',
+        },
+      ],
+      reveal:
+        'The isolation hardware enforces the boundary against *direct* access. Indirect access through a service is the service\'s responsibility. The same flaw with an *input* pointer turns the function into a read primitive: "sign the 32 bytes at this address" applied to key storage leaks information about the key.',
+    },
     `### The checks every entry function needs
 
 1. **Every pointer and its whole length must lie in non-secure memory** that the caller itself could access. Checking only the first byte is not enough; a range can start in non-secure RAM and run into secure RAM.
@@ -259,32 +289,81 @@ For example, in a service that signs a message, the caller passes a pointer to t
 7. **Expect re-entry.** The normal world can call an entry function again while an earlier call is suspended by a non-secure interrupt. Entry functions must be safe under that, or refuse it with a lock.
 
 Try the arithmetic in point 2 before reading the code.`,
-    { t: 'exercise', prompt: `A secure function checks a caller's buffer with \`if (addr + len <= NS_RAM_END)\`, where all values are \`uint32_t\` and \`NS_RAM_END\` is \`0x20080000\`. The caller passes \`addr = 0xFFFFFFF0\` and \`len = 0x20\`. What value does \`addr + len\` evaluate to? Give it in decimal.`, hints: [
-      'Unsigned 32-bit addition is performed modulo 2^32.',
-      '0xFFFFFFF0 is 16 below 2^32. Adding 0x20 (32) passes the top by how much?',
-    ], answer: { type: 'number', value: 16, tol: 0 }, solution: `**16** (\`0x00000010\`). The sum wraps past 2^32, and 16 is far below \`NS_RAM_END\`, so the check passes for a buffer that starts at the very top of the address space, nowhere near non-secure RAM. Two repairs are needed: check the *start* against the window as well, and compare \`len\` with the space remaining (\`len <= NS_RAM_END - addr\`) so that no addition can wrap. The function below does both.` },
-    code(NS_RANGE, 'host-tested', { caption: 'The validation logic, compiled with gcc -Wall -Wextra -std=c11 and tested on the host with a stand-in memory map: ranges at both edges, wrapping lengths, secure addresses for input and output, bad slot. It demonstrates the checks; it is not a TrustZone build.', explain: [
-      { lines: '15-24', md: 'The start must be inside the window, and the length is compared with the bytes remaining after `addr`. `NS_RAM_END - addr` cannot underflow because the previous test established `addr < NS_RAM_END`.' },
-      { lines: '41-43', md: 'Sizes are bounded against the secure side\'s own limits before any memory is touched. The caller states how much room it has for the signature; too little is an error, not a truncated write.' },
-      { lines: '44-46', md: 'Both buffers are checked over their full length. The output is checked for `SIG_LEN`, the amount that will be written, not for the caller\'s claimed capacity.' },
-      { lines: '47-49', md: 'Policy: the slot number is looked up in a secure table. An out-of-range or wrong-purpose slot is refused.' },
-      { lines: '51-53', md: 'The message is copied into secure RAM once, and the signature is computed over the copy. If the caller changes its buffer after this line, the secure side does not notice or care.' },
-      { lines: '55-56', md: 'Temporaries are cleared before returning. On a target, use a clearing function the compiler cannot remove, as discussed in the Key management lesson.' },
-    ] }),
+    {
+      t: 'exercise',
+      prompt: `A secure function checks a caller's buffer with \`if (addr + len <= NS_RAM_END)\`, where all values are \`uint32_t\` and \`NS_RAM_END\` is \`0x20080000\`. The caller passes \`addr = 0xFFFFFFF0\` and \`len = 0x20\`. What value does \`addr + len\` evaluate to? Give it in decimal.`,
+      hints: [
+        'Unsigned 32-bit addition is performed modulo 2^32.',
+        '0xFFFFFFF0 is 16 below 2^32. Adding 0x20 (32) passes the top by how much?',
+      ],
+      answer: { type: 'number', value: 16, tol: 0 },
+      solution: `**16** (\`0x00000010\`). The sum wraps past 2^32, and 16 is far below \`NS_RAM_END\`, so the check passes for a buffer that starts at the very top of the address space, nowhere near non-secure RAM. Two repairs are needed: check the *start* against the window as well, and compare \`len\` with the space remaining (\`len <= NS_RAM_END - addr\`) so that no addition can wrap. The function below does both.`,
+    },
+    code(NS_RANGE, 'host-tested', {
+      caption:
+        'The validation logic, compiled with gcc -Wall -Wextra -std=c11 and tested on the host with a stand-in memory map: ranges at both edges, wrapping lengths, secure addresses for input and output, bad slot. It demonstrates the checks; it is not a TrustZone build.',
+      explain: [
+        {
+          lines: '15-24',
+          md: 'The start must be inside the window, and the length is compared with the bytes remaining after `addr`. `NS_RAM_END - addr` cannot underflow because the previous test established `addr < NS_RAM_END`.',
+        },
+        {
+          lines: '41-43',
+          md: "Sizes are bounded against the secure side's own limits before any memory is touched. The caller states how much room it has for the signature; too little is an error, not a truncated write.",
+        },
+        {
+          lines: '44-46',
+          md: "Both buffers are checked over their full length. The output is checked for `SIG_LEN`, the amount that will be written, not for the caller's claimed capacity.",
+        },
+        {
+          lines: '47-49',
+          md: 'Policy: the slot number is looked up in a secure table. An out-of-range or wrong-purpose slot is refused.',
+        },
+        {
+          lines: '51-53',
+          md: 'The message is copied into secure RAM once, and the signature is computed over the copy. If the caller changes its buffer after this line, the secure side does not notice or care.',
+        },
+        {
+          lines: '55-56',
+          md: 'Temporaries are cleared before returning. On a target, use a clearing function the compiler cannot remove, as discussed in the Key management lesson.',
+        },
+      ],
+    }),
     `### On Armv8-M: query the hardware instead of a constant
 
 A hard-coded window like \`NS_RAM_BASE\` goes stale when the memory map changes, and it ignores the non-secure MPU: a secure service called by an unprivileged non-secure task should not write where that task could not. Armv8-M provides a test-target instruction that reports the attribution and access permissions of an address, and the CMSE header wraps it in \`cmse_check_address_range()\`, which returns the pointer if the whole range passes and \`NULL\` otherwise.`,
-    code(CMSE_ENTRY, 'reviewed', { caption: 'Shape of an entry function using the CMSE support in GCC and Arm Compiler, written against Arm\'s CMSE toolchain requirements document. Not compiled here (no Armv8-M toolchain in this environment); the constants and sign_checked() are those of the previous listing. Confirm flag names and behaviour against your toolchain\'s arm_cmse.h.', explain: [
-      { lines: '6', md: 'The attribute makes the compiler emit the secure-gateway veneer and the register-clearing return. Entry functions take their arguments in registers; requests with more fields travel in a structure, which is why the structure itself needs checking.' },
-      { lines: '11-14', md: 'The first question is about the request block. The flags ask whether the range is non-secure and readable under the non-secure MPU configuration.' },
-      { lines: '15', md: 'One copy into a secure local. From here on the code reads `req`, never `ns_req`, which closes the double-fetch window on every field at once.' },
-      { lines: '21-26', md: 'The pointers inside the copied request are checked for the lengths that will actually be read and written.' },
-    ] }),
-    { t: 'callout', kind: 'mistake', title: 'Common mistake: a correct boundary with a generous service behind it', md: `Three recurring ways teams defeat their own isolation:
+    code(CMSE_ENTRY, 'reviewed', {
+      caption:
+        "Shape of an entry function using the CMSE support in GCC and Arm Compiler, written against Arm's CMSE toolchain requirements document. Not compiled here (no Armv8-M toolchain in this environment); the constants and sign_checked() are those of the previous listing. Confirm flag names and behaviour against your toolchain's arm_cmse.h.",
+      explain: [
+        {
+          lines: '6',
+          md: 'The attribute makes the compiler emit the secure-gateway veneer and the register-clearing return. Entry functions take their arguments in registers; requests with more fields travel in a structure, which is why the structure itself needs checking.',
+        },
+        {
+          lines: '11-14',
+          md: 'The first question is about the request block. The flags ask whether the range is non-secure and readable under the non-secure MPU configuration.',
+        },
+        {
+          lines: '15',
+          md: 'One copy into a secure local. From here on the code reads `req`, never `ns_req`, which closes the double-fetch window on every field at once.',
+        },
+        {
+          lines: '21-26',
+          md: 'The pointers inside the copied request are checked for the lengths that will actually be read and written.',
+        },
+      ],
+    }),
+    {
+      t: 'callout',
+      kind: 'mistake',
+      title: 'Common mistake: a correct boundary with a generous service behind it',
+      md: `Three recurring ways teams defeat their own isolation:
 
 - **A convenience service.** A secure entry function such as "read N bytes of secure flash at offset X" or "write register R", added for manufacturing or debugging, hands the normal world the access the hardware denied it. Review the *list* of entry points, not only each one's code. Remove factory-only services from production builds.
 - **A peripheral on the wrong side.** A DMA controller, a flash controller or a debug-related peripheral left in the non-secure world may be able to read or modify secure memory on the non-secure world's behalf, depending on how the chip routes its bus security. Check each bus-mastering peripheral's assignment against the chip's security documentation.
-- **Returning to trust.** After calling a non-secure callback, secure code treats the returned value as valid. Anything that comes back from the normal world is input, to be checked like an argument.` },
+- **Returning to trust.** After calling a non-secure callback, secure code treats the returned value as valid. Anything that comes back from the normal world is input, to be checked like an argument.`,
+    },
     `### State leaking between worlds
 
 Even with every pointer checked, information can cross the boundary through state that the two worlds share:
@@ -293,19 +372,25 @@ Even with every pointer checked, information can cross the boundary through stat
 - **Memory handed over.** A buffer or peripheral that changes owner must be cleared first.
 - **Timing and power.** A secure signing operation whose duration depends on the key leaks to a non-secure caller holding a timer, with no physical access at all. The Side channels lesson's constant-time rules apply to every secure service, and here the adversary's stopwatch is on the same chip.
 - **Error behaviour.** Different faults or status codes for "address is secure" and "address is unmapped" let the caller map the secure world.`,
-    { t: 'exercise', prompt: `Review this secure entry function. List every flaw that a hostile non-secure caller could use, state what each gives the caller, and describe the fix.`, code: FLAWED, hints: [
-      'Go through the parameters one at a time. Which are used as an index, which are dereferenced, and which checks precede each use?',
-      '`salt_len` is a pointer into the caller\'s memory. How many times is it read, and can its target change between reads?',
-      'Where does `out` point, and who decided that? Where does `salt` point?',
-      'What does line `stats[slot]++` do when `slot` is 0x40000000?',
-    ], solution: `1. **\`slot\` is never validated.** \`stats[slot]++\` increments an attacker-chosen word of secure memory (a write primitive, one increment per call), and \`key_store[slot]\` reads key material from an attacker-chosen location. *Fix:* reject \`slot >= 4\` before any use, and check the slot's permitted purpose.
+    {
+      t: 'exercise',
+      prompt: `Review this secure entry function. List every flaw that a hostile non-secure caller could use, state what each gives the caller, and describe the fix.`,
+      code: FLAWED,
+      hints: [
+        'Go through the parameters one at a time. Which are used as an index, which are dereferenced, and which checks precede each use?',
+        "`salt_len` is a pointer into the caller's memory. How many times is it read, and can its target change between reads?",
+        'Where does `out` point, and who decided that? Where does `salt` point?',
+        'What does line `stats[slot]++` do when `slot` is 0x40000000?',
+      ],
+      solution: `1. **\`slot\` is never validated.** \`stats[slot]++\` increments an attacker-chosen word of secure memory (a write primitive, one increment per call), and \`key_store[slot]\` reads key material from an attacker-chosen location. *Fix:* reject \`slot >= 4\` before any use, and check the slot's permitted purpose.
 2. **\`salt_len\` is dereferenced without checking that it points to non-secure memory.** A secure address makes the function read secure data as a length. *Fix:* range-check the pointer, or pass the length by value.
 3. **Double fetch of \`*salt_len\`.** It is read for the bound, again for \`memcpy\` and again for \`kdf\`. A non-secure interrupt can enlarge it after the check, overflowing \`tmp\` on the secure stack (the classic stack overflow, in the most privileged code on the chip). *Fix:* read it once into a local.
 4. **\`salt\` is not range-checked.** Pointing it at secure memory mixes secure data into the output, which the caller receives. *Fix:* check the whole range is non-secure and readable.
 5. **\`out\` is not range-checked.** The caller chooses where 32 secure-privileged bytes are written. *Fix:* check 32 bytes are non-secure and writable.
 6. **\`tmp\` is not cleared**, and a zero-length salt is accepted without a decision on whether that is allowed. Clear temporaries; define the minimum.
 
-A corrected function has the shape of the \`sign_entry\` listing: validate the slot, copy the length by value, check both ranges with the hardware query, copy the salt in, derive into a secure temporary, copy 32 bytes out, clear.` },
+A corrected function has the shape of the \`sign_entry\` listing: validate the slot, copy the length by value, check both ranges with the hardware query, copy the salt in, derive into a secure temporary, copy 32 bytes out, clear.`,
+    },
     `## How you detect a weak boundary
 
 - List every entry point from the linker map or the import library. Does each have an owner, a purpose and a review record?
@@ -324,39 +409,120 @@ A corrected function has the shape of the \`sign_entry\` listing: validate the s
 ## Harder application
 
 Port the connected sensor to a RISC-V microcontroller that offers M-mode, U-mode and eight PMP entries, with no world-style extension. Sketch the design: which code runs in M-mode, how the RTOS kernel is affected by running in U-mode, which PMP entries you would lock at boot and what each covers, and how a signing request travels from an application task to the key and back. Then compare the result with the Armv8-M design on three points: the size of the trusted code, what a kernel bug in the normal world can reach, and what stays the same in the review of the request interface. State what you would look up in the chip manual before committing to the design.`,
-    { t: 'refs', items: [
-      { title: 'Arm: Armv8-M Architecture Reference Manual (DDI 0553)', url: 'https://developer.arm.com/documentation/ddi0553/latest', note: 'Authoritative for security states, attribution, gateway and return behaviour' },
-      { title: 'Arm: TrustZone technology for Armv8-M Architecture', url: 'https://developer.arm.com/documentation/100690/latest', note: 'Concept-level introduction' },
-      { title: 'Arm C Language Extensions, including the Armv8-M Security Extensions requirements on development tools (CMSE)', url: 'https://arm-software.github.io/acle/', note: 'Entry and call attributes, arm_cmse.h address-range checks' },
-      { title: 'Trusted Firmware-M documentation', url: 'https://trustedfirmware-m.readthedocs.io/' },
-      { title: 'OP-TEE documentation', url: 'https://optee.readthedocs.io/', note: 'Trusted OS for Cortex-A' },
-      { title: 'RISC-V International: ISA manual (privileged architecture, PMP chapter)', url: 'https://github.com/riscv/riscv-isa-manual' },
-      { title: 'CWE-822: Untrusted Pointer Dereference', url: 'https://cwe.mitre.org/data/definitions/822.html' },
-      { title: 'CWE-367: Time-of-check Time-of-use (TOCTOU) Race Condition', url: 'https://cwe.mitre.org/data/definitions/367.html' },
-      { title: 'CWE-441: Unintended Proxy or Intermediary ("Confused Deputy")', url: 'https://cwe.mitre.org/data/definitions/441.html' },
-      { title: 'CWE-1189: Improper Isolation of Shared Resources on System-on-a-Chip (SoC)', url: 'https://cwe.mitre.org/data/definitions/1189.html' },
-    ] },
+    {
+      t: 'refs',
+      items: [
+        {
+          title: 'Arm: Armv8-M Architecture Reference Manual (DDI 0553)',
+          url: 'https://developer.arm.com/documentation/ddi0553/latest',
+          note: 'Authoritative for security states, attribution, gateway and return behaviour',
+        },
+        {
+          title: 'Arm: TrustZone technology for Armv8-M Architecture',
+          url: 'https://developer.arm.com/documentation/100690/latest',
+          note: 'Concept-level introduction',
+        },
+        {
+          title:
+            'Arm C Language Extensions, including the Armv8-M Security Extensions requirements on development tools (CMSE)',
+          url: 'https://arm-software.github.io/acle/',
+          note: 'Entry and call attributes, arm_cmse.h address-range checks',
+        },
+        { title: 'Trusted Firmware-M documentation', url: 'https://trustedfirmware-m.readthedocs.io/' },
+        { title: 'OP-TEE documentation', url: 'https://optee.readthedocs.io/', note: 'Trusted OS for Cortex-A' },
+        {
+          title: 'RISC-V International: ISA manual (privileged architecture, PMP chapter)',
+          url: 'https://github.com/riscv/riscv-isa-manual',
+        },
+        { title: 'CWE-822: Untrusted Pointer Dereference', url: 'https://cwe.mitre.org/data/definitions/822.html' },
+        {
+          title: 'CWE-367: Time-of-check Time-of-use (TOCTOU) Race Condition',
+          url: 'https://cwe.mitre.org/data/definitions/367.html',
+        },
+        {
+          title: 'CWE-441: Unintended Proxy or Intermediary ("Confused Deputy")',
+          url: 'https://cwe.mitre.org/data/definitions/441.html',
+        },
+        {
+          title: 'CWE-1189: Improper Isolation of Shared Resources on System-on-a-Chip (SoC)',
+          url: 'https://cwe.mitre.org/data/definitions/1189.html',
+        },
+      ],
+    },
   ],
   quiz: [
-    { q: 'On an Armv8-M processor with the Security Extension, the non-secure RTOS kernel runs privileged. What can it do to memory attributed as Secure?', kind: 'arch', choices: [
-      { t: 'Nothing directly; any access faults', ok: true, why: 'Security state is a separate axis from privilege. Privileged non-secure code is still non-secure, and attribution is checked against the state of the code making the access.' },
-      { t: 'Read it but not write it, because privilege grants read access everywhere', why: 'Privilege is evaluated within a world, by that world\'s MPU. It gives no rights over memory attributed to the other world.' },
-      { t: 'Access it freely once it reprograms the SAU, because the kernel is privileged', why: 'The attribution unit is configurable only from the Secure state. Non-secure code, privileged or not, cannot change the map.' },
-      { t: 'Access it only while interrupts are disabled, because the check runs in an exception', why: 'Attribution is checked on every access by hardware, with no dependence on interrupt masking.' },
-    ] },
-    { q: 'Non-secure code branches to an address in the middle of a secure function, hoping to skip its checks. Why does this fail on Armv8-M?', kind: 'arch', choices: [
-      { t: 'Entry from non-secure code must land on a gateway instruction in NSC memory', ok: true, why: 'Any other secure destination raises a fault. The set of gateways is therefore the complete list of ways in.' },
-      { t: 'The secure function\'s address is hidden from the non-secure linker, so it cannot be found', why: 'Addresses are not secrets; they can be guessed or learned from a firmware image. The protection has to hold when the address is known.' },
-      { t: 'The non-secure MPU marks all secure addresses as execute-never by default', why: 'The non-secure MPU is under the control of non-secure privileged code, which the design does not trust. The rule is enforced by the processor\'s security-state logic.' },
-      { t: 'Secure functions verify the return address before doing any work, in software', why: 'A software check inside the function would be exactly what a mid-function jump skips. The enforcement happens in hardware at the branch.' },
-    ] },
-    { q: 'Which item most clearly does **not** belong in the secure world of a connected sensor?', kind: 'security', choices: [
-      { t: 'The TLS record parser handling data from the network', ok: true, why: 'It is large and processes hostile input. Placing it inside puts the most exposed code next to the keys; the secure side should perform only the private-key operation the handshake needs.' },
-      { t: 'The routine that verifies an update image before it is installed', why: 'If the normal world could bypass verification, a compromise would persist across reboots. This check has to survive that compromise.' },
-      { t: 'The anti-rollback counter and its update logic', why: 'A normal world able to lower the counter could reinstall an old vulnerable image, so the counter needs the same protection as verification.' },
-      { t: 'The code that measures the non-secure image and signs an attestation report', why: 'A report generated by the software it describes could be forged by that software after compromise. It must be produced from outside.' },
-    ] },
-    { q: 'What is wrong with this secure entry function, apart from anything about `slot`?', code: C`
+    {
+      q: 'On an Armv8-M processor with the Security Extension, the non-secure RTOS kernel runs privileged. What can it do to memory attributed as Secure?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Nothing directly; any access faults',
+          ok: true,
+          why: 'Security state is a separate axis from privilege. Privileged non-secure code is still non-secure, and attribution is checked against the state of the code making the access.',
+        },
+        {
+          t: 'Read it but not write it, because privilege grants read access everywhere',
+          why: "Privilege is evaluated within a world, by that world's MPU. It gives no rights over memory attributed to the other world.",
+        },
+        {
+          t: 'Access it freely once it reprograms the SAU, because the kernel is privileged',
+          why: 'The attribution unit is configurable only from the Secure state. Non-secure code, privileged or not, cannot change the map.',
+        },
+        {
+          t: 'Access it only while interrupts are disabled, because the check runs in an exception',
+          why: 'Attribution is checked on every access by hardware, with no dependence on interrupt masking.',
+        },
+      ],
+    },
+    {
+      q: 'Non-secure code branches to an address in the middle of a secure function, hoping to skip its checks. Why does this fail on Armv8-M?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'Entry from non-secure code must land on a gateway instruction in NSC memory',
+          ok: true,
+          why: 'Any other secure destination raises a fault. The set of gateways is therefore the complete list of ways in.',
+        },
+        {
+          t: "The secure function's address is hidden from the non-secure linker, so it cannot be found",
+          why: 'Addresses are not secrets; they can be guessed or learned from a firmware image. The protection has to hold when the address is known.',
+        },
+        {
+          t: 'The non-secure MPU marks all secure addresses as execute-never by default',
+          why: "The non-secure MPU is under the control of non-secure privileged code, which the design does not trust. The rule is enforced by the processor's security-state logic.",
+        },
+        {
+          t: 'Secure functions verify the return address before doing any work, in software',
+          why: 'A software check inside the function would be exactly what a mid-function jump skips. The enforcement happens in hardware at the branch.',
+        },
+      ],
+    },
+    {
+      q: 'Which item most clearly does **not** belong in the secure world of a connected sensor?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'The TLS record parser handling data from the network',
+          ok: true,
+          why: 'It is large and processes hostile input. Placing it inside puts the most exposed code next to the keys; the secure side should perform only the private-key operation the handshake needs.',
+        },
+        {
+          t: 'The routine that verifies an update image before it is installed',
+          why: 'If the normal world could bypass verification, a compromise would persist across reboots. This check has to survive that compromise.',
+        },
+        {
+          t: 'The anti-rollback counter and its update logic',
+          why: 'A normal world able to lower the counter could reinstall an old vulnerable image, so the counter needs the same protection as verification.',
+        },
+        {
+          t: 'The code that measures the non-secure image and signs an attestation report',
+          why: 'A report generated by the software it describes could be forged by that software after compromise. It must be produced from outside.',
+        },
+      ],
+    },
+    {
+      q: 'What is wrong with this secure entry function, apart from anything about `slot`?',
+      code: C`
 int32_t __attribute__((cmse_nonsecure_entry))
 get_pubkey_entry(uint32_t slot, uint8_t *out, const uint32_t *out_len)
 {
@@ -365,30 +531,97 @@ get_pubkey_entry(uint32_t slot, uint8_t *out, const uint32_t *out_len)
     if (*out_len < 64u) return -1;                            /* B */
     memcpy(out, pubkey[slot], *out_len);                      /* C */
     return 0;
-}`, kind: 'code', choices: [
-      { t: 'The length is fetched three times and may differ; C can read past the 64-byte key', ok: true, why: 'Lines A, B and C each re-read non-secure memory. Raising the value before C copies secure bytes beyond the public key to the caller. Read once into a local and copy exactly 64.' },
-      { t: 'A public key is being returned, and secure code must never output key material', why: 'Public keys are meant to be distributed. The question is how many bytes leave and from where, not that this value leaves.' },
-      { t: 'Line A checks `out` before line B checks the minimum, and the order makes the range check void', why: 'Either order would be fine if both used the same stable value. The defect is that the value can change between uses.' },
-      { t: '`out_len` is `const`, so the compiler caches the first read and the checks are skipped', why: '`const` forbids writes through this pointer in this function. It promises nothing about the memory staying constant, and the caller\'s world can change it at any time.' },
-    ] },
-    { q: 'A secure signing service is constant in its memory accesses and validates every argument, but its run time varies with the private key. A non-secure attacker has code execution and a hardware timer. What follows?', kind: 'security', choices: [
-      { t: 'The key can leak through timing measured from the normal world', ok: true, why: 'Isolation controls access to memory, not observation of duration. The caller can time each request precisely, so the service needs constant-time code.' },
-      { t: 'Nothing, because the timer is a non-secure peripheral and cannot observe secure execution', why: 'The timer keeps counting while secure code runs. Reading it before and after a call measures the call.' },
-      { t: 'Nothing, because the processor clears registers on return and that removes all leakage', why: 'Register clearing removes leftover values. Elapsed time is not held in a register that could be cleared.' },
-      { t: 'The attacker needs an oscilloscope first, because timing channels are physical attacks', why: 'Timing needs only a clock and the ability to trigger the operation, both of which on-chip software has.' },
-    ] },
-    { q: 'How does a RISC-V M-mode/U-mode design with PMP differ most from Armv8-M TrustZone for a team porting an RTOS?', kind: 'arch', choices: [
-      { t: 'The RTOS kernel must leave the top privilege level and run behind PMP', ok: true, why: 'There is one privilege ladder, and the monitor needs its highest rung. On Armv8-M the non-secure kernel keeps its privileged mode inside its own world.' },
-      { t: 'PMP entries protect only flash, so RAM-held keys need an external secure element', why: 'A PMP entry covers an address range with read, write and execute permissions, whatever memory type is mapped there.' },
-      { t: 'RISC-V has no trap mechanism, so the worlds must communicate through shared memory only', why: 'Environment calls, interrupts and exceptions all trap to a handler in a higher mode. That trap is how a request reaches the monitor.' },
-      { t: 'PMP rules are fixed in silicon by the chip vendor and cannot be set by boot code', why: 'PMP is programmed by machine-mode software through control and status registers; locking an entry is a software choice made at boot.' },
-    ] },
-    { q: 'A team adds a secure entry function `dbg_read_secure(addr, len, out)` to help factory test, and leaves it in the production image. Every pointer argument is correctly range-checked. What is the state of the isolation?', kind: 'concept', choices: [
-      { t: 'Defeated: the service performs the access the hardware forbids', ok: true, why: 'Validating `out` does not help when the purpose of the function is to copy secure memory out. The list of services is part of the boundary.' },
-      { t: 'Intact, because all arguments are validated and that is what the boundary requires', why: 'Argument checks stop a service being abused beyond its purpose. Here the purpose itself is the leak.' },
-      { t: 'Intact, because only code that knows the function exists can call it', why: 'Entry points are listed in the import library and visible in the image. Obscurity of a name is not a control.' },
-      { t: 'Weakened only for the address range the factory used, since other addresses were never tested', why: 'The function takes any address the caller supplies. What the factory happened to request does not limit what it will serve.' },
-    ] },
+}`,
+      kind: 'code',
+      choices: [
+        {
+          t: 'The length is fetched three times and may differ; C can read past the 64-byte key',
+          ok: true,
+          why: 'Lines A, B and C each re-read non-secure memory. Raising the value before C copies secure bytes beyond the public key to the caller. Read once into a local and copy exactly 64.',
+        },
+        {
+          t: 'A public key is being returned, and secure code must never output key material',
+          why: 'Public keys are meant to be distributed. The question is how many bytes leave and from where, not that this value leaves.',
+        },
+        {
+          t: 'Line A checks `out` before line B checks the minimum, and the order makes the range check void',
+          why: 'Either order would be fine if both used the same stable value. The defect is that the value can change between uses.',
+        },
+        {
+          t: '`out_len` is `const`, so the compiler caches the first read and the checks are skipped',
+          why: "`const` forbids writes through this pointer in this function. It promises nothing about the memory staying constant, and the caller's world can change it at any time.",
+        },
+      ],
+    },
+    {
+      q: 'A secure signing service is constant in its memory accesses and validates every argument, but its run time varies with the private key. A non-secure attacker has code execution and a hardware timer. What follows?',
+      kind: 'security',
+      choices: [
+        {
+          t: 'The key can leak through timing measured from the normal world',
+          ok: true,
+          why: 'Isolation controls access to memory, not observation of duration. The caller can time each request precisely, so the service needs constant-time code.',
+        },
+        {
+          t: 'Nothing, because the timer is a non-secure peripheral and cannot observe secure execution',
+          why: 'The timer keeps counting while secure code runs. Reading it before and after a call measures the call.',
+        },
+        {
+          t: 'Nothing, because the processor clears registers on return and that removes all leakage',
+          why: 'Register clearing removes leftover values. Elapsed time is not held in a register that could be cleared.',
+        },
+        {
+          t: 'The attacker needs an oscilloscope first, because timing channels are physical attacks',
+          why: 'Timing needs only a clock and the ability to trigger the operation, both of which on-chip software has.',
+        },
+      ],
+    },
+    {
+      q: 'How does a RISC-V M-mode/U-mode design with PMP differ most from Armv8-M TrustZone for a team porting an RTOS?',
+      kind: 'arch',
+      choices: [
+        {
+          t: 'The RTOS kernel must leave the top privilege level and run behind PMP',
+          ok: true,
+          why: 'There is one privilege ladder, and the monitor needs its highest rung. On Armv8-M the non-secure kernel keeps its privileged mode inside its own world.',
+        },
+        {
+          t: 'PMP entries protect only flash, so RAM-held keys need an external secure element',
+          why: 'A PMP entry covers an address range with read, write and execute permissions, whatever memory type is mapped there.',
+        },
+        {
+          t: 'RISC-V has no trap mechanism, so the worlds must communicate through shared memory only',
+          why: 'Environment calls, interrupts and exceptions all trap to a handler in a higher mode. That trap is how a request reaches the monitor.',
+        },
+        {
+          t: 'PMP rules are fixed in silicon by the chip vendor and cannot be set by boot code',
+          why: 'PMP is programmed by machine-mode software through control and status registers; locking an entry is a software choice made at boot.',
+        },
+      ],
+    },
+    {
+      q: 'A team adds a secure entry function `dbg_read_secure(addr, len, out)` to help factory test, and leaves it in the production image. Every pointer argument is correctly range-checked. What is the state of the isolation?',
+      kind: 'concept',
+      choices: [
+        {
+          t: 'Defeated: the service performs the access the hardware forbids',
+          ok: true,
+          why: 'Validating `out` does not help when the purpose of the function is to copy secure memory out. The list of services is part of the boundary.',
+        },
+        {
+          t: 'Intact, because all arguments are validated and that is what the boundary requires',
+          why: 'Argument checks stop a service being abused beyond its purpose. Here the purpose itself is the leak.',
+        },
+        {
+          t: 'Intact, because only code that knows the function exists can call it',
+          why: 'Entry points are listed in the import library and visible in the image. Obscurity of a name is not a control.',
+        },
+        {
+          t: 'Weakened only for the address range the factory used, since other addresses were never tested',
+          why: 'The function takes any address the caller supplies. What the factory happened to request does not limit what it will serve.',
+        },
+      ],
+    },
   ],
 };
 export const TESTED = { NS_RANGE };

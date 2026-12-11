@@ -115,8 +115,8 @@ export interface UartDecoded {
 export type I2cDriver = 'controller' | 'target';
 /** One step of an I2C transaction. Exactly one of start, stop, stretch, addr or byte is present. */
 export type I2cOp =
-  | { start: true; stop?: never; stretch?: never; addr?: never; byte?: never }
-  | { stop: true; start?: never; stretch?: never; addr?: never; byte?: never }
+  | { start: boolean; stop?: never; stretch?: never; addr?: never; byte?: never }
+  | { stop: boolean; start?: never; stretch?: never; addr?: never; byte?: never }
   | { stretch: number; start?: never; stop?: never; addr?: never; byte?: never }
   | { addr: number; rw?: number | boolean; ack?: boolean; start?: never; stop?: never; stretch?: never; byte?: never }
   | { byte: number; ack?: boolean; from?: I2cDriver; start?: never; stop?: never; stretch?: never; addr?: never };

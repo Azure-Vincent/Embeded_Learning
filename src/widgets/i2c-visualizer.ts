@@ -27,11 +27,11 @@ export type TargetMap = Record<number, I2cTarget | undefined>;
 
 /** One step of a controller's plan. Exactly one of start, stop, addr, write or read is present. */
 export type PlanStep =
-  | { start: true; stop?: never; addr?: never; write?: never; read?: never }
-  | { stop: true; start?: never; addr?: never; write?: never; read?: never }
+  | { start: boolean; stop?: never; addr?: never; write?: never; read?: never }
+  | { stop: boolean; start?: never; addr?: never; write?: never; read?: never }
   | { addr: number; rw: number; start?: never; stop?: never; write?: never; read?: never }
   | { write: number; start?: never; stop?: never; addr?: never; read?: never }
-  | { read: true; last?: boolean; start?: never; stop?: never; addr?: never; write?: never };
+  | { read: boolean; last?: boolean; start?: never; stop?: never; addr?: never; write?: never };
 export interface PlanOptions {
   /** Seconds the target holds SCL low after its address; 0 or absent for none. */
   stretch?: number;

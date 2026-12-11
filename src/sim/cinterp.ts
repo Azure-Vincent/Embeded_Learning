@@ -1093,11 +1093,434 @@ void __assert_fail(const char *expr);
 `;
 let preludeToks: SrcTok[] | null = null;
 
+// ---------------------------------------------------------------- values and compiled code
+/** An integer or pointer value at run time. */
+type Scalar = number | bigint;
+/**
+ * A C value at run time. Its representation is fixed by its C type when the program is compiled: integers of up
+ * to 32 bits and pointers are JS numbers, 64-bit integers are bigints, a struct or union passed by value is a
+ * copy of its bytes, and a void expression gives undefined.
+ */
+type Val = Scalar | Uint8Array | undefined;
+/** Compiled expression: evaluates it and returns its value. */
+type Ev = () => Val;
+/** Compiled expression whose value is a JS number: an address, or an integer of up to 32 bits. */
+type NumEv = () => number;
+/** Compiled statement. Returns 0 to fall through, 1 for break, 2 for continue, 3 for return. */
+type Stmt = () => number;
+type Load = (a: number) => Val;
+type Store = (a: number, v: Val) => void;
+/** Conversion of a value from one scalar type to another. */
+type Conv = (v: Val) => Scalar;
+/** A binary operator on two operands that were converted to a common type. */
+type BinFn = (x: Val, y: Val) => Scalar;
+/** A shift: the left operand keeps its own type, the count is always a number. */
+type ShiftFn = (x: Val, n: number) => Scalar;
+
+// Every closure the compiler emits is specialised for the one representation its operand type has (see Val), and
+// the C type checker guarantees it is never called with another. These helpers store such a closure under the
+// general signature the rest of the compiler uses; the casts are confined to them.
+const numOp = (f: (x: number, y: number) => Scalar): BinFn => f as BinFn;
+const bigOp = (f: (x: bigint, y: bigint) => Scalar): BinFn => f as BinFn;
+const scalarOp = (f: (x: Scalar, y: Scalar) => Scalar): BinFn => f as BinFn;
+const numShift = (f: (x: number, n: number) => Scalar): ShiftFn => f as ShiftFn;
+const bigShift = (f: (x: bigint, n: number) => Scalar): ShiftFn => f as ShiftFn;
+const numConv = (f: (v: number) => Scalar): Conv => f as Conv;
+const bigConv = (f: (v: bigint) => Scalar): Conv => f as Conv;
+const numStore = (f: (a: number, v: number) => void): Store => f as Store;
+const bigStore = (f: (a: number, v: bigint) => void): Store => f as Store;
+const bufStore = (f: (a: number, v: Uint8Array) => void): Store => f as Store;
+
+/** The types a value can have: arrays and function designators decay to pointers before they are used. */
+type ValTy = VoidType | IntType | PtrType | StructType;
+/**
+ * An expression as the parser builds it: its type plus the closures that evaluate it. Most fields are only
+ * present on some kinds of expression, and helpers copy nodes with the spread operator, so this is one record
+ * with optional fields rather than a union.
+ */
+interface Expr {
+  ty: CType;
+  /** evaluates the value; missing on arrays and function designators until rv() decays them */
+  ev?: Ev;
+  /** evaluates the address, for anything that has one */
+  addr?: NumEv;
+  /** true for an lvalue */
+  lv?: boolean;
+  line?: number;
+  /** the value, when it is known at compile time */
+  k?: Scalar;
+  /** the bytes of a string literal */
+  strlit?: number[];
+  /** the function a designator names, so that a direct call skips the address lookup */
+  fn?: Fn;
+  name?: string | null;
+  /** names a local variable directly, or a member/element of one: no interrupt handler can reach it */
+  localRoot?: boolean;
+  /** a parameter that was declared as an array (sizeof on it is a classic mistake) */
+  wasArray?: boolean;
+  /** an '=' that is not inside parentheses (warned about in conditions) */
+  assign?: boolean;
+  /** a comparison that is not inside parentheses (warned about under & | ^) */
+  isRel?: boolean;
+  /** never present: tells an expression apart from an InitList */
+  list?: undefined;
+}
+/** An expression that can be evaluated. */
+interface Valued extends Expr {
+  ev: Ev;
+}
+/** A value of a known value type, as the conversions take it. */
+interface TypedVal extends Valued {
+  ty: ValTy;
+}
+interface IntExpr extends Valued {
+  ty: IntType;
+  ev: () => Scalar;
+}
+interface PtrExpr extends Valued {
+  ty: PtrType;
+  ev: NumEv;
+}
+interface StructExpr extends Valued {
+  ty: StructType;
+  ev: () => Uint8Array;
+}
+interface VoidExpr extends Valued {
+  ty: VoidType;
+}
+/** An expression after rv(): its type is a value type and ev returns the representation that type has. */
+type RValue = IntExpr | PtrExpr | StructExpr | VoidExpr;
+/** An integer expression whose value is known at compile time. */
+interface ConstIntExpr extends IntExpr {
+  k: Scalar;
+}
+/** An expression that passed modifiable(): it has an address and a type that can be stored. */
+interface LValue extends Expr {
+  ty: ValTy;
+  addr: NumEv;
+}
+// rv() relies on this guard: an expression that has a value at all has one of the representation of its type.
+const hasValue = (n: Expr): n is RValue => !!n.ev;
+const isIntExpr = (n: RValue): n is IntExpr => n.ty.k === 'int';
+const isPtrExpr = (n: RValue): n is PtrExpr => n.ty.k === 'ptr';
+const isScalarExpr = (n: RValue): n is IntExpr | PtrExpr => n.ty.k === 'int' || n.ty.k === 'ptr';
+const isConstInt = (n: Expr): n is ConstIntExpr => n.k !== undefined && isInt(n.ty);
+
+/** A brace-enclosed initialiser list, and what one of its items is. */
+interface InitList {
+  list: InitItem[];
+  line: number;
+  ty?: undefined;
+  strlit?: undefined;
+}
+interface InitItem {
+  /** designators in front of the item: field names and array indices */
+  des: (string | number)[];
+  init: Init;
+}
+type Init = Expr | InitList;
+/** One store an initialiser performs: raw bytes of a string, or an evaluated value. */
+type InitOp = { off: number; bytes: number[] } | { off: number; st: Store; ev: Ev; bytes?: undefined };
+/** A compiled initialiser. 'ty' is the object type with the array size filled in from the initialiser. */
+interface InitCode {
+  ty: CType;
+  run(base: number): void;
+}
+
+interface Attrs {
+  /** __attribute__((interrupt)) or __attribute__((interrupt(n))) */
+  interrupt?: number | true;
+  packed?: boolean;
+}
+interface DeclSpec {
+  ty: CType;
+  storage: 'typedef' | 'static' | 'extern' | null;
+  attrs: Attrs;
+  line: number;
+}
+interface Declarator<C extends CType = CType> {
+  name: string | null;
+  ty: C;
+  line: number;
+  attrs: Attrs;
+}
+interface NamedDeclarator<C extends CType = CType> extends Declarator<C> {
+  name: string;
+}
+const isFuncDecl = (d: NamedDeclarator): d is NamedDeclarator<FuncType> => d.ty.k === 'func';
+/** A declarator before it is applied to its base type. */
+interface DeclPart {
+  name: string | null;
+  build(t: CType): CType;
+  line: number;
+  attrs: Attrs;
+}
+interface ParamList {
+  params: Param[];
+  varargs: boolean;
+  old: boolean;
+}
+type DeclSuffix = { arr: number | null; fn?: undefined } | { fn: ParamList };
+
+// Symbols of the ordinary name space. 'kind' discriminates.
+interface SymBase {
+  line?: number;
+  /** declared by the prelude, so the program may declare the name again */
+  prelude?: boolean;
+}
+interface TypedefSym extends SymBase {
+  kind: 'typedef';
+  ty: CType;
+}
+interface EnumSym extends SymBase {
+  kind: 'enum';
+  val: number;
+}
+interface FuncSym extends SymBase {
+  kind: 'func';
+  fn: Fn;
+}
+interface GlobalVarSym extends SymBase {
+  kind: 'var';
+  ty: CType;
+  g: Global;
+  off?: undefined;
+  wasArray?: undefined;
+}
+interface LocalVarSym extends SymBase {
+  kind: 'var';
+  ty: CType;
+  /** offset from the frame pointer: negative for locals, positive for parameters */
+  off: number;
+  wasArray?: boolean;
+  g?: undefined;
+}
+type Sym = TypedefSym | EnumSym | FuncSym | GlobalVarSym | LocalVarSym;
+
+/**
+ * A library function implemented in JS. The prelude declares every fixed parameter as an int or a pointer, so
+ * the arguments are JS numbers; only the variadic tail of the printf family can also hold 64-bit values, and
+ * format() reads those as number | bigint.
+ */
+type Native = (v: number[], t: CType[], line: number) => Val | void;
+/** A function of the program, or a library function. */
+interface Fn {
+  name: string;
+  ty: FuncType;
+  addr: number;
+  /** null until the definition is seen */
+  body: Stmt | null;
+  params: FnParam[];
+  argSize: number;
+  frameSize: number;
+  /** number of call sites in the body; each gets its own return address */
+  sites: number;
+  /** bytes of locals allocated so far while the body is parsed */
+  cur: number;
+  line: number;
+  endLine: number;
+  locals: LocalVar[];
+  native: Native | null;
+  userDefined?: boolean;
+  /** interrupt number from __attribute__((interrupt(n))), or true when no number was given */
+  isr?: number | true;
+  /** bytes of flash the function occupies; set when the program is linked */
+  size?: number;
+}
+interface FnParam {
+  name: string;
+  ty: CType;
+  /** offset inside the argument area */
+  slot: number;
+  /** offset from the frame pointer */
+  off: number;
+  st: Store;
+}
+interface LocalVar {
+  name: string;
+  ty: CType;
+  off: number;
+  line: number;
+}
+type Section = 'rodata' | 'data' | 'bss';
+/** A global or static variable. */
+interface Global {
+  name: string;
+  ty: CType;
+  addr: number;
+  init: InitCode | null;
+  line: number;
+  /** the function a static local belongs to */
+  fn: string | null;
+  /** set when the program is linked */
+  section?: Section;
+  size?: number;
+}
+interface StringLit {
+  addr: number;
+  bytes: number[];
+}
+interface Frame {
+  fn: Fn;
+  fp: number;
+  /** entered through an overwritten return address rather than a call */
+  hijacked?: boolean;
+}
+interface HeapBlock {
+  addr: number;
+  /** bytes the program asked for */
+  size: number;
+  /** bytes reserved */
+  cap: number;
+  free: boolean;
+  line: number;
+  freeLine: number;
+}
+/** Levels the test bench drives on the GPIO pins from tick t on. */
+interface GpioDrive {
+  t: number;
+  value: number;
+  mask: number;
+}
+/** A byte the test bench sends to the UART at tick t. */
+interface RxByte {
+  t: number;
+  b: number;
+}
+/** ADC samples per channel; _pos remembers how many of each channel were consumed. */
+interface AdcChannels {
+  [channel: number]: readonly number[];
+  _pos?: Record<number, number>;
+}
+
+// ---------------------------------------------------------------- public result types
+/** A compile error, run-time fault or warning, with the source line it belongs to (0 when there is none). */
+export interface Diagnostic {
+  line: number;
+  msg: string;
+}
+/** Levels driven on the 16 GPIO pins: a number drives all of them, mask selects the driven ones. */
+export type GpioLevel = number | { value?: number; mask?: number };
+export type UartRxInput =
+  | ByteSource
+  | { data: ByteSource; interval?: number; start?: number }
+  | [tick: number, data: ByteSource][];
+export type AdcInput = readonly number[] | { [channel: number]: readonly number[] };
+/** Inputs of one run; see run(). */
+export interface RunOptions {
+  stdin?: ByteSource | null;
+  gpioIn?: GpioLevel | [tick: number, level: GpioLevel][] | null;
+  uartRx?: UartRxInput | null;
+  adc?: AdcInput | null;
+  maxSteps?: number;
+  ticks?: number;
+  breakLine?: number;
+}
+/** Why a run ended: 'compile' means it never started. */
+export type StopReason = 'compile' | 'exit' | 'fault' | 'limit' | 'ticks' | 'break';
+export interface GpioSample {
+  tick: number;
+  value: number;
+}
+export interface Hijack {
+  from: string;
+  to: string;
+}
+/** A variable as the inspection views show it. */
+export interface VarInfo {
+  name: string;
+  addr: number;
+  size: number;
+  type: string;
+  decl: string;
+  value: string;
+}
+export interface GlobalInfo extends VarInfo {
+  section: string;
+  /** the function a static local belongs to, or null */
+  func: string | null;
+}
+export interface FunctionInfo {
+  name: string;
+  addr: number;
+  size: number;
+  line: number;
+}
+export interface FrameInfo {
+  func: string;
+  fp: number;
+  sp: number;
+  hijacked: boolean;
+  savedFp: number | null;
+  retAddr: number | null;
+  retSym: string | null;
+  params: VarInfo[];
+  locals: VarInfo[];
+}
+export interface SymbolInfo {
+  addr: number;
+  size: number;
+  type: string;
+  section: string;
+}
+export interface HeapBlockInfo {
+  addr: number;
+  size: number;
+  free: boolean;
+}
+export interface HexRow {
+  addr: number;
+  /** null where no memory is mapped */
+  bytes: (number | null)[];
+}
+/** Everything a run leaves behind. */
+export interface RunResult {
+  ok: boolean;
+  stdout: string;
+  uartTx: string;
+  /** exit code, or null when the program did not finish */
+  exit: number | null;
+  stopped: StopReason;
+  errors: Diagnostic[];
+  warnings: Diagnostic[];
+  steps: number;
+  ticks: number;
+  regs: RegMap;
+  line: number;
+  gpioTrace: GpioSample[];
+  irqCounts: { IRQ_UART_RX: number; IRQ_TIMER: number };
+  hijacks: Hijack[];
+  uart: { dropped: number; lost: number; overruns: number };
+  /** Little-endian value of 'size' bytes at addr without side effects (a bigint above 6 bytes); null if unmapped. */
+  readMem(addr: number, size?: number): number | bigint | null;
+  symbol(name: string): SymbolInfo | null;
+  sp: number;
+  fp: number;
+  globals: GlobalInfo[];
+  functions: FunctionInfo[];
+  frames: FrameInfo[];
+  heap: { start: number; top: number; blocks: HeapBlockInfo[] };
+  hexdump(addr: number, len?: number): HexRow[];
+}
+/** The part of a result that depends on how the run ended. */
+type RunOutcome = Pick<RunResult, 'ok' | 'exit' | 'stopped' | 'errors'>;
+interface CompileOptions {
+  /** struct layouts only: no main() needed */
+  declsOnly?: boolean;
+  forcePacked?: boolean;
+}
+interface Program {
+  exec(o?: RunOptions): RunResult;
+  structDefs: StructDef[];
+  warnings: Diagnostic[];
+  result(base: RunOutcome): RunResult;
+}
+
 // ---------------------------------------------------------------- compiler + machine
-function compile(source, opts = {}) {
-  const warnings = [],
-    warnSeen = new Set();
-  function warn(line, msg, kind) {
+function compile(source: string, opts: CompileOptions = {}): Program {
+  const warnings: Diagnostic[] = [],
+    warnSeen = new Set<string>();
+  function warn(line: number, msg: string, kind?: string): void {
     const k = line + '|' + (kind || msg);
     if (warnSeen.has(k) || warnings.length >= 100) return;
     warnSeen.add(k);
@@ -1111,7 +1534,7 @@ function compile(source, opts = {}) {
     sp = STACK_TOP,
     steps = 0,
     curLine = 0,
-    retVal,
+    retVal: Val,
     loading = false;
   let heapBase = SRAM_BASE,
     heapTop = SRAM_BASE,
@@ -1123,15 +1546,15 @@ function compile(source, opts = {}) {
   let maxSteps = 2000000,
     stopAt = -1,
     breakLine = -1;
-  const frames = [],
-    blocks = [],
-    fnByAddr = new Map(),
-    handlers = [null, null],
+  const frames: Frame[] = [],
+    blocks: HeapBlock[] = [],
+    fnByAddr = new Map<number, Fn>(),
+    handlers: (Fn | null)[] = [null, null],
     irqCounts = [0, 0];
-  const out = [],
-    uartTx = [],
-    gpioTrace = [];
-  let stdin = [],
+  const out: number[] = [],
+    uartTx: number[] = [],
+    gpioTrace: GpioSample[] = [];
+  let stdin: number[] = [],
     stdinPos = 0;
   const P = {
     dir: 0,
@@ -1150,21 +1573,26 @@ function compile(source, opts = {}) {
     adata: 0,
     abusy: 0,
   };
-  let rxSched = [],
+  let rxSched: RxByte[] = [],
     rxNext = 0,
-    gpioSched = [{ t: 0, value: 0, mask: 0 }],
+    gpioSched: GpioDrive[] = [{ t: 0, value: 0, mask: 0 }],
     gpioIdx = 0,
-    adcList = [],
-    adcByCh = null,
+    adcList: readonly number[] = [],
+    adcByCh: AdcChannels | null = null,
     adcPos = 0,
     adcLast = 0;
-  const rxFifo = [];
-  const stats = { txDropped: 0, txLost: 0, rxOverrun: 0, hijacks: [] };
+  const rxFifo: number[] = [];
+  const stats: { txDropped: number; txLost: number; rxOverrun: number; hijacks: Hijack[] } = {
+    txDropped: 0,
+    txLost: 0,
+    rxOverrun: 0,
+    hijacks: [],
+  };
 
-  const fault = (msg) => {
+  const fault: (msg: string) => never = (msg) => {
     throw new Halt('fault', msg);
   };
-  function busFault(a, n, write) {
+  function busFault(a: number, n: number, write: boolean): never {
     a >>>= 0;
     let why;
     if (a < 0x1000)
@@ -1181,13 +1609,13 @@ function compile(source, opts = {}) {
     else
       why =
         'nothing is mapped there (flash 0x08000000-0x0800FFFF, SRAM 0x20000000-0x2000FFFF, peripherals from 0x40000000)';
-    fault(`bus fault ${write ? 'writing' : 'reading'} ${n} byte${n === 1 ? '' : 's'} at ${hex8(a)} — ${why}`);
+    return fault(`bus fault ${write ? 'writing' : 'reading'} ${n} byte${n === 1 ? '' : 's'} at ${hex8(a)} — ${why}`);
   }
-  function findBlock(a) {
+  function findBlock(a: number): HeapBlock | null {
     // heap block whose header or payload contains a
     let lo = 0,
       hi = blocks.length - 1,
-      r = null;
+      r: HeapBlock | null = null;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
       if (blocks[mid].addr - 8 <= a) {
@@ -1197,7 +1625,7 @@ function compile(source, opts = {}) {
     }
     return r;
   }
-  function heapCheck(a, n, write) {
+  function heapCheck(a: number, n: number, write: boolean): void {
     const b = findBlock(a);
     if (!b) return;
     if (a >= b.addr && a + n <= b.addr + b.size) {
@@ -1214,7 +1642,7 @@ function compile(source, opts = {}) {
         'heapovf',
       );
   }
-  function rd(a, n) {
+  function rd(a: number, n: number): number {
     const o = a - SRAM_BASE;
     if (o >= 0 && o + n <= MEM_SIZE) {
       if (a < heapLim && a >= heapBase) heapCheck(a, n, false);
@@ -1237,7 +1665,7 @@ function compile(source, opts = {}) {
     }
     return busFault(a, n, false);
   }
-  function wr(a, n, v) {
+  function wr(a: number, n: number, v: number): void {
     const o = a - SRAM_BASE;
     if (o >= 0 && o + n <= MEM_SIZE) {
       if (a < heapLim && a >= heapBase) heapCheck(a, n, true);
@@ -1264,7 +1692,7 @@ function compile(source, opts = {}) {
     }
     busFault(a, n, true);
   }
-  function peek8(a) {
+  function peek8(a: number): number | null {
     // no side effects, null when unmapped
     a >>>= 0;
     if (a >= SRAM_BASE && a < STACK_TOP) return sram[a - SRAM_BASE];
@@ -1272,7 +1700,7 @@ function compile(source, opts = {}) {
     if (REG_NAME.has((a & ~3) >>> 0)) return (regPeek((a & ~3) >>> 0) >>> ((a & 3) * 8)) & 0xff;
     return null;
   }
-  function readMem(addr, size = 4) {
+  function readMem(addr: number, size = 4): number | bigint | null {
     let v = 0n;
     for (let i = size - 1; i >= 0; i--) {
       const b = peek8(addr + i);
@@ -1281,8 +1709,8 @@ function compile(source, opts = {}) {
     }
     return size > 6 ? v : Number(v);
   }
-  function cstr(a, what) {
-    const b = [];
+  function cstr(a: number, what?: string): number[] {
+    const b: number[] = [];
     if (a === 0) fault(`${what || 'a string function'} was given a NULL pointer`);
     for (;;) {
       const c = rd(a++, 1);
@@ -1294,22 +1722,22 @@ function compile(source, opts = {}) {
   }
 
   // ------------------------------------------------ peripherals
-  function gpioNow() {
+  function gpioNow(): GpioDrive {
     while (gpioIdx + 1 < gpioSched.length && gpioSched[gpioIdx + 1].t <= steps) gpioIdx++;
     return gpioSched[gpioIdx];
   }
-  function gpioIn() {
+  function gpioIn(): number {
     const g = gpioNow();
     return ((P.out & P.dir) | (~P.dir & ((g.value & g.mask) | (P.pull & ~g.mask)))) & 0xffff;
   }
-  function setOut(v) {
+  function setOut(v: number): void {
     v &= 0xffff;
     if (v !== P.out) {
       P.out = v;
       if (gpioTrace.length < 10000) gpioTrace.push({ tick: steps, value: v });
     }
   }
-  function regPeek(a) {
+  function regPeek(a: number): number {
     switch (a) {
       case 0x40000000:
         return P.dir;
@@ -1343,7 +1771,7 @@ function compile(source, opts = {}) {
         return 0;
     }
   }
-  function regRead(a, orig, n) {
+  function regRead(a: number, orig: number, n: number): number {
     switch (a) {
       case 0x4000000c:
       case 0x40000010:
@@ -1352,7 +1780,7 @@ function compile(source, opts = {}) {
         return 0;
       case 0x40001000: {
         P.overrun = 0;
-        return rxFifo.length ? rxFifo.shift() : 0;
+        return rxFifo.length ? rxFifo.shift()! : 0;
       }
       case 0x40003008:
         if (P.abusy)
@@ -1366,7 +1794,7 @@ function compile(source, opts = {}) {
         return regPeek(a);
     }
   }
-  function regWrite(a, v, orig, n) {
+  function regWrite(a: number, v: number, orig: number, n: number): void {
     if (a < 0x40000020 && a !== 0x40000010 && a !== 0x40000008 && v > 0xffff && REG_NAME.has(a))
       warn(
         curLine,
@@ -1449,7 +1877,7 @@ function compile(source, opts = {}) {
         busFault(orig, n, true);
     }
   }
-  function adcDone() {
+  function adcDone(): void {
     const ch = (P.actrl >> 4) & 15;
     let v;
     if (adcByCh) {
@@ -1468,7 +1896,7 @@ function compile(source, opts = {}) {
     P.adata = v & 0xfff;
     P.adone = 1;
   }
-  function rxArrive() {
+  function rxArrive(): void {
     while (rxNext < rxSched.length && rxSched[rxNext].t <= steps) {
       const b = rxSched[rxNext++].b;
       if (rxFifo.length >= UART_RX_FIFO) {
@@ -1482,7 +1910,7 @@ function compile(source, opts = {}) {
       } else rxFifo.push(b);
     }
   }
-  function dispatchIrq() {
+  function dispatchIrq(): void {
     const irq = rxFifo.length && P.uctrl & 2 && handlers[0] ? 0 : P.tstatus & 1 && P.tctrl & 4 && handlers[1] ? 1 : -1;
     if (irq < 0) {
       warn(
@@ -1496,12 +1924,12 @@ function compile(source, opts = {}) {
       saveRet = retVal;
     inIsr = true;
     irqCounts[irq]++;
-    callUser(handlers[irq], [], IRQ_RET);
+    callUser(handlers[irq]!, [], IRQ_RET);
     inIsr = false;
     curLine = saveLine;
     retVal = saveRet;
   }
-  function tick(line) {
+  function tick(line: number): void {
     curLine = line;
     if (++steps > maxSteps) throw new Halt('limit');
     if (P.tctrl & 1 && P.tcount > 0 && --P.tcount === 0) {
@@ -1531,7 +1959,7 @@ function compile(source, opts = {}) {
   }
 
   // ------------------------------------------------ calls
-  function callUser(f, vals, ra) {
+  function callUser(f: Fn, vals: Val[], ra: number): Val {
     if (!f.body) fault(`function '${f.name}' is declared but has no body`);
     const sp0 = sp,
       savedFp = fp;
@@ -1610,7 +2038,7 @@ function compile(source, opts = {}) {
     sp = sp0;
     return result;
   }
-  function fnAt(a) {
+  function fnAt(a: number): Fn {
     const f = fnByAddr.get(a);
     if (!f)
       fault(
@@ -1624,7 +2052,7 @@ function compile(source, opts = {}) {
   // ------------------------------------------------ typed load/store
   const asI = BigInt.asIntN,
     asU = BigInt.asUintN;
-  function loader(t, line) {
+  function loader(t: ValTy, line: number | undefined): Load {
     if (t.k === 'struct') {
       const n = sizeOf(t, line);
       return (a) => {
@@ -1634,7 +2062,7 @@ function compile(source, opts = {}) {
       };
     }
     if (t.k === 'void')
-      throw new CError(line, 'a void value cannot be read (cast the void* to a real pointer type first)');
+      throw new CError(line || 0, 'a void value cannot be read (cast the void* to a real pointer type first)');
     if (t.k === 'ptr') return (a) => rd(a, 4);
     switch (t.size) {
       case 1:
@@ -1649,31 +2077,31 @@ function compile(source, opts = {}) {
           : (a) => BigInt(rd(a, 4)) | (BigInt(rd(a + 4, 4)) << 32n);
     }
   }
-  function storer(t, line) {
+  function storer(t: CType, line: number): Store {
     if (t.k === 'struct') {
       const n = sizeOf(t, line);
-      return (a, v) => {
+      return bufStore((a, v) => {
         for (let i = 0; i < n; i++) wr(a + i, 1, v[i]);
-      };
+      });
     }
-    if (t.k === 'ptr') return (a, v) => wr(a, 4, v);
+    if (t.k === 'ptr') return numStore((a, v) => wr(a, 4, v));
     if (t.k !== 'int') throw new CError(line, `cannot store a value of type '${typeStr(t)}'`);
     switch (t.size) {
       case 1:
-        return (a, v) => wr(a, 1, v & 0xff);
+        return numStore((a, v) => wr(a, 1, v & 0xff));
       case 2:
-        return (a, v) => wr(a, 2, v & 0xffff);
+        return numStore((a, v) => wr(a, 2, v & 0xffff));
       case 4:
-        return (a, v) => wr(a, 4, v >>> 0);
+        return numStore((a, v) => wr(a, 4, v >>> 0));
       default:
-        return (a, v) => {
+        return bigStore((a, v) => {
           const u = asU(64, v);
           wr(a, 4, Number(u & 0xffffffffn));
           wr(a + 4, 4, Number(u >> 32n));
-        };
+        });
     }
   }
-  function fromBuf(t, line) {
+  function fromBuf(t: CType, line: number): (b: Uint8Array, o: number) => Val {
     // read a member out of a struct rvalue (Uint8Array)
     const n = sizeOf(t, line);
     if (t.k === 'struct') return (b, o) => b.slice(o, o + n);
@@ -1691,35 +2119,38 @@ function compile(source, opts = {}) {
     };
   }
   // value conversion from type `from` to type `to`; null means "no change needed"
-  function cv(from, to) {
-    if (to.k === 'void' || to.k === 'struct' || from.k === 'struct') return null;
+  function cv(from: ValTy, to: CType): Conv | null {
+    // Only void, integer, pointer and struct targets get here: nothing that is assigned, passed, returned or
+    // cast to can have array or function type.
+    if (!isScalar(to) || from.k === 'struct') return null;
     const f8 = is64(from),
       fs = from.k === 'int' && from.signed,
       fsz = from.k === 'ptr' ? 4 : from.size;
-    if (to.bool) return f8 ? (v) => (v !== 0n ? 1 : 0) : from.bool ? null : (v) => (v !== 0 ? 1 : 0);
+    if (to.k === 'int' && to.bool)
+      return f8 ? (v) => (v !== 0n ? 1 : 0) : from.k === 'int' && from.bool ? null : (v) => (v !== 0 ? 1 : 0);
     if (to.k === 'ptr') {
-      if (f8) return (v) => Number(asU(32, v));
-      return fs ? (v) => v >>> 0 : null;
+      if (f8) return bigConv((v) => Number(asU(32, v)));
+      return fs ? numConv((v) => v >>> 0) : null;
     }
     if (to.size === 8) {
-      if (f8) return fs === to.signed ? null : to.signed ? (v) => asI(64, v) : (v) => asU(64, v);
-      return to.signed || !fs ? (v) => BigInt(v) : (v) => asU(64, BigInt(v));
+      if (f8) return fs === to.signed ? null : to.signed ? bigConv((v) => asI(64, v)) : bigConv((v) => asU(64, v));
+      return to.signed || !fs ? numConv((v) => BigInt(v)) : numConv((v) => asU(64, BigInt(v)));
     }
     const wrap =
       to.size === 1
         ? to.signed
-          ? (v) => (v << 24) >> 24
-          : (v) => v & 0xff
+          ? (v: number) => (v << 24) >> 24
+          : (v: number) => v & 0xff
         : to.size === 2
           ? to.signed
-            ? (v) => (v << 16) >> 16
-            : (v) => v & 0xffff
+            ? (v: number) => (v << 16) >> 16
+            : (v: number) => v & 0xffff
           : to.signed
-            ? (v) => v | 0
-            : (v) => v >>> 0;
-    if (f8) return (v) => wrap(Number(asU(32, v)));
+            ? (v: number) => v | 0
+            : (v: number) => v >>> 0;
+    if (f8) return bigConv((v) => wrap(Number(asU(32, v))));
     if ((fsz < to.size && (!fs || to.signed)) || (fsz === to.size && fs === to.signed)) return null;
-    return wrap;
+    return numConv(wrap);
   }
 
   // ------------------------------------------------ parser state

@@ -1,19 +1,112 @@
 // Communication troubleshooting: a broken link, a symptom, a list of checks that each cost a step, then a diagnosis
 // and a fix. Waveforms and garbage text come from js/sim/signals.js; meter readings are scripted, illustrative values.
-import { h, clear, append } from '../core/dom.ts';
-import { uartEncode, uartDecode, i2cEncode, spiEncode, spiPeripheral, spiDecode, sample } from '../sim/signals.ts';
-import { drawWaves, waveBox, onResize } from './_wave.ts';
-import { runDecoder } from './logic-analyzer.ts';
+import { h, clear, append, type Child } from '../core/dom.ts';
+import {
+  uartEncode,
+  uartDecode,
+  i2cEncode,
+  spiEncode,
+  spiPeripheral,
+  spiDecode,
+  sample,
+  type Edge,
+  type Level,
+  type SpiEncoded,
+} from '../sim/signals.ts';
+import { drawWaves, waveBox, onResize, type WaveChannel, type WaveCursor } from './_wave.ts';
+import { runDecoder, type DecoderConfig } from './logic-analyzer.ts';
+import type { WidgetContext } from './types.ts';
 
-const codes = (t) => [...t].map((c) => c.charCodeAt(0));
-const hx = (b) => (b & 0xff).toString(16).toUpperCase().padStart(2, '0');
-const flat = (v) => [{ t: 0, v }];
+export type ScenarioId =
+  | 'tx-rx-swapped'
+  | 'baud-mismatch'
+  | 'no-pullups'
+  | 'wrong-address'
+  | 'spi-mode'
+  | 'no-common-ground'
+  | 'level-mismatch';
+/** A logic-analyser capture shown as evidence. */
+export interface WaveEvidence {
+  channels: WaveChannel[];
+  /** End of the time axis, seconds. */
+  t1?: number;
+  /** Run this decoder over the channels and annotate the result. */
+  decode?: DecoderConfig;
+  caption?: string;
+  /** 'narrowest' puts cursors A and B on the narrowest pulse of the first channel. */
+  cursors?: 'narrowest';
+}
+/** What the learner is shown: any mix of a meter reading, terminal output, prose and a capture. */
+export interface Evidence {
+  /** Reading and what it was measured across. */
+  meter?: [string, string];
+  term?: string;
+  text?: string;
+  wave?: WaveEvidence;
+  label?: string;
+}
+/** A test the learner can make. `short` is how its result is quoted back in diagnosis feedback. */
+export interface Check extends Evidence {
+  id: string;
+  label: string;
+  short: string;
+}
+/** An answer option for the diagnosis or the fix, with the feedback given when it is chosen. */
+export interface Choice {
+  id: string;
+  right?: boolean;
+  text: string;
+  fb: string;
+}
+export interface Diagnosis extends Choice {
+  /** Id of the check that rules this (wrong) diagnosis out. */
+  rule?: string;
+}
+export interface Scenario {
+  title: string;
+  setup: string;
+  symptom: Evidence;
+  checks: Check[];
+  diagnoses: Diagnosis[];
+  fixes: Choice[];
+}
+export interface Verdict {
+  ok: boolean;
+  msg: string;
+}
+export interface SpiModeSim {
+  sig: SpiEncoded;
+  peripheralSaw: number[];
+  controllerRead: number[];
+}
+export interface BaudGarbage {
+  edges: Edge[];
+  duration: number;
+  /** What the receiver decoded. */
+  bytes: number[];
+  framingErrors: number;
+}
+
+interface Props {
+  /** Show only this scenario, without the picker. */
+  scenario?: ScenarioId;
+}
+/** Progress through one list of options. `msg` is the feedback for the last pick. */
+interface PickState<M> {
+  tried: Set<string>;
+  locked: boolean;
+  msg: M | null;
+}
+
+const codes = (t: string): number[] => [...t].map((c) => c.charCodeAt(0));
+const hx = (b: number): string => (b & 0xff).toString(16).toUpperCase().padStart(2, '0');
+const flat = (v: Level): Edge[] => [{ t: 0, v }];
 /** What a terminal shows for received bytes: printable ASCII as is, everything else as a block. */
-export const termText = (bytes) =>
+export const termText = (bytes: readonly number[]): string =>
   bytes.map((b) => (b === 10 ? '\n' : b === 13 ? '' : b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '▒')).join('');
 
 /** Add short opposite-level pulses to an edge list at the given times (skipping any that would overlap an edge). */
-export function addGlitches(edges, times, width) {
+export function addGlitches(edges: readonly Edge[], times: readonly number[], width: number): Edge[] {
   const out = edges.map((e) => ({ ...e }));
   for (const t of times) {
     if (edges.some((e, i) => i > 0 && e.t >= t - width && e.t <= t + 2 * width)) continue;
@@ -24,7 +117,7 @@ export function addGlitches(edges, times, width) {
 }
 
 /** The SPI mode scenario, simulated: a controller in `ctrlMode` talks to a peripheral that only works in mode 0. */
-export function spiModeSim(ctrlMode) {
+export function spiModeSim(ctrlMode: number): SpiModeSim {
   const c = spiEncode({ mosi: [0x8f, 0x00], miso: [], mode: ctrlMode });
   const p = spiPeripheral(
     { cs: c.cs, sclk: c.sclk, mosi: c.mosi },
@@ -34,7 +127,7 @@ export function spiModeSim(ctrlMode) {
   return { sig: { ...c, miso: p.miso }, peripheralSaw: p.rx, controllerRead: d.miso };
 }
 /** The baud scenario, simulated: text sent at one rate and received at another. */
-export function baudGarbage(text, txBaud, rxBaud) {
+export function baudGarbage(text: string, txBaud: number, rxBaud: number): BaudGarbage {
   const u = uartEncode(codes(text), { baud: txBaud, idleBefore: 2 / rxBaud, idleAfter: 12 / rxBaud });
   const frames = uartDecode(u.edges, { baud: rxBaud });
   return {
@@ -46,8 +139,8 @@ export function baudGarbage(text, txBaud, rxBaud) {
 }
 
 // ---- evidence builders ----
-const W = (channels, extra = {}) => ({ channels, ...extra });
-const uartWave = (text, baud, name = 'TX') => {
+const W = (channels: WaveChannel[], extra: Omit<WaveEvidence, 'channels'> = {}): WaveEvidence => ({ channels, ...extra });
+const uartWave = (text: string, baud: number, name = 'TX') => {
   const u = uartEncode(codes(text), { baud, idleBefore: 2 / baud, idleAfter: 2 / baud });
   return { edges: u.edges, duration: u.duration, name };
 };
@@ -76,7 +169,7 @@ const gndNoisy = addGlitches(
 );
 const lvl = uartWave('AT', 9600);
 
-export const SCENARIOS = {
+export const SCENARIOS: Record<ScenarioId, Scenario> = {
   'tx-rx-swapped': {
     title: 'UART: nothing arrives',
     setup:
@@ -833,7 +926,7 @@ export const SCENARIOS = {
 };
 
 /** Feedback for a diagnosis, tied to the evidence the learner has (or has not) gathered. `seen` is a Set of check ids. */
-export function judgeDiagnosis(scenarioId, diagnosisId, seen) {
+export function judgeDiagnosis(scenarioId: ScenarioId, diagnosisId: string, seen: ReadonlySet<string>): Verdict {
   const sc = SCENARIOS[scenarioId],
     d = sc.diagnoses.find((x) => x.id === diagnosisId);
   if (!d) return { ok: false, msg: 'Unknown diagnosis.' };
@@ -848,16 +941,16 @@ export function judgeDiagnosis(scenarioId, diagnosisId, seen) {
   return { ok: false, msg: d.fb };
 }
 
-export default function mount(el, props = {}, ctx = {}) {
-  const fixed = SCENARIOS[props.scenario] ? props.scenario : null;
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
+  const fixed = props.scenario && SCENARIOS[props.scenario] ? props.scenario : null;
   clear(el);
   el.classList.add('protocol-debug');
-  const solved = {};
+  const solved: Partial<Record<ScenarioId, boolean>> = {};
   const picker = h('div', { class: 'pd-pick' });
   const stage = h('div', {});
   append(el, [fixed ? null : picker, stage]);
 
-  function drawPicker(current) {
+  function drawPicker(current: ScenarioId | null): void {
     clear(picker);
     append(picker, [
       h(
@@ -870,7 +963,7 @@ export default function mount(el, props = {}, ctx = {}) {
       h(
         'div',
         { class: 'w-tabs' },
-        Object.entries(SCENARIOS).map(([k, sc]) =>
+        (Object.entries(SCENARIOS) as [ScenarioId, Scenario][]).map(([k, sc]) =>
           h(
             'button',
             {
@@ -886,8 +979,8 @@ export default function mount(el, props = {}, ctx = {}) {
     ]);
   }
 
-  function evidence(c) {
-    const kids = [];
+  function evidence(c: Evidence): Child[] {
+    const kids: Child[] = [];
     if (c.meter)
       kids.push(
         h(
@@ -903,10 +996,10 @@ export default function mount(el, props = {}, ctx = {}) {
       const w = c.wave,
         box = waveBox(0, c.label || 'Capture');
       const dec = w.decode ? runDecoder(w.channels, w.decode, 'hex') : null;
-      let cursors = [];
+      let cursors: WaveCursor[] = [];
       if (w.cursors === 'narrowest') {
         const e = w.channels[0].edges;
-        let best = null;
+        let best: [number, number] | null = null;
         for (let i = 2; i < e.length; i++)
           if (!best || e[i].t - e[i - 1].t < best[1] - best[0] - 1e-12) best = [e[i - 1].t, e[i].t];
         if (best)
@@ -934,9 +1027,9 @@ export default function mount(el, props = {}, ctx = {}) {
     return kids;
   }
 
-  function run(id) {
+  function run(id: ScenarioId): void {
     const sc = SCENARIOS[id];
-    const seen = new Set();
+    const seen = new Set<string>();
     let steps = 0,
       diagnosed = false,
       done = false;
@@ -947,12 +1040,12 @@ export default function mount(el, props = {}, ctx = {}) {
     const checks = h('div', { class: 'pd-checks' });
     const diag = h('div', { class: 'pd-q' }),
       fix = h('div', { class: 'pd-q' });
-    const bump = (n) => {
+    const bump = (n: number): void => {
       steps += n;
       stepsOut.textContent = `Steps used: ${steps}`;
     };
 
-    const drawChecks = () => {
+    const drawChecks = (): void => {
       clear(checks);
       for (const c of sc.checks)
         checks.append(
@@ -981,7 +1074,12 @@ export default function mount(el, props = {}, ctx = {}) {
           ),
         );
     };
-    const options = (box, list, onPick, state) =>
+    const options = <T extends Choice>(
+      box: HTMLElement,
+      list: T[],
+      onPick: (o: T) => void,
+      state: PickState<unknown>,
+    ) =>
       h(
         'div',
         { class: 'opts' },
@@ -998,9 +1096,9 @@ export default function mount(el, props = {}, ctx = {}) {
           ),
         ),
       );
-    const dState = { tried: new Set(), locked: false, msg: null },
-      fState = { tried: new Set(), locked: false, msg: null };
-    function drawDiag() {
+    const dState: PickState<Verdict> = { tried: new Set(), locked: false, msg: null },
+      fState: PickState<Choice> = { tried: new Set(), locked: false, msg: null };
+    function drawDiag(): void {
       clear(diag);
       append(diag, [
         h('h3', {}, 'Diagnosis'),
@@ -1035,7 +1133,7 @@ export default function mount(el, props = {}, ctx = {}) {
           : null,
       ]);
     }
-    function drawFix() {
+    function drawFix(): void {
       clear(fix);
       if (!diagnosed) return;
       append(fix, [

@@ -3,6 +3,8 @@
 Course content is plain data in `src/content/<section>.ts`. A large section may split into
 `src/content/<section>/<part>.ts` files that the section file imports and concatenates.
 Run `node tests/validate.ts` after every change; it must print `OK`.
+Content is checked against the schema in `src/core/types.ts` by the compiler, so also run `npm run typecheck`: a
+mistyped block type, quiz kind or code status is reported at the line where it is written.
 
 ## Section module
 

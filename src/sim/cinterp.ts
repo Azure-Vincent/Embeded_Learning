@@ -32,6 +32,8 @@ export const REGISTERS = {
 export type RegName = keyof typeof REGISTERS;
 /** The value of every register, by name. */
 export type RegMap = Record<RegName, number>;
+const REG_NAMES = Object.keys(REGISTERS) as RegName[];
+const isRegName = (name: string): name is RegName => Object.hasOwn(REGISTERS, name);
 const REG_NAME = new Map(Object.entries(REGISTERS).map(([k, v]) => [v, k]));
 export const MAX_CALL_DEPTH = 1000;
 export const UART_TX_BUSY_TICKS = 4,
@@ -486,7 +488,21 @@ const PUNCT = [
   '}',
   '#',
 ];
-const ESC: Record<string, number> = { n: 10, t: 9, r: 13, 0: 0, a: 7, b: 8, f: 12, v: 11, e: 27, '\\': 92, "'": 39, '"': 34, '?': 63 };
+const ESC: Record<string, number> = {
+  n: 10,
+  t: 9,
+  r: 13,
+  0: 0,
+  a: 7,
+  b: 8,
+  f: 12,
+  v: 11,
+  e: 27,
+  '\\': 92,
+  "'": 39,
+  '"': 34,
+  '?': 63,
+};
 function lex(src: string, fixedLine?: number): SrcTok[] {
   const toks: SrcTok[] = [],
     n = src.length;
@@ -1201,6 +1217,7 @@ interface LValue extends Expr {
 }
 // rv() relies on this guard: an expression that has a value at all has one of the representation of its type.
 const hasValue = (n: Expr): n is RValue => !!n.ev;
+const hasEv = (n: Expr): n is Valued => !!n.ev;
 const isIntExpr = (n: RValue): n is IntExpr => n.ty.k === 'int';
 const isPtrExpr = (n: RValue): n is PtrExpr => n.ty.k === 'ptr';
 const isScalarExpr = (n: RValue): n is IntExpr | PtrExpr => n.ty.k === 'int' || n.ty.k === 'ptr';
@@ -1302,7 +1319,7 @@ type Sym = TypedefSym | EnumSym | FuncSym | GlobalVarSym | LocalVarSym;
  * the arguments are JS numbers; only the variadic tail of the printf family can also hold 64-bit values, and
  * format() reads those as number | bigint.
  */
-type Native = (v: number[], t: CType[], line: number) => Val | void;
+type Native = (v: number[], t: CType[], line: number) => Val;
 /** A function of the program, or a library function. */
 interface Fn {
   name: string;
@@ -1401,11 +1418,20 @@ export interface Diagnostic {
 }
 /** Levels driven on the 16 GPIO pins: a number drives all of them, mask selects the driven ones. */
 export type GpioLevel = number | { value?: number; mask?: number };
-export type UartRxInput =
-  | ByteSource
-  | { data: ByteSource; interval?: number; start?: number }
-  | [tick: number, data: ByteSource][];
-export type AdcInput = readonly number[] | { [channel: number]: readonly number[] };
+export type UartRxInput = ByteSource | UartRxStream | [tick: number, data: ByteSource][];
+export type AdcInput = number[] | { [channel: number]: readonly number[] };
+/** UART receive data sent at a fixed pace. */
+export interface UartRxStream {
+  data: ByteSource;
+  /** ticks between bytes; default UART_RX_INTERVAL */
+  interval?: number;
+  /** tick of the first byte; default one interval */
+  start?: number;
+}
+const isRxSchedule = (rx: UartRxInput): rx is [number, ByteSource][] =>
+  Array.isArray(rx) && rx.length > 0 && Array.isArray(rx[0]);
+const isRxStream = (rx: UartRxInput): rx is UartRxStream =>
+  typeof rx === 'object' && !Array.isArray(rx) && 'data' in rx && rx.data != null;
 /** Inputs of one run; see run(). */
 export interface RunOptions {
   stdin?: ByteSource | null;
@@ -1491,8 +1517,7 @@ export interface RunResult {
   irqCounts: { IRQ_UART_RX: number; IRQ_TIMER: number };
   hijacks: Hijack[];
   uart: { dropped: number; lost: number; overruns: number };
-  /** Little-endian value of 'size' bytes at addr without side effects (a bigint above 6 bytes); null if unmapped. */
-  readMem(addr: number, size?: number): number | bigint | null;
+  readMem: ReadMem;
   symbol(name: string): SymbolInfo | null;
   sp: number;
   fp: number;
@@ -1501,6 +1526,14 @@ export interface RunResult {
   frames: FrameInfo[];
   heap: { start: number; top: number; blocks: HeapBlockInfo[] };
   hexdump(addr: number, len?: number): HexRow[];
+}
+/**
+ * Little-endian value of 'size' bytes at addr, read without side effects; null if any byte is unmapped.
+ * Sizes above 6 bytes give a bigint.
+ */
+export interface ReadMem {
+  (addr: number, size?: 1 | 2 | 4): number | null;
+  (addr: number, size: number): number | bigint | null;
 }
 /** The part of a result that depends on how the run ended. */
 type RunOutcome = Pick<RunResult, 'ok' | 'exit' | 'stopped' | 'errors'>;
@@ -1700,6 +1733,8 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     if (REG_NAME.has((a & ~3) >>> 0)) return (regPeek((a & ~3) >>> 0) >>> ((a & 3) * 8)) & 0xff;
     return null;
   }
+  function readMem(addr: number, size?: 1 | 2 | 4): number | null;
+  function readMem(addr: number, size: number): number | bigint | null;
   function readMem(addr: number, size = 4): number | bigint | null {
     let v = 0n;
     for (let i = size - 1; i >= 0; i--) {
@@ -1984,7 +2019,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     retVal = undefined;
     let cur = f,
       hijacked = false;
-    let code = f.body();
+    const code = f.body();
     if (code !== 3 && f.ty.ret.k !== 'void' && f.name !== 'main') {
       warn(
         f.endLine,
@@ -2380,7 +2415,9 @@ function compile(source: string, opts: CompileOptions = {}): Program {
           continue;
         case 'float':
         case 'double':
-          err('floating point is not supported on Bench-MCU; use integer types (for example millivolts in an int)');
+          return err(
+            'floating point is not supported on Bench-MCU; use integer types (for example millivolts in an int)',
+          );
         case 'struct':
         case 'union':
           base = structSpec();
@@ -2522,8 +2559,8 @@ function compile(source: string, opts: CompileOptions = {}): Program {
   function paramList(): ParamList {
     // after '('
     const params: Param[] = [];
-    let varargs = false,
-      old = false;
+    let varargs = false;
+    const old = false;
     if (accept(')')) return { params, varargs, old: true };
     if (isId('void') && isP(')', 1)) {
       p += 2;
@@ -3468,10 +3505,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
                 ? bigConv((x) => (ty.signed && x === -(1n << 63n) ? ovf(line, 0, '-', x, x) : w(64, -x)))
                 : bigConv((x) => w(64, ~x));
           } else if (ty.signed)
-            f =
-              t.v === '-'
-                ? numConv((x) => (x === -2147483648 ? ovf(line, 0, '-', x, x) : -x))
-                : numConv((x) => ~x);
+            f = t.v === '-' ? numConv((x) => (x === -2147483648 ? ovf(line, 0, '-', x, x) : -x)) : numConv((x) => ~x);
           else f = t.v === '-' ? numConv((x) => -x >>> 0) : numConv((x) => ~x >>> 0);
           return fold({ ty, ev: () => f(e()), line }, n);
         }
@@ -3665,24 +3699,26 @@ function compile(source: string, opts: CompileOptions = {}): Program {
   }
 
   // ------------------------------------------------ statements
-  const NOP = () => 0;
-  function allocLocal(ty, line) {
-    const size = sizeOf(ty, line),
+  const NOP: Stmt = () => 0;
+  // Statements are only parsed inside a function body, so curFn is set in allocLocal, localDecl and statement.
+  function allocLocal(ty: CType, line: number): number {
+    const fn = curFn!,
+      size = sizeOf(ty, line),
       al = Math.min(alignOf(ty), 4);
-    curFn.cur = Math.ceil((curFn.cur + size) / al) * al;
-    return -curFn.cur;
+    fn.cur = Math.ceil((fn.cur + size) / al) * al;
+    return -fn.cur;
   }
-  function typedefSym(name, ty, line) {
+  function typedefSym(name: string, ty: CType, line: number): void {
     if (ty.k === 'int') ty = { ...ty, name };
     else if (ty.k === 'struct' && !ty.def.alias && !ty.def.name) ty.def.alias = name;
     define(name, { kind: 'typedef', ty }, line);
   }
-  function newGlobal(name, ty, line, isStatic) {
-    const g = { name, ty, addr: 0, init: null, line, fn: isStatic && curFn ? curFn.name : null };
+  function newGlobal(name: string, ty: CType, line: number, isStatic: boolean): Global {
+    const g: Global = { name, ty, addr: 0, init: null, line, fn: isStatic && curFn ? curFn.name : null };
     globals.push(g);
     return g;
   }
-  function globalInit(g, line) {
+  function globalInit(g: Global, line: number): void {
     const save = inConstInit,
       saveFn = curFn;
     inConstInit = true;
@@ -3693,17 +3729,17 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     g.ty = gi.ty;
     g.init = gi;
   }
-  function checkObject(ty, name, line) {
+  function checkObject(ty: CType, name: string, line: number): void {
     if (ty.k === 'void') err(`variable '${name}' cannot have type void`, line);
     if (ty.k === 'arr' && ty.n == null)
       err(`array '${name}' needs a size, or an initialiser to take its size from`, line);
     sizeOf(ty, line);
   }
-  function localDecl() {
-    const spec = declSpec(),
+  function localDecl(): Stmt {
+    const spec = declSpec()!, // the callers checked isTypeStart(), so there is a specifier
       line = spec.line;
     if (accept(';')) return NOP;
-    const inits = [];
+    const inits: (() => void)[] = [];
     for (;;) {
       const d = declarator(spec.ty, false);
       let ty = d.ty;
@@ -3711,7 +3747,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       else if (ty.k === 'func') declareFunc(d.name, ty, d.line);
       else if (spec.storage === 'extern') {
         const s = scopes[0].get(d.name);
-        if (!s || s.kind !== 'var') err(`'${d.name}' is declared extern but there is no such global`, d.line);
+        if (!s || s.kind !== 'var' || !s.g) err(`'${d.name}' is declared extern but there is no such global`, d.line);
         define(d.name, { kind: 'var', ty: s.ty, g: s.g }, d.line);
       } else if (spec.storage === 'static') {
         const g = newGlobal(d.name, ty, d.line, true);
@@ -3719,7 +3755,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
         checkObject(g.ty, d.name, d.line);
         define(d.name, { kind: 'var', ty: g.ty, g }, d.line);
       } else {
-        let gi = null;
+        let gi: InitCode | null = null;
         if (accept('=')) {
           gi = genInit(ty, parseInit(), d.line, true);
           ty = gi.ty;
@@ -3727,7 +3763,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
         checkObject(ty, d.name, d.line);
         const off = allocLocal(ty, d.line);
         define(d.name, { kind: 'var', ty, off }, d.line);
-        curFn.locals.push({ name: d.name, ty, off, line: d.line });
+        curFn!.locals.push({ name: d.name, ty, off, line: d.line });
         if (gi) inits.push(() => gi.run(fp + off));
       }
       if (!accept(',')) break;
@@ -3747,7 +3783,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       return 0;
     };
   }
-  function condition(what) {
+  function condition(what: string): () => boolean {
     expect('(', `after '${what}'`);
     const line = peek().line,
       e = expression();
@@ -3756,7 +3792,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     expect(')', `to close the ${what} condition`);
     return truth(e);
   }
-  function seq(list) {
+  function seq(list: Stmt[]): Stmt {
     const n = list.length;
     if (n === 0) return NOP;
     if (n === 1) return list[0];
@@ -3773,11 +3809,11 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       return 0;
     };
   }
-  function block(scope = true) {
+  function block(scope = true): Stmt {
     const open = peek().line;
     expect('{');
     if (scope) pushScope();
-    const list = [];
+    const list: Stmt[] = [];
     while (!isP('}')) {
       if (peek().t === 'eof') err("missing '}' — this block is never closed", open);
       list.push(statement());
@@ -3786,7 +3822,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     if (scope) popScope();
     return seq(list);
   }
-  function statement() {
+  function statement(): Stmt {
     const t = peek(),
       line = t.line;
     if (t.t === 'p') {
@@ -3864,8 +3900,8 @@ function compile(source: string, opts: CompileOptions = {}): Program {
           expect('(', "after 'for'");
           pushScope();
           let init = NOP,
-            c = null,
-            step = null;
+            c: (() => boolean) | null = null,
+            step: Ev | null = null;
           if (isTypeStart()) init = localDecl();
           else if (accept(';')) init = NOP;
           else {
@@ -3908,7 +3944,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
           return switchStmt();
         case 'case':
         case 'default':
-          err(`'${t.v}' must be directly inside the braces of a switch`);
+          return err(`'${t.v}' must be directly inside the braces of a switch`);
         case 'break':
           p++;
           expect(';');
@@ -3927,10 +3963,11 @@ function compile(source: string, opts: CompileOptions = {}): Program {
           };
         case 'return': {
           p++;
-          const rt = curFn.ty.ret;
+          const fn = curFn!,
+            rt = fn.ty.ret;
           if (accept(';')) {
-            if (rt.k !== 'void' && curFn.name !== 'main')
-              warn(line, `'return' with no value in '${curFn.name}', which should return ${typeStr(rt)}`);
+            if (rt.k !== 'void' && fn.name !== 'main')
+              warn(line, `'return' with no value in '${fn.name}', which should return ${typeStr(rt)}`);
             return () => {
               tick(line);
               retVal = is64(rt) ? 0n : 0;
@@ -3940,8 +3977,8 @@ function compile(source: string, opts: CompileOptions = {}): Program {
           const e = expression();
           expect(';');
           if (rt.k === 'void') {
-            if (e.ty.k !== 'void') err(`'${curFn.name}' returns void, so 'return' cannot have a value`, line);
-            const x = e.ev;
+            if (e.ty.k !== 'void') err(`'${fn.name}' returns void, so 'return' cannot have a value`, line);
+            const x = rvOrVoid(e).ev;
             return () => {
               tick(line);
               x();
@@ -3956,9 +3993,9 @@ function compile(source: string, opts: CompileOptions = {}): Program {
           };
         }
         case 'goto':
-          err("'goto' is not supported on Bench-MCU; use loops, break/continue or an early return");
+          return err("'goto' is not supported on Bench-MCU; use loops, break/continue or an early return");
         case 'else':
-          err("'else' without a matching 'if' (is there a stray ';' or a missing brace above?)");
+          return err("'else' without a matching 'if' (is there a stray ';' or a missing brace above?)");
         case '_Static_assert':
         case 'static_assert': {
           staticAssert();
@@ -3976,28 +4013,32 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       return 0;
     };
   }
-  function rvOrVoid(n) {
-    return n.ty.k === 'void' ? n : n.ty.k === 'arr' || n.ty.k === 'func' ? rv(n) : n;
+  function rvOrVoid(n: Expr): Valued {
+    const r = n.ty.k === 'void' ? n : n.ty.k === 'arr' || n.ty.k === 'func' ? rv(n) : n;
+    if (!hasEv(r)) return err('this expression has no value', n.line);
+    return r;
   }
-  function staticAssert() {
+  function staticAssert(): void {
     const line = toks[p++].line;
     expect('(');
     const v = constExpr();
     let msg = '';
     if (accept(',')) {
-      if (peek().t !== 'str') err('expected a message string');
-      msg = bytesToStr(toks[p++].v);
+      const m = peek();
+      if (m.t !== 'str') err('expected a message string');
+      msg = bytesToStr(m.v);
+      p++;
     }
     expect(')');
     expect(';');
     if (!v) err(`static assertion failed${msg ? ': ' + msg : ''}`, line);
   }
-  function switchStmt() {
+  function switchStmt(): Stmt {
     const line = toks[p++].line;
     expect('(', "after 'switch'");
     const e0 = rv(expression());
     expect(')');
-    if (!isInt(e0.ty)) err('switch needs an integer expression', line);
+    if (!isIntExpr(e0)) err('switch needs an integer expression', line);
     const e = promote(e0),
       ev = e.ev,
       big = is64(e.ty);
@@ -4005,17 +4046,17 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     p++;
     pushScope();
     switchDepth++;
-    const cases = new Map(),
-      list = [];
+    const cases = new Map<Scalar | string, number>(),
+      list: Stmt[] = [];
     let def = -1;
     while (!isP('}')) {
       if (peek().t === 'eof') err("missing '}' at the end of the switch", line);
       if (isId('case')) {
         const cl = toks[p++].line,
           ce = condExpr();
-        if (ce.k === undefined || !isInt(ce.ty)) err('a case label must be a constant integer', cl);
+        if (!isConstInt(ce)) err('a case label must be a constant integer', cl);
         expect(':', 'after the case value');
-        let k = conv(ce, e.ty).k;
+        let k: Scalar | string = conv(ce, e.ty).k!; // a constant stays a constant through conv()
         if (big) k = k.toString();
         if (cases.has(k)) err(`duplicate case value ${k}`, cl);
         cases.set(k, list.length);
@@ -4032,7 +4073,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     const n = list.length;
     return () => {
       tick(line);
-      let v = ev();
+      let v: Scalar | string = ev();
       if (big) v = v.toString();
       let i = cases.get(v);
       if (i === undefined) {
@@ -4048,7 +4089,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
   }
 
   // ------------------------------------------------ top level
-  function declareFunc(name, ty, line) {
+  function declareFunc(name: string, ty: FuncType, line: number): Fn {
     const old = scopes[0].get(name);
     if (old) {
       if (old.kind !== 'func')
@@ -4058,7 +4099,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
         err(`this declaration of '${name}' does not match its definition on line ${old.fn.line}`, line);
       return old.fn;
     }
-    const fn = {
+    const fn: Fn = {
       name,
       ty,
       addr: 0,
@@ -4077,7 +4118,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     scopes[0].set(name, { kind: 'func', fn, line, prelude: line === 0 });
     return fn;
   }
-  function functionDef(spec, d) {
+  function functionDef(spec: DeclSpec, d: NamedDeclarator<FuncType>): void {
     if (curFn) err('a function cannot be defined inside another function', d.line);
     const fn = declareFunc(d.name, d.ty, d.line);
     if (fn.body) err(`function '${d.name}' is already defined on line ${fn.line}`, d.line);
@@ -4118,7 +4159,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     fn.body = body;
     fn.frameSize = (fn.cur + 3) & ~3;
   }
-  function topLevel() {
+  function topLevel(): void {
     while (peek().t !== 'eof') {
       if (accept(';')) continue;
       if (isId('_Static_assert') || isId('static_assert')) {
@@ -4141,7 +4182,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       if (accept(';')) continue;
       for (let first = true; ; first = false) {
         const d = declarator(spec.ty, false);
-        if (d.ty.k === 'func' && spec.storage !== 'typedef') {
+        if (isFuncDecl(d) && spec.storage !== 'typedef') {
           if (first && isP('{')) {
             functionDef(spec, d);
             break;
@@ -4152,11 +4193,11 @@ function compile(source: string, opts: CompileOptions = {}): Program {
         } else if (spec.storage === 'typedef') typedefSym(d.name, d.ty, d.line);
         else {
           const old = scopes[0].get(d.name);
-          let g;
+          let g: Global;
           if (old && old.kind === 'var' && !old.prelude) {
             if (!sameType(old.ty, d.ty))
               err(`'${d.name}' was declared with a different type on line ${old.line}`, d.line);
-            g = old.g;
+            g = old.g!; // a variable in the file scope is a global
             if (isP('=') && g.init) err(`'${d.name}' is already defined on line ${old.line}`, d.line);
           } else {
             g = newGlobal(d.name, d.ty, d.line, false);
@@ -4164,7 +4205,8 @@ function compile(source: string, opts: CompileOptions = {}): Program {
           }
           if (accept('=')) {
             globalInit(g, d.line);
-            scopes[0].get(d.name).ty = g.ty;
+            const sym = scopes[0].get(d.name);
+            if (sym && sym.kind === 'var') sym.ty = g.ty;
           }
           if (spec.storage !== 'extern') checkObject(g.ty, d.name, d.line);
         }
@@ -4177,14 +4219,14 @@ function compile(source: string, opts: CompileOptions = {}): Program {
   }
 
   // ------------------------------------------------ library
-  function emit(bytes) {
+  function emit(bytes: ArrayLike<number>): void {
     for (let i = 0; i < bytes.length; i++) out.push(bytes[i]);
     if (out.length > 262144)
       fault('the program printed more than 256 KiB; stopping (is a print inside an endless loop?)');
   }
-  function format(fa, vals, tys, ai) {
-    const o = [];
-    const big = (i) => {
+  function format(fa: number, vals: readonly Scalar[], tys: CType[], ai: number): number[] {
+    const o: number[] = [];
+    const big = (i: number): bigint => {
       const v = vals[i];
       return typeof v === 'bigint' ? v : BigInt(v);
     };
@@ -4339,10 +4381,10 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       );
     return o;
   }
-  function putStr(a, bytes) {
+  function putStr(a: number, bytes: ArrayLike<number>): void {
     for (let i = 0; i < bytes.length; i++) wr((a + i) >>> 0, 1, bytes[i]);
   }
-  function malloc(n) {
+  function malloc(n: number): number {
     const size = Math.max(8, (n + 7) & ~7);
     for (let i = blocks.length - 1; i >= 0; i--) {
       const b = blocks[i];
@@ -4366,7 +4408,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     return addr;
   }
   let seed = 1;
-  const cmpBytes = (a, b, n, str) => {
+  const cmpBytes = (a: number, b: number, n: number, str: boolean): number => {
     for (let i = 0; i < n; i++) {
       const x = rd((a + i) >>> 0, 1),
         y = rd((b + i) >>> 0, 1);
@@ -4375,7 +4417,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     }
     return 0;
   };
-  const NATIVES = {
+  const NATIVES: Record<string, Native> = {
     printf: (v, t) => {
       const b = format(v[0], v, t, 1);
       emit(b);
@@ -4557,13 +4599,13 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     },
     __assert_fail: (v) => fault(`assertion failed: ${bytesToStr(cstr(v[0]))}`),
   };
-  const bytesRaw = (b) => String.fromCharCode(...b);
+  const bytesRaw = (b: number[]): string => String.fromCharCode(...b);
 
   // ------------------------------------------------ compile + link
   topLevel();
   const mainFn = functions.find((f) => f.name === 'main' && f.body);
   if (!opts.declsOnly && !mainFn) err('there is no main() function; execution starts at main', lastLine);
-  const align = (v, a) => Math.ceil(v / a) * a;
+  const align = (v: number, a: number): number => Math.ceil(v / a) * a;
   {
     let a = CODE_BASE;
     for (const f of functions) {
@@ -4600,7 +4642,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     }
     if (a > LIB_BASE) err('the constant data does not fit in the 64 KiB flash', lastLine);
     let d = SRAM_BASE;
-    for (const sec of ['data', 'bss'])
+    for (const sec of ['data', 'bss'] as const)
       for (const g of globals) {
         if (isConstType(g.ty) || (sec === 'data') !== !!g.init) continue;
         g.section = sec;
@@ -4648,14 +4690,14 @@ function compile(source: string, opts: CompileOptions = {}): Program {
   }
 
   // ------------------------------------------------ inspection helpers
-  const symName = (a) => {
+  const symName = (a: number): string | null => {
     const f = fnByAddr.get(a);
     if (f) return f.name;
     const g = globals.find((x) => x.addr === a);
     return g ? g.name : REG_NAME.get(a) || null;
   };
-  function fmtValue(ty, a, depth = 0) {
-    const n = ty.k === 'arr' || ty.k === 'struct' ? 0 : ty.k === 'ptr' ? 4 : ty.size;
+  function fmtValue(ty: CType, a: number, depth = 0): string {
+    const n = ty.k === 'arr' || ty.k === 'struct' || ty.k === 'func' ? 0 : ty.k === 'ptr' ? 4 : ty.size;
     switch (ty.k) {
       case 'int': {
         const raw = readMem(a, n);
@@ -4690,7 +4732,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
           return s + (cnt > 48 ? '…' : '') + '"';
         }
         if (depth > 1) return '[…]';
-        const parts = [];
+        const parts: string[] = [];
         for (let i = 0; i < Math.min(cnt, 16); i++) parts.push(fmtValue(ty.of, a + i * es, depth + 1));
         return `[${parts.join(', ')}${cnt > 16 ? ', …' : ''}]`;
       }
@@ -4701,7 +4743,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
         return '';
     }
   }
-  const describe = (name, ty, addr) => ({
+  const describe = (name: string, ty: CType, addr: number): VarInfo => ({
     name,
     addr,
     size: sizeOf(ty),
@@ -4709,7 +4751,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     decl: typeStr(ty, name),
     value: fmtValue(ty, addr),
   });
-  function snapshotFrames() {
+  function snapshotFrames(): FrameInfo[] {
     return frames
       .map((fr, i) => ({
         func: fr.fn.name,
@@ -4730,23 +4772,24 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       }))
       .reverse();
   }
-  function regs() {
-    const r = {};
-    for (const [name, a] of Object.entries(REGISTERS)) r[name] = regPeek(a) >>> 0;
+  function regs(): RegMap {
+    const r = {} as RegMap; // the loop fills in every register
+    for (const name of REG_NAMES) r[name] = regPeek(REGISTERS[name]) >>> 0;
     return r;
   }
-  function symbol(name) {
+  // The link step above gave every global its section and every global and function its size.
+  function symbol(name: string): SymbolInfo | null {
     const g = globals.find((x) => x.name === name);
-    if (g) return { addr: g.addr, size: g.size, type: typeStr(g.ty), section: g.section };
+    if (g) return { addr: g.addr, size: g.size!, type: typeStr(g.ty), section: g.section! };
     const f = functions.find((x) => x.name === name);
-    if (f) return { addr: f.addr, size: f.size, type: typeStr(f.ty), section: 'text' };
-    if (REGISTERS[name] != null)
-      return { addr: REGISTERS[name], size: 4, type: 'volatile uint32_t', section: 'peripheral' };
+    if (f) return { addr: f.addr, size: f.size!, type: typeStr(f.ty), section: 'text' };
+    if (isRegName(name)) return { addr: REGISTERS[name], size: 4, type: 'volatile uint32_t', section: 'peripheral' };
     return null;
   }
 
   // ------------------------------------------------ execution
-  function exec(o = {}) {
+  function exec(o: RunOptions = {}): RunResult {
+    const main = mainFn!; // compile() reported a missing main, except for declsOnly programs, which are never run
     stdin = toBytes(o.stdin);
     stdinPos = 0;
     if (o.maxSteps) maxSteps = o.maxSteps;
@@ -4755,7 +4798,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       if (stopAt >= maxSteps) maxSteps = stopAt + 1;
     }
     if (o.breakLine) breakLine = o.breakLine;
-    const gp = (v) =>
+    const gp = (v: GpioLevel): { value: number; mask: number } =>
       typeof v === 'number'
         ? { value: v & 0xffff, mask: 0xffff }
         : { value: (v.value || 0) & 0xffff, mask: (v.mask == null ? 0xffff : v.mask) & 0xffff };
@@ -4765,11 +4808,11 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     } else if (o.gpioIn != null) gpioSched = [{ t: 0, ...gp(o.gpioIn) }];
     if (o.uartRx != null) {
       const rx = o.uartRx;
-      if (Array.isArray(rx) && rx.length && Array.isArray(rx[0])) {
+      if (isRxSchedule(rx)) {
         for (const [t, s] of rx) toBytes(s).forEach((b, i) => rxSched.push({ t: t + i * UART_RX_INTERVAL, b }));
         rxSched.sort((a, b) => a.t - b.t);
       } else {
-        const data = typeof rx === 'object' && !Array.isArray(rx) && rx.data != null ? rx : { data: rx };
+        const data: UartRxStream = isRxStream(rx) ? rx : { data: rx };
         const iv = data.interval || UART_RX_INTERVAL,
           st = data.start != null ? data.start : iv;
         rxSched = toBytes(data.data).map((b, i) => ({ t: st + i * iv, b }));
@@ -4777,18 +4820,19 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     }
     if (Array.isArray(o.adc)) adcList = o.adc;
     else if (o.adc && typeof o.adc === 'object') adcByCh = { ...o.adc };
-    let exit = null,
-      stopped = 'exit',
-      error = null;
+    let exit: number | null = null,
+      stopped: StopReason = 'exit',
+      error: Diagnostic | null = null;
     try {
-      const r = callUser(mainFn, [0, 0], START_RET);
-      exit = mainFn.ty.ret.k === 'void' ? 0 : Number(r) | 0;
-      if (stopAt > 0) for (;;) tick(mainFn.endLine);
+      const r = callUser(main, [0, 0], START_RET);
+      exit = main.ty.ret.k === 'void' ? 0 : Number(r) | 0;
+      if (stopAt > 0) for (;;) tick(main.endLine);
     } catch (e) {
       if (e instanceof Halt) {
         stopped = e.kind;
-        if (e.kind === 'exit') exit = e.code | 0;
-        else if (e.kind === 'fault') error = { line: curLine, msg: e.msg };
+        if (e.kind === 'exit') exit = (e.code ?? 0) | 0;
+        else if (e.kind === 'fault')
+          error = { line: curLine, msg: e.msg! }; // fault() always passes a message
         else if (e.kind === 'limit')
           error = {
             line: curLine,
@@ -4807,7 +4851,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     if (stats.txLost) warn(0, `UART: ${stats.txLost} byte(s) were written while TX_READY was low and were lost`);
     return result({ ok: !error, exit, stopped, errors: error ? [error] : [] });
   }
-  function result(base) {
+  function result(base: RunOutcome): RunResult {
     return {
       ...base,
       stdout: bytesToStr(out),
@@ -4825,21 +4869,21 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       symbol,
       sp,
       fp,
-      globals: globals.map((g) => ({ ...describe(g.name, g.ty, g.addr), section: g.section, func: g.fn })),
+      globals: globals.map((g) => ({ ...describe(g.name, g.ty, g.addr), section: g.section!, func: g.fn })),
       functions: functions
         .filter((f) => !f.native && f.line > 0)
-        .map((f) => ({ name: f.name, addr: f.addr, size: f.size, line: f.line })),
+        .map((f) => ({ name: f.name, addr: f.addr, size: f.size!, line: f.line })),
       frames: snapshotFrames(),
       heap: {
         start: heapBase,
         top: heapTop,
         blocks: blocks.map((b) => ({ addr: b.addr, size: b.size, free: b.free })),
       },
-      hexdump(addr, len = 64) {
-        const rows = [];
+      hexdump(addr: number, len = 64): HexRow[] {
+        const rows: HexRow[] = [];
         addr = (addr & ~15) >>> 0;
         for (let a = addr; a < addr + len; a += 16) {
-          const bytes = [];
+          const bytes: (number | null)[] = [];
           for (let i = 0; i < 16; i++) bytes.push(peek8(a + i));
           rows.push({ addr: a, bytes });
         }
@@ -4891,9 +4935,9 @@ const KEYWORDS = new Set([
   '_Alignof',
 ]);
 
-function emptyResult(errors) {
-  const regs = {};
-  for (const k of Object.keys(REGISTERS)) regs[k] = 0;
+function emptyResult(errors: Diagnostic[]): RunResult {
+  const regs = {} as RegMap; // the loop fills in every register
+  for (const k of REG_NAMES) regs[k] = 0;
   return {
     ok: false,
     stdout: '',
@@ -4930,8 +4974,8 @@ function emptyResult(errors) {
  *   adc:    [samples in order] | { channel: [samples] }
  *   ticks:  run for exactly this many ticks (firmware with an endless main loop), then stop without an error
  */
-export function run(source, opts = {}) {
-  let prog;
+export function run(source: string, opts: RunOptions = {}): RunResult {
+  let prog: Program;
   try {
     prog = compile(String(source), {});
   } catch (e) {
@@ -4942,9 +4986,9 @@ export function run(source, opts = {}) {
   return prog.exec(opts);
 }
 
-const show = (s) => JSON.stringify(s.length > 400 ? s.slice(0, 400) + '…' : s);
-const hx = (n) => '0x' + (typeof n === 'bigint' ? n : n >>> 0).toString(16).toUpperCase();
-function firstDiff(exp, got) {
+const show = (s: string): string => JSON.stringify(s.length > 400 ? s.slice(0, 400) + '…' : s);
+const hx = (n: number | bigint): string => '0x' + (typeof n === 'bigint' ? n : n >>> 0).toString(16).toUpperCase();
+function firstDiff(exp: string, got: string): string {
   const e = exp.split('\n'),
     g = got.split('\n');
   for (let i = 0; i < Math.max(e.length, g.length); i++)
@@ -4952,13 +4996,56 @@ function firstDiff(exp, got) {
       return `first difference on output line ${i + 1}: expected ${e[i] === undefined ? 'nothing more' : show(e[i])}, got ${g[i] === undefined ? 'nothing more' : show(g[i])}`;
   return '';
 }
+/** Expected value of a register: the whole value, or only the bits selected by mask. */
+export type RegExpect = number | { value: number; mask: number };
+/**
+ * Expected memory contents after the run, at a global ('sym', plus 'offset') or at an absolute address.
+ * value: a string compares bytes, an array compares 'size'-byte elements, a number compares one value.
+ */
+export interface MemExpect {
+  sym?: string;
+  addr?: number;
+  offset?: number;
+  size?: number;
+  value: string | number | bigint | (number | bigint)[];
+}
+/** One c-lab test: the inputs of the run and what is expected afterwards. See runTest(). */
+export interface CTest {
+  /** label shown by the c-lab widget; runTest() does not read it */
+  name?: string;
+  stdin?: ByteSource | null;
+  gpioIn?: RunOptions['gpioIn'];
+  uartRx?: UartRxInput | null;
+  adc?: AdcInput | null;
+  ticks?: number;
+  maxSteps?: number;
+  stdout?: string;
+  stdoutIncludes?: string | string[];
+  exit?: number;
+  /** by register name; names are checked when the test runs */
+  regs?: Record<string, RegExpect>;
+  uartTx?: string;
+  uartTxIncludes?: string | string[];
+  mem?: MemExpect[];
+  /** the distinct values GPIO_OUT goes through, optionally only the bits in mask */
+  gpioTrace?: number[] | { mask: number; values: number[] };
+  /** true: the run must end in a fault; a string: and the fault message must contain it */
+  fault?: boolean | string;
+  noWarning?: string | string[];
+}
+export interface TestOutcome {
+  pass: boolean;
+  message: string;
+  result: RunResult;
+}
+
 /**
  * Run one c-lab test. test: inputs { stdin, gpioIn, uartRx, adc, ticks, maxSteps } and expectations
  * { stdout, stdoutIncludes, exit, regs, uartTx, uartTxIncludes, mem, gpioTrace, fault, noWarning }.
  * noWarning: string or list; the test fails if any simulator warning contains one of them (e.g. 'write-only').
  * Returns { pass, message, result }.
  */
-export function runTest(source, test = {}) {
+export function runTest(source: string, test: CTest = {}): TestOutcome {
   const r = run(source, {
     stdin: test.stdin,
     gpioIn: test.gpioIn,
@@ -4967,7 +5054,7 @@ export function runTest(source, test = {}) {
     ticks: test.ticks,
     maxSteps: test.maxSteps,
   });
-  const fails = [];
+  const fails: string[] = [];
   if (r.stopped === 'compile')
     return { pass: false, message: `does not compile — line ${r.errors[0].line}: ${r.errors[0].msg}`, result: r };
   const faulted = r.errors.length > 0;
@@ -4976,7 +5063,7 @@ export function runTest(source, test = {}) {
   if (test.fault && !faulted) fails.push('expected the program to stop with a fault, but it finished normally');
   if (typeof test.fault === 'string' && faulted && !r.errors[0].msg.includes(test.fault))
     fails.push(`expected a fault mentioning ${show(test.fault)}, got: ${r.errors[0].msg}`);
-  const trimEnd = (s) => String(s).replace(/\r\n/g, '\n').replace(/\s+$/, '');
+  const trimEnd = (s: string): string => String(s).replace(/\r\n/g, '\n').replace(/\s+$/, '');
   if (test.stdout != null) {
     const e = trimEnd(test.stdout),
       g = trimEnd(r.stdout);
@@ -4986,7 +5073,7 @@ export function runTest(source, test = {}) {
       );
   }
   if (test.stdoutIncludes != null)
-    for (const s of [].concat(test.stdoutIncludes))
+    for (const s of new Array<string>().concat(test.stdoutIncludes))
       if (!r.stdout.includes(s)) fails.push(`expected the output to contain ${show(s)}, got ${show(r.stdout)}`);
   if (test.exit != null && r.exit !== test.exit)
     fails.push(
@@ -4994,7 +5081,7 @@ export function runTest(source, test = {}) {
     );
   if (test.regs)
     for (const [name, want] of Object.entries(test.regs)) {
-      if (!(name in r.regs)) {
+      if (!isRegName(name)) {
         fails.push(`unknown register ${name} in test`);
         continue;
       }
@@ -5009,17 +5096,17 @@ export function runTest(source, test = {}) {
   if (test.uartTx != null && r.uartTx !== test.uartTx)
     fails.push(`expected UART transmit ${show(test.uartTx)}, got ${show(r.uartTx)}`);
   if (test.uartTxIncludes != null)
-    for (const s of [].concat(test.uartTxIncludes))
+    for (const s of new Array<string>().concat(test.uartTxIncludes))
       if (!r.uartTx.includes(s)) fails.push(`expected the UART output to contain ${show(s)}, got ${show(r.uartTx)}`);
   if (test.noWarning != null)
-    for (const s of [].concat(test.noWarning)) {
+    for (const s of new Array<string>().concat(test.noWarning)) {
       const w = r.warnings.find((x) => x.msg.includes(s));
       if (w) fails.push(`the simulator flagged a problem${w.line ? ` on line ${w.line}` : ''}: ${w.msg}`);
     }
   if (test.gpioTrace) {
     const mask = Array.isArray(test.gpioTrace) ? 0xffff : test.gpioTrace.mask,
       want = Array.isArray(test.gpioTrace) ? test.gpioTrace : test.gpioTrace.values;
-    const got = [];
+    const got: number[] = [];
     for (const g of r.gpioTrace) {
       const v = g.value & mask;
       if (!got.length ? true : got[got.length - 1] !== v) got.push(v);
@@ -5035,9 +5122,9 @@ export function runTest(source, test = {}) {
       fails.push(`the program has no global named '${m.sym}'`);
       continue;
     }
-    const addr = sym ? sym.addr + (m.offset || 0) : m.addr >>> 0,
+    const addr = sym ? sym.addr + (m.offset || 0) : (m.addr ?? 0) >>> 0,
       where = m.sym != null ? `'${m.sym}'` : hx(addr);
-    const cmp = (a, size, want, label) => {
+    const cmp = (a: number, size: number, want: number | bigint, label: string): void => {
       const got = r.readMem(a, size);
       if (got == null) {
         fails.push(`${label} at ${hx(a)} is not mapped memory`);
@@ -5051,7 +5138,7 @@ export function runTest(source, test = {}) {
     };
     if (typeof m.value === 'string') {
       const want = toBytes(m.value),
-        got = [];
+        got: (number | null)[] = [];
       for (let i = 0; i < want.length; i++) got.push(r.readMem(addr + i, 1));
       if (got.some((b, i) => b !== want[i]))
         fails.push(`expected ${where} to hold ${show(m.value)}, got ${show(bytesToStr(got.map((b) => b || 0)))}`);
@@ -5072,19 +5159,48 @@ export function runTest(source, test = {}) {
   };
 }
 
+export interface FieldInfo {
+  name: string;
+  type: string;
+  decl: string;
+  offset: number;
+  size: number;
+  align: number;
+  line: number;
+}
+/** A run of padding bytes inside a struct. */
+export interface Padding {
+  offset: number;
+  size: number;
+}
+export interface StructInfo {
+  name: string;
+  tag: string | null;
+  alias: string | null;
+  kind: 'struct' | 'union';
+  size: number;
+  align: number;
+  packed: boolean;
+  line: number;
+  fields: FieldInfo[];
+  padding: Padding[];
+}
+export type LayoutResult =
+  { ok: true; error: null; structs: StructInfo[] } | { ok: false; error: Diagnostic; structs: StructInfo[] };
+
 /**
  * Struct/union layouts of every struct defined in `source` (declarations only; no main needed).
  * Returns { ok, error, structs: [{ name, kind, size, align, packed, fields: [{name, type, decl, offset, size, align}], padding: [{offset, size}] }] }
  */
-export function layoutOf(source, { packed = false } = {}) {
-  let prog;
+export function layoutOf(source: string, { packed = false }: { packed?: boolean } = {}): LayoutResult {
+  let prog: Program;
   try {
     prog = compile(String(source), { declsOnly: true, forcePacked: packed });
   } catch (e) {
     if (e instanceof CError) return { ok: false, error: { line: e.line, msg: e.message }, structs: [] };
     throw e;
   }
-  const structs = prog.structDefs.map((d) => {
+  const structs = prog.structDefs.map((d): StructInfo => {
     const fields = d.fields.map((f) => ({
       name: f.name || '(anonymous)',
       type: typeStr(f.ty),
@@ -5110,8 +5226,8 @@ export function layoutOf(source, { packed = false } = {}) {
   return { ok: true, error: null, structs };
 }
 /** Gaps between fields and at the tail: [{offset, size}] */
-export function paddingOf(fields, size) {
-  const pad = [];
+export function paddingOf(fields: readonly Padding[], size: number): Padding[] {
+  const pad: Padding[] = [];
   let at = 0;
   for (const f of [...fields].sort((a, b) => a.offset - b.offset)) {
     if (f.offset > at) pad.push({ offset: at, size: f.offset - at });

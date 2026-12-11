@@ -5,16 +5,29 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { run, runTest, layoutOf, layoutStruct, REGISTERS } from '../src/sim/cinterp.ts';
+import {
+  run,
+  runTest,
+  layoutOf,
+  layoutStruct,
+  REGISTERS,
+  type RunOptions,
+  type RunResult,
+} from '../src/sim/cinterp.ts';
 
-const main = (body, pre = '') =>
+const main = (body: string, pre = ''): string =>
   `#include <stdio.h>\n#include <stdint.h>\n#include <string.h>\n${pre}\nint main(void) {\n${body}\nreturn 0;\n}\n`;
-const out = (src, opts) => {
+const out = (src: string, opts?: RunOptions): string => {
   const r = run(src, opts);
   assert.deepEqual(r.errors, [], 'unexpected error');
   return r.stdout;
 };
-const hasWarn = (r, re) => r.warnings.some((w) => re.test(w.msg));
+const hasWarn = (r: RunResult, re: RegExp): boolean => r.warnings.some((w) => re.test(w.msg));
+/** The value of a lookup that the test expects to succeed. */
+const must = <T>(v: T | null | undefined): T => {
+  assert.ok(v != null, 'expected a value, got ' + v);
+  return v;
+};
 
 // ---------------------------------------------------------------- basics
 test('hello world, exit code, step count', () => {
@@ -457,15 +470,15 @@ test('globals: .data and .bss in SRAM, const and strings in flash, statics keep 
     'int counter = 5;\nint zeroed[4];\nconst uint8_t table[4] = {1, 2, 3, 4};\nstatic const char *msg = "hi";\nint next(void) { static int n = 100; return n++; }';
   const r = run(main('next(); next(); printf("%d %d %d %s %d", counter, zeroed[3], table[2], msg, next());', pre));
   assert.equal(r.stdout, '5 0 3 hi 102');
-  assert.equal(r.symbol('counter').addr, 0x20000000);
-  assert.equal(r.symbol('counter').section, 'data');
-  assert.equal(r.symbol('zeroed').section, 'bss');
-  assert.ok(r.symbol('zeroed').addr > r.symbol('counter').addr);
-  assert.equal(r.symbol('table').addr >>> 16, 0x0800);
-  assert.equal(r.readMem(r.symbol('table').addr, 4), 0x04030201);
-  assert.equal(r.symbol('main').addr >>> 16, 0x0800);
+  assert.equal(must(r.symbol('counter')).addr, 0x20000000);
+  assert.equal(must(r.symbol('counter')).section, 'data');
+  assert.equal(must(r.symbol('zeroed')).section, 'bss');
+  assert.ok(must(r.symbol('zeroed')).addr > must(r.symbol('counter')).addr);
+  assert.equal(must(r.symbol('table')).addr >>> 16, 0x0800);
+  assert.equal(r.readMem(must(r.symbol('table')).addr, 4), 0x04030201);
+  assert.equal(must(r.symbol('main')).addr >>> 16, 0x0800);
   assert.equal(r.symbol('nope'), null);
-  assert.equal(r.globals.find((g) => g.name === 'counter').value, '5');
+  assert.equal(must(r.globals.find((g) => g.name === 'counter')).value, '5');
 });
 test('uninitialised locals hold leftover stack bytes from an earlier call', () => {
   const pre = 'void dirty(void) { int secret = 0x5EC2E7; (void)secret; }\nint peek(void) { int x; return x; }';
@@ -511,7 +524,7 @@ test('return address overwritten with another function address continues there',
   const pre =
     'void unlock(void) { printf("UNLOCKED\\n"); exit(0); }\nvoid check(void) {\n  char buf[8];\n  gets(buf);\n}';
   const probe = run(main('check();', pre));
-  const a = probe.symbol('unlock').addr;
+  const a = must(probe.symbol('unlock')).addr;
   const payload =
     'A'.repeat(12) + String.fromCharCode(a & 255, (a >> 8) & 255, (a >> 16) & 255, (a >> 24) & 255) + '\n';
   const r = run(main('check();\nprintf("normal return\\n");', pre), { stdin: payload });
@@ -540,8 +553,8 @@ test('frames snapshot at a breakpoint lists locals, parameters and the return ad
     ['leaf', 'main'],
   );
   const f = r.frames[0];
-  assert.equal(f.locals.find((l) => l.name === 'local').value, '42 (0x2A)');
-  assert.equal(f.locals.find((l) => l.name === 'buf').value, '"abc\\0"');
+  assert.equal(must(f.locals.find((l) => l.name === 'local')).value, '42 (0x2A)');
+  assert.equal(must(f.locals.find((l) => l.name === 'buf')).value, '"abc\\0"');
   assert.equal(f.params[0].value, '21 (0x15)');
   assert.equal(f.retSym, 'main');
   assert.equal(f.params[0].addr, f.fp + 8);
@@ -827,7 +840,7 @@ test('__attribute__((interrupt)) handler is attached by the simulator', () => {
 test('interrupt between statements causes a lost update; irq_disable protects it', () => {
   const pre = 'volatile int shared = 0;\nvoid timer_isr(void) { TIM_STATUS = 1; shared = shared + 1; }\n';
   const body = (
-    guard,
+    guard: boolean,
   ) => `irq_attach(IRQ_TIMER, timer_isr); TIM_LOAD = 11; TIM_CTRL = TIM_ENABLE | TIM_AUTO_RELOAD | TIM_IRQ_EN;
     int mine = 0;
     for (int i = 0; i < 200; i++) { ${guard ? 'irq_disable();' : ''} int tmp = shared; tmp = tmp + 1; shared = tmp; ${guard ? 'irq_enable();' : ''} mine++; }
@@ -847,13 +860,13 @@ test('interrupt between statements causes a lost update; irq_disable protects it
 const RMW_PRE =
   'volatile uint32_t counter = 0;\nvolatile uint32_t isr_runs = 0;\nvoid timer_isr(void) { TIM_STATUS = TIM_EXPIRED; counter++; isr_runs++; }\n';
 const rmwBody = (
-  stmt,
+  stmt: string,
 ) => `irq_attach(IRQ_TIMER, timer_isr); TIM_LOAD = 9; TIM_CTRL = TIM_ENABLE | TIM_AUTO_RELOAD | TIM_IRQ_EN;
   uint32_t mine = 0;
   while (mine < 400) { ${stmt} mine++; }
   irq_disable(); TIM_CTRL = 0;
   printf("%u %u %u", counter, mine, isr_runs);`;
-const rmwLost = (stmt) => {
+const rmwLost = (stmt: string) => {
   const r = run(main(rmwBody(stmt), RMW_PRE));
   assert.deepEqual(r.errors, []);
   const [c, m, i] = r.stdout.split(' ').map(Number);
@@ -876,10 +889,10 @@ test('read-modify-write through a pointer and a struct member is interruptible t
   const pre =
     'typedef struct { volatile uint32_t n; uint32_t isr; } stats_t;\nstats_t st;\nstats_t *sp = &st;\nvoid timer_isr(void) { TIM_STATUS = 1; sp->n = sp->n + 1; st.isr++; }\n';
   const body = (
-    stmt,
+    stmt: string,
   ) => `irq_attach(IRQ_TIMER, timer_isr); TIM_LOAD = 9; TIM_CTRL = 7; volatile uint32_t *p = &st.n; uint32_t mine = 0; uint32_t local = 0;
     while (mine < 400) { ${stmt} mine++; } irq_disable(); TIM_CTRL = 0; printf("%u %u %u", st.n + local, mine, st.isr);`;
-  const lost = (stmt) => {
+  const lost = (stmt: string) => {
     const [c, m, i] = out(main(body(stmt), pre))
       .split(' ')
       .map(Number);
@@ -895,12 +908,12 @@ test('GPIO_OUT |= bit in main loses an edge made by an ISR; GPIO_SET does not', 
   const pre =
     'volatile uint32_t isr_runs = 0;\nvoid timer_isr(void) { TIM_STATUS = TIM_EXPIRED; GPIO_TOGGLE = 1u << 1; isr_runs++; }\n';
   const body = (
-    set,
-    clr,
+    set: string,
+    clr: string,
   ) => `GPIO_DIR = 3; irq_attach(IRQ_TIMER, timer_isr); TIM_LOAD = 9; TIM_CTRL = TIM_ENABLE | TIM_AUTO_RELOAD | TIM_IRQ_EN;
     for (int i = 0; i < 300; i++) { ${set} ${clr} }
     irq_disable(); TIM_CTRL = 0; printf("%u %u", isr_runs & 1u, (GPIO_OUT >> 1) & 1u);`;
-  const check = (set, clr) => {
+  const check = (set: string, clr: string) => {
     const [parity, pin] = out(main(body(set, clr), pre))
       .split(' ')
       .map(Number);
@@ -914,7 +927,7 @@ test('GPIO_OUT |= bit in main loses an edge made by an ISR; GPIO_SET does not', 
   );
 });
 test('a read-modify-write of a memory object costs two ticks, of a local one', () => {
-  const steps = (stmt) => run(main(`int local = 0; ${stmt}`, 'int global = 0;')).steps;
+  const steps = (stmt: string): number => run(main(`int local = 0; ${stmt}`, 'int global = 0;')).steps;
   assert.equal(steps('global++;') - steps('local++;'), 1);
   assert.equal(steps('global = global + 1;') - steps('global = local + 1;'), 1);
 });
@@ -992,11 +1005,11 @@ test('ticks: main returning early still lets interrupts run until the budget end
   const r = run(main('irq_attach(IRQ_TIMER, timer_isr); TIM_LOAD = 100; TIM_CTRL = 7;', pre), { ticks: 1000 });
   assert.equal(r.stopped, 'ticks');
   assert.equal(r.exit, 0);
-  assert.equal(r.readMem(r.symbol('n').addr, 4), 9);
+  assert.equal(r.readMem(must(r.symbol('n')).addr, 4), 9);
 });
 
 // ---------------------------------------------------------------- compile errors
-const cerr = (src) => {
+const cerr = (src: string) => {
   const r = run(src);
   assert.equal(r.stopped, 'compile', 'expected a compile error, got: ' + JSON.stringify(r.errors) + r.stdout);
   assert.equal(r.ok, false);
@@ -1238,8 +1251,9 @@ const CROSS = {
 };
 const CROSS_PRE =
   '#include <stddef.h>\n#include <stdlib.h>\n#define SQ(x) ((x) * (x))\n#define MAX(a, b) ((a) > (b) ? (a) : (b))\n#define BIT(n) (1u << (n))\n#define ARRAY_LEN(a) ((int)(sizeof(a) / sizeof((a)[0])))\n#define STR(x) #x\nstatic const int tbl[] = {1, 2, 3, 4, 5};\nstatic int sq(int v) { return v * v; }\nstatic int neg(int v) { return -v; }\nstatic int apply(int (*f)(int), int v) { return f(v); }\nstatic int gcd(int a, int b) { return b ? gcd(b, a % b) : a; }\nstatic unsigned collatz(unsigned n) { unsigned steps = 0; while (n != 1) { n = (n & 1) ? 3 * n + 1 : n / 2; steps++; } return steps; }';
-let gccDir = null;
-function gccRun(src) {
+/** Scratch directory for gcc; null until first use, false when gcc is not installed. */
+let gccDir: string | false | null = null;
+function gccRun(src: string): string | null {
   if (gccDir === false) return null;
   try {
     if (!gccDir) {

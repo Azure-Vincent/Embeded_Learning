@@ -134,9 +134,10 @@ function checkCLab(w: string, p: WidgetProps): void {
       continue;
     }
     if (!r.pass) E(w, `c-lab solution fails test "${t.name || ''}": ${r.message}`);
-    if (p.starter && p.starter !== p.solution) {
+    const starter = p.starter;
+    if (starter && starter !== p.solution) {
       try {
-        if (tests.every((tt) => cinterp.runTest(p.starter, tt).pass)) W(w, 'c-lab starter already passes every test');
+        if (tests.every((tt) => cinterp.runTest(starter, tt).pass)) W(w, 'c-lab starter already passes every test');
       } catch {
         /* fine */
       }

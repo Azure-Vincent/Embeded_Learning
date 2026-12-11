@@ -1,5 +1,6 @@
 import { h, clear } from '../core/dom.ts';
-import { layoutOf, layoutStruct } from '../sim/cinterp.ts';
+import { layoutOf, layoutStruct, type FieldSize, type StructInfo } from '../sim/cinterp.ts';
+import type { WidgetContext } from './types.ts';
 
 // Struct layout explorer. Field offsets come from the same layout code the Bench-MCU interpreter uses
 // (32-bit little-endian ABI, natural alignment, 8-byte types aligned to 8).
@@ -13,12 +14,25 @@ export const DEFAULT_SOURCE = `struct sensor_reading {
 };
 `;
 
+/** Props of the struct-layout widget. */
+export interface Props {
+  /** C source with the struct to start from; the default is a sensor reading with avoidable padding. */
+  source?: string;
+}
+/** One byte of a struct in the byte map. */
+export interface ByteCell {
+  /** index into the struct's fields, or -1 for padding */
+  field: number;
+  /** true on a field's first byte */
+  first: boolean;
+}
+
 /** One entry per byte of the struct: { field: index into s.fields or -1 for padding, first: true on a field's first byte }. */
-export function byteMap(s) {
-  const cells = Array.from({ length: s.size }, () => ({ field: -1, first: false }));
+export function byteMap(s: StructInfo): ByteCell[] {
+  const cells = Array.from({ length: s.size }, (): ByteCell => ({ field: -1, first: false }));
   if (s.kind === 'union') {
     const big = s.fields.reduce((b, f, i) => (f.size > s.fields[b].size ? i : b), 0);
-    s.fields.length &&
+    if (s.fields.length)
       cells.forEach((c, i) => {
         if (i < s.fields[big].size) {
           c.field = big;
@@ -37,21 +51,21 @@ export function byteMap(s) {
   return cells;
 }
 /** Smallest size any field order can reach without packing: sort by alignment, largest first. */
-export function bestSize(fields) {
+export function bestSize(fields: readonly FieldSize[]): number {
   const sorted = [...fields].sort((a, b) => b.align - a.align);
   return layoutStruct(sorted).size;
 }
-export const paddingBytes = (s) => s.padding.reduce((n, p) => n + p.size, 0);
+export const paddingBytes = (s: StructInfo): number => s.padding.reduce((n, p) => n + p.size, 0);
 /** Swap two whole source lines (1-based). Used to reorder fields that each sit on their own line. */
-export function swapLines(source, a, b) {
+export function swapLines(source: string, a: number, b: number): string {
   const lines = source.split('\n');
   if (a < 1 || b < 1 || a > lines.length || b > lines.length) return source;
   [lines[a - 1], lines[b - 1]] = [lines[b - 1], lines[a - 1]];
   return lines.join('\n');
 }
 /** Fields can be moved by swapping lines only when every field is alone on its line. */
-export function reorderable(s) {
-  const seen = new Set();
+export function reorderable(s: StructInfo): boolean {
+  const seen = new Set<number>();
   for (const f of s.fields) {
     if (!f.line || seen.has(f.line)) return false;
     seen.add(f.line);
@@ -61,12 +75,12 @@ export function reorderable(s) {
 
 const COLORS = ['--sig1', '--sig3', '--sig4', '--sig5', '--sig2', '--sig6'];
 
-export default function mount(el, props = {}, ctx = {}) {
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   const original = String(props.source || DEFAULT_SOURCE).replace(/^\n/, '');
   let packed = false,
     pick = -1,
     solved = !!(ctx.isDone && ctx.isDone());
-  let startSize = null;
+  let startSize: number | null = null;
   clear(el);
   el.classList.add('struct-layout');
 
@@ -91,7 +105,7 @@ export default function mount(el, props = {}, ctx = {}) {
     render();
   });
 
-  function render() {
+  function render(): void {
     clear(out);
     clear(msg);
     const res = layoutOf(ta.value, { packed });
@@ -312,7 +326,7 @@ export default function mount(el, props = {}, ctx = {}) {
     } else if (s.kind === 'struct' && pad === 0)
       msg.append(h('div', { class: 'w-msg ok' }, 'No padding in this order.'));
   }
-  function move(s, i, dir) {
+  function move(s: StructInfo, i: number, dir: number): void {
     ta.value = swapLines(ta.value, s.fields[i].line, s.fields[i + dir].line);
     render();
   }

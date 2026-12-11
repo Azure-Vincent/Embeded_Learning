@@ -2,13 +2,22 @@
 
 Interactive tools live in `src/widgets/<name>.ts`, one file per name registered in `src/widgets/registry.ts`.
 
-```js
-import { h, s, clear, fmtSI, hex } from '../core/dom.js';
-export default function mount(el, props, ctx) {
+```ts
+import { h, s, clear, fmtSI, hex } from '../core/dom.ts';
+import type { WidgetContext } from './types.ts';
+
+interface Props {
+  challenge?: string;
+}
+
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   /* build DOM inside el */
 }
 ```
 
+- The code is strict TypeScript. Declare the widget's own `Props`, model its state with interfaces, and avoid `any`
+  and type suppressions; `npm run typecheck` and `npm run lint` must pass. Relative imports keep the `.ts`
+  extension, and type-only imports use `import type`.
 - `h(tag, attrs, ...kids)` builds HTML, `s(tag, attrs, ...kids)` builds SVG. `attrs.class`, `attrs.onclick`, `attrs.html`.
 - `props` — every prop is optional; with `{}` the widget must work as a free-play tool (the Workbench mounts it that way).
 - `ctx.complete()` — call when the learner solves the challenge the widget poses. `ctx.isDone()` tells you if it was solved before.

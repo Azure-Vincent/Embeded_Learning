@@ -1,8 +1,20 @@
-import { h, clear, hex } from '../core/dom.ts';
+import { h, append, clear, hex } from '../core/dom.ts';
 import { highlight } from '../core/highlight.ts';
 import { md } from '../core/md.ts';
 import { confirmDialog } from '../core/ui.ts';
-import { run, runTest, REGISTERS } from '../sim/cinterp.ts';
+import {
+  run,
+  runTest,
+  REGISTERS,
+  type CTest,
+  type GlobalInfo,
+  type RegName,
+  type RunOptions,
+  type RunResult,
+  type TestOutcome,
+  type VarInfo,
+} from '../sim/cinterp.ts';
+import type { WidgetContext } from './types.ts';
 
 // Firmware editor for Bench-MCU, the fictional teaching microcontroller in docs/BENCH_MCU.md.
 // Everything runs in js/sim/cinterp.js inside the browser; no real compiler or hardware is involved.
@@ -35,16 +47,51 @@ int main(void) {
 }
 `;
 
+/** One test of the exercise: its name labels it in the test list, the rest is what the interpreter's runTest() checks. */
+export type LabTest = CTest;
+/** Props of the c-lab widget. With none of starter, tests and prompt it is a free playground with a demo program. */
+export interface Props {
+  title?: string;
+  /** Markdown: the task. */
+  prompt?: string;
+  starter?: string;
+  solution?: string;
+  tests?: LabTest[];
+  /** Markdown, revealed one at a time. */
+  hints?: string[];
+  /** Markdown shown once the exercise is solved. */
+  explain?: string;
+  readOnly?: boolean;
+}
+/** What the widget remembers between renders. */
+interface State {
+  hintsShown: number;
+  failedRuns: number;
+  runs: number;
+  tab: string;
+  /** result of the last run, or of the first failing test */
+  last: RunResult | null;
+  testResults: TestOutcome[] | null;
+  /** 0 when no breakpoint is set */
+  breakLine: number;
+  dumpAddr: number;
+  solved: boolean;
+  solutionOpen: boolean;
+}
+/** A row of a variable table: globals also say which section they are in. */
+type VarRow = VarInfo & Partial<Pick<GlobalInfo, 'section' | 'func'>>;
+/** What the render functions return: elements, with null for an absent part, nested freely. */
+type Part = HTMLElement | null | Part[];
+
+const UNESCAPE: Record<string, string> = { n: '\n', r: '\r', t: '\t', 0: '\0', '\\': '\\' };
 /** Turn the text a learner types into raw bytes: \n \r \t \0 \\ and \xNN escapes are honoured. */
-export function unescapeInput(text) {
-  return String(text).replace(/\\(x[0-9a-fA-F]{1,2}|[nrt0\\])/g, (_, e) =>
-    e[0] === 'x'
-      ? String.fromCharCode(parseInt(e.slice(1), 16))
-      : { n: '\n', r: '\r', t: '\t', 0: '\0', '\\': '\\' }[e],
+export function unescapeInput(text: string): string {
+  return String(text).replace(/\\(x[0-9a-fA-F]{1,2}|[nrt0\\])/g, (_, e: string) =>
+    e[0] === 'x' ? String.fromCharCode(parseInt(e.slice(1), 16)) : UNESCAPE[e],
   );
 }
 /** Inverse of unescapeInput, for showing a test's stdin/uartRx in an input box. */
-export function escapeInput(text) {
+export function escapeInput(text: unknown): string {
   return String(text == null ? '' : text).replace(
     /[\\\n\r\t\0]|[^\x20-\x7e]/g,
     (c) =>
@@ -53,11 +100,11 @@ export function escapeInput(text) {
   );
 }
 /** Parse "100, 0x200 4095" into numbers; returns null when a token is not a number. */
-export function parseNumberList(text) {
+export function parseNumberList(text: string): number[] | null {
   const parts = String(text)
       .split(/[\s,]+/)
       .filter(Boolean),
-    out = [];
+    out: number[] = [];
   for (const p of parts) {
     const n = Number(p);
     if (!Number.isFinite(n)) return null;
@@ -66,15 +113,29 @@ export function parseNumberList(text) {
   return out;
 }
 /** The solution unlocks after every hint has been opened or after three failed test runs. */
-export function solutionUnlocked({ hints = 0, hintsShown = 0, failedRuns = 0, hasTests = true, runs = 0 }) {
+export function solutionUnlocked({
+  hints = 0,
+  hintsShown = 0,
+  failedRuns = 0,
+  hasTests = true,
+  runs = 0,
+}: {
+  hints?: number;
+  hintsShown?: number;
+  failedRuns?: number;
+  hasTests?: boolean;
+  runs?: number;
+}): boolean {
   if (failedRuns >= 3) return true;
   if (hints > 0) return hintsShown >= hints;
   return hasTests ? false : runs >= 1;
 }
-const visible = (s) =>
+const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const visible = (s: string): string =>
+  // eslint-disable-next-line no-control-regex -- control characters are exactly what this makes visible
   String(s).replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, (c) => '\\x' + c.charCodeAt(0).toString(16).padStart(2, '0'));
 
-export default function mount(el, props = {}, ctx = {}) {
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   const playground = !props.starter && !props.tests && !props.prompt;
   const starter = props.starter != null ? String(props.starter).replace(/^\n/, '') : DEMO;
   const tests = Array.isArray(props.tests) ? props.tests : [];
@@ -87,7 +148,7 @@ export default function mount(el, props = {}, ctx = {}) {
       return null;
     }
   };
-  const save = (v) => {
+  const save = (v: string): void => {
     try {
       if (!storeKey) return;
       if (v === starter) localStorage.removeItem(storeKey);
@@ -97,7 +158,7 @@ export default function mount(el, props = {}, ctx = {}) {
     }
   };
 
-  const state = {
+  const state: State = {
     hintsShown: 0,
     failedRuns: 0,
     runs: 0,
@@ -130,11 +191,11 @@ export default function mount(el, props = {}, ctx = {}) {
   });
   ta.value = load() ?? starter;
   const editor = h('div', { class: 'c-lab-editor' }, gutter, h('div', { class: 'c-lab-code' }, pre, ta));
-  let errLines = new Set(),
-    warnLines = new Set(),
+  let errLines = new Set<number>(),
+    warnLines = new Set<number>(),
     stopLine = 0;
 
-  function paint() {
+  function paint(): void {
     const src = ta.value;
     codeEl.innerHTML = highlight(src, 'c') + '\n';
     const n = src.split('\n').length;
@@ -155,8 +216,8 @@ export default function mount(el, props = {}, ctx = {}) {
           ),
         );
     }
-    for (const b of gutter.children) {
-      const i = +b.dataset.line;
+    for (const b of gutter.children as HTMLCollectionOf<HTMLElement>) {
+      const i = +b.dataset.line!;
       b.className =
         'c-lab-ln' +
         (errLines.has(i) ? ' err' : warnLines.has(i) ? ' warn' : '') +
@@ -164,17 +225,17 @@ export default function mount(el, props = {}, ctx = {}) {
         (stopLine === i ? ' at' : '');
     }
     const rows = Math.min(Math.max(n + 1, 8), 30);
-    editor.style.setProperty('--rows', rows);
+    editor.style.setProperty('--rows', String(rows));
   }
-  function syncScroll() {
+  function syncScroll(): void {
     pre.scrollTop = ta.scrollTop;
     pre.scrollLeft = ta.scrollLeft;
     gutter.scrollTop = ta.scrollTop;
   }
-  function insert(text, selStart, selEnd) {
+  function insert(text: string, selStart?: number, selEnd?: number): void {
     ta.focus({ preventScroll: true });
-    if (selStart != null) ta.setSelectionRange(selStart, selEnd);
-    let ok = false;
+    if (selStart != null) ta.setSelectionRange(selStart, selEnd ?? null);
+    let ok: boolean;
     try {
       ok = document.execCommand('insertText', false, text);
     } catch {
@@ -183,7 +244,7 @@ export default function mount(el, props = {}, ctx = {}) {
     if (!ok) ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end');
     onEdit();
   }
-  function onEdit() {
+  function onEdit(): void {
     errLines = new Set();
     warnLines = new Set();
     stopLine = 0;
@@ -227,7 +288,7 @@ export default function mount(el, props = {}, ctx = {}) {
     } else if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       const ls = v.lastIndexOf('\n', s - 1) + 1,
-        indent = /^[ \t]*/.exec(v.slice(ls, s))[0];
+        indent = /^[ \t]*/.exec(v.slice(ls, s))![0]; // the pattern also matches the empty string
       insert('\n' + indent + (v[s - 1] === '{' ? '    ' : ''));
     } else if (e.key === '}' && s === en) {
       const ls = v.lastIndexOf('\n', s - 1) + 1;
@@ -242,16 +303,16 @@ export default function mount(el, props = {}, ctx = {}) {
     tabTrap = true;
   });
   gutter.addEventListener('click', (e) => {
-    const b = e.target.closest('.c-lab-ln');
+    const b = (e.target as Element).closest<HTMLElement>('.c-lab-ln');
     if (!b) return;
-    const line = +b.dataset.line;
+    const line = +b.dataset.line!;
     state.breakLine = state.breakLine === line ? 0 : line;
     bpInfo.textContent = state.breakLine
       ? `Breakpoint on line ${state.breakLine}: Run stops there and the Memory tab shows the stack.`
       : '';
     paint();
   });
-  function gotoLine(line) {
+  function gotoLine(line: number): void {
     const lines = ta.value.split('\n');
     if (line < 1 || line > lines.length) return;
     let pos = 0;
@@ -263,7 +324,7 @@ export default function mount(el, props = {}, ctx = {}) {
     syncScroll();
     if (editor.scrollIntoView) editor.scrollIntoView({ block: 'nearest' });
   }
-  const lineRef = (line) =>
+  const lineRef = (line: number): HTMLButtonElement | null =>
     line > 0
       ? h(
           'button',
@@ -273,8 +334,8 @@ export default function mount(el, props = {}, ctx = {}) {
       : null;
 
   // ---------------------------------------------------------------- inputs
-  const t0 = tests[0] || {};
-  const field = (label, input, hint) =>
+  const t0: LabTest = tests[0] || {};
+  const field = (label: string, input: HTMLInputElement, hint?: string): HTMLLabelElement =>
     h(
       'label',
       { class: 'c-lab-field' },
@@ -340,16 +401,16 @@ export default function mount(el, props = {}, ctx = {}) {
         )
       : null,
   );
-  function fillInputs(t) {
+  function fillInputs(t: LabTest): void {
     inStdin.value = escapeInput(t.stdin);
     inGpio.value = typeof t.gpioIn === 'number' ? hex(t.gpioIn, 4) : '';
     inRx.value = typeof t.uartRx === 'string' ? escapeInput(t.uartRx) : '';
     inAdc.value = Array.isArray(t.adc) ? t.adc.join(', ') : '';
     inTicks.value = t.ticks ? String(t.ticks) : '';
   }
-  function readInputs() {
-    const o = {},
-      bad = [];
+  function readInputs(): { o: RunOptions; bad: string[] } {
+    const o: RunOptions = {},
+      bad: string[] = [];
     if (inStdin.value) o.stdin = unescapeInput(inStdin.value);
     if (inRx.value) o.uartRx = unescapeInput(inRx.value);
     if (inGpio.value.trim()) {
@@ -467,18 +528,19 @@ export default function mount(el, props = {}, ctx = {}) {
         playground ? 'Reset to demo' : 'Reset to starter',
       );
 
-  function renderFeedback() {
+  function renderFeedback(): void {
     clear(feedback);
     const r = state.last;
     if (!r) return;
-    const item = (cls, line, text) => h('div', { class: 'w-msg ' + cls }, lineRef(line), line > 0 ? ': ' : '', text);
+    const item = (cls: string, line: number, text: string): HTMLDivElement =>
+      h('div', { class: 'w-msg ' + cls }, lineRef(line), line > 0 ? ': ' : '', text);
     for (const e of r.errors)
       feedback.append(item('bad', e.line, (r.stopped === 'compile' ? 'does not compile — ' : '') + e.msg));
     for (const w of r.warnings.slice(0, 12)) feedback.append(item('warn', w.line, w.msg));
     if (r.warnings.length > 12)
       feedback.append(h('div', { class: 'w-msg warn' }, `…and ${r.warnings.length - 12} more warnings.`));
   }
-  function statusLine(r) {
+  function statusLine(r: RunResult): string {
     if (r.stopped === 'compile') return 'Not run: the program does not compile.';
     const where = r.line ? ` at line ${r.line}` : '';
     const how =
@@ -493,7 +555,7 @@ export default function mount(el, props = {}, ctx = {}) {
               : `Stopped by a fault${where}`;
     return `${how} · ${r.steps.toLocaleString('en-US')} ticks`;
   }
-  function renderOutput(r) {
+  function renderOutput(r: RunResult | null): Part[] {
     if (!r)
       return [
         h(
@@ -522,7 +584,7 @@ export default function mount(el, props = {}, ctx = {}) {
       h('p', { class: 'w-note' }, statusLine(r)),
     ];
   }
-  function renderTests() {
+  function renderTests(): Part[] {
     const res = state.testResults;
     return [
       h(
@@ -551,9 +613,9 @@ export default function mount(el, props = {}, ctx = {}) {
       res ? null : h('p', { class: 'muted' }, 'Run tests checks your program against each case above.'),
     ];
   }
-  function renderPeriph(r) {
+  function renderPeriph(r: RunResult | null): Part[] {
     const regs = r ? r.regs : Object.fromEntries(Object.keys(REGISTERS).map((k) => [k, k === 'UART_STATUS' ? 1 : 0]));
-    const leds = [];
+    const leds: HTMLDivElement[] = [];
     for (let bit = 15; bit >= 0; bit--) {
       const out = (regs.GPIO_DIR >> bit) & 1,
         lvl = ((out ? regs.GPIO_OUT : regs.GPIO_IN) >> bit) & 1;
@@ -570,7 +632,7 @@ export default function mount(el, props = {}, ctx = {}) {
         ),
       );
     }
-    const group = (title, names) =>
+    const group = (title: string, names: RegName[]): HTMLDivElement =>
       h(
         'div',
         { class: 'c-lab-reggroup' },
@@ -612,7 +674,7 @@ export default function mount(el, props = {}, ctx = {}) {
         : h('p', { class: 'w-note' }, 'Register values after reset. Run the program to see what it leaves behind.'),
     ];
   }
-  function varTable(rows, empty) {
+  function varTable(rows: VarRow[], empty: string): HTMLElement {
     if (!rows.length) return h('p', { class: 'muted' }, empty);
     return h(
       'div',
@@ -658,7 +720,7 @@ export default function mount(el, props = {}, ctx = {}) {
       ),
     );
   }
-  function renderMemory(r) {
+  function renderMemory(r: RunResult | null): Part[] {
     if (!r || r.stopped === 'compile')
       return [
         h(
@@ -727,6 +789,12 @@ export default function mount(el, props = {}, ctx = {}) {
               : 'No live stack frames.',
           ),
         ];
+    const places: [string, number][] = [
+      ['.data', 0x20000000],
+      ['stack', (r.sp & ~15) >>> 0],
+      ['flash code', 0x08000100],
+      ['GPIO', 0x40000000],
+    ];
     return [
       h('div', { class: 'tag' }, 'Stack frames (grow downward; highest address first inside each frame)'),
       frames,
@@ -748,12 +816,7 @@ export default function mount(el, props = {}, ctx = {}) {
         { class: 'row' },
         dumpIn,
         h('button', { type: 'button', class: 'btn small', onclick: go }, 'Show'),
-        [
-          ['.data', 0x20000000],
-          ['stack', (r.sp & ~15) >>> 0],
-          ['flash code', 0x08000100],
-          ['GPIO', 0x40000000],
-        ].map(([n, a]) =>
+        places.map(([n, a]) =>
           h(
             'button',
             {
@@ -776,8 +839,8 @@ export default function mount(el, props = {}, ctx = {}) {
       ),
     ];
   }
-  function renderPanel() {
-    for (const b of tabBar.children) {
+  function renderPanel(): void {
+    for (const b of tabBar.children as HTMLCollectionOf<HTMLElement>) {
       const on = b.dataset.tab === state.tab;
       b.classList.toggle('on', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -792,9 +855,9 @@ export default function mount(el, props = {}, ctx = {}) {
           : state.tab === 'memory'
             ? renderMemory(r)
             : renderOutput(r);
-    for (const k of kids.flat(Infinity)) if (k) panel.append(k);
+    append(panel, kids); // flattens the nesting and skips the nulls
   }
-  function renderHints() {
+  function renderHints(): void {
     clear(hintBox);
     clear(solBox);
     for (let i = 0; i < state.hintsShown; i++)
@@ -846,19 +909,19 @@ export default function mount(el, props = {}, ctx = {}) {
       }
     }
   }
-  function renderExplain() {
+  function renderExplain(): void {
     clear(explainBox);
     if (!state.solved) return;
     explainBox.append(h('div', { class: 'w-msg ok' }, tests.length ? 'All tests pass.' : 'Done.'));
     if (props.explain) explainBox.append(h('div', { class: 'c-lab-explain-body', html: md(props.explain) }));
   }
-  function mark(r) {
+  function mark(r: RunResult): void {
     errLines = new Set(r.errors.map((e) => e.line));
     warnLines = new Set(r.warnings.map((w) => w.line));
     stopLine = r.stopped === 'break' || r.stopped === 'fault' ? r.line : 0;
     paint();
   }
-  function doRun() {
+  function doRun(): void {
     const { o, bad } = readInputs();
     if (bad.length) {
       clear(feedback);
@@ -867,7 +930,7 @@ export default function mount(el, props = {}, ctx = {}) {
       return;
     }
     if (state.breakLine) o.breakLine = state.breakLine;
-    let r;
+    let r: RunResult;
     try {
       r = run(ta.value, o);
     } catch (e) {
@@ -876,7 +939,7 @@ export default function mount(el, props = {}, ctx = {}) {
         h(
           'div',
           { class: 'w-msg bad' },
-          'The simulator itself failed on this program (this is a bug in the tool, not in your code): ' + e.message,
+          'The simulator itself failed on this program (this is a bug in the tool, not in your code): ' + errText(e),
         ),
       );
       return;
@@ -890,8 +953,8 @@ export default function mount(el, props = {}, ctx = {}) {
     renderPanel();
     renderHints();
   }
-  function doTests() {
-    let res;
+  function doTests(): void {
+    let res: TestOutcome[];
     try {
       res = tests.map((t) => runTest(ta.value, t));
     } catch (e) {
@@ -900,7 +963,7 @@ export default function mount(el, props = {}, ctx = {}) {
         h(
           'div',
           { class: 'w-msg bad' },
-          'The simulator itself failed on this program (this is a bug in the tool, not in your code): ' + e.message,
+          'The simulator itself failed on this program (this is a bug in the tool, not in your code): ' + errText(e),
         ),
       );
       return;

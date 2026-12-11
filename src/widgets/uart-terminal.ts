@@ -1,10 +1,74 @@
 // Serial terminal wired to a simulated device. Every byte really travels as a waveform: it is encoded with the
 // sender's settings and decoded with the receiver's, so wrong settings give exactly what a real receiver would read.
 import { h, s, clear, fmtSI, hex } from '../core/dom.ts';
-import { uartEncode, uartDecode } from '../sim/signals.ts';
-import { drawWaves, waveBox, onResize } from './_wave.ts';
+import { uartEncode, uartDecode, type Parity, type UartEncoded, type UartDecoded } from '../sim/signals.ts';
+import { drawWaves, waveBox, onResize, type WaveAnnotation, type WaveMarker } from './_wave.ts';
+import type { WidgetContext } from './types.ts';
 
-export const PEERS = {
+export type PeerKind = 'echo' | 'sensor' | 'console';
+/** Frame format without the baud rate, as in "8N1". */
+export interface UartFormat {
+  dataBits: number;
+  parity: Parity;
+  stopBits: number;
+}
+/** One side's serial settings. */
+export interface UartConfig extends UartFormat {
+  baud: number;
+}
+/** A waveform and what the receiving side made of it. */
+export interface Exchange {
+  wave: UartEncoded;
+  got: UartDecoded[];
+}
+/** A simulated device on the other end of the wire. */
+export interface Peer {
+  /** Bytes sent when the port opens. */
+  banner(): number[];
+  /** Bytes sent in response to one received byte. */
+  rx(b: number): number[];
+  /** Bytes of a periodic message; empty when the device only speaks when spoken to. */
+  tick(): number[];
+  /** Console only: the state of its LED. */
+  readonly led?: boolean;
+}
+
+interface Props {
+  /** Frame format such as '8N1'. */
+  format?: string;
+  baud?: number | string;
+  peer?: PeerKind;
+}
+type Dir = 'tx' | 'rx';
+/** The last exchange in one direction, kept so its frames can be stepped through. */
+interface Shown extends Exchange {
+  bytes: number[];
+  tx: UartConfig;
+  rx: UartConfig;
+}
+interface State {
+  term: UartConfig;
+  dev: UartConfig;
+  peerKind: PeerKind;
+  /** Created by connect(), so it is set whenever `connected` is true. */
+  peer: Peer | null;
+  connected: boolean;
+  mystery: boolean;
+  swapped: boolean;
+  /** Relative error of the device's clock, e.g. 0.02 for +2 %. */
+  clockErr: number;
+  solved: boolean;
+  dir: Dir;
+  idx: number;
+  last: Record<Dir, Shown | null>;
+  stats: { sent: number; rx: number; framing: number; parity: number };
+  timer: ReturnType<typeof setInterval> | null;
+  cleanRun: number;
+  /** Bumped each time the mystery device is re-randomised. */
+  devVer?: number;
+}
+
+export const PEERS: Record<PeerKind, { title: string }> = {
   echo: { title: 'Echo: sends back every byte it receives' },
   sensor: { title: 'Sensor: prints a reading about once a second' },
   console: { title: 'Console: a tiny command shell (try "help")' },
@@ -12,32 +76,32 @@ export const PEERS = {
 export const BAUDS = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
 
 /** '8N1' -> {dataBits: 8, parity: 'N', stopBits: 1}. Anything unparseable falls back to 8N1. */
-export function parseFormat(fmt) {
+export function parseFormat(fmt?: string | null): UartFormat {
   const m = /^([78])([NEO])([12])$/i.exec(String(fmt || ''));
   return m
-    ? { dataBits: +m[1], parity: m[2].toUpperCase(), stopBits: +m[3] }
+    ? { dataBits: +m[1], parity: m[2].toUpperCase() as Parity, stopBits: +m[3] }
     : { dataBits: 8, parity: 'N', stopBits: 1 };
 }
-export const formatName = (c) => `${c.dataBits}${c.parity}${c.stopBits}`;
+export const formatName = (c: UartFormat): string => `${c.dataBits}${c.parity}${c.stopBits}`;
 /** Bits on the wire per byte, including start, parity and stop. */
-export const frameBits = (c) => 1 + c.dataBits + (c.parity === 'N' ? 0 : 1) + c.stopBits;
+export const frameBits = (c: UartFormat): number => 1 + c.dataBits + (c.parity === 'N' ? 0 : 1) + c.stopBits;
 
 /** Send bytes over one wire: encode at the sender's settings, decode at the receiver's. */
-export function link(bytes, tx, rx) {
+export function link(bytes: readonly number[], tx: UartConfig, rx: UartConfig): Exchange {
   const wave = uartEncode(bytes, { ...tx, idleBefore: 2 / tx.baud, idleAfter: 14 / Math.min(tx.baud, rx.baud) });
   return { wave, got: uartDecode(wave.edges, rx) };
 }
 
 /** Fraction of a bit by which the last (stop-bit) sample has drifted for a relative clock error. Fails beyond 0.5. */
-export function stopDrift(cfg, err) {
+export function stopDrift(cfg: Pick<UartFormat, 'dataBits' | 'parity'>, err: number): number {
   const n = 1 + cfg.dataBits + (cfg.parity === 'N' ? 0 : 1) + 0.5; // stop bit is sampled n bit-times after the start edge
   return (n * Math.abs(err)) / (1 + err);
 }
 
-const str = (t) => [...t].map((c) => c.charCodeAt(0) & 0xff);
+const str = (t: string): number[] => [...t].map((c) => c.charCodeAt(0) & 0xff);
 
 /** Simulated devices. rx(byte) returns the bytes the device sends in response; tick() returns a periodic message. */
-export function makePeer(kind) {
+export function makePeer(kind?: PeerKind): Peer {
   if (kind === 'sensor') {
     let n = 0;
     return {
@@ -54,7 +118,7 @@ export function makePeer(kind) {
     let line = '',
       led = false,
       cmds = 0;
-    const run = (c) => {
+    const run = (c: string): string => {
       cmds++;
       if (c === '') return '';
       if (c === 'help') return 'commands: help, led on, led off, status\r\n';
@@ -74,7 +138,7 @@ export function makePeer(kind) {
       get led() {
         return led;
       },
-      rx(b) {
+      rx(b: number) {
         if (b === 0x0d || b === 0x0a) {
           if (b === 0x0a && line === '') return []; // LF right after CR
           const out = '\r\n' + run(line.trim()) + '> ';
@@ -95,16 +159,16 @@ export function makePeer(kind) {
   return { banner: () => [], rx: (b) => [b], tick: () => [] };
 }
 
-const printable = (b) => b >= 0x20 && b < 0x7f;
+const printable = (b: number): boolean => b >= 0x20 && b < 0x7f;
 export const showByte = (b) => (printable(b) ? `'${String.fromCharCode(b)}'` : b === 13 ? 'CR' : b === 10 ? 'LF' : '');
 
-export default function mount(el, props = {}, ctx = {}) {
+export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   const fmt = parseFormat(props.format);
-  const baud0 = BAUDS.includes(+props.baud) ? +props.baud : 9600;
-  const st = {
+  const baud0 = BAUDS.includes(+props.baud!) ? +props.baud! : 9600;
+  const st: State = {
     term: { baud: baud0, ...fmt },
     dev: { baud: baud0, ...fmt },
-    peerKind: PEERS[props.peer] ? props.peer : 'echo',
+    peerKind: props.peer && PEERS[props.peer] ? props.peer : 'echo',
     peer: null,
     connected: false,
     mystery: false,
@@ -118,11 +182,16 @@ export default function mount(el, props = {}, ctx = {}) {
     timer: null,
     cleanRun: 0,
   };
-  const devActual = () => ({ ...st.dev, baud: st.dev.baud * (1 + st.clockErr) });
+  const devActual = (): UartConfig => ({ ...st.dev, baud: st.dev.baud * (1 + st.clockErr) });
 
   // ----- controls
-  const sel = (label, opts, get, set) => {
-    const e = h(
+  const sel = (
+    label: string,
+    opts: [string | number, string][],
+    get: () => string | number,
+    set: (v: string) => void,
+  ) => {
+    const e: HTMLSelectElement = h(
       'select',
       {
         'aria-label': label,
@@ -145,7 +214,7 @@ export default function mount(el, props = {}, ctx = {}) {
       h('span'),
     );
   };
-  const cfgFields = (c, who) => [
+  const cfgFields = (c: UartConfig, who: string) => [
     sel(
       `${who} baud`,
       BAUDS.map((b) => [b, b + ' baud']),
@@ -174,7 +243,7 @@ export default function mount(el, props = {}, ctx = {}) {
       ],
       () => c.parity,
       (v) => {
-        c.parity = v;
+        c.parity = v as Parity;
       },
     ),
     sel(
@@ -201,7 +270,7 @@ export default function mount(el, props = {}, ctx = {}) {
       Object.keys(PEERS).map((k) => [k, k]),
       () => st.peerKind,
       (v) => {
-        st.peerKind = v;
+        st.peerKind = v as PeerKind;
         if (st.connected) disconnect();
       },
     ),
@@ -210,7 +279,7 @@ export default function mount(el, props = {}, ctx = {}) {
     h(
       'label',
       { class: 'row' },
-      h('input', { type: 'checkbox', onchange: (e) => setMystery(e.target.checked) }),
+      h('input', { type: 'checkbox', onchange: (e) => setMystery((e.target as HTMLInputElement).checked) }),
       'Mystery device (hide and randomise its settings)',
     ),
   );
@@ -327,7 +396,7 @@ export default function mount(el, props = {}, ctx = {}) {
           h('input', {
             type: 'checkbox',
             onchange: (e) => {
-              st.swapped = e.target.checked;
+              st.swapped = (e.target as HTMLInputElement).checked;
               refresh();
             },
           }),
@@ -363,7 +432,7 @@ export default function mount(el, props = {}, ctx = {}) {
   );
 
   // ----- behaviour
-  function addText(bytes, cls) {
+  function addText(bytes: readonly UartDecoded[], cls?: string): void {
     for (const g of bytes) {
       const b = g.byte;
       const bad = g.framingError || g.parityError;
@@ -390,16 +459,16 @@ export default function mount(el, props = {}, ctx = {}) {
         );
       else screen.append(text);
     }
-    while (screen.childNodes.length > 1500) screen.firstChild.remove();
+    while (screen.childNodes.length > 1500) screen.firstChild!.remove();
     screen.scrollTop = screen.scrollHeight;
   }
-  const sysLine = (t) => {
+  const sysLine = (t: string): void => {
     screen.append(h('span', { class: 'uart-terminal-sys' }, t + '\n'));
     screen.scrollTop = screen.scrollHeight;
   };
 
   // device -> terminal
-  function fromDevice(bytes) {
+  function fromDevice(bytes: number[]): void {
     if (!bytes.length) return;
     const r = link(bytes, devActual(), st.term);
     st.last.rx = { ...r, bytes, tx: devActual(), rx: st.term };
@@ -416,12 +485,12 @@ export default function mount(el, props = {}, ctx = {}) {
     st.cleanRun = clean ? st.cleanRun + r.got.length : 0;
     addText(r.got);
   }
-  function show(dir) {
+  function show(dir: Dir): void {
     st.dir = dir;
     st.idx = 0;
   }
 
-  function send() {
+  function send(): void {
     if (!st.connected) {
       say('Connect first: the port is closed, so nothing leaves your TX pin.', 'warn');
       return;
@@ -443,10 +512,10 @@ export default function mount(el, props = {}, ctx = {}) {
       refresh();
       return;
     }
-    const reply = [];
+    const reply: number[] = [];
     for (const g of r.got) {
       if (g.framingError || g.parityError) continue; // this device discards bytes its UART flags as bad
-      reply.push(...st.peer.rx(g.byte));
+      reply.push(...st.peer!.rx(g.byte));
     }
     fromDevice(reply);
     const lost = r.got.filter((g) => g.framingError || g.parityError).length;
@@ -465,7 +534,7 @@ export default function mount(el, props = {}, ctx = {}) {
     refresh();
   }
 
-  function connect() {
+  function connect(): void {
     st.connected = true;
     st.peer = makePeer(st.peerKind);
     st.cleanRun = 0;
@@ -475,11 +544,11 @@ export default function mount(el, props = {}, ctx = {}) {
     if (st.peerKind === 'sensor') {
       st.timer = setInterval(() => {
         if (!el.isConnected || !st.connected) {
-          clearInterval(st.timer);
+          clearInterval(st.timer ?? undefined);
           st.timer = null;
           return;
         }
-        fromDevice(st.peer.tick());
+        fromDevice(st.peer!.tick());
         show('rx');
         checkSolved();
         refresh();
@@ -492,7 +561,7 @@ export default function mount(el, props = {}, ctx = {}) {
     refresh();
     input.focus({ preventScroll: true });
   }
-  function disconnect() {
+  function disconnect(): void {
     st.connected = false;
     if (st.timer) {
       clearInterval(st.timer);
@@ -502,12 +571,12 @@ export default function mount(el, props = {}, ctx = {}) {
     say('Port closed.');
     refresh();
   }
-  function say(t, cls = '') {
+  function say(t: string, cls = ''): void {
     msg.className = 'w-msg' + (cls ? ' ' + cls : '');
     msg.textContent = t;
   }
 
-  function checkSolved() {
+  function checkSolved(): void {
     if (!st.mystery || st.solved || st.swapped) return;
     const same =
       st.term.baud === st.dev.baud && st.term.dataBits === st.dev.dataBits && st.term.parity === st.dev.parity;
@@ -517,34 +586,34 @@ export default function mount(el, props = {}, ctx = {}) {
     }
   }
 
-  function setMystery(on) {
+  function setMystery(on: boolean): void {
     st.mystery = on;
     st.solved = false;
     st.cleanRun = 0;
     if (on) {
-      const pick = (a) => a[Math.floor(Math.random() * a.length)];
+      const pick = <T>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
       st.dev = {
         baud: pick([9600, 19200, 38400, 57600, 115200].filter((b) => b !== st.term.baud)),
         dataBits: 8,
-        parity: pick(['N', 'E', 'O']),
+        parity: pick<Parity>(['N', 'E', 'O']),
         stopBits: 1,
       };
       st.clockErr = 0;
-      errSlider.value = 0;
+      errSlider.value = '0';
       st.devVer = (st.devVer || 0) + 1;
     }
     refresh();
   }
 
   // ----- drawing
-  function drawWiring() {
+  function drawWiring(): void {
     clear(wiring);
     const bad = st.swapped;
     wiring.setAttribute(
       'aria-label',
       bad ? 'Wiring: TX to TX and RX to RX (wrong)' : 'Wiring: TX crosses to RX in both directions, grounds joined',
     );
-    const box = (x, name) => [
+    const box = (x: number, name: string) => [
       s('rect', { x, y: 6, width: 96, height: 100, rx: 4, class: 'uart-terminal-chip' }),
       s('text', { x: x + 48, y: 22, 'text-anchor': 'middle', class: 'uart-terminal-chipname' }, name),
     ];
@@ -558,7 +627,7 @@ export default function mount(el, props = {}, ctx = {}) {
         s('circle', { cx: 260, cy: y, r: 3, class: 'uart-terminal-pin' }),
       );
     }
-    const wire = (y1, y2, cls) =>
+    const wire = (y1: number, y2: number, cls: string) =>
       s('path', { d: `M100 ${y1}C170 ${y1} 190 ${y2} 260 ${y2}`, class: 'uart-terminal-wire ' + cls });
     if (bad) wiring.append(wire(ys.TX, ys.TX, 'bad'), wire(ys.RX, ys.RX, 'bad'));
     else wiring.append(wire(ys.TX, ys.RX, 'a'), wire(ys.RX, ys.TX, 'b'));
@@ -568,13 +637,13 @@ export default function mount(el, props = {}, ctx = {}) {
       : "TX is an output and RX an input, so each side's TX goes to the other side's RX. Ground must be shared: a voltage only means something relative to the same reference.";
   }
 
-  function drawFrame() {
+  function drawFrame(): void {
     const cur = st.last[st.dir];
     clear(dirTabs);
     for (const [d, label] of [
       ['tx', 'You → device'],
       ['rx', 'Device → you'],
-    ]) {
+    ] satisfies [Dir, string][]) {
       dirTabs.append(
         h(
           'button',
@@ -594,7 +663,7 @@ export default function mount(el, props = {}, ctx = {}) {
     if (!cur || !cur.wave.frames.length) {
       clear(wave.svg);
       wave.svg.setAttribute('viewBox', '0 0 300 24');
-      wave.svg.setAttribute('height', 24);
+      wave.svg.setAttribute('height', '24');
       wave.svg.append(
         s('text', { x: 4, y: 16, class: 'wave-tick' }, st.dir === 'tx' ? 'Nothing sent yet.' : 'Nothing received yet.'),
       );
@@ -613,7 +682,7 @@ export default function mount(el, props = {}, ctx = {}) {
       Tr = 1 / cur.rx.baud;
     const t0 = f.t - Tt,
       t1 = f.bits[f.bits.length - 1].t1 + Math.max(Tt, Tr);
-    const ann = f.bits.map((b) => ({
+    const ann: WaveAnnotation[] = f.bits.map((b) => ({
       ch: 0,
       t0: b.t0,
       t1: b.t1,
@@ -624,8 +693,8 @@ export default function mount(el, props = {}, ctx = {}) {
           : `${b.kind} bit = ${b.v}`,
       color: b.kind === 'data' ? 'var(--sig1)' : b.kind === 'parity' ? 'var(--sig5)' : 'var(--sig6)',
     }));
-    const markers = [],
-      rxNotes = [];
+    const markers: WaveMarker[] = [],
+      rxNotes: string[] = [];
     for (const g of cur.got) {
       const last = g.samples[g.samples.length - 1];
       if (last.t < t0 || g.t > t1) continue;
@@ -683,7 +752,7 @@ export default function mount(el, props = {}, ctx = {}) {
         : `${who[1]} sampling at ${Math.round(cur.rx.baud)} baud read: ${rxNotes.length ? rxNotes.join(', ') : 'nothing in this window'}`);
   }
 
-  function refresh() {
+  function refresh(): void {
     const key = `${st.mystery}|${st.solved}|${st.devVer}`;
     if (key !== devKey) {
       // rebuild only when hidden/revealed/randomised, so selects keep keyboard focus
@@ -728,7 +797,7 @@ export default function mount(el, props = {}, ctx = {}) {
     errMsg.className = 'w-msg ' + (drift >= 0.5 ? 'bad' : drift >= 0.3 ? 'warn' : 'ok');
     errMsg.textContent =
       `The receiver re-synchronises on each start edge, then counts bit times with its own clock. With ${formatName(st.term)} the stop bit is sampled ` +
-      `${frameBits(st.term) - st.term.stopBits + 0.5} bit times later, so a ${Math.abs(pct)} % mismatch has drifted ${(drift * 100).toFixed(0)} % of a bit by then. ` +
+      `${frameBits(st.term) - st.term.stopBits + 0.5} bit times later, so a ${Math.abs(+pct)} % mismatch has drifted ${(drift * 100).toFixed(0)} % of a bit by then. ` +
       (drift >= 0.5
         ? 'That is past the bit boundary: the last samples land in the neighbouring bit, giving wrong data or framing errors.'
         : drift >= 0.3
@@ -739,7 +808,7 @@ export default function mount(el, props = {}, ctx = {}) {
   }
 
   // Re-run the last exchange so the slider's effect is visible without retyping.
-  function demo() {
+  function demo(): void {
     const bytes = st.last.tx ? st.last.tx.bytes : str('U');
     const r = link(bytes, st.term, devActual());
     st.last.tx = { ...r, bytes, tx: st.term, rx: devActual() };

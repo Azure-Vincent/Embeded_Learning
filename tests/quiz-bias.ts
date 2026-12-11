@@ -1,5 +1,6 @@
 // Reports how often the keyed answer is the longest option. Usage: node tests/quiz-bias.ts [--list section]
 import * as C from '../src/core/curriculum.ts';
+import type { QuizQuestion } from '../src/core/types.ts';
 const list = process.argv.indexOf('--list') > 0 ? process.argv[process.argv.indexOf('--list') + 1] : null;
 let tot = 0,
   longest = 0,
@@ -8,9 +9,10 @@ for (const sec of C.sections) {
   let n = 0,
     l = 0,
     g = 0;
-  const each = (owner, qs) => {
+  const each = (owner: string, qs: QuizQuestion[] | undefined) => {
     for (const q of qs || []) {
-      const ok = q.choices.find((c) => c.ok),
+      // tests/validate.ts guarantees exactly one keyed choice per question
+      const ok = q.choices.find((c) => c.ok)!,
         others = q.choices.filter((c) => !c.ok);
       const maxO = Math.max(...others.map((c) => c.t.length)),
         avgO = others.reduce((a, c) => a + c.t.length, 0) / others.length;

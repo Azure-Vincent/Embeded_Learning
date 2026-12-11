@@ -150,7 +150,8 @@ export interface Props {
 
 export const hex32 = (n: number): string => '0x' + (n >>> 0).toString(16).padStart(8, '0');
 export const hexN = (n: number, w = 2): string => (n >>> 0).toString(16).padStart(w, '0');
-export const rd32 = (u8: Uint8Array, off: number): number => (u8[off] | (u8[off + 1] << 8) | (u8[off + 2] << 16) | (u8[off + 3] << 24)) >>> 0;
+export const rd32 = (u8: Uint8Array, off: number): number =>
+  (u8[off] | (u8[off + 1] << 8) | (u8[off + 2] << 16) | (u8[off + 3] << 24)) >>> 0;
 const rd16 = (u8: Uint8Array, off: number): number => u8[off] | (u8[off + 1] << 8);
 
 /** Accepts 0x1f8, 0x0800_0000, 08000000h is NOT accepted, plain decimal. Returns NaN when it is not a number. */

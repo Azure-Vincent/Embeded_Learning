@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { layout, edgePath } from '../src/core/pathlayout.ts';
-globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+// An empty stand-in for the browser's storage: nothing is saved between runs.
+const noStorage: Storage = { length: 0, clear() {}, key: () => null, getItem: () => null, setItem() {}, removeItem() {} };
+globalThis.localStorage = noStorage;
 const C = await import('../src/core/curriculum.ts');
 const nodes = C.sections.map((x) => ({ id: x.id, requires: x.requires || [] }));
 const L = layout(nodes);
@@ -31,7 +33,7 @@ test('no arrow passes behind a box it does not start or end at', () => {
 });
 
 test('implied prerequisites are not drawn, direct ones are', () => {
-  const has = (a, b) => L.edges.some((e) => e.from === a && e.to === b);
+  const has = (a: string, b: string) => L.edges.some((e) => e.from === a && e.to === b);
   assert.ok(!has('esp32', 'capstones'), 'esp32 -> capstones is implied by protocols');
   assert.ok(has('protocols', 'capstones'));
   assert.ok(has('rtos', 'defense') && has('security', 'defense'));

@@ -670,7 +670,8 @@ export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<W
     state: {},
   };
   const key = (): string => st.arch + '/' + st.id;
-  const cur = (): ChallengeState => (st.state[key()] ||= { solved: {}, tries: {}, hintN: {}, msg: {}, val: {}, shown: false });
+  const cur = (): ChallengeState =>
+    (st.state[key()] ||= { solved: {}, tries: {}, hintN: {}, msg: {}, val: {}, shown: false });
 
   function render(): void {
     clear(el);

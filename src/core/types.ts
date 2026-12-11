@@ -112,13 +112,15 @@ export interface ExerciseBlock {
 
 /**
  * The `props` of a widget block. Each widget defines its own props (see docs/WIDGET_GUIDE.md and the Props interface
- * in its file); the fields named here are the ones the app itself reads, to title a practice item and to give the
- * block a stable identity. The whole object is part of that identity, so changing a value resets saved progress.
+ * in its file); the fields named here are the ones the app and the validator read, to title a practice item, to give
+ * the block a stable identity and to run a C exercise's solution. The whole object is part of that identity, so changing a value resets saved progress.
  */
 export interface WidgetProps {
-  /** c-lab: the exercise title and task. */
+  /** c-lab: the exercise title and task, the code the learner starts from and the reference solution. */
   title?: string;
   prompt?: string;
+  starter?: string;
+  solution?: string;
   /** A widget with one of these set has a task to solve, so it counts as practice. */
   challenge?: string;
   scenario?: string;

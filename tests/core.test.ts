@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { blockKeys, isPractice, questionId } from '../src/core/keys.ts';
 import * as C from '../src/core/curriculum.ts';
 import { store, INTERVALS, DAY } from '../src/core/store.ts';
+import type { ExerciseBlock, QuizQuestion, Section, WidgetBlock } from '../src/core/types.ts';
 
 test('block keys do not change when a block is inserted before them', () => {
-  const ex = { t: 'exercise', prompt: 'Compute the divider output', solution: 'x' };
-  const w = { t: 'widget', name: 'breadboard', props: { challenge: 'led' } };
+  const ex: ExerciseBlock = { t: 'exercise', prompt: 'Compute the divider output', hints: [], solution: 'x' };
+  const w: WidgetBlock = { t: 'widget', name: 'breadboard', props: { challenge: 'led' } };
   const before = blockKeys('L', ['intro', ex, w]);
   const after = blockKeys('L', ['intro', 'a new paragraph', { t: 'callout', kind: 'note', md: 'x' }, ex, w]);
   assert.equal(before[1], after[3]);
@@ -14,13 +15,13 @@ test('block keys do not change when a block is inserted before them', () => {
 });
 
 test('identical blocks in one lesson get distinct keys', () => {
-  const w = { t: 'widget', name: 'breadboard', props: { challenge: 'led' } };
+  const w: WidgetBlock = { t: 'widget', name: 'breadboard', props: { challenge: 'led' } };
   const k = blockKeys('L', [w, w]);
   assert.notEqual(k[0], k[1]);
 });
 
 test('practice detection', () => {
-  assert.ok(isPractice({ t: 'exercise', prompt: 'p' }));
+  assert.ok(isPractice({ t: 'exercise', prompt: 'p', hints: [], solution: 's' }));
   assert.ok(isPractice({ t: 'widget', name: 'c-lab', props: {} }));
   assert.ok(isPractice({ t: 'widget', name: 'logic-analyzer', props: { capture: 'mystery' } }));
   assert.ok(!isPractice({ t: 'widget', name: 'ohms-law', props: {} }));
@@ -28,7 +29,7 @@ test('practice detection', () => {
 });
 
 test('every practice key in the course is unique', () => {
-  const seen = new Set();
+  const seen = new Set<string>();
   for (const sec of C.sections)
     for (const l of sec.lessons || [])
       for (const k of C.practiceKeys(l)) {
@@ -39,7 +40,7 @@ test('every practice key in the course is unique', () => {
 });
 
 test('every question id in the course is unique', () => {
-  const seen = new Set();
+  const seen = new Set<string>();
   for (const sec of C.sections)
     for (const l of sec.lessons || [])
       for (const q of l.quiz || []) {
@@ -53,7 +54,7 @@ test('checkpoint covers every lesson of a section', () => {
   for (const sec of C.sections) {
     const lessons = (sec.lessons || []).filter((l) => l.quiz?.length);
     if (!lessons.length) continue;
-    const qs = new Set(C.checkpointQuestions(sec));
+    const qs = new Set<QuizQuestion>(C.checkpointQuestions(sec));
     for (const l of lessons)
       assert.ok(
         l.quiz.some((q) => qs.has(q)),
@@ -71,14 +72,16 @@ test('glossary has one entry per term', () => {
 });
 
 test('prerequisites form a graph with no cycles and no unknown sections', () => {
-  const state = {};
-  const visit = (sec) => {
+  // 1 while a section's prerequisites are being visited, 2 once they are all known to be acyclic
+  const state: Record<string, 1 | 2> = {};
+  const visit = (sec: Section): void => {
     if (state[sec.id] === 2) return;
     assert.notEqual(state[sec.id], 1, 'cycle at ' + sec.id);
     state[sec.id] = 1;
     for (const r of sec.requires || []) {
-      assert.ok(C.section(r), 'unknown ' + r);
-      visit(C.section(r));
+      const req = C.section(r);
+      assert.ok(req, 'unknown ' + r);
+      visit(req);
     }
     state[sec.id] = 2;
   };

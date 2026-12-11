@@ -1,11 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { simulate, utilisation, STATE } from '../src/sim/rtos.ts';
-import { SCENARIOS, describeEvent } from '../src/widgets/rtos-scheduler.ts';
+import {
+  simulate,
+  utilisation,
+  STATE,
+  type SchedulerPolicy,
+  type SimConfig,
+  type SimResult,
+  type Step,
+  type TaskConfig,
+} from '../src/sim/rtos.ts';
+import {
+  SCENARIOS,
+  defaultValues,
+  describeEvent,
+  type Scenario,
+  type ScenarioId,
+  type ScenarioValues,
+} from '../src/widgets/rtos-scheduler.ts';
 import * as race from '../src/widgets/race-condition.ts';
 
-const run = (ticks) => ({ op: 'run', ticks });
-const lane = (res) => res.timeline.map((t) => (t.isr ? '!' : t.run ? t.run[0] : '.')).join('');
+const run = (ticks: number): Step => ({ op: 'run', ticks });
+const lane = (res: SimResult) => res.timeline.map((t) => (t.isr ? '!' : t.run ? t.run[0] : '.')).join('');
 
 test('preemption: a higher-priority release takes the CPU immediately and the lower task resumes afterwards', () => {
   const res = simulate({
@@ -26,7 +42,7 @@ test('preemption: a higher-priority release takes the CPU immediately and the lo
 });
 
 test('round-robin: equal priorities rotate every slice; without slicing the first runs to completion', () => {
-  const tasks = ['A', 'B', 'C'].map((name) => ({ name, priority: 2, script: [run(4)] }));
+  const tasks: TaskConfig[] = ['A', 'B', 'C'].map((name) => ({ name, priority: 2, script: [run(4)] }));
   const rr = simulate({ duration: 13, tasks });
   assert.equal(lane(rr), 'ABCABCABCABC.');
   assert.deepEqual(
@@ -38,7 +54,7 @@ test('round-robin: equal priorities rotate every slice; without slicing the firs
 });
 
 test('cooperative: a task that never yields starves a higher-priority task; preemptive does not', () => {
-  const tasks = [
+  const tasks: TaskConfig[] = [
     { name: 'Hog', priority: 1, loop: true, script: [run(100)] },
     { name: 'Urgent', priority: 5, start: 2, period: 5, script: [run(1)] },
   ];
@@ -64,7 +80,7 @@ test('cooperative: the switch happens at taskYIELD and goes to the highest-prior
 });
 
 test('taskYIELD does not let a lower-priority task run; vTaskDelay does', () => {
-  const mk = (tail) => ({
+  const mk = (tail: Step): SimConfig => ({
     duration: 12,
     tasks: [
       { name: 'Poll', priority: 2, loop: true, script: [run(1), tail] },
@@ -76,7 +92,7 @@ test('taskYIELD does not let a lower-priority task run; vTaskDelay does', () => 
   assert.equal(lane(d), 'PBBPB.P..P..');
 });
 
-const inversion = (inheritance, medium = 6) =>
+const inversion = (inheritance: boolean, medium = 6) =>
   simulate({
     duration: 40,
     inheritance,
@@ -120,7 +136,7 @@ test('priority inheritance: the wait is bounded by the critical section, whateve
 });
 
 test('deadlock: opposite lock order is detected as a cycle; the same order is not', () => {
-  const mk = (bOrder) =>
+  const mk = (bOrder: [string, string]) =>
     simulate({
       duration: 14,
       mutexes: ['M1', 'M2'],
@@ -153,6 +169,7 @@ test('deadlock: opposite lock order is detected as a cycle; the same order is no
       ],
     });
   const bad = mk(['M2', 'M1']);
+  assert.ok(bad.deadlock);
   assert.equal(bad.deadlock.t, 4);
   assert.deepEqual([...bad.deadlock.tasks].sort(), ['A', 'B']);
   assert.equal(lane(bad), 'BAAB..........');
@@ -163,7 +180,7 @@ test('deadlock: opposite lock order is detected as a cycle; the same order is no
 });
 
 test('deferred interrupt: the ISR preempts everything and the handler latency depends on its priority', () => {
-  const mk = (prio, policy) =>
+  const mk = (prio: number, policy?: SchedulerPolicy) =>
     simulate({
       duration: 20,
       policy,
@@ -224,7 +241,7 @@ test('queues block the receiver when empty and the sender when full', () => {
 });
 
 test('periodic tasks: deadlines, response times and utilisation', () => {
-  const tasks = [
+  const tasks: TaskConfig[] = [
     { name: 'Fast', priority: 1, period: 5, script: [run(1)] },
     { name: 'Slow', priority: 2, period: 20, script: [run(6)] },
   ];
@@ -241,9 +258,7 @@ test('periodic tasks: deadlines, response times and utilisation', () => {
 });
 
 test('determinism and error reporting', () => {
-  const cfg = SCENARIOS['isr-defer'].build(
-    Object.fromEntries(SCENARIOS['isr-defer'].params.map((p) => [p.id, p.value])),
-  );
+  const cfg = SCENARIOS['isr-defer'].build(defaultValues(SCENARIOS['isr-defer']));
   assert.deepEqual(simulate(cfg), simulate(cfg));
   const spin = simulate({ duration: 5, tasks: [{ name: 'Spin', priority: 1, loop: true, script: [{ op: 'yield' }] }] });
   assert.equal(spin.errors.length, 1);
@@ -254,8 +269,8 @@ test('determinism and error reporting', () => {
 });
 
 // ---- scenarios of the rtos-scheduler widget ----
-const defaults = (sc) => Object.fromEntries(sc.params.map((p) => [p.id, p.value]));
-const check = (id, change = {}) => {
+const defaults = defaultValues;
+const check = (id: ScenarioId, change: Partial<ScenarioValues> = {}) => {
   const sc = SCENARIOS[id],
     d = defaults(sc),
     p = { ...d, ...change };
@@ -274,7 +289,7 @@ test('every scenario is well formed, unsolved by default, and every event has a 
     'isr-defer',
     'starvation',
   ]);
-  for (const [id, sc] of Object.entries(SCENARIOS)) {
+  for (const [id, sc] of Object.entries(SCENARIOS) as [ScenarioId, Scenario][]) {
     assert.ok(sc.title && sc.framing && sc.task && sc.code, id);
     assert.ok(sc.predict.answer >= 0 && sc.predict.answer < sc.predict.options.length, id);
     const r = check(id);
@@ -302,6 +317,7 @@ test('the facts quoted in the prediction answers match the simulator', () => {
   assert.equal(check('priority-inversion').res.timeline[3].run, 'Medium');
   assert.equal(check('priority-inheritance').res.timeline[3].states.Low.eff, 3);
   const dl = check('deadlock').res;
+  assert.ok(dl.deadlock);
   assert.equal(dl.deadlock.t, 4);
   assert.ok(dl.timeline.slice(4).every((t) => t.run === null));
   assert.equal(check('isr-defer').res.stats.tasks.Handler.run, 0);

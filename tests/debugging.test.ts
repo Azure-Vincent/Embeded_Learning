@@ -5,7 +5,15 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { ArmSim, CFSR, HFSR_FORCED } from '../src/sim/armsim.ts';
-import { INSPECTOR_IMAGES, DEBUG_PROGRAMS, DISASM, b64ToBytes } from '../src/sim/fwimages.ts';
+import {
+  INSPECTOR_IMAGES,
+  DEBUG_PROGRAMS,
+  DISASM,
+  b64ToBytes,
+  type DisasmArch,
+  type DisasmLine,
+  type InspectorImageName,
+} from '../src/sim/fwimages.ts';
 import {
   parseElf,
   shannon,
@@ -16,12 +24,32 @@ import {
   parseNum,
   imageFacts,
   tasksFor,
+  type Task,
 } from '../src/widgets/firmware-inspector.ts';
-import { CHALLENGES, ARCHS, NOTES, CHEATS, questionsFor } from '../src/widgets/disasm-lab.ts';
-import { GdbSession, scenarioInfo, gdbString, SCENARIO_PROGRAM } from '../src/widgets/debug-session.ts';
+import { CHALLENGES, ARCHS, NOTES, CHEATS, questionsFor, type Question } from '../src/widgets/disasm-lab.ts';
+import {
+  GdbSession,
+  scenarioInfo,
+  gdbString,
+  SCENARIO_PROGRAM,
+  type ScenarioName,
+} from '../src/widgets/debug-session.ts';
+
+/** Fails the test when a lookup found nothing; otherwise hands the value back. */
+function must<T>(value: T | null | undefined, what = 'value'): T {
+  assert.ok(value != null, `${what} not found`);
+  return value;
+}
+/** Object.keys with the key type kept (the tables used here have exactly their declared keys). */
+const keys = <K extends string>(table: Record<K, unknown>): K[] => Object.keys(table) as K[];
+/** The answer of a question that is answered with a number. */
+function numAnswer(q: Question | undefined): number {
+  assert.ok(q && q.kind === 'num', 'a numeric question');
+  return q.answer;
+}
 
 const SETUP = ['target extended-remote :3333', 'monitor reset halt', 'load', 'monitor reset halt'];
-const session = (name, cmds = SETUP) => {
+const session = (name: ScenarioName, cmds: string[] = SETUP): GdbSession => {
   const s = new GdbSession(name);
   for (const c of cmds) s.exec(c);
   return s;
@@ -30,22 +58,26 @@ const session = (name, cmds = SETUP) => {
 /* ---------------- firmware-inspector ---------------- */
 
 test('parseElf reads the demo ELF: sections, load addresses, symbols', () => {
-  const elf = parseElf(b64ToBytes(INSPECTOR_IMAGES.demo.elf));
+  const elf = parseElf(b64ToBytes(must(INSPECTOR_IMAGES.demo.elf)));
   assert.equal(elf.header.machine, 40);
   assert.equal(elf.header.entry & 1, 1, 'entry point has the Thumb bit');
-  const sec = (n) => elf.sections.find((s) => s.name === n);
+  const sec = (n: string) =>
+    must(
+      elf.sections.find((s) => s.name === n),
+      n,
+    );
   assert.equal(sec('.vectors').addr, 0x08000000);
   assert.equal(sec('.bss').typeName, 'NOBITS');
   assert.equal(sec('.data').addr, 0x20000000);
   assert.ok(sec('.data').lma >= 0x08000000 && sec('.data').lma < 0x08010000, '.data is stored in flash');
   assert.equal(sec('.text').lma, sec('.text').addr);
-  const main = elf.symbols.find((s) => s.name === 'main');
+  const main = must(elf.symbols.find((s) => s.name === 'main'));
   assert.equal(main.typeName, 'FUNC');
   assert.throws(() => parseElf(b64ToBytes(INSPECTOR_IMAGES.demo.bin)), /not an ELF/);
 });
 
 test('the .bin is the ELF sections laid out at their load addresses', () => {
-  const elfBytes = b64ToBytes(INSPECTOR_IMAGES.demo.elf);
+  const elfBytes = b64ToBytes(must(INSPECTOR_IMAGES.demo.elf));
   const elf = parseElf(elfBytes);
   const bin = b64ToBytes(INSPECTOR_IMAGES.demo.bin);
   for (const s of elf.sections.filter((x) => x.flags & 2 && x.type === 1 && x.size)) {
@@ -81,9 +113,9 @@ test('entropy: constant block is 0, all byte values is 8, updater has padding an
 test('the updater payload is a real zlib stream and the key slot holds a 65-byte uncompressed point', () => {
   const f = imageFacts('updater');
   assert.equal(f.bytes[f.payloadOff], 0x78);
-  const text = inflateSync(Buffer.from(f.bytes.subarray(f.payloadOff, f.payloadOff + f.sec('.payload').size))).toString(
-    'latin1',
-  );
+  const text = inflateSync(
+    Buffer.from(f.bytes.subarray(f.payloadOff, f.payloadOff + must(f.sec('.payload')).size)),
+  ).toString('latin1');
   assert.match(text, /^\[0000\] /);
   assert.equal(String.fromCharCode(...f.bytes.subarray(f.pkeyOff, f.pkeyOff + 4)), 'PKEY');
   assert.equal(f.bytes[f.pkeyOff + 5], 65);
@@ -114,7 +146,7 @@ test('strings, vectors and search', () => {
 });
 
 test('inspector tasks: the stated solution passes, wrong answers get specific feedback, facts match the images', () => {
-  for (const name of Object.keys(INSPECTOR_IMAGES)) {
+  for (const name of keys(INSPECTOR_IMAGES)) {
     const tasks = tasksFor(name);
     assert.ok(tasks.length >= 3);
     for (const t of tasks) {
@@ -127,7 +159,11 @@ test('inspector tasks: the stated solution passes, wrong answers get specific fe
   assert.equal(demo.base, 0x08000000);
   assert.equal(demo.bytes[demo.varOff], 250, 'initial value of blink_period_ms at its load offset');
   assert.notEqual(demo.varLma, demo.varVma);
-  const byId = (n, id) => tasksFor(n).find((t) => t.id === id);
+  const byId = (n: InspectorImageName, id: string): Task =>
+    must(
+      tasksFor(n).find((t) => t.id === id),
+      id,
+    );
   assert.match(byId('demo', 'lma').check('0x20000000').msg, /run-time address/);
   assert.match(byId('lockbox', 'base').check('0x08004041').msg, /reset vector itself/);
   assert.match(byId('lockbox', 'base').check('0').msg, /outside/);
@@ -149,8 +185,12 @@ function thumbImage() {
     if (c.addr >= 0x20000000) sim.ram.set(b, c.addr - 0x20000000);
     else sim.loadFlash(c.addr, b);
   }
-  const addr = (n) => DISASM.thumb.symbols.find((s) => s.name === n).addr;
-  const put = (a, str) => {
+  const addr = (n: string): number =>
+    must(
+      DISASM.thumb.symbols.find((s) => s.name === n),
+      n,
+    ).addr;
+  const put = (a: number, str: string): void => {
     for (let i = 0; i <= str.length; i++) sim.ram[a - 0x20000000 + i] = i < str.length ? str.charCodeAt(i) : 0;
   };
   return { sim, addr, put };
@@ -168,7 +208,7 @@ test('simulator runs clang-compiled SHA-256 and CRC-32 correctly', () => {
     const sim = new ArmSim();
     sim.loadFlash(0x08000000, b64ToBytes(u.bin));
     for (let i = 0; i < msg.length; i++) sim.ram[0x1000 + i] = msg.charCodeAt(i);
-    sim.call(u.truth.symbols.find((s) => s.name === 'sha256').addr, [0x20001000, msg.length, 0x20002000]);
+    sim.call(must(u.truth.symbols.find((s) => s.name === 'sha256')).addr, [0x20001000, msg.length, 0x20002000]);
     assert.equal(
       Buffer.from(sim.ram.subarray(0x2000, 0x2020)).toString('hex'),
       createHash('sha256').update(msg).digest('hex'),
@@ -179,7 +219,10 @@ test('simulator runs clang-compiled SHA-256 and CRC-32 correctly', () => {
   const sim = new ArmSim();
   sim.loadFlash(0x08000000, b64ToBytes(d.bin));
   for (let i = 0; i < 9; i++) sim.ram[0x1000 + i] = '123456789'.charCodeAt(i);
-  assert.equal(sim.call(d.truth.symbols.find((s) => s.name === 'crc32_update').addr, [0, 0x20001000, 9]), 0xcbf43926);
+  assert.equal(
+    sim.call(must(d.truth.symbols.find((s) => s.name === 'crc32_update')).addr, [0, 0x20001000, 9]),
+    0xcbf43926,
+  );
 });
 
 test('simulator: the disassembly-lab functions behave like their C source', () => {
@@ -220,9 +263,9 @@ test('simulator: check_pin with its mismatch branch replaced by a no-op accepts 
   const { sim, addr, put } = thumbImage();
   put(0x20000700, '0000');
   assert.equal(sim.call(addr('check_pin'), [0x20000700]), 0);
-  const q = questionsFor('thumb', 'pin-check').at(-1);
-  sim.flash[q.answer - sim.flashBase] = 0xc0;
-  sim.flash[q.answer - sim.flashBase + 1] = 0x46; // mov r8, r8
+  const branch = numAnswer(questionsFor('thumb', 'pin-check').at(-1));
+  sim.flash[branch - sim.flashBase] = 0xc0;
+  sim.flash[branch - sim.flashBase + 1] = 0x46; // mov r8, r8
   assert.equal(sim.call(addr('check_pin'), [0x20000700]), 1);
 });
 
@@ -237,9 +280,9 @@ test('simulator: read_number keeps its buffer and saved lr where the lab says, a
   sim.lockup = false;
   for (let i = 0; i < 4; i++) sim.step(); // push, add r7, sub sp, add r4
   const buf = sim.r[4];
-  assert.equal(buf - sim.r[13], qs[1].answer);
-  assert.equal(sim.peek32(buf + qs[3].answer), 0x08000201, 'saved lr at the stated offset');
-  assert.equal(sp0 - 16 - buf, qs[2].answer, 'room before the saved registers');
+  assert.equal(buf - sim.r[13], numAnswer(qs[1]));
+  assert.equal(sim.peek32(buf + numAnswer(qs[3])), 0x08000201, 'saved lr at the stated offset');
+  assert.equal(sp0 - 16 - buf, numAnswer(qs[2]), 'room before the saved registers');
 });
 
 test('simulator: flags, faults and the exception frame', () => {
@@ -273,7 +316,7 @@ test('simulator: flags, faults and the exception frame', () => {
   sim.step();
   assert.equal(sim.r[1], 0x30000000);
   sim.step(); // ldr from an unmapped address
-  assert.equal(sim.event.type, 'hardfault');
+  assert.equal(sim.event?.type, 'hardfault');
   assert.equal(sim.r[15], 0x08000060);
   assert.equal(sim.r[14], 0xfffffff9);
   assert.equal(sim.cfsr, CFSR.PRECISERR | CFSR.BFARVALID);
@@ -294,7 +337,7 @@ test('simulator: flags, faults and the exception frame', () => {
 /* ---------------- disasm-lab ---------------- */
 
 test('disasm-lab: every instruction has a note and every note belongs to an instruction', () => {
-  for (const arch of Object.keys(ARCHS)) {
+  for (const arch of keys(ARCHS)) {
     assert.ok(CHEATS[arch].length >= 6);
     for (const fn of Object.values(CHALLENGES)) {
       const lines = DISASM[arch].functions[fn].lines;
@@ -312,18 +355,21 @@ test('disasm-lab: every instruction has a note and every note belongs to an inst
 });
 
 test('disasm-lab: answers pass, and address answers point at the kind of instruction the question names', () => {
-  const at = (arch, addr) =>
+  const at = (arch: DisasmArch, addr: number): DisasmLine | undefined =>
     Object.values(DISASM[arch].functions)
       .flatMap((f) => f.lines)
       .find((l) => l.addr === addr);
-  for (const arch of Object.keys(ARCHS)) {
-    for (const id of Object.keys(CHALLENGES)) {
+  for (const arch of keys(ARCHS)) {
+    for (const id of keys(CHALLENGES)) {
       const qs = questionsFor(arch, id);
       assert.ok(qs.length >= 3);
       for (const q of qs) {
-        const good = q.kind === 'choice' ? q.answer : q.kind === 'num' ? String(q.answer) : q.answer;
-        assert.equal(q.check(good).ok, true, `${arch}/${id}: ${q.q}`);
-        assert.equal(q.check(q.kind === 'choice' ? (q.answer + 1) % q.options.length : '0x7777').ok, false);
+        // A choice is answered with an option index, the other kinds with text.
+        const good =
+          q.kind === 'choice' ? q.check(q.answer) : q.kind === 'num' ? q.check(String(q.answer)) : q.check(q.answer);
+        assert.equal(good.ok, true, `${arch}/${id}: ${q.q}`);
+        const bad = q.kind === 'choice' ? q.check((q.answer + 1) % q.options.length) : q.check('0x7777');
+        assert.equal(bad.ok, false);
         if (
           q.kind === 'num' &&
           q.answer > 0x08000000 &&
@@ -342,10 +388,10 @@ test('disasm-lab: answers pass, and address answers point at the kind of instruc
       }
     }
   }
-  assert.match(at('thumb', 0x8000170).text, /^sub sp, #0x18/);
-  assert.match(at('riscv', 0x800001ac).text, /^sw ra, 0x1c\(sp\)/);
-  assert.match(at('riscv', 0x800001b0).text, /^addi a0, sp, 0x8/);
-  assert.equal(DISASM.thumb.symbols.find((s) => s.name === 'stored_pin').addr, 0x20000000);
+  assert.match(must(at('thumb', 0x8000170)).text, /^sub sp, #0x18/);
+  assert.match(must(at('riscv', 0x800001ac)).text, /^sw ra, 0x1c\(sp\)/);
+  assert.match(must(at('riscv', 0x800001b0)).text, /^addi a0, sp, 0x8/);
+  assert.equal(must(DISASM.thumb.symbols.find((s) => s.name === 'stored_pin')).addr, 0x20000000);
 });
 
 /* ---------------- debug-session ---------------- */
@@ -376,15 +422,16 @@ test('session: order of connection, load and reset matters', () => {
 test('tour: every guided step can be completed and the answers come out of the session', () => {
   const info = scenarioInfo('tour');
   const s = new GdbSession('tour');
-  const outputs = info.steps.map(([, , cmd]) => s.exec(cmd));
-  for (const [flag] of info.steps) assert.ok(s.flags.has(flag), flag);
+  const steps = must(info.steps, 'guided steps');
+  const outputs = steps.map(([, , cmd]) => s.exec(cmd));
+  for (const [flag] of steps) assert.ok(s.flags.has(flag), flag);
   const all = outputs.join('\n');
   assert.match(all, /Breakpoint 1, checksum \(data=0x[0-9a-f]+ <samples> ".*", len=6\) at src\/dbg_tour\.c:\d+/);
   assert.match(all, /#1 {2}0x[0-9a-f]{8} in main \(\) at src\/dbg_tour\.c:(\d+)/);
   assert.match(all, /<samples>:\t0x0c\t0x07\t0x1e\t0x05\t0x09\t0x15/);
   const q = Object.fromEntries(info.questions.map((x) => [x.id, x]));
-  assert.equal(q.ret.check(all.match(/Value returned is \$\d+ = (\d+)/)[1]).ok, true);
-  assert.equal(q.line.check(all.match(/in main \(\) at src\/dbg_tour\.c:(\d+)/)[1]).ok, true);
+  assert.equal(q.ret.check(must(all.match(/Value returned is \$\d+ = (\d+)/))[1]).ok, true);
+  assert.equal(q.line.check(must(all.match(/in main \(\) at src\/dbg_tour\.c:(\d+)/))[1]).ok, true);
   assert.equal(q.pc.check('0x08000040').ok, true);
   assert.equal(s.exec('p total'), '$2 = 0', 'finish stops before the caller stores the result');
   s.exec('next');
@@ -439,7 +486,7 @@ test('hardfault: evidence in the session matches the expected answers', () => {
   assert.equal(q.pc.check(words[6]).ok, true);
   assert.equal(q.lr.check(words[5]).ok, true);
   const lr = parseInt(words[5], 16);
-  const lineAt = (a) => s.exec(`info line *0x${a.toString(16)}`).match(/^Line (\d+)/)[1];
+  const lineAt = (a: number): string => must(s.exec(`info line *0x${a.toString(16)}`).match(/^Line (\d+)/))[1];
   assert.equal(q.line.check(lineAt((lr & ~1) - 2)).ok, true);
   assert.equal(q.line.check(lineAt(lr & ~1)).ok, false, 'the return address belongs to the next line');
   assert.match(q.line.check(lineAt(lr & ~1)).msg, /instruction after the call/);
@@ -476,10 +523,7 @@ test('stuck-loop: the loop reads ADC_STATUS, which holds 1, and tests bit 1', ()
   assert.equal(q.bit.check('0').ok, false);
   assert.equal(s.exec('x/xw 0x40000004'), '0x40000004:\t0x00000000');
   // skipping the loop shows the rest of the program works
-  const after = dis
-    .split('\n')
-    .find((l) => /ldr\tr0, \[pc.*0x800011c/.test(l))
-    .match(/0x[0-9a-f]{8}/)[0];
+  const after = must(must(dis.split('\n').find((l) => /ldr\tr0, \[pc.*0x800011c/.test(l))).match(/0x[0-9a-f]{8}/))[0];
   s.exec(`set var $pc = ${after}`);
   s.exec('continue');
   s.interrupt();
@@ -488,12 +532,16 @@ test('stuck-loop: the loop reads ADC_STATUS, which holds 1, and tests bit 1', ()
 
 test('bad-pointer: the watchpoint finds the out-of-bounds write', () => {
   const prog = DEBUG_PROGRAMS[SCENARIO_PROGRAM['bad-pointer']];
-  const g = (n) => prog.globals.find((x) => x.name === n).addr;
+  const g = (n: string): number =>
+    must(
+      prog.globals.find((x) => x.name === n),
+      n,
+    ).addr;
   assert.equal(g('door_locked'), g('name_buf') + 8, 'door_locked directly follows name_buf');
   const info = scenarioInfo('bad-pointer');
   const q = Object.fromEntries(info.questions.map((x) => [x.id, x]));
   const s = session('bad-pointer');
-  assert.equal(q.addr.check(s.exec('p &door_locked').match(/0x[0-9a-f]+/)[0]).ok, true);
+  assert.equal(q.addr.check(must(s.exec('p &door_locked').match(/0x[0-9a-f]+/))[0]).ok, true);
   assert.equal(s.exec('watch door_locked'), 'Hardware watchpoint 1: door_locked');
   assert.match(s.exec('continue'), /Old value = 0\nNew value = 1\n.*main \(\)/);
   const hit = s.exec('continue');

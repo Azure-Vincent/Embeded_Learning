@@ -357,7 +357,6 @@ export default {
       url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/gpio/esp32.inc',
     },
   ],
-} satisfies SectionPart;import type { Lab } from '../../core/types.ts';
+} satisfies SectionPart;
+import type { Lab } from '../../core/types.ts';
 import type { SectionPart } from '../part.ts';
-
-

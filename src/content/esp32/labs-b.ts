@@ -5061,4 +5061,11 @@ const refs: Reference[] = [
   { org: 'sigrok', title: 'PulseView logic analyser software', url: 'https://github.com/sigrokproject/pulseview' },
 ];
 
-export default { skills, lessons: [], labs: [p6, p7, p8, p9, p10], glossary, troubleshooting, refs } satisfies SectionPart;
+export default {
+  skills,
+  lessons: [],
+  labs: [p6, p7, p8, p9, p10],
+  glossary,
+  troubleshooting,
+  refs,
+} satisfies SectionPart;

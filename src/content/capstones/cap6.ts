@@ -520,7 +520,6 @@ export default {
       note: "A real reference design of similar shape; read it for structure, not as a source of this project's requirements.",
     },
   ],
-} satisfies SectionPart;import type { Lab } from '../../core/types.ts';
+} satisfies SectionPart;
+import type { Lab } from '../../core/types.ts';
 import type { SectionPart } from '../part.ts';
-
-

@@ -2,4 +2,6 @@
 // (src/content/<id>.ts) concatenates its parts into one Section.
 import type { Section } from '../core/types.ts';
 
-export type SectionPart = Partial<Pick<Section, 'skills' | 'lessons' | 'labs' | 'glossary' | 'troubleshooting' | 'refs'>>;
+export type SectionPart = Partial<
+  Pick<Section, 'skills' | 'lessons' | 'labs' | 'glossary' | 'troubleshooting' | 'refs'>
+>;

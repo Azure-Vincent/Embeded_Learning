@@ -402,4 +402,11 @@ uint32_t link_port_now_ms(void);`,
   ],
 };
 
-export default { skills: [], lessons: [], labs: [lab], glossary: [], troubleshooting: [], refs: [] } satisfies SectionPart;
+export default {
+  skills: [],
+  lessons: [],
+  labs: [lab],
+  glossary: [],
+  troubleshooting: [],
+  refs: [],
+} satisfies SectionPart;

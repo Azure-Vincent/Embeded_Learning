@@ -643,7 +643,6 @@ const troubleshooting: TroubleshootingEntry[] = [
   },
 ];
 
-export default { skills: [], lessons: [], labs, glossary: [], troubleshooting, refs: [] } satisfies SectionPart;import type { Lab, TroubleshootingEntry } from '../../core/types.ts';
+export default { skills: [], lessons: [], labs, glossary: [], troubleshooting, refs: [] } satisfies SectionPart;
+import type { Lab, TroubleshootingEntry } from '../../core/types.ts';
 import type { SectionPart } from '../part.ts';
-
-

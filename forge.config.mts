@@ -10,9 +10,19 @@ import { FuseV1Options, FuseVersion } from '@electron/fuses';
 const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
+    name: 'Mitre Prep Tool',
+    executableName: 'mitre-prep-tool',
   },
   rebuildConfig: {},
-  makers: [new MakerSquirrel({}), new MakerZIP({}, ['darwin']), new MakerRpm({}), new MakerDeb({})],
+  makers: [
+    // Windows installer. Squirrel only builds on Windows (or with Wine and Mono installed).
+    new MakerSquirrel({}),
+    // A portable zip for every platform. Unlike the installers it cross-builds, so
+    // `npm run make -- --platform=win32` produces a Windows build on Linux.
+    new MakerZIP({}, ['darwin', 'linux', 'win32']),
+    new MakerRpm({}),
+    new MakerDeb({}),
+  ],
   plugins: [
     new VitePlugin({
       // `build` can specify multiple entry builds, which can be Main process, Preload scripts, Worker process, etc.

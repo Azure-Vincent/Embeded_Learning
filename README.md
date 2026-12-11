@@ -30,7 +30,7 @@ How it is taught:
   defensive techniques are labelled as such on the map.
 - **Connections only where justified.** A fundamentals lesson carries a _Security implication_ note when the link
   is technically direct (pointers, DMA, length fields, debug ports). Lessons without one, such as Ohm's law, have
-  none on purpose. The notes live in `js/content/defense/implications.js`.
+  none on purpose. The notes live in `src/content/defense/implications.ts`.
 
 An independent course; not affiliated with or endorsed by The MITRE Corporation. The practice scenarios are original to this course and are not MITRE eCTF material.
 
@@ -81,9 +81,9 @@ To rebuild: install Go 1.22 or newer and run `./desktop/build.sh` (also produces
 
 | Area                        | Where                              | Notes                                                                                                                                                                                                 |
 | --------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Curriculum (13 sections)    | `js/content/`                      | Lessons, guided laboratories, projects, scenarios, capstones                                                                                                                                          |
-| Interactive tools           | `js/widgets/`, models in `js/sim/` | Circuit simulator, virtual breadboard, bus visualisers, logic analyser, CPU and memory visualisers, RTOS scheduler, C interpreter, debugger and firmware-inspection simulations, security simulations |
-| App shell                   | `js/app.js`, `js/core/`            | Routing, rendering, mastery tracking, prerequisites, skills matrix, notebook, glossary, search                                                                                                        |
+| Curriculum (13 sections)    | `src/content/`                      | Lessons, guided laboratories, projects, scenarios, capstones                                                                                                                                          |
+| Interactive tools           | `src/widgets/`, models in `src/sim/` | Circuit simulator, virtual breadboard, bus visualisers, logic analyser, CPU and memory visualisers, RTOS scheduler, C interpreter, debugger and firmware-inspection simulations, security simulations |
+| App shell                   | `src/app.ts`, `src/core/`            | Routing, rendering, mastery tracking, prerequisites, skills matrix, notebook, glossary, search                                                                                                        |
 | Host-buildable example code | `examples/`                        | Plain C that was compiled and run with GCC, with Makefiles and tests                                                                                                                                  |
 | Synthetic firmware images   | `tools/fwimages/`                  | C sources and build script (clang, lld) for the images used by the debugger, inspector and disassembly tools                                                                                          |
 | Author documentation        | `docs/`                            | Content schema, widget contract, the simulated MCU, and the sourced fact sheet                                                                                                                        |
@@ -157,10 +157,10 @@ Read this before trusting any number in the app. Every code listing carries a la
 ## Develop
 
 ```bash
-node tests/validate.mjs            # schema, quiz rules, widget names, answer-length bias; runs every C exercise
-node tests/validate.mjs esp32      # one section
-node --test tests/*.test.mjs       # unit tests for the simulation models and core logic
-node tests/quiz-bias.mjs           # how often the keyed answer is the longest option, per section
+node tests/validate.ts            # schema, quiz rules, widget names, answer-length bias; runs every C exercise
+node tests/validate.ts esp32      # one section
+node --test tests/*.test.ts       # unit tests for the simulation models and core logic
+node tests/quiz-bias.ts           # how often the keyed answer is the longest option, per section
 tools/idf-check/build-all.sh       # compile every ESP-IDF program in the course (needs ESP-IDF v6.1; see its README)
 ```
 

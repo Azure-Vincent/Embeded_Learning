@@ -329,7 +329,7 @@ Updated 2026-11-15 after round 2. Items verified in round 2 were removed (old it
 ## Sources read during the content review that are cited in lessons but not itemised above
 
 During the review of the eCTF hardware lessons, the following primary sources were read directly and are cited in
-`js/content/ectf/platforms/`. Their details are stated in those lessons with the citation, not repeated here:
+`src/content/ectf/platforms/`. Their details are stated in those lessons with the citation, not repeated here:
 TI SLAU847F §1.3.2 (rules for the three SRAM views: do not mix views, initialise before a checked read); the 2026
 reference design's `firmware.ld` and `ti_msp_dl_config.c`; the OpenOCD commands on the 2025 and 2026 MITRE rules
 pages; Analog Devices MSDK `gpio.h` and `uart.h` (main branch, not the tags pinned by the 2024/2025 designs); and

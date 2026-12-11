@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Builds the standalone launchers into dist/. Needs Go 1.22 or newer; cross-compiles from any platform.
+# Builds the small standalone launchers into dist/: a local web server with the course embedded, which opens
+# the default browser. Needs Node (run `npm install` once) and Go 1.22 or newer; cross-compiles from any platform.
+# The full desktop application is built separately with Electron Forge: `npm run make`.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(dirname "$here")"
 site="$here/site"
-mkdir -p "$site" "$repo/dist"
-# refresh the embedded copy of the web app
-for d in css js; do
-  mkdir -p "$site/$d"
-  cp -R "$repo/$d/." "$site/$d/"
-done
-cp "$repo/index.html" "$site/index.html"
+mkdir -p "$repo/dist"
+# refresh the embedded copy of the web app from a fresh Vite build
+(cd "$repo" && npm run build:web)
+rm -rf "$site"
+cp -R "$repo/build/web" "$site"
 
 cd "$here"
 build() { # os arch output

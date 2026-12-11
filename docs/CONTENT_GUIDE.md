@@ -1,8 +1,8 @@
 # Content guide
 
-Course content is plain data in `js/content/<section>.js`. A large section may split into
-`js/content/<section>/<part>.js` files that the section file imports and concatenates.
-Run `node tests/validate.mjs` after every change; it must print `OK`.
+Course content is plain data in `src/content/<section>.ts`. A large section may split into
+`src/content/<section>/<part>.ts` files that the section file imports and concatenates.
+Run `node tests/validate.ts` after every change; it must print `OK`.
 
 ## Section module
 
@@ -77,7 +77,7 @@ A block is either a Markdown string or an object:
 Every `code` block (and lab step code) declares how it was verified:
 
 - `host-tested` — you compiled it with `gcc -Wall -Wextra -std=c11` and ran it in this repo's environment. Only claim this if you did.
-- `interp` — it runs in the app's C interpreter (`js/sim/cinterp.js`).
+- `interp` — it runs in the app's C interpreter (`src/sim/cinterp.ts`).
 - `idf-built` — the complete program was compiled for the `esp32` target with ESP-IDF v6.1 (see `tools/idf-check/`). Not run on a board.
 - `idf-checked` — every ESP-IDF call, type and constant was checked against the ESP-IDF v6.1 headers, but the block was not compiled as a whole.
 - `reviewed` — written against vendor documentation (ESP-IDF, MSDK, TI SDK); not compiled or run on a board here.
@@ -99,7 +99,7 @@ A wrong pick shows only that choice's `why`, so it must teach, not just say "inc
 Prefer questions that require reasoning about a new situation over recall. Mix the `kind`s.
 Keep option lengths balanced: the keyed answer must not be recognisable by being the longest or most precise option.
 State each distractor as a full misconception ("X, because Y") and keep the key to its essential claim, with the
-justification in `why`. `node tests/quiz-bias.mjs` reports the bias per section, and the validator fails a section
+justification in `why`. `node tests/quiz-bias.ts` reports the bias per section, and the validator fails a section
 where the key is the longest option in more than 40% of questions.
 
 ## Lab (guided laboratory, project, scenario or capstone)

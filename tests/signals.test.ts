@@ -14,9 +14,13 @@ import {
   canCrc15,
   canStuff,
   canFrame,
+  type Edge,
+  type I2cOp,
+  type I2cEvent,
 } from '../src/sim/signals.ts';
 
-const sorted = (edges) => edges.every((e, i) => i === 0 || (e.t > edges[i - 1].t && e.v !== edges[i - 1].v));
+const sorted = (edges: Edge[]): boolean =>
+  edges.every((e, i) => i === 0 || (e.t > edges[i - 1].t && e.v !== edges[i - 1].v));
 
 test('sample: level before, at and after edges', () => {
   const e = [
@@ -49,7 +53,7 @@ test('uart: 8N1 frame shape for 0x55 and "A"', () => {
 test('uart: round trip across formats', () => {
   const msg = [...Buffer.from('Hello, UART!\r\n'), 0x00, 0xff, 0x80];
   for (const baud of [300, 9600, 115200, 1000000])
-    for (const parity of ['N', 'E', 'O'])
+    for (const parity of ['N', 'E', 'O'] as const)
       for (const stopBits of [1, 2])
         for (const dataBits of [7, 8]) {
           const o = { baud, parity, stopBits, dataBits };
@@ -68,8 +72,8 @@ test('uart: round trip across formats', () => {
 
 test('uart: parity bit value and parity mismatch detection', () => {
   const e = uartEncode([0x03], { parity: 'E' }); // two ones -> even parity bit 0
-  assert.equal(e.frames[0].bits.find((b) => b.kind === 'parity').v, 0);
-  assert.equal(uartEncode([0x03], { parity: 'O' }).frames[0].bits.find((b) => b.kind === 'parity').v, 1);
+  assert.equal(e.frames[0].bits.find((b) => b.kind === 'parity')?.v, 0);
+  assert.equal(uartEncode([0x03], { parity: 'O' }).frames[0].bits.find((b) => b.kind === 'parity')?.v, 1);
   const rx = uartDecode(uartEncode([0x03, 0x07], { parity: 'E' }).edges, { parity: 'O' });
   assert.deepEqual(
     rx.map((r) => r.byte),
@@ -125,7 +129,7 @@ test('uart: glitch shorter than half a bit is not a start bit', () => {
   assert.equal(uartDecode(edges, { baud: 9600 }).length, 0);
 });
 
-const tmpRead = [
+const tmpRead: I2cOp[] = [
   { start: true },
   { addr: 0x48, rw: 0, ack: true },
   { byte: 0x00, ack: true, from: 'controller' },
@@ -187,8 +191,9 @@ test('i2c: bit period, drivers and NACK', () => {
     w.segments.map((s) => s.kind),
     ['start', 'addr', 'rw', 'ack', 'stop'],
   );
-  const ev = i2cDecode(w.scl, w.sda);
-  assert.equal(ev[1].ack, false);
+  const addressEvent = i2cDecode(w.scl, w.sda)[1];
+  assert.ok(addressEvent.type === 'address');
+  assert.equal(addressEvent.ack, false);
 });
 
 test('i2c: clock stretching lengthens the transfer without changing the data', () => {
@@ -196,10 +201,9 @@ test('i2c: clock stretching lengthens the transfer without changing the data', (
   const ops = [...tmpRead.slice(0, 5), { stretch: 50e-6 }, ...tmpRead.slice(5)];
   const st = i2cEncode(ops);
   assert.ok(Math.abs(st.duration - plain.duration - 50e-6) < 1e-12);
-  assert.deepEqual(
-    i2cDecode(st.scl, st.sda).map((e) => e.byte ?? e.addr ?? e.type),
-    i2cDecode(plain.scl, plain.sda).map((e) => e.byte ?? e.addr ?? e.type),
-  );
+  // the data byte, the address, or for a bus condition its name
+  const content = (e: I2cEvent) => (e.type === 'data' ? e.byte : e.type === 'address' ? e.addr : e.type);
+  assert.deepEqual(i2cDecode(st.scl, st.sda).map(content), i2cDecode(plain.scl, plain.sda).map(content));
 });
 
 test('spi: sampling edge per mode', () => {
@@ -210,9 +214,9 @@ test('spi: round trip in every mode and bit order', () => {
   const mosi = [0x9f, 0x00, 0xa5, 0x3c],
     miso = [0xff, 0xb5, 0x1c, 0x42];
   for (const mode of [0, 1, 2, 3])
-    for (const bitOrder of ['msb', 'lsb']) {
+    for (const bitOrder of ['msb', 'lsb'] as const) {
       const w = spiEncode({ mosi, miso, mode, bitOrder, freq: 2e6 });
-      for (const k of ['cs', 'sclk', 'mosi', 'miso']) assert.ok(sorted(w[k]), k);
+      for (const k of ['cs', 'sclk', 'mosi', 'miso'] as const) assert.ok(sorted(w[k]), k);
       assert.equal(w.sclk[0].v, mode >> 1);
       assert.equal(w.sclk.length, 1 + 64);
       assert.equal(w.sampleEdges.length, 32);
@@ -247,7 +251,7 @@ test('spi: decoding a CPHA=1 capture as CPHA=0 gives data shifted by one bit', (
 
 test('spi peripheral: matched mode answers the command; mismatched CPHA shifts the reply', () => {
   const id = [0xb5, 0x1c, 0x42];
-  const respond = (rx, n) => (rx[0] === 0x9f && n >= 1 && n <= 3 ? id[n - 1] : 0);
+  const respond = (rx: number[], n: number): number => (rx[0] === 0x9f && n >= 1 && n <= 3 ? id[n - 1] : 0);
   for (const mode of [0, 1, 2, 3]) {
     const w = spiEncode({ mosi: [0x9f, 0, 0, 0], miso: [], mode });
     const p = spiPeripheral(w, { mode, respond });
@@ -270,13 +274,13 @@ test('can: lowest identifier wins, losers drop out at the first differing bit', 
   assert.deepEqual(r.winners, [2]);
   assert.equal(r.steps.length, 13);
   assert.equal(r.steps[0].bus, 0); // SOF dominant
-  const lostAt = (n) => r.steps.findIndex((st) => st.lost.includes(n));
+  const lostAt = (n: number): number => r.steps.findIndex((st) => st.lost.includes(n));
   assert.equal(r.steps[lostAt(0)].name, 'ID10'); // 0x65A and 0x652 have ID10 = 1, 0x123 has 0
   assert.equal(lostAt(1), lostAt(0));
   assert.ok(r.steps.slice(lostAt(0) + 1).every((st) => st.sent[0] === null && st.sent[1] === null));
   const r2 = canArbitrate([0x65a, 0x652]);
   assert.deepEqual(r2.winners, [1]);
-  assert.equal(r2.steps.find((st) => st.lost.length).name, 'ID3');
+  assert.equal(r2.steps.find((st) => st.lost.length)?.name, 'ID3');
   // bus is always the AND of what is sent
   for (const st of r2.steps)
     assert.equal(

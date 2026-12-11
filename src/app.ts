@@ -1138,7 +1138,7 @@ function practiceView(filter?: string): void {
         const name =
           it.b.t === 'exercise'
             ? (it.b.prompt || '')
-                .replace(/[`*#\[\]]/g, '')
+                .replace(/[`*#[\]]/g, '')
                 .split(/(?<=[.?!])\s/)[0]
                 .slice(0, 90)
             : (it.b.props?.title || it.b.title || WIDGETS[it.b.name]?.title || it.b.name) +

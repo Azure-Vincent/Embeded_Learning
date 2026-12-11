@@ -139,7 +139,10 @@ export function baudGarbage(text: string, txBaud: number, rxBaud: number): BaudG
 }
 
 // ---- evidence builders ----
-const W = (channels: WaveChannel[], extra: Omit<WaveEvidence, 'channels'> = {}): WaveEvidence => ({ channels, ...extra });
+const W = (channels: WaveChannel[], extra: Omit<WaveEvidence, 'channels'> = {}): WaveEvidence => ({
+  channels,
+  ...extra,
+});
 const uartWave = (text: string, baud: number, name = 'TX') => {
   const u = uartEncode(codes(text), { baud, idleBefore: 2 / baud, idleAfter: 2 / baud });
   return { edges: u.edges, duration: u.duration, name };

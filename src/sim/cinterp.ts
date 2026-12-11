@@ -2052,7 +2052,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
   // ------------------------------------------------ typed load/store
   const asI = BigInt.asIntN,
     asU = BigInt.asUintN;
-  function loader(t: ValTy, line: number | undefined): Load {
+  function loader(t: ValTy, line: number): Load {
     if (t.k === 'struct') {
       const n = sizeOf(t, line);
       return (a) => {
@@ -2062,7 +2062,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       };
     }
     if (t.k === 'void')
-      throw new CError(line || 0, 'a void value cannot be read (cast the void* to a real pointer type first)');
+      throw new CError(line, 'a void value cannot be read (cast the void* to a real pointer type first)');
     if (t.k === 'ptr') return (a) => rd(a, 4);
     switch (t.size) {
       case 1:
@@ -2155,8 +2155,8 @@ function compile(source: string, opts: CompileOptions = {}): Program {
 
   // ------------------------------------------------ parser state
   if (!preludeToks) preludeToks = lex(PRELUDE, 0);
-  const macros = new Map();
-  let toks;
+  const macros = new Map<string, Macro>();
+  let toks: Tok[];
   {
     const userToks = lex(source);
     const base = preludeToks.length ? preludeToks[preludeToks.length - 1].ll + 1 : 0;
@@ -2166,38 +2166,38 @@ function compile(source: string, opts: CompileOptions = {}): Program {
   const lastLine = toks.length ? toks[toks.length - 1].line : 1;
   toks.push({ t: 'eof', v: '<end of file>', raw: 'end of file', line: lastLine });
   let p = 0;
-  const scopes = [new Map()],
-    tagScopes = [new Map()];
-  const globals = [],
-    functions = [],
-    strings = new Map(),
-    structDefs = [];
-  let curFn = null,
+  const scopes: Map<string, Sym>[] = [new Map()],
+    tagScopes: Map<string, Tag>[] = [new Map()];
+  const globals: Global[] = [],
+    functions: Fn[] = [],
+    strings = new Map<string, StringLit>(),
+    structDefs: StructDef[] = [];
+  let curFn: Fn | null = null,
     loopDepth = 0,
     switchDepth = 0,
     inConstInit = false;
 
-  const err = (msg, line) => {
+  const err: (msg: string, line?: number | null) => never = (msg, line) => {
     throw new CError(line != null ? line : toks[p].line, msg);
   };
-  const peek = (k = 0) => toks[Math.min(p + k, toks.length - 1)];
-  const isP = (v, k = 0) => {
+  const peek = (k = 0): Tok => toks[Math.min(p + k, toks.length - 1)];
+  const isP = (v: string, k = 0): boolean => {
     const t = peek(k);
     return t.t === 'p' && t.v === v;
   };
-  const isId = (v, k = 0) => {
+  const isId = (v: string, k = 0): boolean => {
     const t = peek(k);
     return t.t === 'id' && t.v === v;
   };
-  const accept = (v) => (isP(v) ? (p++, true) : false);
-  const show = (t) =>
+  const accept = (v: string): boolean => (isP(v) ? (p++, true) : false);
+  const show = (t: Tok): string =>
     t.t === 'eof' ? 'the end of the file' : t.t === 'str' ? 'a string' : `'${t.raw != null ? t.raw : t.v}'`;
-  function expect(v, ctx) {
+  function expect(v: string, ctx?: string): void {
     if (isP(v)) {
       p++;
       return;
     }
-    const prev = toks[p - 1],
+    const prev: Tok | undefined = toks[p - 1],
       here = toks[p];
     if (v === ';' && prev) err(`missing ';' after ${show(prev)}`, prev.line);
     err(
@@ -2205,20 +2205,20 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       (v === ')' || v === ']' || v === '}') && prev && here.t === 'eof' ? prev.line : here.line,
     );
   }
-  function ident(what) {
+  function ident(what?: string): string {
     const t = peek();
     if (t.t !== 'id' || KEYWORDS.has(t.v)) err(`expected ${what || 'a name'} but found ${show(t)}`);
     p++;
     return t.v;
   }
-  function lookup(name) {
+  function lookup(name: string): Sym | null {
     for (let i = scopes.length - 1; i >= 0; i--) {
       const s = scopes[i].get(name);
       if (s) return s;
     }
     return null;
   }
-  function lookupTag(name) {
+  function lookupTag(name: string): Tag | null {
     for (let i = tagScopes.length - 1; i >= 0; i--) {
       const s = tagScopes[i].get(name);
       if (s) return s;
@@ -2233,7 +2233,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     scopes.pop();
     tagScopes.pop();
   };
-  function define(name, sym, line) {
+  function define<S extends Sym>(name: string, sym: S, line: number): S {
     const s = scopes[scopes.length - 1],
       old = s.get(name);
     if (old && !old.prelude && !(old.kind === 'typedef' && sym.kind === 'typedef'))
@@ -2274,7 +2274,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     '__volatile__',
     '__restrict',
   ]);
-  function isTypeStart(k = 0) {
+  function isTypeStart(k = 0): boolean {
     const t = peek(k);
     if (t.t !== 'id') return false;
     if (TYPE_KW.has(t.v)) return true;
@@ -2283,7 +2283,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
   }
 
   // ------------------------------------------------ declarations
-  function parseAttrs(attrs) {
+  function parseAttrs(attrs: Attrs): Attrs {
     while (isId('__attribute__')) {
       p++;
       expect('(');
@@ -2315,16 +2315,16 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     }
     return attrs;
   }
-  function declSpec() {
+  function declSpec(): DeclSpec | null {
     const start = p,
       line = peek().line,
-      attrs = {};
-    let storage = null,
+      attrs: Attrs = {};
+    let storage: DeclSpec['storage'] = null,
       isConst = false,
-      base = null,
-      sign = null,
-      size = null,
-      kw = null;
+      base: CType | null = null,
+      sign: 's' | 'u' | null = null,
+      size: 'short' | 'long' | 'llong' | null = null,
+      kw: string | null = null;
     loop: for (;;) {
       const t = peek();
       if (t.t !== 'id') break;
@@ -2414,12 +2414,16 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     if (isConst) base = constOf(base);
     return { ty: base, storage, attrs, line };
   }
-  function structSpec() {
+  function structSpec(): StructType {
     const kwTok = toks[p++],
       union = kwTok.v === 'union',
       attrs = parseAttrs({});
-    let tag = null;
-    if (peek().t === 'id' && !isP('{') && !KEYWORDS.has(peek().v)) tag = toks[p++].v;
+    let tag: string | null = null;
+    const tagTok = peek();
+    if (tagTok.t === 'id' && !isP('{') && !KEYWORDS.has(tagTok.v)) {
+      tag = tagTok.v;
+      p++;
+    }
     if (!isP('{')) {
       if (!tag) err(`expected a name or '{' after '${kwTok.v}'`);
       let def = lookupTag(tag);
@@ -2432,13 +2436,15 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     }
     p++;
     let def = tag ? tagScopes[tagScopes.length - 1].get(tag) : null;
+    if (def && def.kind !== 'struct') err(`'${tag}' is not a ${kwTok.v}`, kwTok.line);
     if (def && def.complete) err(`${kwTok.v} ${tag} is already defined (line ${def.line})`, kwTok.line);
     if (!def) {
       def = { kind: 'struct', name: tag, union, fields: [], size: 0, align: 1, complete: false, line: kwTok.line };
       if (tag) tagScopes[tagScopes.length - 1].set(tag, def);
     }
     def.line = kwTok.line;
-    const fields = [];
+    // the offsets are filled in by the layout below
+    const fields: (Omit<Field, 'off'> & { off?: number })[] = [];
     while (!isP('}')) {
       if (peek().t === 'eof') err(`missing '}' at the end of ${kwTok.v} ${tag || ''}`, kwTok.line);
       const spec = declSpec();
@@ -2477,14 +2483,24 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     fields.forEach((f, i) => {
       f.off = lay.offsets[i];
     });
-    Object.assign(def, { fields, size: lay.size, align: lay.align, complete: true, packed });
+    Object.assign(def, {
+      fields: fields as Field[], // each one got its offset just above
+      size: lay.size,
+      align: lay.align,
+      complete: true,
+      packed,
+    } satisfies Partial<StructDef>);
     if (kwTok.line > 0) structDefs.push(def);
     return { k: 'struct', def };
   }
-  function enumSpec() {
-    const kwTok = toks[p++];
-    let tag = null;
-    if (peek().t === 'id' && !KEYWORDS.has(peek().v)) tag = toks[p++].v;
+  function enumSpec(): IntType {
+    p++;
+    let tag: string | null = null;
+    const tagTok = peek();
+    if (tagTok.t === 'id' && !KEYWORDS.has(tagTok.v)) {
+      tag = tagTok.v;
+      p++;
+    }
     const ty = { ...T.int, name: tag ? `enum ${tag}` : 'enum' };
     if (!accept('{')) {
       if (!tag) err("expected a name or '{' after 'enum'");
@@ -2503,9 +2519,9 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     if (tag) tagScopes[tagScopes.length - 1].set(tag, { kind: 'enum' });
     return ty;
   }
-  function paramList() {
+  function paramList(): ParamList {
     // after '('
-    const params = [];
+    const params: Param[] = [];
     let varargs = false,
       old = false;
     if (accept(')')) return { params, varargs, old: true };
@@ -2535,13 +2551,15 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     return { params, varargs, old };
   }
   // Parses a declarator and returns { name, ty, line, attrs }. abstractOk: the name may be missing (casts, parameters).
-  function declarator(base, abstractOk) {
+  function declarator(base: CType, abstractOk: false): NamedDeclarator;
+  function declarator(base: CType, abstractOk: boolean): Declarator;
+  function declarator(base: CType, abstractOk: boolean): Declarator {
     const d = declPart(abstractOk);
     return { name: d.name, ty: d.build(base), line: d.line, attrs: d.attrs };
   }
-  function declPart(abstractOk) {
-    const ptrs = [],
-      attrs = {},
+  function declPart(abstractOk: boolean): DeclPart {
+    const ptrs: boolean[] = [],
+      attrs: Attrs = {},
       line = peek().line;
     parseAttrs(attrs);
     while (accept('*')) {
@@ -2556,9 +2574,10 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       ptrs.push(c);
     }
     parseAttrs(attrs);
-    let name = null,
-      inner = null,
+    let name: string | null = null,
+      inner: DeclPart | null = null,
       nline = line;
+    const nameTok = peek();
     if (
       isP('(') &&
       (isP('*', 1) ||
@@ -2573,14 +2592,15 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       name = inner.name;
       nline = inner.line;
       Object.assign(attrs, inner.attrs);
-    } else if (peek().t === 'id' && !KEYWORDS.has(peek().v)) {
-      nline = peek().line;
-      name = toks[p++].v;
+    } else if (nameTok.t === 'id' && !KEYWORDS.has(nameTok.v)) {
+      nline = nameTok.line;
+      name = nameTok.v;
+      p++;
     } else if (!abstractOk) err(`expected a name but found ${show(peek())}`);
-    const suffixes = [];
+    const suffixes: DeclSuffix[] = [];
     for (;;) {
       if (accept('[')) {
-        let n = null;
+        let n: number | null = null;
         if (!isP(']')) {
           const l = peek().line;
           const e = condExpr();
@@ -2597,7 +2617,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       } else break;
     }
     parseAttrs(attrs);
-    const build = (t) => {
+    const build = (t: CType): CType => {
       for (const c of ptrs) {
         t = ptrTo(t);
         if (c) t.const = true;
@@ -2619,14 +2639,14 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     };
     return { name, build, line: nline, attrs };
   }
-  function typeName() {
+  function typeName(): CType {
     const spec = declSpec();
     if (!spec) err(`expected a type but found ${show(peek())}`);
     const d = declarator(spec.ty, true);
     if (d.name) err(`unexpected name '${d.name}' in a type`, d.line);
     return d.ty;
   }
-  function internString(bytes) {
+  function internString(bytes: number[]): StringLit {
     const key = bytes.join(',');
     let s = strings.get(key);
     if (!s) {
@@ -2637,13 +2657,13 @@ function compile(source: string, opts: CompileOptions = {}): Program {
   }
 
   // ------------------------------------------------ initialisers
-  function parseInit() {
+  function parseInit(): Init {
     if (!isP('{')) return assignExpr();
     const line = peek().line,
-      items = [];
+      items: InitItem[] = [];
     p++;
     while (!isP('}')) {
-      const des = [];
+      const des: (string | number)[] = [];
       while (isP('.') || isP('[')) {
         if (accept('.')) des.push(ident('a field name'));
         else {
@@ -2660,13 +2680,14 @@ function compile(source: string, opts: CompileOptions = {}): Program {
     return { list: items, line };
   }
   // Returns { ty (array size completed), run(base) }.
-  function genInit(ty0, init, line, zeroFirst) {
-    let ops = [];
-    const count = (t) => (t.k === 'arr' ? (t.n == null ? Infinity : t.n) : t.def.fields.length);
-    const elem = (t, i) =>
+  function genInit(ty0: CType, init: Init, line: number, zeroFirst: boolean): InitCode {
+    let ops: InitOp[] = [];
+    const count = (t: ArrType | StructType): number =>
+      t.k === 'arr' ? (t.n == null ? Infinity : t.n) : t.def.fields.length;
+    const elem = (t: ArrType | StructType, i: number): { ty: CType; off: number } =>
       t.k === 'arr' ? { ty: t.of, off: i * sizeOf(t.of, line) } : { ty: t.def.fields[i].ty, off: t.def.fields[i].off };
-    const isCharArr = (t) => t.k === 'arr' && t.of.k === 'int' && t.of.size === 1;
-    function one(t, off, v) {
+    const isCharArr = (t: CType): t is ArrType => t.k === 'arr' && t.of.k === 'int' && t.of.size === 1;
+    function one(t: CType, off: number, v: Init): void {
       if (v.list) {
         if (isScalar(t)) {
           if (v.list.length !== 1 || v.list[0].init.list)
@@ -2690,7 +2711,9 @@ function compile(source: string, opts: CompileOptions = {}): Program {
         err('an array must be initialised with a brace list { ... } or, for char arrays, a string', line);
       else ops.push({ off, st: storer(t, line), ev: coerce(rv(v), t, 'initialisation', line) });
     }
-    function fill(t, off, items, pos, top) {
+    function fill(t: CType, off: number, items: InitItem[], pos: number, top: boolean): [number, number] {
+      if (t.k !== 'arr' && t.k !== 'struct')
+        return err(`a brace list { ... } cannot initialise a value of type '${typeStr(t)}'`, line);
       let idx = 0,
         max = 0;
       const isUnion = t.k === 'struct' && t.def.union;
@@ -2739,7 +2762,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       }
       return [pos, max];
     }
-    let ty = ty0;
+    let ty: CType = ty0;
     if (ty.k === 'arr' && ty.n == null) {
       let n;
       if (init.strlit && isCharArr(ty)) n = init.strlit.length + 1;
@@ -2755,7 +2778,7 @@ function compile(source: string, opts: CompileOptions = {}): Program {
       aggregate = !isScalar(ty) && !(init.ty && init.ty.k === 'struct');
     return {
       ty,
-      run(base) {
+      run(base: number): void {
         if (zeroFirst && aggregate) for (let i = 0; i < size; i++) wr(base + i, 1, 0);
         for (const o of ops) {
           if (o.bytes) for (let i = 0; i < o.bytes.length; i++) wr(base + o.off + i, 1, o.bytes[i]);

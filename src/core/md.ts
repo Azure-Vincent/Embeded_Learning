@@ -21,6 +21,7 @@ export function inline(t: string): string {
       : a,
   );
   t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
+  // eslint-disable-next-line no-control-regex -- U+0000 marks where a code span was lifted out above
   return t.replace(/\u0000(\d+)\u0000/g, (_, i: string) => `<code>${esc(codes[+i])}</code>`);
 }
 export function md(src: string | null | undefined): string {
@@ -63,6 +64,7 @@ export function md(src: string | null | undefined): string {
             .slice(1, -1)
             .replace(/`[^`]*`/g, (m) => m.replace(/\|/g, '\u0001'))
             .split('|')
+            // eslint-disable-next-line no-control-regex -- U+0001 stands in for a pipe inside a code span
             .map((c) => c.trim().replace(/\u0001/g, '|')),
         );
       const hasHead = rows[1] && rows[1].every((c) => /^:?-+:?$/.test(c));

@@ -1,12 +1,12 @@
 // Pure-logic tests for the logic tools: crc.js, packet-explorer, logic-analyzer, protocol-debug.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sum8, xor8, crc8, crc16ccitt, crc32, crc8Steps, checkBytes, CHECKS } from '../src/sim/crc.ts';
+import { sum8, xor8, crc8, crc16ccitt, crc32, crc8Steps, checkBytes, CHECKS, type CheckKind } from '../src/sim/crc.ts';
 import * as PK from '../src/widgets/packet-explorer.ts';
 import * as LA from '../src/widgets/logic-analyzer.ts';
 import * as PD from '../src/widgets/protocol-debug.ts';
 
-const ascii = (t) => [...t].map((c) => c.charCodeAt(0));
+const ascii = (t: string): number[] => [...t].map((c) => c.charCodeAt(0));
 const V = ascii('123456789');
 
 test('CRC check values for "123456789"', () => {
@@ -25,11 +25,11 @@ test('sum and xor', () => {
 test('crc8Steps ends at crc8 and has 9 steps per byte', () => {
   const st = crc8Steps(V);
   assert.equal(st.length, V.length * 9);
-  assert.equal(st.at(-1).after, 0xf4);
+  assert.equal(st.at(-1)?.after, 0xf4);
   assert.equal(st[0].phase, 'load');
   for (let i = 1; i < st.length; i++) assert.equal(st[i].before, st[i - 1].after);
   for (const s of st.filter((x) => x.phase === 'shift')) assert.equal(s.after, s.xored ? s.shifted ^ 0x07 : s.shifted);
-  for (const data of [[0], [0xff], [1, 2, 3, 0x7e]]) assert.equal(crc8Steps(data).at(-1).after, crc8(data));
+  for (const data of [[0], [0xff], [1, 2, 3, 0x7e]]) assert.equal(crc8Steps(data).at(-1)?.after, crc8(data));
 });
 test('checkBytes sends CRC-16 high byte first', () => {
   assert.deepEqual(checkBytes('crc16', V), [0x29, 0xb1]);
@@ -48,7 +48,7 @@ test('frame layout and stuffing round trip', () => {
   assert.equal(g.wire.indexOf(0x7e, 1), -1, 'no raw SOF after the first byte');
 });
 test('receiver accepts good frames for every check, with and without stuffing', () => {
-  for (const check of Object.keys(CHECKS))
+  for (const check of Object.keys(CHECKS) as CheckKind[])
     for (const stuffing of [false, true]) {
       const f = PK.buildFrame({ type: 9, seq: 200, payload: [1, 0x7e, 0x7d, 4], check, stuffing });
       const r = PK.receive([...f.wire, ...f.wire], { check, stuffing });
@@ -66,7 +66,7 @@ test('receiver drops a corrupted frame', () => {
   assert.equal(r.frames[0].ok, false);
 });
 test('late-joining receiver: false sync without stuffing, clean resync with it', () => {
-  const mk = (stuffing) => {
+  const mk = (stuffing: boolean): number[] => {
     const a = PK.buildFrame({ payload: [0x41, 0x7e, 0x42, 0x43], stuffing });
     const b = PK.buildFrame({ type: 2, payload: [0x6f, 0x6b], stuffing });
     return [...a.wire, ...b.wire];
@@ -75,7 +75,7 @@ test('late-joining receiver: false sync without stuffing, clean resync with it',
   assert.equal(plain.frames.filter((x) => x.ok).length, 0);
   const st = PK.receive(mk(true), { stuffing: true, start: 4 });
   assert.equal(st.frames.filter((x) => x.ok).length, 1);
-  assert.deepEqual(st.frames.find((x) => x.ok).payload, [0x6f, 0x6b]);
+  assert.deepEqual(st.frames.find((x) => x.ok)?.payload, [0x6f, 0x6b]);
 });
 test('trusting LEN overflows the buffer; bounds check stops it', () => {
   const f = PK.buildFrame({ payload: new Array(20).fill(0x41) });
@@ -89,7 +89,7 @@ test('trusting LEN overflows the buffer; bounds check stops it', () => {
   // a lying LEN with a short payload leaves the receiver waiting
   const lie = PK.buildFrame({ payload: [1, 2, 3], len: 40 });
   const p = PK.receive(lie.wire);
-  assert.equal(p.pending.state, 'BODY');
+  assert.equal(p.pending?.state, 'BODY');
   assert.equal(p.overflow.length, 0);
 });
 test('corruption tools and which checks notice', () => {
@@ -135,9 +135,9 @@ test('parsePayload', () => {
   assert.deepEqual(PK.parsePayload('Hi', 'ascii').bytes, [0x48, 0x69]);
 });
 
-const dec = (id, cfg) => LA.runDecoder(LA.CAPTURES[id].channels, cfg);
+const dec = (id: LA.CaptureId, cfg: LA.DecoderConfig): LA.DecodeResult => LA.runDecoder(LA.CAPTURES[id].channels, cfg);
 test('captures exist with title, question, channels', () => {
-  for (const id of ['uart-9600-hello', 'uart-unknown-baud', 'i2c-read', 'spi-mode0', 'spi-mode3', 'mystery']) {
+  for (const id of ['uart-9600-hello', 'uart-unknown-baud', 'i2c-read', 'spi-mode0', 'spi-mode3', 'mystery'] as const) {
     const c = LA.CAPTURES[id];
     assert.ok(c.title && c.question && c.channels.length && c.duration > 0 && c.fields.length, id);
   }
@@ -178,11 +178,12 @@ test('SPI decoder: modes and channel assignment', () => {
   assert.deepEqual(good.mosi, [0x9f, 0, 0, 0]);
   assert.equal(good.errors, 0);
   assert.ok(
-    dec('spi-mode0', { proto: 'spi', cs: 0, sclk: 1, mosi: 2, miso: 3, mode: 1 }).marginal > 0,
+    (dec('spi-mode0', { proto: 'spi', cs: 0, sclk: 1, mosi: 2, miso: 3, mode: 1 }).marginal ?? 0) > 0,
     'falling-edge sampling is flagged',
   );
   assert.ok(dec('spi-mode0', { proto: 'spi', cs: 0, sclk: 0, mosi: 2, miso: 3, mode: 0 }).problem);
-  const m3 = (mode) => dec('spi-mode3', { proto: 'spi', cs: 1, sclk: 0, mosi: 3, miso: 2, mode });
+  const m3 = (mode: number): LA.DecodeResult =>
+    dec('spi-mode3', { proto: 'spi', cs: 1, sclk: 0, mosi: 3, miso: 2, mode });
   assert.equal(m3(3).text.slice(-4), 'CPOL');
   assert.equal(m3(3).errors, 0);
   assert.notEqual(m3(1).text.slice(-4), 'CPOL');
@@ -232,7 +233,7 @@ test('viewer helpers', () => {
 });
 
 test('scenarios are well formed', () => {
-  const ids = [
+  const ids: PD.ScenarioId[] = [
     'tx-rx-swapped',
     'baud-mismatch',
     'no-pullups',

@@ -149,9 +149,7 @@ export interface I2cEncoded {
 }
 /** A bus condition. One member per type, so that checking `type` narrows the whole I2cEvent union. */
 export type I2cConditionEvent =
-  | { type: 'start'; t: number }
-  | { type: 'restart'; t: number }
-  | { type: 'stop'; t: number };
+  { type: 'start'; t: number } | { type: 'restart'; t: number } | { type: 'stop'; t: number };
 export interface I2cAddressEvent {
   type: 'address';
   addr: number;
@@ -538,7 +536,8 @@ export const spiSampleLevel = (mode: SpiMode): Level => {
     cpha = mode & 1;
   return cpha ? cpol : 1 - cpol;
 };
-const bitAt = (byte: number, k: number, order: BitOrder): Level => (order === 'lsb' ? (byte >> k) & 1 : (byte >> (7 - k)) & 1);
+const bitAt = (byte: number, k: number, order: BitOrder): Level =>
+  order === 'lsb' ? (byte >> k) & 1 : (byte >> (7 - k)) & 1;
 const packBits = (bits: readonly Level[], order: BitOrder): number[] => {
   const out: number[] = [];
   for (let i = 0; i + 8 <= bits.length; i += 8) {
@@ -601,7 +600,8 @@ export function spiEncode(opts: SpiEncodeOptions = {}): SpiEncoded {
   };
 }
 
-const changesWithin = (edges: readonly Edge[], t: number, hold: number): boolean => edges.some((e, i) => i > 0 && e.t > t && e.t <= t + hold);
+const changesWithin = (edges: readonly Edge[], t: number, hold: number): boolean =>
+  edges.some((e, i) => i > 0 && e.t > t && e.t <= t + hold);
 
 export function spiDecode(sig: SpiDecodeInput, opts: SpiDecodeOptions = {}): SpiDecoded {
   const { mode = 0, bitOrder = 'msb', hold = 0 } = opts;

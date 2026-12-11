@@ -276,8 +276,7 @@ function predict(b: PredictBlock): HTMLDivElement {
 }
 
 function exercise(b: ExerciseBlock, ctx?: Partial<WidgetContext>): HTMLDivElement {
-  let attempts = 0,
-    hintIdx = 0;
+  let hintIdx = 0;
   const hints = h('div', { class: 'hints' });
   const sol = h(
     'div',
@@ -320,7 +319,6 @@ function exercise(b: ExerciseBlock, ctx?: Partial<WidgetContext>): HTMLDivElemen
       )
     : null;
   const attempt = () => {
-    attempts++;
     solBtn.disabled = false;
     solBtn.title = '';
   };
@@ -480,7 +478,7 @@ export function renderBlock(b: Block, ctx?: Partial<WidgetContext>): HTMLElement
         !svgEl.querySelector('a, [tabindex]')
       ) {
         svgEl.setAttribute('role', 'img');
-        svgEl.setAttribute('aria-label', b.caption ? b.caption.replace(/[`*_\[\]]/g, '') : 'Diagram');
+        svgEl.setAttribute('aria-label', b.caption ? b.caption.replace(/[`*_[\]]/g, '') : 'Diagram');
       }
       return h('figure', { class: 'fig' }, wrap, b.caption ? h('figcaption', { html: inline(b.caption) }) : null);
     }

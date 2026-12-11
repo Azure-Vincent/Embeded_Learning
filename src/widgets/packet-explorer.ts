@@ -490,7 +490,14 @@ export function parsePayload(text: string, mode: PayloadMode): ParsedPayload {
   return { bytes };
 }
 
-const FIELD_NAMES: Record<FieldName, string> = { sof: 'SOF', len: 'LEN', type: 'TYPE', seq: 'SEQ', payload: 'PAYLOAD', check: 'CHECK' };
+const FIELD_NAMES: Record<FieldName, string> = {
+  sof: 'SOF',
+  len: 'LEN',
+  type: 'TYPE',
+  seq: 'SEQ',
+  payload: 'PAYLOAD',
+  check: 'CHECK',
+};
 
 export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<WidgetContext> = {}): void {
   const challenge = props.challenge && CHALLENGES[props.challenge] ? props.challenge : null;
@@ -522,7 +529,6 @@ export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<W
   clear(el);
   el.classList.add('packet-explorer');
 
-  const content = (): number[] => [(st.lenAuto ? st.payload.length : st.len) & 0xff, st.type, st.seq, ...st.payload];
   const frame = (): Frame =>
     buildFrame({
       type: st.type,

@@ -16,13 +16,20 @@ import {
   makeChallenge,
   checkDecode,
 } from '../src/widgets/i2c-visualizer.ts';
-import { MODES, DEVICES as SPI, transact, makeCapture, modeFeedback } from '../src/widgets/spi-analyzer.ts';
+import {
+  MODES,
+  DEVICES as SPI,
+  transact,
+  makeCapture,
+  modeFeedback,
+  type DeviceId as SpiDeviceId,
+} from '../src/widgets/spi-analyzer.ts';
 import { parseId, explainStep, makeChallenge as canChallenge } from '../src/widgets/can-arbitration.ts';
 import { canArbitrate } from '../src/sim/signals.ts';
 import { niceStep, tracePath } from '../src/widgets/_wave.ts';
 
-const str = (t) => [...t].map((c) => c.charCodeAt(0));
-const text = (bytes) => String.fromCharCode(...bytes);
+const str = (t: string): number[] => [...t].map((c) => c.charCodeAt(0));
+const text = (bytes: number[]): string => String.fromCharCode(...bytes);
 let seed = 7;
 const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
 
@@ -61,7 +68,7 @@ test('uart-terminal: stop-bit drift crosses half a bit near 5 % for 8N1', () => 
 
 test('uart-terminal: console and echo peers', () => {
   const p = makePeer('console');
-  const type = (s) => text(str(s).flatMap((b) => p.rx(b)));
+  const type = (s: string): string => text(str(s).flatMap((b) => p.rx(b)));
   assert.match(type('help\r'), /^help\r\ncommands: help, led on, led off, status\r\n> $/);
   assert.match(type('led on\r\n'), /led is on/);
   assert.equal(p.led, true);
@@ -69,7 +76,7 @@ test('uart-terminal: console and echo peers', () => {
   assert.match(type('led off\r'), /led is off/);
   assert.match(type('bogus\r'), /unknown command/);
   assert.deepEqual(makePeer('echo').rx(0x41), [0x41]);
-  assert.match(text(makePeer('sensor').tick()), /^T=\d+\.\d C  n=1\r\n$/);
+  assert.match(text(makePeer('sensor').tick()), /^T=\d+\.\d C {2}n=1\r\n$/);
 });
 
 test('i2c-visualizer: rise time and limits', () => {
@@ -101,7 +108,7 @@ test('i2c-visualizer: sensor read plan appears on the wires and decodes back', (
   ];
   const r = runPlan(targets, plan);
   assert.equal(r.nack, null);
-  assert.equal(bytesToTemp(...r.read), 25.5);
+  assert.equal(bytesToTemp(r.read[0], r.read[1]), 25.5);
   const w = i2cEncode(r.ops);
   const ev = i2cDecode(w.scl, w.sda);
   assert.deepEqual(
@@ -152,9 +159,12 @@ test('i2c-visualizer: decode challenge grading', () => {
     assert.ok(a.addr >= 0x08 && a.addr <= 0x77);
     const w = i2cEncode(c.ops),
       ev = i2cDecode(w.scl, w.sda);
-    assert.equal(ev[1].addr, a.addr);
-    assert.equal(ev[1].rw, a.rw);
-    assert.equal(ev[2].byte, a.data);
+    const addressEvent = ev[1],
+      dataEvent = ev[2];
+    assert.ok(addressEvent.type === 'address' && dataEvent.type === 'data');
+    assert.equal(addressEvent.addr, a.addr);
+    assert.equal(addressEvent.rw, a.rw);
+    assert.equal(dataEvent.byte, a.data);
     assert.equal(checkDecode(a, a).ok, true);
     assert.equal(checkDecode(a, { ...a, rw: 1 - a.rw }).ok, false);
     assert.equal(checkDecode(a, { ...a, data: a.data ^ 0x10 }).ok, false);
@@ -180,7 +190,7 @@ test('spi-analyzer: mode table', () => {
 });
 
 test('spi-analyzer: matched settings work, every mismatch is detected', () => {
-  for (const device of Object.keys(SPI))
+  for (const device of Object.keys(SPI) as SpiDeviceId[])
     for (const c of [0, 1, 2, 3])
       for (const p of [0, 1, 2, 3]) {
         const r = transact({ device, ctrlMode: c, periMode: p });

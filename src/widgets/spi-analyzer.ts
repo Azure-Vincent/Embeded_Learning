@@ -108,7 +108,10 @@ export const DEVICES: Record<DeviceId, SpiDevice> = {
     title: 'Read register: 0x80 | address, then one data byte',
     tx: [0x8f, 0],
     reply: [0x5a],
-    respond: (rx, n) => (n === 1 && rx.length && rx[0] & 0x80 ? (({ 0x0f: 0x5a, 0x10: 0x3c } as Record<number, number | undefined>)[rx[0] & 0x7f] ?? 0) : 0),
+    respond: (rx, n) =>
+      n === 1 && rx.length && rx[0] & 0x80
+        ? (({ 0x0f: 0x5a, 0x10: 0x3c } as Record<number, number | undefined>)[rx[0] & 0x7f] ?? 0)
+        : 0,
   },
 };
 export const CHALLENGES = { 'identify-mode': { title: 'Identify the SPI mode from an unlabelled capture' } };
@@ -375,7 +378,13 @@ export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<W
           labelWidth: 46,
           height: 32,
           markers: solved
-            ? c.sig.sampleEdges.map((t): WaveMarker => ({ ch: 1, t, shape: 'up', color: 'var(--copper)', title: 'sample' }))
+            ? c.sig.sampleEdges.map((t): WaveMarker => ({
+                ch: 1,
+                t,
+                shape: 'up',
+                color: 'var(--copper)',
+                title: 'sample',
+              }))
             : [],
           annotations: solved
             ? byteAnn(c.sig.sampleEdges, c.mosi, 2).concat(byteAnn(c.sig.sampleEdges, c.miso, 3))
@@ -421,7 +430,13 @@ export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<W
             color: 'var(--copper)',
             title: 'controller samples MISO',
           })),
-          ...periTimes.map((t): WaveMarker => ({ ch: 2, t, shape: 'up', color: 'var(--sig2)', title: 'peripheral samples MOSI' })),
+          ...periTimes.map((t): WaveMarker => ({
+            ch: 2,
+            t,
+            shape: 'up',
+            color: 'var(--sig2)',
+            title: 'peripheral samples MOSI',
+          })),
         ],
         annotations: [
           ...byteAnn(r.sampleTimes, r.periRx, 2, 'var(--sig2)', periTimes),
@@ -429,7 +444,10 @@ export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<W
         ],
       },
     );
-    const row = (k: string, v: string, bad?: boolean) => [h('dt', null, k), h('dd', { class: bad ? 'spi-analyzer-bad' : null }, v)];
+    const row = (k: string, v: string, bad?: boolean) => [
+      h('dt', null, k),
+      h('dd', { class: bad ? 'spi-analyzer-bad' : null }, v),
+    ];
     clear(readout).append(
       ...row('Controller sent', bytesText(r.sent)),
       ...row('Peripheral received', bytesText(r.periRx), r.periRx.join() !== r.sent.join()),
@@ -457,13 +475,7 @@ export default function mount(el: HTMLElement, props: Props = {}, ctx: Partial<W
     if (orderBad && st.ctrlMode !== st.periMode) t += ' The bit order differs as well, so bytes are also bit-reversed.';
     msg.textContent = t;
   }
-  function byteAnn(
-    times: number[],
-    bytes: number[],
-    ch: number,
-    color?: string,
-    own?: number[],
-  ): WaveAnnotation[] {
+  function byteAnn(times: number[], bytes: number[], ch: number, color?: string, own?: number[]): WaveAnnotation[] {
     const ts = own || times,
       out: WaveAnnotation[] = [];
     for (let i = 0; i < bytes.length && i * 8 + 7 < ts.length; i++) {

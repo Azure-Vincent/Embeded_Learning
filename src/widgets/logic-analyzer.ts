@@ -126,8 +126,10 @@ export function parseHexBytes(text: string | undefined): number[] | null {
   if (!parts.length || parts.some((p) => !/^[0-9a-f]{1,2}$/i.test(p))) return null;
   return parts.map((p) => parseInt(p, 16));
 }
-const same = (a: readonly number[] | null, b: readonly number[] | null) => a && b && a.length === b.length && a.every((v, i) => v === b[i]);
-const shift = (edges: readonly Edge[], dt: number): Edge[] => edges.map((e, i) => ({ t: i === 0 ? 0 : e.t + dt, v: e.v }));
+const same = (a: readonly number[] | null, b: readonly number[] | null) =>
+  a && b && a.length === b.length && a.every((v, i) => v === b[i]);
+const shift = (edges: readonly Edge[], dt: number): Edge[] =>
+  edges.map((e, i) => ({ t: i === 0 ? 0 : e.t + dt, v: e.v }));
 const flat = (v: Level): Edge[] => [{ t: 0, v }];
 
 /**
@@ -638,13 +640,7 @@ export function stepEdge(edges: readonly Edge[], t: number, dir: number): number
   return null;
 }
 /** Zoom a [t0, t1] window by `factor` about `centre`, clamped to [0, duration]. */
-export function zoomWindow(
-  t0: number,
-  t1: number,
-  factor: number,
-  centre: number,
-  duration: number,
-): [number, number] {
+export function zoomWindow(t0: number, t1: number, factor: number, centre: number, duration: number): [number, number] {
   const span = Math.min(duration, Math.max(duration / 5000, (t1 - t0) * factor));
   let a = centre - (centre - t0) * (span / (t1 - t0));
   a = Math.max(0, Math.min(duration - span, a));

@@ -73,31 +73,38 @@ the same, so learn the roles:
 | Output latch | \`GPIO_OUT\` | \`GPIO_OUT_REG\` | \`DOUT31_0\` | \`out\` |
 | Pin level | \`GPIO_IN\` | \`GPIO_IN_REG\` | \`DIN31_0\` | \`in\` |
 | Atomic set / clear / toggle | \`GPIO_SET/CLR/TOGGLE\` | \`…_W1TS\` / \`…_W1TC\` | \`DOUTSET/CLR/TGL31_0\` | \`out_set\` / \`out_clr\` |
-| Function select | — | IO MUX and GPIO matrix | \`IOMUX PINCM\` registers | \`en0/en1/en2\` alternate-function bits |
+| Function select | none | IO MUX and GPIO matrix | \`IOMUX PINCM\` registers | \`en0/en1/en2\` alternate-function bits |
 
-Register names for the real chips are as they appear in the vendor headers; open the header or reference manual for
-offsets and bit positions.
+The register names for the real chips are written as they appear in the vendor headers. For offsets and bit
+positions, open the header or the reference manual.
 
-### Output latch and input register are different things
+### The output latch and the input register are different things
+
+It's natural to think of "the pin's value" as one thing. The hardware keeps two.
 
 Writing the **output** register sets a flip-flop. Reading the **input** register samples the actual voltage on the
-pin through a Schmitt-trigger buffer and a two-flip-flop synchroniser. They can disagree: the pin may be configured
-as an input, overloaded, shorted, or simply not yet settled (a few nanoseconds). To know what you *commanded*,
-read the output latch. To know what the *world* is doing, read the input register.
+pin, through a Schmitt-trigger buffer and a two-flip-flop synchroniser.
 
-The **Schmitt trigger** has hysteresis: the rising threshold is higher than the falling one, so a slow or noisy edge
-produces one clean transition instead of a burst. The **synchroniser** aligns an asynchronous external edge to the
-system clock, at the cost of two or so clock cycles of delay.
+The two can disagree. The pin may be configured as an input, overloaded, shorted, or not yet settled (a few
+nanoseconds). So choose the register by the question you're asking. To know what you *commanded*, read the output
+latch. To know what the *world* is doing, read the input register.
+
+Two parts of that input path deserve a sentence each. The **Schmitt trigger** has **hysteresis**: its rising
+threshold is higher than its falling one, so a slow or noisy edge produces one clean transition instead of a burst.
+The **synchroniser** lines up an asynchronous external edge with the system clock, at the cost of two or so clock
+cycles of delay.
 
 ### Why set and clear registers exist
 
-\`GPIO_OUT |= mask\` is load, OR, store. If an interrupt changes another bit of the same register between the load
-and the store, the store writes back a stale copy and the interrupt's change is erased. That is the missed step
-pulse in the example at the start of this lesson: the main loop loaded \`GPIO_OUT\`, the timer interrupt set pin 7, and the main loop
-stored its old copy with pin 7 low.
+Now back to the motor that misses a step. You saw in the CPU lesson that \`GPIO_OUT |= mask\` is a load, an OR and a
+store. Suppose an interrupt changes another bit of the same register between the load and the store. The store then
+writes back a stale copy, and the interrupt's change is erased.
 
-Here it is one instruction at a time on Bench-MCU, where \`GPIO_OUT\` is at \`0x4000_0004\`. Pins 3 and 7 both start
-low, so the latch holds \`0x0000_0000\`:
+That's the missed step pulse from the start of this lesson. The main loop loaded \`GPIO_OUT\`, the timer interrupt
+set pin 7, and the main loop stored its old copy with pin 7 low.
+
+Let's go through it one instruction at a time on Bench-MCU, where \`GPIO_OUT\` is at \`0x4000_0004\`. Pins 3 and 7
+both start low, so the latch holds \`0x0000_0000\`:
 
 \`\`\`
      who    instruction                      r0 (main)    r1 (ISR)     GPIO_OUT latch

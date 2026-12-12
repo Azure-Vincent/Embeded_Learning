@@ -960,7 +960,7 @@ useful. Four questions will shape your design. Each comes with the direction the
           },
           {
             t: 'It encrypts the stack contents',
-            why: 'A protection unit checks permissions on accesses; it does not transform data.',
+            why: "A protection unit checks permissions on accesses. It doesn't transform the data in any way.",
           },
         ],
       },
@@ -971,13 +971,16 @@ useful. Four questions will shape your design. Each comes with the direction the
           {
             t: 'Each task has its own stack; handlers run on one shared stack',
             ok: true,
-            why: 'Handler mode always uses MSP, so handler frames and their nesting are budgeted once. Each task stack then needs room only for its own use plus one hardware-stacked frame.',
+            why: 'Handler mode always uses MSP, so you budget for handler frames and their nesting once. Each task stack then only needs room for its own use plus one hardware-stacked frame.',
           },
           {
             t: 'PSP is faster to access than MSP, because it is banked for thread mode',
-            why: 'They are the same kind of register; there is no speed difference.',
+            why: 'They are the same kind of register, so there is no speed difference between them.',
           },
-          { t: 'MSP can only be used at reset', why: 'It is used at reset and by every exception handler thereafter.' },
+          {
+            t: 'MSP can only be used at reset',
+            why: 'It is used at reset, and then by every exception handler for as long as the program runs.',
+          },
         ],
       },
     ],

@@ -2434,11 +2434,11 @@ export default [
         t: 'exercise',
         prompt: `A series circuit runs from 3.3 V through a 330 Ω resistor and a red LED to ground. The LED is dark. You measure 3.3 V between the supply and ground at the circuit, 0.00 V across the resistor and 3.30 V across the LED. Name the most likely fault in one or two words.`,
         hints: [
-          `0 V across the resistor means no current is flowing through it (V = I × R).`,
+          `Start with the resistor. 0 V across it means no current is flowing through it (V = I × R).`,
           `With no current, all of the supply voltage appears across whichever element is blocking. Which element has 3.3 V across it?`,
-          `What would make an LED block current while still being connected at both ends?`,
+          `What would make an LED block current while it's still connected at both ends?`,
         ],
-        solution: `The **LED is reversed** (or has failed open). No current flows, so the resistor drops nothing, and the entire 3.3 V appears across the element that is blocking. A reversed LED blocks like any reverse-biased diode. A correctly fitted, working LED could never have 3.3 V across it: it would conduct and settle at about 2 V. The test: reverse it, and predict roughly 2.0 V across the LED and 1.3 V across the resistor.`,
+        solution: `The **LED is reversed** (or has failed open). No current flows, so the resistor drops nothing, and the entire 3.3 V appears across the element that's blocking. A reversed LED blocks like any reverse-biased diode. A correctly fitted, working LED could never have 3.3 V across it, because it would conduct and settle at about 2 V. Here's the test: reverse the LED, and predict roughly 2.0 V across it and 1.3 V across the resistor.`,
         answer: {
           type: 'text',
           accept: ['.*revers.*', '.*backward.*', '.*polarity.*', '.*wrong way.*', '.*open.*led.*', '.*led.*open.*'],

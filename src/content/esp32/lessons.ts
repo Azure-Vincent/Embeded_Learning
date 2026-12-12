@@ -488,7 +488,9 @@ project(blink)`,
       ],
     },
 
-    `## The idf.py workflow
+    `## The idf.py commands you'll use every day
+
+Almost everything you do with a project goes through \`idf.py\`. These are the commands:
 
 | Command | What it does |
 |---|---|

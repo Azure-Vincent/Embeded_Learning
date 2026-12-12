@@ -679,7 +679,7 @@ return (char)UART_DATA;                        /* (6) */
             },
             {
               lines: '2',
-              md: "This is one store to `0x4000000C`. The peripheral sets the corresponding latch bit itself, and it ignores the zeros in the value you wrote. Nothing is read, so nothing can be stale.",
+              md: 'This is one store to `0x4000000C`. The peripheral sets the corresponding latch bit itself, and it ignores the zeros in the value you wrote. Nothing is read, so nothing can be stale.',
             },
             {
               lines: '3',
@@ -729,53 +729,55 @@ made here.`,
       {
         symptom: 'Nothing at all appears on the UART output.',
         cause:
-          'The ENABLE bit in UART_CTRL is 0, so every write to UART_DATA is dropped. Commonly caused by `UART_CTRL = …` with a value that does not include the bit, or `&= ~` where `|=` was meant.',
-        fix: 'Set the bit with `UART_CTRL |= UART_CTRL_EN;` in uart_init and check the UART_CTRL register expectation in the test.',
+          "The ENABLE bit in UART_CTRL is 0, so every write to UART_DATA is dropped. You usually get here through `UART_CTRL = …` with a value that doesn't include the bit, or through `&= ~` where you meant `|=`.",
+        fix: 'Set the bit with `UART_CTRL |= UART_CTRL_EN;` in uart_init, then check the UART_CTRL register expectation in the test.',
       },
       {
         symptom: 'Only some characters arrive, for example "Hlo" instead of "Hello".',
         cause:
-          'uart_putc writes UART_DATA while TX_READY is low. The transmitter is still busy with the previous byte and the new one is lost.',
+          'Your uart_putc writes UART_DATA while TX_READY is low. The transmitter is still busy with the previous byte, so the new one is lost.',
         fix: 'Poll `(UART_STATUS & UART_ST_TX_RDY) == 0` in a loop before every write to UART_DATA.',
       },
       {
         symptom: 'Configuring a second pin undoes the first one.',
-        cause: 'gpio_init assigns to GPIO_DIR or GPIO_PULLUP with `=` instead of updating one bit.',
+        cause:
+          'Your gpio_init assigns to GPIO_DIR or GPIO_PULLUP with `=`, which rewrites the whole register, when it should update one bit.',
         fix: 'Use `|= mask` and `&= ~mask` on the RW configuration registers.',
       },
       {
         symptom: 'The button always reads as pressed, or reads unpredictably.',
         cause:
-          'The pull-up was not enabled, so the released pin is not pulled to a defined level; or the active-low sense was forgotten.',
-        fix: 'Call gpio_init(BUTTON_PIN, GPIO_INPUT, true) and treat a 0 level as "pressed".',
+          "Either the pull-up wasn't enabled, so the released pin isn't pulled to a defined level, or the active-low sense was forgotten.",
+        fix: 'Call gpio_init(BUTTON_PIN, GPIO_INPUT, true), and treat a 0 level as "pressed".',
       },
       {
         symptom: 'The command loop skips every second command.',
         cause:
-          'UART_DATA is read more than once per byte (for example once to test it and once to use it). Each read removes a byte from the receive buffer.',
-        fix: 'Read UART_DATA exactly once into a local variable and use the variable.',
+          'UART_DATA is being read more than once per byte (for example once to test it and once to use it). Each read removes a byte from the receive buffer.',
+        fix: 'Read UART_DATA exactly once into a local variable, and use the variable from then on.',
       },
       {
-        symptom: 'The program stops with "stopped after … steps — probably an infinite loop".',
+        symptom:
+          'The program stops with a message that starts "stopped after … steps" and says it is probably an infinite loop.',
         cause:
-          'A polling loop is waiting for a bit that will never be set: RX_AVAIL with no more input, the wrong status bit, or a comparison with the wrong sense.',
-        fix: 'Check the mask and the condition. Make sure the command loop returns on `q` and that the test input ends with it.',
+          'A polling loop is waiting for a bit that will never be set. That can be RX_AVAIL with no more input, the wrong status bit, or a comparison with the wrong sense.',
+        fix: 'Check the mask and the condition. Then make sure the command loop returns on `q` and that the test input ends with it.',
       },
       {
         symptom: 'gpio_write appears to work but GPIO_OUT reads back with extra bits set.',
         cause:
-          '`GPIO_SET |= …` or `GPIO_OUT = ~mask` style writes. SET/CLR are write-only; inverting a mask and assigning it sets every other bit.',
+          'Look for writes in the style of `GPIO_SET |= …` or `GPIO_OUT = ~mask`. SET and CLR are write-only, and if you invert a mask and assign it, you set every other bit.',
         fix: 'Write the single-bit mask with plain `=` to GPIO_SET or GPIO_CLR.',
       },
     ],
     challenge: [
-      `Extend the driver on your own. No solutions are provided; the C lab's free-play mode on the Workbench and the register map in \`docs/BENCH_MCU.md\` are all you need.
+      `Now extend the driver on your own. No solutions are provided for these. The C lab's free-play mode on the Workbench and the register map in \`docs/BENCH_MCU.md\` are all you need.
 
 1. **Timeouts.** Give \`uart_getc\` a variant that returns \`false\` after a bounded number of polls, and make the command loop print \`idle\` and carry on when it does.
-2. **Interrupt-driven receive.** Replace polling in \`uart_getc\` with the UART receive interrupt and the ring buffer from the interrupt lesson. Report \`RX_OVERRUN\` if it is ever set.
-3. **A second instance.** Rewrite the UART functions to take a pointer to a register struct (\`uart_regs_t *\`) so that one set of functions could serve several UARTs. Bench-MCU has only one, but the code should not care.
-4. **A new command.** Add \`a\`, which starts an ADC conversion on channel 0 and replies with the result as four hex digits. You will need a \`uart_put_hex16\`.
-5. **Port it on paper.** Pick a real MCU, open its reference manual, and for each of your six register-level functions write down the registers and bits it would need, including the clock-enable and pin-mux steps. Note every fact you had to look up and where you found it.`,
+2. **Interrupt-driven receive.** Replace the polling in \`uart_getc\` with the UART receive interrupt and the ring buffer from the interrupt lesson. Report \`RX_OVERRUN\` if it's ever set.
+3. **A second instance.** Rewrite the UART functions to take a pointer to a register struct (\`uart_regs_t *\`), so that one set of functions could serve several UARTs. Bench-MCU has only one, but the code shouldn't care.
+4. **A new command.** Add \`a\`, which starts an ADC conversion on channel 0 and replies with the result as four hex digits. You'll need a \`uart_put_hex16\` for that.
+5. **Port it on paper.** Pick a real MCU and open its reference manual. For each of your six register-level functions, write down the registers and bits it would need, including the clock-enable and pin-mux steps. Note every fact you had to look up and where you found it.`,
     ],
     quiz: [
       {
@@ -785,19 +787,19 @@ made here.`,
           {
             t: "A single store leaves no gap in which an ISR's change to another pin is lost",
             ok: true,
-            why: 'There is no read whose result could be stale by the time of the write.',
+            why: "With a single store there's no read, so there's no value that could have gone stale by the time of the write.",
           },
           {
             t: '`GPIO_OUT` cannot be written directly on Bench-MCU, only through SET and CLR',
-            why: 'The register table lists it as read/write. Writing it works; it is just not atomic with respect to interrupts.',
+            why: 'Check the register table: it lists `GPIO_OUT` as read/write. Writing it directly does work on Bench-MCU.',
           },
           {
             t: 'Because `|=` on `GPIO_OUT` would also change the pin directions',
-            why: 'Directions live in a different register. The concern with `|=` is the gap between its read and its write.',
+            why: 'Directions live in a different register, `GPIO_DIR`. Nothing you write to `GPIO_OUT` can change them.',
           },
           {
             t: 'To make the pin change level faster than a read-modify-write could',
-            why: 'The difference is correctness under interruption, not the speed of the edge on the pin.',
+            why: "The choice isn't about the speed of the edge on the pin. Think about what could go wrong with the pins, not how quickly they move.",
           },
         ],
       },
@@ -808,19 +810,19 @@ made here.`,
           {
             t: 'Only some characters: those written while the transmitter was idle',
             ok: true,
-            why: 'A write while the transmitter is busy is lost. The CPU is far faster than the bit rate, so most writes arrive too early.',
+            why: 'A write that arrives while the transmitter is busy is lost. The CPU is far faster than the bit rate, so most of the writes arrive too early.',
           },
           {
             t: 'All five characters, but with the bits of each one corrupted',
-            why: 'On this UART model a byte offered too early is dropped whole. It does not disturb the byte in progress.',
+            why: "On this UART model a byte offered too early is dropped whole. It doesn't disturb the byte that's being sent.",
           },
           {
             t: 'Nothing at all, because the UART locks up after the first early write',
-            why: 'The first byte is accepted and sent normally. Only the bytes that arrive while it is busy are lost.',
+            why: "The UART doesn't lock up. The first byte is accepted and sent normally, and the transmitter carries on working after an early write.",
           },
           {
             t: 'The whole string, because the UART queues writes automatically',
-            why: 'There is no transmit queue here unless the driver implements one. The status bit exists precisely because the hardware holds one byte.',
+            why: "There's no transmit queue here unless the driver implements one. The status bit exists precisely because the hardware holds one byte.",
           },
         ],
       },
@@ -831,19 +833,19 @@ made here.`,
           {
             t: 'The pin is still routed to another function in the pin multiplexer',
             ok: true,
-            why: 'If the direction bit is stored, the GPIO block is clocked and working. A pin routed to a different peripheral ignores the GPIO output.',
+            why: 'Reason from the evidence. The direction bit was stored, so the GPIO block is clocked and working. A pin that is routed to a different peripheral ignores the GPIO output.',
           },
           {
             t: "The GPIO port's clock is disabled, so the port ignores every write",
-            why: 'With the clock off, writes are normally not stored, so the direction register would not read back the value you wrote.',
+            why: "With the clock off, writes normally aren't stored. So the direction register wouldn't read back the value you wrote, and here it does.",
           },
           {
             t: '`volatile` is missing from the register definition',
-            why: 'A missing qualifier could drop or reorder accesses under optimisation, but here the register demonstrably holds the written value.',
+            why: 'A missing qualifier could drop or reorder accesses under optimisation. But here the debugger shows that the register holds the written value, so the access did happen.',
           },
           {
             t: "The stack is too small for the driver's functions",
-            why: 'A stack problem shows up as corrupted variables or faults, not as a correctly configured register with a silent pin.',
+            why: "A stack problem shows up as corrupted variables or faults. It doesn't give you a correctly configured register and a silent pin.",
           },
         ],
       },
@@ -854,19 +856,19 @@ made here.`,
           {
             t: 'The bodies of the six register-level functions; the helpers and command loop stay as they are',
             ok: true,
-            why: 'Only those functions contain addresses, bit positions and access idioms. Everything above them speaks through their interface.',
+            why: 'Only those functions contain addresses, bit positions and access idioms. Everything above them talks to the hardware through their interface.',
           },
           {
             t: 'Everything, since register addresses appear throughout the code',
-            why: 'They appear only in the lowest layer. `uart_puts`, `uart_put_hex8` and `command_loop` never name a register.',
+            why: 'Look again at where they appear: only in the lowest layer. `uart_puts`, `uart_put_hex8` and `command_loop` never name a register.',
           },
           {
             t: 'Only the baud-rate divisor, because the registers are standard across vendors',
-            why: 'Register names, addresses, bit meanings and required start-up steps all differ between chips, not just one constant.',
+            why: "Registers aren't standard across vendors. Register names, addresses, bit meanings and required start-up steps all differ between chips, so it's much more than one constant.",
           },
           {
             t: 'Nothing; C is portable, so the same source runs on any chip',
-            why: 'The language is portable. The meaning of address `0x40001000` is not.',
+            why: "The language is portable. The meaning of address `0x40001000` isn't.",
           },
         ],
       },
@@ -881,15 +883,15 @@ made here.`,
           },
           {
             t: 'The C compiler requires every `switch` statement to have a default case',
-            why: 'A switch without `default` compiles. The requirement comes from defensive design, not from the language.',
+            why: "A switch without `default` compiles. The language doesn't ask for one, so the reason has to come from somewhere else.",
           },
           {
             t: 'It makes the loop faster, because unknown bytes are rejected early',
-            why: 'The default case has no bearing on speed. It defines behaviour for values the other cases do not cover.',
+            why: 'The default case has no bearing on speed. The loop reads and dispatches one byte at a time either way.',
           },
           {
             t: 'It prevents the UART receive buffer from overflowing with unread bytes',
-            why: 'Overflow is avoided by reading bytes promptly. How a byte is interpreted after reading does not affect the buffer.',
+            why: "Overflow is avoided by reading bytes promptly. How you interpret a byte after you've read it doesn't affect the buffer.",
           },
         ],
       },

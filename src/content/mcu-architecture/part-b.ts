@@ -64,8 +64,8 @@ to the pin, and the input path along the bottom, from the pin back to the IN reg
 </svg>`,
       },
 
-      `Every MCU has a register for each box in that figure. The names differ from vendor to vendor, but the roles are
-the same, so learn the roles:
+      `You'll find the same registers on every MCU, under different names. The names change from vendor to vendor
+but the roles don't, so learn the roles:
 
 | Role | Bench-MCU | ESP32 | MSPM0 | MAX78000 (MSDK) |
 |---|---|---|---|---|
@@ -118,38 +118,50 @@ both start low, so the latch holds \`0x0000_0000\`:
  6   main   store [0x40000004] <- r0         0x00000008                0x00000008   pin 7 low again
 \`\`\`
 
-Step 6 is correct from main's point of view: it writes the value it computed. But that value was computed from a
-copy taken at step 1, before pin 7 changed. Nothing faulted and both pieces of code are correct by themselves; the
-bug exists only in the interleaving, which is why it shows once every few hours and never when you single-step.
+Step 6 is correct from main's point of view: it writes the value it computed. But it computed that value from a copy
+taken at step 1, before pin 7 changed.
 
-A **set register** removes the read. With \`GPIO_SET\` at \`0x4000_000C\` and \`GPIO_TOGGLE\` at \`0x4000_0014\`,
-the same two jobs are \`store [0x40000014] <- 0x08\` in main and \`store [0x4000000C] <- 0x80\` in the handler. Each
-is one bus write, the peripheral applies it to the latch itself, and whichever order they land in the result is
-\`0x0000_0088\`. Writing \`1u << 7\` to \`GPIO_SET\` is a single store; the hardware ORs it
-into the latch. Bits written as 0 are untouched. There is no window, so no lock is needed. Use set/clear/toggle
-registers for every output change in code that shares a port with an interrupt or another task.
+Nothing faulted, and both pieces of code are correct by themselves. The bug exists only in the interleaving. That's
+why it shows once every few hours and never when you single-step.
+
+So how do you fix it? The trouble comes from the read, so remove the read. A **set register** does that. With
+\`GPIO_SET\` at \`0x4000_000C\` and \`GPIO_TOGGLE\` at \`0x4000_0014\`, the same two jobs are
+\`store [0x40000014] <- 0x08\` in main and \`store [0x4000000C] <- 0x80\` in the handler. Each is one bus write, and
+the peripheral applies it to the latch itself. Whichever order they land in, the result is \`0x0000_0088\`.
+
+Look at what the hardware is doing for you there. Writing \`1u << 7\` to \`GPIO_SET\` is a single store, and the
+hardware ORs it into the latch. Bits written as 0 are untouched. There's no window between a load and a store, so no
+lock is needed.
+
+Use the set/clear/toggle registers for every output change in code that shares a port with an interrupt or another
+task.
 
 ### Pin multiplexing
 
-A package has fewer pins than the chip has signals. Each pin has a **multiplexer** choosing which internal signal
-drives it and which peripherals listen to it: plain GPIO, UART TX, a timer output, an analogue input. Until you select
-the function, the peripheral is running but connected to nothing.
+A package has fewer pins than the chip has signals, so pins have to be shared. Each pin has a **multiplexer** that
+chooses which internal signal drives it and which peripherals listen to it: plain GPIO, UART TX, a timer output, an
+analogue input. Until you select the function, the peripheral is running but connected to nothing.
+
+Chips do the selecting in one of two ways:
 
 - **Fixed alternate functions** (MAX78000, MSPM0, most Cortex-M parts): each pin offers a short list, such as
-  "GPIO, UART0 TX, timer capture". The table is in the datasheet's pin description.
+  "GPIO, UART0 TX, timer capture". You'll find the table in the datasheet's pin description.
 - **Routing matrix** (ESP32): most digital peripheral signals can be routed to almost any pin through the GPIO
-  matrix, at the cost of extra delay; a few high-speed functions use fixed IO MUX pins. Some pins have restrictions
-  that no routing can fix: on the original ESP32, GPIO34–39 are input-only with no pulls, and GPIO6–11 are normally
-  taken by the module flash.
+  matrix, at the cost of extra delay. A few high-speed functions use fixed IO MUX pins. Some pins have restrictions
+  that no routing can fix: on the original ESP32, GPIO34 to 39 are input-only with no pulls, and GPIO6 to 11 are
+  normally taken by the module flash.
 
 ### Pulls and drive strength
 
-- **Internal pull-up / pull-down**: a weak resistor, typically tens of kilohms, switchable per pin. Enough to define
-  the level of an unconnected input or a push-button. Too weak for I2C at speed. The exact value is a wide range in the
-  datasheet's electrical table.
+Three more settings shape how the pin behaves electrically:
+
+- **Internal pull-up / pull-down**: a weak resistor, typically tens of kilohms, that you can switch on per pin. It's
+  enough to define the level of an unconnected input or a push-button, and too weak for I2C at speed. The exact
+  value is given as a wide range in the datasheet's electrical table.
 - **Drive strength**: many chips let you choose how hard the output transistors drive (in mA). Higher strength gives
-  faster edges and more current, but more ringing, EMI and supply noise. Use the lowest setting that meets your timing.
-- **Open-drain mode**: only the low-side transistor is used. Required for shared lines such as I2C.`,
+  faster edges and more current, but also more ringing, EMI and supply noise. Use the lowest setting that meets your
+  timing.
+- **Open-drain mode**: only the low-side transistor is used. This is required for shared lines such as I2C.`,
 
       {
         t: 'predict',
@@ -157,34 +169,34 @@ the function, the peripheral is running but connected to nothing.
         choices: [
           {
             t: 'Both read 1',
-            why: 'One of these registers is a flip-flop your code wrote; the other reports a voltage. Which voltage is on the pin?',
+            why: 'One of these registers is a flip-flop that your code wrote. The other reports a voltage. Which voltage is on the pin?',
           },
           {
             t: 'Output register 1, input register 0',
             ok: true,
-            why: 'The latch still holds what was written; the input path samples the real pin, which the short holds low.',
+            why: 'The latch still holds what you wrote. The input path samples the real pin, and the short is holding that low.',
           },
           {
             t: 'Both read 0, because the short forces the latch low',
-            why: 'A pin cannot write back into the output flip-flop; there is no path from pad to latch.',
+            why: "A pin can't write back into the output flip-flop. Look at the figure: there is no path from the pad to the latch.",
           },
         ],
         reveal:
-          'This difference is a free diagnostic. After driving a pin, read it back through the input register: a mismatch means a short, contention with another driver, or a pin that is not muxed to GPIO at all. Also note the output transistor is now sourcing its short-circuit current; that is how pins get damaged.',
+          "This difference gives you a free diagnostic. After you drive a pin, read it back through the input register. A mismatch means a short, contention with another driver, or a pin that isn't muxed to GPIO at all. Note one more thing about this case: the output transistor is now sourcing its short-circuit current, and that is how pins get damaged.",
       },
 
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Configuring the peripheral but not the pin',
-        md: 'The UART is enabled, the baud rate is right, the transmit register accepts bytes, and the scope shows a flat line. The peripheral is working; its TX signal was never routed to the pin. On every chip, "bring up a peripheral" has three separate steps: enable its clock (and power, on MSPM0), select the pin function, then configure the peripheral.',
+        md: 'The UART is enabled, the baud rate is right, the transmit register accepts bytes, and the scope shows a flat line. What happened? The peripheral is working, but its TX signal was never routed to the pin. On every chip, "bring up a peripheral" has three separate steps: enable its clock (and power, on MSPM0), select the pin function, then configure the peripheral.',
       },
 
       {
         t: 'callout',
         kind: 'decision',
         title: 'Internal pull-up or external resistor?',
-        md: 'Use the internal pull for buttons and for defining unused inputs: it costs nothing. Use an external resistor when the value matters (I2C rise time, a defined level *before* firmware runs, for example on a MOSFET gate or a strapping pin) because internal pulls are off at reset on most chips and their value is loosely specified.',
+        md: 'Use the internal pull for buttons and for defining unused inputs, because it costs nothing. Use an external resistor when the value matters: for I2C rise time, or for a defined level *before* firmware runs, for example on a MOSFET gate or a strapping pin. The reason is that internal pulls are off at reset on most chips, and their value is loosely specified.',
       },
 
       {
@@ -271,16 +283,18 @@ int main(void)
         t: 'exercise',
         prompt: `Main code runs \`GPIO_OUT ^= 0x08;\` (toggle pin 3). \`GPIO_OUT\` is \`0x00\` beforehand. An interrupt handler that executes \`GPIO_OUT |= 0x80;\` (set pin 7) runs after main's load and before main's store. What is \`GPIO_OUT\` after both have finished? Answer in hex.`,
         hints: [
-          'Each of the two statements is three steps: load, modify, store. Write the six steps in the order they really execute.',
-          "Main's load happened before the interrupt. Does anything refresh main's copy after the handler has run?",
-          'The handler makes the latch 0x80. Main then computes its new value from the copy it loaded earlier (0x00), not from 0x80, and stores that.',
+          'Each of the two statements is three steps: load, modify, store. Write out all six steps in the order they really execute.',
+          "Main's load happened before the interrupt. After the handler has run, does anything refresh main's copy?",
+          'The handler makes the latch 0x80. Main then works out its new value from the copy it loaded earlier (0x00), not from 0x80, and stores that.',
         ],
         answer: {
           type: 'text',
           accept: ['^\\s*(0x)?0?8h?\\s*$'],
           nudge: 'Which copy of the register does main store back?',
         },
-        solution: `Main loads \`0x00\`. The handler sets the latch to \`0x80\`. Main stores \`0x00 ^ 0x08 = 0x08\`. Final value **0x08**: pin 7 is low again and the step pulse lasted only as long as the gap between handler exit and main's store, perhaps a hundred nanoseconds. With \`GPIO_TOGGLE = 0x08\` and \`GPIO_SET = 0x80\` the result would be \`0x88\`.`,
+        solution: `Take the steps in the order they run. Main loads \`0x00\`. The handler then sets the latch to \`0x80\`. Main still holds its old copy, so it stores \`0x00 ^ 0x08 = 0x08\`. The final value is **0x08**.
+
+Pin 7 is low again. The step pulse lasted only as long as the gap between the handler's exit and main's store, perhaps a hundred nanoseconds. With \`GPIO_TOGGLE = 0x08\` and \`GPIO_SET = 0x80\` the result would be \`0x88\`.`,
       },
 
       {
@@ -418,13 +432,16 @@ int main(void)
         },
       },
 
-      `## Harder application
+      `## Going further: a pin with two jobs
 
-A board uses an ESP32 pin as a strapping pin (it is sampled at reset to choose the boot mode) and, after boot, as a
-chip-select output for an SPI device whose select line has an external pull-up. List what the pin's state is at each
-of these moments, and whether anything conflicts: (a) during reset, (b) in the ROM before your code runs,
-(c) after your GPIO setup. Then check your reasoning against the strapping-pin table in the ESP32 datasheet. The
-general lesson: a pin has a life before \`main()\`, and external parts see all of it.`,
+A board uses an ESP32 pin as a **strapping pin**, meaning the chip samples it at reset to choose the boot mode.
+After boot, the same pin is a chip-select output for an SPI device whose select line has an external pull-up.
+
+List what the pin's state is at each of these moments, and whether anything conflicts: (a) during reset, (b) in the
+ROM before your code runs, (c) after your GPIO setup. Then check your reasoning against the strapping-pin table in
+the ESP32 datasheet.
+
+The general lesson is that a pin has a life before \`main()\`, and external parts see all of it.`,
     ],
     quiz: [
       {
@@ -434,15 +451,15 @@ general lesson: a pin has a life before \`main()\`, and external parts see all o
           {
             t: 'It is one store with no preceding load, so no stale copy exists',
             ok: true,
-            why: 'The hardware performs the OR inside the peripheral in the same clock cycle as the write.',
+            why: 'The OR still happens, but the hardware does it inside the peripheral, in the same clock cycle as the write. Software never holds a copy.',
           },
           {
             t: 'The set register disables interrupts while it is written',
-            why: 'No masking takes place; the benefit comes from removing the software read step.',
+            why: 'No interrupt masking takes place. Look at how many bus accesses the write needs compared with `|=`.',
           },
           {
             t: 'The compiler emits an atomic instruction for that register',
-            why: 'The compiler emits an ordinary store. Atomicity comes from how the register is implemented in hardware.',
+            why: 'The compiler emits an ordinary store, the same as for any other register. The atomicity comes from how the register is implemented in hardware.',
           },
         ],
       },
@@ -453,15 +470,15 @@ general lesson: a pin has a life before \`main()\`, and external parts see all o
           {
             t: 'An unpredictable level that can change with nearby signals',
             ok: true,
-            why: 'A floating CMOS input has no defined voltage; it follows leakage and coupled noise.',
+            why: 'A floating CMOS input has no defined voltage. It follows leakage and whatever noise couples onto it.',
           },
           {
             t: '0, because with nothing driving the pin there is no voltage on it',
-            why: '"Not driven" is not the same as "driven low"; no current path defines the voltage.',
+            why: '"Not driven" isn\'t the same as "driven low". With no current path to anything, nothing defines the voltage.',
           },
           {
             t: '1, because CMOS inputs default high when left open',
-            why: 'A default high level requires a pull-up, which is not enabled here.',
+            why: "A default high level needs a pull-up to provide it, and no pull is enabled here.",
           },
         ],
       },
@@ -472,15 +489,15 @@ general lesson: a pin has a life before \`main()\`, and external parts see all o
           {
             t: "Whether the pin's function select routes UART TX to it",
             ok: true,
-            why: 'Without the mux setting the pin remains a GPIO or high-impedance, whatever the UART does.',
+            why: 'Without the mux setting, the pin stays a GPIO or high-impedance, whatever the UART does behind it.',
           },
           {
             t: 'Whether the baud rate divisor is correct, since a wrong one stops the output',
-            why: 'A wrong divisor still produces edges on the pin, only at the wrong rate.',
+            why: 'A wrong divisor still produces edges on the pin. They come at the wrong rate, but the pin moves.',
           },
           {
             t: 'Whether the receive FIFO is full, which pauses the transmitter',
-            why: "Receive state does not gate the transmitter's pin.",
+            why: "The state of the receive side doesn't gate the transmitter's pin.",
           },
         ],
       },
@@ -491,15 +508,15 @@ general lesson: a pin has a life before \`main()\`, and external parts see all o
           {
             t: 'Separate rising and falling thresholds, so a slow edge gives one transition',
             ok: true,
-            why: 'Hysteresis stops the input from chattering while the voltage passes through the threshold region.',
+            why: 'This is hysteresis. It stops the input from chattering while the voltage passes slowly through the threshold region.',
           },
           {
             t: 'Protection of the pin against voltages above the supply rail',
-            why: "Over-voltage is handled (to a limited extent) by clamp structures, not by the input buffer's thresholds.",
+            why: "Over-voltage is handled (to a limited extent) by clamp structures. The input buffer's thresholds play no part in it.",
           },
           {
             t: 'Removal of mechanical switch bounce, so buttons need no debouncing',
-            why: 'Bounce is a real, full-swing series of edges lasting milliseconds; hysteresis of a few hundred millivolts does not hide it.',
+            why: "Bounce is a real series of full-swing edges that lasts milliseconds. Hysteresis of a few hundred millivolts doesn't hide edges that large.",
           },
         ],
       },
@@ -510,15 +527,15 @@ general lesson: a pin has a life before \`main()\`, and external parts see all o
           {
             t: 'GPIO34–39 are input-only and have no internal pulls',
             ok: true,
-            why: 'These pads lack output drivers and pull resistors; no register setting changes that.',
+            why: 'These pads have no output drivers and no pull resistors. The hardware is missing, so no register setting can change that.',
           },
           {
             t: 'GPIO35 is connected to the module flash',
-            why: 'The flash pins on the module are a different group of pins.',
+            why: 'The pins wired to the module flash are a different group. GPIO35 is not one of them.',
           },
           {
             t: 'GPIO35 is a strapping pin, so its level is fixed by the boot mode',
-            why: 'The strapping pins on this chip are a different set; check the list in the pin documentation.',
+            why: 'The strapping pins on this chip are a different set. Check the list in the pin documentation.',
           },
         ],
       },
@@ -529,15 +546,15 @@ general lesson: a pin has a life before \`main()\`, and external parts see all o
           {
             t: 'Slower edges reduce ringing, radiated noise and supply bounce',
             ok: true,
-            why: 'Edge rate, not frequency, determines the high-frequency content of a signal.',
+            why: "What sets a signal's high-frequency content is how fast its edges are, not how often it switches.",
           },
           {
             t: 'It lowers the output high voltage, which protects whatever the pin drives',
-            why: 'Drive strength changes available current and edge speed, not the logic-high voltage into a light load.',
+            why: "Drive strength changes the available current and the edge speed. Into a light load, it doesn't change the logic-high voltage.",
           },
           {
             t: 'It makes the pin 5 V tolerant',
-            why: 'Voltage tolerance is a property of the pad structure and is not changed by drive settings.',
+            why: "Voltage tolerance is a property of the pad structure. Drive settings don't change it.",
           },
         ],
       },
@@ -550,47 +567,66 @@ general lesson: a pin has a life before \`main()\`, and external parts see all o
     title: 'Clock systems and oscillators',
     minutes: 40,
     summary:
-      'Every flip-flop in the chip waits for a clock edge. Where those edges come from, how accurate they are, and what happens to a peripheral whose clock is off.',
+      "Every flip-flop in the chip waits for a clock edge. We look at where those edges come from, how accurate they are, and what happens to a peripheral whose clock is off.",
     skills: ['mcu-sk-clock'],
     blocks: [
       `## What the clock system does
 
-Every flip-flop in the chip changes state only on a clock edge. The clock system is the set of oscillators that
-produce those edges, the PLL and dividers that derive other frequencies from them, and the gates that pass a clock to
-each peripheral or block it. It causes two kinds of fault that look like wiring faults and are not:
+Every flip-flop in the chip changes state only on a clock edge. So something has to produce those edges and deliver
+them, and that something is the **clock system**. It has three parts: the oscillators that produce the edges, the
+PLL and dividers that derive other frequencies from them, and the gates that pass a clock to each peripheral or
+block it.
+
+You need to understand it because it causes two kinds of fault that look like wiring faults and aren't:
 
 1. Baud rates and timing follow the accuracy of the oscillator. For example, a UART link can work at room
    temperature and print garbage when the enclosure sits in the sun.
-2. A peripheral whose clock is off does not respond to register accesses. For example, a new driver writes a
-   configuration value to a timer register, reads it back, and gets zero every time.`,
+2. A peripheral whose clock is off doesn't respond to register accesses. For example, a new driver writes a
+   configuration value to a timer register, reads it back, and gets zero every time.
 
-      `## Theory
+By the end of the lesson you'll be able to explain both.`,
 
-### Sources
+      `## From oscillator to peripheral
+
+We'll follow the clock in the direction it travels: the sources first, then the PLL that multiplies a source, then
+the tree that distributes the result.
+
+### Where clock edges come from
+
+An MCU usually has several clock sources, because no single one is cheap, fast to start and accurate all at once.
+Compare them on those terms:
 
 | Source | Typical accuracy | Start-up | Cost | Use |
 |---|---|---|---|---|
 | Internal **RC oscillator** | around ±1 % after factory trim; worse over temperature and voltage (datasheet) | Microseconds | Free | Default system clock, fast wake-up |
-| **Crystal** oscillator | tens of parts per million (0.001–0.005 %) | Milliseconds | Crystal, two capacitors, two pins | Radio, USB, CAN, accurate baud rates, timekeeping |
+| **Crystal** oscillator | tens of parts per million (0.001 to 0.005 %) | Milliseconds | Crystal, two capacitors, two pins | Radio, USB, CAN, accurate baud rates, timekeeping |
 | Low-frequency **32.768 kHz crystal** | tens of ppm | Hundreds of ms | Small crystal | Real-time clock: 32768 = 2¹⁵ divides to exactly 1 Hz |
 | Internal low-power RC (tens of kHz) | several percent | Fast | Free | Watchdog, wake-up timer in deep sleep |
 
-### PLL
+### The PLL: getting a higher frequency
 
-A **phase-locked loop** multiplies a reference frequency. It compares the divided-down output of a
-voltage-controlled oscillator with the reference and steers the oscillator until they match, so
-f_out = f_ref × N / M. It inherits the accuracy of the reference, takes time to lock, and draws current. It is how a
-crystal of typically 40 MHz becomes a 240 MHz CPU clock on an ESP32.
+A crystal gives you accuracy, but what if the CPU needs to run faster than the crystal's frequency? A
+**phase-locked loop (PLL)** multiplies a reference frequency.
 
-### Clock tree
+Here's how. It contains a voltage-controlled oscillator. It divides that oscillator's output down, compares the
+result with the reference, and steers the oscillator until the two match. The outcome is f_out = f_ref × N / M.
 
-Sources feed a multiplexer that selects the **system clock**; dividers derive the CPU clock and one or more
-peripheral bus clocks; each peripheral then has a **clock gate**, an enable bit that passes or blocks the clock to
-that peripheral's flip-flops.`,
+Three properties follow. A PLL inherits the accuracy of its reference, it takes time to lock, and it draws current.
+It's how a crystal of typically 40 MHz becomes a 240 MHz CPU clock on an ESP32.
+
+### The clock tree
+
+Now the edges have to reach the CPU and each peripheral. The path they take is called the **clock tree**, and it has
+three stages:
+
+1. The sources feed a multiplexer that selects the **system clock**.
+2. Dividers derive the CPU clock and one or more peripheral bus clocks from it.
+3. Each peripheral then has a **clock gate**: an enable bit that passes or blocks the clock to that peripheral's
+   flip-flops.`,
 
       {
         t: 'ascii',
-        caption: 'A generic clock tree. Draw this for any new chip before writing a driver.',
+        caption: 'A generic clock tree. Draw one like this for any new chip before you write a driver for it.',
         text: R`  internal RC ──┐
   crystal ──────┼─► [ MUX ] ─► SYSCLK ─► [ /div ] ─► CPU clock
   crystal ─► PLL┘                 │

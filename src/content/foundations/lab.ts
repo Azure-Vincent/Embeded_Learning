@@ -9,7 +9,7 @@ export default {
   kind: 'Guided lab',
   minutes: 120,
   summary:
-    'Install and verify the toolchain, build ESP-IDF hello_world, flash it and read its serial output, and record every version in your notebook. A no-hardware path is included.',
+    "You'll install and verify the toolchain, build ESP-IDF hello_world, flash it and read its serial output, and record every version in your notebook. If you have no board, there's a no-hardware path.",
   skills: ['fnd-idf-install', 'fnd-linux-serial', 'fnd-serial-tools', 'fnd-git', 'fnd-learn-loop', 'fnd-debug-method'],
   objectives: [
     'Install the host tools and ESP-IDF on Ubuntu and prove each is working with a verification command',

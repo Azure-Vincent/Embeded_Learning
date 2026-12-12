@@ -516,15 +516,15 @@ p1_led/
           explain: [
             {
               lines: '8',
-              md: '`app_main` is not the reset vector. The ROM, the second-stage bootloader and the ESP-IDF startup code run first, start FreeRTOS, and call `app_main` from a task called `main`.',
+              md: "`app_main` looks like the start of the program, but it isn't the reset vector (the first code the CPU runs after reset). The ROM, the second-stage bootloader and the ESP-IDF startup code all run first. They start FreeRTOS, and then `app_main` is called from a task named `main`.",
             },
             {
               lines: '13',
-              md: '`vTaskDelay` blocks this task and lets the scheduler run others, including the idle task.',
+              md: '`vTaskDelay` blocks this task for the given time. While it is blocked, the scheduler runs other tasks, including the idle task. Step 5 shows what goes wrong without it.',
             },
           ],
         },
-        `Then, from the project directory:
+        `Then run these from the project directory:
 
 \`\`\`
 idf.py set-target esp32
@@ -532,13 +532,13 @@ idf.py build
 idf.py -p PORT flash monitor
 \`\`\`
 
-\`PORT\` is something like \`/dev/ttyUSB0\` on Linux or \`COM5\` on Windows. Use \`esp32s3\` or \`esp32c3\` as the target for those chips. Leave the monitor with \`Ctrl+]\`.
+\`PORT\` is something like \`/dev/ttyUSB0\` on Linux or \`COM5\` on Windows. If you have one of the other chips, use \`esp32s3\` or \`esp32c3\` as the target. To leave the monitor, press \`Ctrl+]\`.
 
-**You should see** a boot log (ROM messages, then the bootloader, then lines tagged \`I (…)\`), followed by \`I (…) p1: alive 0\`, \`alive 1\`, … once per second.`,
+**You should see** a boot log first: ROM messages, then the bootloader, then lines tagged \`I (…)\`. After that comes \`I (…) p1: alive 0\`, \`alive 1\`, … once per second.`,
         {
           t: 'callout',
           kind: 'note',
-          md: `If the flash step waits at \`Connecting....\` and fails, hold the board's BOOT button while it connects. BOOT pulls GPIO0 low at reset, which is the strapping condition for the ROM serial bootloader. Most DevKits do this automatically through the USB-serial chip's DTR/RTS lines, but not all.`,
+          md: `If the flash step waits at \`Connecting....\` and then fails, hold the board's BOOT button while it connects. BOOT pulls GPIO0 low at reset, and that's the strapping condition that makes the chip start its ROM serial bootloader. Most DevKits do this for you through the USB-serial chip's DTR/RTS lines, but not all of them.`,
         },
       ],
     },
@@ -549,13 +549,15 @@ idf.py -p PORT flash monitor
 
 Plug USB back in and touch that free resistor lead to the DevKit's \`3V3\` pin.
 
-**You should see** the LED light. If it does not, the LED is reversed or a breadboard row is not what you think it is. Fix that now: you have just separated "is my circuit right?" from "is my code right?", and that separation is the most useful debugging habit there is.
+**You should see** the LED light. If it doesn't, either the LED is in backwards or a breadboard row isn't connected the way you think it is. Fix that now, while no code is involved.
 
-Now move the lead to GPIO18. The LED should be off (or flicker briefly at reset): after reset the pin is a high-impedance input.`,
+Notice what this test did. It separated "is my circuit right?" from "is my code right?", and that separation is the most useful debugging habit there is.
+
+Now move the lead to GPIO18. The LED should be off, or flicker briefly at reset. That's because after reset the pin is a high-impedance input, so it drives nothing.`,
         {
           t: 'callout',
           kind: 'mistake',
-          md: `**Plugging the LED and resistor into the same breadboard row.** Both leads of a part in one row are shorted together by the row's metal strip, so the part is bypassed. Each junction in the schematic is one row; each part must span two rows.`,
+          md: `**Plugging the LED and resistor into the same breadboard row.** A breadboard row is one metal strip. If both leads of a part sit in the same row, the strip shorts them together and the current bypasses the part. Think of it this way: each junction in the schematic is one row, and each part has to span two rows.`,
         },
       ],
     },
@@ -569,45 +571,45 @@ Now move the lead to GPIO18. The LED should be off (or flicker briefly at reset)
             {
               t: 'Off: the pin is now driven, and the output register bit is still 0',
               ok: true,
-              why: 'Enabling the output driver connects the pin to whatever the output register says, and that bit is 0 after reset. The pin goes from floating to actively driven low.',
+              why: "Enabling the output driver connects the pin to whatever the output register says, and after reset that bit is 0. So the pin goes from floating to being actively driven low, and the LED stays off.",
             },
             {
               t: 'On: enabling an output driver makes the pin go high until told otherwise',
-              why: 'Output enable only turns the pad driver on. Which level it drives comes from a separate register bit, and nothing has written that bit yet.',
+              why: "Output enable only turns the pad driver on. The level it drives comes from a separate register bit, and nothing has written that bit yet.",
             },
             {
               t: 'Undefined: the pin keeps floating until `gpio_set_level` is first called',
-              why: 'It floated before gpio_config. Once the output is enabled, one of the two pin transistors is always on, so the level is defined.',
+              why: "The pin did float before gpio_config ran. But once the output is enabled, one of the two pin transistors is always on, so the level is defined from that moment.",
             },
           ],
           reveal:
-            'This matters in real designs: between reset and your `gpio_config` call the pin floats, and between `gpio_config` and your first write it is low. If the load must never see a wrong level (a motor driver, a relay), you add an external pull resistor for the floating window and you write the level register *before* enabling the output.',
+            "This matters in real designs, because there are two windows to think about. Between reset and your `gpio_config` call the pin floats. Between `gpio_config` and your first write it's low. If the load must never see a wrong level (a motor driver or a relay, for example), you add an external pull resistor to cover the floating window, and you write the level register *before* you enable the output.",
         },
         {
           t: 'code',
           lang: 'c',
           status: 'idf-built',
           code: P1_STEADY,
-          caption: 'main/main.c, second version: steady on',
+          caption: 'main/main.c, second version: the LED steadily on',
         },
         `Build, flash and monitor.
 
-**You should see** the LED on, steadily, and in the monitor a block of text about IO 18 printed by \`gpio_dump_io_configuration\`: pull-up and pull-down disabled, output enabled, input disabled, and a function-select line saying the pad is in GPIO mode. The exact wording depends on the IDF version.
+**You should see** the LED on, steadily. In the monitor you should see a block of text about IO 18, printed by \`gpio_dump_io_configuration\`. It reports pull-up and pull-down disabled, output enabled, input disabled, and a function-select line saying the pad is in GPIO mode. The exact wording depends on the IDF version.
 
-**Measure.** Multimeter on DC volts, black probe on GND:
-- Red probe on GPIO18: you should see close to 3.3 V (a little lower because the pin transistor has some resistance).
-- Red probe on the LED anode: you should see the LED's forward voltage, about 1.8–2.0 V for red.
-- The difference is the voltage across R1. Divide by 330 Ω to get the current. You should get roughly 4 mA. Write the three numbers in your notebook.
+**Now measure.** In step 1 you calculated the current. Here you check it. Set the multimeter to DC volts and put the black probe on GND:
+- Red probe on GPIO18: you should see close to 3.3 V. It's a little lower because the pin transistor has some resistance.
+- Red probe on the LED anode: you should see the LED's forward voltage, about 1.8 to 2.0 V for red.
+- The difference between those two readings is the voltage across R1. Divide it by 330 Ω to get the current. You should get roughly 4 mA. Write the three numbers in your notebook.
 
-If you have them, swap R1 for 1 kΩ and then 100 Ω and repeat. Notice that the LED voltage barely moves while the current changes by a factor of ten: that is the steep diode curve.`,
+If you have the other resistors, swap R1 for 1 kΩ and then 100 Ω and repeat. Notice that the LED voltage barely moves while the current changes by a factor of ten. That's the steep diode curve from the background section, seen on your own meter.`,
       ],
     },
     {
       title: 'Blink, and find out what the delay is for',
       blocks: [
-        `Replace the steady \`while\` loop with one that toggles a variable, writes it with \`gpio_set_level\`, and calls \`vTaskDelay(pdMS_TO_TICKS(500))\`. Keep the log line. Write it yourself before looking at the complete version in the next step.
+        `Replace the steady \`while\` loop with one that toggles a variable, writes it to the pin with \`gpio_set_level\`, and then calls \`vTaskDelay(pdMS_TO_TICKS(500))\`. Keep the log line. Write this yourself before you look at the complete version in the next step.
 
-**You should see** the LED change state twice a second and a log line each time.`,
+**You should see** the LED change state twice a second, with a log line each time.`,
         {
           t: 'exercise',
           prompt: `**Debugging exercise A.** A classmate "simplifies" the loop by replacing \`vTaskDelay\` with a counting loop:
@@ -619,35 +621,41 @@ The LED blinks, but every few seconds the monitor prints an error that starts \`
     for (volatile int i = 0; i < 3000000; i++) { }   /* "delay" */
 }`,
           hints: [
-            'Which task is running during the counting loop, and which tasks are not?',
-            'The watchdog message names the task that failed to run, not the task that caused it.',
-            'The idle task has the lowest priority. It runs only when every other task on that core is blocked.',
+            "While the counting loop runs, which task has the CPU? And which tasks don't get it?",
+            "The watchdog message names the task that failed to run. That isn't the same as the task that caused the problem.",
+            'The idle task has the lowest priority, so it runs only when every other task on that core is blocked. Does the `main` task ever block here?',
           ],
-          solution: `The \`main\` task never blocks, so it is always ready to run, and it has a higher priority than the idle task on the same core. The idle task therefore never gets the CPU. ESP-IDF's task watchdog expects the idle task to run regularly (it does housekeeping such as freeing deleted tasks' memory) and reports when it has been starved for several seconds.
+          solution: `The \`main\` task never blocks, so it's always ready to run. It also has a higher priority than the idle task on the same core. Put those together and the idle task never gets the CPU.
 
-The fix is to block instead of burning cycles: \`vTaskDelay()\` puts the task in the Blocked state until the tick count is reached, and the scheduler runs the idle task in the meantime. A busy loop is also a bad timer: its duration changes with compiler optimisation and CPU frequency.`,
+Why does anyone care whether the idle task runs? It does housekeeping, such as freeing the memory of deleted tasks. ESP-IDF's task watchdog expects it to run regularly, and reports when it has been starved for several seconds. That's the message you're seeing, and it names \`IDLE0\` because that's the task that was starved.
+
+The fix is to block the task and stop burning cycles. \`vTaskDelay()\` puts the task in the Blocked state until the tick count is reached, and the scheduler runs the idle task in the meantime.
+
+A busy loop is also a bad timer for a second reason: how long it takes changes with compiler optimisation and CPU frequency.`,
         },
       ],
     },
     {
       title: 'Read the pin back',
       blocks: [
-        `Add \`gpio_get_level(LED_GPIO)\` to the log line so that each line shows the value you wrote and the value read back, but keep \`.mode = GPIO_MODE_OUTPUT\`.`,
+        `Can the program check that the pin did what it was told? Add \`gpio_get_level(LED_GPIO)\` to the log line, so that each line shows the value you wrote and the value you read back. For now, keep \`.mode = GPIO_MODE_OUTPUT\`.`,
         {
           t: 'exercise',
           prompt: `**Debugging exercise B.** With \`GPIO_MODE_OUTPUT\`, the log shows \`wrote 1, pin reads 0\` while the LED is visibly on. The multimeter says 3.2 V on the pin. Which is wrong: the pin, the meter or the read? What one-word change fixes the log?`,
           hints: [
-            'Look again at the IO dump from step 4. One of its lines is about the input side of the pad.',
-            'A pad has an output driver and a separate input buffer, each with its own enable bit.',
+            'Look again at the IO dump from step 4. One of its lines is about the input side of the pad. What did it say?',
+            'A pad has an output driver and a separate input buffer, and each has its own enable bit. Which one does the read depend on?',
           ],
           answer: {
             type: 'text',
             accept: ['INPUT_OUTPUT', 'input.?output', 'input (buffer|enable)'],
             nudge: 'Name the GPIO mode that enables both halves of the pad.',
           },
-          solution: `The read is wrong, and for a mechanical reason: \`gpio_get_level\` reads the input register, and the pad's **input buffer is disabled** in \`GPIO_MODE_OUTPUT\`, so the register bit stays 0. Change the mode to \`GPIO_MODE_INPUT_OUTPUT\`. The pad then drives the pin and also samples it, so you read the real pin level.
+          solution: `The pin and the meter are both right. The read is wrong, and the reason is mechanical. \`gpio_get_level\` reads the input register, and in \`GPIO_MODE_OUTPUT\` the pad's **input buffer is disabled**. With nothing feeding it, that register bit stays 0.
 
-That is more useful than reading back the output register: if the pin is shorted to ground, the output register still says 1 but the input register says 0.`,
+The fix is to change the mode to \`GPIO_MODE_INPUT_OUTPUT\`. The pad then drives the pin and samples it as well, so you read the real pin level.
+
+Reading the input register is more useful than reading back the output register. If the pin is shorted to ground, the output register still says 1, but the input register says 0.`,
         },
         {
           t: 'code',
@@ -658,15 +666,27 @@ That is more useful than reading back the output register: if the pin is shorted
         },
         `**You should see** \`wrote 1, pin reads 1\` and \`wrote 0, pin reads 0\` alternating.
 
-Now load the pin on purpose: with the program running, connect GPIO18 to GND **through the 1 kΩ resistor** (never a bare wire, and not the 100 Ω part: that would draw about 33 mA from one pin, far more than a design should ask of it). About 3.3 V / 1 kΩ = 3.3 mA flows in addition to the LED current. Predict two things first: the log line, and whether your meter will see the pin voltage change. Then measure the pin voltage with and without the extra load. You should see it fall by a few tens of millivolts: the output stage has some resistance, so more current means a slightly lower high level. Compare the loaded level with the thresholds in the datasheet's Table 5-3: a level above 0.75 × VDD (about 2.5 V) is guaranteed to read 1, a level below 0.25 × VDD (about 0.8 V) is guaranteed to read 0, and in between the datasheet promises nothing. The read-back stays 1, which is the point: reading an output pin back tells you the voltage at the pin, not whether the load behind it is healthy. From your two voltage readings and the 3.3 mA, estimate the output resistance of the pin (ΔV / ΔI) and write it in your notebook.`,
+Now load the pin on purpose, to see what the read-back can and can't tell you. With the program running, connect GPIO18 to GND **through the 1 kΩ resistor**. Never use a bare wire, and don't use the 100 Ω part: that would draw about 33 mA from one pin, far more than a design should ask of it. With 1 kΩ, about 3.3 V / 1 kΩ = 3.3 mA flows in addition to the LED current.
+
+Predict two things before you look: what the log line will say, and whether your meter will see the pin voltage change.
+
+Then measure the pin voltage with and without the extra load. You should see it fall by a few tens of millivolts. The output stage has some resistance, so more current means a slightly lower high level.
+
+Compare the loaded level with the thresholds in the datasheet's Table 5-3. A level above 0.75 × VDD (about 2.5 V) is guaranteed to read 1. A level below 0.25 × VDD (about 0.8 V) is guaranteed to read 0. In between, the datasheet promises nothing.
+
+The read-back stays 1, and that's the lesson of this experiment: reading an output pin back tells you the voltage at the pin. It doesn't tell you whether the load behind the pin is healthy.
+
+Last, use your two voltage readings and the 3.3 mA to estimate the output resistance of the pin (ΔV / ΔI), and write it in your notebook.`,
       ],
     },
     {
       title: 'Go underneath the driver: write the registers yourself',
       blocks: [
-        `The driver's \`gpio_set_level\` ends in a single register write. Do that write yourself.
+        `The driver's \`gpio_set_level\` ends in a single register write. In this step you do that write yourself.
 
-The GPIO peripheral has three registers for the output latch of pins 0–31: \`GPIO_OUT_REG\` (the latch itself), \`GPIO_OUT_W1TS_REG\` (write 1 to set) and \`GPIO_OUT_W1TC_REG\` (write 1 to clear). Writing a 1 bit to W1TS sets that bit of the latch and leaves every other bit alone; 0 bits do nothing.`,
+The GPIO peripheral has three registers for the output latch of pins 0 to 31. (The **latch** is the stored bit that holds each pin's output level.) They are \`GPIO_OUT_REG\` (the latch itself), \`GPIO_OUT_W1TS_REG\` (write 1 to set) and \`GPIO_OUT_W1TC_REG\` (write 1 to clear).
+
+Here's how the set register behaves. Writing a 1 bit to W1TS sets that bit of the latch and leaves every other bit alone. The 0 bits in what you write do nothing. W1TC works the same way for clearing.`,
         {
           t: 'predict',
           q: 'Why does the hardware provide separate set and clear registers when `GPIO_OUT_REG |= BIT(18)` would also set the bit?',
@@ -674,19 +694,19 @@ The GPIO peripheral has three registers for the output latch of pins 0–31: \`G
             {
               t: 'Because `|=` reads, modifies and writes back, and another context can interleave',
               ok: true,
-              why: 'The read-modify-write sequence is not atomic. If an ISR or the other core changes a different pin in between, your write puts the old value back and that change is lost. A single write to W1TS cannot lose anything.',
+              why: "The read-modify-write sequence isn't atomic, meaning it can be interrupted partway through. If an ISR or the other core changes a different pin between your read and your write, your write puts the old value back and that change is lost. A single write to W1TS can't lose anything.",
             },
             {
               t: 'Because the output register itself is read-only and can be changed only through them',
-              why: 'It is readable and writable. The problem with writing it is what happens to the other 31 bits when two pieces of code do so at once.',
+              why: "You can both read and write it. The trouble with writing it is what happens to the other 31 bits when two pieces of code do so at the same time.",
             },
             {
               t: 'Because one write is faster than three steps, and LEDs need precise edge timing',
-              why: 'An LED cannot tell a few nanoseconds apart. The reason is correctness when several contexts share one register.',
+              why: "An LED can't tell a few nanoseconds apart, so speed isn't the reason. Think about what happens when several contexts share one register.",
             },
           ],
           reveal:
-            'This lost-update race is the same one you will meet with shared variables in the RTOS section. Hardware designers remove it for GPIO by making "set" and "clear" single write operations.',
+            "This is called a lost-update race, and you'll meet the same one with shared variables in the RTOS section. For GPIO, hardware designers remove it by making \"set\" and \"clear\" single write operations.",
         },
         {
           t: 'code',
@@ -696,9 +716,11 @@ The GPIO peripheral has three registers for the output latch of pins 0–31: \`G
           caption:
             'main/main.c, register-level variant (ESP32, ESP32-S3 and ESP32-C3 all have these three registers for GPIO0–31)',
         },
-        `**You should see** the same blink, and \`GPIO_OUT = 0x00040000\` alternating with \`0x00000000\` (other bits may be set if other code drives pins). \`0x00040000\` is bit 18.
+        `**You should see** the same blink as before, and \`GPIO_OUT = 0x00040000\` alternating with \`0x00000000\`. Other bits may be set if other code drives pins. \`0x00040000\` is bit 18, which is our pin.
 
-Then delete the \`gpio_config\` call, rebuild and flash. **You should see** the printed register value still alternate while the LED stays dark. The latch changes, but nothing connects it to the pad: output enable is off. This is the experiment that shows what the driver call was for.`,
+Now for the experiment that shows what the driver call was for. Delete the \`gpio_config\` call, rebuild and flash.
+
+**You should see** the printed register value still alternate while the LED stays dark. The latch is changing, but nothing connects it to the pad, because output enable is off. That's point 3 from the background section.`,
       ],
     },
     {
@@ -708,27 +730,35 @@ Then delete the \`gpio_config\` call, rebuild and flash. **You should see** the 
           t: 'exercise',
           prompt: `**Debugging exercise C.** Another bench has the *same firmware* as your step 6 but the LED is lit when the log says \`wrote 0\` and dark when it says \`wrote 1\`. The read-back agrees with the written value every time. Their wiring is: \`3V3 → LED anode\`, \`LED cathode → 330 Ω → GPIO18\`. Is anything broken? What is this arrangement called and when would you choose it?`,
           hints: [
-            'Trace the current path when the pin is low. Which pin transistor is on?',
-            'Now trace it when the pin is high: what is the voltage across the LED and resistor together?',
+            'Trace the current path when the pin is low. Which of the two pin transistors is on, and where does it connect the pin?',
+            "Now trace it when the pin is high. What's the voltage across the LED and resistor together?",
           ],
-          solution: `Nothing is broken. The LED is wired **active-low**: when the pin is low, the bottom pin transistor connects the cathode side to ground and current flows from 3V3 through the LED and resistor into the pin (the pin *sinks* current). When the pin is high, both ends of the LED-resistor chain are at 3.3 V and no current flows.
+          solution: `Nothing is broken. The LED is wired **active-low**, which means it lights when the pin is low.
 
-It is chosen when a pin can sink more than it can source (true of some chips; check the datasheet), when the pin is open-drain, or when the LED runs from a different rail than the logic. In firmware, hide the polarity behind one function such as \`led_set(bool on)\` so the rest of the code never needs to know.`,
+Trace the current to see why. When the pin is low, the bottom pin transistor connects the cathode side to ground, and current flows from 3V3 through the LED and resistor into the pin. We say the pin *sinks* current. When the pin is high, both ends of the LED-resistor chain are at 3.3 V, so there's no voltage across it and no current flows.
+
+When would you choose this arrangement? When a pin can sink more than it can source (true of some chips, so check the datasheet), when the pin is open-drain, or when the LED runs from a different rail than the logic.
+
+In firmware, hide the polarity behind one function such as \`led_set(bool on)\`, so the rest of the code never needs to know which way round the LED is wired.`,
         },
         {
           t: 'exercise',
           prompt: `**Debugging exercise D.** Someone moves the LED to the pin labelled \`D34\` because it was closer, and changes \`LED_GPIO\` to \`GPIO_NUM_34\`. The program builds. What happens at run time on an original ESP32, and where would you have found this out before wiring?`,
           hints: [
-            'What does a pad need in order to drive a level, and does every pad have it?',
-            'Look at the list of pins to avoid in the background section.',
+            'What does a pad need in order to drive a level? Does every pad have it?',
+            'Look at the list of pins to avoid in the background section, and find the range this pin falls in.',
           ],
-          solution: `GPIO34–39 on the original ESP32 are **input-only**: the pads have no output driver. \`gpio_config\` refuses an output mode on these pins: in ESP-IDF v6.1 it logs \`gpio: GPIO can only be used as input mode\` and returns \`ESP_ERR_INVALID_ARG\` (\`ESP_ERROR_CHECK\` then aborts and reboots, so you would see a reboot loop with that line in it). The LED never lights. The place to check is the pin table in the datasheet or the ESP-IDF GPIO documentation for your chip, before choosing a pin.`,
+          solution: `GPIO34 to 39 on the original ESP32 are **input-only**: those pads have no output driver at all, so there's nothing that could drive the LED.
+
+\`gpio_config\` refuses an output mode on these pins. In ESP-IDF v6.1 it logs \`gpio: GPIO can only be used as input mode\` and returns \`ESP_ERR_INVALID_ARG\`. \`ESP_ERROR_CHECK\` then aborts and reboots, so what you'd see is a reboot loop with that line in it. The LED never lights.
+
+You'd have found this out in the pin table in the datasheet, or in the ESP-IDF GPIO documentation for your chip. Check there before you choose a pin.`,
         },
       ],
     },
   ],
   walkthrough: [
-    `Follow one call from C to copper, using the complete program from step 6.`,
+    `Let's follow one call all the way from C to copper, using the complete program from step 6. For each line, the note says which register it ends up changing.`,
     {
       t: 'code',
       lang: 'c',

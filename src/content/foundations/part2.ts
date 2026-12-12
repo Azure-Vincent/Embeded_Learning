@@ -1416,14 +1416,14 @@ A good answer covers these points:
       choices: [
         {
           t: 'Ctrl+C',
-          why: `In a serial terminal Ctrl+C is sent to the device as byte 0x03. The terminal program itself keeps running.`,
+          why: `In a serial terminal, Ctrl+C is sent on to the device as byte 0x03. The terminal program itself keeps running.`,
         },
         {
           t: 'Ctrl+A then Ctrl+X',
           ok: true,
-          why: `picocom uses Ctrl+A as its escape key, followed by Ctrl+X to exit.`,
+          why: `picocom uses Ctrl+A as its escape key, and Ctrl+X after it to exit.`,
         },
-        { t: 'Ctrl+]', why: `That is the exit key of ESP-IDF's monitor, a different program.` },
+        { t: 'Ctrl+]', why: `That's the exit key of ESP-IDF's monitor, which is a different program.` },
       ],
     },
     {
@@ -1432,10 +1432,13 @@ A good answer covers these points:
       choices: [
         {
           t: 'OpenOCD',
-          why: `It connects a debugger to a chip's debug port. It does not analyse or decompile a file.`,
+          why: `It connects a debugger to a chip's debug port. It doesn't analyse or decompile a file.`,
         },
-        { t: 'Ghidra', ok: true, why: `It disassembles and decompiles binaries.` },
-        { t: 'PulseView', why: `It displays and decodes captured signals from a logic analyser, not program code.` },
+        { t: 'Ghidra', ok: true, why: `It disassembles binaries and decompiles them into approximate C.` },
+        {
+          t: 'PulseView',
+          why: `It displays and decodes signals captured by a logic analyser. It doesn't work on program code.`,
+        },
       ],
     },
   ],
@@ -1446,88 +1449,104 @@ const measuring: Lesson = {
   title: 'Measuring before guessing',
   minutes: 45,
   summary:
-    'Use a multimeter correctly, know what a logic analyser and an oscilloscope add, and debug with a method instead of by changing things until it works.',
+    'How to use a multimeter correctly, what a logic analyser and an oscilloscope add, and how to debug with a method instead of changing things until it works.',
   skills: ['fnd-multimeter', 'fnd-debug-method'],
   blocks: [
     `## Why a measurement comes before a code change
 
-A fault in an embedded system can be in the firmware or in the hardware, and editing code tests only the firmware
-half. The discipline this lesson teaches is to ask first "what can I *measure* that would tell me which half of the
-system the fault is in?" It covers the four multimeter measurements, what a logic analyser and an oscilloscope add,
-and a method for testing one hypothesis at a time.
+Picture an LED on a breadboard that should blink and stays dark. The common beginner response is to change the pin
+number, add a delay and re-flash, sometimes for an hour.
 
-For example, when an LED on a breadboard should blink and stays dark, the common beginner response is to change the
-pin number, add a delay and re-flash, sometimes for an hour. If the fault is a jumper wire one row too far to the
-left, no edit to the code can find it. A ten-second voltage measurement at the pin answers whether to look at
-firmware or at wiring.`,
+Now suppose the fault is a jumper wire one row too far to the left. No edit to the code can find that. A
+ten-second voltage measurement at the pin would have told you whether to look at the firmware or at the wiring.
+
+That's the general situation. A fault in an embedded system can be in the firmware or in the hardware, and editing
+code tests only the firmware half. So the discipline in this lesson is to ask first: "what can I *measure* that
+would tell me which half of the system the fault is in?"
+
+We'll cover the four multimeter measurements, what a logic analyser and an oscilloscope add, and a method for
+testing one hypothesis at a time.`,
 
     `## The multimeter: four measurements
 
-A [[Multimeter]] has two leads: black in the socket marked **COM**, red in the socket marked **V/Ω** for everything
-except current.
+A [[Multimeter]] has two leads. The black one goes in the socket marked **COM**. The red one goes in the socket
+marked **V/Ω** for everything except current.
 
 ### Voltage: the meter goes *across*
 
-Voltage is a difference between two points, so you touch the two points while the circuit is **powered**. Set the
-dial to DC volts: the position marked **V** with a straight line (often a solid line over a dashed one), not the
-**V** with a wavy line, which is AC and will read close to zero on a steady rail. On a meter without auto-ranging,
-choose the lowest range that is above what you expect: the 20 V range for 3.3 V and 5 V work. For "the voltage at a
-pin", black goes on ground and red on the pin.
+Voltage is a difference between two points. So to measure it, you touch the two points while the circuit is
+**powered**.
+
+Set the dial to DC volts. That's the position marked **V** with a straight line (often a solid line over a dashed
+one). Don't pick the **V** with a wavy line: that's AC, and it will read close to zero on a steady rail.
+
+On a meter without auto-ranging, choose the lowest range that's above what you expect. For 3.3 V and 5 V work,
+that's the 20 V range. And when someone says "the voltage at a pin", they mean black on ground and red on the pin.
 
 Three things make the reading trustworthy:
 
-- **Probe the metal that matters.** Touch the pin header or the component leg itself, not the plastic of a jumper
-  or a breadboard hole you believe is connected to it. Half of all "0 V" readings are a probe not making contact.
-- **Find a solid ground.** The board's GND header pin or the metal shell of its USB connector. Check it once by
+- **Probe the metal that matters.** Touch the pin header or the component leg itself. Don't touch the plastic of a
+  jumper, or a breadboard hole you believe is connected to it. Half of all "0 V" readings are a probe not making
+  contact.
+- **Find a solid ground.** Use the board's GND header pin or the metal shell of its USB connector. Check it once by
   measuring the 3V3 pin against it.
-- **Read the sign.** A negative number means the probes are the other way round from what you assumed, which is a
-  fact about your circuit or your assumption, not an error to ignore.
+- **Read the sign.** A negative number means the probes are the other way round from what you assumed. That's a
+  fact about your circuit or about your assumption, so don't dismiss it as an error.
 
-In voltage mode the meter has a very high resistance (megohms), so it draws almost no current and barely disturbs
-the circuit. This makes voltage the safest and most useful measurement. Use it first.
+In voltage mode the meter has a very high resistance (megohms). It draws almost no current, so it barely disturbs
+the circuit. That makes voltage the safest and most useful measurement. Use it first.
 
-What you learn: is the supply rail what it should be, is a pin high or low, is there a voltage across a component
-(which means current is flowing through it, or it is blocking).
+Here's what a voltage reading can tell you: whether the supply rail is what it should be, whether a pin is high or
+low, and whether there's a voltage across a component (which means current is flowing through it, or it's
+blocking).
 
 ### Continuity: are these two points joined?
 
-Continuity mode, marked with a sound-wave or diode symbol, beeps when the resistance between the leads is very low.
-Use it with the circuit **unpowered** to answer wiring questions without looking: is this breadboard rail split in
-the middle, does this jumper actually conduct, is this pin connected to that one, are two adjacent pins shorted by
-a solder bridge.
+Continuity mode is marked with a sound-wave or diode symbol. In it, the meter beeps when the resistance between
+the leads is very low.
 
-Touch the leads together first. No beep means the meter is in the wrong mode or its battery is flat.
+Use it with the circuit **unpowered** to answer wiring questions without relying on your eyes. Is this breadboard
+rail split in the middle? Does this jumper really conduct? Is this pin connected to that one? Are two adjacent pins
+shorted by a solder bridge?
+
+Touch the leads together first. If there's no beep, the meter is in the wrong mode or its battery is flat.
 
 ### Resistance: unpowered, and ideally out of circuit
 
-To measure resistance the meter pushes a small known current through the leads and measures the voltage that
-results. Two consequences:
+How does a meter measure resistance? It pushes a small known current through the leads and measures the voltage
+that results. Two consequences follow from that:
 
-- **Never measure resistance in a powered circuit.** The circuit's own voltages add to or fight the meter's test
-  current. The reading is meaningless, and on some meters the input can be damaged.
+- **Never measure resistance in a powered circuit.** The circuit's own voltages add to the meter's test current or
+  fight it. The reading is meaningless, and on some meters the input can be damaged.
 - **In-circuit readings are of everything in parallel.** The meter's current takes every available path, so a
-  resistor still wired into a circuit reads lower than its value. Lift one end out of the breadboard to measure the
-  part itself.
+  resistor that's still wired into a circuit reads lower than its value. To measure the part itself, lift one end
+  out of the breadboard.
 
 ### Current: the meter goes *in series*
 
-Current is a flow through a path, so the meter must become part of the path. Power off, break the circuit at one
-point, connect the meter across the break, power on. On most meters you must also **move the red lead to a
+Current is a flow through a path, so the meter has to become part of the path. Power off, break the circuit at one
+point, connect the meter across the break, then power on. On most meters you must also **move the red lead to a
 separate socket** marked mA or A.
 
-In current mode the meter is nearly a short circuit, by design, so that it does not reduce the current it is
-measuring. This is what makes the mode hazardous.`,
+In current mode the meter is nearly a short circuit. That's by design, so that it doesn't reduce the current it's
+measuring. It's also what makes this mode hazardous.`,
 
     {
       t: 'callout',
       kind: 'warn',
       title: 'The lead left in the current socket',
-      md: `After a current measurement, the red lead is often left in the current socket. Measuring the 5 V rail without moving it back to V/Ω then connects a near-short across the supply. With a USB port, the port shuts down; with a battery or bench supply, the meter's internal fuse blows (after which the current ranges read zero for ever, until someone replaces the fuse). **Move the red lead back to V/Ω as soon as you finish a current measurement**, every time. Often you can avoid current mode entirely: measure the voltage across a known resistor in the path and calculate I = V / R.`,
+      md: `After a current measurement, the red lead often gets left in the current socket. If you then measure the 5 V rail without moving it back to V/Ω, you connect a near-short across the supply.
+
+With a USB port, the port shuts down. With a battery or bench supply, the meter's internal fuse blows (and after that the current ranges read zero for ever, until someone replaces the fuse).
+
+**Move the red lead back to V/Ω as soon as you finish a current measurement**, every time.
+
+Often you can avoid current mode entirely: measure the voltage across a known resistor in the path and calculate I = V / R.`,
     },
 
     {
       t: 'ascii',
-      caption: 'Where the meter goes. V: across, circuit powered. A: in series, in the opened path.',
+      caption: 'Where the meter goes. For V, across the part with the circuit powered. For A, in series, in the opened path.',
       text: `Voltage across the resistor            Current through the LED
 
  3V3 ----[ R ]----+---->|---- GND       3V3 ----[ R ]----( A )---->|---- GND
@@ -1538,17 +1557,19 @@ measuring. This is what makes the mode hazardous.`,
 
     `## Worked example: expected values for an LED circuit
 
-A red LED with a forward voltage of about 2.0 V and a 330 Ω resistor in series, from a pin driven to 3.3 V.
+Let's apply "predict, then measure" to a circuit you'll build soon: a red LED with a forward voltage of about
+2.0 V and a 330 Ω resistor in series, driven from a pin at 3.3 V.
 
-Before measuring, calculate what a healthy circuit shows:
+Before you measure anything, calculate what a healthy circuit shows:
 
-- Voltage across the resistor: 3.3 V − 2.0 V = 1.3 V
-- Current: 1.3 V / 330 Ω ≈ 3.9 mA
+- Voltage across the resistor: 3.3 V − 2.0 V = 1.3 V. The LED takes about 2.0 V of the 3.3 V, and the resistor
+  gets what's left.
+- Current: 1.3 V / 330 Ω ≈ 3.9 mA. That's Ohm's law applied to the resistor.
 - Voltage across the LED: about 2.0 V
 - Voltage from pin to ground: about 3.3 V
 
-Now each possible fault predicts a *different* set of readings. All four columns are taken with the black probe
-or both probes where the heading says; "GND" means the board's own ground pin.
+With those numbers in hand, each possible fault predicts a *different* set of readings. All four columns are taken
+with the black probe or both probes where the heading says, and "GND" means the board's own ground pin.
 
 | Fault | Pin to GND | Across resistor | Across LED | LED anode to GND |
 |---|---|---|---|---|
@@ -1558,16 +1579,21 @@ or both probes where the heading says; "GND" means the board's own ground pin.
 | Resistor not connected (wrong row) | 3.3 V | 0 V or drifting | 0 V | about 0 V, or drifting |
 | Ground wire missing | 3.3 V | 0 V | 0 V | 3.3 V |
 
-The first measurement, pin to ground, splits the table: 0 V means look at firmware or pin choice; 3.3 V means the
-firmware is doing its job and the fault is in the wiring. One reading has removed half of the possibilities.
+Start with the first measurement, pin to ground, because it splits the table. If you read 0 V, look at the
+firmware or the pin choice. If you read 3.3 V, the firmware is doing its job and the fault is in the wiring. One
+reading has removed half of the possibilities.
 
-The last two rows show why the choice of measurement matters. With an open resistor and with a missing ground, no
-current flows, so the first three columns read the same for both. They differ in *where the break is*, and the
-fourth column finds it. With the ground wire missing, the path from the pin through the resistor to the LED is
-intact and carries no current, so there is no voltage drop along it and the whole 3.3 V appears at the LED's anode.
-With the resistor open, the anode is cut off from the pin and has nothing to pull it up. The general rule: when no
-current flows, walk one probe along the path from the supply end; the voltage stays at the supply value until you
-pass the break.
+The last two rows show why your choice of measurement matters. With an open resistor and with a missing ground, no
+current flows, so the first three columns read the same for both. What differs is *where the break is*, and the
+fourth column finds it.
+
+Take the missing ground wire first. The path from the pin through the resistor to the LED is intact, and it carries
+no current. With no current there's no voltage drop along it, so the whole 3.3 V appears at the LED's anode.
+
+Now the open resistor. The anode is cut off from the pin, and it has nothing to pull it up.
+
+That gives you a general rule. When no current flows, walk one probe along the path from the supply end. The
+voltage stays at the supply value until you pass the break.
 
 Use the tool below to set the values and see the expected current.`,
 
@@ -1575,7 +1601,7 @@ Use the tool below to set the values and see the expected current.`,
       t: 'widget',
       name: 'ohms-law',
       props: { v: 1.3, r: 330 },
-      caption: 'The resistor sees 1.3 V. Change the resistance and watch the current and the power dissipated.',
+      caption: 'The resistor sees 1.3 V. Change the resistance, and watch what happens to the current and the power dissipated.',
     },
 
     {
@@ -1584,25 +1610,29 @@ Use the tool below to set the values and see the expected current.`,
       choices: [
         {
           t: 'Close to 10 kΩ; the meter measures the component between its probes.',
-          why: `The meter does not sense the component. It injects a test current and reads a voltage, and here the circuit is supplying voltages and current paths of its own.`,
+          why: `The meter doesn't sense the component directly. It injects a test current and reads a voltage, and here the circuit is supplying voltages and current paths of its own.`,
         },
         {
           t: 'An unreliable number: possibly negative, unstable or "OL".',
           ok: true,
-          why: `The resistance function assumes the meter is the only source driving the thing between its probes.`,
+          why: `The resistance function assumes the meter is the only source driving whatever sits between its probes. Here it isn't.`,
         },
         {
           t: "Exactly 0 Ω, because the current already flowing cancels the meter's own test current.",
-          why: `A reading of zero would mean no voltage between the probes. With a live circuit there generally is one, and it is not the one the meter created.`,
+          why: `A reading of zero would mean there's no voltage between the probes. With a live circuit there generally is one, and it isn't the one the meter created.`,
         },
       ],
-      reveal: `The meter computes R = V / I using the current *it* supplies. In a powered circuit the voltage between the probes is set mostly by the circuit, so the division produces nonsense. Even unpowered, the resistor is in parallel with whatever else connects those two nodes: here the pin's internal circuitry and anything else on the 3.3 V rail. The trustworthy procedure is: power off, lift one leg of the resistor, measure.`,
+      reveal: `The meter computes R = V / I using the current *it* supplies. In a powered circuit, the voltage between the probes is set mostly by the circuit, so the division produces nonsense.
+
+Even with the power off, there's a second problem. The resistor is in parallel with whatever else connects those two nodes: here, the pin's internal circuitry and anything else on the 3.3 V rail.
+
+So the procedure you can trust is: power off, lift one leg of the resistor, measure.`,
     },
 
     `## What the other instruments add
 
-A multimeter gives one number, averaged over a fraction of a second. That is the right tool for anything steady:
-rails, logic levels held constant, continuity. It is blind to anything that changes quickly.
+A multimeter gives you one number, averaged over a fraction of a second. That makes it the right tool for anything
+steady: rails, logic levels held constant, continuity. It also makes it blind to anything that changes quickly.
 
 | Question | Instrument | Why |
 |---|---|---|
@@ -1610,50 +1640,56 @@ rails, logic levels held constant, continuity. It is blind to anything that chan
 | Which bytes went over UART, I2C or SPI, and in what order relative to another signal? | Logic analyser | Records many digital channels over time and decodes protocols. It reduces each sample to 0 or 1 |
 | Does the rail dip when the radio transmits? Is this edge slow, ringing or noisy? What is this analogue sensor output doing? | Oscilloscope | Records the actual voltage waveform |
 
-A pin toggling quickly between 0 V and 3.3 V reads on a multimeter as some value in between, close to the average.
-A reading of about 1.6 V on a pin you expected to be "blinking fast" is therefore consistent with a square wave at
-50% duty, and equally consistent with a pin stuck at half supply because two outputs are fighting. The meter cannot
-tell these apart. Knowing what your instrument *cannot* see is part of using it.`,
+Here's what that blindness looks like in practice. A pin toggling quickly between 0 V and 3.3 V reads on a
+multimeter as some value in between, close to the average.
+
+So suppose you read about 1.6 V on a pin you expected to be "blinking fast". That's consistent with a square wave
+at 50% duty. It's equally consistent with a pin stuck at half supply because two outputs are fighting. The meter
+can't tell these apart. Knowing what your instrument *cannot* see is part of using it.`,
 
     `## A method: observe, hypothesise, predict, test one change
+
+You now have the instruments. What you need next is an order to use them in, so that each measurement rules
+something out. This is the loop:
 
 1. **Observe.** State the symptom precisely and write it down: what you expected, what happened, and under what
    conditions. "It doesn't work" is not an observation. "No output on the serial port after reset; power LED on;
    port present in \`/dev\`" is.
-2. **Hypothesise.** List the possible causes, more than one. Order them by how likely they are and how cheap they
-   are to check. Cables, power and wiring come before compiler bugs.
-3. **Predict.** For the hypothesis you will test, say what a measurement would show if it is true and what it would
-   show if it is false. Prefer the measurement that separates the most hypotheses.
+2. **Hypothesise.** List the possible causes, and list more than one. Order them by how likely they are and how
+   cheap they are to check. Cables, power and wiring come before compiler bugs.
+3. **Predict.** For the hypothesis you're about to test, say what a measurement would show if it's true and what it
+   would show if it's false. Prefer the measurement that separates the most hypotheses.
 4. **Test one change.** Make the measurement, or change exactly one thing. Record the result. If you changed
-   something and it did not help, put it back before the next change.
-5. **Repeat** until a prediction is confirmed, then verify the fix by removing it: if undoing the fix brings the
-   fault back, you have found the cause and not a coincidence.
+   something and it didn't help, put it back before the next change.
+5. **Repeat** until a prediction is confirmed. Then verify the fix by removing it: if undoing the fix brings the
+   fault back, you've found the cause and not a coincidence.
 
-The same loop is used on a breadboard, in a debugger and in a security analysis. Only the instruments change.`,
+You'll use the same loop on a breadboard, in a debugger and in a security analysis. Only the instruments change.`,
 
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Stopping when it starts working',
-      md: `When wiggling a wire brings a circuit to life, the temptation is to move on. All that has been learned is that *something* near that wire is intermittent. Intermittent faults return at the worst time. Find the specific cause (a jumper with a broken strand, a pin not fully seated, a worn breadboard contact), replace it, and confirm with the continuity tester.`,
+      md: `When wiggling a wire brings a circuit to life, it's tempting to move on. But all you've learned is that *something* near that wire is intermittent, and intermittent faults return at the worst time. Find the specific cause (a jumper with a broken strand, a pin not fully seated, a worn breadboard contact), replace it, and confirm with the continuity tester.`,
     },
 
     `### Practise on a faulty circuit
 
 The circuit below has one fault. Use the virtual probes as you would real ones: decide what a healthy circuit would
-read at each point, then measure and compare. Resist changing parts until a measurement tells you which part.`,
+read at each point, then measure and compare. Resist changing parts until a measurement tells you which part to
+change.`,
 
     {
       t: 'widget',
       name: 'circuit-debug',
       props: { scenario: 'missing-ground' },
       caption:
-        'Find the fault by measurement. State your hypothesis and the reading that would confirm it before you probe.',
+        'Find the fault by measurement. Before you probe, state your hypothesis and the reading that would confirm it.',
     },
 
     `## Common first-week faults
 
-Nearly every beginner meets most of these. Each has a one-measurement test.
+Nearly every beginner meets most of these. Each one has a test that takes a single measurement.
 
 | Fault | How it shows | Quick test |
 |---|---|---|
@@ -1674,8 +1710,8 @@ Nearly every beginner meets most of these. Each has a one-measurement test.
       t: 'exercise',
       prompt: `The LED circuit from the worked example (3.3 V pin, 330 Ω, red LED with about 2.0 V forward voltage) is built and working. Instead of using the meter's current range, you measure the voltage across the resistor and read 1.32 V. What current is flowing through the LED, in mA?`,
       hints: [
-        `The resistor and LED are in series, so the same current flows through both.`,
-        `Ohm's law on the resistor alone: I = V / R, with V the voltage across the resistor and R = 330 Ω.`,
+        `The resistor and the LED are in series, so the same current flows through both. If you find the current in one, you have it for the other.`,
+        `Apply Ohm's law to the resistor alone: I = V / R, where V is the voltage across the resistor and R = 330 Ω.`,
       ],
       answer: {
         type: 'number',
@@ -1686,32 +1722,43 @@ Nearly every beginner meets most of these. Each has a one-measurement test.
       },
       solution: `I = 1.32 V / 330 Ω = 0.0040 A = **4.0 mA**.
 
-This indirect method is how current is usually measured on a bench: the meter stays in its safe, high-resistance voltage mode, the circuit is not disturbed, and there is no lead to forget in the current socket. Its accuracy is limited by the resistor's tolerance (typically 5% or 1%); measure the resistor out of circuit first if that matters.
+This indirect method is how current is usually measured on a bench. The meter stays in its safe, high-resistance voltage mode, the circuit isn't disturbed, and there's no lead to forget in the current socket.
 
-It also confirms the model: 3.3 V − 1.32 V leaves 1.98 V across the LED, matching its expected forward voltage.`,
+Its accuracy is limited by the resistor's tolerance (typically 5% or 1%). If that matters, measure the resistor out of circuit first.
+
+The reading also confirms the model: 3.3 V − 1.32 V leaves 1.98 V across the LED, which matches its expected forward voltage.`,
     },
 
-    `## Harder application: a fault that is not where the symptom is
+    `## A fault that isn't where the symptom is
 
-An ESP32 board runs a program that prints a line every second and switches a small DC motor through a transistor
-every ten seconds. Observed: the serial output stops and the boot log appears again each time the motor starts. The
-board and the motor are both powered from the laptop's USB port through the board's 5 V pin.
+Here's a harder case to try the method on. An ESP32 board runs a program that prints a line every second and
+switches a small DC motor through a transistor every ten seconds. What you observe: the serial output stops and the
+boot log appears again each time the motor starts. The board and the motor are both powered from the laptop's USB
+port through the board's 5 V pin.
 
-Work through the method in your notebook before reading the notes:
+Work through the method in your notebook before you read the notes:
 
 1. State the observation precisely.
 2. List at least three hypotheses, covering firmware, wiring and power.
-3. For each, give one measurement or one single change, and what result would confirm it and what would refute it.
+3. For each, give one measurement or one single change, and say what result would confirm it and what would refute
+   it.
 4. Which test do you run first, and why that one?
 
-Notes for comparison. The boot log reappearing means the chip **reset**; it did not hang. Candidate causes: a
-firmware crash in the motor code (the boot log's reset reason line and any crash dump would say so); the supply
-dipping below the chip's minimum when the motor's start-up current flows (a multimeter is probably too slow to see
-it, an oscilloscope on the 3.3 V rail would show it; the reset reason may report a brownout); electrical noise from
-the motor coupling into the reset line. The cheapest decisive test changes one thing: disconnect the motor but
-leave the code unchanged. If the resets stop, firmware is cleared and the cause is electrical. Then power the motor
-from a separate supply with grounds joined; if the resets stay away, it was the shared supply. You will meet this
-exact fault, and the diode and capacitors that go with the fix, in the Electronics section.`,
+Here are notes to compare yours with. The boot log reappearing means the chip **reset**. It did not hang. That
+leaves three candidate causes:
+
+- A firmware crash in the motor code. The boot log's reset reason line and any crash dump would say so.
+- The supply dipping below the chip's minimum when the motor's start-up current flows. A multimeter is probably
+  too slow to see it, but an oscilloscope on the 3.3 V rail would show it, and the reset reason may report a
+  brownout.
+- Electrical noise from the motor coupling into the reset line.
+
+The cheapest decisive test changes one thing: disconnect the motor but leave the code unchanged. If the resets
+stop, firmware is cleared and the cause is electrical.
+
+Then power the motor from a separate supply with the grounds joined. If the resets stay away, it was the shared
+supply. You'll meet this exact fault, and the diode and capacitors that go with the fix, in the Electronics
+section.`,
   ],
   quiz: [
     {
@@ -1720,16 +1767,16 @@ exact fault, and the diode and capacitors that go with the fix, in the Electroni
       choices: [
         {
           t: 'Red probe on 3.3 V, black probe on ground, with the module connected as normal.',
-          why: `That places the meter, which is nearly a short circuit in this mode, directly across the supply.`,
+          why: `In this mode the meter is nearly a short circuit, and that connection places it directly across the supply.`,
         },
         {
           t: `In series: open the module's supply wire and bridge the gap with the meter.`,
           ok: true,
-          why: `The current to be measured must pass through the meter.`,
+          why: `The current you want to measure has to pass through the meter.`,
         },
         {
           t: "Across the module's supply and ground pins with the power off.",
-          why: `With the power off no current flows, and across the pins is where a voltage measurement goes.`,
+          why: `With the power off, no current flows. And across the pins is where a voltage measurement goes.`,
         },
       ],
     },
@@ -1739,16 +1786,16 @@ exact fault, and the diode and capacitors that go with the fix, in the Electroni
       choices: [
         {
           t: `A resistor carrying current warms up, and its value while warm differs from the value printed on it.`,
-          why: `The effect of temperature on an ordinary resistor at these power levels is tiny. The problem is how the meter obtains its reading.`,
+          why: `Temperature has a tiny effect on an ordinary resistor at these power levels. The problem lies in how the meter obtains its reading.`,
         },
         {
           t: `The meter derives resistance from its own small test current, and voltages already in the circuit corrupt that.`,
           ok: true,
-          why: `The resistance function assumes the meter is the only source.`,
+          why: `The resistance function assumes the meter is the only source in the circuit.`,
         },
         {
           t: `The meter's test current will discharge the board's capacitors and reset the microcontroller.`,
-          why: `The meter's test current is very small. The concern is the validity of the reading and the meter's input.`,
+          why: `The meter's test current is very small. What you should worry about is whether the reading is valid, and the meter's input.`,
         },
       ],
     },
@@ -1758,16 +1805,16 @@ exact fault, and the diode and capacitors that go with the fix, in the Electroni
       choices: [
         {
           t: `The firmware is driving the pin low, so nothing reaches the LED.`,
-          why: `The pin measured 3.3 V to ground, so it is being driven high.`,
+          why: `You measured 3.3 V from the pin to ground, so the pin is being driven high.`,
         },
         {
           t: `The LED is reversed or open: it blocks, so it takes the whole voltage.`,
           ok: true,
-          why: `Zero volts across the resistor means zero current. The element that has the full voltage across it is the one blocking.`,
+          why: `Zero volts across the resistor means zero current. The element with the full voltage across it is the one that's blocking.`,
         },
         {
           t: `The resistor value is far too high, so it leaves too little current to light the LED.`,
-          why: `A resistor that was merely too large would still carry some current and would show a voltage across it.`,
+          why: `A resistor that was only too large would still carry some current, so it would show a voltage across it.`,
         },
       ],
     },
@@ -1777,16 +1824,16 @@ exact fault, and the diode and capacitors that go with the fix, in the Electroni
       choices: [
         {
           t: `The pin is faulty and stuck at half supply, because a working square wave would make the reading flicker.`,
-          why: `That is one possibility, but a meter that averages would show the same number for a healthy 50% square wave.`,
+          why: `That's one possibility. But a meter that averages would show the same number for a healthy 50% square wave.`,
         },
         {
           t: `The reading fits a 50% square wave, but the meter cannot tell that from a steady 1.65 V; use an oscilloscope.`,
           ok: true,
-          why: `A multimeter reports an average. Different waveforms with the same average look identical to it.`,
+          why: `A multimeter reports an average, so different waveforms with the same average look identical to it.`,
         },
         {
           t: `The output is working, and the steady reading shows that its frequency is stable at 1 kHz.`,
-          why: `A DC voltage reading carries no information about frequency.`,
+          why: `A DC voltage reading carries no information about frequency at all.`,
         },
       ],
     },
@@ -1796,16 +1843,16 @@ exact fault, and the diode and capacitors that go with the fix, in the Electroni
       choices: [
         {
           t: `Nothing: the output is clean, and the aim of debugging is a working board, not an explanation.`,
-          why: `The symptom has gone, but you cannot say why, so you cannot prevent or quickly fix it next time.`,
+          why: `The symptom has gone, but you can't say why. So you can't prevent it, or fix it quickly, next time.`,
         },
         {
           t: `You cannot tell which of the three changes mattered.`,
           ok: true,
-          why: `One change per test is what lets a result confirm or refute a specific hypothesis.`,
+          why: `Making one change per test is what lets a result confirm or refute a specific hypothesis.`,
         },
         {
           t: `The order was wrong: re-flashing should always come before any change to cables or settings.`,
-          why: `No fixed ordering of changes makes up for making several of them together.`,
+          why: `No fixed ordering of changes makes up for making several of them at once.`,
         },
       ],
     },
@@ -1815,16 +1862,16 @@ exact fault, and the diode and capacitors that go with the fix, in the Electroni
       choices: [
         {
           t: `The meter shows 5 V as usual, because the dial position decides what is measured, not the socket.`,
-          why: `Which socket the lead is in determines the path inside the meter, regardless of the dial. Through the current socket that path has almost no resistance.`,
+          why: `The socket the lead is in determines the path inside the meter, whatever the dial says. Through the current socket, that path has almost no resistance.`,
         },
         {
           t: `The meter is nearly a short across the supply; a large current flows until its fuse blows.`,
           ok: true,
-          why: `In the current input the meter is deliberately close to a short circuit.`,
+          why: `Through its current input, the meter is deliberately close to a short circuit.`,
         },
         {
           t: `The meter shows the current the board is drawing, since it is now set up for current.`,
-          why: `To read the board's current the meter would have to be in series with the board. Here it is in parallel with it, across the source.`,
+          why: `To read the board's current, the meter would have to be in series with the board. Here it's in parallel with the board, across the source.`,
         },
       ],
     },

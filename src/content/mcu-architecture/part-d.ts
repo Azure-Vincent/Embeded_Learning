@@ -992,23 +992,31 @@ useful. Four questions will shape your design. Each comes with the direction the
     title: 'RISC-V architecture',
     minutes: 50,
     summary:
-      'An open instruction set built from a small base and optional extensions: registers and their ABI names, the control and status registers that run the trap mechanism, and where RISC-V appears on the course platforms.',
+      "An open instruction set built from a small base and optional extensions. You'll learn the registers and their ABI names, the control and status registers that run the trap mechanism, and where RISC-V appears on the course platforms.",
     skills: ['mcu-sk-riscv', 'mcu-sk-irq'],
     blocks: [
       `## Where RISC-V appears and why it needs its own model
 
-RISC-V is the second CPU architecture on the course platforms. The ESP32-C3 and ESP32-C6 are RISC-V chips, and the
-MAX78000 has a second core that its documentation calls "RV32". C code moved to one of them from another
-architecture still compiles, but the registers and the trap mechanism are different. For example, when a project
-moves from the original ESP32 to an ESP32-C3, the crash dump lists \`MEPC\`, \`MCAUSE\`, \`MTVAL\`, \`RA\`, \`SP\` and
-\`A0\` in place of the Xtensa registers. Debugging either chip needs a second model beside the Cortex-M one.`,
+RISC-V is the second CPU architecture on the course platforms. The ESP32-C3 and ESP32-C6 are RISC-V chips, and
+the MAX78000 has a second core that its documentation calls "RV32".
 
-      `## Theory
+If you move C code to one of them from another architecture, it still compiles. What changes is everything
+underneath: the registers and the trap mechanism are different. You notice the first time something crashes.
+When a project moves from the original ESP32 to an ESP32-C3, for example, the crash dump lists \`MEPC\`, \`MCAUSE\`,
+\`MTVAL\`, \`RA\`, \`SP\` and \`A0\` in place of the Xtensa registers.
+
+So to debug either chip you need a second model in your head beside the Cortex-M one. This lesson builds it,
+and compares the two as it goes.`,
+
+      `## How RISC-V is put together
 
 ### A base and extensions
 
-RISC-V is an open instruction-set *specification*, not a core. Anyone may implement it. It is modular: a small
-mandatory base plus named extensions, spelled out in the architecture string.
+The first thing to know is that RISC-V is an open instruction-set *specification*, not a core. Anyone may
+implement it, so "a RISC-V chip" tells you less than "a Cortex-M4" does.
+
+It is also modular. There's a small mandatory base, plus named extensions that a core may or may not have. The
+combination is spelled out in a short text called the **architecture string**.
 
 | Letter | Adds |
 |---|---|
@@ -1020,42 +1028,56 @@ mandatory base plus named extensions, spelled out in the architecture string.
 | **C** | Compressed 16-bit encodings of common instructions (the counterpart of Thumb's density) |
 | **Zicsr** | The CSR access instructions |
 
-"RV32IMC" therefore means: 32-bit base, multiply/divide, compressed instructions. Toolchains spell the string out in
-the \`-march\` option: ESP-IDF v6.1's build file for the small ULP RISC-V coprocessor, for example, uses
-\`-march=rv32imc_zicsr_zifencei\`. Check the string your build uses rather than assuming, because it decides which
-instructions exist.
+Reading the string is now a matter of reading letters off the table. "RV32IMC" means: 32-bit base,
+multiply/divide, compressed instructions.
 
-Base instructions are 32 bits wide; with C, 16-bit and 32-bit instructions are mixed, and instructions need
-only be 2-byte aligned.
+Toolchains spell the string out in the \`-march\` option. For example, ESP-IDF v6.1's build file for the small
+ULP RISC-V coprocessor uses \`-march=rv32imc_zicsr_zifencei\`. Check the string your build uses rather than
+assuming, because it decides which instructions exist.
+
+A note on instruction size. Base instructions are 32 bits wide. With the C extension, 16-bit and 32-bit
+instructions are mixed, and instructions need only be 2-byte aligned.
 
 ### Registers
 
-There are 32 integer registers \`x0\`–\`x31\` and a separate \`pc\`. \`x0\` is hard-wired to zero: writes are discarded.
-Nothing in the hardware makes any other register special; their roles come from the calling convention (ABI), and
-tools show the ABI names.
+There are 32 integer registers, \`x0\` to \`x31\`, and a separate \`pc\`. One of them is unusual: \`x0\` is
+hard-wired to zero, and writes to it are discarded.
+
+Nothing in the hardware makes any other register special. Their roles come from the calling convention, the
+**ABI** (application binary interface), which is the agreement between compiled functions about who uses which
+register. Tools show the ABI names, so those are the names to learn.
 
 | Register | ABI name | Role | Saved by |
 |---|---|---|---|
-| \`x0\` | \`zero\` | Constant 0 | — |
+| \`x0\` | \`zero\` | Constant 0 | none |
 | \`x1\` | \`ra\` | Return address | caller |
 | \`x2\` | \`sp\` | Stack pointer | callee |
-| \`x3\` | \`gp\` | Global pointer | — |
-| \`x4\` | \`tp\` | Thread pointer | — |
-| \`x5\`–\`x7\`, \`x28\`–\`x31\` | \`t0\`–\`t6\` | Temporaries | caller |
-| \`x8\`, \`x9\`, \`x18\`–\`x27\` | \`s0\`/\`fp\`, \`s1\`–\`s11\` | Saved registers | callee |
-| \`x10\`–\`x17\` | \`a0\`–\`a7\` | Arguments; \`a0\`/\`a1\` return values | caller |
+| \`x3\` | \`gp\` | Global pointer | none |
+| \`x4\` | \`tp\` | Thread pointer | none |
+| \`x5\` to \`x7\`, \`x28\` to \`x31\` | \`t0\` to \`t6\` | Temporaries | caller |
+| \`x8\`, \`x9\`, \`x18\` to \`x27\` | \`s0\`/\`fp\`, \`s1\` to \`s11\` | Saved registers | callee |
+| \`x10\` to \`x17\` | \`a0\` to \`a7\` | Arguments; \`a0\`/\`a1\` return values | caller |
 
-There is **no flags register**. A conditional branch compares two registers itself: \`beq a0, a1, label\`,
-\`bltu t0, t1, label\`. A call is \`jal ra, target\` (jump and link); return is \`jalr zero, 0(ra)\`, written \`ret\`.
+Compare this with the Cortex-M table and one thing is missing: there is **no flags register**. On Arm, a compare
+sets flags and a later branch tests them. On RISC-V a conditional branch compares two registers itself:
+\`beq a0, a1, label\`, \`bltu t0, t1, label\`.
+
+Calls work through \`ra\`. A call is \`jal ra, target\` (jump and link), and a return is \`jalr zero, 0(ra)\`,
+which is written \`ret\`.
 
 ### Privilege modes and CSRs
 
-RISC-V defines privilege modes: **Machine (M)**, always present and all-powerful; optionally **Supervisor (S)**
-and **User (U)**. A small microcontroller core implements M only, or M and U.
+RISC-V defines privilege modes. **Machine (M)** mode is always present and all-powerful. **Supervisor (S)** and
+**User (U)** are optional. A small microcontroller core implements M only, or M and U.
 
-The processor's control state lives in **control and status registers (CSRs)**, a separate 12-bit address space
-reached only by special instructions (\`csrr\` to read, \`csrw\` to write, \`csrs\`/\`csrc\` to set or clear bits). They
-are *not* memory-mapped.
+So where does the processor keep its control state, such as whether interrupts are enabled? In **control and
+status registers (CSRs)**. These live in a separate 12-bit address space, and you reach them only with special
+instructions: \`csrr\` to read, \`csrw\` to write, \`csrs\`/\`csrc\` to set or clear bits.
+
+They are *not* memory-mapped. This is a real difference from the Cortex-M, where the system registers have
+ordinary memory addresses such as \`0xE000_ED28\`.
+
+The ones in this table run the trap mechanism, which is the next topic.
 
 | CSR | Purpose |
 |---|---|
@@ -1067,29 +1089,43 @@ are *not* memory-mapped.
 | \`mie\` / \`mip\` | Per-source interrupt enable / pending bits |
 | \`mscratch\` | A spare word for the trap handler, typically a pointer to a save area |
 
-Standard cause codes worth recognising: interrupts 3 (machine software), 7 (machine timer), 11 (machine external);
-exceptions 0 (instruction address misaligned), 1 (instruction access fault), 2 (illegal instruction), 3
-(breakpoint), 4/6 (load/store address misaligned), 5/7 (load/store access fault), 8/11 (\`ecall\` from U/M mode).
+The \`mcause\` value is the one you'll decode most often, so these standard cause codes are worth recognising:
+
+- **Interrupts**: 3 (machine software), 7 (machine timer), 11 (machine external).
+- **Exceptions**: 0 (instruction address misaligned), 1 (instruction access fault), 2 (illegal instruction),
+  3 (breakpoint), 4/6 (load/store address misaligned), 5/7 (load/store access fault), 8/11 (\`ecall\` from U/M
+  mode).
 
 ### Taking a trap
 
-"Trap" covers both interrupts and exceptions. In machine mode the hardware does this and no more:
+A word on vocabulary first. On RISC-V, **trap** covers both interrupts and exceptions, and "exception" means
+only the synchronous kind caused by an instruction. That's narrower than the Arm usage in the last lesson.
 
-1. \`mepc\` ← PC. For an interrupt this is the instruction that had not yet run and must be resumed; for an exception
-   it is the instruction that caused it.
+In machine mode, the hardware does these four things when it takes a trap, and no more (read ← as "is set
+to"):
+
+1. \`mepc\` ← PC. For an interrupt this is the instruction that had not yet run and must be resumed. For an
+   exception it is the instruction that caused it.
 2. \`mcause\` ← cause (and \`mtval\` ← detail).
-3. \`mstatus.MPIE\` ← \`mstatus.MIE\`; \`mstatus.MIE\` ← 0 (interrupts off); \`mstatus.MPP\` ← current mode; the core
-   enters machine mode.
-4. PC ← address derived from \`mtvec\`: the base in direct mode. In vectored mode, base + 4 × cause for an interrupt,
-   but still the base for every exception.
+3. \`mstatus.MPIE\` ← \`mstatus.MIE\`; \`mstatus.MIE\` ← 0 (interrupts off); \`mstatus.MPP\` ← current mode; the
+   core enters machine mode.
+4. PC ← address derived from \`mtvec\`. In direct mode that's the base. In vectored mode it's base + 4 × cause
+   for an interrupt, but still the base for every exception.
 
-No general register is saved and nothing is pushed. The handler must save every register it will use, do its
-work, restore them, and execute \`mret\`, which restores MIE from MPIE (and sets MPIE to 1), returns to the mode held
-in MPP, and loads PC from \`mepc\`. There is only one \`mepc\` and one \`mcause\`: a handler that wants to allow nested
-interrupts must save both, and \`mstatus\`, before setting MIE again.
+Notice what's absent from that list. No general register is saved and nothing is pushed. Remember that a
+Cortex-M pushes eight words for you. Here the handler has to do it all: save every register it will use, do its
+work, restore them, and execute \`mret\`.
 
-For a synchronous exception such as \`ecall\`, \`mepc\` points *at* the instruction, so a handler that wants to continue
-after it must add the instruction's length to \`mepc\` first: 4 for \`ecall\`, but 2 for a compressed instruction.`,
+\`mret\` undoes step 3 and step 1. It restores MIE from MPIE (and sets MPIE to 1), returns to the mode held in
+MPP, and loads PC from \`mepc\`.
+
+Two consequences follow from this design:
+
+- **Nesting takes extra work.** There is only one \`mepc\` and one \`mcause\`. A handler that wants to allow
+  nested interrupts must save both, and \`mstatus\`, before setting MIE again.
+- **Returning from an exception takes care.** For a synchronous exception such as \`ecall\`, \`mepc\` points *at*
+  the instruction. A handler that wants to continue after it must add the instruction's length to \`mepc\`
+  first: 4 for \`ecall\`, but 2 for a compressed instruction.`,
 
       {
         t: 'widget',
@@ -1097,14 +1133,15 @@ after it must add the instruction's length to \`mepc\` first: 4 for \`ecall\`, b
         props: { arch: 'riscv' },
         title: 'A RISC-V machine-mode trap',
         caption:
-          'Step it and list, in order, every CSR the hardware writes. Then list what the software prologue has to save.',
+          'Step through it and list, in order, every CSR the hardware writes. Then list what the software prologue has to save.',
       },
 
       {
         t: 'code',
         lang: 'asm',
         status: 'reviewed',
-        caption: 'Shape of a minimal direct-mode trap entry (saves only the caller-saved registers before calling C)',
+        caption:
+          'The shape of a minimal direct-mode trap entry. It saves only the caller-saved registers before calling C.',
         code: R`trap_entry:
     addi  sp, sp, -64          # make room on the interrupted code's stack
     sw    ra,  0(sp)           # save every register a C function may overwrite:
@@ -1123,15 +1160,15 @@ after it must add the instruction's length to \`mepc\` first: 4 for \`ecall\`, b
         explain: [
           {
             lines: '2-5',
-            md: 'This is the work a Cortex-M does in hardware. Here it is visible, and costs instructions and time. A compiler emits the equivalent for functions marked `__attribute__((interrupt))`.',
+            md: 'This is the work a Cortex-M does in hardware. Here you can see it, and it costs instructions and time. A compiler emits the equivalent for functions marked `__attribute__((interrupt))`.',
           },
           {
             lines: '7-8',
-            md: 'CSRs are read with `csrr` into ordinary registers; they cannot be loaded from an address.',
+            md: "CSRs are read with `csrr` into ordinary registers. They aren't memory-mapped, so they can't be loaded from an address.",
           },
           {
             lines: '9',
-            md: 'The C function is a normal function, so it preserves the callee-saved registers `s0`–`s11` itself. That is why the stub need not save them.',
+            md: "The C function is a normal function, so it preserves the callee-saved registers `s0` to `s11` itself. That's why the stub doesn't need to save them.",
           },
           {
             lines: '15',
@@ -1142,32 +1179,39 @@ after it must add the instruction's length to \`mepc\` first: 4 for \`ecall\`, b
 
       `### Interrupt controllers
 
-The specification defines just three standard machine interrupt inputs: software, timer, external (bits 3, 7 and 11
-of \`mie\`/\`mip\`, matching their cause codes). Bits 16 and above are left for each platform to use as it likes. The
-classic companions are:
+A chip has dozens of peripheral interrupts. How do they all reach the core? The specification itself defines
+only three standard machine interrupt inputs: software, timer and external (bits 3, 7 and 11 of
+\`mie\`/\`mip\`, matching their cause codes). Bits 16 and above are left for each platform to use as it likes.
 
-- **CLINT** (core-local interruptor): memory-mapped \`mtime\` and \`mtimecmp\` registers that raise the timer interrupt
-  when time reaches the compare value, and a software-interrupt bit.
-- **PLIC** (platform-level interrupt controller): gathers many peripheral sources into the one external interrupt.
-  Each source has a priority and an enable; the handler *claims* the highest-priority pending source by reading a
-  register, services it, and writes the same number back to signal *completion*.
+So the work of handling many sources is done by controllers outside the core. On the Cortex-M that job belongs
+to the NVIC, which is the same on every chip. On RISC-V the classic companions are:
+
+- **CLINT** (core-local interruptor): memory-mapped \`mtime\` and \`mtimecmp\` registers that raise the timer
+  interrupt when time reaches the compare value, and a software-interrupt bit.
+- **PLIC** (platform-level interrupt controller): this gathers many peripheral sources into the one external
+  interrupt. Each source has a priority and an enable. The handler *claims* the highest-priority pending source
+  by reading a register, services it, and writes the same number back to signal *completion*.
 
 Microcontroller vendors often replace these with their own controllers that add per-interrupt vectors and
-preemption levels. Do not assume a standard PLIC and CLINT on a given chip: read the interrupt chapter of its
+preemption levels. Do not assume a standard PLIC and CLINT on a given chip. Read the interrupt chapter of its
 reference manual.
 
-## On the course platforms
+## RISC-V on the course platforms
 
-**ESP32 family.** The original ESP32 and the ESP32-S3 use Xtensa cores (two of them). The **ESP32-C3 and ESP32-C6
-are RISC-V**, single core, with CPU frequencies up to 160 MHz. Their ROM loads the second-stage bootloader from
-flash offset \`0x0\`, not \`0x1000\`. ESP-IDF hides most of the difference; you meet RISC-V in panic dumps (which list
-MEPC, MCAUSE, MTVAL and the ABI-named registers), in the debugger, and in any assembly or \`naked\` functions.
+**ESP32 family.** The original ESP32 and the ESP32-S3 use Xtensa cores (two of them). The **ESP32-C3 and
+ESP32-C6 are RISC-V**, single core, with CPU frequencies up to 160 MHz. As the boot lesson said, their ROM loads
+the second-stage bootloader from flash offset \`0x0\`, not \`0x1000\`.
 
-**MAX78000.** Besides the Cortex-M4 there is a RISC-V core. It does not start by itself: the Arm core must set
-it up and hand over, the two share peripherals and coordinate through inter-core semaphores, and it is debugged
-through a separate JTAG port. The MSDK device header has a separate interrupt map for it. Which RV32 variant and
-extensions it implements is a user-guide item that this course has not verified (Analog Devices' documents could
-not be read when the facts were checked); look it up before writing code for it.`,
+ESP-IDF hides most of the difference. You meet RISC-V in panic dumps (which list MEPC, MCAUSE, MTVAL and the
+ABI-named registers), in the debugger, and in any assembly or \`naked\` functions.
+
+**MAX78000.** Besides the Cortex-M4 there is a RISC-V core. It doesn't start by itself: the Arm core must set
+it up and hand over. The two cores share peripherals and coordinate through inter-core semaphores, and the
+RISC-V core is debugged through a separate JTAG port. The MSDK device header has a separate interrupt map for
+it.
+
+Which RV32 variant and extensions it implements is a user-guide item that this course has not verified (Analog
+Devices' documents could not be read when the facts were checked). Look it up before writing code for it.`,
 
       {
         t: 'predict',
@@ -1175,78 +1219,85 @@ not be read when the facts were checked); look it up before writing code for it.
         choices: [
           {
             t: 'It works: hardware saves and restores registers as on Cortex-M',
-            why: 'Check the four steps of trap entry again. Which general registers did the hardware save?',
+            why: 'Go back over the four steps of trap entry. Which general registers did the hardware save for you?',
           },
           {
             t: 'The interrupted code resumes wrongly and interrupts stay disabled',
             ok: true,
-            why: 'An ordinary function ends with ret (a jump to ra, which still belongs to the interrupted code), clobbers caller-saved registers, and never executes mret.',
+            why: 'An ordinary function gets three things wrong here. It ends with ret, which jumps to ra, and ra still belongs to the interrupted code. It clobbers caller-saved registers. And it never executes mret.',
           },
           {
             t: 'The CPU refuses to enter a handler without the attribute',
-            why: 'The hardware jumps to whatever address the trap vector holds; it cannot inspect how the code was compiled.',
+            why: "The hardware jumps to whatever address the trap vector holds. It can't inspect how the code at that address was compiled.",
           },
         ],
         reveal:
-          'The failure is intermittent, because it depends on what the interrupted code had in its temporaries and in ra at that instant. This is the single most important behavioural difference from Cortex-M: there, a handler is a C function; here, something must make it one.',
+          "The failure is intermittent, because it depends on what the interrupted code had in its temporaries and in ra at that instant. This is the single most important behavioural difference from Cortex-M. There, a handler is a C function. Here, something must make it one: an assembly stub like the one above, or the compiler's interrupt attribute.",
       },
 
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Looking for a flags register',
-        md: 'People coming from Arm search a RISC-V register dump for N, Z, C, V. There are none. Comparisons happen inside the branch instruction, and carry is computed explicitly with `sltu` when multi-word arithmetic needs it. In disassembly, read the branch itself to see the condition.',
+        md: "If you come from Arm, you'll probably search a RISC-V register dump for N, Z, C, V. There are none. Comparisons happen inside the branch instruction, and carry is computed explicitly with `sltu` when multi-word arithmetic needs it. In disassembly, read the branch itself to see the condition.",
       },
 
       {
         t: 'callout',
         kind: 'decision',
         title: 'Does the architecture matter for your application?',
-        md: 'For C application code, rarely: the compiler and the vendor SDK hide it. It matters for start-up code, interrupt entry, context switches, fault diagnosis, reading disassembly during reverse engineering, and anything timing-critical. Choose a chip for its peripherals, memory, power, tools and security features first; then learn the architecture it happens to bring.',
+        md: "For C application code, rarely, because the compiler and the vendor SDK hide it. It does matter for start-up code, interrupt entry, context switches, fault diagnosis, reading disassembly during reverse engineering, and anything timing-critical. So choose a chip for its peripherals, memory, power, tools and security features first. Then learn the architecture it happens to bring.",
       },
 
       `## Worked example: decoding a trap
 
-A panic dump on a RISC-V MCU shows:
+Let's decode a crash the way we did for the Cortex-M, this time from CSRs. A panic dump on a RISC-V MCU shows:
 
 \`\`\`
 MEPC    : 0x42001a3c   RA : 0x42001a20   SP : 0x3fc91f40
 MCAUSE  : 0x00000007   MTVAL : 0x00000004
 \`\`\`
 
-- \`mcause\` top bit is 0: an exception, not an interrupt. Code 7: store access fault.
-- \`mtval\` = 4: the address the store tried to write. Address 4 is a null pointer plus an offset of 4, typically
-  writing the second field of a struct through a \`NULL\` pointer.
-- \`mepc\` = \`0x4200_1A3C\`: the store instruction. Look it up with \`addr2line\` or the debugger.
-- \`ra\` = \`0x4200_1A20\`: the current function was called from just before that address (or is the same function, if
-  it has made no calls yet).
+Start with \`mcause\`, because it tells you how to read the rest.
 
-Had \`mcause\` been \`0x8000_0007\`, the top bit would mark an interrupt and code 7 would mean the machine timer.
-The same number means different things depending on that bit.`,
+- **\`mcause\`.** The top bit is 0, so this is an exception, not an interrupt. The code is 7, which is a store
+  access fault.
+- **\`mtval\`** = 4. That's the address the store tried to write. Address 4 is a null pointer plus an offset of
+  4, which typically means writing the second field of a struct through a \`NULL\` pointer.
+- **\`mepc\`** = \`0x4200_1A3C\`. This is the store instruction. Look it up with \`addr2line\` or the debugger.
+- **\`ra\`** = \`0x4200_1A20\`. The current function was called from just before that address (or this is the same
+  function, if it has made no calls yet).
+
+One warning about step one. Had \`mcause\` been \`0x8000_0007\`, the top bit would mark an interrupt, and code 7
+would mean the machine timer. The same number means different things depending on that bit, so always check the
+bit first.`,
 
       {
         t: 'exercise',
         prompt: `A RISC-V core reports \`mcause = 0x8000000B\`. Is this an interrupt or an exception, and which standard cause is it? Answer with the cause's usual name.`,
         hints: [
-          'The value has two parts with different meanings. Which single bit must you look at before the number means anything?',
-          'The most significant bit distinguishes interrupts from exceptions. Here it is set.',
-          'The low bits are 0xB = 11. Look up interrupt code 11 in the list of standard cause codes above.',
+          'The value has two parts that mean different things. Which single bit do you have to look at before the number means anything?',
+          'The most significant bit tells interrupts apart from exceptions. In this value it is set.',
+          'The low bits are 0xB, which is 11. Look up interrupt code 11 in the list of standard cause codes above.',
         ],
         answer: {
           type: 'text',
           accept: ['external'],
           nudge: 'Top bit set means interrupt; then decode the number 11.',
         },
-        solution: `The top bit is set, so it is an **interrupt**; code 11 is the **machine external interrupt**, the one driven by the platform's interrupt controller on behalf of a peripheral. The handler must now ask that controller which source it was.`,
+        solution: `The top bit is set, so this is an **interrupt**. The remaining bits give code 11, which is the **machine external interrupt**. That's the one driven by the platform's interrupt controller on behalf of a peripheral. So the handler's next job is to ask that controller which source it was.`,
       },
 
-      `## Harder application
+      `## Putting it together: compare interrupt entry on the two architectures
 
-Compare the cost of interrupt entry on the two architectures. On Cortex-M the hardware always stacks eight words.
-On RISC-V a hand-written handler for a simple event can save only the two or three registers it uses. Describe one
-situation where each approach has lower latency, and one where each is more error-prone. Then explain why a
-RISC-V RTOS port must save all 31 registers on a context switch but only the caller-saved set when calling a C
-interrupt handler.`,
+You now have both models, so compare what interrupt entry costs on each. On Cortex-M the hardware always stacks
+eight words. On RISC-V a hand-written handler for a simple event can save only the two or three registers it
+uses.
+
+Describe one situation where each approach has lower latency, and one where each is more error-prone.
+
+Then explain why a RISC-V RTOS port must save all 31 registers on a context switch, but only the caller-saved
+set when calling a C interrupt handler.`,
 
       {
         t: 'refs',

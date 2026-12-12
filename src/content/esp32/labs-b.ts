@@ -578,15 +578,21 @@ void app_main(void)
     }
 }`,
         },
-        `You should see one LED lit, moving from D0 to D7 four times a second, and the monitor printing \`wrote 0x01\`, \`0x02\`, \`0x04\` … in step with it. If the light moves from D7 to D0, or several LEDs are lit, do not fix it yet: note the symptom and go to the next step, where the capture tells you which of the possible causes it is.`,
+        `You should see one LED lit, moving from D0 to D7 four times a second. The monitor should print \`wrote 0x01\`, \`0x02\`, \`0x04\` … in step with it.
+
+If the light moves from D7 to D0 instead, or several LEDs are lit, don't fix it yet. Note the symptom and go on to the next step. Several different faults produce those symptoms, and the capture there tells you which one you have.`,
       ],
     },
     {
       title: 'Capture one transaction and decode it',
       blocks: [
-        `Clip analyser ground to the breadboard ground rail, then CH0 to CS, CH1 to SCLK, CH2 to MOSI. Set the sample rate to at least 1 MS/s: the clock is 100 kHz, so that is 10 samples per clock period, enough to see edges in the right order. Trigger on a falling edge of CH0. Add the SPI decoder with CPOL 0, CPHA 0, MSB first, CS active low.
+        `Clip the analyser's ground to the breadboard ground rail first. Then connect CH0 to CS, CH1 to SCLK and CH2 to MOSI.
 
-Measure these with the cursors and write them down:
+Set the sample rate to at least 1 MS/s. Here's why that number: the clock is 100 kHz, so 1 MS/s gives you 10 samples per clock period, which is enough to see the edges in the right order.
+
+Trigger on a falling edge of CH0, since CS falling marks the start of a transaction. Add the SPI decoder and set it to CPOL 0, CPHA 0, MSB first, CS active low.
+
+Now measure these with the cursors and write them down:
 
 - SCLK period. You should see 10 µs (100 kHz).
 - The number of clock pulses between CS falling and CS rising. You should see exactly 8.
@@ -598,46 +604,48 @@ Measure these with the cursors and write them down:
           name: 'logic-analyzer',
           props: { capture: 'spi-mode0' },
           caption:
-            'Practise on a simulated capture first: place cursors, count clocks, read the byte by hand before turning the decoder on.',
+            'You can practise on a simulated capture first. Place the cursors, count the clocks and read the byte by hand before you turn the decoder on.',
         },
         {
           t: 'callout',
           kind: 'mistake',
           title: 'Analyser ground left off',
-          md: `Without the ground clip the analyser has no reference and every channel shows noise or a copy of mains hum. It is the first thing to check when a capture looks like nonsense. Connect ground before the signal probes, every time.`,
+          md: `The analyser measures each channel against its ground clip. Without that clip it has no reference, and every channel shows noise or a copy of mains hum.
+
+So when a capture looks like nonsense, check the ground first. Connect ground before the signal probes, every time.`,
         },
       ],
     },
     {
       title: 'Break it on purpose: bit order and mode',
       blocks: [
-        `Change one thing at a time and predict before you flash.
+        `You've seen what a correct transaction looks like. Now let's see what the two most common configuration mistakes look like, so you can recognise them later. Change one thing at a time, and predict what will happen before you flash.
 
 **Bit order.** Uncomment \`.flags = SPI_DEVICE_BIT_LSBFIRST\` in the device configuration.`,
         {
           t: 'predict',
           q: 'With LSB-first enabled and the firmware still writing 0x01, 0x02, 0x04 …, what will the LEDs do?',
           reveal:
-            'The light walks the other way, D7 to D0. The byte values in the log are unchanged; only the order the bits leave the pin changed, so bit 0 is now sent first and pushed all the way to QH. On the capture, the decoder set to MSB-first now shows `80 40 20 …`. Remove the flag again.',
+            "The light walks the other way, from D7 to D0. The byte values in the log haven't changed. What changed is the order the bits leave the pin: bit 0 is now sent first, so it gets pushed all the way to QH. On the capture, the decoder (still set to MSB-first) now shows `80 40 20 …`. Remove the flag again before you go on.",
         },
-        `**Mode.** Set \`.mode = 1\`. The controller now changes MOSI on the rising edge, the same edge the 74HC595 samples on.`,
+        `**Mode.** Set \`.mode = 1\`. The controller now changes MOSI on the rising edge, which is the same edge the 74HC595 samples on.`,
         {
           t: 'predict',
           q: 'What do you expect with mode 1, and how confident can you be?',
           reveal:
-            'The honest answer is "it depends on nanoseconds". The chip needs the data to be stable for a set-up time before the rising edge and a hold time after it. In mode 1 the data changes just after that edge, so the chip most likely captures the *previous* bit: the pattern appears shifted by one position, with the extra bit coming from wherever MOSI rested. On some boards it may look correct, or fail only when warm. A design that works by luck on timing is a fault that has not happened yet. Look at the capture: MOSI transitions now line up with rising clock edges. Set the mode back to 0.',
+            'The honest answer is "it depends on nanoseconds". The chip needs the data to be stable for a set-up time before the rising edge and for a hold time after it. In mode 1 the data changes just after that edge, so the chip most likely captures the *previous* bit. The pattern then appears shifted by one position, and the extra bit comes from wherever MOSI was resting. On some boards it may look correct, or fail only when warm. A design that works by luck on timing is a fault that has not happened yet. Look at the capture: the MOSI transitions now line up with the rising clock edges. Set the mode back to 0.',
         },
-        `Finally try \`.mode = 3\`. You should see the LEDs behave correctly, because mode 3 also samples on the rising edge; on the capture the only difference is that SCLK rests high. Many parts accept both mode 0 and mode 3 for this reason. Return to mode 0.`,
+        `Finally try \`.mode = 3\`. You should see the LEDs behave correctly, because mode 3 also samples on the rising edge. On the capture, the only difference from mode 0 is that SCLK rests high. That's why many parts accept both mode 0 and mode 3. Return to mode 0.`,
       ],
     },
     {
       title: "Extension: read a flash chip's JEDEC ID on the same bus",
       blocks: [
-        `A write-only device cannot prove MISO works. An SPI NOR flash chip can: command \`0x9F\` makes it return three identification bytes (manufacturer, memory type, capacity) defined by its datasheet.
+        `So far you've only sent data. The shift register never answers, so it can't prove that MISO works. An SPI NOR flash chip can. Send it command \`0x9F\` and it returns three identification bytes (manufacturer, memory type, capacity), and its datasheet tells you what they should be. Those three bytes are called the **JEDEC ID**.
 
-Wire the flash breakout: VCC to 3V3, GND to GND, CLK to GPIO18, DI (MOSI) to GPIO23, DO (MISO) to GPIO19, CS to GPIO27. If the breakout exposes WP and HOLD pins, tie both to 3V3 so they are inactive. Confirm on the breakout's documentation that it is a 3.3 V part before connecting it.
+Wire the flash breakout: VCC to 3V3, GND to GND, CLK to GPIO18, DI (MOSI) to GPIO23, DO (MISO) to GPIO19 and CS to GPIO27. If the breakout exposes WP and HOLD pins, tie both to 3V3 so they're inactive. Before you connect it, confirm in the breakout's documentation that it's a 3.3 V part.
 
-Add the code below, call \`flash_attach()\` after the shift register is added, then read and log the ID once.`,
+Add the code below, call \`flash_attach()\` after the shift register has been added, then read and log the ID once.`,
         {
           t: 'code',
           lang: 'c',
@@ -676,15 +684,15 @@ static void flash_read_jedec_id(uint8_t id[3])
           explain: [
             {
               lines: '7-16',
-              md: 'A second device on the same host: same three bus wires, its own CS pin, its own clock speed. The driver reprograms the clock divider and asserts the right CS for each transaction.',
+              md: 'This adds a second device on the same host. It shares the three bus wires and has its own CS pin and its own clock speed. For each transaction the driver reprograms the clock divider and asserts the right CS.',
             },
             {
               lines: '20-25',
-              md: 'SPI is always full duplex: 32 clocks send four bytes and receive four bytes. The three zero bytes are only there to generate clocks for the reply.',
+              md: 'SPI is always **full duplex**, meaning it sends and receives at the same time. So 32 clocks send four bytes and receive four bytes. The three zero bytes are only there to generate the clocks the reply needs.',
             },
             {
               lines: '26-29',
-              md: 'While the command byte was going out, the flash was not yet driving a reply. The byte received in that slot is meaningless and must be skipped.',
+              md: "While the command byte was going out, the flash wasn't driving a reply yet. The byte received in that slot means nothing, and you have to skip it.",
             },
           ],
         },
@@ -695,27 +703,29 @@ static void flash_read_jedec_id(uint8_t id[3])
             {
               t: 'No: the bits are shifted in, but nothing latches them to the outputs',
               ok: true,
-              why: "SRCLK toggles, so the 595's shift register does take in those bits. But RCLK is the 595's own CS line, which stays high during a flash transaction, so there is no rising edge and the storage register keeps driving the LEDs with the last latched byte. The next sr_write() shifts in a full new byte before latching, so the garbage never becomes visible.",
+              why: "SRCLK toggles, so the 595's shift register does take in those bits. But RCLK is the 595's own CS line, and that stays high throughout a flash transaction. With no rising edge on RCLK, the storage register keeps driving the LEDs with the last byte it latched. The next sr_write() shifts in a full new byte before it latches, so the garbage never becomes visible.",
             },
             {
               t: 'Yes: they show the flash command bytes as each one finishes shifting in',
-              why: 'They would only if RCLK saw a rising edge during or after the flash transaction. Check which signal drives RCLK and what it does while a different device is selected.',
+              why: 'That would only happen if RCLK saw a rising edge during or after the flash transaction. Check which signal drives RCLK, and what that signal does while a different device is selected.',
             },
             {
               t: 'No, because the 74HC595 ignores the clock while it is not selected',
-              why: 'The 595 has no select input at all. Its shift register follows SRCLK whenever SRCLK moves. Something else is protecting the outputs.',
+              why: "The 595 has no select input at all. Its shift register follows SRCLK whenever SRCLK moves, so it isn't ignoring anything. Something else is protecting the outputs.",
             },
           ],
           reveal:
-            'This only works because one transaction always shifts a whole byte before latching. If you ever latched without shifting eight fresh bits first, the flash traffic would appear on the LEDs.',
+            'This only works because one transaction always shifts in a whole byte before it latches. If you ever latched without shifting eight fresh bits in first, the flash traffic would show up on the LEDs.',
         },
-        `You should see three bytes that match the ID table in your flash chip's datasheet. For Winbond parts the manufacturer byte is \`0xEF\`; look up the other two rather than trusting a web page. If you see \`FF FF FF\` or \`00 00 00\`, the flash is not driving MISO: add MISO to the analyser on CH3 and check wiring and CS.`,
+        `You should see three bytes that match the ID table in your flash chip's datasheet. For Winbond parts the manufacturer byte is \`0xEF\`. Look up the other two in the datasheet rather than trusting a web page.
+
+If you see \`FF FF FF\` or \`00 00 00\`, the flash isn't driving MISO. Add MISO to the analyser on CH3, then check the wiring and CS.`,
       ],
     },
     {
       title: 'Debugging exercises',
       blocks: [
-        `Each of these is a fault somebody really makes. Decide what is wrong from the symptom and the code before opening the solution.`,
+        `Each of these is a fault people really make. For each one, work out what's wrong from the symptom and the code before you open the solution.`,
         {
           t: 'exercise',
           prompt: `**Exercise A.** A colleague's function writes the shift register. The capture shows CS going low, a single clock pulse, and CS going high. On the board, each call makes the whole LED pattern move one place along instead of showing the new value. What is the bug?`,
@@ -729,23 +739,27 @@ static void flash_read_jedec_id(uint8_t id[3])
     ESP_ERROR_CHECK(spi_device_polling_transmit(s_sr, &t));
 }`,
           hints: [
-            'Count the clock pulses in the capture and compare with what one byte needs.',
-            'Look up the unit of the `length` field in `spi_transaction_t`.',
+            'Count the clock pulses in the capture. How many does one byte need?',
+            'Look up which unit the `length` field of `spi_transaction_t` is measured in.',
           ],
           answer: {
             type: 'text',
             accept: ['bit', 'length', '\\b8\\b'],
             nudge: 'Think about the unit of one of the fields.',
           },
-          solution: `\`length\` is in **bits**. With \`.length = 1\` the driver clocks out only the top bit of \`value\`, then CS rises and latches. Each call therefore shifts the existing contents by one stage and inserts one new bit, which looks like the pattern crawling along. Set \`.length = 8\`. The capture gave it away: one clock pulse per transaction.`,
+          solution: `\`length\` is in **bits**. With \`.length = 1\` the driver clocks out only the top bit of \`value\`, and then CS rises and latches.
+
+So each call shifts the existing contents along by one stage and inserts one new bit. On the board that looks like the pattern crawling along. The fix is \`.length = 8\`.
+
+The capture gave it away: one clock pulse per transaction, where a byte needs eight.`,
         },
         {
           t: 'exercise',
           prompt: `**Exercise B.** A board uses a display driver whose datasheet timing diagram shows data sampled on the **falling** edge of a clock that idles **high**. The firmware configures \`.mode = 0\`. Most commands work on the bench; in the field some units show corrupted characters when cold. Which mode should it be, and why did mode 0 appear to work?`,
           hints: [
-            'Clock idles high: that fixes CPOL.',
-            'With CPOL = 1 the first edge after CS falls is a falling edge. Is the sampling edge the first or the second?',
-            "In the wrong mode, when does the controller change MOSI relative to the peripheral's sampling edge?",
+            'The clock idles high. That alone tells you CPOL.',
+            'With CPOL = 1, the first edge after CS falls is a falling edge. So is the sampling edge the first one or the second?',
+            "In the wrong mode, when does the controller change MOSI, compared with the edge the peripheral samples on?",
           ],
           answer: {
             type: 'text',
@@ -753,7 +767,11 @@ static void flash_read_jedec_id(uint8_t id[3])
             nudge:
               'Work out CPOL from the idle level, then CPHA from whether the sampling edge is the first or second edge.',
           },
-          solution: `Idle high means CPOL = 1. The first edge is then falling, and the part samples on it, so CPHA = 0: **mode 2**. In mode 0 the controller changes MOSI on falling edges, the very edge this peripheral samples on. Whether the old or the new bit is captured depends on propagation delays of a few nanoseconds, which shift with temperature, supply voltage and trace length. It "worked" on the bench by timing margin that was never guaranteed. Verify the fix on a capture: MOSI must change on rising edges and be stable across every falling edge.`,
+          solution: `Let's take the two settings in turn. The clock idles high, so CPOL = 1. The first edge after CS falls is then a falling edge, and the part samples on it, so CPHA = 0. CPOL 1 with CPHA 0 is **mode 2**.
+
+Why did mode 0 seem to work? In mode 0 the controller changes MOSI on falling edges, which is the very edge this peripheral samples on. Whether the peripheral captures the old bit or the new one then depends on propagation delays of a few nanoseconds, and those shift with temperature, supply voltage and trace length. It "worked" on the bench because of timing margin that was never guaranteed.
+
+Verify the fix on a capture: MOSI must change on rising edges and stay stable across every falling edge.`,
         },
         {
           t: 'exercise',
@@ -763,21 +781,23 @@ id[0] = t.rx_data[0];
 id[1] = t.rx_data[1];
 id[2] = t.rx_data[2];`,
           hints: [
-            'How many bytes are received during a 32-bit full-duplex transaction?',
-            'What was the flash chip doing while the command byte was being clocked in?',
+            'How many bytes does the controller receive during a 32-bit full-duplex transaction?',
+            'What was the flash chip doing while the command byte was still being clocked into it?',
           ],
           answer: {
             type: 'text',
             accept: ['first', 'rx_data\\[1\\]', 'offset', 'command', 'dummy', 'skip', 'full.?duplex'],
             nudge: 'Think about what is on MISO during the first eight clocks.',
           },
-          solution: `The reply starts **after** the command byte. During the first eight clocks the flash is still receiving \`0x9F\` and its output is high-impedance, so the controller reads \`0xFF\` into \`rx_data[0]\`. The ID is in \`rx_data[1]\` to \`rx_data[3]\`. The printed bytes are the right bytes one position late, which is the signature of forgetting that SPI receives a byte for every byte it sends.`,
+          solution: `The reply starts **after** the command byte. During the first eight clocks the flash is still receiving \`0x9F\`, and its output is high-impedance, so the controller reads \`0xFF\` into \`rx_data[0]\`. The ID is in \`rx_data[1]\` to \`rx_data[3]\`.
+
+Look at what was printed: the right bytes, one position late. That pattern is what you get when you forget that SPI receives a byte for every byte it sends.`,
         },
         {
           t: 'widget',
           name: 'protocol-debug',
           props: { scenario: 'spi-mode' },
-          caption: 'A simulated broken SPI link to diagnose from its symptoms and capture.',
+          caption: 'A simulated SPI link with a fault in it. Diagnose it from the symptoms and the capture.',
         },
       ],
     },
@@ -785,45 +805,59 @@ id[2] = t.rx_data[2];`,
   walkthrough: [
     `### What the driver calls do to the hardware
 
-**\`spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO)\`** claims one of the chip's SPI controllers and connects its internal signals to the three pads you named. On the ESP32 any peripheral signal can reach almost any pad through the GPIO matrix, a large multiplexer; the driver programs it and sets each pad's direction. \`quadwp_io_num\` and \`quadhd_io_num\` are the two extra data lines of quad SPI, unused here, so they are \`-1\`. The last argument lets the driver pick a DMA channel for long transfers; the 1-byte transfers in this project fit in the controller's own data buffer and do not use it.
+The program makes three driver calls. Let's take them one at a time and see what each does to the chip.
 
-**\`spi_bus_add_device(...)\`** does not touch the pins yet. It records the settings for one peripheral: the mode, the CS pad, and a clock divider computed from the peripheral clock so that SCLK is at or just below \`clock_speed_hz\`. Several devices with different settings can share one host; the driver reprograms the controller at the start of each transaction.
+**\`spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO)\`** claims one of the chip's SPI controllers and connects its internal signals to the three pads you named. On the ESP32, any peripheral signal can reach almost any pad through the **GPIO matrix**, which is a large multiplexer. The driver programs the matrix and sets each pad's direction.
 
-**\`spi_device_polling_transmit(s_sr, &t)\`** performs one transaction and returns when it is finished:
+\`quadwp_io_num\` and \`quadhd_io_num\` are the two extra data lines of quad SPI. You aren't using them here, so they're \`-1\`. The last argument lets the driver pick a DMA channel for long transfers. The 1-byte transfers in this project fit in the controller's own data buffer and don't use it.
 
-1. It takes the bus, loads this device's mode and divider into the controller's registers.
+**\`spi_bus_add_device(...)\`** doesn't touch the pins yet. It records the settings for one peripheral: the mode, the CS pad, and a clock divider computed from the peripheral clock so that SCLK is at or just below \`clock_speed_hz\`. Several devices with different settings can share one host, because the driver reprograms the controller at the start of each transaction.
+
+**\`spi_device_polling_transmit(s_sr, &t)\`** performs one transaction and returns when it's finished:
+
+1. It takes the bus and loads this device's mode and divider into the controller's registers.
 2. It copies \`tx_data\` into the controller's data buffer register and writes the bit count (\`length\`) to the length register.
-3. It drives CS low and sets the controller's start bit. From here on hardware runs alone: a counter shifts one bit onto MOSI per SCLK period, most-significant bit first unless told otherwise.
-4. It waits in a loop for the controller to clear the start bit (that is the "polling"), then raises CS.
+3. It drives CS low and sets the controller's start bit. From here on the hardware runs alone: a counter shifts one bit onto MOSI per SCLK period, most-significant bit first unless told otherwise.
+4. It waits in a loop for the controller to clear the start bit (that's the "polling"), then raises CS.
 
-The register names for steps 2 to 4 are in the SPI chapter of the ESP32 Technical Reference Manual; reading that chapter next to the capture is a good way to connect the two.
+The register names for steps 2 to 4 are in the SPI chapter of the ESP32 Technical Reference Manual. Reading that chapter next to your capture is a good way to connect the two.
 
 ### Why \`tx_data\` and not a pointer
 
-\`spi_transaction_t\` normally carries \`tx_buffer\`, a pointer to your data. For up to four bytes, \`SPI_TRANS_USE_TXDATA\` stores the bytes inside the structure itself. That avoids a pointer to a local variable outliving the function, and avoids DMA alignment rules for tiny transfers.
+\`spi_transaction_t\` normally carries \`tx_buffer\`, a pointer to your data. For up to four bytes, \`SPI_TRANS_USE_TXDATA\` stores the bytes inside the structure itself instead.
+
+That helps in two ways. You avoid a pointer to a local variable outliving the function, and you avoid the DMA alignment rules for tiny transfers.
 
 ### Polling versus interrupt transactions
 
-\`spi_device_transmit\` blocks the calling task and lets the SPI interrupt wake it when the transfer ends. \`spi_device_polling_transmit\` spins instead. For an 80 µs transfer, spinning costs less than two context switches. For a 4 kB display update the interrupt-driven call is the right one, because other tasks can run meanwhile.
+There are two ways to wait for a transfer. \`spi_device_transmit\` blocks the calling task and lets the SPI interrupt wake it when the transfer ends. \`spi_device_polling_transmit\` spins in a loop instead.
+
+Which is better depends on how long the transfer is. For an 80 µs transfer, spinning costs less than two context switches. For a 4 kB display update the interrupt-driven call is the right one, because other tasks can run in the meantime.
 
 ### What happens at the pins of the 74HC595
 
-For \`sr_write(0x81)\`: CS (RCLK) falls, which does nothing because the 595 only acts on a rising RCLK. MOSI is set to bit 7, a 1. SCLK rises: the 595's first flip-flop captures the 1. SCLK falls: the controller puts bit 6, a 0, on MOSI. This repeats eight times, each rising edge pushing earlier bits one stage along. After the eighth clock CS rises: all eight stages are copied to the storage register at once, and QA and QH go high together. The LEDs never show an intermediate pattern, which is the reason the chip has two registers.`,
+Let's follow \`sr_write(0x81)\` edge by edge.
+
+CS (RCLK) falls. That does nothing, because the 595 only acts on a rising RCLK. MOSI is set to bit 7, which is a 1. SCLK rises, and the 595's first flip-flop captures the 1. SCLK falls, and the controller puts bit 6, a 0, on MOSI.
+
+This repeats eight times, and each rising edge pushes the earlier bits one stage along. After the eighth clock CS rises. All eight stages are copied to the storage register at once, so QA and QH go high together.
+
+The LEDs never show an intermediate pattern, and that's the reason the chip has two registers.`,
   ],
   testing: [
-    `Work through these in order. Each one names what you should see and how to measure it.
+    `Work through these tests in order. Each row tells you how to make the measurement and what you should see.
 
 | Test | How | You should see |
 |---|---|---|
-| Walking light | Watch the LEDs | Exactly one LED lit, moving D0 → D7, a step every 250 ms |
-| Log agrees with LEDs | Compare monitor output to the lit LED | \`0x01\` with D0, \`0x80\` with D7 |
-| Clock frequency | Cursors across 8 SCLK periods, divide by 8 | 10 µs per period (100 kHz), within the analyser's resolution |
-| Clock count | Count pulses between CS edges | 8, never 7 or 9 |
-| Mode | Decoder set to mode 0 MSB-first | \`01 02 04 08 10 20 40 80\` repeating, no framing warnings |
+| Walking light | Watch the LEDs | Exactly one LED lit, moving D0 → D7, one step every 250 ms |
+| Log agrees with LEDs | Compare the monitor output with the lit LED | \`0x01\` with D0, \`0x80\` with D7 |
+| Clock frequency | Put the cursors across 8 SCLK periods and divide by 8 | 10 µs per period (100 kHz), within the analyser's resolution |
+| Clock count | Count the pulses between the CS edges | 8, never 7 or 9 |
+| Mode | Set the decoder to mode 0, MSB-first | \`01 02 04 08 10 20 40 80\` repeating, with no framing warnings |
 | Idle levels | Look between transactions | CS high, SCLK low |
-| Latch timing | Zoom on the end of a transaction | CS rises after the last falling SCLK edge, never before the eighth rising edge |
-| All outputs | Temporarily make the loop write \`0xFF\` then \`0x00\` | All eight LEDs on, then all off: finds a dead LED or a missing resistor |
-| JEDEC ID (extension) | Log the three bytes; add MISO on CH3 | The ID from the datasheet's table; decoder shows \`9F\` on MOSI followed by three bytes on MISO |`,
+| Latch timing | Zoom in on the end of a transaction | CS rises after the last falling SCLK edge, never before the eighth rising edge |
+| All outputs | Temporarily make the loop write \`0xFF\` then \`0x00\` | All eight LEDs on, then all off. This finds a dead LED or a missing resistor |
+| JEDEC ID (extension) | Log the three bytes, and add MISO on CH3 | The ID from the datasheet's table. The decoder shows \`9F\` on MOSI followed by three bytes on MISO |`,
     {
       t: 'callout',
       kind: 'note',

@@ -201,7 +201,7 @@ export default [
 
       **Lower limit: the weakest driver must be able to pull the line to a valid low.** A smaller resistor means more
       current for the device to sink when it pulls low. The I2C specification requires a device to sink 3 mA while holding
-      the line below 0.4 V (standard and fast modes). At 3.3 V, the resistor then has 3.3 − 0.4 V across it, so:
+      the line below 0.4 V (standard and fast modes). At 3.3 V, the resistor then has (3.3 − 0.4) V across it, so:
 
       R min = (3.3 − 0.4) V / 3 mA ≈ **970 Ω**
 
@@ -408,7 +408,8 @@ export default [
     id: 'elec-logic-levels',
     title: 'Logic levels and voltage compatibility',
     minutes: 45,
-    summary: 'Four datasheet numbers decide whether two chips can talk, and whether one will damage the other.',
+    summary:
+      'The four datasheet numbers that tell you whether two chips can talk to each other, and how to check that one will not damage the other.',
     skills: ['elec-level-compat', 'elec-divider'],
     blocks: [
       `## What decides whether two chips can be connected
@@ -519,8 +520,7 @@ export default [
         t: 'widget',
         name: 'circuit-debug',
         props: { scenario: 'wrong-rail' },
-        caption:
-          `Something on this board is connected to the wrong supply. Use the meter to find which node is at a voltage it shouldn't be.`,
+        caption: `Something on this board is connected to the wrong supply. Use the meter to find which node is at a voltage it shouldn't be.`,
       },
 
       `## Three ways to connect 5 V to 3.3 V
@@ -779,7 +779,7 @@ export default [
     title: 'ADC and DAC fundamentals',
     minutes: 50,
     summary:
-      'Turning a voltage into a number and back: resolution, reference, sampling, and why readings are never perfect.',
+      'How a voltage becomes a number and a number becomes a voltage again: resolution, reference, sampling, and why readings are never perfect.',
     skills: ['elec-adc', 'elec-divider'],
     blocks: [
       `## What converters do and where their errors come from
@@ -1172,7 +1172,8 @@ export default [
     id: 'elec-pwm',
     title: 'PWM and signal modulation',
     minutes: 40,
-    summary: 'Controlling power and conveying information using nothing but the timing of a digital pin.',
+    summary:
+      'How a pin with only two levels can control power and carry information, using nothing but the timing of its pulses.',
     skills: ['elec-pwm', 'elec-rc-timing'],
     blocks: [
       `## What PWM is for
@@ -1536,7 +1537,7 @@ export default [
     title: 'Reading circuit diagrams and building on a breadboard',
     minutes: 45,
     summary:
-      'A schematic says what is connected to what. A breadboard is one way to make those connections. Translating between them is a skill.',
+      'A schematic tells you what is connected to what, and a breadboard is one way to make those connections. Here you learn to translate between the two.',
     skills: ['elec-schematic', 'elec-led-resistor'],
     blocks: [
       `## Why schematics and breadboards are taught together
@@ -1859,7 +1860,7 @@ export default [
     id: 'elec-power',
     title: 'Power regulation and decoupling',
     minutes: 55,
-    summary: 'Getting a clean, stable supply to every chip, and knowing how much current and heat are involved.',
+    summary: 'How to get a clean, stable supply to every chip, and how to work out the current and heat involved.',
     skills: ['elec-power-budget', 'elec-cap-select'],
     blocks: [
       `## Why the supply has to be designed
@@ -2283,7 +2284,8 @@ export default [
     id: 'elec-faults',
     title: 'Grounding and common electrical faults',
     minutes: 45,
-    summary: 'Why every circuit needs a shared reference, and the short list of faults behind most dead prototypes.',
+    summary:
+      'Why every circuit needs a shared reference, and how to recognise the short list of faults behind most dead prototypes.',
     skills: ['elec-fault-find', 'elec-multimeter'],
     blocks: [
       `## Why circuits need a shared ground
@@ -2450,35 +2452,36 @@ export default [
       {
         t: 'callout',
         kind: 'mistake',
-        md: `**Changing several things at once, or swapping parts before measuring.** If you rewire three connections and it starts working, you do not know which one was wrong, and you may have masked a second fault. If it still fails, you may have added a new one. Swapping a "probably dead" chip without finding out why it died gives you two dead chips. Measure first; change one thing; observe.`,
+        md: `**Changing several things at once, or swapping parts before measuring.** If you rewire three connections and it starts working, you don't know which one was wrong, and you may have masked a second fault. If it still fails, you may have added a new one. And if you swap a "probably dead" chip without finding out why it died, you end up with two dead chips. Measure first, change one thing, then observe.`,
       },
 
       {
         t: 'callout',
         kind: 'hw',
-        md: `**Using a multimeter safely.** *Voltage*: probes across (in parallel with) the part, circuit powered. *Continuity and resistance*: circuit **unpowered**, since the meter supplies its own small test current, and other parts in parallel with the one you measure affect the reading. *Current*: the meter goes in **series**, in a break in the circuit, with the red lead moved to the current socket. On its current range a meter is nearly a short circuit. Leaving the lead in the current socket and then measuring a voltage shorts the supply through the meter and blows its fuse. Move the lead back as soon as you finish.`,
+        md: `**Using a multimeter safely.** Each kind of measurement has its own setup. For *voltage*, put the probes across (in parallel with) the part, with the circuit powered. For *continuity and resistance*, the circuit must be **unpowered**, because the meter supplies its own small test current. Remember too that other parts in parallel with the one you measure affect the reading. For *current*, the meter goes in **series**, in a break in the circuit, with the red lead moved to the current socket. On its current range a meter is nearly a short circuit. If you leave the lead in the current socket and then measure a voltage, you short the supply through the meter and blow its fuse. Move the lead back as soon as you finish.`,
       },
 
       {
         t: 'callout',
         kind: 'decision',
         title: 'Design choice: build so that faults are easy to find',
-        md: `Build in stages and test each before adding the next: power first, then the microcontroller, then one peripheral at a time. Keep supply wires red and ground black. Add a power LED. Bring important signals to a place where a probe can reach them. Keep the wiring flat and short enough to trace by eye. When a fault appears, it is then almost certainly in the part you just added.`,
+        md: `Build in stages and test each one before you add the next: power first, then the microcontroller, then one peripheral at a time. Keep supply wires red and ground black. Add a power LED. Bring important signals to a place where a probe can reach them. Keep the wiring flat and short enough to trace by eye. Then, when a fault appears, it's almost certainly in the part you added last.`,
       },
 
-      `## Harder application
+      `## A harder case: a hot regulator with no output
 
       A board has a 3.3 V regulator feeding a microcontroller, a sensor on I2C and an LED. On power-up nothing works. The
-      regulator is too hot to touch, and its output measures 0.4 V. The input measures 5.0 V.`,
+      regulator is too hot to touch, and its output measures 0.4 V. The input measures 5.0 V. Use the fault table and the
+      method above.`,
 
       {
         t: 'exercise',
         prompt: `Which class of fault do these three measurements point to: a hot regulator, correct input voltage, and an output near zero? Answer in two or three words.`,
         hints: [
-          `A regulator gets hot when it passes a large current while dropping a large voltage.`,
-          `What kind of load would pull the output down to nearly zero in spite of the regulator trying to hold 3.3 V?`,
+          `Think about what makes a regulator hot. It heats up when it passes a large current while dropping a large voltage.`,
+          `What kind of load would pull the output down to nearly zero even though the regulator is trying to hold 3.3 V?`,
         ],
-        solution: `A **short circuit on the 3.3 V rail** (output to ground, or a very heavy load such as a reversed IC or reversed electrolytic). The regulator is in current limit, delivering its maximum current into a near-short: almost the entire 5 V is across it, hence the heat. To locate it, remove power and use half-splitting: disconnect the loads from the rail one at a time (sensor, LED branch, microcontroller) and measure the resistance from the rail to ground after each. When the resistance jumps from a few ohms to a high value, the last thing removed contains the short. Look there for a solder bridge, a jumper in the wrong row, or a polarised part fitted backwards.`,
+        solution: `A **short circuit on the 3.3 V rail** (output to ground, or a very heavy load such as a reversed IC or reversed electrolytic). The regulator is in current limit, delivering its maximum current into a near-short. Almost the entire 5 V is across it, which is where the heat comes from. To locate the short, remove power and use half-splitting. Disconnect the loads from the rail one at a time (sensor, LED branch, microcontroller) and measure the resistance from the rail to ground after each. When the resistance jumps from a few ohms to a high value, the last thing you removed contains the short. Look there for a solder bridge, a jumper in the wrong row, or a polarised part fitted backwards.`,
         answer: {
           type: 'text',
           accept: ['.*short.*', '.*overload.*', '.*over-?current.*'],
@@ -2515,15 +2518,15 @@ export default [
           {
             t: "The receiver has no shared reference: its ground is unrelated to the sender's",
             ok: true,
-            why: 'A voltage needs two points. Without a shared ground there is neither a common reference nor a return path for the signal current.',
+            why: `A voltage needs two points. Without a shared ground, there's no common reference and no return path for the signal current.`,
           },
           {
             t: 'Batteries cannot supply the brief current pulses that a serial link needs',
-            why: 'The power source is irrelevant to the link. What matters is that both ends share a reference.',
+            why: `The kind of power source makes no difference to the link. Think about what the receiver measures the RX voltage against.`,
           },
           {
             t: 'A second signal wire is needed to carry the inverted data alongside the first',
-            why: 'Single-ended links such as UART need one signal wire plus ground. Paired inverted signals belong to differential links.',
+            why: `A single-ended link such as UART uses one signal wire. Paired inverted signals belong to differential links.`,
           },
         ],
       },
@@ -2534,15 +2537,15 @@ export default [
           {
             t: "Motor current in the shared wire shifts the sensor's ground",
             ok: true,
-            why: 'Current times wire resistance appears as a voltage in series with the sensor signal.',
+            why: `The motor current times the wire resistance appears as a voltage in series with the sensor signal.`,
           },
           {
             t: 'The running motor heats the sensor, and the reading follows the temperature',
-            why: 'Thermal effects take seconds to minutes. A shift that tracks the motor switching instantly is electrical.',
+            why: `Thermal effects take seconds to minutes. A shift that tracks the motor switching instantly is electrical.`,
           },
           {
             t: 'The sensor is defective and happens to fail at that moment',
-            why: 'A reading that changes exactly when another load switches points at something they share, here the ground wire.',
+            why: `A reading that changes exactly when another load switches, every time, points at something the two have in common.`,
           },
         ],
       },
@@ -2553,15 +2556,15 @@ export default [
           {
             t: 'A short circuit between supply and ground',
             ok: true,
-            why: 'A collapsed rail together with the source protecting itself means the load is taking far more current than it should.',
+            why: `A collapsed rail, together with the source protecting itself, means the load is taking far more current than it should.`,
           },
           {
             t: 'An open circuit in the ground wire',
-            why: 'An open circuit stops current. The rail would then sit at its full voltage, with nothing drawn.',
+            why: `An open circuit stops current. The rail would then sit at its full voltage, with nothing drawn from it.`,
           },
           {
             t: 'A floating input',
-            why: 'A floating input causes erratic logic readings and microamps of extra current, not a collapsed supply.',
+            why: `A floating input causes erratic logic readings and microamps of extra current. That's far too little to collapse a supply.`,
           },
         ],
       },
@@ -2572,15 +2575,15 @@ export default [
           {
             t: 'Current is flowing, but through a path that bypasses the LED',
             ok: true,
-            why: 'Voltage across the resistor proves current flows. Zero volts across the LED means the current has an easier path around it.',
+            why: `The voltage across the resistor proves that current flows. Zero volts across the LED means the current has an easier path around it.`,
           },
           {
             t: 'The LED is reversed, so the resistor takes the whole supply instead',
-            why: 'A reversed LED blocks current, so the resistor would show 0 V and the LED the full supply.',
+            why: `A reversed LED blocks current, so the resistor would show 0 V and the LED would show the full supply.`,
           },
           {
             t: 'The supply is disconnected from the circuit',
-            why: 'With no supply there would be no voltage across the resistor either.',
+            why: `With no supply, there would be no voltage across the resistor either.`,
           },
         ],
       },
@@ -2591,15 +2594,15 @@ export default [
           {
             t: 'The signal between modules 3 and 4',
             ok: true,
-            why: 'Measuring at the midpoint eliminates half of the chain whichever way the result falls.',
+            why: `Measuring at the midpoint eliminates half of the chain, whichever way the result falls.`,
           },
           {
             t: 'The output of module 1',
-            why: 'Checking from one end can take up to five measurements. A good result here rules out only one module.',
+            why: `Checking from one end can take up to five measurements. A good result here rules out only one module.`,
           },
           {
             t: 'Replace all six modules',
-            why: 'Replacement without measurement removes the evidence and may leave the real cause, such as a supply fault, in place.',
+            why: `Replacing parts without measuring removes the evidence, and it may leave the real cause, such as a supply fault, in place.`,
           },
         ],
       },
@@ -2610,15 +2613,15 @@ export default [
           {
             t: 'The meter is nearly a short circuit, so a large current flows',
             ok: true,
-            why: 'A current range has very low resistance so that it does not disturb a series circuit. Across a source, that is a short.',
+            why: `A current range has very low resistance so that it doesn't disturb a series circuit. Put that across a source and it's a short.`,
           },
           {
             t: 'The meter shows the battery voltage as usual, perhaps reading slightly low',
-            why: 'The socket determines the internal path. The current socket routes through a low-value shunt, not the high-resistance voltage input.',
+            why: `The socket decides the path inside the meter. The current socket routes through a low-value shunt, and the high-resistance voltage input isn't in that path.`,
           },
           {
             t: 'The meter shows zero and nothing else happens',
-            why: 'The display may show little, but the battery is delivering its short-circuit current through the meter.',
+            why: `The display may show little, but the battery is delivering its short-circuit current through the meter.`,
           },
         ],
       },

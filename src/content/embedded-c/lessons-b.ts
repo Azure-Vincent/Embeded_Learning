@@ -245,7 +245,7 @@ ADC_CTRL = tmp;                                        /* write once       */
         },
       ],
       reveal:
-        "This bug hides during bring-up. After reset the field starts at 0, so the first write appears to work, and you only see the problem when the field is written a second time.",
+        'This bug hides during bring-up. After reset the field starts at 0, so the first write appears to work, and you only see the problem when the field is written a second time.',
     },
     clab({
       title: 'Write: select an ADC channel and convert',
@@ -762,7 +762,7 @@ memory, and the manual is where you find out which.`,
         },
         {
           t: '`STATUS = 0;`',
-          why: "Writing 0 to a write-1-to-clear bit does nothing at all. The flag you handled would still be set, so the interrupt would fire again immediately.",
+          why: 'Writing 0 to a write-1-to-clear bit does nothing at all. The flag you handled would still be set, so the interrupt would fire again immediately.',
         },
       ],
     },
@@ -824,11 +824,11 @@ memory, and the manual is where you find out which.`,
         },
         {
           t: 'Because a shift is undefined unless it is followed by an AND with a mask',
-          why: "A shift by a valid count is fully defined on its own. Nothing in C requires an AND after it.",
+          why: 'A shift by a valid count is fully defined on its own. Nothing in C requires an AND after it.',
         },
         {
           t: 'It makes the write to the register atomic with respect to interrupts',
-          why: "Masking is arithmetic done in a CPU register. It has no influence on whether an interrupt can come between the read and the write.",
+          why: 'Masking is arithmetic done in a CPU register. It has no influence on whether an interrupt can come between the read and the write.',
         },
       ],
     },
@@ -1478,7 +1478,7 @@ behaviour, even if a cast makes the compiler accept it.`,
         'For the check, `_Static_assert(offsetof(type, field) == value, "message");` fails the build if the layout is wrong.',
       ],
       solution:
-        "`typedef struct { volatile uint32_t CTRL; volatile uint32_t STATUS; uint32_t reserved[2]; volatile uint32_t DATA; } dev_regs_t;` and `_Static_assert(offsetof(dev_regs_t, DATA) == 0x10, \"DATA offset\");` (with `<stddef.h>` included). If you forgot the reserved words, `DATA` would land at 0x08 and every access would silently hit the wrong register. The assert is there to catch exactly that at build time.",
+        '`typedef struct { volatile uint32_t CTRL; volatile uint32_t STATUS; uint32_t reserved[2]; volatile uint32_t DATA; } dev_regs_t;` and `_Static_assert(offsetof(dev_regs_t, DATA) == 0x10, "DATA offset");` (with `<stddef.h>` included). If you forgot the reserved words, `DATA` would land at 0x08 and every access would silently hit the wrong register. The assert is there to catch exactly that at build time.',
     },
     `## A harder case: one driver, two byte orders
 
@@ -1542,7 +1542,7 @@ isn't. Prefer arithmetic whenever data crosses a wire or is stored for another s
         {
           t: 'So the compiler must perform every read and write exactly as written',
           ok: true,
-          why: "Without it, the optimiser may cache a status value in a CPU register and never look at the hardware again, or merge two writes into one.",
+          why: 'Without it, the optimiser may cache a status value in a CPU register and never look at the hardware again, or merge two writes into one.',
         },
         {
           t: "To place the struct at the peripheral's address instead of in RAM",
@@ -1605,7 +1605,7 @@ isn't. Prefer arithmetic whenever data crosses a wire or is stored for another s
         {
           t: 'A `msg_type` of 4 or more calls through whatever bytes lie after the table',
           ok: true,
-          why: "The index comes from outside and is never checked. So the CPU loads an \"address\" from memory that isn't part of the table and branches to it. Before the call, check `msg_type < 4` and that the entry isn't `NULL`.",
+          why: 'The index comes from outside and is never checked. So the CPU loads an "address" from memory that isn\'t part of the table and branches to it. Before the call, check `msg_type < 4` and that the entry isn\'t `NULL`.',
         },
         {
           t: 'An indirect call is slower than a `switch`, so messages may be handled too late',
@@ -1864,7 +1864,7 @@ int main(void)
         explain: [
           {
             lines: '4',
-            md: "This table is never written, so it can stay in flash and be read in place. It takes no RAM and needs no start-up copy.",
+            md: 'This table is never written, so it can stay in flash and be read in place. It takes no RAM and needs no start-up copy.',
           },
           {
             lines: '5',
@@ -2391,7 +2391,7 @@ const char *device_name(uint8_t id)
         {
           t: 'It returns the address of an automatic array that no longer exists',
           ok: true,
-          why: "`name` is automatic, so it stops existing when the function returns. The caller receives a pointer into a dead stack frame, and the next function call reuses those bytes.",
+          why: '`name` is automatic, so it stops existing when the function returns. The caller receives a pointer into a dead stack frame, and the next function call reuses those bytes.',
         },
         {
           t: 'A function cannot return a pointer to `char`, only an integer value',
@@ -2657,7 +2657,7 @@ int main(void)
         'For the second half of the question, compare the size of the array with the size of the stack.',
       ],
       solution:
-        "8 192 − 300 − 5 200 − 1 024 = 1 668 bytes remain for a heap. Now the call. It needs 2 048 bytes of stack for `frame` alone, which is twice what the stack has. So the stack pointer moves down past the end of the stack region, and the function writes over whatever lies below it (heap or `.bss`, depending on the linker script). Nothing checks this by default, so what you get is corrupted variables and no error message. The array should be static, or the frame should be processed in smaller pieces.",
+        '8 192 − 300 − 5 200 − 1 024 = 1 668 bytes remain for a heap. Now the call. It needs 2 048 bytes of stack for `frame` alone, which is twice what the stack has. So the stack pointer moves down past the end of the stack region, and the function writes over whatever lies below it (heap or `.bss`, depending on the linker script). Nothing checks this by default, so what you get is corrupted variables and no error message. The array should be static, or the frame should be processed in smaller pieces.',
       answer: { type: 'number', value: 1668, tol: 0, unit: 'bytes' },
     },
     `## A harder case: budgeting memory before writing code

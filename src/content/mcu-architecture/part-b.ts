@@ -639,51 +639,66 @@ three stages:
 
       `### A peripheral with its clock off ignores you
 
-Registers are flip-flops; a flip-flop only changes on a clock edge. With the gate closed, writes to the peripheral's
-registers are lost, reads return zero or stale values, and on some chips the access faults. That is the second fault in the list at the start of this lesson. The fix
-is one bit in a clock-control register, set **before** any other access.
+Remember from the MMIO lesson that registers are flip-flops, and a flip-flop only changes on a clock edge. So what
+happens to a peripheral when its gate is closed? Writes to its registers are lost, reads return zero or stale
+values, and on some chips the access faults.
 
-Gating exists to save power: dynamic power is proportional to switched capacitance × V² × frequency, and a
-gated peripheral switches nothing. Chips reset with most gates closed for that reason.
+That's the second fault in the list at the start of this lesson: the driver that kept reading back zero. The fix is
+one bit in a clock-control register, and it must be set **before** any other access.
+
+Why would a chip leave a peripheral's clock off in the first place? To save power. Dynamic power is proportional to
+switched capacitance × V² × frequency, and a gated peripheral switches nothing. Chips come out of reset with most
+gates closed for that reason.
 
 ### Why baud rates depend on clock accuracy
 
-A UART has no clock wire. Each side counts its own clock to decide where the bits are: the baud rate is
-f_clk divided by an integer (or fractional) divisor. The receiver resynchronises on the start bit, then samples the
-middle of each of the following bits. Over a 10-bit frame the timing error accumulates; if it reaches about half a
-bit by the last sample, the stop bit is read wrongly. Half a bit over roughly 9.5 bit-times is about 5 % *total*
-mismatch between the two ends. Allowing margin for edge distortion and sampling granularity, the usual budget is
-**about ±2 % per side**.
+Now the first fault, the UART that fails in the sun. A UART has no clock wire. Each side counts its own clock to
+decide where the bits are, so the baud rate is f_clk divided by an integer (or fractional) divisor.
 
-So there are two error sources to add:
+The receiver resynchronises on the start bit, then samples the middle of each of the following bits. Any mismatch
+between the two clocks makes each sample land a little further from the middle than the last. Over a 10-bit frame
+the timing error accumulates. If it reaches about half a bit by the last sample, the stop bit is read wrongly.
 
-- **Divisor rounding**: 16 MHz / 115200 = 138.89; an integer divisor of 139 gives 115,108 baud, −0.08 %. Negligible.
-  With coarser dividers (an oversampling-by-16 UART needs 16 MHz / (16 × 115200) = 8.68, which rounds to 9: −3.5 %) it
-  can use the whole budget by itself.
-- **Oscillator tolerance**: an RC oscillator at ±1 % at room temperature that drifts a further percent or two when
-  hot. That is the first fault in the list at the start of this lesson.
+Let's put a number on that. Half a bit over roughly 9.5 bit-times is about 5 % *total* mismatch between the two
+ends. Then allow margin for edge distortion and sampling granularity, and the usual budget is **about ±2 % per
+side**.
 
-This is why odd frequencies such as 7.3728 MHz exist: 7,372,800 / 115,200 = 64 exactly.`,
+Two error sources spend that budget, and you have to add them:
 
-      `## On real hardware
+- **Divisor rounding**: 16 MHz / 115200 = 138.89, and an integer divisor of 139 gives 115,108 baud, an error of
+  −0.08 %. That's negligible. Coarser dividers are another matter. An oversampling-by-16 UART needs
+  16 MHz / (16 × 115200) = 8.68, which rounds to 9, an error of −3.5 %. Rounding like that can use the whole budget
+  by itself.
+- **Oscillator tolerance**: an RC oscillator that is ±1 % at room temperature and drifts a further percent or two
+  when hot. That is the first fault in the list at the start of this lesson.
+
+This is why odd frequencies such as 7.3728 MHz exist: 7,372,800 / 115,200 = 64 exactly, so the divisor needs no
+rounding.`,
+
+      `## The clock systems of the three course platforms
+
+Each of the three chips has the same parts you saw in the generic tree, arranged its own way.
 
 **MAX78000.** The device header lists five oscillators (nominal): IPO 100 MHz and ISO 60 MHz internal oscillators,
 IBRO 7.3728 MHz (the baud-rate-friendly one), ERTCO 32.768 kHz crystal for the RTC, and INRO around 30 kHz for
 low-power timing. Peripheral clocks are gated through the global control block's peripheral clock-disable
-registers; MSDK drivers open the gate in their \`_Init\` functions.
+registers. MSDK drivers open the gate in their \`_Init\` functions.
 
 **MSPM0L2228.** The 2026 eCTF reference design runs the CPU at 32 MHz from the internal oscillator, which is also
-the part's maximum CPU frequency (datasheet SLASF94A, Features: "frequency up to 32MHz"). MSPM0
-peripherals go a step further than a clock gate: each has its own power-enable register, and reads or writes before
-power is enabled do not take effect. TI's driver library calls this \`DL_<peripheral>_enablePower()\`, and generated
-code calls it first.
+the part's maximum CPU frequency (datasheet SLASF94A, Features: "frequency up to 32MHz").
 
-**ESP32.** A crystal on the module feeds a PLL (ESP-IDF's default setting is 40 MHz, with 26 and 32 MHz as options);
-the CPU clock is selectable up to 240 MHz, and most peripherals run from a bus clock (APB) that ESP-IDF's \`soc.h\`
-defines as 80 MHz. The clock-tree figure in the technical reference manual shows how the two are derived.
-Peripheral clocks are enabled and held in reset through system-level registers; ESP-IDF drivers do it for you. When
-the CPU clock is switched below 80 MHz to save power, the APB clock follows the CPU clock, and with it every
-baud rate and timer period derived from it: the driver must be told.`,
+MSPM0 peripherals go a step further than a clock gate. Each has its own power-enable register, and reads or writes
+made before power is enabled don't take effect. TI's driver library calls this \`DL_<peripheral>_enablePower()\`,
+and generated code calls it first.
+
+**ESP32.** A crystal on the module feeds a PLL (ESP-IDF's default setting is 40 MHz, with 26 and 32 MHz as
+options). The CPU clock is selectable up to 240 MHz, and most peripherals run from a bus clock (APB) that ESP-IDF's
+\`soc.h\` defines as 80 MHz. The clock-tree figure in the technical reference manual shows how the two are derived.
+
+Peripheral clocks are enabled and held in reset through system-level registers, and ESP-IDF drivers do that for
+you. There is one trap to know about. When the CPU clock is switched below 80 MHz to save power, the APB clock
+follows the CPU clock. Every baud rate and timer period derived from the APB clock changes with it, so the driver
+must be told.`,
 
       {
         t: 'predict',

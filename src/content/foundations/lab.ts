@@ -30,18 +30,20 @@ export default {
     'A web browser for the Workbench (no-hardware path)',
   ],
   background: [
-    `Every later lab assumes a working chain from your editor to a running chip. This lab builds that chain one link at a time and proves each link before adding the next. That order matters: if you install everything, plug in the board and run one command that fails, you have six suspects. If each link was verified when it was added, a failure can only be in the newest one.
+    `Every later lab assumes you have a working chain from your editor to a running chip. In this lab you build that chain one link at a time, and you prove each link before you add the next.
 
-The chain has two halves that can be checked independently:
+Why go to that trouble? Suppose you install everything, plug in the board and run one command, and it fails. Now you have six suspects. If you verified each link when you added it, a failure can only be in the newest one.
 
-- **Build half**: host tools → ESP-IDF environment → cross-compiler → image files in \`build/\`. This needs no board.
+The chain has two halves, and you can check them independently:
+
+- **Build half**: host tools → ESP-IDF environment → cross-compiler → image files in \`build/\`. This half needs no board.
 - **Device half**: cable → USB enumeration → device node → permissions → bootloader → running application → serial output.
 
-If you have no board yet, complete the build half fully. It is real, checkable work: you will have a firmware image and you will know what is in it. Record the lab as completed without hardware and return to the device half when a board arrives.`,
+If you don't have a board yet, complete the build half fully. It's real, checkable work: you'll have a firmware image, and you'll know what's in it. Record the lab as completed without hardware, and come back to the device half when a board arrives.`,
     {
       t: 'callout',
       kind: 'hw',
-      md: `The expected outputs in this lab are taken from Espressif's documentation and from how the tools are specified to behave. They were not captured from a board by the authors of this course. Where your output differs, that is information: write it down and work out why.`,
+      md: `The expected outputs in this lab are taken from Espressif's documentation and from how the tools are specified to behave. The authors of this course did not capture them from a board. Where your output differs, that's information: write it down and work out why.`,
     },
   ],
   diagramTitle: 'The chain you are building, and how each link is verified',
@@ -70,7 +72,7 @@ DEVICE HALF
     },
     `### Installation verification table
 
-Fill in the right-hand column in your notebook as you go. A row is complete only when you have seen the output yourself.
+This table lists every link in the chain with the command that checks it. Fill in the right-hand column in your notebook as you go. A row is complete only when you've seen the output yourself.
 
 | Link | Verification command | A pass looks like | Your result |
 |---|---|---|---|
@@ -92,16 +94,18 @@ Fill in the right-hand column in your notebook as you go. A row is complete only
   steps: [
     {
       title: 'Open a notebook entry and record the starting state',
-      md: `Create an entry titled "Bench bring-up" in the app's Lab notebook, or in a text file you will later commit. Record the date, the computer, and the output of the commands below. Write down, before you begin, **which step you predict will give you trouble and why**. Compare at the end.`,
+      md: `Create an entry titled "Bench bring-up" in the app's Lab notebook, or in a text file you'll commit later. Record the date, the computer, and the output of the commands below.
+
+Before you begin, also write down **which step you predict will give you trouble, and why**. You'll compare that prediction with what happened at the end.`,
       code: `lsb_release -ds\nuname -r\npython3 --version`,
       lang: 'bash',
       status: 'reviewed',
     },
     {
       title: 'Install and verify the host tools',
-      md: `Install the packages the legacy ESP-IDF guide lists. They are harmless if you later use the Installation Manager, and you need git, cmake and ninja regardless. Then run each verification command from the table and record its output.
+      md: `Install the packages that the legacy ESP-IDF guide lists. They're harmless if you later use the Installation Manager, and you need git, cmake and ninja whichever route you take. Then run each verification command from the table and record its output.
 
-If \`python3 --version\` reports something older than 3.10, stop here and upgrade Ubuntu or install a newer Python before continuing; ESP-IDF will not work.`,
+If \`python3 --version\` reports something older than 3.10, stop here. Upgrade Ubuntu or install a newer Python before you continue, because ESP-IDF will not work.`,
       code: `sudo apt-get update\nsudo apt-get install git wget flex bison gperf python3 python3-pip python3-venv cmake ninja-build ccache libffi-dev libssl-dev dfu-util libusb-1.0-0\n\ngit --version\ncmake --version\nninja --version`,
       lang: 'bash',
       status: 'reviewed',

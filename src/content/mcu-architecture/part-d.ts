@@ -1327,15 +1327,15 @@ set when calling a C interrupt handler.`,
           {
             t: '32-bit base integer set, multiply/divide, compressed encodings',
             ok: true,
-            why: 'Each letter after the base names one standard extension.',
+            why: 'RV32I is the base, and each letter after it names one standard extension: M for multiply and divide, C for compressed.',
           },
           {
             t: '32 registers, an integrated memory controller and a cache',
-            why: 'The letters are extension names, not hardware features such as memory controllers.',
+            why: 'The letters are the names of instruction-set extensions. They do not stand for hardware features such as memory controllers.',
           },
           {
             t: 'A 32-bit core with interrupts, MPU and cache',
-            why: 'None of those are denoted by these letters; they describe instruction-set extensions only.',
+            why: 'None of those features is what these letters denote. The letters only describe instruction-set extensions.',
           },
         ],
       },
@@ -1346,13 +1346,16 @@ set when calling a C interrupt handler.`,
           {
             t: 'In the mepc CSR',
             ok: true,
-            why: 'Nothing is pushed to memory; the return address is held in a control register until mret.',
+            why: 'Nothing is pushed to memory. The return address is held in a control register until mret loads it back into PC.',
           },
           {
             t: 'On the stack, with seven other registers',
-            why: "That is the other architecture's automatic stacking; this one writes no memory on entry.",
+            why: "That's the other architecture's automatic stacking. This one writes nothing to memory on entry.",
           },
-          { t: 'In ra (x1)', why: "ra is left untouched and still holds the interrupted code's own return address." },
+          {
+            t: 'In ra (x1)',
+            why: "The hardware leaves ra untouched, so it still holds the interrupted code's own return address.",
+          },
         ],
       },
       {

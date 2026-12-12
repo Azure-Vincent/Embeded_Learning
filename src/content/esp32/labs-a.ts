@@ -809,8 +809,8 @@ You'd have found this out in the pin table in the datasheet, or in the ESP-IDF G
 |---|---|---|
 | Toolchain round trip | \`idf.py flash monitor\` with the step 2 program | \`alive N\` once per second |
 | LED polarity | Free resistor lead touched to 3V3 | LED lit |
-| High level | DC volts, GPIO18 to GND, steady-on program | about 3.2–3.3 V |
-| LED forward voltage | DC volts, LED anode to GND | about 1.8–2.0 V (red) |
+| High level | DC volts, GPIO18 to GND, steady-on program | about 3.2 to 3.3 V |
+| LED forward voltage | DC volts, LED anode to GND | about 1.8 to 2.0 V (red) |
 | LED current | (V_GPIO18 − V_anode) / 330 Ω | about 4 mA |
 | Blink period | Count 20 flashes against a clock | 20 s ± 1 s (period 1 s) |
 | Read-back | Monitor output, final program | written and read values equal |

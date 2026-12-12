@@ -1117,57 +1117,78 @@ in separate registers.`,
     title: 'Flash, SRAM, ROM, EEPROM and eFuses',
     minutes: 40,
     summary:
-      'Which memory forgets at reset, which forgets at power-off, which wears out, and which can never be changed again.',
+      'We sort out which memory forgets at reset, which forgets at power-off, which wears out, and which can never be changed again.',
     skills: ['mcu-sk-memtype'],
     blocks: [
       `## Why the memory type matters
 
-A microcontroller holds data in several kinds of memory: SRAM, mask ROM, flash, EEPROM and one-time-programmable
-fuses. They differ in whether data survives reset and power-off, in how a write works, and in how many writes the
-memory tolerates. Data placed in the wrong kind causes failures that appear late. For example, a data logger that
-stores a 4-byte "last sample index" in flash every second, so that it can resume after a power cut, can work on the
-bench for a week, then return corrupt indices after a few months in the field, with a few units that will not boot,
-although nothing in the code changed. The cause is flash endurance, described below.`,
+Consider a data logger that stores a 4-byte "last sample index" in flash every second, so that it can resume after a
+power cut. It can work on the bench for a week. Then, after a few months in the field, it returns corrupt indices,
+and a few units won't boot, although nothing in the code changed.
 
-      `## Theory: four behaviours to tell apart
+What went wrong? The data was put in the wrong kind of memory. A microcontroller holds data in several kinds: SRAM,
+mask ROM, flash, EEPROM and one-time-programmable fuses. They differ in three ways: whether data survives reset and
+power-off, how a write works, and how many writes the memory tolerates.
+
+Data placed in the wrong kind causes failures that appear late, as the logger's did. In its case the cause is flash
+endurance, which we'll get to below.`,
+
+      `## The memory types and how they behave
+
+Here are the kinds of memory side by side. Read across each row for the three differences: survival without power,
+whether and how you can rewrite it, and how a write works.
 
 | Memory | Keeps data without power? | Rewritable? | How writes work | Typical use |
 |---|---|---|---|---|
 | **SRAM** | No | Freely, any byte, any time, at bus speed | Just a store | Variables, stack, heap |
-| **Mask ROM** | Yes | Never: fixed at manufacture | — | First-stage boot code, factory routines |
+| **Mask ROM** | Yes | Never: fixed at manufacture | Not applicable | First-stage boot code, factory routines |
 | **Flash** | Yes | Yes, but: erase in blocks, limited cycles | Erase block → all 1s; program can only turn 1s into 0s | Program code, constants, stored settings |
 | **EEPROM** | Yes | Yes, byte-erasable, higher endurance than flash | Byte write with internal erase | Small configuration data |
 | **OTP / eFuse** | Yes | Each bit once: 0 → 1, never back | Blow a fuse | Keys, security configuration, MAC addresses, lifecycle state |
 
+Three parts of that table need more explanation: what "without power" means for SRAM, how flash writes, and what
+one-time-programmable memory is for.
+
 ### Reset is not power-off
 
-SRAM is *volatile* with respect to power, not reset. A reset (button, watchdog, software) leaves SRAM cells powered,
-so they still hold their old contents. Variables look freshly initialised after reset only because the startup code
-re-copies \`.data\` and zeroes \`.bss\` (the linker lesson shows this). Memory the startup code does not touch survives. Firmware
-uses this deliberately ("no-init" sections holding a crash record). Attackers use it too: secrets left in RAM
-survive a reset into a bootloader.
+Memory that loses its contents is called **volatile**, and SRAM is volatile. But be careful about what it is
+volatile with respect to: power, not reset. A reset (button, watchdog, software) leaves the SRAM cells powered, so
+they still hold their old contents.
 
-After a real power-off, SRAM contents are undefined at the next power-up. Not zero: undefined.
+Then why do your variables look freshly initialised after a reset? Only because the startup code re-copies
+\`.data\` and zeroes \`.bss\` (the linker lesson shows this). Memory that the startup code doesn't touch survives.
+
+Firmware uses this deliberately, for example in "no-init" sections that hold a crash record. Attackers use it too:
+secrets left in RAM survive a reset into a bootloader.
+
+A real power-off is different. After one, SRAM contents are undefined at the next power-up. That does not mean
+zero. It means undefined.
 
 ### How flash really writes
 
-A flash cell stores charge on a floating gate. **Erase** removes the charge from every cell in a block, and all
-bits read 1 (\`0xFF\`). **Program** adds charge to selected cells, turning 1 into 0. Program can never turn 0 back
-into 1. So:
+A flash cell stores charge on a floating gate, and it has two operations that are not mirror images of each other.
+**Erase** removes the charge from every cell in a block, and all the bits then read 1 (\`0xFF\`). **Program** adds
+charge to selected cells, turning 1 into 0. Program can never turn a 0 back into a 1.
 
-- To change a byte from \`0x0F\` to \`0xF0\` you must erase the whole block containing it and rewrite everything else in that block.
-- The erase unit is large. MAX78000: 8 KB pages (\`0x2000\`). MSPM0L2228: 1 KB sectors (datasheet SLASF94A, section 8.10; the 2026
-  eCTF reference design uses the same 1 KB page constant). Typical SPI flash on an ESP32 module: 4 KB sectors.
-- Erase is slow (milliseconds to hundreds of milliseconds). Losing power in the middle leaves a
-  block in an undefined state.
-- Each erase damages the cells slightly. **Endurance** is specified in the datasheet as a minimum number of
-  program/erase cycles: commonly in the range of ten thousand to a hundred thousand for MCU flash. Look up the figure
-  for your part; do not assume.
+Four things follow from that:
 
-For the data logger in the example above, one erase per second is 86,400 a day. A block rated for 10,000 cycles is past its guaranteed life in
-under three hours of that treatment. The rating is a guaranteed minimum, not the point of failure: cells usually go on
-working well beyond it, then fail gradually and unevenly, which is why the bench test passed and the field units died
-one by one.`,
+- To change a byte from \`0x0F\` to \`0xF0\` you must erase the whole block that contains it and rewrite everything
+  else in that block.
+- The erase unit is large. MAX78000: 8 KB pages (\`0x2000\`). MSPM0L2228: 1 KB sectors (datasheet SLASF94A, section
+  8.10; the 2026 eCTF reference design uses the same 1 KB page constant). Typical SPI flash on an ESP32 module: 4 KB
+  sectors.
+- Erase is slow (milliseconds to hundreds of milliseconds). If power is lost in the middle, the block is left in an
+  undefined state.
+- Each erase damages the cells slightly. The datasheet specifies **endurance** as a minimum number of program/erase
+  cycles, commonly in the range of ten thousand to a hundred thousand for MCU flash. Look up the figure for your
+  part. Do not assume it.
+
+Now we can explain the data logger. One erase per second is 86,400 a day. A block rated for 10,000 cycles is past
+its guaranteed life in under three hours of that treatment.
+
+So why did it last months and not hours? Because the rating is a guaranteed minimum, not the point of failure. Cells
+usually go on working well beyond it, then fail gradually and unevenly. That's why the bench test passed and the
+field units died one by one.`,
 
       {
         t: 'ascii',
@@ -1180,27 +1201,37 @@ one by one.`,
 
       `### Execute in place, or through a cache
 
-On most MCUs the CPU fetches instructions directly from internal flash at its bus address: **execute in place
-(XIP)**. MAX78000 code runs from \`0x1000_0000\`, MSPM0L2228 code from \`0x0000_0000\`. Nothing is copied to RAM
-except initialised variables.
+Flash holds your program, so how does the CPU run it? On most MCUs the CPU fetches instructions directly from
+internal flash at its bus address. This is called **execute in place (XIP)**. MAX78000 code runs from
+\`0x1000_0000\`, and MSPM0L2228 code from \`0x0000_0000\`. Nothing is copied to RAM except initialised variables.
 
-The ESP32 cannot do that directly: its flash is an external chip on SPI, far too slow to sit on the CPU bus. Instead
-a **flash cache with an MMU** maps 64 KB pages of flash into two address ranges (on the original ESP32, read-only
-data at \`0x3F40_0000\` and code at \`0x400D_0000\`). The first access to a page reads it over SPI into cache RAM;
-later accesses hit the cache. Two consequences:
+The ESP32 can't do that directly. Its flash is an external chip on SPI, which is far too slow to sit on the CPU
+bus. So the chip puts something in between: a **flash cache with an MMU**, which maps 64 KB pages of flash into two
+address ranges (on the original ESP32, read-only data at \`0x3F40_0000\` and code at \`0x400D_0000\`). The first
+access to a page reads it over SPI into cache RAM. Later accesses to that page hit the cache.
 
-- A cache miss costs many microseconds. Timing of flash-resident code is not constant.
-- While firmware erases or writes flash, the cache is disabled. Any code or constant that must run then
+Two consequences follow, and both will matter later:
+
+- A cache miss costs many microseconds, so the timing of flash-resident code is not constant.
+- While firmware erases or writes flash, the cache is disabled. Any code or constant that must run during that time
   (interrupt handlers especially) has to live in internal RAM. ESP-IDF marks such functions \`IRAM_ATTR\`, which
   places them at \`0x4008_0000\` onwards.
 
 ### One-time-programmable memory
 
-An **eFuse** bit starts at 0 and can be burned to 1 once. There is no erase. Chips use them for facts that must never
-change or be forged: the ESP32 keeps its flash-encryption key, secure-boot key digest and the counters that enable
-those features in eFuses, with further fuses that block software from reading the key blocks back. The MSPM0 family
-keeps boot configuration (debug access policy, bootloader options, write protection) in a separate flash region called
-NONMAIN at \`0x41C0_0000\`; it is flash rather than fuses, but can be write-protected. How permanent that is depends on a second setting: the TRM (SLAU847F, section 1.4.2.3) says an SWD mass erase or factory reset overrides static write protection unless those commands are themselves password-protected or disabled.`,
+An **eFuse** bit starts at 0 and can be burned to 1 once. There is no erase. That sounds like a limitation, but it's
+the point: chips use eFuses for facts that must never change or be forged.
+
+The ESP32 keeps its flash-encryption key, its secure-boot key digest and the counters that enable those features in
+eFuses. Further fuses block software from reading the key blocks back.
+
+The MSPM0 family takes a different route. It keeps boot configuration (debug access policy, bootloader options,
+write protection) in a separate flash region called NONMAIN at \`0x41C0_0000\`. This is flash and not fuses, but it
+can be write-protected.
+
+How permanent that protection is depends on a second setting. The TRM (SLAU847F, section 1.4.2.3) says an SWD mass
+erase or factory reset overrides static write protection unless those commands are themselves password-protected or
+disabled.`,
 
       {
         t: 'widget',
@@ -1208,7 +1239,7 @@ NONMAIN at \`0x41C0_0000\`; it is flash rather than fuses, but can be write-prot
         props: { platform: 'generic' },
         title: 'A generic MCU address space',
         caption:
-          'For each region, say whether a write there is a plain store, an erase/program sequence, or impossible.',
+          'Go through the regions one at a time. For each, say whether a write there is a plain store, an erase/program sequence, or impossible.',
       },
       {
         t: 'widget',
@@ -1223,20 +1254,24 @@ NONMAIN at \`0x41C0_0000\`; it is flash rather than fuses, but can be write-prot
         t: 'callout',
         kind: 'security',
         title: 'Burning the wrong fuse is permanent',
-        md: 'Security eFuses and NONMAIN lock bits cannot be undone. A wrong secure-boot key digest, or debug disabled before the firmware works, turns a board into scrap. Rehearse on a simulator or a sacrificial board, read back and verify before any irreversible step, and keep a written record of every fuse you burn.',
+        md: "Security eFuses and NONMAIN lock bits cannot be undone. A wrong secure-boot key digest, or debug disabled before the firmware works, turns a board into scrap. So rehearse on a simulator or a sacrificial board, read back and verify before any irreversible step, and keep a written record of every fuse you burn.",
       },
 
-      `## Worked example: wear budget
+      `## Worked example: working out a wear budget
 
-Requirement: store a 16-byte record once a minute for 10 years. Flash page size 8 KB, guaranteed endurance
-10,000 cycles (an assumed figure for the example; use your datasheet's).
+Let's design storage that won't fail the way the data logger did. The requirement: store a 16-byte record once a
+minute for 10 years. The flash page size is 8 KB, and the guaranteed endurance is 10,000 cycles (an assumed figure
+for the example; use your datasheet's).
 
-- Writes needed: 60 × 24 × 365 × 10 ≈ 5.26 million.
-- Naive design (erase the page for every write): 5.26 million erases on one page, about 526 times its rated life.
-- Append design: an 8 KB page holds 512 records of 16 bytes. Write records one after another into erased space and
-  erase only when the page is full. Erases needed: 5.26 M / 512 ≈ 10,270 on one page. Still slightly over.
-- Use two pages alternately (which you need anyway, so that a power cut during erase never destroys the only copy):
-  about 5,135 erases per page. Inside the budget with a factor of two to spare.
+1. **Count the writes.** 60 × 24 × 365 × 10 ≈ 5.26 million.
+2. **Try the naive design**, which erases the page for every write. That is 5.26 million erases on one page, about
+   526 times its rated life. It won't do.
+3. **Try an append design.** An 8 KB page holds 512 records of 16 bytes. Write the records one after another into
+   erased space, and erase only when the page is full. Now one erase covers 512 writes, so the erases needed are
+   5.26 M / 512 ≈ 10,270 on one page. That is still slightly over the 10,000 budget.
+4. **Use two pages alternately.** You need the second page anyway, so that a power cut during an erase never
+   destroys the only copy. Each page now takes half the erases: about 5,135 per page. That is inside the budget
+   with a factor of two to spare.
 
 This append-and-rotate scheme is the core of every flash key-value store, including ESP-IDF's NVS.`,
 
@@ -1246,59 +1281,66 @@ This append-and-rotate scheme is the core of every flash key-value store, includ
         choices: [
           {
             t: 'Zeros, because the reset signal clears every RAM cell before any code runs',
-            why: 'Ask what physically clears an SRAM cell. A reset signal goes to the CPU and peripherals, not to every memory cell.',
+            why: 'Ask what could physically clear an SRAM cell. A reset signal goes to the CPU and the peripherals. It does not go to every memory cell.',
           },
           {
             t: 'Most likely the key, unless the bootloader overwrote it',
             ok: true,
-            why: 'SRAM keeps its contents while powered. Only code that runs after reset can change it.',
+            why: 'SRAM keeps its contents for as long as it is powered. The only thing that can change it is code that runs after the reset.',
           },
           {
             t: 'Random values, because SRAM is volatile and loses its contents on any restart',
-            why: 'Volatile refers to loss of power. The supply never dropped here.',
+            why: '"Volatile" refers to what happens when power is lost. The supply never dropped here.',
           },
         ],
         reveal:
-          'RAM survives reset. Defences: erase secrets as soon as they are no longer needed, zero sensitive RAM early in your own startup code, and disable or authenticate ROM bootloader commands that read memory. To verify the defence, do what the attacker does: reset under a debugger and dump the region.',
+          "RAM survives reset, so the key is still there for the bootloader to read out. You have three defences. Erase secrets as soon as you no longer need them. Zero sensitive RAM early in your own startup code. And disable or authenticate ROM bootloader commands that read memory. To verify the defence, do what the attacker does: reset under a debugger and dump the region.",
       },
 
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Writing flash without erasing',
-        md: 'Programming over existing data does not fail loudly: it yields the bitwise AND of old and new. The write call may even report success. Always verify by reading back, and treat "value has more zero bits than I wrote" as the signature of a missing erase.',
+        md: 'Programming over existing data doesn\'t fail loudly. It quietly gives you the bitwise AND of the old and new values, and the write call may even report success. Always verify by reading back, and treat "value has more zero bits than I wrote" as the signature of a missing erase.',
       },
 
       {
         t: 'callout',
         kind: 'decision',
         title: 'Where should a setting live?',
-        md: `- Changes every boot or more often, and loss on power-off is acceptable → **SRAM** (optionally a no-init section to survive reset).
-- Changes occasionally, must survive power loss → **flash with wear levelling** (a vendor NVS/EEPROM-emulation library), not a hand-rolled single page.
-- Never changes after manufacture and must not be forgeable → **eFuse/OTP** or a write-protected flash region.
-- Constant for a firmware version → \`const\` data in **flash** alongside the code.`,
+        md: `Ask how often the setting changes and what must never happen to it:
+
+- It changes every boot or more often, and losing it at power-off is acceptable → **SRAM** (optionally in a no-init section, so it survives reset).
+- It changes occasionally and must survive power loss → **flash with wear levelling** (a vendor NVS/EEPROM-emulation library), not a hand-rolled single page.
+- It never changes after manufacture and must not be forgeable → **eFuse/OTP** or a write-protected flash region.
+- It is constant for a firmware version → \`const\` data in **flash** alongside the code.`,
       },
 
       {
         t: 'exercise',
         prompt: `A flash page currently holds the byte \`0xC3\` at some address. Without erasing, firmware programs \`0x5A\` to the same address. What byte is read back? Answer in hex.`,
         hints: [
-          'Which direction can a program operation move a bit, and which direction needs an erase?',
-          'Go bit by bit: a bit ends up 1 only if it was 1 before and the new value also has a 1 there.',
-          'That rule is a bitwise AND of the old and new values. Write both in binary and AND them.',
+          'Start with direction. Which way can a program operation move a bit, and which way needs an erase?',
+          'Go through the byte bit by bit. A bit ends up 1 only if it was 1 before and the new value also has a 1 there.',
+          'That rule is a bitwise AND of the old and new values. Write both values in binary and AND them.',
         ],
         answer: { type: 'text', accept: ['^\\s*(0x)?42h?\\s*$'], nudge: 'Write 0xC3 and 0x5A in binary and AND them.' },
-        solution: `\`0xC3 = 1100 0011\`, \`0x5A = 0101 1010\`. AND → \`0100 0010 = 0x42\`. Neither the old value nor the new one.`,
+        solution: `Write both values in binary: \`0xC3 = 1100 0011\` and \`0x5A = 0101 1010\`. Programming can only clear bits, so a bit stays 1 only where both have a 1. That's an AND → \`0100 0010 = 0x42\`. What you read back is neither the old value nor the new one.`,
       },
 
-      `## Harder application
+      `## Going further: a counter that can't be rolled back
 
-You must store a monotonic counter that an attacker with flash-write access cannot roll back, using only eFuse bits
-(each bit burns 0 → 1 once). You have 32 spare bits. How do you encode the counter, how many increments do you get, and
-what does that tell you about how often the counter may be bumped? (Unary encoding: the counter is the number of
-burned bits, giving 32 increments in total. Binary would give more values but an attacker, or a bug, could only ever
-set more bits, and binary values do not increase monotonically when bits are added. Thirty-two increments is a budget
-for security-critical firmware revisions, not for every build. Real anti-rollback schemes work exactly this way.)`,
+You must store a monotonic counter (one that only ever goes up) that an attacker with flash-write access cannot
+roll back, using only eFuse bits (each bit burns 0 → 1 once). You have 32 spare bits. How do you encode the counter,
+how many increments do you get, and what does that tell you about how often the counter may be bumped?
+
+Answer: use unary encoding. The counter is the number of burned bits, which gives 32 increments in total.
+
+Why not binary, which would give more values? Because an attacker, or a bug, could only ever set more bits, and
+binary values don't increase monotonically when bits are added.
+
+Thirty-two increments is a budget for security-critical firmware revisions, not for every build. Real anti-rollback
+schemes work this way.`,
     ],
     quiz: [
       {

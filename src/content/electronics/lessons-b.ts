@@ -1933,19 +1933,23 @@ export default [
 
       `## Worked example: the heat in an LDO
 
-      A 3.3 V LDO is fed from USB at 5 V and supplies 300 mA.
+      Let's see how much heat a linear regulator makes in an ordinary job. A 3.3 V LDO is fed from USB at 5 V and
+      supplies 300 mA.
 
       - P heat = (5 − 3.3) × 0.3 = **0.51 W**
-      - Useful power delivered: 3.3 × 0.3 = 0.99 W. Efficiency: 66 %.
+      - Useful power delivered: 3.3 × 0.3 = 0.99 W. That makes the efficiency 66 %.
 
-      Is 0.51 W acceptable? That depends on the package. The datasheet gives the junction-to-ambient **thermal resistance**
-      θJA in °C per watt. Temperature rise = P × θJA. For a regulator in a mid-sized surface-mount package on a board with
-      modest copper, θJA might be in the region of 60 to 100 °C/W (take the real figure and its conditions from the
-      datasheet). At 90 °C/W: a rise of 46 °C above ambient, so about 70 °C in a 25 °C room. Hot to touch, but inside a
-      typical junction limit of 125 °C. In a sealed box at 50 °C ambient there is much less margin.
+      Is 0.51 W acceptable? That depends on the package, because a small package gets hotter than a large one for the same
+      power. The datasheet gives the junction-to-ambient **thermal resistance**, written θJA, in °C per watt. It tells
+      you how many degrees the chip rises for each watt it dissipates: temperature rise = P × θJA.
 
-      Feed the same regulator from 12 V: (12 − 3.3) × 0.3 = 2.6 W, a calculated rise of over 230 °C. It will overheat and shut
-      down, or fail. That is the case for a switching regulator.`,
+      For a regulator in a mid-sized surface-mount package on a board with modest copper, θJA might be in the region of
+      60 to 100 °C/W (take the real figure and its conditions from the datasheet). At 90 °C/W, 0.51 W gives a rise of
+      46 °C above ambient, so about 70 °C in a 25 °C room. That's hot to touch, but inside a typical junction limit of
+      125 °C. In a sealed box at 50 °C ambient there's much less margin.
+
+      Now feed the same regulator from 12 V: (12 − 3.3) × 0.3 = 2.6 W, a calculated rise of over 230 °C. It will
+      overheat and shut down, or fail. That's the case for a switching regulator.`,
 
       {
         t: 'predict',
@@ -1958,43 +1962,47 @@ export default [
           {
             t: 'It never gives a proper 3.3 V: the output is low from the start',
             ok: true,
-            why: `Yes. 3.3 V plus 1.1 V of dropout needs 4.4 V at the input, more than a full cell provides.`,
+            why: `Yes. 3.3 V plus 1.1 V of dropout needs 4.4 V at the input, which is more than even a full cell provides.`,
           },
           {
             t: 'It works for the whole discharge, because 3.7 V nominal is above 3.3 V',
-            why: `Being above the output voltage is not enough. The regulator consumes its dropout voltage before anything reaches the output.`,
+            why: `Being above the output voltage isn't enough. The regulator uses up its dropout voltage before anything reaches the output.`,
           },
         ],
-        reveal: `The regulator needs Vin ≥ Vout + dropout = 4.4 V. Even a full cell at 4.2 V is short. The output simply tracks the input minus the dropout: roughly 3.1 V at full charge, falling from there. The board may run for a while, with every 3.3 V part under-supplied, the radio marginal and the ADC reference wrong. For battery operation you need a true low-dropout part (a couple of hundred millivolts at your load current), which gets you down to a cell voltage of about 3.5 V, or a buck-boost converter that holds 3.3 V over the whole cell range. Always check the regulator on a development board before assuming it suits a battery.`,
+        reveal: `The regulator needs Vin ≥ Vout + dropout = 4.4 V. Even a full cell at 4.2 V falls short of that. So the output tracks the input minus the dropout: roughly 3.1 V at full charge, falling from there. The board may run for a while, with every 3.3 V part under-supplied, the radio marginal and the ADC reference wrong. For battery operation you have two choices. One is a true low-dropout part (a couple of hundred millivolts at your load current), which gets you down to a cell voltage of about 3.5 V. The other is a buck-boost converter that holds 3.3 V over the whole cell range. Always check the regulator on a development board before you assume it suits a battery.`,
       },
 
       {
         t: 'exercise',
         prompt: `An LDO drops 5 V to 3.3 V for a load that averages 180 mA. How much power does the regulator dissipate, in watts?`,
         hints: [
-          `The regulator carries the full load current and has the voltage difference across it.`,
-          `P = (Vin − Vout) × I.`,
+          `The regulator carries the full load current, and it has the difference between input and output voltage across it.`,
+          `Power is that voltage times that current: P = (Vin − Vout) × I.`,
         ],
-        solution: `P = (5 − 3.3) × 0.18 = **0.306 W**. With a package of θJA = 90 °C/W that is a 28 °C rise: comfortable. Note that it is the *average* current that sets the heating, because the package's thermal mass smooths out millisecond bursts; it is the *peak* current that sets whether the voltage holds up.`,
+        solution: `P = (5 − 3.3) × 0.18 = **0.306 W**. With a package of θJA = 90 °C/W that's a 28 °C rise, which is comfortable. Notice which current matters where. The *average* current sets the heating, because the package's thermal mass smooths out millisecond bursts. The *peak* current sets whether the voltage holds up.`,
         answer: { type: 'number', value: 0.306, tol: 0.008, unit: 'W' },
       },
 
       `## Current budgets
 
-      Add up what everything draws, in the worst case, and compare with what the source can deliver.
+      Heat is one limit. The other is whether the source can supply enough current in the first place. To find out, add
+      up what everything draws in the worst case, and compare that with what the source can deliver. That sum is your
+      **current budget**.
 
-      **USB as a supply.** A standard USB 2.0 port provides 5 V and up to **500 mA** to a configured device (100 mA before
-      configuration; USB 3.x ports allow 900 mA; USB-C and charging ports can offer more by negotiation or signalling). A
-      simple development board does not negotiate anything, so treat 500 mA as the budget from a computer port, and less from
-      an unpowered hub. Many ports protect themselves by cutting off when overloaded.
+      **USB as a supply.** A standard USB 2.0 port provides 5 V and up to **500 mA** to a configured device (100 mA
+      before configuration; USB 3.x ports allow 900 mA; USB-C and charging ports can offer more by negotiation or
+      signalling). A simple development board doesn't negotiate anything, so treat 500 mA as the budget from a computer
+      port, and less from an unpowered hub. Many ports protect themselves by cutting off when overloaded.
 
-      **Peak against average.** A radio-equipped microcontroller draws tens of milliamps on average but several hundred
-      milliamps in short bursts when transmitting. Espressif's hardware design guidelines state a minimum current the supply must be
-      able to deliver for this reason; a figure of 500 mA or more is widely quoted for ESP32-class chips, but that document
-      could not be opened while this course was written, so read the requirement there. The peak figure for a given chip
-      and mode is in its datasheet's current consumption tables.
+      **Peak against average.** A radio-equipped microcontroller draws tens of milliamps on average, but several hundred
+      milliamps in short bursts when it transmits. The supply has to cope with the bursts. For this reason, Espressif's
+      hardware design guidelines state a minimum current the supply must be able to deliver. A figure of 500 mA or more
+      is widely quoted for ESP32-class chips, but that document could not be opened while this course was written, so
+      read the requirement there. The peak figure for a given chip and mode is in its datasheet's current consumption
+      tables.
 
-      A budget for a small USB-powered node might look like this (illustrative values; use datasheet figures for your parts):
+      A budget for a small USB-powered node might look like this (illustrative values; use datasheet figures for your
+      parts):
 
       | Consumer | Peak | Note |
       |---|---|---|
@@ -2004,23 +2012,26 @@ export default [
       | Small servo | 500 mA and more when starting | Should not share this budget |
       | USB port limit | 500 mA | |
 
-      The servo alone can consume the whole budget. Loads like motors and servos get their own supply, with the grounds
-      joined.`,
+      Look at the servo row. The servo alone can consume the whole budget. That's why loads like motors and servos get
+      their own supply, with the grounds joined.`,
 
-      `## Brown-out
+      `## Brown-out: what happens when the rail dips
 
-      When the load current steps up suddenly, three things stand between the source and the chip: the resistance of cables
-      and connectors, the inductance of the wiring, and the response time of the regulator, which takes microseconds to react.
-      During that time the rail voltage dips.
+      Now back to the reset from the start of the lesson. Even a supply with enough current on paper can't respond
+      instantly. When the load current steps up suddenly, three things stand between the source and the chip: the
+      resistance of cables and connectors, the inductance of the wiring, and the response time of the regulator, which
+      takes microseconds to react. During that time the rail voltage dips.
 
-      A **brown-out** is a temporary dip of the supply below the chip's minimum operating voltage. Logic running below its
-      minimum voltage behaves unpredictably: corrupted memory writes, wrong branches. So microcontrollers include a
-      **brown-out detector** that holds the chip in reset when the supply falls below a threshold. The reset you see is the
-      protection working. The thing to fix is the dip.
+      A **brown-out** is a temporary dip of the supply below the chip's minimum operating voltage. Logic running below
+      its minimum voltage behaves unpredictably: it can corrupt memory writes or take wrong branches. So microcontrollers
+      include a **brown-out detector**, which holds the chip in reset when the supply falls below a threshold.
 
-      Causes, in rough order of frequency: a thin or long USB cable; a weak port or hub; too little bulk capacitance near the
-      module; a motor or servo sharing the logic supply; a regulator that is too small or in dropout; breadboard contact
-      resistance.`,
+      That changes how you should read the symptom. The reset you see is the protection working. The thing to fix is the
+      dip.
+
+      Here are the causes, in rough order of how often they turn up: a thin or long USB cable; a weak port or hub; too
+      little bulk capacitance near the module; a motor or servo sharing the logic supply; a regulator that is too small
+      or in dropout; breadboard contact resistance.`,
 
       {
         t: 'widget',
@@ -2032,83 +2043,89 @@ export default [
 
       `## Decoupling: why 100 nF at every IC
 
-      Zoom in from milliseconds to nanoseconds. Every time a digital chip's internal logic switches, it draws a spike of
-      current lasting a nanosecond or so. That current must come from somewhere.
+      Brown-out happens over hundreds of microseconds. The same problem exists on a much faster timescale, so let's zoom
+      in from milliseconds to nanoseconds.
 
-      The supply path, back through tracks and wires to the regulator, has **inductance**: roughly a nanohenry per millimetre
-      of track or wire. Recall V = L × dI/dt. A current step of 100 mA in 1 ns through just 10 nH (a centimetre of track)
-      gives 0.01 µH × 0.1 A / 1 ns = 1 V. The supply pin would dip by a volt on every switching edge.
+      Every time a digital chip's internal logic switches, it draws a spike of current lasting a nanosecond or so. That
+      current has to come from somewhere.
 
-      A **decoupling capacitor** placed right at the supply pin, from the pin to ground, is a local reservoir. It supplies the
-      nanosecond spike from its stored charge through a path only millimetres long, with very little inductance. The
-      regulator then refills the capacitor at leisure.
+      The supply path, back through tracks and wires to the regulator, has **inductance**: roughly a nanohenry per
+      millimetre of track or wire. Recall V = L × dI/dt, which says an inductance resists a fast change in current by
+      developing a voltage. A current step of 100 mA in 1 ns through only 10 nH (a centimetre of track) gives
+      0.01 µH × 0.1 A / 1 ns = 1 V. The supply pin would dip by a volt on every switching edge.
 
-      That explains every rule of thumb:
+      The fix is a **decoupling capacitor**: a capacitor placed right at the supply pin, from the pin to ground. It acts
+      as a local reservoir. It supplies the nanosecond spike from its stored charge, through a path only millimetres long
+      with very little inductance. The regulator then refills the capacitor at its own slower pace.
+
+      Once you see it that way, every rule of thumb about decoupling has a reason:
 
       - **One per supply pin**, because each pin is a separate point of demand.
-      - **As close to the pin as possible, with a short path to ground**, because the inductance of the path is the enemy.
-        A capacitor 5 cm away on a breadboard jumper is a long way off in these terms.
-      - **Ceramic**, because ceramics have low internal inductance and resistance and respond quickly. An electrolytic is too
-        slow for this job.
-      - **100 nF**, because it holds far more charge than a switching event needs, while being physically small with a high
-        self-resonant frequency. It is a convention more than a calculated value; follow the chip's datasheet if it asks for
-        something else.
+      - **As close to the pin as possible, with a short path to ground**, because the inductance of the path is what
+        you're fighting. A capacitor 5 cm away on a breadboard jumper is a long way off in these terms.
+      - **Ceramic**, because ceramics have low internal inductance and resistance and respond quickly. An electrolytic is
+        too slow for this job.
+      - **100 nF**, because it holds far more charge than a switching event needs, while being physically small with a
+        high self-resonant frequency. It's a convention more than a calculated value. Follow the chip's datasheet if it
+        asks for something else.
 
       **Bulk capacitance** handles the slower, larger demands: the hundreds of microseconds of a radio burst, before the
-      regulator and the cable catch up. A 10 µF to 100 µF (or larger) capacitor near the module supplies that. The two types
-      work together: small and close for fast, large and nearby for slow.
+      regulator and the cable catch up. A 10 µF to 100 µF (or larger) capacitor near the module supplies that. The two
+      types work together: a small capacitor close to the pin for fast demands, and a large one nearby for slow ones.
 
-      The other half of decoupling is keeping noise *in*: the capacitor stops one chip's switching spikes from travelling
-      along the rail to its neighbours and into your ADC.`,
+      Decoupling has a second job, which is keeping noise *in*. The capacitor stops one chip's switching spikes from
+      travelling along the rail to its neighbours and into your ADC.`,
 
       {
         t: 'callout',
         kind: 'mistake',
-        md: `**Treating decoupling capacitors as optional because "it works without them".** Without them a circuit often does work, on the bench, at room temperature, with this firmware. The failures are intermittent: an occasional corrupted I2C byte, an ADC with unexplained noise, a reset once a day. They are among the hardest faults to trace back, and the capacitors cost almost nothing. Fit them before you have a reason to.`,
+        md: `**Treating decoupling capacitors as optional because "it works without them".** Without them a circuit often does work: on the bench, at room temperature, with this firmware. The failures that come later are intermittent, such as an occasional corrupted I2C byte, an ADC with unexplained noise, or a reset once a day. These are among the hardest faults to trace back to their cause, and the capacitors cost almost nothing. Fit them before you have a reason to.`,
       },
 
       {
         t: 'callout',
         kind: 'decision',
         title: 'Design choice: LDO or buck?',
-        md: `Compute the LDO's heat first: (Vin − Vout) × I. Below about a quarter of a watt and with mains or USB power, use the LDO: fewer parts, no switching noise. From a battery where every milliamp-hour counts, or where the drop is large (12 V to 3.3 V) or the current high, use a buck converter. Where both efficiency and low noise matter, a buck brings the voltage down to just above the target and an LDO finishes the job.`,
+        md: `Work out the LDO's heat first: (Vin − Vout) × I. If it's below about a quarter of a watt and you have mains or USB power, use the LDO, because it has fewer parts and no switching noise. Use a buck converter when you're running from a battery where every milliamp-hour counts, or where the drop is large (12 V to 3.3 V) or the current is high. Where both efficiency and low noise matter, you can combine them: a buck brings the voltage down to a little above the target, and an LDO finishes the job.`,
       },
 
-      `## Battery life estimate
+      `## Estimating battery life
 
-      Battery capacity is quoted in milliamp-hours (mAh). To a first approximation:
+      The last supply question is how long a battery will last. Battery capacity is quoted in milliamp-hours (mAh): a
+      2000 mAh battery can supply 2000 mA for one hour, or 1 mA for 2000 hours. To a first approximation:
 
       **run time (hours) = capacity (mAh) / average current (mA)**
 
-      The average current of a device that sleeps most of the time is a weighted average over its duty cycle:
+      Most battery devices sleep most of the time and wake briefly, so the current isn't constant. The average is a
+      weighted average over the duty cycle:
 
       **I avg = (I active × t active + I sleep × t sleep) / (t active + t sleep)**
 
-      Treat the result as an upper bound: usable capacity is reduced by regulator losses, the cut-off voltage, temperature,
-      self-discharge and age. Derating to 70–80 % is a reasonable first allowance.`,
+      Treat the result as an upper bound. Usable capacity is reduced by regulator losses, the cut-off voltage,
+      temperature, self-discharge and age. Derating to 70 to 80 % is a reasonable first allowance.`,
 
       {
         t: 'exercise',
         prompt: `A sensor node wakes every 60 s. It is active for 2 s drawing 80 mA, and sleeps the remaining 58 s drawing 0.5 mA. It is powered from a 2000 mAh battery. Ignoring losses, how many hours does it run?`,
         hints: [
-          `Find the average current over one 60 s cycle first.`,
-          `I avg = (80 × 2 + 0.5 × 58) / 60.`,
-          `Then divide the capacity by the average.`,
+          `The current isn't constant, so start by finding the average current over one 60 s cycle.`,
+          `Weight each current by the time it flows: I avg = (80 × 2 + 0.5 × 58) / 60.`,
+          `Then divide the capacity, 2000 mAh, by that average current.`,
         ],
-        solution: `I avg = (160 + 29) / 60 = 3.15 mA. Run time = 2000 / 3.15 = **635 hours**, about 26 days. Look at where the charge goes: 160 parts to the active burst, 29 to sleep. Halving the active time to 1 s gives (80 + 29.5) / 60 = 1.83 mA and 46 days. And the 0.5 mA sleep current is poor: a board whose regulator and power LED are designed for low power can sleep at tens of microamps, at which point the active burst is all that matters.`,
+        solution: `I avg = (160 + 29) / 60 = 3.15 mA. Run time = 2000 / 3.15 = **635 hours**, about 26 days. Look at where the charge goes: 160 parts to the active burst and 29 to sleep. So the active time is the first thing to attack. Halving it to 1 s gives (80 + 29.5) / 60 = 1.83 mA and 46 days. The 0.5 mA sleep current is also poor. A board whose regulator and power LED are designed for low power can sleep at tens of microamps, and at that point the active burst is all that matters.`,
         answer: { type: 'number', value: 635, tol: 8, unit: 'h' },
       },
 
-      `## Harder application`,
+      `## A harder case: input current of a buck converter`,
 
       {
         t: 'exercise',
         prompt: `A device needs 3.3 V at 500 mA and is powered from a 12 V supply. With a buck converter that is 90 % efficient, how much current does it draw from the 12 V supply, in milliamps?`,
         hints: [
-          `Work in power. Output power = 3.3 V × 0.5 A.`,
-          `Input power = output power / 0.9. Then divide by 12 V.`,
+          `Work in power, because that's what the converter passes on. The output power is 3.3 V × 0.5 A.`,
+          `The input power is the output power divided by 0.9. Then divide by 12 V to get the input current.`,
         ],
-        solution: `P out = 1.65 W. P in = 1.65 / 0.9 = 1.833 W. I in = 1.833 / 12 = 0.153 A = **153 mA**. The converter wastes 0.18 W. A linear regulator in the same job would draw the full 500 mA from the 12 V supply and waste (12 − 3.3) × 0.5 = 4.35 W, twenty-four times as much. This is also why a thin cable is less of a problem at 12 V than at 5 V: the same power needs less current, so the cable drops less.`,
+        solution: `P out = 1.65 W. P in = 1.65 / 0.9 = 1.833 W. I in = 1.833 / 12 = 0.153 A = **153 mA**. The converter wastes 0.18 W. Compare a linear regulator in the same job: it would draw the full 500 mA from the 12 V supply and waste (12 − 3.3) × 0.5 = 4.35 W, twenty-four times as much. This is also why a thin cable is less of a problem at 12 V than at 5 V. The same power needs less current, so the cable drops less.`,
         answer: { type: 'number', value: 153, tol: 3, unit: 'mA' },
       },
 

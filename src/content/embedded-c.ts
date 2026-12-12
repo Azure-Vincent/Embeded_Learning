@@ -11,8 +11,7 @@ const section: Section = {
   title: 'Embedded C',
   track: 'programming',
   requires: ['mcu-architecture'],
-  tagline:
-    `C the way you'll use it on a microcontroller: types, pointers, bits, registers, volatile, interrupts, and the habits that keep your firmware correct.`,
+  tagline: `C the way you'll use it on a microcontroller: types, pointers, bits, registers, volatile, interrupts, and the habits that keep your firmware correct.`,
   intro,
   skills,
   lessons: [...lessonsA, ...lessonsB, ...lessonsC],

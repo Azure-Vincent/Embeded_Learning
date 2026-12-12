@@ -490,13 +490,13 @@ export default [
     kind: 'Guided lab',
     minutes: 120,
     summary:
-      'Build gpio_init, gpio_write, gpio_read, uart_putc with TX_READY polling, uart_puts and a command loop directly on the registers, one tested step at a time, then work out what changes on a real chip.',
+      "You'll build gpio_init, gpio_write, gpio_read, uart_putc with TX_READY polling, uart_puts and a command loop directly on the registers, one tested step at a time. Then you'll work out what changes on a real chip.",
     skills: ['ec-gpio-driver', 'ec-uart-driver', 'ec-port-driver', 'ec-reg-bits'],
     objectives: [
-      'Turn a register table into working driver functions using masks, shifts and the correct write idiom for each register type.',
-      'Implement a polled UART transmit and receive path and explain what the status bits protect against.',
-      'Structure a driver in layers so that only the lowest functions touch registers.',
-      'List what must be added or changed to move the driver to a real microcontroller, and where to find each fact.',
+      "Turn a register table into working driver functions, using masks, shifts and the write idiom that's correct for each register type.",
+      'Implement a polled UART transmit and receive path, and explain what the status bits protect you against.',
+      'Structure a driver in layers, so that only the lowest functions touch registers.',
+      "List what you'd have to add or change to move the driver to a real microcontroller, and where you'd find each fact.",
     ],
     hardware: [
       'None. Every step runs in the browser on Bench-MCU, a fictional simulated microcontroller. Its register map matches no real chip.',
@@ -508,20 +508,28 @@ export default [
       'docs/BENCH_MCU.md: the register map and the supported C subset.',
     ],
     background: [
-      `A **driver** is the small body of code that knows a peripheral's registers so that the rest of the program does not
-have to. Its interface speaks the application's language (\`gpio_write(LED_PIN, true)\`); its implementation speaks the
-datasheet's (\`GPIO_SET = 1u << 5\`). Everything from the lessons on bitwise operations, register manipulation and
-\`volatile\` is used here on a complete, if small, example.
+      `In the lessons you wrote to registers one statement at a time. A real program can't be written that way all the
+way through, because every part of it would need to know bit positions. So that knowledge gets collected in one place.
 
-You will write the driver the way you would for a new chip: read the register description, decide the correct access
-idiom for each register, write one function, test it against the hardware model, and only then build the next layer.`,
+A **driver** is the small body of code that knows a peripheral's registers so that the rest of the program doesn't
+have to. It has two faces. Its interface speaks the application's language (\`gpio_write(LED_PIN, true)\`), and its
+implementation speaks the datasheet's (\`GPIO_SET = 1u << 5\`).
+
+Everything from the lessons on bitwise operations, register manipulation and \`volatile\` gets used here, on an
+example that's small but complete.
+
+You'll write the driver the way you would for a new chip. Read the register description. Decide the correct access
+idiom for each register. Write one function and test it against the hardware model. Only then build the next layer.`,
       {
         t: 'callout',
         kind: 'sim',
         title: 'Bench-MCU is fictional',
-        md: 'The addresses, register names and bit positions below belong to the teaching simulator only. The method transfers to real chips. The numbers do not. The final step of the lab is about exactly that difference.',
+        md: "The addresses, register names and bit positions below belong to the teaching simulator only. The method you'll practise transfers to real chips. The numbers do not. The final step of the lab is about exactly that difference.",
       },
       `### The registers you need
+
+These two tables are your datasheet for the lab. The Access column tells you which idiom each register needs: RW is
+read/write, RO is read-only and WO is write-only.
 
 **GPIO, base \`0x4000_0000\`** (16 pins, bit *n* = pin *n*)
 
@@ -543,14 +551,14 @@ idiom for each register, write one function, test it against the hardware model,
 | \`UART_CTRL\` | 0x08 | RW | bit 0 \`ENABLE\`, bit 1 \`RX_IRQ_EN\` |
 | \`UART_BAUD\` | 0x0C | RW | divisor (stored only; the simulator is not timing-accurate) |
 
-The header that defines \`GPIO_DIR\`, \`UART_DATA\` and the rest as \`(*(volatile uint32_t *)address)\` is included
-automatically in the C lab.`,
+You don't have to define these names yourself. The header that defines \`GPIO_DIR\`, \`UART_DATA\` and the rest as
+\`(*(volatile uint32_t *)address)\` is included automatically in the C lab.`,
     ],
     diagram: [
       {
         t: 'ascii',
         caption:
-          "The assumed board and the driver layers. The simulator's test bench plays the part of the button and the serial terminal.",
+          "On the left is the board we're assuming, and on the right are the driver layers you'll build, from the application down to the registers. The simulator's test bench plays the part of the button and the serial terminal.",
         text: `                 Bench-MCU (simulated)
                +-----------------------+
  3V3 --[pull-up, internal]--+          |
@@ -572,12 +580,16 @@ automatically in the C lab.`,
     steps: [
       {
         title: 'Configure pins: gpio_init',
-        md: `Start with configuration. A pin has a direction and, as an input, an optional pull-up. Before writing code, decide for each register whether the right idiom is a plain write or a read-modify-write, and why.`,
+        md: `We'll start with configuration, because a pin does nothing useful until it has been set up. A pin has a direction and, as an input, an optional pull-up.
+
+Before you write any code, decide for each register whether the right idiom is a plain write or a read-modify-write, and why. The Access column in the register table is where to look.`,
         blocks: [step1],
       },
       {
         title: 'Drive and read pins: gpio_write and gpio_read',
-        md: `Now the data path. The finished \`gpio_init\` from step 1 is included. Note which register each function uses: the output is changed through the set and clear registers, the input is read from the pin-level register, never from the output latch.`,
+        md: `The pins are configured, so now we need the data path: driving an output and reading an input. The finished \`gpio_init\` from step 1 is included for you.
+
+Pay attention to which register each function uses. The output is changed through the set and clear registers. The input is read from the pin-level register, never from the output latch.`,
         blocks: [step2],
       },
       {

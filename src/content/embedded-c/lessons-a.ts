@@ -8,8 +8,7 @@ const cModel: Lesson = {
   id: 'ec-c-model',
   title: 'C for people who already program',
   minutes: 60,
-  summary:
-    `You already program, so this lesson covers what's different in C: what the compiler does with your source, how wide each type really is, and the conversion rules that change your numbers without telling you.`,
+  summary: `You already program, so this lesson covers what's different in C: what the compiler does with your source, how wide each type really is, and the conversion rules that change your numbers without telling you.`,
   skills: ['ec-fixed-width', 'ec-predict-conversions', 'ec-split-header-source'],
   blocks: [
     `## Why C surprises people who already program
@@ -56,7 +55,7 @@ one has its own kind of error message, and the message tells you which step fail
 | Preprocess | \`.c\` + \`.h\` → one translation unit | Pastes in every \`#include\`, expands every \`#define\`, removes \`#if\` branches. Pure text substitution. | \`No such file or directory\` |
 | Compile | translation unit → \`.o\` object file | Checks types, generates machine code for *this file only*. A call to a function in another file is left as a named hole. | \`implicit declaration of function\` |
 | Link | all \`.o\` files → \`.elf\` | Fills the holes with addresses and places code and data at the addresses the linker script names. | \`undefined reference to\` |
-| Convert, flash | \`.elf\` → \`.bin\`/\`.hex\` → chip | Copies the bytes into flash. | — |
+| Convert, flash | \`.elf\` → \`.bin\`/\`.hex\` → chip | Copies the bytes into flash. | (not covered here) |
 
 A **translation unit** is what the preprocessor hands to the compiler: one \`.c\` file with all its headers pasted in.
 
@@ -118,7 +117,7 @@ language to say exactly how big an \`int\` is. It doesn't. For the classic type 
 | \`int\` | at least 16 bits | **2** | 4 | 4 |
 | \`long\` | at least 32 bits | 4 | **4** | **8** |
 | \`long long\` | at least 64 bits | 8 | 8 | 8 |
-| pointer | — | 2 | 4 | 8 |
+| pointer | (none given) | 2 | 4 | 8 |
 
 Look at what the bold cells tell you. \`int\` is not "a 32-bit integer": on a target where \`int\` is 16 bits,
 \`1000 * 60\` overflows. And \`long\` is a different size on your test PC than on the board.
@@ -134,7 +133,7 @@ widths. So embedded code uses the **fixed-width types** from \`<stdint.h>\`, who
 | \`uint8_t\` / \`int8_t\` | 8 bits | 0…255 / −128…127 |
 | \`uint16_t\` / \`int16_t\` | 16 bits | 0…65 535 / −32 768…32 767 |
 | \`uint32_t\` / \`int32_t\` | 32 bits | 0…4 294 967 295 / about ±2.1 × 10⁹ |
-| \`uint64_t\` / \`int64_t\` | 64 bits | — |
+| \`uint64_t\` / \`int64_t\` | 64 bits | (not listed) |
 | \`size_t\` (from \`<stddef.h>\`) | pointer-sized, unsigned | the type of \`sizeof\` and of object sizes |`,
     {
       t: 'callout',
@@ -253,7 +252,7 @@ uint8_t average(uint8_t a, uint8_t b)
         {
           t: '150',
           ok: true,
-          why: 'Both operands are promoted to `int`, so the sum is 300 with nothing lost. The division gives 150, and 150 fits in the `uint8_t` return value. Promotion saved this code. It would break if the operands were `uint32_t` near their maximum, because then there\'s no wider type to promote to.',
+          why: "Both operands are promoted to `int`, so the sum is 300 with nothing lost. The division gives 150, and 150 fits in the `uint8_t` return value. Promotion saved this code. It would break if the operands were `uint32_t` near their maximum, because then there's no wider type to promote to.",
         },
         {
           t: '22',
@@ -521,7 +520,7 @@ int main(void)
       hints: [
         'Start with the multiplication on its own. What type does `adc * 3300` have after promotion on a target where `int` is 16 bits? Can that type represent 13 200 000?',
         "On that target a 16-bit `int` can't represent every `uint16_t` value, so `adc` promotes to `unsigned int`, which is also 16 bits. The multiplication wraps modulo 65 536 before the result is ever widened.",
-        "The type of the *destination* has no effect on how the right-hand side is computed. You need to make one operand 32 bits wide before the multiplication happens.",
+        'The type of the *destination* has no effect on how the right-hand side is computed. You need to make one operand 32 bits wide before the multiplication happens.',
       ],
       solution:
         "The multiplication is carried out in 16-bit `unsigned int`. So 4000 × 3300 = 13 200 000 wraps to 13 200 000 mod 65 536 = 27 264, and 27 264 / 4095 = 6. The assignment to `uint32_t` happens after the damage is done. The fix is `uint32_t mv = (uint32_t)adc * 3300u / 4095u;` (or you can write the constant as `3300UL`). On a 32-bit MCU the original line happens to work because `int` is wide enough there, and that's exactly why this bug survives until the code is ported.",
@@ -572,7 +571,7 @@ typed intermediate variable. Don't let the promotion rules decide for you.`,
         },
         {
           t: 'The function was called before it was declared',
-          why: "The compiler would catch that as an implicit declaration, one step before the linker runs. This message came from the linker.",
+          why: 'The compiler would catch that as an implicit declaration, one step before the linker runs. This message came from the linker.',
         },
         {
           t: 'The return type in the header does not match the definition',
@@ -741,7 +740,7 @@ Two operators do all the work:
 | Operator | Reads as | Example | Result |
 |---|---|---|---|
 | \`&x\` | "address of \`x\`" | \`uint32_t *p = &x;\` | \`p\` now holds the address where \`x\` is stored |
-| \`*p\` | "the object \`p\` points to" (dereference) | \`*p = 7;\` | writes 7 into the object at that address — here, \`x\` |
+| \`*p\` | "the object \`p\` points to" (dereference) | \`*p = 7;\` | writes 7 into the object at that address, which here is \`x\` |
 
 Following a pointer to the object it points at is called **dereferencing** it.
 
@@ -785,7 +784,7 @@ void led_on(void)
       'reviewed',
       {
         caption:
-          "This is written against docs/BENCH_MCU.md. It compiles on a PC, but if you ran it there it would crash, because address 0x40000004 is only a register on Bench-MCU. You can try it in the lab below.",
+          'This is written against docs/BENCH_MCU.md. It compiles on a PC, but if you ran it there it would crash, because address 0x40000004 is only a register on Bench-MCU. You can try it in the lab below.',
         explain: [
           {
             lines: '7',
@@ -1227,7 +1226,7 @@ be able to name the object it points at and say when that object stops existing.
         },
         {
           t: '1 and 8',
-          why: "Those are the sizes of the objects pointed at, which is what `sizeof(*p)` gives you. The question asks about the pointers themselves.",
+          why: 'Those are the sizes of the objects pointed at, which is what `sizeof(*p)` gives you. The question asks about the pointers themselves.',
         },
         {
           t: '8 and 8',
@@ -1347,8 +1346,7 @@ const ptrArith: Lesson = {
   id: 'ec-pointer-arithmetic',
   title: 'Pointer arithmetic and arrays',
   minutes: 65,
-  summary:
-    `Adding to a pointer moves it by whole elements. An array is contiguous memory with no length attached, so keeping every access inside the bounds is your job.`,
+  summary: `Adding to a pointer moves it by whole elements. An array is contiguous memory with no length attached, so keeping every access inside the bounds is your job.`,
   skills: ['ec-pointer-arith', 'ec-bounds'],
   blocks: [
     `## Why array bounds are your job
@@ -1372,8 +1370,7 @@ uint32_t checksum(const uint8_t *data)
 `,
       'pseudo',
       {
-        caption:
-          'Whatever the frame length, this always sums exactly 4 bytes on a 32-bit MCU (8 on a 64-bit PC).',
+        caption: 'Whatever the frame length, this always sums exactly 4 bytes on a 32-bit MCU (8 on a 64-bit PC).',
       },
     ),
     `To see why, you need three things, and we'll take them in order: what an array is in C, what happens to it when you
@@ -1524,7 +1521,7 @@ For strings, remember the terminating zero byte. A 7-character name needs an 8-b
         },
         {
           t: '0x2000_001C',
-          why: "That would be right for a 4-byte element such as `uint32_t`. Check the size of the type this pointer refers to.",
+          why: 'That would be right for a 4-byte element such as `uint32_t`. Check the size of the type this pointer refers to.',
         },
         {
           t: '0x2000_0040',
@@ -1532,7 +1529,7 @@ For strings, remember the terminating zero byte. A 7-character name needs an 8-b
         },
       ],
       reveal:
-        "This scaling is why casting a pointer to a different type changes what `+ 1` means. When you need to work byte by byte, you do it through a `uint8_t *`.",
+        'This scaling is why casting a pointer to a different type changes what `+ 1` means. When you need to work byte by byte, you do it through a `uint8_t *`.',
     },
     clab({
       title: 'Read: steps, sizes and bytes',
@@ -1924,7 +1921,10 @@ void show(uint16_t table[8])
           t: '8',
           why: "You'd get 8 from the element count or from a 64-bit pointer size, and neither applies on this target.",
         },
-        { t: '2', why: "That would be `sizeof(table[0])`, the size of one element. `sizeof(table)` isn't asking about an element." },
+        {
+          t: '2',
+          why: "That would be `sizeof(table[0])`, the size of one element. `sizeof(table)` isn't asking about an element.",
+        },
       ],
     },
     {
@@ -2024,8 +2024,7 @@ const bitwise: Lesson = {
   id: 'ec-bitwise',
   title: 'Bitwise operations',
   minutes: 50,
-  summary:
-    `How to use AND, OR, XOR, NOT and shifts on fixed-width values, the traps that come with signed operands, and how to read hexadecimal without a calculator.`,
+  summary: `How to use AND, OR, XOR, NOT and shifts on fixed-width values, the traps that come with signed operands, and how to read hexadecimal without a calculator.`,
   skills: ['ec-bitwise-ops', 'ec-hex-fluency'],
   blocks: [
     `## Why firmware works on individual bits
@@ -2071,8 +2070,8 @@ the whole pattern left or right.
 | \`a | b\` | OR | at least one bit is 1 | force selected bits to 1 |
 | \`a ^ b\` | XOR | the bits differ | flip selected bits; compare |
 | \`~a\` | NOT | the bit is 0 | build the inverse of a mask |
-| \`a << n\` | left shift | — | move a value up to a bit position; multiply by 2ⁿ |
-| \`a >> n\` | right shift | — | bring a field down to bit 0; divide unsigned by 2ⁿ |
+| \`a << n\` | left shift | (bits move, so no per-bit rule) | move a value up to a bit position; multiply by 2ⁿ |
+| \`a >> n\` | right shift | (bits move, so no per-bit rule) | bring a field down to bit 0; divide unsigned by 2ⁿ |
 
 Don't confuse these with the logical operators \`&&\`, \`||\` and \`!\`. Those treat each operand as one true/false
 value. So \`0x04 & 0x01\` is 0, because the two values share no bits, while \`0x04 && 0x01\` is 1, because both are
@@ -2418,7 +2417,7 @@ int main(void)
         'Now place each digit. The rightmost digit covers bits 3:0, the next one bits 7:4, then 11:8, then 15:12.',
       ],
       solution:
-        "The digit `4` is in the second position from the right (bits 7:4) and is `0100`, so bit 6 is set. The digit `A` is in the fourth position (bits 15:12) and is `1010`, so bits 15 and 13 are set. That gives the answer: bits 6, 13 and 15.",
+        'The digit `4` is in the second position from the right (bits 7:4) and is `0100`, so bit 6 is set. The digit `A` is in the fourth position (bits 15:12) and is `1010`, so bits 15 and 13 are set. That gives the answer: bits 6, 13 and 15.',
       answer: {
         type: 'text',
         accept: ['^\\D*6\\D+13\\D+15\\D*$', '^\\D*15\\D+13\\D+6\\D*$'],
@@ -2565,7 +2564,10 @@ On a 32-bit MCU the version without casts happens to work for three bytes, and t
           t: '0 and 0',
           why: "Logical operators don't look at individual bits. Any non-zero operand counts as true.",
         },
-        { t: '1 and 6', why: "You'd get 6 from the bitwise OR of the two values, which isn't one of the operators asked about." },
+        {
+          t: '1 and 6',
+          why: "You'd get 6 from the bitwise OR of the two values, which isn't one of the operators asked about.",
+        },
         { t: '6 and 0', why: "`&&` always produces 0 or 1. It never combines the operands' bits." },
       ],
     },

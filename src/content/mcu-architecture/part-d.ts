@@ -484,21 +484,30 @@ Here's the answer, step by step:
     blocks: [
       `## Why the exception model matters
 
-Arm Cortex-M is the CPU architecture of two course platforms: the Cortex-M4F in the MAX78000 and the Cortex-M0+ in
-the MSPM0L2228. Its register set, its two stack pointers and its exception model determine how interrupts are entered
-and what a debugger shows after a crash. For example, after a fault the debugger halts in a function called
-\`HardFault_Handler\`, the call stack shows only that one function, and LR holds \`0xFFFF_FFF9\`, which is not an
-address in the program. Where the processor was when the fault happened is recorded in memory, and finding it
-requires knowing where the core put it.`,
+Arm Cortex-M is the CPU architecture of two course platforms: the Cortex-M4F in the MAX78000 and the Cortex-M0+
+in the MSPM0L2228. Earlier lessons used pieces of it, such as the vector table and the stack. Here we look at the
+core as a whole: its register set, its two stack pointers and its exception model. Together they determine how
+interrupts are entered and what a debugger shows you after a crash.
 
-      `## Theory
+That second point is the practical reason to learn this. Picture the situation after a fault. The debugger halts
+in a function called \`HardFault_Handler\`. The call stack shows only that one function. LR holds \`0xFFFF_FFF9\`,
+which isn't an address in the program.
+
+So where was the processor when the fault happened? That's recorded in memory, and you can only find it if you
+know where the core put it. By the end of this lesson you'll be able to.`,
+
+      `## The core, piece by piece
 
 ### Registers
 
+A Cortex-M has sixteen core registers, \`r0\` to \`r15\`, and a few special ones. The calling convention gives
+each a role. **Caller-saved** means a called function may overwrite the register, so the caller must save it if
+it still needs the value. **Callee-saved** means the called function must hand the register back unchanged.
+
 | Register | Role |
 |---|---|
-| \`r0\`–\`r3\` | Arguments and return value; a called function may overwrite them (caller-saved) |
-| \`r4\`–\`r11\` | Must be preserved by a called function (callee-saved) |
+| \`r0\` to \`r3\` | Arguments and return value; a called function may overwrite them (caller-saved) |
+| \`r4\` to \`r11\` | Must be preserved by a called function (callee-saved) |
 | \`r12\` | Scratch (caller-saved) |
 | \`r13\` = **SP** | Stack pointer. Two physical registers exist, **MSP** and **PSP**; one is visible as SP at any time |
 | \`r14\` = **LR** | Link register: return address after \`bl\`; holds an \`EXC_RETURN\` code inside a handler |
@@ -508,27 +517,39 @@ requires knowing where the core put it.`,
 | \`BASEPRI\`, \`FAULTMASK\` | Finer masking; ARMv7-M only |
 | \`CONTROL\` | Selects PSP or MSP in thread mode, and privileged or unprivileged thread mode |
 
-**Thumb.** Cortex-M executes only the Thumb instruction set: mostly 16-bit encodings for code density, with 32-bit
-encodings mixed in (Thumb-2). ARMv6-M (Cortex-M0+) has the 16-bit set plus a handful of 32-bit instructions (such as
-\`bl\` and the system-register access instructions). ARMv7-M (Cortex-M3/M4) has the full Thumb-2 set, including
-hardware divide, bit-field instructions and conditional execution with \`it\` blocks. Low registers \`r0\`–\`r7\` are
-reachable by all 16-bit instructions; \`r8\`–\`r12\` only by some, which is why compilers for the M0+ prefer the low
+**Thumb.** Cortex-M executes only the **Thumb** instruction set. Most Thumb instructions have 16-bit encodings,
+which keeps code small, with 32-bit encodings mixed in (Thumb-2). The two course cores differ in how much of it
+they have:
+
+- ARMv6-M (Cortex-M0+) has the 16-bit set plus a handful of 32-bit instructions (such as \`bl\` and the
+  system-register access instructions).
+- ARMv7-M (Cortex-M3/M4) has the full Thumb-2 set, including hardware divide, bit-field instructions and
+  conditional execution with \`it\` blocks.
+
+One more detail explains something you'll see in compiler output. The low registers \`r0\` to \`r7\` are reachable
+by all 16-bit instructions, but \`r8\` to \`r12\` only by some. That's why compilers for the M0+ prefer the low
 ones.
 
 ### Modes and stacks
 
-- **Thread mode**: normal code. Entered at reset.
-- **Handler mode**: entered for any exception; always privileged, always uses MSP.
+The core is always in one of two modes:
 
-Thread mode can use either stack pointer. Bare-metal firmware uses MSP for everything. An RTOS gives each task its
-own stack on **PSP** and keeps MSP for the kernel and interrupts, so a task's stack overflow cannot directly
-destroy the stack that handlers run on.
+- **Thread mode** is for normal code. The core enters it at reset.
+- **Handler mode** is entered for any exception. It is always privileged and always uses MSP.
+
+Now the two stack pointers from the register table make sense. Handler mode always uses MSP, but thread mode can
+use either one. Bare-metal firmware uses MSP for everything. An RTOS gives each task its own stack on **PSP**
+and keeps MSP for the kernel and interrupts. That way a task's stack overflow can't directly destroy the stack
+that handlers run on.
 
 ### Exceptions
 
-"Exception" is the Arm term for anything that diverts execution through the vector table: reset, faults, system
-calls, and interrupts. Numbers 1–15 are defined by Arm; 16 and up are the chip's peripheral interrupts, managed by
-the **NVIC** (nested vectored interrupt controller), which is part of the core, not a vendor peripheral.
+**Exception** is the Arm term for anything that diverts execution through the vector table: reset, faults,
+system calls, and interrupts. So an interrupt is one kind of exception.
+
+Each exception has a number. Numbers 1 to 15 are defined by Arm. Numbers 16 and up are the chip's peripheral
+interrupts, managed by the **NVIC** (nested vectored interrupt controller). The NVIC is part of the core, not a
+vendor peripheral, so it works the same way on every Cortex-M chip.
 
 | No. | Name | Purpose |
 |---|---|---|
@@ -539,42 +560,53 @@ the **NVIC** (nested vectored interrupt controller), which is part of the core, 
 | 11 | SVCall | \`svc\` instruction: system call into an OS |
 | 14 | PendSV | Software-requested; an RTOS gives it the lowest priority and uses it for context switches |
 | 15 | SysTick | The core's 24-bit down-counting system timer (optional on ARMv6-M cores; check the device header) |
-| 16+ | IRQ0… | Peripheral interrupts |
+| 16+ | IRQ0 and up | Peripheral interrupts |
 
 ### Priority rules
 
-Priority is a number; **lower is more urgent**. Reset, NMI and HardFault have fixed negative priorities (−3, −2, −1)
-and so always win. Everything else has a configurable priority that is 0 after reset. Chips implement only the top
-bits of each 8-bit priority field: 2 bits on ARMv6-M (four levels, as on the MSPM0L2228), and from 3 to 8 bits on
-ARMv7-M as the chip maker chooses.
+What happens when two exceptions want the CPU at once? Each has a priority, and the priority is a number where
+**lower is more urgent**.
 
-- A pending exception **preempts** the running handler only if its priority is strictly higher (numerically lower).
-  Equal priority never preempts.
-- If several exceptions of the same priority are pending at once, the one with the **lowest exception number** is
-  taken first. That decides the order only; the other still waits for the first handler to return.
+Reset, NMI and HardFault have fixed negative priorities (−3, −2, −1), so they always win. Everything else has a
+configurable priority that is 0 after reset.
+
+There's a catch in how the number is stored. Each priority field is 8 bits wide, but chips implement only the
+top bits of it: 2 bits on ARMv6-M (four levels, as on the MSPM0L2228), and from 3 to 8 bits on ARMv7-M as the
+chip maker chooses.
+
+With that in place, the rules are:
+
+- A pending exception **preempts** the running handler only if its priority is strictly higher (numerically
+  lower). Equal priority never preempts.
+- If several exceptions of the same priority are pending at once, the one with the **lowest exception number**
+  is taken first. That decides the order only. The other still waits for the first handler to return.
 - On ARMv7-M the priority value can be split into a *group* (preemption) priority and a *subpriority* by the
-  \`PRIGROUP\` field of the \`AIRCR\` register. Only the group priority decides preemption; the subpriority only orders
-  exceptions that are pending together. ARMv6-M has no such split.
-- \`PRIMASK\` = 1 holds off everything with a configurable priority; NMI and HardFault still get through. \`BASEPRI\`
-  (ARMv7-M) holds off only exceptions whose priority value is numerically equal to or greater than the value written,
-  leaving the more urgent ones live; writing 0 to it disables the masking.
+  \`PRIGROUP\` field of the \`AIRCR\` register. Only the group priority decides preemption. The subpriority only
+  orders exceptions that are pending together. ARMv6-M has no such split.
+- \`PRIMASK\` = 1 holds off everything with a configurable priority. NMI and HardFault still get through.
+- \`BASEPRI\` (ARMv7-M) is more selective. It holds off only exceptions whose priority value is numerically equal
+  to or greater than the value written, which leaves the more urgent ones live. Writing 0 to it disables the
+  masking.
 
 ### Exception entry: the stack frame
 
-When an exception is taken, the hardware:
+The interrupts lesson said the CPU saves some registers for you when an interrupt arrives. Here is exactly what
+a Cortex-M does. When an exception is taken, the hardware:
 
 1. Pushes eight words onto the stack in use (MSP or PSP), in the fixed layout below.
 2. Reads the vector and loads PC.
-3. Sets LR to an **EXC_RETURN** value that records which stack was used and which mode to return to.
+3. Sets LR to an **EXC_RETURN** value, a special code that records which stack was used and which mode to return
+   to.
 4. Switches to handler mode and MSP.
 
-The *layout* of the frame in memory is defined by the architecture and is what you rely on. The order in which the
-core performs the eight bus writes is not, and the stacking and the vector read can overlap in time.`,
+Be careful about what you rely on here. The *layout* of the frame in memory is defined by the architecture, and
+you can depend on it. The order in which the core performs the eight bus writes is not defined, and the stacking
+and the vector read can overlap in time.`,
 
       {
         t: 'ascii',
         caption:
-          'Basic exception stack frame (no floating-point context). SP points at the stacked r0 on handler entry.',
+          'The basic exception stack frame, with no floating-point context. On entry to the handler, SP points at the stacked r0.',
         text: R`  higher addresses    (stack contents before the exception)
         SP + 0x1C      xPSR      <- status at the moment of the exception
         SP + 0x18      PC        <- return address. Interrupt: the next instruction to run.
@@ -593,35 +625,44 @@ core performs the eight bus writes is not, and the stacking and the vector read 
   Bit 2 of the value: 0 = frame on MSP, 1 = frame on PSP.  Bit 3: 0 = return to handler mode, 1 = thread mode.`,
       },
 
-      `The handler returns with an ordinary function return. Loading an \`EXC_RETURN\` value into PC while in handler
-mode is what tells the core to pop the frame and resume. The stacked registers are exactly the caller-saved set, so
-handlers are plain C functions.
+      `How does the handler get back? With an ordinary function return. A function returns by loading LR into PC,
+and in a handler LR holds an \`EXC_RETURN\` value. Loading that value into PC while in handler mode is what tells
+the core to pop the frame and resume.
+
+Look at which registers were stacked: they are exactly the caller-saved set. A C function is already required
+to preserve the rest. That's why handlers on a Cortex-M are plain C functions, with no special entry or exit
+code.
 
 Two details matter when you decode a frame by hand:
 
 - **Alignment padding.** The C calling convention wants SP to be a multiple of 8 at a function boundary, but an
-  interrupt can arrive when it is only a multiple of 4. The core then pushes one extra padding word first and records
-  the fact in **bit 9 of the stacked xPSR**. The eight words are still at SP + 0 to SP + 0x1C on handler entry; what
-  changes is that the interrupted code's SP was SP + 0x24 rather than SP + 0x20. (Always on for ARMv6-M; on ARMv7-M it
-  is controlled by the \`STKALIGN\` bit of the \`CCR\` register, which is set by default on the Cortex-M4.)
-- **Floating-point context.** With an FPU in use (Cortex-M4F), the frame is extended above xPSR with \`s0\`–\`s15\`,
-  the floating-point status word and one reserved word: 26 words instead of 8. The \`EXC_RETURN\` value then has bit 4
-  clear (\`0xFFFF_FFE1\`, \`…E9\`, \`…ED\` instead of \`…F1\`, \`…F9\`, \`…FD\`). **Lazy stacking** reserves the space
-  but only writes the floating-point registers if the handler actually uses the FPU, keeping latency low.`,
+  interrupt can arrive when it is only a multiple of 4. The core then pushes one extra padding word first and
+  records the fact in **bit 9 of the stacked xPSR**. The eight words are still at SP + 0 to SP + 0x1C on handler
+  entry. What changes is that the interrupted code's SP was SP + 0x24 rather than SP + 0x20. (This is always on
+  for ARMv6-M. On ARMv7-M it is controlled by the \`STKALIGN\` bit of the \`CCR\` register, which is set by default
+  on the Cortex-M4.)
+- **Floating-point context.** With an FPU in use (Cortex-M4F), the frame is extended above xPSR with \`s0\` to
+  \`s15\`, the floating-point status word and one reserved word. That makes 26 words instead of 8. The
+  \`EXC_RETURN\` value then has bit 4 clear (\`0xFFFF_FFE1\`, \`…E9\`, \`…ED\` instead of \`…F1\`, \`…F9\`, \`…FD\`).
+  **Lazy stacking** reserves the space but only writes the floating-point registers if the handler actually uses
+  the FPU, which keeps latency low.`,
 
       {
         t: 'widget',
         name: 'interrupt-flow',
         props: { arch: 'cortex-m' },
         title: 'Entry, nesting and return',
-        caption: 'Run the nested-priority case. Note the EXC_RETURN value in LR at each level and say what it means.',
+        caption:
+          'Run the nested-priority case. At each level, note the EXC_RETURN value in LR and say out loud what it means.',
       },
 
       `## Worked example: where did it fault?
 
-Take the HardFault described at the start of this lesson. LR = \`0xFFFF_FFF9\` means "thread mode, frame on MSP". So the frame is at MSP. With the
-core halted on the *first* instruction of the handler (before the handler's own prologue has pushed anything and
-moved SP), the debugger shows:
+Now we can solve the HardFault described at the start of this lesson.
+
+Start with LR. The value \`0xFFFF_FFF9\` means "thread mode, frame on MSP", so the frame is at MSP. Suppose the
+core is halted on the *first* instruction of the handler, before the handler's own prologue has pushed anything
+and moved SP. The debugger shows:
 
 \`\`\`
 (gdb) x/8xw $msp
@@ -629,19 +670,25 @@ moved SP), the debugger shows:
 0x20007fa8:  0x00000000  0x0800123d  0x08001a52  0x61000000
 \`\`\`
 
-Reading it against the frame layout: r0 = 0, r1 = \`0x2000_0410\`, r2 = \`0x40\`, r3 = \`0xA\`, r12 = 0,
-LR = \`0x0800_123D\`, **PC = \`0x0800_1A52\`**, xPSR = \`0x6100_0000\`.
+Those are the eight words of the frame, in order. Reading them against the frame layout gives r0 = 0,
+r1 = \`0x2000_0410\`, r2 = \`0x40\`, r3 = \`0xA\`, r12 = 0, LR = \`0x0800_123D\`, **PC = \`0x0800_1A52\`**,
+xPSR = \`0x6100_0000\`. Now let's see what each one tells us.
 
-- The faulting instruction is at \`0x0800_1A52\`. Ask the debugger: \`info line *0x08001a52\` or look it up in the
-  disassembly. Suppose it is a \`strb\` through \`r0\` inside \`memcpy\`.
-- \`memcpy(dest, src, n)\` receives its arguments in r0, r1, r2. r0, the destination, is 0: a copy of \`0x40\` bytes
-  from \`0x2000_0410\` to a null pointer. On this (hypothetical) chip nothing writable is mapped at address 0, so the
-  first store raised a bus error.
-- The stacked LR, \`0x0800_123D\`, is where \`memcpy\` was called from (clear bit 0): that names the guilty caller.
-- xPSR has the Thumb bit (bit 24) set, an exception number of 0 (the fault happened in thread mode), and bit 9 clear
-  (no padding word, so the interrupted code's SP was \`0x2000_7F98 + 0x20 = 0x2000_7FB8\`).
+- **The stacked PC.** The faulting instruction is at \`0x0800_1A52\`. Ask the debugger with
+  \`info line *0x08001a52\`, or look the address up in the disassembly. Suppose it is a \`strb\` through \`r0\`
+  inside \`memcpy\`.
+- **r0, r1 and r2.** \`memcpy(dest, src, n)\` receives its arguments in r0, r1, r2. And r0, the destination, is 0.
+  So this was a copy of \`0x40\` bytes from \`0x2000_0410\` to a null pointer. On this (hypothetical) chip nothing
+  writable is mapped at address 0, so the first store raised a bus error.
+- **The stacked LR.** \`0x0800_123D\` is where \`memcpy\` was called from (clear bit 0 to get the address). That
+  names the guilty caller.
+- **xPSR.** It has the Thumb bit (bit 24) set and an exception number of 0, which means the fault happened in
+  thread mode. Bit 9 is clear, so there's no padding word, and the interrupted code's SP was
+  \`0x2000_7F98 + 0x20 = 0x2000_7FB8\`.
 
-On an ARMv7-M core the System Control Block has fault status registers that say more:
+From eight words we have the faulting instruction, the bad argument and the caller.
+
+On an ARMv7-M core you can learn more. The System Control Block has fault status registers:
 
 | Register | Address | What it tells you |
 |---|---|---|
@@ -650,11 +697,17 @@ On an ARMv7-M core the System Control Block has fault status registers that say 
 | \`MMFAR\` | \`0xE000_ED34\` | The address that violated the MPU, valid only while \`MMARVALID\` (CFSR bit 7) is set |
 | \`BFAR\` | \`0xE000_ED38\` | The address of a precise bus error, valid only while \`BFARVALID\` (CFSR bit 15) is set |
 
-For an *imprecise* bus error (typically a buffered write that failed after the CPU had moved on) the stacked PC is a
-few instructions past the culprit and \`BFAR\` is not valid. The CFSR bits are sticky and are cleared by writing 1 to
-them, so read them in the fault handler and clear them afterwards. ARMv6-M has none of these registers; the stacked
-frame is all the evidence there is. The \`debug-session\` tool in the debugging section lets you practise this on a
-simulated target.`,
+Three cautions go with that table.
+
+First, bus errors come in two kinds. For an *imprecise* bus error (typically a buffered write that failed after
+the CPU had moved on), the stacked PC is a few instructions past the culprit and \`BFAR\` is not valid.
+
+Second, the CFSR bits are sticky and are cleared by writing 1 to them. So read them in the fault handler and
+clear them afterwards.
+
+Third, ARMv6-M has none of these registers. On the Cortex-M0+ the stacked frame is all the evidence there is.
+
+The \`debug-session\` tool in the debugging section lets you practise this on a simulated target.`,
 
       {
         t: 'predict',
@@ -662,7 +715,7 @@ simulated target.`,
         choices: [
           {
             t: 'It works the same way: both are little-endian Arm cores',
-            why: 'Byte order is the same, but this access also has an alignment property. Do both architectures treat that the same?',
+            why: 'The byte order is the same, yes. But this access also has an alignment property. Do both architectures treat that the same way?',
           },
           {
             t: 'The Cortex-M0+ takes a HardFault at that line',

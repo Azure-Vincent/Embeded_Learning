@@ -81,16 +81,20 @@ lessons.push({
   id: 'esp-l-arch',
   title: 'ESP32 architecture, variants and pins',
   minutes: 40,
-  summary: 'What is inside the metal can, how the family members differ, and which pins will bite you.',
+  summary: `We'll look at what's inside the metal can, how the family members differ, and which pins will cause you trouble.`,
   skills: ['esp-choose-chip', 'esp-pin-plan'],
   blocks: [
     `## Why pin choice depends on the chip
 
-"An ESP32" can mean a chip, a module that carries the chip, or a dev board that carries the module, and the chip family has several members with different CPUs and radios. This lesson covers what each level contains, how the family members differ, where the memory regions are, and which pins are restricted. The pin restrictions are facts about the chip that no compiler checks: some pins are sampled at reset to decide how to boot, and some pins have no output driver and no pull resistors at all. Pin choice is therefore a design step.
+When someone says "an ESP32", they might mean a chip, a module that carries the chip, or a dev board that carries the module. On top of that, the chip family has several members with different CPUs and radios. In this lesson we'll go through what each level contains, how the family members differ, where the memory regions are, and which pins are restricted.
 
-For example, take a classic ESP32 dev board with a push button from GPIO12 to ground with a 10 kΩ pull-up to 3.3 V, and a light sensor on GPIO35 that relies on the internal pull-up. The board never starts the program, and with the button removed it boots but the sensor input reads noise. The C code is correct in both cases; the faults come from the two pin choices.`,
+The pin restrictions deserve the most attention, because they're facts about the chip that no compiler checks. Some pins are sampled at reset to decide how the chip boots. Some pins have no output driver and no pull resistors at all. So choosing pins is a design step, and you do it before you write code.
 
-    `## Chip, module, dev board
+Here's an example of what goes wrong. Take a classic ESP32 dev board with a push button from GPIO12 to ground with a 10 kΩ pull-up to 3.3 V, and a light sensor on GPIO35 that relies on the internal pull-up. The board never starts the program. With the button removed it boots, but the sensor input reads noise.
+
+The C code is correct in both cases. Both faults come from the two pin choices, and by the end of the lesson you'll be able to say exactly why.`,
+
+    `## Chip, module and dev board: three things with one name
 
 Three different things are all called "an ESP32":
 
@@ -100,20 +104,20 @@ Three different things are all called "an ESP32":
 | Module | A small PCB under a metal shield | ESP32-WROOM-32E, ESP32-S3-WROOM-1 | SPI flash, crystal, antenna and matching, RF certification |
 | Dev board | A module on a larger PCB | ESP32-DevKitC, ESP32-S3-DevKitC-1 | USB connector, 3.3 V regulator, BOOT and EN buttons, auto-reset circuit, pin headers |
 
-The module is why some chip pins are not available to you: the flash chip inside the can is wired to them. The dev board is why flashing "just works": a small circuit lets the PC pull the reset and boot pins through the USB-UART chip's control lines.
+Each level explains something you'll run into. The module is why some chip pins aren't available to you: the flash chip inside the can is wired to them. The dev board is why flashing works without you touching any buttons: a small circuit lets the PC pull the reset and boot pins through the USB-UART chip's control lines.
 
-To find out which USB-UART chip, which LED pin and which boot button your board has, read the board's schematic or user guide. These are properties of the board, not of the ESP32, and they differ between vendors.`,
+Which USB-UART chip does your board have, which pin drives its LED, and which button is the boot button? To find out, read the board's schematic or user guide. These are properties of the board, not of the ESP32, and they differ between vendors.`,
 
     {
       t: 'widget',
       name: 'mcu-block-diagram',
       props: { platform: 'esp32' },
-      caption: 'Click through the blocks of an ESP32. Notice that program flash sits outside the chip, behind a cache.',
+      caption: `Click through the blocks of an ESP32. Look for the program flash: it sits outside the chip, behind a cache.`,
     },
 
-    `## The family
+    `## How the family members differ
 
-Espressif reuses the name ESP32 for chips with different CPUs. The differences that matter when choosing one:
+Espressif reuses the name ESP32 for chips with different CPUs. These are the differences that matter when you choose one:
 
 | Chip | CPU | Cores | Max CPU clock | Radio | USB |
 |---|---|---|---|---|---|
@@ -122,54 +126,56 @@ Espressif reuses the name ESP32 for chips with different CPUs. The differences t
 | ESP32-C3 | RISC-V | 1 | 160 MHz | Wi-Fi + Bluetooth LE | USB Serial/JTAG |
 | ESP32-C6 | RISC-V | 1 | 160 MHz | Wi-Fi + Bluetooth LE + IEEE 802.15.4 | USB Serial/JTAG |
 
-Two more you will meet: the ESP32-S2 (single-core Xtensa, Wi-Fi only, USB OTG) and the ESP32-H2 (RISC-V, Bluetooth LE and 802.15.4, no Wi-Fi). Confirm details for those in their datasheets before designing with them.
+You'll meet two more: the ESP32-S2 (single-core Xtensa, Wi-Fi only, USB OTG) and the ESP32-H2 (RISC-V, Bluetooth LE and 802.15.4, no Wi-Fi). Confirm the details for those in their datasheets before you design with them.
 
-What this means in practice:
+Here's what the table means in practice:
 
-- **Xtensa vs RISC-V** changes the toolchain (LX6 and LX7 are two generations of the Xtensa core and share one), the register names in a crash dump and the interrupt architecture. Your C source for the ESP-IDF drivers is the same.
-- **Two cores** means two tasks really do run at the same instant. Bugs that hide on a single core appear.
-- **USB Serial/JTAG** is a fixed-function block that gives you a serial console, flashing and JTAG debugging over one USB cable with no extra chip. Its D+/D- pins are fixed: GPIO19/18 on the C3, GPIO20/19 on the S3, GPIO13/12 on the C6. Using those pins as GPIO disconnects it.
+- **Xtensa vs RISC-V** is the CPU architecture. It changes the toolchain (LX6 and LX7 are two generations of the Xtensa core and share one), the register names you see in a crash dump, and the interrupt architecture. Your C source for the ESP-IDF drivers is the same either way.
+- **Two cores** means two tasks really do run at the same instant. Bugs that stay hidden on a single core show up.
+- **USB Serial/JTAG** is a fixed-function block that gives you a serial console, flashing and JTAG debugging over one USB cable with no extra chip. Its D+/D- pins are fixed: GPIO19/18 on the C3, GPIO20/19 on the S3, GPIO13/12 on the C6. If you use those pins as GPIO, you disconnect it.
 - Only the original ESP32 has Bluetooth Classic as well as LE.`,
 
     {
       t: 'widget',
       name: 'platform-compare',
-      caption: 'Compare the ESP32 with the two eCTF microcontrollers used later in the course.',
+      caption: `Compare the ESP32 with the two eCTF microcontrollers you'll use later in the course.`,
     },
 
-    `## Pins on the original ESP32
+    `## Which pins are restricted on the original ESP32
 
 These rules are for the ESP32 (for example in an ESP32-WROOM-32E module). Other family members have different lists.
 
 | Pins | Restriction | Why |
 |---|---|---|
 | GPIO0, 2, 5, 12, 15 | **Strapping pins** | Sampled at reset to choose boot mode, flash voltage and boot log behaviour |
-| GPIO6–11 | Do not use | Wired to the module's SPI flash |
+| GPIO6 to 11 | Do not use | Wired to the module's SPI flash |
 | GPIO16, 17 | Unavailable on modules with PSRAM | Used for the PSRAM chip |
-| GPIO34–39 | **Input only**, no internal pull-up or pull-down | These pads have no output driver and no pull resistors |
-| GPIO12–15 | JTAG | Free unless you attach a JTAG debugger |
-| ADC2 pins | Not usable for ADC while Wi-Fi is on | Wi-Fi uses ADC2; use ADC1 (GPIO32–39) |
+| GPIO34 to 39 | **Input only**, no internal pull-up or pull-down | These pads have no output driver and no pull resistors |
+| GPIO12 to 15 | JTAG | Free unless you attach a JTAG debugger |
+| ADC2 pins | Not usable for ADC while Wi-Fi is on | Wi-Fi uses ADC2; use ADC1 (GPIO32 to 39) |
 | GPIO1, 3 | UART0 TX/RX | The console and flashing port on most dev boards |
 
-A strapping pin is an ordinary GPIO after boot. The danger is what your circuit does to it **during reset**. GPIO0 held low at reset puts the chip in download mode, waiting for a flashing tool. GPIO12 (MTDI) selects the flash supply voltage: on a module with 3.3 V flash, pulling it high at reset selects 1.8 V and the flash cannot be read, so boot fails. The full strapping table is in the datasheet's "Strapping pins" section.
+The first row needs explaining. A **strapping pin** is a pin the chip reads once, at reset, to decide how to start up. After boot it's an ordinary GPIO. The danger is what your circuit does to it **during reset**.
 
-That explains both faults in the example at the start of this lesson. The 10 kΩ pull-up on GPIO12 held it high at reset, and GPIO35 has no internal pull-up to enable, so it floated.`,
+Two of them matter most. GPIO0 held low at reset puts the chip in download mode, where it waits for a flashing tool instead of running your program. GPIO12 (MTDI) selects the flash supply voltage: on a module with 3.3 V flash, pulling it high at reset selects 1.8 V, the flash can't be read, and boot fails. The full strapping table is in the datasheet's "Strapping pins" section.
+
+Now we can explain both faults in the example at the start of this lesson. The 10 kΩ pull-up on GPIO12 held it high at reset, so the chip chose the wrong flash voltage and never booted. And GPIO35 has no internal pull-up to enable, so the sensor input floated.`,
 
     {
       t: 'callout',
       kind: 'hw',
-      md: `**ESP32-S3 differs.** Its strapping pins are GPIO0, GPIO3, GPIO45 and GPIO46, its flash occupies a different pin range (and more pins with octal flash/PSRAM modules), and it has no input-only pins. Do not carry the ESP32 list across: open the S3 datasheet's pin overview and the module datasheet for the module you actually have.`,
+      md: `**The ESP32-S3 is different.** Its strapping pins are GPIO0, GPIO3, GPIO45 and GPIO46. Its flash occupies a different pin range (and more pins with octal flash/PSRAM modules), and it has no input-only pins. Don't carry the ESP32 list across: open the S3 datasheet's pin overview and the module datasheet for the module you actually have.`,
     },
 
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**Using GPIO6–11 because the header exposes them.** Some ESP32 dev boards bring the flash pins out to the headers. Driving them corrupts flash access, and the usual result is an immediate crash or a reset loop the moment \`gpio_config()\` runs. If a pin is labelled CLK, CMD, SD0–SD3 or D0–D3, leave it alone.`,
+      md: `**Using GPIO6 to 11 because the header exposes them.** Some ESP32 dev boards bring the flash pins out to the headers, which makes them look available. They aren't. Driving them corrupts flash access, and the usual result is an immediate crash or a reset loop the moment \`gpio_config()\` runs. If a pin is labelled CLK, CMD, SD0 to SD3 or D0 to D3, leave it alone.`,
     },
 
     `## Where the memory is
 
-The ESP32's address space is fixed by the hardware. A few ranges are worth recognising on sight, because they appear in every crash dump:
+The ESP32's address space is fixed by the hardware. A few ranges are worth learning to recognise on sight, because they appear in every crash dump:
 
 | Range | Region | What lives there |
 |---|---|---|
@@ -179,13 +185,13 @@ The ESP32's address space is fixed by the hardware. A few ranges are worth recog
 | \`0x40080000–0x400AA000\` | IRAM | Code copied into RAM (interrupt handlers, flash drivers) |
 | \`0x400D0000–0x40400000\` | IROM | Your application code, executed from flash through the cache |
 
-Code in IROM is not in RAM. The CPU fetches it from the external flash chip through a cache. Remember this: it is the reason interrupt handlers need special treatment later.`,
+One thing in this table is easy to miss: code in IROM is not in RAM. The CPU fetches it from the external flash chip through a cache. Keep that in mind, because it's the reason interrupt handlers need special treatment later.`,
 
     {
       t: 'widget',
       name: 'memory-map',
       props: { platform: 'esp32' },
-      caption: 'Explore the ESP32 address space. Try the "where does this address live?" questions.',
+      caption: `Explore the ESP32 address space, then try the "where does this address live?" questions.`,
     },
 
     {
@@ -194,23 +200,23 @@ Code in IROM is not in RAM. The CPU fetches it from the external flash chip thro
       choices: [
         {
           t: 'GPIO34',
-          why: 'GPIO34–39 are input-only and have no internal pull resistors, so the internal pull-up cannot be enabled and the pin would float when the button is open.',
+          why: `GPIO34 to 39 are input-only and have no internal pull resistors. There's no internal pull-up to enable, so the pin would float whenever the button is open.`,
         },
         {
           t: 'GPIO9',
-          why: 'GPIO6–11 are wired to the SPI flash inside the module. Reconfiguring one stops the chip reading its own program.',
+          why: `GPIO6 to 11 are wired to the SPI flash inside the module. If you reconfigure one, the chip can no longer read its own program.`,
         },
         {
           t: 'GPIO12',
-          why: 'GPIO12 is a strapping pin that selects flash voltage. A pull-up there is sampled at reset and can stop a 3.3 V-flash module from booting.',
+          why: `GPIO12 is a strapping pin that selects the flash voltage. A pull-up there is sampled at reset and can stop a 3.3 V-flash module from booting.`,
         },
         {
           t: 'GPIO27',
           ok: true,
-          why: 'GPIO27 is an ordinary bidirectional pin with pull resistors, is not a strapping or flash pin, and a digital input is not affected by the ADC2/Wi-Fi restriction.',
+          why: `GPIO27 is an ordinary bidirectional pin with pull resistors, and it isn't a strapping or flash pin. The ADC2/Wi-Fi restriction doesn't affect a digital input.`,
         },
       ],
-      reveal: `GPIO27 is on ADC2, but the ADC2 restriction only concerns *analog* reads while Wi-Fi is active. As a digital input it is unaffected. The other three each break one rule from the table: input-only with no pulls, flash pin, strapping pin.`,
+      reveal: `You might have hesitated over GPIO27 because it's on ADC2. The ADC2 restriction only concerns *analog* reads while Wi-Fi is active, so as a digital input the pin is unaffected. Each of the other three breaks one rule from the table: one is input-only with no pulls, one is a flash pin, and one is a strapping pin.`,
     },
 
     {

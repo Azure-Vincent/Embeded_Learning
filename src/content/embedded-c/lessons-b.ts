@@ -2362,7 +2362,7 @@ is a field failure with a countdown.
 
 ## What firmware does instead
 
-If not \`malloc\`, then what? Firmware has four standard answers, roughly in order of preference:
+If not \`malloc\`, then what? Firmware has four standard answers:
 
 - **Static buffers sized for the worst case.** \`static uint8_t rx_buf[256];\` can't fail, costs nothing at run time, and appears in the map file.
 - **Fixed-block pools.** When objects really do come and go (network packets, queued messages), reserve an array of *N* identical blocks and hand them out. Every block is the same size, so fragmentation is impossible, allocation takes bounded time, and "out of blocks" is a clearly defined, testable condition. Most RTOSes (real-time operating systems) provide this.
@@ -2652,22 +2652,28 @@ int main(void)
       prompt:
         'An MCU has 8 KiB of RAM. The map file shows `.data` 300 bytes and `.bss` 5 200 bytes. The stack is given 1 024 bytes. A function called from `main` declares `uint8_t frame[2048];` as a local. How many bytes of RAM remain for the heap, and what happens when that function is called?',
       hints: [
-        '8 KiB is 8 192 bytes. Subtract the static sections and the stack reservation.',
-        'The local array is automatic: it is taken from the stack, not from the remaining space.',
-        'Compare the array size with the stack size.',
+        '8 KiB is 8 192 bytes. From that, subtract the static sections and the stack reservation.',
+        "The local array is automatic. That means it's taken from the stack, and it doesn't come out of the remaining space.",
+        'For the second half of the question, compare the size of the array with the size of the stack.',
       ],
       solution:
-        '8 192 − 300 − 5 200 − 1 024 = 1 668 bytes remain for a heap. The call needs 2 048 bytes of stack for `frame` alone, twice what the stack has. The stack pointer moves down past the end of the stack region and the function writes over whatever lies below it (heap or `.bss`, depending on the linker script). Nothing checks this by default: the result is corrupted variables, not an error message. The array should be static, or the frame processed in smaller pieces.',
+        "8 192 − 300 − 5 200 − 1 024 = 1 668 bytes remain for a heap. Now the call. It needs 2 048 bytes of stack for `frame` alone, which is twice what the stack has. So the stack pointer moves down past the end of the stack region, and the function writes over whatever lies below it (heap or `.bss`, depending on the linker script). Nothing checks this by default, so what you get is corrupted variables and no error message. The array should be static, or the frame should be processed in smaller pieces.",
       answer: { type: 'number', value: 1668, tol: 0, unit: 'bytes' },
     },
     `## A harder case: budgeting memory before writing code
 
-A sensor node has 16 KiB of RAM and must hold: a 512-byte UART receive buffer, a queue of up to 8 outgoing packets of at
-most 128 bytes, a 1 KiB TLS-style crypto work area, and two task stacks. With static allocation you can add these up at
-design time (512 + 8 × 128 + 1 024 = 2 560 bytes plus stacks) and the linker confirms the total on every build. With a
-heap you would instead have to show that no order of packet arrivals and departures can fragment it, which is much harder
-to argue and to test. This is the engineering argument for static allocation and pools: they move a question from "what
-happens at run time" to "does it link".`,
+Let's put the argument to work on a design. A sensor node has 16 KiB of RAM and must hold four things: a 512-byte UART
+receive buffer, a queue of up to 8 outgoing packets of at most 128 bytes, a 1 KiB TLS-style crypto work area, and two
+task stacks.
+
+With static allocation you can add these up at design time: 512 + 8 × 128 + 1 024 = 2 560 bytes, plus the stacks. The
+linker then confirms the total on every build.
+
+With a heap you'd have a different job. You'd have to show that no order of packet arrivals and departures can
+fragment it, and that's much harder to argue and to test.
+
+This is the engineering argument for static allocation and pools: they move a question from "what happens at run time"
+to "does it link".`,
     {
       t: 'refs',
       items: [
@@ -2696,17 +2702,20 @@ happens at run time" to "does it link".`,
         {
           t: "The function's name is visible only within that source file",
           ok: true,
-          why: 'Internal linkage: the linker does not export the symbol, so other files cannot call it or clash with it.',
+          why: "This is internal linkage. The linker doesn't export the symbol, so other files can't call it or clash with it.",
         },
         {
           t: "The function's local variables keep their values between calls",
-          why: 'That requires `static` on each local variable. On the function itself the keyword affects only name visibility.',
+          why: "For that you'd need `static` on each local variable. On the function itself the keyword does a different job and leaves the locals as they were.",
         },
         {
           t: 'The function is placed in RAM instead of flash',
-          why: 'Code placement is decided by sections and the linker script, not by this keyword.',
+          why: "Where code is placed is decided by sections and the linker script. This keyword doesn't come into it.",
         },
-        { t: 'The function cannot be interrupted', why: 'No C keyword influences interrupt masking.' },
+        {
+          t: 'The function cannot be interrupted',
+          why: 'No C keyword influences interrupt masking. Interrupts are controlled by the hardware and by explicit code.',
+        },
       ],
     },
     {
@@ -2716,19 +2725,19 @@ happens at run time" to "does it link".`,
         {
           t: 'The free memory is split into pieces, none of them 256 bytes long',
           ok: true,
-          why: 'An allocation needs one contiguous block. Fragmentation leaves plenty of total space with no usable piece.',
+          why: 'An allocation needs one contiguous block. Fragmentation leaves you with plenty of space in total and no single piece you can use.',
         },
         {
           t: '`malloc` can only hand out blocks whose size is a power of two',
-          why: 'Some allocators round sizes up, but 256 is already a power of two, and rounding does not explain a failure with 600 bytes free.',
+          why: "Some allocators do round sizes up, but 256 is already a power of two. And rounding doesn't explain a failure with 600 bytes free.",
         },
         {
           t: "The heap's bookkeeping is corrupted, which always shows up as NULL",
-          why: 'Corruption is possible but shows up as crashes or wild behaviour. A clean NULL with free space remaining is the ordinary signature of fragmentation.',
+          why: 'Corruption is possible, but it shows up as crashes or wild behaviour. A clean NULL with free space remaining has a much more ordinary explanation.',
         },
         {
           t: 'The stack has overflowed into the heap and used the space',
-          why: 'A stack overflow corrupts memory rather than making the allocator report failure in an orderly way.',
+          why: "A stack overflow corrupts memory. It doesn't make the allocator report failure in an orderly way.",
         },
       ],
     },
@@ -2739,19 +2748,19 @@ happens at run time" to "does it link".`,
         {
           t: 'All blocks are the same size, so any free block fits any request',
           ok: true,
-          why: 'Fragmentation is the problem of free pieces being the wrong size. With one size there is no wrong size.',
+          why: "Fragmentation is the problem of free pieces being the wrong size. When there's only one size, there is no wrong size.",
         },
         {
           t: 'It compacts memory after every free, moving live blocks together',
-          why: 'Compaction would require moving live objects and updating pointers to them, which a C allocator cannot do.',
+          why: "Compaction would mean moving live objects and updating every pointer to them. A C allocator can't do that, because it doesn't know where those pointers are.",
         },
         {
           t: 'It never returns memory, so no holes can appear between blocks',
-          why: 'Blocks are returned to the pool and reused. That is the point of a pool over allocate-once.',
+          why: "Blocks are returned to the pool and reused. That's the point of choosing a pool over allocate-once.",
         },
         {
           t: 'It takes its blocks from the stack instead of the heap, which cannot fragment',
-          why: 'A pool is normally a static array. Its blocks outlive any single function call.',
+          why: 'A pool is normally a static array. Its blocks have to outlive any single function call, which stack memory does not.',
         },
       ],
     },
@@ -2762,11 +2771,11 @@ happens at run time" to "does it link".`,
         {
           t: 'Whatever earlier code left in that stack slot or register',
           ok: true,
-          why: 'Automatic variables are not initialised. Reading one before assigning it is undefined behaviour.',
+          why: "Automatic variables aren't initialised for you. Reading one before you assign it is undefined behaviour.",
         },
         {
           t: '0, because C sets every variable to zero when it is created',
-          why: 'Zero initialisation applies to static storage only (`.bss`). The stack is reused without clearing.',
+          why: 'Zero initialisation applies to static storage only (`.bss`). The stack is reused from call to call without being cleared.',
         },
         {
           t: '0xFFFFFFFF, because unused memory reads as erased',
@@ -2774,7 +2783,7 @@ happens at run time" to "does it link".`,
         },
         {
           t: 'None: the compiler refuses to compile any use of it',
-          why: 'At most the compiler warns (`-Wuninitialized`), and only when it can see the path.',
+          why: 'At most the compiler warns (`-Wuninitialized`), and only when it can see the path. The code still builds.',
         },
       ],
     },
@@ -2786,19 +2795,19 @@ happens at run time" to "does it link".`,
         {
           t: 'This one: both arguments are the same pointer, so one text is printed twice',
           ok: true,
-          why: 'Both calls finish before `printf` runs, and the second call overwrote the single shared buffer.',
+          why: 'Both calls finish before `printf` runs. By then the second call has overwritten the single shared buffer, so both arguments point at the same text.',
         },
         {
           t: 'None; static storage makes each returned result permanent',
-          why: 'The storage is permanent, but its contents are replaced by every call.',
+          why: 'The storage is permanent. Its contents are not: every call replaces them.',
         },
         {
           t: 'It fails only when `a` equals `b`, because only then is the buffer written twice',
-          why: 'With equal inputs the output would happen to look right. The failure appears precisely when they differ.',
+          why: 'The buffer is written twice whatever the inputs are. With equal inputs the output would happen to look right, so that is the one case where you would not notice.',
         },
         {
           t: 'It leaks 32 bytes of memory on every call',
-          why: 'A static buffer is allocated once by the linker. Nothing is allocated per call, so nothing can leak.',
+          why: 'A static buffer is allocated once, by the linker. Nothing is allocated per call, so nothing can leak.',
         },
       ],
     },

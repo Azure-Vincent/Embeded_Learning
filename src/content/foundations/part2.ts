@@ -979,42 +979,46 @@ git tag -a bench-2026-11-14 -m "Flashed to board A; I2C at 100 kHz"
 git describe --tags --always --dirty
 \`\`\`
 
-\`git describe\` prints a short identifier such as \`bench-2026-11-14\`, or \`bench-2026-11-14-3-g1a2b3c4\` if you
-are three commits past the tag. With \`--dirty\`, it appends \`-dirty\` when the working tree has uncommitted
-changes, which is exactly the situation in which nobody can reproduce your build. Write that string in the
-notebook entry for every test.
+\`git describe\` prints a short identifier such as \`bench-2026-11-14\`, or \`bench-2026-11-14-3-g1a2b3c4\` if
+you're three commits past the tag. With \`--dirty\`, it appends \`-dirty\` when the working tree has uncommitted
+changes. That's exactly the situation in which nobody can reproduce your build. Write that string in the notebook
+entry for every test.
 
 Better still, have the firmware say it. ESP-IDF embeds a version string derived from \`git describe\` in the
 application image and prints it in the boot log as the app version. Look for it the first time you see your board
-boot. A board that announces \`-dirty\` at boot is telling you its source cannot be recovered.`,
+boot. A board that announces \`-dirty\` at boot is telling you its source can't be recovered.`,
 
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Flashing from a dirty tree, then committing something else',
-      md: `If you flash a working build, then tidy the code "without changing anything" and commit, the commit is not what is on the board. If the tidy-up introduced a fault you will hunt for it in hardware that is running different code. Commit first, flash second, and flash again after any edit.`,
+      md: `Suppose you flash a working build, then tidy the code "without changing anything" and commit. Now the commit isn't what's on the board. If the tidy-up introduced a fault, you'll hunt for it in hardware that's running different code. Commit first, flash second, and flash again after any edit.`,
     },
 
     `## Docker: the same build on every machine
 
-A firmware image depends on more than your source: the compiler version, the SDK version, the Python packages used
-by build scripts. Two laptops with slightly different versions can produce different binaries from the same commit,
-one of which has a bug.
+Now the second question: could anyone rebuild it bit for bit? A firmware image depends on more than your source.
+It also depends on the compiler version, the SDK version and the Python packages used by the build scripts. Two
+laptops with slightly different versions can produce different binaries from the same commit, and one of those
+binaries can have a bug the other doesn't.
 
-A **container** packages a file system containing exactly the tools a build needs. A \`Dockerfile\` is the recipe;
-\`docker build\` turns it into an **image**; \`docker run\` starts a **container** from the image. Everyone who builds
-from the same Dockerfile gets the same compiler and SDK.
+A **container** solves this by packaging a file system that contains exactly the tools a build needs. Three terms
+go together here. A \`Dockerfile\` is the recipe. \`docker build\` turns the recipe into an **image**. And
+\`docker run\` starts a **container** from the image. Everyone who builds from the same Dockerfile gets the same
+compiler and SDK.
 
-Install and check it once. Ubuntu packages Docker as \`docker.io\`; Docker's own documentation describes installing the newer upstream packages instead, and either works for this course.
+Install Docker and check it once. Ubuntu packages it as \`docker.io\`. Docker's own documentation describes installing the newer upstream packages instead, and either works for this course.
 
 \`\`\`bash
 sudo apt install docker.io
 sudo docker run --rm hello-world     # should print "Hello from Docker!"
 \`\`\`
 
-Docker commands need root, or membership of the \`docker\` group (\`sudo usermod -aG docker "$USER"\`, then log out and in, exactly as for \`dialout\`). Be aware that membership of \`docker\` is equivalent to root access on that machine, because a container can be started with any host directory mounted. On your own laptop that is a reasonable trade; on a shared machine it is not yours to make.
+Docker commands need root, or membership of the \`docker\` group (\`sudo usermod -aG docker "$USER"\`, then log out and in, exactly as you did for \`dialout\`).
 
-This is how recent eCTF reference designs are built, which is why you need it:
+Be aware of what that membership means. Being in \`docker\` is equivalent to root access on that machine, because a container can be started with any host directory mounted. On your own laptop that's a reasonable trade. On a shared machine it isn't yours to make.
+
+You need Docker because this is how recent eCTF reference designs are built:
 
 | Year | Reference build environment | Detail |
 |---|---|---|
@@ -1022,47 +1026,60 @@ This is how recent eCTF reference designs are built, which is why you need it:
 | eCTF 2025 | Docker | Image based on \`ubuntu:24.04\` with \`gcc-arm-none-eabi\` and a pinned MSDK release |
 | eCTF 2026 | Docker | Image based on \`ubuntu:24.04\` with the TI MSPM0 SDK and TI Arm Clang |
 
-The reason is the same in each case: organisers must be able to build every team's design themselves and get the
-firmware the team intended, and an attacking team must be able to build a target's source too.
+The reason is the same in each case. The organisers must be able to build every team's design themselves and get
+the firmware the team intended, and an attacking team must be able to build a target's source too.
 
-The 2025 reference design's build command shows the pieces:`,
+The 2025 reference design's build command shows you the pieces:`,
 
     {
       t: 'code',
       lang: 'bash',
       status: 'reviewed',
-      caption: 'From the eCTF 2025 reference design README. Not run here.',
+      caption: 'Taken from the eCTF 2025 reference design README. Not run here.',
       code: String.raw`cd decoder
 docker build -t decoder .
 docker run --rm -v ./build_out:/out -v ./:/decoder -v ./../secrets:/secrets -e DECODER_ID=0xdeadbeef decoder`,
       explain: [
         {
           lines: '2',
-          md: `Build an image from the \`Dockerfile\` in this directory and name it \`decoder\`. This step downloads the compiler and SDK; it is slow once and cached afterwards.`,
+          md: `This builds an image from the \`Dockerfile\` in this directory and names it \`decoder\`. The step downloads the compiler and SDK, so it's slow the first time and cached afterwards.`,
         },
         {
           lines: '3',
-          md: `\`--rm\` deletes the container when it exits; the image stays. Each \`-v host:container\` **mounts** a host directory inside the container: the source goes in at \`/decoder\`, the secrets at \`/secrets\`, and the results come out through \`/out\`. \`-e\` sets an environment variable that the build reads, here the ID to compile into this particular device. Nothing else on your machine is visible to the build.`,
+          md: `\`--rm\` deletes the container when it exits, while the image stays.
+
+Each \`-v host:container\` **mounts** a host directory inside the container. The source goes in at \`/decoder\`, the secrets at \`/secrets\`, and the results come out through \`/out\`.
+
+\`-e\` sets an environment variable that the build reads. Here it's the ID to compile into this particular device.
+
+Nothing else on your machine is visible to the build.`,
         },
       ],
     },
 
     `### A container and a serial port
 
-A container has its own \`/dev\`. To flash or monitor from inside one, pass the device in:
+In the Linux lesson you saw that your board appears as a node in \`/dev\`. A container has its own \`/dev\`, so the
+board isn't there unless you put it there. To flash or monitor from inside a container, pass the device in:
 
 \`\`\`bash
 docker run --rm -it --device=/dev/ttyUSB0 -v "$PWD":/project -w /project espressif/idf idf.py -p /dev/ttyUSB0 flash monitor
 \`\`\`
 
-\`--device\` makes that one node available inside the container. \`-it\` gives you an interactive terminal so the
-monitor can read your keystrokes. \`-w\` sets the working directory. \`espressif/idf\` is Espressif's published
-ESP-IDF image; add a tag such as \`:v6.1\` to pin the version, which is the point of using a container.
+Reading the options in order: \`--device\` makes that one node available inside the container. \`-it\` gives you
+an interactive terminal, so the monitor can read your keystrokes. \`-w\` sets the working directory.
+\`espressif/idf\` is Espressif's published ESP-IDF image. Add a tag such as \`:v6.1\` to pin the version, which is
+the point of using a container in the first place.
 
-Two limits to remember. The device is passed in **as it exists when the container starts**: if the board
-re-enumerates or you replug it, the node inside the container is stale and you must restart the container. And the
-user inside the container needs permission on the node; images that run as root have it, others need a matching
-group. Many teams therefore build in the container and flash from the host.`,
+There are two limits to remember.
+
+First, the device is passed in **as it exists when the container starts**. If the board re-enumerates or you
+replug it, the node inside the container is stale, and you must restart the container.
+
+Second, the user inside the container needs permission on the node. Images that run as root have it. Others need a
+matching group.
+
+Because of these limits, many teams build in the container and flash from the host.`,
 
     {
       t: 'callout',
@@ -1070,19 +1087,21 @@ group. Many teams therefore build in the container and flash from the host.`,
       title: 'Build in a container, flash from the host',
       md: `**Choice:** produce the firmware image inside the container, write it to a mounted output directory, and run the flashing tool and serial monitor on the host.
 
-**Why:** the part that must be reproducible is the *build*. Flashing depends on USB devices that come and go, which containers handle poorly. The eCTF reference designs follow the same split: the container emits \`.bin\` and \`.elf\` files, and a host-side Python tool sends them to the board.
+**Why:** the part that must be reproducible is the *build*. Flashing depends on USB devices that come and go, and containers handle those poorly. The eCTF reference designs follow the same split: the container emits \`.bin\` and \`.elf\` files, and a host-side Python tool sends them to the board.
 
-**Alternative:** flashing from the container with \`--device\` is fine for a single board that stays plugged in, and avoids installing anything on the host.`,
+**Alternative:** flashing from the container with \`--device\` is fine for a single board that stays plugged in, and it saves you installing anything on the host.`,
     },
 
     `## Python for tooling
 
 Embedded projects use Python on the host for everything around the firmware: flashing, generating secrets and
-headers, test scripts that talk to the board. Two habits prevent most problems.
+headers, and test scripts that talk to the board. Two habits prevent most of the problems you'd otherwise have
+with it.
 
-**One virtual environment per project.** A [[Virtual environment]] is a private directory of Python packages.
-Installing into the system Python is blocked on current Ubuntu (pip reports \`externally-managed-environment\`), and
-for good reason: system tools depend on those packages.
+**One virtual environment per project.** A [[Virtual environment]] is a private directory of Python packages that
+belongs to one project. You need one because installing into the system Python is blocked on current Ubuntu (pip
+reports \`externally-managed-environment\`). That block is there for a good reason: system tools depend on those
+packages.
 
 \`\`\`bash
 python3 -m venv .venv            # create it once, inside the project
@@ -1092,55 +1111,63 @@ python -m pip freeze > requirements.txt
 deactivate
 \`\`\`
 
-Note the package is called \`pyserial\` but is imported as \`serial\`. Installing a package named \`serial\` gives
-you a different, unrelated library and confusing errors.
+Watch the name in the third line. The package is called \`pyserial\`, but you import it as \`serial\`. If you
+install a package named \`serial\`, you get a different, unrelated library and confusing errors.
 
-**Do not mix environments.** ESP-IDF has its own Python environment, activated by its export script. If you
+**Do not mix environments.** ESP-IDF has its own Python environment, which its export script activates. If you
 activate your project's \`.venv\` and then run \`idf.py\`, it may run under the wrong Python and complain about
 missing packages. Use separate terminals, or \`deactivate\` first.
 
 ### Reading a serial port from a script
 
-A terminal program is for looking. A script is for recording, timestamping and checking. This one prints each line
-the board sends with the time it arrived.`,
+That leaves the third question: what is the board saying? A terminal program is for looking. A script is for
+recording, timestamping and checking. The script below prints each line the board sends, with the time it arrived.`,
 
     {
       t: 'code',
       lang: 'python',
       status: 'reviewed',
       caption:
-        "read_port.py. Tested here with pyserial 3.5 on Python 3.13 against a pseudo-terminal created with Python's pty module: three lines were written to the pty, including two invalid UTF-8 bytes, and the script printed all three with timestamps and exited cleanly on Ctrl-C. Not tested against a physical serial port, where baud rate and USB behaviour also matter.",
+        "read_port.py. It was tested here with pyserial 3.5 on Python 3.13 against a pseudo-terminal created with Python's pty module: three lines were written to the pty, including two invalid UTF-8 bytes, and the script printed all three with timestamps and exited cleanly on Ctrl-C. It was not tested against a physical serial port, where baud rate and USB behaviour also matter.",
       code: READ_PORT,
       explain: [
-        { lines: '6', md: `The import name is \`serial\`; the package you install is \`pyserial\`.` },
+        {
+          lines: '6',
+          md: `The import name is \`serial\`, even though the package you install is \`pyserial\`.`,
+        },
         {
           lines: '10-11',
-          md: `Port and baud rate come from the command line, with defaults. 115200 is the default console speed of ESP-IDF and of the recent eCTF reference designs.`,
+          md: `The port and baud rate come from the command line, with defaults if you leave them out. 115200 is the default console speed of ESP-IDF and of the recent eCTF reference designs.`,
         },
         {
           lines: '13',
-          md: `Opens the port. The kernel's serial driver tells the USB bridge chip to use this baud rate; if it does not match the rate the microcontroller's UART is using, you still get bytes, but the wrong ones. \`timeout=1\` makes reads return after one second even if nothing arrived, so the loop cannot hang for ever. The \`with\` block closes the port even on error. Opening a port can also toggle the DTR and RTS lines, which on many ESP32 dev boards resets the chip.`,
+          md: `This opens the port. The kernel's serial driver tells the USB bridge chip to use this baud rate. If it doesn't match the rate the microcontroller's UART is using, you still get bytes, but the wrong ones.
+
+\`timeout=1\` makes a read return after one second even if nothing arrived, so the loop can't hang for ever. The \`with\` block closes the port even when there's an error.
+
+One side effect to know about: opening a port can also toggle the DTR and RTS lines, and on many ESP32 dev boards that resets the chip.`,
         },
         {
           lines: '15-17',
-          md: `\`readline()\` returns bytes up to and including a newline, or whatever arrived before the timeout, possibly nothing.`,
+          md: `\`readline()\` returns the bytes up to and including a newline, or whatever arrived before the timeout, which may be nothing at all.`,
         },
         {
           lines: '18',
-          md: `Serial data is **bytes**, not text. A board that has just reset, or a wrong baud rate, produces byte values that are not valid UTF-8. \`errors="replace"\` substitutes a marker character instead of raising an exception and killing your logger at the moment something interesting happens.`,
+          md: `Serial data is **bytes**, and you can't assume it's text. A board that has just reset, or a wrong baud rate, produces byte values that aren't valid UTF-8. \`errors="replace"\` substitutes a marker character for those. Without it, the decode would raise an exception and kill your logger at the moment something interesting happens.`,
         },
         {
           lines: '19',
-          md: `A monotonic clock never jumps backwards, unlike wall-clock time. \`flush=True\` makes each line appear immediately when output is piped to a file or to \`tee\`.`,
+          md: `A monotonic clock never jumps backwards, unlike wall-clock time. \`flush=True\` makes each line appear immediately when the output is piped to a file or to \`tee\`.`,
         },
       ],
     },
 
-    `Run it as \`python read_port.py /dev/ttyUSB0 115200 | tee boot.log\` to watch and save at the same time.`,
+    `Run it as \`python read_port.py /dev/ttyUSB0 115200 | tee boot.log\` and you can watch the output and save it at the same time.`,
 
     `## Serial terminals, and how to get out of them
 
-Everyone gets stuck inside a serial terminal once. Learn the exit keys now.
+For looking at a port by hand you'll use a terminal program, and everyone gets stuck inside one once. Ctrl+C
+doesn't get you out, because the terminal passes it through to the device. Learn the exit keys now.
 
 | Program | Start | Exit | Notes |
 |---|---|---|---|
@@ -1149,8 +1176,8 @@ Everyone gets stuck inside a serial terminal once. Learn the exit keys now.
 | \`minicom\` | \`minicom -D /dev/ttyUSB0 -b 115200\` | **Ctrl+A** then **X** | Menu-driven (Ctrl+A then Z for help). Check that hardware flow control is off in its settings if nothing can be typed |
 | \`screen\` | \`screen /dev/ttyUSB0 115200\` | **Ctrl+A** then **K**, then **y** | Often already installed. Detaching with Ctrl+A D leaves it running and holding the port |
 
-A serial console setting is usually written like \`115200 8N1\`: 115200 baud, 8 data bits, no parity, 1 stop bit.
-You will decode exactly what that means on the wire in the Protocols section.`,
+You'll usually see a serial console setting written like \`115200 8N1\`. That reads as 115200 baud, 8 data bits,
+no parity, 1 stop bit. You'll decode exactly what that means on the wire in the Protocols section.`,
 
     {
       t: 'predict',

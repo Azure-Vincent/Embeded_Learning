@@ -106,11 +106,11 @@ export const skills: Skill[] = [
 export const glossary: GlossaryTerm[] = [
   {
     term: 'Translation unit',
-    def: "What the compiler actually works on: one `.c` file after the preprocessor has pasted in all its `#include`s and expanded its macros. The compiler processes one translation unit at a time and knows nothing about the others, which is why you need headers.",
+    def: 'What the compiler actually works on: one `.c` file after the preprocessor has pasted in all its `#include`s and expanded its macros. The compiler processes one translation unit at a time and knows nothing about the others, which is why you need headers.',
   },
   {
     term: 'Declaration',
-    def: "A statement that tells the compiler a name and its type (`void uart_putc(char c);`, `extern int count;`) without creating the function body or the storage. Headers are where you put declarations.",
+    def: 'A statement that tells the compiler a name and its type (`void uart_putc(char c);`, `extern int count;`) without creating the function body or the storage. Headers are where you put declarations.',
   },
   {
     term: 'Definition',
@@ -122,7 +122,7 @@ export const glossary: GlossaryTerm[] = [
   },
   {
     term: 'Include guard',
-    def: "The `#ifndef NAME_H` / `#define NAME_H` / `#endif` wrapper you put around a header. If the header gets included a second time in the same translation unit, the guard makes that second inclusion expand to nothing.",
+    def: 'The `#ifndef NAME_H` / `#define NAME_H` / `#endif` wrapper you put around a header. If the header gets included a second time in the same translation unit, the guard makes that second inclusion expand to nothing.',
   },
   {
     term: 'Preprocessor',
@@ -134,7 +134,7 @@ export const glossary: GlossaryTerm[] = [
   },
   {
     term: 'Fixed-width integer type',
-    def: "A type from `<stdint.h>` that has an exact size on every platform that provides it: `uint8_t`, `int16_t`, `uint32_t`, `uint64_t`. You use one wherever hardware or a protocol dictates the width.",
+    def: 'A type from `<stdint.h>` that has an exact size on every platform that provides it: `uint8_t`, `int16_t`, `uint32_t`, `uint64_t`. You use one wherever hardware or a protocol dictates the width.',
   },
   {
     term: 'size_t',
@@ -162,7 +162,7 @@ export const glossary: GlossaryTerm[] = [
   },
   {
     term: 'Pointer',
-    def: "A variable that holds a memory address. Its type says how many bytes are at that address and how to interpret them. A pointer is 4 bytes on a 32-bit MCU.",
+    def: 'A variable that holds a memory address. Its type says how many bytes are at that address and how to interpret them. A pointer is 4 bytes on a 32-bit MCU.',
   },
   {
     term: 'Dereference',
@@ -238,7 +238,7 @@ export const glossary: GlossaryTerm[] = [
   },
   {
     term: 'Strict aliasing (effective type rule)',
-    def: "The C rule that you may access an object only through an lvalue of its own type (or a qualified or signed/unsigned variant of it) or through a character type. Reading a `uint8_t` buffer through a `uint32_t *` breaks the rule and is undefined behaviour, even when the address is aligned. Use `memcpy` or shifts instead.",
+    def: 'The C rule that you may access an object only through an lvalue of its own type (or a qualified or signed/unsigned variant of it) or through a character type. Reading a `uint8_t` buffer through a `uint32_t *` breaks the rule and is undefined behaviour, even when the address is aligned. Use `memcpy` or shifts instead.',
   },
   {
     term: 'Function pointer',
@@ -360,7 +360,7 @@ export const troubleshooting: TroubleshootingEntry[] = [
     area: 'Build',
     causes:
       'The function is declared, which was enough for the compiler, but no object file in the link defines it. There are a few usual reasons. The `.c` file that implements it isn\'t in the build. The name or signature is spelled differently in the definition. The definition is `static`. Or the definition sits inside an `#if` that is false. If you\'re calling C from C++, the cause can be a missing `extern "C"`.',
-    fix: "First confirm the source file is listed in your build system and was actually compiled (look for its `.o`). Then run `nm file.o | grep uart_init`, which shows you whether the symbol is defined (`T`) or only referenced (`U`). Finally, compare the spelling in the header and the source.",
+    fix: 'First confirm the source file is listed in your build system and was actually compiled (look for its `.o`). Then run `nm file.o | grep uart_init`, which shows you whether the symbol is defined (`T`) or only referenced (`U`). Finally, compare the spelling in the header and the source.',
   },
   {
     symptom: "Compiler: `implicit declaration of function 'delay_ms'`",
@@ -381,7 +381,7 @@ export const troubleshooting: TroubleshootingEntry[] = [
     area: 'Optimisation',
     causes:
       "The most common cause is a variable shared with an interrupt handler, or a hardware register, that isn't `volatile`, so the optimiser caches it. The next most common is undefined behaviour: an uninitialised local, signed overflow, an out-of-bounds access, a missing `return`, or a strict-aliasing violation through a pointer cast. Occasionally it's timing: the optimised code reaches a peripheral before the peripheral is ready.",
-    fix: "Check every ISR-shared variable and every register definition for `volatile`. Build with `-Wall -Wextra` and fix all the warnings. Run the logic on a PC with `-fsanitize=address,undefined`. Do not \"fix\" it by lowering the optimisation level or by adding `volatile` to unrelated variables. That hides the defect and leaves it in your code.",
+    fix: 'Check every ISR-shared variable and every register definition for `volatile`. Build with `-Wall -Wextra` and fix all the warnings. Run the logic on a PC with `-fsanitize=address,undefined`. Do not "fix" it by lowering the optimisation level or by adding `volatile` to unrelated variables. That hides the defect and leaves it in your code.',
   },
   {
     symptom: 'A wait loop on a flag never exits although the interrupt handler runs',
@@ -422,7 +422,7 @@ export const troubleshooting: TroubleshootingEntry[] = [
     symptom: 'Setting one register bit clears others, or enabling one feature disables another',
     area: 'Registers',
     causes:
-      "There are two ways this happens. The register is written with `=` and a single-bit value, which replaces all 32 bits. Or a multi-bit field is updated with `|=` without being cleared first, so the old and new values get merged.",
+      'There are two ways this happens. The register is written with `=` and a single-bit value, which replaces all 32 bits. Or a multi-bit field is updated with `|=` without being cleared first, so the old and new values get merged.',
     fix: 'For single bits of RW registers, use `|=` and `&= ~mask`. For fields, clear with `& ~FIELD_MASK`, then OR in `(value << SHIFT) & FIELD_MASK`, and write the result once.',
   },
   {

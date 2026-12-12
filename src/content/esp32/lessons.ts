@@ -223,19 +223,19 @@ One thing in this table is easy to miss: code in IROM is not in RAM. The CPU fet
       t: 'exercise',
       prompt: `Plan pins for a classic ESP32 module (no PSRAM) running Wi-Fi. You need: (a) an analog battery-voltage input, (b) a status LED output, (c) a push button to ground using the internal pull-up, (d) I2C SDA and SCL, (e) the USB console must keep working. Choose one GPIO for each signal and justify each choice against the restriction table.`,
       hints: [
-        `Start with the most constrained signal. Which one has a restriction that depends on Wi-Fi?`,
-        `Analog with Wi-Fi on means ADC1, which is GPIO32–39. Input-only pins are perfectly good for a signal you only ever read.`,
-        `For the outputs and the pulled-up input, cross off 0, 2, 5, 12, 15 (strapping), 6–11 (flash), 34–39 (no output, no pulls) and 1, 3 (console).`,
+        `Start with the signal that has the fewest pins it can go on. Which one has a restriction that depends on Wi-Fi?`,
+        `Analog with Wi-Fi on means ADC1, which is GPIO32 to 39. An input-only pin is perfectly good for a signal you only ever read.`,
+        `For the outputs and the pulled-up input, cross off 0, 2, 5, 12, 15 (strapping), 6 to 11 (flash), 34 to 39 (no output, no pulls) and 1, 3 (console). Pick from what's left.`,
       ],
-      solution: `One good answer:
+      solution: `Here's one good answer:
 
-- **Battery ADC: GPIO34.** ADC1, so Wi-Fi does not block it. Input-only is no drawback for an analog input, and using it here saves a full-featured pin.
-- **LED: GPIO4** (or 13, 14, 25–27, 32, 33). Not a strapping or flash pin.
-- **Button: GPIO27.** Has an internal pull-up. Not GPIO34–39 (no pulls), not GPIO0 (pressing at reset would enter download mode).
-- **I2C: GPIO21 (SDA) and GPIO22 (SCL).** Any free bidirectional pins work because the I2C signals are routed through the GPIO matrix; 21/22 are the conventional choice and avoid every restricted group.
+- **Battery ADC: GPIO34.** It's on ADC1, so Wi-Fi doesn't block it. Being input-only is no drawback for an analog input, and using it here saves a full-featured pin for something that needs one.
+- **LED: GPIO4** (or 13, 14, 25 to 27, 32, 33). It isn't a strapping or flash pin.
+- **Button: GPIO27.** It has an internal pull-up. GPIO34 to 39 won't do (no pulls), and neither will GPIO0 (pressing the button at reset would enter download mode).
+- **I2C: GPIO21 (SDA) and GPIO22 (SCL).** Any free bidirectional pins work, because the I2C signals are routed through the GPIO matrix. 21/22 are the conventional choice and avoid every restricted group.
 - **Console:** leave GPIO1 and GPIO3 unconnected.
 
-The method matters more than the particular numbers: place the constrained signals first, then spend unrestricted pins on what is left.`,
+The method matters more than the particular numbers. Place the constrained signals first, then spend the unrestricted pins on whatever is left.`,
     },
 
     {

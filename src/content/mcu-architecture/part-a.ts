@@ -1192,7 +1192,7 @@ field units died one by one.`,
 
       {
         t: 'ascii',
-        caption: 'Program can only clear bits; only erase sets them',
+        caption: 'Programming can only clear bits. Only an erase sets them again',
         text: R`  erased page        1111 1111   (0xFF)
   program 0xA5       1010 0101   ok: only 1 -> 0 transitions
   program 0x0F  ->   0000 0101   NOT 0x0F: result is old AND new (0xA5 & 0x0F = 0x05)
@@ -1247,7 +1247,7 @@ disabled.`,
         props: { platform: 'esp32' },
         title: 'ESP32 address space',
         caption:
-          'Find the two ranges that are windows onto external flash, and the range where code must live to run with the cache off.',
+          'Find the two ranges that are windows onto external flash. Then find the range where code must live if it has to run with the cache off.',
       },
 
       {
@@ -1350,15 +1350,15 @@ schemes work this way.`,
           {
             t: 'Whatever it held before the reset',
             ok: true,
-            why: 'Reset does not remove power from the cells, and nothing has overwritten them.',
+            why: "A reset doesn't remove power from the cells, and no code has overwritten them.",
           },
           {
             t: 'All zeros, because hardware clears RAM on every reset',
-            why: 'Zeroing is done by startup code for .bss only; the hardware does not clear memory.',
+            why: "The zeroing you're thinking of is done by startup code, and only for .bss. The hardware doesn't clear memory.",
           },
           {
             t: 'All 0xFF, the same as erased flash',
-            why: '0xFF is the erased state of flash cells, which work on a different physical principle.',
+            why: '0xFF is the erased state of flash cells. Those work on a different physical principle from SRAM.',
           },
         ],
       },
@@ -1369,7 +1369,7 @@ schemes work this way.`,
           {
             t: 'Programming only turns 1s into 0s; getting 1s back needs a block erase',
             ok: true,
-            why: 'The asymmetric physics of the cell forces erase-before-write at block granularity.',
+            why: 'The physics of the cell is asymmetric: the two directions need different operations. That forces you to erase before you write, a whole block at a time.',
           },
           {
             t: 'Flash is read-only once the factory has programmed it',

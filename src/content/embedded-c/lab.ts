@@ -594,17 +594,17 @@ Pay attention to which register each function uses. The output is changed throug
       },
       {
         title: 'Send one byte reliably: uart_init and uart_putc',
-        md: `This step is a debugging exercise, because the mistake in it is the one almost everyone makes with their first UART: writing the data register without asking whether the transmitter is ready.`,
+        md: `That's GPIO done. The UART is next, and this step is a debugging exercise instead of a blank function. The reason is that the mistake in it is the one almost everyone makes with their first UART: writing the data register without asking whether the transmitter is ready.`,
         blocks: [step3],
       },
       {
         title: 'Send text and numbers: uart_puts and uart_put_hex8',
-        md: `With a reliable \`uart_putc\`, everything else is ordinary C on top of it. The GPIO functions are included again so that the program can report a register value over the UART.`,
+        md: `Once you have a reliable \`uart_putc\`, everything else is ordinary C built on top of it. This is where the layering starts to pay off. The GPIO functions are included again so that the program can report a register value over the UART.`,
         blocks: [step4],
       },
       {
         title: 'Receive and act: uart_getc and the command loop',
-        md: `The last piece is input. The complete driver from steps 1–4 is provided. The tests type different command sequences into the simulated UART and set the button's state.`,
+        md: `The last piece is input: so far the UART can only talk. The complete driver from steps 1 to 4 is provided. The tests type different command sequences into the simulated UART and set the button's state, so your code has to cope with each of them.`,
         blocks: [step5],
       },
       {

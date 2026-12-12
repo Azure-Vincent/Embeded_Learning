@@ -720,7 +720,7 @@ The \`debug-session\` tool in the debugging section lets you practise this on a 
           {
             t: 'The Cortex-M0+ takes a HardFault at that line',
             ok: true,
-            why: 'ARMv7-M performs most unaligned loads as multiple bus accesses; ARMv6-M always faults on them.',
+            why: 'ARMv7-M performs most unaligned loads as multiple bus accesses, so the M4 got away with it. ARMv6-M always faults on them.',
           },
           {
             t: 'The compiler rejects the code when building for the Cortex-M0+',

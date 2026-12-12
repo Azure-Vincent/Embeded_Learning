@@ -10,20 +10,29 @@ export default [
     title: 'Stack, heap, static memory and byte order',
     minutes: 55,
     summary:
-      'Three ways RAM is used, how each one fails on a chip with no memory protection, and the order in which a multi-byte value is laid out in memory.',
+      'The three ways your firmware uses RAM, how each one fails on a chip with no memory protection, and the order in which the bytes of a multi-byte value are laid out in memory.',
     skills: ['mcu-sk-stack', 'mcu-sk-endian'],
     blocks: [
       `## Why RAM use has to be planned
 
-Firmware uses RAM in three ways: static variables, the stack and the heap. A microcontroller normally has no memory
-protection between them, so when one of them grows or is written past its bounds, it overwrites another and nothing
-stops it. On a PC the operating system would stop the offending program with a segmentation fault. For example, a
-device can run for eleven days and then report a configuration value of 1,953,719,668 instead of 100, although no
-code writes that variable after start-up. Printed as bytes, the number is \`'t' 'e' 's' 't'\`: something else wrote
-text over it. This lesson covers how each kind of storage fails, and the order in which the bytes of a multi-byte
-value are laid out in memory.`,
+Firmware uses RAM in three ways: static variables, the stack and the heap. The last lesson showed where the
+linker puts them. This one is about what happens when they collide.
 
-      `## Theory: three kinds of storage
+On a PC, a program that writes outside its own memory is stopped by the operating system with a segmentation
+fault. A microcontroller normally has no memory protection between the three kinds of storage. So when one of
+them grows or is written past its bounds, it overwrites another, and nothing stops it.
+
+Here's the kind of bug that produces. A device runs for eleven days and then reports a configuration value of
+1,953,719,668 instead of 100, although no code writes that variable after start-up. Print the number as bytes and
+you get \`'t' 'e' 's' 't'\`. Something else wrote text over it.
+
+This lesson covers how each kind of storage fails. It then covers a related topic you need for reading memory at
+all: the order in which the bytes of a multi-byte value are laid out.`,
+
+      `## Three kinds of storage
+
+Start with a side-by-side comparison. The rows that matter most are the last three: how well you know the size,
+what an allocation costs, and how each kind typically fails.
 
 | | Static | Stack | Heap |
 |---|---|---|---|
@@ -36,19 +45,24 @@ value are laid out in memory.`,
 
 ### The stack
 
-Each function call creates a **stack frame**: the saved return address, any callee-saved registers the function
-uses, and its local variables. Entering the function moves the stack pointer down by the frame size; returning
-moves it back. On Arm Cortex-M and by convention on RISC-V the stack is **full descending**: it grows toward lower
-addresses, and SP points at the last item pushed.
+Each function call creates a **stack frame**: a block of stack that holds the saved return address, any
+callee-saved registers the function uses, and its local variables. Entering the function moves the stack pointer
+down by the frame size. Returning moves it back.
 
-Worst-case stack use is the deepest chain of calls, plus the frames of every interrupt that can nest on top of it at
-that moment. In bare-metal firmware interrupt handlers use the same stack as the code they interrupt. (On Cortex-M
-the hardware pushes the saved registers onto whichever stack the interrupted code was using, and the handler itself
-always runs on the main stack; without an RTOS those are the same stack.)`,
+On Arm Cortex-M, and by convention on RISC-V, the stack is **full descending**. "Descending" means it grows
+toward lower addresses. "Full" means SP points at the last item pushed.
+
+How much stack do you need? The worst case is the deepest chain of calls, plus the frames of every interrupt
+that can nest on top of it at that moment. Interrupts count because in bare-metal firmware, interrupt handlers
+use the same stack as the code they interrupt.
+
+(The detail on Cortex-M: the hardware pushes the saved registers onto whichever stack the interrupted code was
+using, and the handler itself always runs on the main stack. Without an RTOS those are the same stack.)`,
 
       {
         t: 'ascii',
-        caption: 'A common RAM layout: static data at the bottom, heap growing up, stack growing down from the top',
+        caption:
+          'A common RAM layout. Static data sits at the bottom, the heap grows up from there, and the stack grows down from the top.',
         text: R`  high addresses
   0x2002_0000  ┌──────────────────────┐ ◄─ initial SP (top of RAM, MAX78000 example)
                │ stack                │   grows DOWN on each call / interrupt
@@ -71,15 +85,21 @@ always runs on the main stack; without an RTOS those are the same stack.)`,
         name: 'stack-heap',
         props: { program: 'nested' },
         title: 'Frames appear and disappear',
-        caption: 'Step through the calls. For each frame, point to the return address and to the locals.',
+        caption:
+          'Step through the calls and watch the frames come and go. For each frame, point to the return address and to the locals.',
       },
 
       `### Stack overflow without an MMU
 
-A desktop OS puts an unmapped *guard page* below each stack; overflow touches it and the process is killed at once.
-A microcontroller has no MMU and, unless you configure a protection unit, no guard. When the stack pointer moves
-below the space reserved for the stack, pushes continue to succeed. They are ordinary stores to ordinary RAM, which
-happens to contain the heap or \`.bss\`. The symptoms appear later and elsewhere:
+Look again at the layout diagram: nothing separates the stack from what's below it. So what happens when the
+stack needs more room than was reserved?
+
+A desktop OS puts an unmapped *guard page* below each stack. An overflow touches it and the process is killed at
+once. A microcontroller has no MMU and, unless you configure a protection unit, no guard.
+
+So when the stack pointer moves below the space reserved for the stack, pushes continue to succeed. They are
+ordinary stores to ordinary RAM, which happens to contain the heap or \`.bss\`. The symptoms appear later and
+somewhere else:
 
 - a global variable changes "by itself" (the stack wrote over it), or
 - a function returns to a garbage address (a global write went through the stack's saved return address), or
@@ -87,14 +107,18 @@ happens to contain the heap or \`.bss\`. The symptoms appear later and elsewhere
   immediately. That is why some linker scripts deliberately put the stack first: a crash at the moment of
   overflow is far better than silent corruption.
 
-Large local arrays, recursion, and \`printf\`-family functions (hundreds of bytes of frame) are the usual causes.
+The usual causes are large local arrays, recursion, and \`printf\`-family functions (hundreds of bytes of frame).
 
 ### An overflow, address by address
 
-An invented but typical layout on a 32 KB part with SRAM linked at \`0x2020_0000\` (the view of its RAM that TI's
-MSPM0L2228 linker file uses): the linker reserves the top 256 bytes
-for the stack (\`0x2020_7F00\`–\`0x2020_7FFF\`, initial SP \`0x2020_8000\`), and the last variable in \`.bss\`, a
-\`uint32_t baud_rate\` holding 115200 (\`0x0001_C200\`), sits directly below it at \`0x2020_7EFC\`.
+Let's follow one overflow with real addresses. The layout is invented but typical: a 32 KB part with SRAM linked
+at \`0x2020_0000\` (the view of its RAM that TI's MSPM0L2228 linker file uses).
+
+The linker reserves the top 256 bytes for the stack (\`0x2020_7F00\` to \`0x2020_7FFF\`, initial SP
+\`0x2020_8000\`). The last variable in \`.bss\` is a \`uint32_t baud_rate\` holding 115200 (\`0x0001_C200\`), and it
+sits directly below the stack at \`0x2020_7EFC\`.
+
+Now three functions call each other, and each one moves SP down by its frame size:
 
 \`\`\`
                                            SP after        lowest address written
@@ -105,42 +129,56 @@ for the stack (\`0x2020_7F00\`–\`0x2020_7FFF\`, initial SP \`0x2020_8000\`), a
    (a char line[180] local plus saved registers)
 \`\`\`
 
-\`format_reply\` has moved SP 8 bytes below the reserved region. No fault: \`0x2020_7EF8\`–\`0x2020_7EFF\` is ordinary
-RAM. Those 8 bytes are now both "the bottom of \`format_reply\`'s frame" and "\`baud_rate\` and its neighbour". When
-the function stores a saved register or a piece of \`line\` there, \`baud_rate\` changes. The function returns
-normally, SP goes back up, and much later the UART is reconfigured with a nonsense divisor. The stack "overflow"
-left no trace on the stack at all.
+The first two frames fit. The third doesn't: \`format_reply\` has moved SP 8 bytes below the reserved region.
 
-Add a timer interrupt arriving while \`format_reply\` is running and the hardware pushes another 32 bytes below
-\`0x2020_7EF8\`, reaching eight more words of \`.bss\`. That version of the bug appears only when the interrupt
-happens to land in the deepest function.`,
+There's no fault, because \`0x2020_7EF8\` to \`0x2020_7EFF\` is ordinary RAM. Those 8 bytes are now two things at
+once: "the bottom of \`format_reply\`'s frame" and "\`baud_rate\` and its neighbour". When the function stores a
+saved register or a piece of \`line\` there, \`baud_rate\` changes.
+
+Then the function returns normally and SP goes back up. Much later, the UART is reconfigured with a nonsense
+divisor. The stack "overflow" left no trace on the stack at all.
+
+It can get worse. Suppose a timer interrupt arrives while \`format_reply\` is running. The hardware pushes another
+32 bytes below \`0x2020_7EF8\`, reaching eight more words of \`.bss\`. That version of the bug appears only when the
+interrupt happens to land in the deepest function.`,
 
       {
         t: 'widget',
         name: 'stack-heap',
         props: { program: 'recursion' },
         title: 'Recursion until the stack runs out',
-        caption: 'Before stepping, predict which region the stack will reach first and what will be corrupted.',
+        caption:
+          'Before you step, predict which region the stack will reach first and what will be corrupted when it gets there.',
       },
 
       `### The heap
 
-\`malloc(n)\` finds a free block of at least *n* bytes in a region managed by the allocator, records its size in a
-small header, and returns its address. \`free\` returns the block. After many allocations and frees of different
-sizes, free memory is split into small pieces between live blocks: **fragmentation**. The total free memory may be
-ample while no single piece is large enough, so \`malloc\` returns \`NULL\`. A PC hides this with virtual memory and
-gigabytes of space. A device with 32 KB of RAM that must run for years does not.
+The third kind of storage is the **heap**: a region of RAM managed by a piece of library code called the
+allocator. \`malloc(n)\` finds a free block of at least *n* bytes in that region, records its size in a small
+header, and returns its address. \`free\` gives the block back.
 
-Other heap hazards: use after free (the block has been given to someone else), double free (corrupts the
-allocator's lists), forgetting to free (leak; the device fails after days), and allocation time that varies with
-the state of the heap, which breaks timing guarantees.`,
+The trouble starts after many allocations and frees of different sizes. The free memory ends up split into small
+pieces between live blocks. That's **fragmentation**. The total free memory may be ample while no single piece
+is large enough, so \`malloc\` returns \`NULL\`.
+
+A PC hides this with virtual memory and gigabytes of space. A device with 32 KB of RAM that must run for years
+does not.
+
+The heap has other hazards too:
+
+- **Use after free**: the block has been given to someone else, and you're still using it.
+- **Double free**: this corrupts the allocator's lists.
+- **Forgetting to free**: a leak. The device fails after days.
+- **Variable allocation time**: how long \`malloc\` takes depends on the state of the heap, which breaks timing
+  guarantees.`,
 
       {
         t: 'widget',
         name: 'stack-heap',
         props: { program: 'fragmentation' },
         title: 'Fragmentation',
-        caption: 'Add up the free bytes when the allocation fails. Why could the request not be satisfied?',
+        caption:
+          "When the allocation fails, add up the free bytes. There's enough in total, so why couldn't the request be satisfied?",
       },
       { t: 'widget', name: 'stack-heap', props: { program: 'dangling' }, title: 'A dangling pointer' },
 
@@ -148,7 +186,11 @@ the state of the heap, which breaks timing guarantees.`,
         t: 'callout',
         kind: 'decision',
         title: 'Why many firmware projects ban malloc after initialisation',
-        md: `With all allocation done once at start-up (or none at all), memory use is fixed, visible in the map file, and identical on day 1 and day 1000. There is nothing to fragment, leak or fail at run time, and no allocation-time jitter. The price is that maximum sizes must be decided at design time. Common patterns: static buffers, fixed-size block pools (every block the same size, so fragmentation is impossible), and "allocate at boot, never free". Safety and security coding standards such as MISRA C restrict dynamic allocation for these reasons.`,
+        md: `If you do all your allocation once at start-up (or none at all), memory use is fixed, visible in the map file, and identical on day 1 and day 1000. There's nothing to fragment, leak or fail at run time, and no jitter in allocation time.
+
+The price is that you must decide maximum sizes at design time. The common patterns are static buffers, fixed-size block pools (every block is the same size, so fragmentation is impossible), and "allocate at boot, never free".
+
+Safety and security coding standards such as MISRA C restrict dynamic allocation for these reasons.`,
       },
 
       {
@@ -157,43 +199,50 @@ the state of the heap, which breaks timing guarantees.`,
         choices: [
           {
             t: 'Memory below the array, where the stack will grow next: frames of functions called later',
-            why: 'Array indices increase toward higher addresses. Which way is "up" from the array on a descending stack?',
+            why: 'Array indices increase toward higher addresses. So which way is "up" from the array when the stack is descending?',
           },
           {
             t: 'Memory above the array: other locals, saved registers, the return address',
             ok: true,
-            why: "The array is filled from low to high addresses; the frame's saved state lies at higher addresses, pushed earlier.",
+            why: "The array is filled from low addresses to high. The frame's saved state was pushed earlier, so it lies at higher addresses, right in the path of the copy.",
           },
           {
             t: 'Nothing: the write faults at the end of the array',
-            why: 'Nothing in C or in the hardware marks the end of a local array; they are plain stores.',
+            why: 'Nothing in C or in the hardware marks the end of a local array. The extra bytes are plain stores, and they go through.',
           },
         ],
         reveal:
-          "The stack grows down, but buffers fill upward, straight toward the saved return address. That geometry is what makes stack buffer overflows exploitable, and it is the answer to this lesson's opening example in the other direction: text written past the end of some buffer landed on a neighbouring variable. The security section's `stack-smash` tool lets you do it deliberately against a simulated target.",
+          "The stack grows down, but buffers fill upward, straight toward the saved return address. That geometry is what makes stack buffer overflows exploitable. It also answers this lesson's opening example, in the other direction: text written past the end of some buffer landed on a neighbouring variable. The security section's `stack-smash` tool lets you do this deliberately against a simulated target.",
       },
 
       `### Finding out how much stack you use
 
-- **Static analysis**: compilers can report each function's frame size (GCC \`-fstack-usage\`); add up the deepest
-  call chain and the worst interrupt nesting.
-- **High-water mark**: at boot, fill the stack region with a pattern such as \`0xA5\`; later, scan from the far end to
-  find how far the pattern has been overwritten. RTOS kernels provide this per task.
+Since the hardware won't tell you when the stack overflows, you have to find out for yourself how much you use.
+There are three ways:
+
+- **Static analysis**: compilers can report each function's frame size (GCC \`-fstack-usage\`). You add up the
+  deepest call chain and the worst interrupt nesting.
+- **High-water mark**: at boot, fill the stack region with a pattern such as \`0xA5\`. Later, scan from the far
+  end to find how far the pattern has been overwritten. RTOS kernels provide this per task.
 - **Guard**: place a known word at the end of the stack region and check it periodically, or configure the MPU
   (Cortex-M) so that an access to the guard region faults.`,
 
-      `## Endianness
+      `## Endianness: which byte goes first
 
-A 32-bit value occupies four byte addresses. **Byte order** says which byte goes at the lowest address.
+The opening example turned a number into the bytes \`'t' 'e' 's' 't'\`. To do that yourself you need to know how
+a number is split across byte addresses.
 
-- **Little-endian**: least significant byte at the lowest address. Arm Cortex-M (as built into all MCUs you
-  will meet), RISC-V, Xtensa on the ESP32 and x86 are all little-endian.
-- **Big-endian**: most significant byte first. This is "network byte order", and many sensors, file formats
-  and cryptographic specifications use it.`,
+A 32-bit value occupies four byte addresses. **Byte order**, also called **endianness**, says which byte of the
+value goes at the lowest address. There are two choices:
+
+- **Little-endian**: the least significant byte goes at the lowest address. Arm Cortex-M (as built into all MCUs
+  you will meet), RISC-V, Xtensa on the ESP32 and x86 are all little-endian.
+- **Big-endian**: the most significant byte goes first. This is "network byte order", and many sensors, file
+  formats and cryptographic specifications use it.`,
 
       {
         t: 'ascii',
-        caption: 'The value 0x12345678 stored at address 0x2000_0010',
+        caption: 'The value 0x12345678 stored at address 0x2000_0010, in each byte order',
         text: R`  address        0x...10  0x...11  0x...12  0x...13
   little-endian    78       56       34       12       <- all course MCUs
   big-endian       12       34       56       78       <- network order, many sensor registers`,
@@ -204,14 +253,17 @@ A 32-bit value occupies four byte addresses. **Byte order** says which byte goes
         name: 'endianness',
         props: { value: 0x12345678 },
         title: 'One value, two layouts',
-        caption: 'Do the cast-to-bytes and network-order tasks. Predict each byte before revealing it.',
+        caption: 'Do the cast-to-bytes and network-order tasks. Predict each byte before you reveal it.',
       },
 
-      `Byte order is invisible while you treat a value as a whole. It appears the moment bytes cross a boundary:
-a hex dump, a pointer cast, a \`memcpy\` of a struct into a packet, a sensor that sends its high byte first.
+      `When does byte order matter? While you treat a value as a whole, it's invisible, because
+arithmetic on the value gives the same answer on any machine. It appears the moment bytes cross a boundary: a hex dump, a pointer cast, a \`memcpy\` of
+a struct into a packet, a sensor that sends its high byte first.
 
-The portable way to convert is to say exactly what you mean with shifts, which works on any CPU, at any alignment.
-Worked by hand for a sensor that sends the 16-bit value \`0x1C80\` (7296) high byte first, into a buffer at
+The portable way to convert is to say exactly what you mean with shifts. That works on any CPU, at any
+alignment.
+
+Let's work one by hand. A sensor sends the 16-bit value \`0x1C80\` (7296) high byte first, into a buffer at
 \`0x2000_0040\`:
 
 \`\`\`
@@ -223,14 +275,19 @@ Worked by hand for a sensor that sends the 16-bit value \`0x1C80\` (7296) high b
         | buf[1]            0x1C00 | 0x80   = 0x1C80 = 7296
 \`\`\`
 
-The second form never asks how the CPU stores integers. It builds the value arithmetically from two separate bytes,
-so it gives 7296 on a little-endian or a big-endian machine.`,
+The cast goes wrong because it asks the CPU to interpret two bytes of memory, and a little-endian CPU takes them
+in the opposite order from the sender.
+
+The second form never asks how the CPU stores integers. It builds the value arithmetically from two separate
+bytes, so it gives 7296 on a little-endian or a big-endian machine.
+
+Here is the same idea as two reusable functions, one for reading and one for writing.`,
 
       {
         t: 'code',
         lang: 'c',
         status: 'host-tested',
-        caption: 'Byte-order-independent serialisation',
+        caption: 'Serialisation that does not depend on the byte order of the CPU',
         code: R`#include <stdint.h>
 
 /* Read a big-endian 16-bit value from two received bytes. */
@@ -250,11 +307,11 @@ void put_be32(uint8_t *p, uint32_t v)
         explain: [
           {
             lines: '6',
-            md: "Shifts operate on the *value*, not on memory, so the result is the same whatever the CPU's byte order. Byte accesses also have no alignment requirement.",
+            md: "Shifts operate on the *value*, not on memory. So the result is the same whatever the CPU's byte order. Byte accesses also have no alignment requirement, so `p` can point anywhere.",
           },
           {
             lines: '12-15',
-            md: 'Four single-byte stores. Compilers recognise this pattern and often emit one byte-reverse instruction and one store.',
+            md: 'These are four single-byte stores. That looks slow, but compilers recognise the pattern and often emit one byte-reverse instruction and one store.',
           },
         ],
       },
@@ -263,32 +320,40 @@ void put_be32(uint8_t *p, uint32_t v)
         t: 'callout',
         kind: 'mistake',
         title: 'Casting a byte buffer to a wider pointer',
-        md: "`uint32_t v = *(uint32_t *)&rx_buf[3];` has three bugs in one line: it assumes the CPU's byte order matches the sender's, it may read from an unaligned address (which faults on a Cortex-M0+), and it violates C's aliasing rules, which lets an optimiser break it. Assemble the value from bytes instead.",
+        md: "`uint32_t v = *(uint32_t *)&rx_buf[3];` has three bugs in one line. It assumes the CPU's byte order matches the sender's. It may read from an unaligned address, which faults on a Cortex-M0+. And it violates C's aliasing rules, which lets an optimiser break it. Assemble the value from bytes instead.",
       },
 
       {
         t: 'exercise',
         prompt: `A little-endian MCU holds \`uint32_t x = 0x0A0B0C0D;\`. Code executes \`uint8_t *p = (uint8_t *)&x;\` and then reads \`p[1]\`. What value is read? Answer in hex.`,
         hints: [
-          'Write the four bytes of x in the order they sit in memory, lowest address first. Which end of the number goes first on this machine?',
-          'p[0] is the byte at the lowest address; p[1] is the next one up.',
-          'Little-endian puts the least significant byte, 0x0D, at the lowest address. What comes next?',
+          'Write out the four bytes of x in the order they sit in memory, lowest address first. Which end of the number goes first on this machine?',
+          'p[0] is the byte at the lowest address, and p[1] is the next one up from it.',
+          'Little-endian puts the least significant byte, 0x0D, at the lowest address. Which byte comes next?',
         ],
         answer: {
           type: 'text',
           accept: ['^\\s*(0x)?0?ch?\\s*$'],
           nudge: 'List the four bytes in address order first.',
         },
-        solution: `In memory, lowest address first: \`0D 0C 0B 0A\`. \`p[1]\` is **\`0x0C\`**. On a big-endian machine it would be \`0x0B\`. (Reading an object through a \`uint8_t\` pointer is allowed by C; it is the wider casts that are dangerous.)`,
+        solution: `Write the bytes as they sit in memory, lowest address first: \`0D 0C 0B 0A\`. \`p[0]\` is the first of those, so \`p[1]\` is **\`0x0C\`**. On a big-endian machine it would be \`0x0B\`. (C allows you to read an object through a \`uint8_t\` pointer. It's the wider casts that are dangerous.)`,
       },
 
-      `## Harder application
+      `## Putting it together: a sensor driver that reports nonsense
 
-A sensor returns a 12-bit temperature left-justified in two bytes, high byte first: bytes \`0x1C\`, \`0x80\`. A driver
-does \`int16_t raw = *(int16_t *)buf; temp = raw >> 4;\` on a little-endian MCU and reports nonsense. Give the value
-the driver computes, the value it should compute, and a corrected expression. (The driver reads \`0x801C\`, which as a
-signed 16-bit number is negative, then shifts: −2047. The intended value is \`0x1C80 >> 4 = 0x1C8 = 456\`. Correct:
-\`(int16_t)((buf[0] << 8) | buf[1]) >> 4\`, and check the datasheet for whether the shift should be arithmetic.)`,
+A sensor returns a 12-bit temperature left-justified in two bytes, high byte first: bytes \`0x1C\`, \`0x80\`. A
+driver does \`int16_t raw = *(int16_t *)buf; temp = raw >> 4;\` on a little-endian MCU and reports nonsense.
+
+Give the value the driver computes, the value it should compute, and a corrected expression. Work it out before
+reading on.
+
+Here's the answer, step by step:
+
+- The driver reads the two bytes in the CPU's order, so it gets \`0x801C\`. As a signed 16-bit number that's
+  negative, and shifting it right by 4 gives −2047.
+- The intended value is \`0x1C80 >> 4 = 0x1C8 = 456\`.
+- The corrected expression builds the value from bytes: \`(int16_t)((buf[0] << 8) | buf[1]) >> 4\`. Also check
+  the datasheet for whether the shift should be arithmetic.`,
     ],
     quiz: [
       {
@@ -298,15 +363,15 @@ signed 16-bit number is negative, then shifts: −2047. The intended value is \`
           {
             t: 'Nothing visible: the pushes succeed and overwrite globals',
             ok: true,
-            why: 'They are valid stores to valid RAM; the damage shows up later, somewhere else.',
+            why: 'As far as the CPU can tell, these are valid stores to valid RAM. The damage shows up later, somewhere else.',
           },
           {
             t: 'The CPU raises a stack-overflow exception as soon as SP leaves the stack region',
-            why: 'Detecting that requires a boundary the hardware knows about, such as a protection region or stack-limit register, which is not configured here.',
+            why: "To detect that, the hardware would need a boundary it knows about, such as a protection region or a stack-limit register. None is configured here.",
           },
           {
             t: 'The linker reports an error',
-            why: 'The linker runs at build time and cannot know how deep calls go at run time.',
+            why: "The linker runs at build time. It can't know how deep the calls will go at run time.",
           },
         ],
       },
@@ -317,15 +382,15 @@ signed 16-bit number is negative, then shifts: −2047. The intended value is \`
           {
             t: 'The free memory is in pieces, each smaller than 2 KB',
             ok: true,
-            why: 'An allocation needs one contiguous block; total free space is not enough by itself.',
+            why: "An allocation needs one contiguous block. Having enough free space in total doesn't help if it is scattered.",
           },
           {
             t: '`malloc` cannot allocate more than 1 KB in a single call on a microcontroller',
-            why: 'There is no such general limit; requests are bounded only by the largest free block.',
+            why: 'No such general limit exists. The only bound on a request is the largest free block.',
           },
           {
             t: 'The stack has overflowed',
-            why: 'An overflow could corrupt the heap, but the given facts are fully explained without assuming one.',
+            why: "An overflow could corrupt the heap, but you don't need one here. The facts given are fully explained without assuming it.",
           },
         ],
       },
@@ -336,15 +401,15 @@ signed 16-bit number is negative, then shifts: −2047. The intended value is \`
           {
             t: 'A pointer to a local outlives the local: the next call reuses that memory',
             ok: true,
-            why: 'The frame is released on return; the bytes remain until overwritten, which is why the bug can appear to work.',
+            why: 'The frame is released on return, but the bytes stay there until something overwrites them. That is why this bug can appear to work.',
           },
           {
             t: 'A static local variable is re-created on every call of its function',
-            why: 'It is placed in .data or .bss and exists for the whole program; only its name is local.',
+            why: "It's placed in .data or .bss and exists for the whole program. Only its name is local.",
           },
           {
             t: 'Heap blocks are freed automatically when the allocating function returns',
-            why: 'Nothing ties a heap block to a function scope; it stays allocated until explicitly freed.',
+            why: 'Nothing ties a heap block to a function scope. It stays allocated until the program explicitly frees it.',
           },
         ],
       },
@@ -355,15 +420,15 @@ signed 16-bit number is negative, then shifts: −2047. The intended value is \`
           {
             t: 'Their frames are pushed on top of whatever was running, so worst cases add',
             ok: true,
-            why: 'The deepest call chain can be interrupted, and that interrupt can be preempted by a higher-priority one.',
+            why: 'The deepest call chain can be interrupted, and that interrupt can itself be preempted by a higher-priority one. Each adds a frame.',
           },
           {
             t: 'Handlers allocate their locals from the heap, not from a stack',
-            why: 'Handlers are ordinary functions as far as storage goes; their locals are on a stack.',
+            why: 'As far as storage goes, handlers are ordinary functions. Their locals are on a stack.',
           },
           {
             t: 'They do not matter: each handler has its own separate stack by default',
-            why: 'Exceptions on this architecture share one stack unless an OS arranges otherwise.',
+            why: 'On this architecture, exceptions share one stack unless an OS arranges otherwise.',
           },
         ],
       },
@@ -374,13 +439,16 @@ signed 16-bit number is negative, then shifts: −2047. The intended value is \`
           {
             t: '0x04030201',
             ok: true,
-            why: 'The first byte lands at the lowest address, which is the least significant byte on a little-endian machine.',
+            why: 'The first byte lands at the lowest address, and on a little-endian machine that is the least significant byte of the value.',
           },
           {
             t: '0x01020304',
-            why: 'That is how the bytes would be interpreted if the first byte were the most significant, which is the other byte order.',
+            why: "That's how the bytes would be read if the first byte were the most significant, which is the other byte order.",
           },
-          { t: '0x02010403', why: 'Bytes are not swapped in pairs; the whole word has one ordering.' },
+          {
+            t: '0x02010403',
+            why: "Bytes aren't swapped in pairs. The whole word has one ordering, from one end to the other.",
+          },
         ],
       },
       {
@@ -390,15 +458,15 @@ signed 16-bit number is negative, then shifts: −2047. The intended value is \`
           {
             t: 'Every block is the same size, so any free block fits',
             ok: true,
-            why: 'Fragmentation arises from mixing sizes; with one size there are no unusable gaps.',
+            why: 'Fragmentation comes from mixing sizes. With only one size, no gap can ever be too small to use.',
           },
           {
             t: 'It compacts memory by moving live blocks together when gaps appear',
-            why: 'Moving blocks would invalidate the pointers the program holds; pools do not do that.',
+            why: "Moving blocks would invalidate the pointers the program holds, so pools don't do that.",
           },
           {
             t: 'It never returns blocks to the pool',
-            why: 'Blocks are returned and reused; that is the point of a pool.',
+            why: 'Blocks are returned and reused all the time. That is the point of having a pool.',
           },
         ],
       },
@@ -411,7 +479,7 @@ signed 16-bit number is negative, then shifts: −2047. The intended value is \`
     title: 'Arm Cortex-M architecture',
     minutes: 60,
     summary:
-      'The register set, modes and stacks, the exception model, faults and the MPU, and what differs between the Cortex-M4F in the MAX78000 and the Cortex-M0+ in the MSPM0L2228.',
+      "A tour of the Cortex-M core: its registers, modes and stacks, how it takes exceptions, faults and the MPU, and what differs between the Cortex-M4F in the MAX78000 and the Cortex-M0+ in the MSPM0L2228.",
     skills: ['mcu-sk-cortexm', 'mcu-sk-irq'],
     blocks: [
       `## Why the exception model matters

@@ -294,16 +294,16 @@ number copied from a course is one more thing that could be out of date.`,
       choices: [
         {
           t: `It counts as correct for this attempt, because what matters is that you reached the right answer in the end.`,
-          why: `After the feedback you are recognising the answer, not producing it. The score is meant to measure what you knew before the explanation.`,
+          why: `Once you've read the feedback, you're recognising the answer instead of producing it. The score is meant to measure what you knew before the explanation.`,
         },
         {
           t: `It does not count for this attempt; only first-try answers are scored, and you can retake the assessment later.`,
           ok: true,
-          why: `The score is the fraction right first time. Retaking after review is the intended route.`,
+          why: `Your score is the fraction you got right first time. Reviewing and then retaking the assessment is the route the course intends.`,
         },
         {
           t: `It counts as half a mark, because the second try shows partial understanding of the idea.`,
-          why: `There is no partial credit. An answer chosen after reading the feedback shows recognition, and the score is meant to record what you could produce before it.`,
+          why: `There's no partial credit. An answer you choose after reading the feedback shows recognition, and the score is meant to record what you could produce before it.`,
         },
       ],
     },
@@ -314,15 +314,15 @@ number copied from a course is one more thing that could be out of date.`,
         {
           t: '"Built in a lab", one level below "Verified on hardware".',
           ok: true,
-          why: `The matrix separates evidence from a model and evidence from a physical board.`,
+          why: `The matrix keeps evidence from a model separate from evidence from a physical board.`,
         },
         {
           t: '"Verified on hardware", because the simulation produced the correct output.',
-          why: `A model agreeing with your reasoning says nothing about wiring, supply or parts. The matrix keeps those apart for that reason.`,
+          why: `When a model agrees with your reasoning, that says nothing about your wiring, supply or parts. That's why the matrix keeps the two apart.`,
         },
         {
           t: 'Nothing; labs done in simulation are not recorded.',
-          why: `Simulation is real evidence of reasoning and is recorded. It is just labelled for what it is.`,
+          why: `Simulation is real evidence of your reasoning, and the app does record it. It's labelled for what it is.`,
         },
       ],
     },
@@ -332,16 +332,16 @@ number copied from a course is one more thing that could be out of date.`,
       choices: [
         {
           t: 'Yes: 3.8 V is below 3.9 V, so the part is never damaged and therefore works.',
-          why: `"Not damaged" and "works as specified" are different promises. Between the two limits the manufacturer guarantees neither behaviour nor lifetime.`,
+          why: `"Not damaged" and "works as specified" are two different promises. Between the two limits, the manufacturer guarantees neither behaviour nor lifetime.`,
         },
         {
           t: `No: above 3.6 V the part's specifications are no longer guaranteed.`,
           ok: true,
-          why: `You design inside the recommended operating conditions. The absolute maximum is a stress limit, not a target.`,
+          why: `You design inside the recommended operating conditions. The absolute maximum is a stress limit, so it's never something to aim for.`,
         },
         {
           t: 'Yes, as long as the typical output of the regulator is 3.6 V or less.',
-          why: `A design has to hold at the extremes the regulator is allowed to reach, not only at its typical value.`,
+          why: `Your design has to hold at the extremes the regulator is allowed to reach, and the typical value tells you nothing about those.`,
         },
       ],
     },
@@ -351,16 +351,16 @@ number copied from a course is one more thing that could be out of date.`,
       choices: [
         {
           t: `"Fixed the serial problem after about two hours. Tried lots of things: cables, drivers, a reboot, a reflash. Works now, so do not touch the setup. Remember this for next time."`,
-          why: `It lists activity, not evidence: no symptom, no single change tied to a result, and "lots of things" cannot be repeated next month.`,
+          why: `This lists activity, and none of it is evidence. There's no symptom, no single change tied to a result, and you can't repeat "lots of things" next month.`,
         },
         {
           t: `"No output on /dev/ttyUSB0 at 115200; expected boot log. Swapped the USB cable only: port now in dmesg, log visible. Old cable has no data lines; labelled it."`,
           ok: true,
-          why: `It has the symptom, the expectation, the single change, the observation and the conclusion.`,
+          why: `This one has everything you'd need: the symptom, the expectation, the single change, the observation and the conclusion.`,
         },
         {
           t: `A sharp, well-lit photo of the working board and its wiring from above, with the date and time in the file name and no accompanying text.`,
-          why: `A photo helps with wiring, but it cannot say what was wrong before or which change mattered.`,
+          why: `A photo helps you with the wiring, but it can't tell you what was wrong before or which change mattered.`,
         },
       ],
     },
@@ -370,16 +370,16 @@ number copied from a course is one more thing that could be out of date.`,
       choices: [
         {
           t: `It is still at most 0.4 V, because 15 mA is within the pin's absolute maximum rating and the limit holds up to there.`,
-          why: `The 0.4 V figure is tied to its test condition. At nearly four times that current the output transistor drops more voltage.`,
+          why: `The 0.4 V figure is tied to its test condition. At nearly four times that current, the output transistor drops more voltage.`,
         },
         {
           t: `It is not specified: higher than at 4 mA, by an amount the datasheet does not promise.`,
           ok: true,
-          why: `A guarantee applies only under its stated condition. Outside it you are relying on unspecified behaviour.`,
+          why: `A guarantee only applies under its stated condition. Outside that condition you're relying on behaviour nobody has specified.`,
         },
         {
           t: `It is 1.5 V, because VOL scales in proportion to the current: 0.4 V × 15 / 4.`,
-          why: `Scaling linearly assumes a fixed output resistance. The datasheet gives a limit at one condition, not a resistance you can extrapolate from with confidence.`,
+          why: `Scaling linearly assumes the output has a fixed resistance. The datasheet only gives you a limit at one condition. It doesn't give you a resistance you can extrapolate from with any confidence.`,
         },
       ],
     },
@@ -389,16 +389,16 @@ number copied from a course is one more thing that could be out of date.`,
       choices: [
         {
           t: `None: the measurement is what matters, and a reading of 3.3 V is the same fact whether or not you guessed first.`,
-          why: `Without an expectation, 3.3 V would look like a perfectly ordinary number and you would move on.`,
+          why: `Without an expectation, 3.3 V would look like a perfectly ordinary number and you'd move on.`,
         },
         {
           t: `It turns the reading into evidence: something in the lower half of the divider is not connected the way you think.`,
           ok: true,
-          why: `The mismatch localises the fault before you have touched anything.`,
+          why: `The mismatch points you at where the fault is before you've touched anything.`,
         },
         {
           t: `It shows the meter is faulty, since a correctly built divider cannot read the full supply voltage.`,
-          why: `That is one hypothesis, but the reading equals the supply voltage, which is exactly what an open lower resistor would give. Test the simplest explanation first.`,
+          why: `That's one hypothesis. But the reading equals the supply voltage, which is exactly what an open lower resistor would give you. Test the simplest explanation first.`,
         },
       ],
     },
@@ -410,25 +410,28 @@ const bench: Lesson = {
   title: 'Your hardware bench in three tiers',
   minutes: 45,
   summary:
-    'What to buy first, what to add later, what each instrument is for, which boards are for learning and which are competition hardware, and how to stay safe.',
+    "What to buy first, what to add later, what each instrument is for, which boards are for learning and which are competition hardware, and how to keep yourself and your parts safe.",
   skills: ['fnd-bench-plan', 'fnd-safety'],
   blocks: [
     `## What bench equipment is for
 
-Each instrument on a bench lets you test a different class of hypothesis directly. Buying equipment is deciding
-which questions you want to be able to answer.
+In the last lesson you saw that a prediction only pays off when you can check it. Bench instruments are how you
+check. Each one lets you test a different class of hypothesis directly, so when you buy equipment you're really
+deciding which questions you want to be able to answer.
 
-For example, when a freshly flashed board should print a line every second and the terminal stays empty, the fault
-could be in the code, the baud rate, the USB cable, the wrong serial port, a wire in the wrong breadboard row, or
-the supply. With only a board and a laptop, the one available test is to change the code and try again, which tests
-one of those six hypotheses, slowly.
+Take a common situation. You've flashed a board that should print a line every second, and the terminal stays
+empty. The fault could be in the code, the baud rate, the USB cable, the wrong serial port, a wire in the wrong
+breadboard row, or the supply. That's six hypotheses.
 
-This lesson sorts the equipment into three tiers by *the questions it answers*, so you buy the next tool when you
-meet the question, not before.`,
+With only a board and a laptop, the one test you have is to change the code and try again. That tests one of the
+six, and slowly.
+
+This lesson sorts the equipment into three tiers by *the questions it answers*. That way you buy the next tool when
+you meet the question it answers, and not before.`,
 
     `## Tier 1: beginner
 
-Enough to build and debug every circuit in the Electronics and ESP32 sections.
+This tier is enough to build and debug every circuit in the Electronics and ESP32 sections.
 
 | Item | What it is for | What to look for |
 |---|---|---|
@@ -444,26 +447,31 @@ Enough to build and debug every circuit in the Electronics and ESP32 sections.
       t: 'callout',
       kind: 'warn',
       title: 'Charge-only USB cables',
-      md: `Many cables shipped with power banks, lamps and headphones have only the two power wires. The board's power LED lights, so everything looks fine, but the computer never sees a device: nothing appears in \`lsusb\`, no \`/dev/ttyUSB0\`, and flashing fails with "port not found". This is one of the most common first-day faults. Test a new cable once with a device you know enumerates, then label it.`,
+      md: `Many of the cables shipped with power banks, lamps and headphones have only the two power wires inside. The board's power LED lights, so everything looks fine. But the computer never sees a device: nothing appears in \`lsusb\`, there's no \`/dev/ttyUSB0\`, and flashing fails with "port not found".
+
+This is one of the most common first-day faults. Test each new cable once with a device you know enumerates, then label it.`,
     },
 
     `### A first taste: reading a resistor
 
-Resistor kits arrive in paper strips, and loose resistors end up mixed on the desk. The value is printed as coloured
-bands. Try a few in the tool below, then check a real resistor from your kit against your multimeter. The meter is the
-authority; band colours are easy to misread under warm light (red, orange and brown especially).`,
+Resistor kits arrive in paper strips, and loose resistors end up mixed together on the desk. To tell them apart you
+read the value, which is printed on the body as coloured bands.
+
+Try a few in the tool below, then check a real resistor from your kit against your multimeter. Trust the meter over
+your eyes: band colours are easy to misread under warm light (red, orange and brown especially).`,
 
     {
       t: 'widget',
       name: 'resistor-code',
       props: { mode: 'explore' },
       caption:
-        'Set the bands of a resistor from your kit and compare the value with your meter reading. Expect the reading to be within the tolerance band, not exactly equal.',
+        "Set the bands to match a resistor from your kit and compare the value with your meter reading. Expect the reading to fall within the tolerance band. It won't be exactly equal.",
     },
 
     `## Tier 2: intermediate
 
-Add these when you start the Protocols, RTOS and Debugging sections. Each answers a question the multimeter cannot.
+Add these when you start the Protocols, RTOS and Debugging sections. Each one answers a question the multimeter
+can't.
 
 | Item | Question it answers | What to look for |
 |---|---|---|
@@ -477,7 +485,7 @@ Add these when you start the Protocols, RTOS and Debugging sections. Each answer
 
     `## Tier 3: advanced
 
-For the Debugging, Security and eCTF sections.
+These are for the Debugging, Security and eCTF sections.
 
 | Item | Question it answers | What to look for |
 |---|---|---|
@@ -489,13 +497,15 @@ For the Debugging, Security and eCTF sections.
 
     `## General-purpose learning hardware and official competition hardware are different things
 
-Keep these two categories apart when you plan purchases.
+The last two rows of that table are a different kind of item from everything above them, so keep the two
+categories apart when you plan what to buy.
 
-**General-purpose learning hardware** is anything you choose because it is cheap, well documented and widely used.
-The ESP32 family is this course's main teaching platform for that reason. Nothing about it is tied to a competition.
+**General-purpose learning hardware** is anything you choose because it's cheap, well documented and widely used.
+That's why the ESP32 family is this course's main teaching platform. Nothing about it is tied to a competition.
 
-**Official competition hardware** is whatever the MITRE eCTF organisers specify for a given year. It changes, and
-teams normally receive or are told exactly what to obtain. What the public reference designs show:
+**Official competition hardware** is whatever the MITRE eCTF organisers specify for a given year. It changes from
+year to year, and teams normally receive the boards or are told exactly what to obtain. Here's what the public
+reference designs show:
 
 | Competition year | Microcontroller | Board | Source |
 |---|---|---|---|
@@ -503,18 +513,22 @@ teams normally receive or are told exactly what to obtain. What the public refer
 | eCTF 2025 | MAX78000 | MAX78000FTHR, same board support package | [2025 reference design](https://github.com/mitre-cyber-academy/2025-ectf-insecure-example) |
 | eCTF 2026 | Texas Instruments MSPM0L2228 (Arm Cortex-M0+) | **MSP-LITO-L2228**, a custom board that TI designed and donated for the competition. It is **not sold commercially**. The 2026 rules describe TI's LP-MSPM0L2228 LaunchPad, which you can buy, as "largely interchangeable". The MSP-LITO board has no debug probe on it: you connect an external TI XDS110 with eight jumper wires. The LaunchPad has an XDS110 on board | [2026 rules: MSPM0L2228 board page](https://rules.ectf.mitre.org/2026/getting_started/mspm0l2228.html), [2026 reference design](https://github.com/ectfmitre/2026-ectf-insecure-example) |
 
-Earlier years used entirely different hardware (AVR, PSoC, Zynq FPGA boards, TI Tiva C) and some years were emulated
-only. The eCTF section covers that history.`,
+Earlier years used entirely different hardware (AVR, PSoC, Zynq FPGA boards, TI Tiva C), and some years were
+emulated only. The eCTF section covers that history.`,
 
     {
       t: 'callout',
       kind: 'decision',
       title: 'Do not buy competition boards to start learning',
-      md: `**Choice:** learn on an ESP32 and a general Cortex-M board first; buy competition hardware only once you have read that year's official rules.
+      md: `**Choice:** learn on an ESP32 and a general Cortex-M board first. Buy competition hardware only once you've read that year's official rules.
 
-**Why:** the competition target changes between years, the organisers may supply boards or require a specific revision, and the skills that transfer (reading a datasheet, a debugger, a bus capture, a threat model) are not specific to one chip. A MAX78000FTHR bought today is useful for studying the 2024 and 2025 designs, not for a future season on different silicon. The 2026 board (MSP-LITO-L2228) cannot be bought at all; the board you can buy for studying the 2026 design is TI's LP-MSPM0L2228 LaunchPad, which the 2026 rules call "largely interchangeable" and for which MITRE publishes a separate bootloader image.
+**Why:** the competition target changes between years, and the organisers may supply boards or require a specific revision. The skills that transfer (reading a datasheet, a debugger, a bus capture, a threat model) aren't specific to one chip.
 
-**When the other choice is right:** if you are on a team for a specific year, or you want to reproduce a past year's reference design exactly, get that year's board, and check the rules site for that year before paying.`,
+A MAX78000FTHR bought today is useful for studying the 2024 and 2025 designs. It won't help you with a future season on different silicon.
+
+The 2026 board (MSP-LITO-L2228) can't be bought at all. The board you can buy for studying the 2026 design is TI's LP-MSPM0L2228 LaunchPad, which the 2026 rules call "largely interchangeable" and for which MITRE publishes a separate bootloader image.
+
+**When the other choice is right:** if you're on a team for a specific year, or you want to reproduce a past year's reference design exactly, get that year's board. Check the rules site for that year before you pay.`,
     },
 
     `## Electrical safety for low-voltage work
@@ -526,46 +540,54 @@ rules from the first day.
 - **Never work on mains.** No project in this course connects to a wall socket except through a sealed, certified
   power adapter or your computer. Do not open power adapters. Do not build mains circuits on a breadboard. Mains
   voltage can kill, and a breadboard has no isolation at all.
-- **Power off before you rewire.** Unplug USB, move the wires, look at the result, then plug in again. Most dead pins
-  are killed by a wire brushing a neighbouring row while the board is live.
-- **Avoid shorts.** A direct connection from a supply rail to ground carries as much current as the supply can give.
-  A USB port will usually shut down to protect itself; a battery will not. Keep the desk clear of loose wire offcuts,
-  screws and tools, and never rest a powered board on anything metal.
+- **Power off before you rewire.** Unplug USB, move the wires, look at the result, then plug in again. Most dead
+  pins are killed by a wire brushing a neighbouring row while the board is live.
+- **Avoid shorts.** A **short** is a direct connection from a supply rail to ground, and it carries as much current
+  as the supply can give. A USB port will usually shut down to protect itself. A battery won't. Keep the desk clear
+  of loose wire offcuts, screws and tools, and never rest a powered board on anything metal.
 - **Check the supply rails before connecting a new part.** Measure that the rail really is 3.3 V and not 5 V. Many
-  dev boards have both pins next to each other.
+  dev boards have both pins right next to each other.
 - **Mind polarity.** Electrolytic capacitors, LEDs, diodes and most ICs have a correct orientation. A reversed
   electrolytic capacitor can vent or burst.
-- **Motors and servos get their own supply**, with its ground joined to the board's ground. Their current and noise
-  will reset a microcontroller that shares a USB port's supply with them.
-- **Lithium cells deserve respect.** Never short, puncture or charge them with an improvised circuit. This course
-  does not require them.
-- **Something hot or a smell means power off first**, then investigate. A regulator or chip too hot to touch has
-  something wrong connected to it.
+- **Motors and servos get their own supply**, with its ground joined to the board's ground. If they share a USB
+  port's supply with a microcontroller, their current and noise will reset it.
+- **Lithium cells deserve respect.** Never short them, puncture them or charge them with an improvised circuit.
+  This course doesn't require them.
+- **Something hot or a smell means power off first**, then investigate. If a regulator or chip is too hot to touch,
+  something wrong is connected to it.
 
 ### Static electricity
 
-Your body can carry thousands of volts of static charge without you noticing, and a chip input can be damaged by far
-less than you can feel. Damage from electrostatic discharge ([[ESD]]) is often partial: the part works but is
-weakened. Sensible habits are enough for dev-board work: touch a grounded metal object (the unpainted case of a
-plugged-in desktop PC, a grounded bench supply) before handling boards, hold boards by their edges, keep them in
-their antistatic bags when stored, and avoid working on carpet in synthetic clothing in dry weather.`,
+Your body can carry thousands of volts of static charge without you noticing, and a chip input can be damaged by
+far less than you can feel. That sudden transfer of charge is called electrostatic discharge ([[ESD]]). The damage
+it does is often partial: the part still works, but it has been weakened.
+
+For dev-board work, sensible habits are enough:
+
+- Touch a grounded metal object before you handle boards (the unpainted case of a plugged-in desktop PC, or a
+  grounded bench supply).
+- Hold boards by their edges.
+- Keep boards in their antistatic bags when you store them.
+- Avoid working on carpet in synthetic clothing in dry weather.`,
 
     {
       t: 'predict',
       q: `You plug a new ESP32 board into your Ubuntu machine with a cable that came with a power bank. The board's red power LED lights. You run \`lsusb\` before and after plugging in. What do you expect to see, and what does each outcome tell you?`,
-      reveal: `If the cable is charge-only, \`lsusb\` shows **exactly the same list** before and after. The power LED proves only that the two power wires are intact. The absence of a new USB device localises the fault to everything *before* the operating system's drivers: cable, connector, or the board's USB bridge chip. It cannot be a permissions problem or a wrong baud rate, because those only matter once a device exists.
+      reveal: `If the cable is charge-only, \`lsusb\` shows **exactly the same list** before and after. The power LED only proves that the two power wires are intact.
 
-If a new line does appear (for example a "CP210x UART Bridge" or "CH340 serial converter" entry), the cable carries data and the next thing to check is the device node, which is the subject of the next lesson.
+With no new USB device, you know the fault is somewhere *before* the operating system's drivers: the cable, the connector, or the board's USB bridge chip. It can't be a permissions problem or a wrong baud rate, because those only matter once a device exists.
 
-This is the pattern for the whole course: choose the observation that splits the possible causes in half.`,
+If a new line does appear (for example a "CP210x UART Bridge" or "CH340 serial converter" entry), the cable carries data. The next thing to check is the device node, which is the subject of the next lesson.
+
+You'll use this pattern for the whole course: choose the observation that splits the possible causes in half.`,
     },
 
     {
       t: 'exercise',
       prompt: `You want to capture an SPI bus running at 8 MHz with a logic analyser. Using the rule of thumb from the table (sample at least four times the bit rate), what is the minimum sample rate in MS/s? Then decide whether a common low-cost analyser advertised at 24 MS/s is adequate for this bus.`,
       hints: [
-        `One megasample per second (MS/s) is one million samples per second. The bit rate here is 8 million bits per second.`,
-        `Four samples per bit: multiply the bit rate by four.`,
+        `Start with the units. One megasample per second (MS/s) is one million samples per second, and the bit rate here is 8 million bits per second.`,
+        `You want four samples for every bit, so multiply the bit rate by four.`,
       ],
       answer: {
         type: 'number',
@@ -574,28 +596,31 @@ This is the pattern for the whole course: choose the observation that splits the
         unit: 'MS/s',
         why: 'A 24 MS/s analyser gives only three samples per bit here, so it is not adequate for this bus.',
       },
-      solution: `4 × 8 MHz = **32 MS/s** minimum. A 24 MS/s analyser takes three samples per clock period. It will show activity, but with so few samples per bit the measured edge positions are wrong by up to a third of a bit, and the SPI decoder will sometimes sample data on the wrong side of a clock edge and report wrong bytes.
+      solution: `4 × 8 MHz = **32 MS/s** minimum.
 
-Your options: slow the bus down while debugging (most SPI devices are happy at 1 MHz, where 24 MS/s gives 24 samples per bit), or use a faster analyser. Slowing the bus is free and is what engineers usually do first.
+So what does a 24 MS/s analyser give you? Three samples per clock period. It will show activity on the bus, but with so few samples per bit the measured edge positions are wrong by up to a third of a bit. The SPI decoder will sometimes sample data on the wrong side of a clock edge and report wrong bytes.
 
-The same 24 MS/s analyser is more than enough for UART at 115200 baud (about 208 samples per bit) and I2C at 100 kHz or 400 kHz.
+You have two options. You can slow the bus down while you debug (most SPI devices are happy at 1 MHz, where 24 MS/s gives 24 samples per bit), or you can use a faster analyser. Slowing the bus costs nothing, and it's what engineers usually do first.
 
-A logic analyser also only records whether each sample was above or below its threshold. If the *shape* of the edge is the problem, you need the oscilloscope.`,
+The same 24 MS/s analyser is more than enough for UART at 115200 baud (about 208 samples per bit) and for I2C at 100 kHz or 400 kHz.
+
+Remember too that a logic analyser only records whether each sample was above or below its threshold. If the *shape* of the edge is the problem, you need the oscilloscope.`,
     },
 
-    `## Harder application: plan a purchase
+    `## Putting it to work: plan a purchase
 
-You have finished the beginner tier. Your next project has an ESP32 reading a temperature sensor over I2C and
+You've finished the beginner tier. Your next project has an ESP32 reading a temperature sensor over I2C and
 sending the reading to a second ESP32 over UART. The second board sometimes shows a wrong value.
 
-Write a notebook entry answering:
+Write a notebook entry that answers these:
 
 1. List three different hypotheses for the wrong value (one on the I2C side, one on the UART side, one about power).
 2. For each, name the instrument from the tables that would confirm or eliminate it, and the one specification of
    that instrument that matters for this measurement.
 3. Which single purchase eliminates the most hypotheses? Justify it.
 
-There is no single correct answer. A good answer names the observation each tool would give you, not just the tool.`,
+There's no single correct answer. A good answer names the observation each tool would give you as well as the
+tool.`,
   ],
   quiz: [
     {
@@ -604,16 +629,16 @@ There is no single correct answer. A good answer names the observation each tool
       choices: [
         {
           t: `Your user is not in the dialout group, so the system hides the device.`,
-          why: `Group membership controls who may open a device node. Here no device has been detected at all, so there is nothing to be denied access to.`,
+          why: `Group membership controls who may open a device node. Here no device has been detected at all, so there's nothing for you to be denied access to.`,
         },
         {
           t: 'The cable has power wires but no data wires.',
           ok: true,
-          why: `Power present and no enumeration is the signature of a charge-only cable (or a damaged data line).`,
+          why: `Power is present but nothing enumerates. That combination is the signature of a charge-only cable (or a damaged data line).`,
         },
         {
           t: 'The baud rate in the terminal is wrong.',
-          why: `Baud rate affects the bytes on an open port. The computer has not even created a port.`,
+          why: `Baud rate affects the bytes on a port that's already open. Here the computer hasn't even created a port.`,
         },
       ],
     },
@@ -623,12 +648,12 @@ There is no single correct answer. A good answer names the observation each tool
       choices: [
         {
           t: `It supports baud rates well above the 115200 that most consoles use.`,
-          why: `Nearly every adapter exceeds the rates used for consoles. Speed will not protect the pin you connect it to.`,
+          why: `Nearly every adapter is faster than the rates used for consoles, so speed is rarely what's missing. And speed won't protect the pin you connect it to.`,
         },
         {
           t: `Its logic level is 3.3 V, or can be switched to 3.3 V with a jumper.`,
           ok: true,
-          why: `An adapter that drives 5 V onto its TX line can exceed the absolute maximum input voltage of a 3.3 V pin.`,
+          why: `An adapter that drives 5 V onto its TX line can exceed the absolute maximum input voltage of a 3.3 V pin, which is the stress limit from the first lesson.`,
         },
         {
           t: `It exposes the DTR and RTS lines as well as TX, RX and ground.`,
@@ -642,16 +667,16 @@ There is no single correct answer. A good answer names the observation each tool
       choices: [
         {
           t: `Reasonable: eCTF has used the MAX78000FTHR for two seasons running, so the organisers have clearly standardised on it.`,
-          why: `The public reference designs show the target changing across years, including a change of vendor and CPU core between 2025 and 2026.`,
+          why: `Two seasons in a row doesn't make a standard. The public reference designs show the target changing across years, including a change of vendor and CPU core between 2025 and 2026.`,
         },
         {
           t: `That board was the 2024 and 2025 target; 2026 uses a TI MSPM0L2228. Check the rules for your season first.`,
           ok: true,
-          why: `Competition hardware is specified per year, and the official rules for that year are the authority.`,
+          why: `Competition hardware is specified per year, and the official rules for that year are the authority on what it is.`,
         },
         {
           t: `Unnecessary: eCTF is run entirely in emulation, so teams never need to buy or handle physical boards.`,
-          why: `Some past years were emulated, but recent years use physical microcontroller boards.`,
+          why: `Some past years were emulated only, but recent years use physical microcontroller boards.`,
         },
       ],
     },
@@ -661,16 +686,16 @@ There is no single correct answer. A good answer names the observation each tool
       choices: [
         {
           t: `It regulates the voltage more accurately than a battery, so the parts are never stressed by a rail that is slightly too high.`,
-          why: `Accuracy is helpful but does not limit the damage from a wiring mistake.`,
+          why: `An accurate voltage is helpful, but it does nothing to limit the damage when you make a wiring mistake.`,
         },
         {
           t: `A wiring mistake draws only the small current you allowed, and shows up as a reading.`,
           ok: true,
-          why: `Limiting fault current limits heating, which is what destroys parts and tracks.`,
+          why: `When you limit the fault current you limit the heating, and heating is what destroys parts and tracks.`,
         },
         {
           t: `It isolates the circuit from mains earth, so static discharge from your hands cannot reach the parts through the supply.`,
-          why: `A supply's current limit acts on current drawn from its output. It does nothing about static discharge from your hand.`,
+          why: `A supply's current limit acts on the current drawn from its output. It does nothing about static discharge from your hand.`,
         },
       ],
     },
@@ -680,16 +705,16 @@ There is no single correct answer. A good answer names the observation each tool
       choices: [
         {
           t: `Move it quickly and carefully; contact lasting a few milliseconds is too brief to damage anything.`,
-          why: `A wire that touches the wrong row for a few milliseconds can still put a supply rail on a pin or short two outputs. Damage does not need long.`,
+          why: `A wire that touches the wrong row for a few milliseconds can still put a supply rail on a pin or short two outputs together. Damage doesn't need long.`,
         },
         {
           t: 'Disconnect power, move the wire, check the wiring, reconnect.',
           ok: true,
-          why: `With no power there is no fault current, whatever the wire touches on its way.`,
+          why: `With no power there's no fault current, whatever the wire touches on its way.`,
         },
         {
           t: `Hold the reset button while moving it, so that no pin is being driven during the move.`,
-          why: `Reset stops the program but the supply rails and pin protection structures are still live.`,
+          why: `Reset stops the program, but the supply rails and the pin protection structures are still live.`,
         },
       ],
     },
@@ -699,16 +724,16 @@ There is no single correct answer. A good answer names the observation each tool
       choices: [
         {
           t: `The logic analyser at its highest sample rate, so that each edge is covered by many samples.`,
-          why: `It reports only above or below a threshold at each sample. A slow edge and a fast edge look the same once they have crossed it.`,
+          why: `At each sample it only reports whether the signal is above or below a threshold. A slow edge and a fast edge look the same once they've crossed it, however many samples you take.`,
         },
         {
           t: `An oscilloscope, which records the voltage of each edge against time.`,
           ok: true,
-          why: `Edge shape is an analogue property. Only an instrument that records voltage can show it.`,
+          why: `The shape of an edge is an analogue property. Only an instrument that records voltage can show it to you.`,
         },
         {
           t: `A multimeter on DC volts, held on the line while the bus is active.`,
-          why: `A multimeter averages over a time far longer than one bus edge, so it cannot show an event lasting microseconds.`,
+          why: `A multimeter averages over a time far longer than one bus edge, so it can't show you an event that lasts microseconds.`,
         },
       ],
     },
@@ -720,29 +745,34 @@ const linux: Lesson = {
   title: 'Linux command line and Ubuntu setup for embedded work',
   minutes: 50,
   summary:
-    'The shell commands you actually need, how a USB board becomes /dev/ttyUSB0, why you need the dialout group, and what quietly steals serial ports.',
+    "The shell commands you'll use most, how a USB board becomes /dev/ttyUSB0, why you need the dialout group, and which services take over a serial port without telling you.",
   skills: ['fnd-linux-serial'],
   blocks: [
     `## Why serial ports fail on Linux, and where the causes are recorded
 
-Flashing and monitoring a board go through a serial device file such as \`/dev/ttyUSB0\`. Three failures are common
-on a new Ubuntu installation: the port exists but cannot be opened, the port never appears, or the port appears for
-about two seconds and vanishes. The first one looks like this when the flash command runs:
+When you flash a board or watch its output, your tools talk to it through a serial device file such as
+\`/dev/ttyUSB0\`. On a new Ubuntu installation that file goes wrong in three common ways: the port exists but can't
+be opened, the port never appears, or the port appears for about two seconds and vanishes.
+
+Here's what the first one looks like when you run the flash command:
 
 \`\`\`text
 Could not open /dev/ttyUSB0, the port is busy or doesn't exist.
 ([Errno 13] could not open port /dev/ttyUSB0: [Errno 13] Permission denied: '/dev/ttyUSB0')
 \`\`\`
 
-Each of the three symptoms has a specific cause, and Linux records it in a place you can read. Putting \`sudo\` in
-front of everything is the tempting fix, but it creates root-owned files in your project, breaks the next build, and
-hides the cause. This lesson covers the shell commands you need, how a USB board becomes a device file, and where
-to look when that chain breaks.`,
+Each of the three symptoms has a specific cause, and Linux records that cause in a place you can read.
+
+The tempting fix is to put \`sudo\` in front of everything. Resist it: \`sudo\` creates root-owned files in your
+project, breaks the next build, and hides the cause.
+
+In this lesson we'll go through the shell commands you need, how a USB board becomes a device file, and where to
+look when that chain breaks.`,
 
     `## Shell essentials
 
-You do not need to be a Linux administrator. You need about twenty commands. If you already use a terminal daily,
-skim the table and move on.
+You don't need to be a Linux administrator. You need about twenty commands. If you already use a terminal every
+day, skim the table and move on.
 
 | Task | Command | Note |
 |---|---|---|
@@ -762,31 +792,34 @@ skim the table and move on.
 | Processes | \`ps aux\`, \`pgrep -a name\`, \`kill PID\` | |
 | Manual | \`man cmd\`, \`cmd --help\` | |
 
-A **pipe** connects the output of one command to the input of the next. You will use two forms constantly:
+Often you want to feed one command's output into another, for example to filter a long log. A **pipe**, written
+\`|\`, does that: it connects the output of one command to the input of the next. You'll use these two forms
+constantly:
 
 \`\`\`bash
 dmesg | grep -i tty            # keep only the lines that mention tty
 idf.py build 2>&1 | tee build.log   # show the output and save it; 2>&1 includes error messages
 \`\`\`
 
-Two shell behaviours cause most beginner confusion:
+Two shell behaviours cause most of the confusion for beginners:
 
-- **Environment changes are per shell.** Setting a variable or activating a tool environment affects that terminal
-  window only. A new terminal starts clean. That is why a build that worked a minute ago fails in a new tab with
-  "command not found".
-- **\`./script.sh\` and \`. ./script.sh\` are different.** The first starts a child shell, runs the script, and
-  throws the child's environment away. The second runs the lines in your current shell so the changes stay. Tool
-  environment scripts such as ESP-IDF's \`export.sh\` must be run the second way.`,
+- **Environment changes are per shell.** When you set a variable or activate a tool environment, it affects that
+  terminal window only. A new terminal starts clean. That's why a build that worked a minute ago can fail in a new
+  tab with "command not found".
+- **\`./script.sh\` and \`. ./script.sh\` are different.** The first starts a child shell, runs the script there,
+  and throws the child's environment away when it finishes. The second runs the lines in your current shell, so the
+  changes stay. Tool environment scripts such as ESP-IDF's \`export.sh\` must be run the second way.`,
 
     `## How a board becomes a file
 
-Most development boards do not connect the microcontroller's serial pins straight to USB. A small **USB-to-UART
-bridge** chip sits between them.`,
+Your computer speaks USB. The microcontroller's serial pins speak a simpler two-wire protocol called UART. On most
+development boards the two aren't connected directly: a small **USB-to-UART bridge** chip sits between them and
+translates.`,
 
     {
       t: 'figure',
       caption:
-        'The path from your terminal program to the microcontroller. Each arrow is a place where the chain can break, and each has its own way to check.',
+        'The path from your terminal program to the microcontroller. Each arrow is a place where the chain can break, and each one has its own check.',
       svg: `<svg viewBox="0 0 720 190" xmlns="http://www.w3.org/2000/svg" font-family="inherit" font-size="12" fill="currentColor">
 <g fill="var(--surface)" stroke="var(--line)" stroke-width="1.5">
 <rect x="8" y="40" width="120" height="60" rx="6"/><rect x="160" y="40" width="120" height="60" rx="6"/><rect x="312" y="40" width="110" height="60" rx="6"/><rect x="454" y="40" width="120" height="60" rx="6"/><rect x="606" y="40" width="106" height="60" rx="6"/>
@@ -810,14 +843,15 @@ bridge** chip sits between them.`,
 </svg>`,
     },
 
-    `When you plug the cable in, this happens in order:
+    `When you plug the cable in, three things happen in order:
 
 1. **Enumeration.** The USB host asks the new device what it is. The device answers with a vendor ID, a product ID
    and descriptors. \`lsusb\` lists every device that got this far.
-2. **Driver binding.** The kernel matches the IDs or the device class to a driver. Common bridge chips (Silicon Labs
-   CP210x, WCH CH340/CH341, FTDI) each have their own driver. Devices that implement the standard USB serial class
-   (CDC-ACM) use the generic \`cdc_acm\` driver.
-3. **Device node.** The driver registers a serial port and \`udev\` creates a file for it in \`/dev\`.
+2. **Driver binding.** The kernel matches those IDs, or the device class, to a driver. Common bridge chips (Silicon
+   Labs CP210x, WCH CH340/CH341, FTDI) each have their own driver. Devices that implement the standard USB serial
+   class (CDC-ACM) use the generic \`cdc_acm\` driver.
+3. **Device node.** The driver registers a serial port, and a service called \`udev\` creates a file for it in
+   \`/dev\`. That file is the **device node**, and it's what your programs open.
 
 The name of that file tells you which kind of driver bound:
 
@@ -826,20 +860,20 @@ The name of that file tells you which kind of driver bound:
 | \`/dev/ttyUSB0\` | Vendor-specific USB-serial bridge driver | Boards with a CP210x, CH340 or FTDI bridge chip: most classic ESP32 dev boards |
 | \`/dev/ttyACM0\` | USB CDC-ACM class driver | Native-USB microcontrollers and on-board debug probes: the ESP32-S3/C3/C6 USB Serial/JTAG port, DAPLink-style probes |
 
-The number is assigned in order of arrival. Unplug and replug while a program still has the old node open, and the
-board may come back as \`ttyUSB1\`.
+The number at the end is assigned in order of arrival. If you unplug and replug while a program still has the old
+node open, the board may come back as \`ttyUSB1\`.
 
 ### Watching it happen
 
-\`dmesg\` prints the kernel's log. With \`-w\` it keeps running and shows new lines as they arrive. Start it, then
-plug in the board.`,
+You can watch those three steps as they happen. \`dmesg\` prints the kernel's log, and with \`-w\` it keeps running
+and shows new lines as they arrive. Start it, then plug in the board.`,
 
     {
       t: 'code',
       lang: 'bash',
       status: 'reviewed',
       caption:
-        'Representative output for a board with a CP2102 bridge. Your timestamps, bus numbers and chip will differ. On some systems dmesg needs sudo.',
+        'Representative output for a board with a CP2102 bridge. Your timestamps, bus numbers and chip will be different. On some systems dmesg needs sudo.',
       code: `$ sudo dmesg -w
 [ 1042.118] usb 1-2: new full-speed USB device number 7 using xhci_hcd
 [ 1042.267] usb 1-2: New USB device found, idVendor=10c4, idProduct=ea60
@@ -854,31 +888,36 @@ crw-rw---- 1 root dialout 188, 0 Nov 13 10:02 /dev/ttyUSB0`,
       explain: [
         {
           lines: '2',
-          md: `The host controller saw a device connect. If you plug in and **no line appears at all**, the fault is electrical: cable, connector or board.`,
+          md: `The host controller saw a device connect. If you plug in and **no line appears at all**, the fault is electrical: the cable, the connector or the board.`,
         },
         {
           lines: '3-4',
-          md: `Enumeration succeeded: the device reported its vendor ID (\`10c4\`) and product ID (\`ea60\`). These two numbers are what drivers and udev rules match on.`,
+          md: `Enumeration succeeded: the device reported its vendor ID (\`10c4\`) and product ID (\`ea60\`). Drivers and udev rules match on these two numbers.`,
         },
         {
           lines: '5-6',
           md: `The \`cp210x\` driver claimed the device and created \`ttyUSB0\`. This last line is the one that tells you which node to use.`,
         },
-        { lines: '9', md: `\`lsusb\` shows the same IDs. Use it for a quick before-and-after comparison.` },
+        {
+          lines: '9',
+          md: `\`lsusb\` shows the same IDs. It's handy for a quick before-and-after comparison.`,
+        },
         {
           lines: '11',
-          md: `The node is a character device (\`c\`), owned by user \`root\` and group \`dialout\`. The mode \`rw-rw----\` gives read and write to the owner and the group, and **nothing** to everyone else.`,
+          md: `The node is a character device (\`c\`), owned by user \`root\` and group \`dialout\`. The mode \`rw-rw----\` gives read and write access to the owner and to the group, and **nothing** to everyone else.`,
         },
       ],
     },
 
     `## Permissions: the dialout group
 
-Line 11 above explains the "Permission denied" error shown at the start of this lesson. A device node is a file, and Linux applies
-ordinary file permissions to it. On Ubuntu, serial ports belong to the group \`dialout\` (the name is a leftover
-from dial-up modems). A normal user is not in that group, so falls under "everyone else" and gets no access.
+Line 11 above explains the "Permission denied" error from the start of this lesson. A device node is a file, and
+Linux applies ordinary file permissions to it.
 
-The fix is to add your user to the group once:`,
+On Ubuntu, serial ports belong to the group \`dialout\` (the name is left over from dial-up modems). A normal user
+isn't in that group, so you fall under "everyone else" and get no access.
+
+The fix is to add your user to the group, once:`,
 
     {
       t: 'code',
@@ -890,15 +929,15 @@ id -nG`,
       explain: [
         {
           lines: '1',
-          md: `\`-G dialout\` names the group; \`-a\` means *append*. Without \`-a\`, \`usermod -G\` **replaces** your supplementary groups with just this one, which on a desktop system removes you from \`sudo\` among others. Always type \`-aG\`.`,
+          md: `\`-G dialout\` names the group, and \`-a\` means *append*. Without \`-a\`, \`usermod -G\` **replaces** your supplementary groups with only this one. On a desktop system that removes you from \`sudo\`, among others. Always type \`-aG\`.`,
         },
         {
           lines: '2',
-          md: `Group membership is read when a login session starts. Terminals you already have open keep the old list.`,
+          md: `Linux reads your group membership when a login session starts. Terminals you already have open keep the old list.`,
         },
         {
           lines: '3',
-          md: `Prints the groups of the *current* session. \`dialout\` must appear here. If it appears in \`getent group dialout\` but not here, you have not started a new session yet.`,
+          md: `This prints the groups of the *current* session, and \`dialout\` must appear here. If it appears in \`getent group dialout\` but not here, you haven't started a new session yet.`,
         },
       ],
     },
@@ -907,7 +946,11 @@ id -nG`,
       t: 'callout',
       kind: 'mistake',
       title: 'Fixing permissions with sudo or chmod 666',
-      md: `\`sudo idf.py flash\` appears to work, but it runs the whole build as root: files in your \`build\` directory become root-owned and the next ordinary build fails with permission errors of its own. \`sudo chmod 666 /dev/ttyUSB0\` works until you unplug the board, because the node is created fresh each time. Both treat the symptom. Group membership fixes the cause once.`,
+      md: `\`sudo idf.py flash\` appears to work, but it runs the whole build as root. Files in your \`build\` directory become root-owned, and the next ordinary build fails with permission errors of its own.
+
+\`sudo chmod 666 /dev/ttyUSB0\` works until you unplug the board, because the node is created fresh each time.
+
+Both of these treat the symptom. Group membership fixes the cause, and you only do it once.`,
     },
 
     {
@@ -916,39 +959,44 @@ id -nG`,
       choices: [
         {
           t: 'It works: the group was added, and the kernel checks membership each time a file is opened.',
-          why: `The group database was updated, but a running session does not re-read it. Check what \`id -nG\` prints in that same terminal.`,
+          why: `The group database was updated, but a session that's already running doesn't re-read it. Check what \`id -nG\` prints in that same terminal.`,
         },
         {
           t: 'Permission denied again, until you start a new login session.',
           ok: true,
-          why: `A process inherits its group list from the session that started it, and that list was fixed at login.`,
+          why: `A process inherits its group list from the session that started it, and that list was fixed when you logged in.`,
         },
         {
           t: 'It fails because usermod needs the board unplugged.',
-          why: `\`usermod\` edits the account database. It has no connection to any device.`,
+          why: `\`usermod\` edits the account database. It has no connection to any device, plugged in or not.`,
         },
       ],
-      reveal: `Every process carries a list of group IDs, copied from its parent. Your terminal got its list from the desktop session, which got it at login. Editing \`/etc/group\` changes what the *next* login will receive. Logging out of the desktop and back in is the reliable fix; a reboot always works. \`newgrp dialout\` starts a sub-shell with the new group for a quick test, but only that one shell is affected.`,
+      reveal: `Every process carries a list of group IDs, copied from its parent. Your terminal got its list from the desktop session, and the desktop session got it at login. Editing \`/etc/group\` only changes what the *next* login will receive.
+
+The reliable fix is to log out of the desktop and back in, and a reboot always works. For a quick test, \`newgrp dialout\` starts a sub-shell with the new group, but only that one shell is affected.`,
     },
 
     `## udev rules: stable names and special cases
 
-\`udev\` is the service that creates device nodes and sets their owner and mode, following rule files in
-\`/etc/udev/rules.d/\` and \`/usr/lib/udev/rules.d/\`. You need to know it exists for three reasons.
+You met \`udev\` a moment ago as the service that creates device nodes. It also sets each node's owner and mode,
+and it decides all of this by following rule files in \`/etc/udev/rules.d/\` and \`/usr/lib/udev/rules.d/\`. There
+are three reasons you need to know it exists.
 
-**A stable name.** With two boards connected, which is \`ttyUSB0\` depends on which you plugged in first. A rule can
-create a symbolic link with a name you choose:`,
+**A stable name.** With two boards connected, which one is \`ttyUSB0\` depends on which you plugged in first. A
+rule can create a symbolic link with a name you choose, so the name no longer depends on the order:`,
 
     {
       t: 'code',
       lang: 'text',
       status: 'reviewed',
-      caption: '/etc/udev/rules.d/99-bench.rules — one rule per line. Use the IDs your own board reports in lsusb.',
+      caption: '/etc/udev/rules.d/99-bench.rules, with one rule per line. Use the IDs your own board reports in lsusb.',
       code: `SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", SYMLINK+="bench_esp32", GROUP="dialout", MODE="0660"`,
       explain: [
         {
           lines: '1',
-          md: `Comparisons use \`==\`; assignments use \`=\` or \`+=\`. This reads: for any \`tty\` device whose USB parent has vendor \`10c4\` and product \`ea60\`, also create \`/dev/bench_esp32\` pointing at it, and set group and mode. Two identical boards share the same IDs; to tell them apart, add a match on \`ATTRS{serial}\` if the bridge chip has a unique serial number (\`udevadm info -a /dev/ttyUSB0\` lists what is available).`,
+          md: `In a rule, comparisons use \`==\` and assignments use \`=\` or \`+=\`. So this one reads: for any \`tty\` device whose USB parent has vendor \`10c4\` and product \`ea60\`, also create \`/dev/bench_esp32\` pointing at it, and set its group and mode.
+
+Two identical boards share the same IDs. To tell them apart, add a match on \`ATTRS{serial}\` if the bridge chip has a unique serial number (\`udevadm info -a /dev/ttyUSB0\` lists what's available).`,
         },
       ],
     },
@@ -957,39 +1005,48 @@ create a symbolic link with a name you choose:`,
       t: 'code',
       lang: 'bash',
       status: 'reviewed',
-      caption: 'Apply new rules without rebooting, then replug the board.',
+      caption: 'These apply new rules without a reboot. Replug the board afterwards.',
       code: `sudo udevadm control --reload-rules
 sudo udevadm trigger
 ls -l /dev/bench_esp32`,
     },
 
-    `**Debug probes.** JTAG/SWD probes are not serial ports. Tools such as OpenOCD talk to them as raw USB devices, and
-raw USB devices are root-only by default. Probe vendors and OpenOCD ship udev rule files that grant access. You will
-install one in the Debugging section; for now, recognise the symptom: OpenOCD reports a USB access or permission
-error while the probe is visible in \`lsusb\`.
+    `**Debug probes.** JTAG/SWD probes (the adapters a debugger uses to control a chip) aren't serial ports. Tools such
+as OpenOCD talk to them as raw USB devices, and raw USB devices are root-only by default. Probe vendors and OpenOCD
+ship udev rule files that grant access.
 
-**Telling other services to keep away**, which is the next topic.`,
+You'll install one in the Debugging section. For now, learn to recognise the symptom: OpenOCD reports a USB access
+or permission error while the probe is visible in \`lsusb\`.
+
+**Telling other services to keep away.** That's the next topic.`,
 
     `## Things that steal your serial port
 
-Two services on a desktop Ubuntu installation react to new serial devices.
+Two services on a desktop Ubuntu installation react when a new serial device appears, and either one can get to
+your port before you do.
 
-**brltty** is a driver for Braille displays. Some Braille displays use the same USB bridge chips as dev boards, so
-on affected Ubuntu releases brltty claims a newly attached CH340 or CP210x device, and the serial driver is
-disconnected moments after attaching. In \`dmesg -w\` you should see the converter attach to \`ttyUSB0\` and then a
-line saying it is **now disconnected**, often next to a line mentioning \`brltty\`. The port appears and vanishes. If
-you do not use a Braille display, remove the package:
+**brltty** is a driver for Braille displays. Some Braille displays use the same USB bridge chips as dev boards. So
+on affected Ubuntu releases, brltty claims a newly attached CH340 or CP210x device, and the serial driver is
+disconnected moments after it attached.
+
+In \`dmesg -w\` you should see the converter attach to \`ttyUSB0\`, and then a line saying it is **now
+disconnected**, often next to a line that mentions \`brltty\`. From your side, the port appears and then vanishes.
+If you don't use a Braille display, remove the package:
 
 \`\`\`bash
 sudo apt remove brltty
 \`\`\`
 
-**ModemManager** manages mobile-broadband modems. When any new serial port appears it may open the port and send
-modem "AT" commands to see whether a modem answers. For a few seconds the port is busy, and your board receives
-bytes it did not expect, which can confuse a bootloader that is waiting for a flashing tool. Symptoms: the first
-flash attempt after plugging in fails and the second works, or stray characters arrive at boot. If you have no
-mobile-broadband modem, you can stop and disable the service with \`sudo systemctl disable --now ModemManager\`. A
-narrower fix is a udev rule that adds \`ENV{ID_MM_DEVICE_IGNORE}="1"\` for your board's vendor and product IDs.
+**ModemManager** manages mobile-broadband modems. When any new serial port appears, it may open the port and send
+modem "AT" commands to see whether a modem answers.
+
+That has two effects. For a few seconds the port is busy. And your board receives bytes it didn't expect, which can
+confuse a bootloader that's waiting for a flashing tool. The symptoms are that the first flash attempt after
+plugging in fails and the second works, or that stray characters arrive at boot.
+
+If you have no mobile-broadband modem, you can stop and disable the service with
+\`sudo systemctl disable --now ModemManager\`. A narrower fix is a udev rule that adds
+\`ENV{ID_MM_DEVICE_IGNORE}="1"\` for your board's vendor and product IDs.
 
 To see what has a port open right now:
 
@@ -1001,13 +1058,13 @@ sudo fuser -v /dev/ttyUSB0
       t: 'callout',
       kind: 'warn',
       title: 'Virtual machines and WSL add another link to the chain',
-      md: `A USB device belongs to the host operating system until you hand it to the guest.
+      md: `If your Ubuntu runs inside something else, remember that a USB device belongs to the host operating system until you hand it to the guest.
 
-- **Virtual machines (VirtualBox, VMware, UTM and similar):** attach the device to the VM through the hypervisor's USB menu or a USB filter. Many boards **reset and re-enumerate** when flashing starts, sometimes with a different product ID in bootloader mode; without a filter that matches both, the device silently returns to the host in the middle of flashing. USB passthrough also adds latency, which can cause flashing timeouts at high baud rates.
-- **WSL 2 on Windows:** WSL does not see USB devices by default. Microsoft documents attaching them with the \`usbipd-win\` tool, which forwards a device from Windows into WSL. You must re-attach after each replug or board reset that re-enumerates.
+- **Virtual machines (VirtualBox, VMware, UTM and similar):** attach the device to the VM through the hypervisor's USB menu or a USB filter. Many boards **reset and re-enumerate** when flashing starts, sometimes with a different product ID in bootloader mode. Without a filter that matches both identities, the device silently returns to the host in the middle of flashing. USB passthrough also adds latency, which can cause flashing timeouts at high baud rates.
+- **WSL 2 on Windows:** WSL doesn't see USB devices by default. Microsoft documents how to attach them with the \`usbipd-win\` tool, which forwards a device from Windows into WSL. You must re-attach after each replug, and after each board reset that re-enumerates.
 - **Docker:** a container sees only the device nodes you pass in, as they existed when the container started. Lesson 5 covers this.
 
-For the least friction while learning, use Ubuntu installed directly on the machine (dual boot is fine). If you use a VM or WSL, add "is the device attached to the guest?" as the first check in every serial problem.`,
+For the least friction while you're learning, use Ubuntu installed directly on the machine (dual boot is fine). If you use a VM or WSL, make "is the device attached to the guest?" your first check in every serial problem.`,
     },
 
     {
@@ -1022,8 +1079,8 @@ cdc_acm 1-3:1.0: ttyACM0: USB ACM device
 
 Which device path do you give the flashing tool?`,
       hints: [
-        `Look for the driver name at the start of the last line and the node name it reports.`,
-        `Nodes live in \`/dev\`. The driver here is the CDC-ACM class driver, not a vendor bridge driver.`,
+        `Look at the last line. It starts with a driver name, and it reports a node name.`,
+        `Device nodes live in \`/dev\`. The driver that bound here is the CDC-ACM class driver, which isn't one of the vendor bridge drivers.`,
       ],
       answer: {
         type: 'text',
@@ -1031,15 +1088,17 @@ Which device path do you give the flashing tool?`,
         placeholder: '/dev/…',
         nudge: 'Give the full path, starting with /dev/.',
       },
-      solution: `\`/dev/ttyACM0\`. The \`cdc_acm\` driver bound, so the node is an ACM device, not \`ttyUSB\`. This board has no separate bridge chip: the ESP32-C3's built-in USB Serial/JTAG controller presents a standard CDC-ACM serial port (and a JTAG interface) directly.
+      solution: `\`/dev/ttyACM0\`. The \`cdc_acm\` driver bound, so the node is an ACM device and not a \`ttyUSB\` one.
 
-If you had typed \`/dev/ttyUSB0\` from habit, the tool would report that the port does not exist, and you might have gone looking for a cable fault. Read the last \`dmesg\` line rather than assuming.`,
+This board has no separate bridge chip. The ESP32-C3's built-in USB Serial/JTAG controller presents a standard CDC-ACM serial port (and a JTAG interface) directly.
+
+If you had typed \`/dev/ttyUSB0\` from habit, the tool would have reported that the port doesn't exist, and you might have gone looking for a cable fault. Read the last \`dmesg\` line instead of assuming.`,
     },
 
-    `## Harder application: diagnose from the log
+    `## Putting it together: diagnose from the log
 
-The following \`dmesg\` output comes from an Ubuntu machine on which the serial port keeps disappearing. The
-proposed explanation is a broken cable:
+Here's some \`dmesg\` output from an Ubuntu machine on which the serial port keeps disappearing. Someone has
+proposed that the cable is broken:
 
 \`\`\`text
 usb 1-2: new full-speed USB device number 9 using xhci_hcd
@@ -1052,15 +1111,15 @@ usb 1-2: usbfs: interface 0 claimed by ch341 while 'brltty' sets config #1
 ch341-uart ttyUSB0: ch341-uart converter now disconnected from ttyUSB0
 \`\`\`
 
-Before reading on, write down: (1) Is the cable broken? Which lines prove your answer? (2) What is the cause?
-(3) What is the fix, and how will you verify it?`,
+Before you read on, write down your answers to three questions. (1) Is the cable broken, and which lines prove your
+answer? (2) What is the cause? (3) What is the fix, and how will you verify it?`,
 
     {
       t: 'exercise',
       prompt: `Answer part (2): which program is responsible for the port disappearing? Give its name.`,
       hints: [
-        `The cable carried enough data for the device to report a vendor ID, a product ID and a product string.`,
-        `Read the two lines after "now attached to ttyUSB0". Another program is named.`,
+        `Start by ruling the cable in or out. It carried enough data for the device to report a vendor ID, a product ID and a product string.`,
+        `Read the two lines that come after "now attached to ttyUSB0". They name another program.`,
       ],
       answer: {
         type: 'text',
@@ -1070,31 +1129,33 @@ Before reading on, write down: (1) Is the cable broken? Which lines prove your a
       solution: `**brltty.**
 
 1. The cable is fine. Lines 1 to 5 show full enumeration and the \`ch341\` driver attaching to \`ttyUSB0\`. A charge-only cable would produce no lines at all.
-2. brltty reconfigured the device ("\`'brltty' sets config #1\`"), which made the kernel detach the serial driver ("now disconnected from ttyUSB0").
-3. Fix: \`sudo apt remove brltty\` (if no Braille display is in use), then unplug and replug. Verify by watching \`dmesg -w\`: the "now attached to ttyUSB0" line should be the last one, and \`ls -l /dev/ttyUSB0\` should show the node still present ten seconds later.
+2. brltty reconfigured the device ("\`'brltty' sets config #1\`"), and that made the kernel detach the serial driver ("now disconnected from ttyUSB0").
+3. The fix is \`sudo apt remove brltty\` (if no Braille display is in use), then unplug and replug. To verify it, watch \`dmesg -w\`: the "now attached to ttyUSB0" line should be the last one, and \`ls -l /dev/ttyUSB0\` should show the node still present ten seconds later.
 
-Notice what made this quick: the log was read line by line, and each line eliminated a hypothesis.`,
+Notice what made this quick. We read the log line by line, and each line eliminated a hypothesis.`,
     },
 
     `## When the node is fine and the terminal is still empty
 
-Everything in this lesson checks the left half of the chain in the figure: enumeration, driver, device node, permissions. If all of that passes and nothing arrives, the fault is to the right of the bridge chip, and Linux cannot tell you more. The loopback test separates the two halves.
+Everything in this lesson checks the left half of the chain in the figure: enumeration, driver, device node, permissions. Suppose all of that passes and still nothing arrives. Then the fault is to the right of the bridge chip, and Linux can't tell you any more. You need a test that separates the two halves, and that's the loopback test.
 
-**The loopback test.** On a separate USB-to-UART adapter, disconnect the target and join the adapter's own TX pin to its own RX pin with one jumper wire. Open the port in a terminal program and type. Every character you type leaves on TX and comes straight back on RX, so it appears on the screen.
+**The loopback test.** Take a separate USB-to-UART adapter and disconnect the target from it. Join the adapter's own TX pin to its own RX pin with one jumper wire. Then open the port in a terminal program and type.
 
-- Characters echo: the terminal program, the device node, your permissions, the driver, the cable and the adapter all work. The fault is in the wiring to the target or in the target.
+Every character you type leaves on TX and comes straight back on RX, so it appears on the screen. There are two outcomes:
+
+- Characters echo: the terminal program, the device node, your permissions, the driver, the cable and the adapter all work. The fault is in the wiring to the target or in the target itself.
 - Nothing echoes: the fault is on the computer's side, and the checks from this lesson apply.
 
-(A dev board with a built-in bridge has no exposed loop you can close this way without care; use the test on standalone adapters.)
+(A dev board with a built-in bridge has no exposed loop you can close this way without care, so use the test on standalone adapters.)
 
-The simulated bench below starts where this lesson stops: the port opens, and the terminal is empty. Gather evidence, including the loopback test, before you choose a diagnosis. Decoding the waveforms it shows is taught in the Protocols section; for now read them only as "edges present" or "no edges".`,
+The simulated bench below starts where this lesson stops: the port opens, and the terminal is empty. Gather evidence, including the loopback test, before you choose a diagnosis. You'll learn to decode the waveforms it shows in the Protocols section. For now, read them only as "edges present" or "no edges".`,
 
     {
       t: 'widget',
       name: 'protocol-debug',
       props: { scenario: 'tx-rx-swapped' },
       caption:
-        'Simulation of a bench fault. Each check you run is one observation; note which hypotheses it removes before you run the next.',
+        'This is a simulation of a bench fault. Each check you run is one observation. Before you run the next one, note which hypotheses it removed.',
     },
 
     {
@@ -1103,7 +1164,7 @@ The simulated bench below starts where this lesson stops: the port opens, and th
         {
           title: 'Espressif: Establish serial connection with ESP32 (ESP-IDF docs source)',
           url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/get-started/establish-serial-connection.rst',
-          note: 'Includes the dialout group step for Linux.',
+          note: 'This page includes the dialout group step for Linux.',
         },
         {
           title: 'Espressif: USB Serial/JTAG controller console',
@@ -1124,16 +1185,16 @@ The simulated bench below starts where this lesson stops: the port opens, and th
       choices: [
         {
           t: `It opens, because members of the sudo group are administrators and may use any device.`,
-          why: `Membership of \`sudo\` lets you *run commands with sudo*. It does not give your ordinary processes any extra file access.`,
+          why: `Being in the \`sudo\` group lets you *run commands with sudo*. It doesn't give your ordinary processes any extra file access.`,
         },
         {
           t: `Permission denied: you are neither the owner nor in the owning group, and "others" have no access.`,
           ok: true,
-          why: `The last three permission characters are \`---\`. Your process falls into that class.`,
+          why: `The last three permission characters are \`---\`, and they apply to everyone who isn't the owner or in the group. Your process falls into that class.`,
         },
         {
           t: `It opens read-only, because any user may read a device node and only writing is restricted.`,
-          why: `Read access for others would show as \`r--\` in the last three characters. Here they are all dashes.`,
+          why: `If others had read access, the last three characters would show \`r--\`. Here they're all dashes.`,
         },
       ],
     },
@@ -1143,16 +1204,16 @@ The simulated bench below starts where this lesson stops: the port opens, and th
       choices: [
         {
           t: `The leading dot runs it with the privileges it needs to install tools into system directories.`,
-          why: `The dot has nothing to do with privileges. It is the shell's "read and execute in this shell" command.`,
+          why: `The dot has nothing to do with privileges. It's the shell's "read and execute in this shell" command.`,
         },
         {
           t: `It must change the environment of your current shell, not of a child.`,
           ok: true,
-          why: `A child process cannot change its parent's environment. Sourcing runs the lines in the current shell.`,
+          why: `A child process can't change its parent's environment. Sourcing the script runs its lines in the current shell, so the changes stay.`,
         },
         {
           t: `The script has no execute permission, and the dot is the shell's way to run a file that lacks it.`,
-          why: `Even with execute permission, running it as a program would set the variables in a child shell and then discard them.`,
+          why: `Execute permission isn't the issue. Even with it, running the script as a program would set the variables in a child shell and then discard them.`,
         },
       ],
     },
@@ -1162,16 +1223,16 @@ The simulated bench below starts where this lesson stops: the port opens, and th
       choices: [
         {
           t: `Something is misconfigured: USB serial devices should appear as ttyUSB, and ACM is a fallback name.`,
-          why: `Both names are normal. They reflect which kernel driver is in use.`,
+          why: `Both names are normal. Each one reflects which kernel driver is in use.`,
         },
         {
           t: `Its USB interface presents the standard CDC-ACM serial class, not a vendor-specific bridge chip's protocol.`,
           ok: true,
-          why: `The \`cdc_acm\` driver creates \`ttyACM\` nodes; bridge-chip drivers create \`ttyUSB\` nodes.`,
+          why: `The \`cdc_acm\` driver creates \`ttyACM\` nodes, and the bridge-chip drivers create \`ttyUSB\` nodes.`,
         },
         {
           t: `It is a modem-class device, so it runs at a fixed baud rate that the host cannot change.`,
-          why: `The node name says nothing about speed. It reflects the driver that bound.`,
+          why: `The node name tells you nothing about speed. It reflects the driver that bound.`,
         },
       ],
     },
@@ -1181,7 +1242,7 @@ The simulated bench below starts where this lesson stops: the port opens, and th
       choices: [
         {
           t: `A charge-only cable, which delays enumeration until the second attempt.`,
-          why: `With no data wires the port would never appear and the second attempt could not succeed.`,
+          why: `With no data wires the port would never appear at all, so the second attempt couldn't succeed either.`,
         },
         {
           t: `ModemManager probing the new serial port for a few seconds after it appears.`,
@@ -1190,7 +1251,7 @@ The simulated bench below starts where this lesson stops: the port opens, and th
         },
         {
           t: `Your user is missing from the dialout group, and the first attempt triggers the access request.`,
-          why: `A missing group gives "permission denied" every time. It would not clear up by itself after ten seconds.`,
+          why: `A missing group gives you "permission denied" every time. It wouldn't clear up by itself after ten seconds.`,
         },
       ],
     },
@@ -1200,16 +1261,16 @@ The simulated bench below starts where this lesson stops: the port opens, and th
       choices: [
         {
           t: `Nothing different: -a is the default behaviour whenever -G names a single group.`,
-          why: `The flag changes the meaning of \`-G\` from "add to" to "set to exactly".`,
+          why: `The flag isn't a default. It changes the meaning of \`-G\` from "add to" to "set to exactly".`,
         },
         {
           t: `All your other supplementary groups, such as sudo, are dropped at your next login.`,
           ok: true,
-          why: `Without \`-a\`, \`-G\` sets the complete list. Recovering can require a rescue boot.`,
+          why: `Without \`-a\`, \`-G\` sets the complete list. Recovering from that can require a rescue boot.`,
         },
         {
           t: `The command refuses to run and prints an error, because -G requires -a on modern systems.`,
-          why: `It succeeds silently, which is what makes this mistake dangerous.`,
+          why: `There's no error. The command succeeds silently, and that's what makes this mistake dangerous.`,
         },
       ],
     },
@@ -1220,15 +1281,15 @@ The simulated bench below starts where this lesson stops: the port opens, and th
         {
           t: `The board re-enumerated during flashing and the hypervisor returned the new device to the host, not the guest.`,
           ok: true,
-          why: `Passthrough is per device. A reset that changes how the board identifies itself needs a filter that matches the new identity too.`,
+          why: `Passthrough works per device. When a reset changes how the board identifies itself, you need a filter that matches the new identity too.`,
         },
         {
           t: `The guest's dialout group membership is checked again when a device resets, and the check failed.`,
-          why: `Group membership does not expire during a session, and it would not make a device show up on the host.`,
+          why: `Group membership doesn't expire during a session, and it wouldn't make a device show up on the host.`,
         },
         {
           t: `The flashing baud rate was too low, so the transfer timed out and the device dropped off the bus.`,
-          why: `A low baud rate makes flashing slow. It does not make a USB device move from guest to host.`,
+          why: `A low baud rate makes flashing slow. It doesn't make a USB device move from the guest to the host.`,
         },
       ],
     },

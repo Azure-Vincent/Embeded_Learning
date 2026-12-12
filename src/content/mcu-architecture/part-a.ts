@@ -10,22 +10,29 @@ export default [
     title: 'Microcontrollers, microprocessors, SoCs and modules',
     minutes: 30,
     summary:
-      'What is inside the black rectangle, and why the answer decides how much board you have to design around it.',
+      "What's inside the black rectangle, and why the answer decides how much board you have to design around it.",
     skills: ['mcu-sk-classify'],
     blocks: [
       `## What the four terms describe
 
-Microcontroller (MCU), microprocessor (MPU), system on chip (SoC) and module are names for how much of a computer is
-integrated into one part. The class decides what the board must add before the part can run code, so it has to be
-known before a part is chosen. For example, a parts list for a battery-powered door sensor may offer an
-"ESP32-WROOM-32E", an "MSPM0L2228" and a "Cortex-A53 applications processor". All three run code, but only some of
-them work when soldered down next to a battery and a reed switch; the others need a dozen supporting chips first.
-The class cannot be read from the name of the CPU. It depends on what else is in the package.`,
+Suppose you're choosing a part for a battery-powered door sensor, and the parts list offers an "ESP32-WROOM-32E", an
+"MSPM0L2228" and a "Cortex-A53 applications processor". All three run code. But only some of them work when you
+solder them down next to a battery and a reed switch. The others need a dozen supporting chips first.
 
-      `## Theory: it is about what is integrated
+How do you tell which is which? You can't read it from the name of the CPU. It depends on what else is in the
+package, and that's what four common terms describe: **microcontroller (MCU)**, **microprocessor (MPU)**, **system
+on chip (SoC)** and **module**. Each one names how much of a computer is integrated into one part.
 
-A **CPU core** executes instructions. On its own it can do nothing useful: it needs somewhere to fetch
-instructions from, somewhere to keep variables, a clock, and a way to touch the outside world.
+The class decides what your board must add before the part can run code. That's why you need to know it before you
+choose a part.`,
+
+      `## The difference is what's integrated
+
+Start with the piece all four have in common. A **CPU core** executes instructions. On its own it can do nothing
+useful, because it needs four other things: somewhere to fetch instructions from, somewhere to keep variables, a
+clock, and a way to touch the outside world.
+
+The four classes differ in how many of those things come in the package, and so in what's left for you to add:
 
 | Term | What is in the package | What you add on the board |
 |---|---|---|
@@ -34,15 +41,16 @@ instructions from, somewhere to keep variables, a clock, and a way to touch the 
 | **System on chip (SoC)** | A loose word for "a CPU plus most of a system on one die". An MCU is a small SoC; the term is normally used when something large is integrated, such as a radio or a neural-network accelerator | Depends: the original ESP32 chip still needs external flash, a crystal and an antenna network |
 | **Module** | A small PCB carrying an SoC plus the parts it cannot work without, under a metal shield, sold as one component | Power, and your own circuit |
 
-The practical differences that follow from integration:
+Integration isn't only about the parts count. Four practical differences follow from it:
 
 - **Where code lives.** An MCU executes from its own flash at a fixed address the moment reset is released. An MPU
-  runs a boot ROM that must find, load and often decompress code from external storage into RAM first.
-- **Memory protection.** MPUs have a memory management unit (MMU): each process gets its own virtual address space.
-  Most MCUs have no MMU. Every pointer in your firmware is a physical address, and a wild pointer can write to any
-  RAM or any peripheral. Some MCUs have a simpler *memory protection unit* (MPU, confusingly the same letters),
-  covered in the Cortex-M lesson.
-- **Timing.** With no OS paging and no deep caches, an MCU's response to an event is predictable to within a few
+  has more to do first: it runs a boot ROM that must find, load and often decompress code from external storage into
+  RAM.
+- **Memory protection.** MPUs have a **memory management unit (MMU)**, which gives each process its own virtual
+  address space. Most MCUs have no MMU. Every pointer in your firmware is a physical address, so a wild pointer can
+  write to any RAM or any peripheral. Some MCUs have a simpler *memory protection unit* (MPU, confusingly the same
+  letters), which we cover in the Cortex-M lesson.
+- **Timing.** An MCU has no OS paging and no deep caches, so its response to an event is predictable to within a few
   clock cycles. That predictability is why MCUs control motors and MPUs do not.
 - **Power.** An MCU can sleep at microamps and wake in microseconds. An MPU with DDR RAM cannot.`,
 
@@ -52,30 +60,39 @@ The practical differences that follow from integration:
         props: { platform: 'generic' },
         title: 'A generic microcontroller',
         caption:
-          'Click each block. Before reading the explanation, say out loud what would stop working if that block were removed.',
+          'Click each block. Before you read its explanation, say out loud what would stop working if that block were removed.',
       },
 
-      `## On real hardware: the three course platforms
+      `## The three course platforms, sorted into those classes
 
-**ESP32-WROOM module.** The ESP32 *chip* contains two Xtensa LX6 CPU cores (the ESP32-S3 uses the newer LX7), RAM, a mask ROM, radio, and peripherals, but
-**no program flash**. The WROOM *module* is a small PCB that adds an SPI flash chip, a crystal (typically 40 MHz), the RF matching
-network and a PCB antenna under a shield can. On the original ESP32, GPIO6–11 are normally wired to that flash inside
-the module, which is why you must not use them. So an ESP32-WROOM is: a module, containing an SoC, which behaves like
-an MCU once the flash is attached. A development board (DevKitC and similar) is a third layer: module plus USB-to-UART
-bridge, regulator and buttons.
+Now let's place the three parts you'll use in this course. Each one lands in a different spot.
 
-**MAX78000.** A single-die MCU: Arm Cortex-M4 with FPU, 512 KB flash at \`0x1000_0000\`, 128 KB SRAM at
-\`0x2000_0000\`, plus a second, RISC-V core and a convolutional neural-network accelerator. The MAX78000FTHR board
-adds a debug adapter (a MAX32625PICO presenting as a DAPLink drive), LEDs and buttons.
+**ESP32-WROOM module.** This one has three layers, so take them one at a time. The ESP32 *chip* contains two Xtensa
+LX6 CPU cores (the ESP32-S3 uses the newer LX7), RAM, a mask ROM, radio, and peripherals, but **no program flash**.
 
-**MSPM0L2228.** A single-die MCU: Arm Cortex-M0+ running at up to 32 MHz from a 1.62 V to 3.6 V supply, 256 KB flash
-at \`0x0000_0000\` (two 128 KB banks, 1 KB sectors), 32 KB SRAM, with an LCD controller and security peripherals (AES,
-TRNG, key store). The SRAM is one memory that the datasheet maps at three addresses with different error checking:
-\`0x2000_0000\` (ECC-checked), \`0x2010_0000\` (parity-checked) and \`0x2020_0000\` (unchecked). TI's linker file and the
-2026 eCTF reference design use \`0x2020_0000\`, so that is the address you will see in this course's examples
-(datasheet SLASF94A, Features and Table 8-4). TI's evaluation board is the LP-MSPM0L2228 LaunchPad, with an XDS110
-debug probe on board. The 2026 eCTF board is a different, custom board, the MSP-LITO-L2228: it is not sold, it
-needs an external XDS110, and the 2026 rules describe the LaunchPad as "largely interchangeable" with it.`,
+The WROOM *module* is a small PCB that supplies what the chip lacks: an SPI flash chip, a crystal (typically 40 MHz),
+the RF matching network and a PCB antenna under a shield can. On the original ESP32, GPIO6 to 11 are normally wired
+to that flash inside the module, which is why you must not use them.
+
+So an ESP32-WROOM is a module, containing an SoC, which behaves like an MCU once the flash is attached. A development
+board (DevKitC and similar) is a third layer on top: the module plus a USB-to-UART bridge, a regulator and buttons.
+
+**MAX78000.** This is a single-die MCU. It has an Arm Cortex-M4 with FPU, 512 KB flash at \`0x1000_0000\` and 128 KB
+SRAM at \`0x2000_0000\`, plus a second, RISC-V core and a convolutional neural-network accelerator. The MAX78000FTHR
+board adds a debug adapter (a MAX32625PICO presenting as a DAPLink drive), LEDs and buttons.
+
+**MSPM0L2228.** Also a single-die MCU: an Arm Cortex-M0+ running at up to 32 MHz from a 1.62 V to 3.6 V supply, with
+256 KB flash at \`0x0000_0000\` (two 128 KB banks, 1 KB sectors), 32 KB SRAM, an LCD controller and security
+peripherals (AES, TRNG, key store).
+
+Its SRAM has a detail you'll meet again. It is one memory, but the datasheet maps it at three addresses with
+different error checking: \`0x2000_0000\` (ECC-checked), \`0x2010_0000\` (parity-checked) and \`0x2020_0000\`
+(unchecked). TI's linker file and the 2026 eCTF reference design use \`0x2020_0000\`, so that's the address you'll
+see in this course's examples (datasheet SLASF94A, Features and Table 8-4).
+
+Two boards carry this chip. TI's evaluation board is the LP-MSPM0L2228 LaunchPad, with an XDS110 debug probe on
+board. The 2026 eCTF board is a different, custom board, the MSP-LITO-L2228: it is not sold, it needs an external
+XDS110, and the 2026 rules describe the LaunchPad as "largely interchangeable" with it.`,
 
       {
         t: 'widget',
@@ -89,13 +106,14 @@ needs an external XDS110, and the 2026 rules describe the LaunchPad as "largely 
         name: 'mcu-block-diagram',
         props: { platform: 'max78000' },
         title: 'MAX78000',
-        caption: 'Two different CPU architectures share one bus and one set of peripherals.',
+        caption: 'Notice that two different CPU architectures share one bus and one set of peripherals.',
       },
       { t: 'widget', name: 'mcu-block-diagram', props: { platform: 'mspm0l2228' }, title: 'MSPM0L2228' },
 
       `## Worked example: reading a part's first page
 
-A datasheet's first page lists features. Train yourself to sort every line into five bins:
+A datasheet's first page is a list of features, and it tells you the class of the part if you read it in an
+organised way. Train yourself to sort every line into five bins:
 
 1. **Core**: architecture, maximum clock, FPU/MPU present?
 2. **Memory**: flash size, RAM size, any ROM, any one-time-programmable memory.
@@ -103,11 +121,13 @@ A datasheet's first page lists features. Train yourself to sort every line into 
 4. **Peripherals**: counts of UART/I2C/SPI/timers/ADC channels, anything unusual.
 5. **Debug and boot**: SWD or JTAG, ROM bootloader interfaces.
 
-For the MSPM0L2228, the device header in TI's SDK already tells you most of it: Cortex-M0+, MPU present, 2 interrupt
-priority bits, five UARTs, three I2C, two SPI, one ADC, an LCD controller, AES, TRNG and a key store. The maximum CPU
-frequency and ADC resolution are not in the header. They are on the datasheet's first page (SLASF94A, Features):
-"frequency up to 32MHz" and a 12-bit, 1.68 Msps ADC. Open the page and find both lines yourself; a header tells you
-what exists, the datasheet tells you its limits.`,
+Let's try it on the MSPM0L2228. The device header in TI's SDK already tells you most of it: Cortex-M0+, MPU present,
+2 interrupt priority bits, five UARTs, three I2C, two SPI, one ADC, an LCD controller, AES, TRNG and a key store.
+
+Two things are missing from the header: the maximum CPU frequency and the ADC resolution. Those are on the
+datasheet's first page (SLASF94A, Features): "frequency up to 32MHz" and a 12-bit, 1.68 Msps ADC. Open the page and
+find both lines yourself. The point to take away is that a header tells you what exists, and the datasheet tells you
+its limits.`,
 
       {
         t: 'predict',
@@ -115,58 +135,60 @@ what exists, the datasheet tells you its limits.`,
         choices: [
           {
             t: 'Nothing at all: with no flash chip answering, the CPU is held in reset and no code of any kind runs',
-            why: 'The CPU does leave reset. Think about which memory is inside the chip and already contains code.',
+            why: 'The CPU does leave reset, with or without a flash chip. Think about which memory is inside the chip and already contains code.',
           },
           {
             t: 'The mask ROM runs, finds no valid bootloader, and reports that on the UART',
             ok: true,
-            why: 'ROM is on the die, so the first-stage code always runs. It is the load from external flash that fails. A serial terminal on UART0 is the first diagnostic tool for exactly this reason.',
+            why: "The ROM is on the die, so the first-stage code always runs. What fails is the next step, loading from external flash. That's why a serial terminal on UART0 is the first diagnostic tool you reach for.",
           },
           {
             t: 'It runs the application from a small internal flash, but at reduced speed because the cache is unused',
-            why: 'There is no internal program flash on the original ESP32 to fall back on; check where the widget draws the flash block.',
+            why: "The original ESP32 has no internal program flash to fall back on. Check where the widget draws the flash block.",
           },
         ],
         reveal:
-          'The boot ROM is part of the silicon. It always runs, and it prints a reset reason and boot mode on UART0. Everything after that depends on external parts being present and correctly wired. This is the general rule for diagnosing a dead board: find the earliest stage that is guaranteed to work and look for its output.',
+          "The boot ROM is part of the silicon. It always runs, and it prints a reset reason and boot mode on UART0. Everything after that depends on external parts being present and correctly wired. You can turn this into a general rule for diagnosing a dead board: find the earliest stage that is guaranteed to work, and look for its output.",
       },
 
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Treating a module pin list as the chip pin list',
-        md: 'A module does not bring out every chip pin, and some that it does bring out are already used inside the module (flash, PSRAM, strapping resistors). Always design from the **module** datasheet, then cross-check the chip datasheet for electrical limits.',
+        md: "A module doesn't bring out every chip pin. And some of the pins it does bring out are already used inside the module (flash, PSRAM, strapping resistors). Always design from the **module** datasheet, then cross-check the chip datasheet for electrical limits.",
       },
 
       {
         t: 'callout',
         kind: 'decision',
         title: 'Module or bare chip?',
-        md: 'For anything with a radio, use a module unless you are building tens of thousands. The module vendor has already done the RF layout and holds the regulatory certification for it; a bare-chip design repeats that work and its cost. For a wired MCU such as the MSPM0L2228 there is no module: the chip plus decoupling capacitors *is* the minimum system.',
+        md: "For anything with a radio, use a module unless you're building tens of thousands. The module vendor has already done the RF layout and holds the regulatory certification for it. A bare-chip design repeats that work and pays its cost again. For a wired MCU such as the MSPM0L2228 there is no module to choose: the chip plus decoupling capacitors *is* the minimum system.",
       },
 
       {
         t: 'exercise',
         prompt: `A product needs: a 5-year life on a coin cell, wake on a pin change within 1 ms, an I2C temperature sensor, and no radio. Which class of part do you choose (MPU, MCU, or radio SoC module), and what is the single strongest reason? Answer with the class.`,
         hints: [
-          'Which requirement would be hardest to meet for a part that needs external DDR RAM?',
-          'Turn "five years on a coin cell" into a number: capacity in mAh divided by hours of life gives the average current allowed.',
-          'A coin cell of about 200 mAh over 5 × 8760 h allows roughly 4.6 µA on average. Which class can retain state while drawing that?',
+          'Look at the four requirements. Which one would be hardest to meet for a part that needs external DDR RAM?',
+          'Turn "five years on a coin cell" into a number. Capacity in mAh divided by hours of life gives you the average current the product is allowed to draw.',
+          'A coin cell of about 200 mAh spread over 5 × 8760 h allows roughly 4.6 µA on average. Which class of part can keep its state while drawing that little?',
         ],
         answer: {
           type: 'text',
           accept: ['\\bmcu\\b', 'micro\\s*controller'],
           nudge: 'Think about sleep current and wake time.',
         },
-        solution: `An **MCU**. The deciding requirement is average current: a coin cell of roughly 200 mAh over five years allows only about 4–5 µA average. Only an MCU can keep its RAM alive in a deep-sleep mode at that level and wake on a pin in well under a millisecond. An MPU cannot hold DDR RAM at microamps, and a radio module adds cost and leakage for a feature that is not required.`,
+        solution: `An **MCU**. The requirement that decides it is average current. A coin cell of roughly 200 mAh over five years allows only about 4 to 5 µA on average. Only an MCU can keep its RAM alive in a deep-sleep mode at that level and still wake on a pin in well under a millisecond. An MPU can't hold DDR RAM at microamps, and a radio module adds cost and leakage for a feature the product doesn't need.`,
       },
 
-      `## Harder application
+      `## Going further: two cores, one UART
 
 The MAX78000 has two CPU cores of *different* architectures. Using only what you know so far, list three things the
-two cores must agree on before both can use the same UART safely. (Suggested answer: who enables the peripheral's
-clock, who owns each interrupt, and how they take turns writing the registers. The chip provides inter-core
-semaphores for the last one. You will meet all three ideas later in this section.)`,
+two cores must agree on before both can use the same UART safely.
+
+Suggested answer: who enables the peripheral's clock, who owns each interrupt, and how they take turns writing the
+registers. The chip provides inter-core semaphores for the last one. You'll meet all three ideas later in this
+section.`,
     ],
     quiz: [
       {
@@ -176,19 +198,19 @@ semaphores for the last one. You will meet all three ideas later in this section
           {
             t: "A microcontroller has program memory, RAM and peripherals on the CPU's die",
             ok: true,
-            why: 'Integration is the defining property: code runs from internal memory with almost no external parts.',
+            why: 'Integration is what defines an MCU. Because the memory is on the die, code runs from internal memory with almost no external parts.',
           },
           {
             t: 'A microcontroller has a slower CPU, limited to a few tens of megahertz',
-            why: 'Speed overlaps: some MCUs run at hundreds of MHz. The distinction is about what else is in the package.',
+            why: "Speed doesn't separate them, because the ranges overlap: some MCUs run at hundreds of MHz. The distinction is about what else is in the package.",
           },
           {
             t: 'A microcontroller is always 8-bit',
-            why: 'All three course platforms are 32-bit MCUs. Word size does not define the category.',
+            why: "All three course platforms are 32-bit MCUs, so word size can't be what defines the category.",
           },
           {
             t: 'A microprocessor cannot run without an operating system',
-            why: 'An MPU can run bare-metal code; it is simply awkward because code and RAM are external.',
+            why: "An MPU can run bare-metal code. It's awkward to do, because the code and RAM are external, but nothing forces an operating system on it.",
           },
         ],
       },
@@ -199,15 +221,15 @@ semaphores for the last one. You will meet all three ideas later in this section
           {
             t: 'In an SPI flash chip in the module, outside the ESP32 die',
             ok: true,
-            why: 'The module adds the flash; the chip reaches it over SPI and maps it into its address space through a cache.',
+            why: 'The flash is one of the parts the module adds. The chip reaches it over SPI and maps it into its address space through a cache.',
           },
           {
             t: 'In flash memory on the ESP32 die itself, which is why the chip is called an SoC',
-            why: 'The original ESP32 die has ROM and RAM but no program flash; look at what the module adds.',
+            why: 'The original ESP32 die has ROM and RAM but no program flash. Look again at what the module adds.',
           },
           {
             t: 'In the mask ROM, which the flashing tool rewrites over the serial port',
-            why: 'Mask ROM is fixed when the chip is manufactured and holds the first-stage boot code, not your application.',
+            why: "Mask ROM is fixed when the chip is manufactured, so no tool can rewrite it. It holds the first-stage boot code, and your application isn't in it.",
           },
         ],
       },
@@ -218,15 +240,15 @@ semaphores for the last one. You will meet all three ideas later in this section
           {
             t: 'Nothing in hardware: any writable RAM or peripheral register can be hit',
             ok: true,
-            why: 'All addresses are physical and all code runs with full access unless a protection unit is configured.',
+            why: 'Every address is a physical address, and all code runs with full access unless a protection unit has been configured. Here none has.',
           },
           {
             t: 'The operating system notices the invalid access and kills the offending task',
-            why: 'That requires hardware-enforced isolation, which is exactly what is missing here.',
+            why: 'An operating system can only catch a bad access if hardware enforces isolation for it, and that hardware is what this MCU is missing.',
           },
           {
             t: 'The write is ignored, because pointers hold virtual addresses that must be mapped first',
-            why: 'There is no address translation on such an MCU; the pointer value is the physical address.',
+            why: "An MCU like this one doesn't translate addresses at all. The value in the pointer is the physical address.",
           },
         ],
       },
@@ -237,15 +259,15 @@ semaphores for the last one. You will meet all three ideas later in this section
           {
             t: 'Whether the module already uses that pin for its SPI flash',
             ok: true,
-            why: 'GPIO6–11 are usually connected to the module flash; driving them breaks code execution.',
+            why: 'GPIO6 to 11 are usually connected to the module flash. The chip fetches its code through those pins, so driving them breaks code execution.',
           },
           {
             t: 'Whether the pin tolerates 5 V, since buttons are usually wired to the 5 V rail',
-            why: 'Voltage tolerance matters for any pin, but it is not what makes this particular pin a problem.',
+            why: "Voltage tolerance matters for any pin you use, but it isn't what makes this particular pin a problem.",
           },
           {
             t: 'Whether the button needs a debouncing capacitor before it can be read reliably',
-            why: 'Debouncing is a later concern; it does not tell you whether the pin is available at all.',
+            why: "Debouncing comes later. It doesn't tell you whether the pin is available to you at all.",
           },
         ],
       },
@@ -256,15 +278,15 @@ semaphores for the last one. You will meet all three ideas later in this section
           {
             t: 'No virtual memory, little or no cache, and no general-purpose scheduler in the path',
             ok: true,
-            why: 'Each of those layers adds variable delay; an MCU has few or none of them.',
+            why: 'Each of those layers adds a delay that varies from one event to the next. An MCU has few of them or none.',
           },
           {
             t: 'MCUs are built with faster transistors, so instructions take a fixed time',
-            why: 'They are usually built on older, slower processes. Predictability comes from simplicity, not raw speed.',
+            why: 'MCUs are usually built on older, slower processes. Their predictability comes from being simple, and raw speed has little to do with it.',
           },
           {
             t: 'MCUs do not use interrupts, so nothing can delay the handling code',
-            why: 'MCUs rely heavily on interrupts; that is how they achieve fast response.',
+            why: "MCUs rely heavily on interrupts. That's how they respond quickly in the first place.",
           },
         ],
       },
@@ -275,15 +297,15 @@ semaphores for the last one. You will meet all three ideas later in this section
           {
             t: '"Supports up to 16 MB of external SPI flash"',
             ok: true,
-            why: '"External" means program storage is not on the die, so the board or module must carry it.',
+            why: 'The word to notice is "external". It means program storage isn\'t on the die, so the board or module has to carry it.',
           },
           {
             t: '"256 KB flash, 32 KB SRAM, both available from reset"',
-            why: 'These are on-chip memories; nothing extra is needed for the chip to run code.',
+            why: 'Both of these memories are on the chip, so it needs nothing extra to run code.',
           },
           {
             t: '"Internal 32 MHz oscillator, no external components needed"',
-            why: 'An internal oscillator removes a board requirement rather than adding one.',
+            why: 'An internal oscillator takes a requirement away from the board. It adds nothing you have to supply.',
           },
         ],
       },
@@ -296,20 +318,25 @@ semaphores for the last one. You will meet all three ideas later in this section
     title: 'How a CPU executes instructions',
     minutes: 40,
     summary:
-      'Fetch, decode, execute: the loop underneath every line of C, and why a load/store machine makes register access look the way it does.',
+      'We follow the fetch, decode, execute loop that runs underneath every line of C, and see why a load/store machine makes register access look the way it does.',
     skills: ['mcu-sk-trace-exec'],
     blocks: [
       `## Why one C statement takes several steps
 
-A CPU runs a program as a sequence of machine instructions, and one line of C usually compiles to several of them.
-The fetch, decode, execute cycle is the model of what the processor does on each step. It is needed to read what a
-halted debugger shows (a value such as \`pc = 0x0800_0124\`, eight registers full of hex and one line of assembly)
-and to reason about interrupts. For example, single-stepping past the C line \`count += 1;\` on a global takes three
-steps, and an interrupt that fires partway through that line sees the old value of \`count\`.`,
+Halt a program in a debugger and you're shown something like this: a value such as \`pc = 0x0800_0124\`, eight
+registers full of hex, and one line of assembly. To read that screen you need a model of what the processor does on
+each step.
 
-      `## Theory: the cycle
+Here is the first surprise that model explains. Single-step past the C line \`count += 1;\` on a global, and it
+takes three steps. An interrupt that fires partway through that line sees the old value of \`count\`.
 
-A CPU is a state machine that repeats forever:
+The reason is that a CPU runs a program as a sequence of machine instructions, and one line of C usually compiles to
+several of them. What the processor does for each instruction is called the **fetch, decode, execute cycle**. You
+need it both to read the debugger and to reason about interrupts.`,
+
+      `## The cycle the CPU repeats
+
+A CPU is a state machine that repeats the same few steps forever:
 
 1. **Fetch**: read the instruction at the address held in the **program counter (PC)**.
 2. **Decode**: work out which operation it encodes and which registers or constants it uses.
@@ -317,18 +344,22 @@ A CPU is a state machine that repeats forever:
 4. **Memory / write-back**: read or write memory if needed, store the result in a register, update the flags.
 5. PC moves to the next instruction, unless the instruction was a branch that changed it.
 
-The state it works on is small:
+The state the cycle works on is small. These are the things you see in the debugger:
 
-- **General-purpose registers**: a handful of word-sized storage cells inside the CPU. Access takes no bus cycle.
-- **PC**: address of the next instruction.
-- **Stack pointer (SP)**: address of the top of the stack.
-- **Status flags**: N (negative), Z (zero), C (carry), V (overflow) on Arm. Set by arithmetic, read by conditional branches.
+- **General-purpose registers**: a handful of word-sized storage cells inside the CPU. Reading or writing one takes
+  no bus cycle.
+- **PC**: the address of the next instruction.
+- **Stack pointer (SP)**: the address of the top of the stack.
+- **Status flags**: N (negative), Z (zero), C (carry), V (overflow) on Arm. Arithmetic sets them, and conditional
+  branches read them.
 
-### Load/store architecture
+### Load/store architecture: why the increment takes three steps
 
-Arm Cortex-M and RISC-V are **load/store** (RISC) machines: arithmetic works only on registers. Memory is touched
-by exactly two kinds of instruction, *load* (memory → register) and *store* (register → memory). There is no
-"add 1 to this memory location" instruction. So \`count += 1\` on a global becomes:
+Arm Cortex-M and RISC-V are **load/store** (RISC) machines, which means arithmetic works only on registers. Exactly
+two kinds of instruction touch memory: a *load* (memory → register) and a *store* (register → memory).
+
+There is no "add 1 to this memory location" instruction. So to do \`count += 1\` on a global, the CPU has to bring
+the value in, change it, and send it back:
 
 \`\`\`
 load   r0 ← [address of count]
@@ -336,17 +367,25 @@ add    r0 ← r0 + 1
 store  [address of count] ← r0
 \`\`\`
 
-That is the three steps. Between the load and the store the only up-to-date copy of the value is in \`r0\`.
-An interrupt arriving there sees stale memory. Keep this picture: it explains \`volatile\`, read-modify-write
-races on registers, and every lost-update bug in the RTOS section.
+Those are the three steps you saw in the debugger. Now look at the gap between the load and the store. During it,
+the only up-to-date copy of the value is in \`r0\`, and memory still holds the old one. An interrupt that arrives
+there sees stale memory.
+
+Keep this picture in mind. It explains \`volatile\`, read-modify-write races on registers, and every lost-update bug
+in the RTOS section.
 
 ### Pipelines, briefly
 
-Real cores overlap the stages: while one instruction executes, the next is being decoded and a third fetched. The
-Cortex-M0+ has a two-stage pipeline, the Cortex-M4 three. The visible consequences are small: a taken branch
-discards the instructions already fetched behind it (a cycle or two lost), and on Arm, reading PC in an instruction
-returns the address of the current instruction plus 4. You do not need to reason about the pipeline to write
-firmware, only to explain odd PC values and why branches cost more than straight-line code.`,
+The numbered list above suggests the CPU finishes one instruction before it starts the next. Real cores overlap the
+stages: while one instruction executes, the next is being decoded and a third is being fetched. That overlap is
+called a **pipeline**. The Cortex-M0+ has a two-stage pipeline, and the Cortex-M4 has three stages.
+
+The consequences you can see are small, and there are two of them. A taken branch discards the instructions already
+fetched behind it, which loses a cycle or two. And on Arm, reading PC in an instruction returns the address of the
+current instruction plus 4.
+
+You don't need to reason about the pipeline to write firmware. You need it only to explain odd PC values and why
+branches cost more than straight-line code.`,
 
       {
         t: 'widget',
@@ -354,18 +393,20 @@ firmware, only to explain odd PC values and why branches cost more than straight
         props: { program: 'blink' },
         title: 'Step a program that drives an LED port',
         caption:
-          'Step until the LED changes. Which single instruction changed it, and what kind of instruction was it?',
+          'Step until the LED changes. Then work out which single instruction changed it, and what kind of instruction that was.',
       },
 
-      `## On real hardware
+      `## What the compiler really emits
 
-Compile \`count += 1;\` for a Cortex-M0+ with optimisation and you get something of this shape:`,
+The three-line version above was a sketch. Compile \`count += 1;\` for a Cortex-M0+ with optimisation and you get
+something of this shape. It has one extra instruction at the start, and the notes under the code explain why.`,
 
       {
         t: 'code',
         lang: 'asm',
         status: 'reviewed',
-        caption: 'Typical Thumb code for incrementing a global (register choice and literal layout vary by compiler)',
+        caption:
+          'Typical Thumb code for incrementing a global (the choice of registers and the literal layout vary by compiler)',
         code: R`    ldr   r3, .L_count_addr   @ r3 = address of count (a constant stored near the code)
     ldr   r2, [r3]            @ r2 = value at that address        (LOAD)
     adds  r2, r2, #1          @ r2 = r2 + 1, flags updated
@@ -376,14 +417,20 @@ Compile \`count += 1;\` for a Cortex-M0+ with optimisation and you get something
         explain: [
           {
             lines: '1',
-            md: 'A 16-bit Thumb instruction cannot hold a 32-bit address, so the compiler places the address in a *literal pool* near the function and loads it PC-relative.',
+            md: "This is the extra instruction. A 16-bit Thumb instruction can't hold a 32-bit address, so the compiler places the address in a *literal pool* near the function and loads it PC-relative.",
           },
           {
             lines: '2',
-            md: 'A bus read. If `count` were a peripheral register, this read is what the peripheral sees.',
+            md: 'This is the load, and it is a bus read. If `count` were a peripheral register, this read is what the peripheral would see.',
           },
-          { lines: '3', md: 'Pure register arithmetic: no bus activity, cannot be observed from outside the CPU.' },
-          { lines: '4', md: 'A bus write. Only now does memory, or a peripheral, change.' },
+          {
+            lines: '3',
+            md: "Pure register arithmetic. There's no bus activity, so nothing outside the CPU can observe this step.",
+          },
+          {
+            lines: '4',
+            md: 'This is the store, and it is a bus write. Only now does memory, or a peripheral, change.',
+          },
         ],
       },
 
@@ -392,7 +439,7 @@ Compile \`count += 1;\` for a Cortex-M0+ with optimisation and you get something
         name: 'cpu-stepper',
         props: { program: 'sum' },
         title: 'A loop with a conditional branch',
-        caption: 'Watch the Z flag. Which instruction sets it, and which instruction reads it?',
+        caption: 'Watch the Z flag as you step. Which instruction sets it, and which instruction reads it?',
       },
 
       {
@@ -401,49 +448,55 @@ Compile \`count += 1;\` for a Cortex-M0+ with optimisation and you get something
         choices: [
           {
             t: 'The branch instruction itself re-reads the two registers and compares them again',
-            why: 'A branch instruction has no operands to compare; think about what the compare left behind.',
+            why: 'A branch instruction has no operands to compare. Think about what the compare left behind for it.',
           },
           {
             t: 'The Z flag, left behind by the compare instruction',
             ok: true,
-            why: 'Compare is a subtract that only updates flags. The conditional branch looks at the flags and nothing else.',
+            why: 'A compare is a subtract that throws its result away and only updates the flags. The conditional branch then looks at the flags and nothing else.',
           },
           {
             t: 'The value in the program counter, which the compare advanced by an extra step',
-            why: 'PC says where execution is, not what the outcome of a comparison was.',
+            why: 'PC tells you where execution is. It carries no record of how a comparison came out.',
           },
         ],
         reveal:
-          'Decisions are always two steps: an instruction that sets flags, then an instruction that tests them. If anything between the two changes the flags (on Arm, most arithmetic with an `s` suffix), the branch tests the wrong thing. Compilers get this right; hand-written assembly and fault-injection attacks both exploit the gap.',
+          'A decision always takes two steps: one instruction that sets the flags, then one instruction that tests them. If anything between the two changes the flags (on Arm, most arithmetic with an `s` suffix), the branch tests the wrong thing. Compilers get this right. Hand-written assembly and fault-injection attacks both exploit the gap.',
       },
 
-      `## Function calls
+      `## How a function call finds its way back
 
-A call must remember where to come back to. On Arm, \`bl target\` ("branch with link") copies the address of the next
-instruction into the **link register (LR)** and loads PC with the target. Return is "load PC from LR". If the
-function itself calls another function, LR would be overwritten, so it first pushes LR onto the stack and pops
-it back into PC at the end. RISC-V does the same thing with the \`ra\` register and \`jal\`/\`ret\`.`,
+A branch changes PC and forgets where it came from. A call can't do that, because it has to come back. So a call must
+remember the address to return to.
+
+On Arm, \`bl target\` ("branch with link") does this in one instruction. It copies the address of the next
+instruction into the **link register (LR)** and loads PC with the target. Returning is then "load PC from LR".
+
+What if the function calls another function? The second \`bl\` would overwrite LR. So a function that makes calls
+first pushes LR onto the stack, and at the end it pops that value back into PC. RISC-V does the same thing with the
+\`ra\` register and \`jal\`/\`ret\`.`,
 
       {
         t: 'widget',
         name: 'cpu-stepper',
         props: { program: 'call' },
         title: 'Call and return',
-        caption: 'Step through the call. Write down the value saved as the return address before you step the return.',
+        caption:
+          'Step through the call. Before you step the return, write down the value that was saved as the return address.',
       },
 
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Believing one C statement is one indivisible step',
-        md: 'No C statement that touches memory is atomic on a load/store machine unless the hardware gives you a special instruction or you disable interrupts around it. `flags |= 4;` is load, OR, store. Treat every read-modify-write as three separate events.',
+        md: "An operation is **atomic** if nothing can interrupt it partway. On a load/store machine, no C statement that touches memory is atomic unless the hardware gives you a special instruction or you disable interrupts around it. `flags |= 4;` is a load, an OR and a store. Treat every read-modify-write as three separate events.",
       },
 
       {
         t: 'callout',
         kind: 'security',
         title: 'Why this matters to an attacker',
-        md: 'The return address is ordinary data: in LR for a moment, then on the stack next to local arrays. Overwrite it and "return" becomes "jump where I say". The stack-smashing material in the security section depends on exactly the call sequence you just stepped through.',
+        md: 'The return address is ordinary data. It sits in LR for a moment, then on the stack next to local arrays. Overwrite it and "return" becomes "jump where I say". The stack-smashing material in the security section depends on the same call sequence you stepped through a moment ago.',
       },
 
       {
@@ -461,21 +514,24 @@ it back into PC at the end. RISC-V does the same thing with the \`ra\` register 
 An interrupt handler runs between instructions 2 and 3 and stores the value 1 to \`0x2000_0010\`. The handler
 preserves all registers. What value does memory hold after instruction 5?`,
         hints: [
-          'Which of the five instructions read memory, and which only use registers? A handler that writes memory can only affect the first kind.',
-          'Make a table with columns r1, r2 and memory, one row per instruction, and insert a row for the handler between instructions 2 and 3.',
-          'After instruction 2, r1 = 14 and that value lives only in the register, so the handler cannot touch it. Instruction 3 reads memory again: what does memory hold at that moment?',
+          'Sort the five instructions into two kinds: the ones that read memory, and the ones that only use registers. A handler that writes memory can only affect the first kind.',
+          'Make a table with columns for r1, r2 and memory, and one row per instruction. Then insert a row for the handler between instructions 2 and 3.',
+          "After instruction 2, r1 = 14. That value lives only in the register, so the handler can't touch it. Instruction 3 reads memory again: what does memory hold at that moment?",
         ],
         answer: { type: 'number', value: 15 },
-        solution: `After 2: \`r1 = 14\`. The handler writes 1 to memory. Instruction 3 loads \`r2 = 1\`. Instruction 4: \`r1 = 15\`. Instruction 5 stores **15**. Without the interrupt the answer would be 21. The program used two different values of the "same" variable in one calculation.`,
+        solution: `Let's follow the values. Instruction 1 loads 7, and instruction 2 doubles it, so after 2 we have \`r1 = 14\`. Now the handler runs and writes 1 to memory. Instruction 3 reads memory again and loads \`r2 = 1\`. Instruction 4 adds them: \`r1 = 15\`. Instruction 5 stores **15**.
+
+Without the interrupt the answer would be 21. The program used two different values of the "same" variable in one calculation.`,
       },
 
-      `## Harder application
+      `## Going further: a flag and its data
 
 Take the statement \`if (sensor_ready) { value = sensor_data; }\`, where both variables are written by an interrupt
 handler. Using only the load/store model, describe a sequence in which \`value\` receives data belonging to the
-*next* reading rather than the one that set \`sensor_ready\`. (The handler runs between the load of \`sensor_ready\`
-and the load of \`sensor_data\`. The fix, taking both under one protected section, is the subject of the
-RTOS section.)`,
+*next* reading and not the one that set \`sensor_ready\`.
+
+Answer: the handler runs between the load of \`sensor_ready\` and the load of \`sensor_data\`. The fix is to take
+both under one protected section, and that is the subject of the RTOS section.`,
     ],
     quiz: [
       {
@@ -485,15 +541,15 @@ RTOS section.)`,
           {
             t: 'The address of the next instruction to fetch',
             ok: true,
-            why: 'Fetch reads from the address in PC; every branch works by changing it.',
+            why: 'The fetch step reads from the address in PC, and every branch works by changing that address.',
           },
           {
             t: 'The number of instructions executed so far',
-            why: 'It is an address, not a count; a loop revisits the same PC values many times.',
+            why: "PC can't be a count, because a loop revisits the same PC values many times. Ask what the fetch step needs it for.",
           },
           {
             t: 'The result of the most recent arithmetic operation',
-            why: 'Results go to general-purpose registers; flags summarise them.',
+            why: 'Results go to the general-purpose registers, and the flags summarise them. PC has a different job.',
           },
         ],
       },
@@ -504,15 +560,15 @@ RTOS section.)`,
           {
             t: 'Three: two loads and one store',
             ok: true,
-            why: 'Each source operand is loaded to a register, the add is register-only, and the result is stored.',
+            why: 'Each of the two source operands is loaded into a register, the add uses registers only, and then the result is stored.',
           },
           {
             t: 'One: the add instruction reads and writes memory directly',
-            why: 'That describes a memory-operand instruction set; here arithmetic can only use registers.',
+            why: 'That describes an instruction set with memory operands. On this kind of machine, arithmetic can only use registers.',
           },
           {
             t: 'None: globals live in registers',
-            why: 'There are far more globals than registers; globals live in RAM and are loaded when needed.',
+            why: 'A program has far more globals than the CPU has registers. Globals live in RAM and are loaded when they are needed.',
           },
         ],
       },
@@ -523,15 +579,15 @@ RTOS section.)`,
           {
             t: 'It jumps back to just after its own call to the second function',
             ok: true,
-            why: 'The inner bl overwrote LR with a return address inside the first function, so its return goes back into itself.',
+            why: 'The inner bl overwrote LR with a return address inside the first function. So when the first function returns, it goes back into itself.',
           },
           {
             t: 'It returns correctly, because `bl` saves the old LR on the stack automatically',
-            why: 'bl only writes LR; nothing saves the previous contents unless the code pushes it.',
+            why: 'bl only writes LR. Nothing saves the previous contents unless the code pushes them itself.',
           },
           {
             t: 'The CPU raises a fault at the second `bl`, because LR is already in use',
-            why: 'Overwriting LR is legal; the processor cannot know the old value mattered.',
+            why: "Overwriting LR is legal. The processor has no way to know that the old value still mattered.",
           },
         ],
       },
@@ -542,15 +598,15 @@ RTOS section.)`,
           {
             t: 'Instructions already fetched behind the branch are discarded',
             ok: true,
-            why: 'The pipeline fetched sequentially; a change of PC makes that work useless.',
+            why: 'The pipeline had been fetching in sequence, on the assumption that execution would carry straight on. When PC changes, that work is useless.',
           },
           {
             t: 'The branch target must be loaded from flash, which is slower than the RAM used for straight-line code',
-            why: 'All instructions are fetched from the same memory; the cost is in the wasted fetches.',
+            why: "All the instructions are fetched from the same memory, so the target isn't slower to read. Think about what the pipeline had already done before the branch was taken.",
           },
           {
             t: 'The flags must be recomputed for the instruction at the target',
-            why: 'Flags were already set by an earlier instruction; the branch only reads them.',
+            why: 'The flags were already set by an earlier instruction. The branch only reads them.',
           },
         ],
       },
@@ -561,15 +617,15 @@ RTOS section.)`,
           {
             t: "The handler's change is overwritten when main stores its stale copy",
             ok: true,
-            why: 'The store writes the old value OR 0x10, discarding whatever the handler wrote in between.',
+            why: 'Main loaded the value before the handler ran. Its store writes that old value OR 0x10, which throws away whatever the handler wrote in between.',
           },
           {
             t: 'Both changes are kept, because OR is commutative',
-            why: 'Commutativity would help only if both operations used the current value; one of them uses an old copy.',
+            why: 'Commutativity would help only if both operations used the current value. One of them is working from an old copy.',
           },
           {
             t: 'The CPU detects the conflict and retries the statement',
-            why: 'There is no conflict detection on a plain load and store.',
+            why: 'A plain load and a plain store carry no conflict detection, so the CPU never notices that anything happened in between.',
           },
         ],
       },
@@ -582,31 +638,40 @@ RTOS section.)`,
     title: 'Registers and memory-mapped I/O',
     minutes: 50,
     summary:
-      'A peripheral register is an address. Learn to find it in a datasheet, write to it safely, and see why the compiler must be told it is special.',
+      "A peripheral register is an address. You'll learn to find it in a datasheet and write to it safely, and you'll see why the compiler has to be told it is special.",
     skills: ['mcu-sk-register', 'mcu-sk-bitops'],
     blocks: [
       `## What a peripheral register is
 
-A peripheral register is a location at a fixed address through which software controls or observes hardware. Every
-driver call ends in loads and stores to such addresses. A vendor call such as \`gpio_set_level(5, 1)\`, which turns
-an LED on, ends in one store instruction of one value to one address. Code that cannot link the vendor library, for
-example a 200-byte bootloader stub, has to perform that store itself, so the address and the value must be found in
-the datasheet or the register headers. This lesson covers how to find them and how to write a register safely.`,
+When you call a vendor function such as \`gpio_set_level(5, 1)\` to turn an LED on, what does it do in the end? It
+performs one store instruction, of one value, to one address. Every driver call ends that way, in loads and stores
+to particular addresses.
 
-      `## Theory: peripherals live in the address space
+Each of those addresses is a **peripheral register**: a location at a fixed address through which software controls
+or observes hardware.
 
-The CPU has one way to move data: load and store to an address. Hardware designers use that. They attach the
-peripherals to the same bus as memory and give each control or status **register** an address. A store to that
-address does not put a value in RAM; it drives flip-flops that switch a pin, start a conversion or set a baud rate. A
-load from it reads the live state of the hardware. This is **memory-mapped I/O (MMIO)**.
+Usually the vendor library hides this from you. But some code can't link the vendor library. A 200-byte bootloader
+stub is one example. That code has to perform the store itself, so you have to find the address and the value in the
+datasheet or the register headers. In this lesson you'll learn how to find them and how to write a register safely.`,
 
-Consequences that differ from ordinary memory:
+      `## Peripherals live in the address space
+
+In the last lesson you saw that the CPU has one way to move data: load and store to an address. Hardware designers
+use that. They attach the peripherals to the same bus as memory and give each control or status **register** an
+address.
+
+A store to one of those addresses doesn't put a value in RAM. It drives flip-flops that switch a pin, start a
+conversion or set a baud rate. A load from it reads the live state of the hardware. This arrangement is called
+**memory-mapped I/O (MMIO)**.
+
+Because there's hardware behind the address, a register doesn't behave like ordinary memory. Four differences
+matter:
 
 - **A read can have side effects.** Reading a UART data register removes a byte from its FIFO. Reading some status
   registers clears them.
 - **A write may not read back.** Write-only registers return zero or garbage. Self-clearing "start" bits read as 0.
-- **The value can change by itself.** A status flag is set by hardware, not by your code.
-- **Bits have access types.** A register table marks each field:
+- **The value can change by itself.** A status flag is set by hardware, and your code has no part in that.
+- **Bits have access types.** A register table marks each field with one of these:
 
 | Marking | Meaning | How to write it safely |
 |---|---|---|
@@ -619,8 +684,11 @@ Consequences that differ from ordinary memory:
 
       `## Reading a register table
 
-Every reference manual describes a peripheral the same way: a **base address** for the peripheral instance, then a
-table of registers by **offset**, then a bit-field table for each. The Bench-MCU timer used in this course's simulator:
+Every reference manual describes a peripheral the same way, in three levels. First comes a **base address** for the
+peripheral instance. Then a table of registers, each at an **offset** from that base. Then a bit-field table for each
+register. To get a register's address you add its offset to the base.
+
+Here is the table for the Bench-MCU timer used in this course's simulator:
 
 | Offset | Name | Access | Fields |
 |---|---|---|---|
@@ -629,14 +697,18 @@ table of registers by **offset**, then a bit-field table for each. The Bench-MCU
 | \`0x08\` | \`TIM_COUNT\` | RO | current count |
 | \`0x0C\` | \`TIM_STATUS\` | RW, W1C | bit 0 \`EXPIRED\` |
 
-Base \`0x4000_2000\`. So "start the timer in auto-reload mode" is: store \`0x3\` to address \`0x4000_2000\`.
-"Has it expired?" is: load from \`0x4000_200C\` and test bit 0. "Acknowledge the expiry" is: store \`0x1\` to
-\`0x4000_200C\`.
+The base is \`0x4000_2000\`. With the table and the base, you can turn each thing you want from the timer into a
+load or a store:
+
+- "Start the timer in auto-reload mode" is: store \`0x3\` to address \`0x4000_2000\`. (\`0x3\` is bits 0 and 1,
+  \`ENABLE\` and \`AUTO_RELOAD\`.)
+- "Has it expired?" is: load from \`0x4000_200C\` and test bit 0.
+- "Acknowledge the expiry" is: store \`0x1\` to \`0x4000_200C\`.
 
 ### One access, followed all the way down
 
-Take the C statement \`TIM_CTRL |= 0x3;\` with the timer currently stopped (\`TIM_CTRL\` reads 0). Nothing in it
-mentions RAM or hardware; the *address* decides which one it is.
+Take the C statement \`TIM_CTRL |= 0x3;\` with the timer currently stopped (\`TIM_CTRL\` reads 0). Nothing in the
+statement mentions RAM or hardware. The *address* decides which one it is. Follow the four steps:
 
 \`\`\`
 step  CPU instruction         bus activity                      what happens
@@ -652,17 +724,22 @@ step  CPU instruction         bus activity                      what happens
                                                                 counter starts to count
 \`\`\`
 
-Change only the number in step 1 to \`0x20000100\` and the same four instructions update a variable in SRAM. The CPU
-cannot tell the difference. That is the whole idea: **an address is a register**, and the peripheral, not the CPU,
-gives the access its meaning.
+Now change only the number in step 1 to \`0x20000100\`. The same four instructions update a variable in SRAM, and
+the CPU can't tell the difference. That's the whole idea: **an address is a register**. The peripheral gives the
+access its meaning, and the CPU has no idea.
 
-On a real chip the path is the same, only longer. For the original ESP32, ESP-IDF v6.1's register headers
-(\`soc/reg_base.h\`, \`soc/gpio_reg.h\`) put the GPIO block at base \`0x3FF4_4000\`, with \`GPIO_OUT_REG\` at offset
-\`0x04\`, the write-1-to-set register \`GPIO_OUT_W1TS_REG\` at \`0x08\` and the write-1-to-clear register
-\`GPIO_OUT_W1TC_REG\` at \`0x0C\`. For a pin below 32, the call
-\`gpio_set_level(5, 1)\` therefore ends in one store of \`0x0000_0020\` (bit 5) to address \`0x3FF4_4008\`. The pin must already
-be configured as a GPIO output; that is separate register work, covered in the GPIO lesson. Find the same three
-registers in the GPIO register summary of the technical reference manual: locating that table is the skill.`,
+On a real chip the path is the same, only longer. Take the original ESP32. ESP-IDF v6.1's register headers
+(\`soc/reg_base.h\`, \`soc/gpio_reg.h\`) put the GPIO block at base \`0x3FF4_4000\`. Within it, \`GPIO_OUT_REG\` is at
+offset \`0x04\`, the write-1-to-set register \`GPIO_OUT_W1TS_REG\` is at \`0x08\` and the write-1-to-clear register
+\`GPIO_OUT_W1TC_REG\` is at \`0x0C\`.
+
+Now we can answer the question from the start of the lesson. For a pin below 32, the call \`gpio_set_level(5, 1)\`
+ends in one store of \`0x0000_0020\` (bit 5) to address \`0x3FF4_4008\`, which is the base plus the \`0x08\` offset of
+the write-1-to-set register. The pin must already be configured as a GPIO output. That is separate register work,
+covered in the GPIO lesson.
+
+Find the same three registers in the GPIO register summary of the technical reference manual. Locating that table
+is the skill you're practising here.`,
 
       {
         t: 'ascii',
@@ -675,14 +752,17 @@ registers in the GPIO register summary of the technical reference manual: locati
                                                                      -> EXPIRED flag cleared`,
       },
 
-      `## The C idiom, line by line`,
+      `## The C idiom, line by line
+
+So how do you write "store to address \`0x4000_2000\`" in C? You turn the number into a pointer and dereference it.
+The code below does that for the Bench-MCU timer, and the notes under it go through the lines that need explaining.`,
 
       {
         t: 'code',
         lang: 'c',
         status: 'host-tested',
         caption:
-          'The cast that turns a number into a register (host-tested against a fake register array; the addresses only mean something on the target)',
+          'The cast that turns a number into a register (host-tested against a fake register array; the addresses only mean something on the target, so this was not run on hardware)',
         code: R`#include <stdint.h>
 
 #define TIM_BASE    0x40002000u
@@ -708,23 +788,23 @@ void timer_wait(void)
         explain: [
           {
             lines: '4',
-            md: '`(volatile uint32_t *)` converts the integer to "pointer to a 32-bit object that may change behind the compiler\'s back". The leading `*` dereferences it, so `TIM_CTRL` behaves like a variable located at that address.',
+            md: 'Read this from the inside out. `(volatile uint32_t *)` converts the integer to "pointer to a 32-bit object that may change behind the compiler\'s back". The leading `*` then dereferences that pointer, so `TIM_CTRL` behaves like a variable located at that address.',
           },
           {
             lines: '7-9',
-            md: 'Masks built with `1u <<`. The `u` matters: shifting a signed 1 into bit 31 is undefined behaviour.',
+            md: 'These are masks, one per bit, built with `1u <<`. The `u` matters: shifting a signed 1 into bit 31 is undefined behaviour.',
           },
           {
             lines: '13',
-            md: 'Read-modify-write: one load, one OR in a register, one store. Correct for an RW register; other bits keep their values.',
+            md: 'This is a read-modify-write: one load, one OR in a register, one store. That is correct for an RW register, and the other bits keep their values.',
           },
           {
             lines: '18-20',
-            md: 'Each loop iteration performs a real bus read, because the object is `volatile`. Without it the compiler may read once and spin forever.',
+            md: 'Each pass of the loop performs a real bus read, because the object is `volatile`. Without `volatile` the compiler may read once and spin forever.',
           },
           {
             lines: '21',
-            md: 'Plain assignment, not `|=`: the field is write-1-to-clear. Writing only the mask clears only that flag.',
+            md: 'Notice this is a plain assignment and not `|=`. The field is write-1-to-clear, so writing only the mask clears only that flag.',
           },
         ],
       },
@@ -733,7 +813,9 @@ void timer_wait(void)
         t: 'callout',
         kind: 'why',
         title: 'Why volatile',
-        md: `The compiler assumes that memory only changes when your code writes it. Under that assumption, a loop that reads the same address twice with no write between can be reduced to one read, and two writes to the same address with no read between can be reduced to the last one. Both are wrong for hardware. \`volatile\` tells the compiler: **every access written in the source must happen, exactly once, in order**. It does not make anything atomic and does not protect against interrupts.`,
+        md: `The compiler assumes that memory only changes when your code writes it. Under that assumption it can make two savings. A loop that reads the same address twice with no write in between can be reduced to one read. Two writes to the same address with no read in between can be reduced to the last one.
+
+Both savings are wrong for hardware, where the value can change by itself and every write is a command. \`volatile\` tells the compiler: **every access written in the source must happen, exactly once, in order**. That is all it does. It doesn't make anything atomic and it doesn't protect against interrupts.`,
       },
 
       {
@@ -742,25 +824,27 @@ void timer_wait(void)
         choices: [
           {
             t: 'Only RX_DONE is cleared; TX_DONE stays set, because the mask names only RX_DONE',
-            why: 'Trace the three steps: what value does the load return, and what value does the store write?',
+            why: 'The mask names one flag, but the mask is not what gets stored. Trace the three steps: what value does the load return, and what value does the store write?',
           },
           {
             t: 'Both flags are cleared, so the transmit-complete event is lost',
             ok: true,
-            why: 'The load returns 0b11, the OR leaves 0b11, and the store writes a 1 to both W1C bits.',
+            why: 'Follow the three steps. The load returns 0b11, the OR leaves it at 0b11, and the store writes a 1 to both W1C bits.',
           },
           {
             t: 'Nothing changes, because OR-ing a bit that is already set has no effect',
-            why: 'That would be true for an RW bit. For W1C, the stored 1 is a command, not a value.',
+            why: 'That would be true for an RW bit. On a W1C bit, a stored 1 is a command to the hardware and not a value to keep.',
           },
         ],
         reveal:
-          '`|=` on a W1C register clears every flag that happened to be set at the moment of the read. The transmit side then waits forever for an event that has already been erased. The correct form is `STATUS = RX_DONE;`.',
+          "`|=` on a W1C register clears every flag that happened to be set at the moment of the read. Here that includes TX_DONE, so the transmit side then waits forever for an event that has already been erased. The correct form is `STATUS = RX_DONE;`.",
       },
 
       `## Practise the bit operations
 
-Four idioms cover almost every register access. Work each challenge by typing the C expression.
+You've now seen that the difference between \`=\` and \`|=\` can decide whether a driver works. The good news is
+that the set of operations is small. Four idioms cover almost every register access: set a bit, clear a bit, toggle
+a bit, and mask out a field to write or read it. Work each challenge by typing the C expression.
 
 \`\`\`c
 reg |=  (1u << n);                                   /* set bit n            */
@@ -780,7 +864,8 @@ field = (reg >> p) & MASK;                           /* read the field       */
         name: 'register-bits',
         props: { challenge: 'field-write' },
         title: 'Write a multi-bit field',
-        caption: 'Clear the field first, then OR in the new value. Skipping the clear leaves old 1 bits behind.',
+        caption:
+          'Clear the field first, then OR in the new value. If you skip the clear, any old 1 bits in the field stay behind.',
       },
       { t: 'widget', name: 'register-bits', props: { challenge: 'field-read' }, title: 'Read a multi-bit field' },
 
@@ -788,7 +873,7 @@ field = (reg >> p) & MASK;                           /* read the field       */
         t: 'callout',
         kind: 'mistake',
         title: 'Assigning a whole register when you meant to change one bit',
-        md: '`GPIO_DIR = 1u << 5;` makes pin 5 an output and **every other pin an input**. Whatever another driver configured is gone. Unless you own the whole register, modify, do not assign.',
+        md: "`GPIO_DIR = 1u << 5;` makes pin 5 an output and **every other pin an input**, because a plain assignment writes all 32 bits. Whatever another driver configured is gone. Unless you own the whole register, modify it; don't assign to it.",
       },
 
       {
@@ -875,15 +960,18 @@ int main(void)
         },
       },
 
-      `## Harder application
+      `## Going further: a register with mixed access types
 
-A device header describes a UART interrupt-flag register like this: bits 0–3 are W1C event flags, bits 8–11 are RW
-interrupt enables, the rest are reserved with reset value 0. You must acknowledge event bit 2 without changing the
-enables and without clearing other pending events. Write the single C statement. (Answer: read the register, keep
-only the RW enable bits, OR in the one flag to clear, and write it back:
-\`REG = (REG & 0x00000F00u) | (1u << 2);\`. A plain \`REG = 1u << 2\` would zero the enables; a \`|=\` would clear
-every pending flag. Mixed-access registers are where most driver bugs hide, which is why many chips put flags and
-enables in separate registers.)`,
+A device header describes a UART interrupt-flag register like this: bits 0 to 3 are W1C event flags, bits 8 to 11
+are RW interrupt enables, and the rest are reserved with reset value 0. You must acknowledge event bit 2 without
+changing the enables and without clearing other pending events. Write the single C statement.
+
+Answer: read the register, keep only the RW enable bits, OR in the one flag you want to clear, and write it back:
+\`REG = (REG & 0x00000F00u) | (1u << 2);\`.
+
+Check it against the two shortcuts. A plain \`REG = 1u << 2\` would zero the enables. A \`|=\` would clear every
+pending flag. Mixed-access registers are where most driver bugs hide, which is why many chips put flags and enables
+in separate registers.`,
 
       {
         t: 'refs',
@@ -891,7 +979,7 @@ enables in separate registers.)`,
           {
             title: 'ESP-IDF soc register headers (ESP32)',
             url: 'https://github.com/espressif/esp-idf/tree/v6.1/components/soc/esp32',
-            note: 'Register addresses as the SDK defines them; compare with the TRM tables.',
+            note: 'Register addresses as the SDK defines them. Compare them with the TRM tables.',
           },
           {
             title: 'MSDK MAX78000 device header',
@@ -913,15 +1001,15 @@ enables in separate registers.)`,
           {
             t: '`*(volatile uint32_t *)(0x40001000u + 0x0Cu)`',
             ok: true,
-            why: 'Add the offset to the integer base first, then cast and dereference.',
+            why: 'The offset is added to the base while both are still integers, so it counts bytes. Only then is the sum cast to a pointer and dereferenced.',
           },
           {
             t: '`*((volatile uint32_t *)0x40001000u + 0x0C)`',
-            why: 'Adding to a pointer scales by the element size, so this reaches offset 0x30, not 0x0C.',
+            why: 'Here the addition happens after the cast, on a pointer. Pointer arithmetic scales by the element size (4 bytes), so this reaches offset 0x30 and misses 0x0C.',
           },
           {
             t: '`(volatile uint32_t)0x4000100C`',
-            why: 'This just converts the number to an integer type; nothing is dereferenced, so no bus access occurs.',
+            why: 'This only converts the number to an integer type. Nothing is dereferenced, so no bus access happens at all.',
           },
         ],
       },
@@ -932,15 +1020,15 @@ enables in separate registers.)`,
           {
             t: 'So the compiler performs every access the source asks for, in order',
             ok: true,
-            why: 'Without it the optimiser may remove or merge accesses it considers redundant.',
+            why: 'Without the qualifier, the optimiser may remove or merge accesses that look redundant to it. For hardware, none of them is redundant.',
           },
           {
             t: 'So that each read-modify-write becomes one atomic operation',
-            why: 'The qualifier changes nothing about how many instructions are used; a read-modify-write is still three steps.',
+            why: "The qualifier doesn't change how many instructions are used. A read-modify-write is still three steps, and an interrupt can still land between them.",
           },
           {
             t: 'So the linker places the object at a fixed address',
-            why: 'Placement is decided by the address in the cast (or the linker), not by this qualifier.',
+            why: 'Where the object sits is decided by the address in the cast (or by the linker). This qualifier has no say in placement.',
           },
         ],
       },
@@ -951,15 +1039,15 @@ enables in separate registers.)`,
           {
             t: '`FLAGS = (1u << 3);`',
             ok: true,
-            why: 'Zeros written to the other bits are ignored, so only bit 3 is cleared.',
+            why: 'On a W1C register the zeros written to the other bits are ignored, so only bit 3 is cleared.',
           },
           {
             t: '`FLAGS &= ~(1u << 3);`',
-            why: 'This writes 1s back to every other flag that is currently set, clearing them, and writes 0 to bit 3, which does nothing.',
+            why: 'This gets it backwards twice. It writes 1s back to every other flag that is currently set, which clears them, and it writes 0 to bit 3, which does nothing.',
           },
           {
             t: '`FLAGS |= (1u << 3);`',
-            why: 'The value written includes every flag that was set when read, so all of them are cleared.',
+            why: 'The value written back includes every flag that was set when the register was read, so all of them are cleared along with bit 3.',
           },
         ],
       },
@@ -970,15 +1058,15 @@ enables in separate registers.)`,
           {
             t: 'Preserve whatever was read from them',
             ok: true,
-            why: 'Reserved bits may carry hidden state or gain meaning in a later silicon revision; read-modify-write keeps them intact.',
+            why: 'Reserved bits may carry hidden state, or gain a meaning in a later silicon revision. A read-modify-write keeps them intact either way.',
           },
           {
             t: 'Always write zeros',
-            why: 'Zero is safe only if the manual says so; some reserved bits have non-zero reset values that must be kept.',
+            why: 'Zero is safe only if the manual says so. Some reserved bits have non-zero reset values that must be kept.',
           },
           {
             t: 'Use them to store spare driver state',
-            why: 'They may not be backed by storage at all, or may control undocumented test features.',
+            why: 'There may be no storage behind those bits at all, in which case your state is lost. Or they may control undocumented test features.',
           },
         ],
       },
@@ -989,15 +1077,15 @@ enables in separate registers.)`,
           {
             t: 'The compiler read the register once and reused the value',
             ok: true,
-            why: 'Nothing in the loop writes memory, so a non-volatile read is treated as loop-invariant.',
+            why: "Nothing in the loop writes memory, and the type isn't volatile. So the compiler treats the read as loop-invariant: it can't change, so one read is enough.",
           },
           {
             t: 'The address is wrong by one word, so the loop is watching a different register',
-            why: 'A wrong address would misbehave at every optimisation level, not only when optimising.',
+            why: 'A wrong address would misbehave at every optimisation level. This loop only fails on an optimised build.',
           },
           {
             t: 'The UART clock is too slow for the status bit to change within one iteration',
-            why: 'A slow clock changes when bits arrive, not whether the code observes a status change.',
+            why: 'A slow clock changes when the bits arrive. It has no effect on whether the code sees the status change once it has happened.',
           },
         ],
       },
@@ -1008,15 +1096,15 @@ enables in separate registers.)`,
           {
             t: 'Two different bytes (or a byte, then empty): the read pops the FIFO',
             ok: true,
-            why: 'This is a read with a side effect: each read strobe advances the FIFO.',
+            why: 'This is a read with a side effect. Each read strobe advances the FIFO, so the second read gets whatever is next.',
           },
           {
             t: 'The same byte twice, as with any memory location',
-            why: 'That assumes the register is storage. Here the read strobe itself changes the hardware state.',
+            why: 'That assumes the register is storage, like a RAM cell. Here the read strobe itself changes the state of the hardware.',
           },
           {
             t: 'A bus fault on the second read, since the register is empty',
-            why: 'Reading a valid register address never faults merely because it was read before.',
+            why: "Reading a valid register address doesn't fault because it was read before. The address is still valid the second time.",
           },
         ],
       },

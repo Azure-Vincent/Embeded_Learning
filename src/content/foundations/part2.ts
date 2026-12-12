@@ -133,23 +133,31 @@ const toolchains: Lesson = {
   title: 'Toolchains and build systems',
   minutes: 60,
   summary:
-    'What a cross-compiler is, how to read a Makefile and a CMakeLists.txt, how to install ESP-IDF on Ubuntu, and when PlatformIO is the better choice.',
+    "What a cross-compiler is, how to read a Makefile and a CMakeLists.txt, how to install ESP-IDF on Ubuntu, and when you'd choose PlatformIO instead.",
   skills: ['fnd-toolchain', 'fnd-idf-install'],
   blocks: [
     `## What a toolchain and a build system do
 
-A **toolchain** is the set of programs that turns C source on your laptop into something a microcontroller executes
-from its first instruction after reset. A **build system** drives the toolchain. Compared with compiling a program
-for the laptop itself, four things have to be different: the instructions, the libraries, where the code is placed
-in memory, and how the result gets onto the chip. The toolchain supplies the first three.
+Start with something you may have done already. On a laptop, \`gcc main.c -o main\` produces a file the laptop can
+run. Could you copy that file to an ESP32 and run it there?
 
-For example, \`gcc main.c -o main\` on a laptop produces a file the laptop can run. That file is useless on an
-ESP32: it contains x86-64 machine instructions for a CPU the ESP32 does not have, it expects Linux to load it into
-memory and to provide \`printf\`, and the ESP32 has neither Linux nor a file system to copy it to.
+No, for three reasons. The file contains x86-64 machine instructions, for a CPU the ESP32 doesn't have. It expects
+Linux to load it into memory and to provide \`printf\`. And the ESP32 has neither Linux nor a file system to copy
+it to.
 
-When a build fails, the error always comes from one specific stage, and knowing the stages tells you where to look.`,
+So compared with compiling a program for the laptop itself, four things have to be different: the instructions,
+the libraries, where the code is placed in memory, and how the result gets onto the chip.
+
+A **toolchain** is the set of programs that handles the first three. It turns C source on your laptop into
+something a microcontroller can execute from its first instruction after reset. A **build system** is the program
+that drives the toolchain, deciding which tool to run on which file and in what order.
+
+Why learn the stages instead of running one command and hoping? Because when a build fails, the error always comes
+from one specific stage, and if you know the stages you know where to look.`,
 
     `## From source to a flashable image
+
+Here are the stages in order, with the typical failure at each one.
 
 | Stage | Tool | Input → output | What goes wrong here |
 |---|---|---|---|
@@ -160,20 +168,27 @@ When a build fails, the error always comes from one specific stage, and knowing 
 | Convert | \`objcopy\` or a vendor tool | ELF → raw binary or vendor image (\`.bin\`, \`.hex\`) | Wrong image format or offset for the bootloader |
 | Flash | flashing tool | image → the chip's flash memory, over a serial bootloader or a debug probe | Connection and permission problems |
 
-Two points matter for everything later in the course.
+Two points from that table matter for everything later in the course.
 
-**The linker script decides where things live.** On a PC the operating system chooses addresses when it loads a
-program. A microcontroller has fixed memories at fixed addresses: on a MAX78000, for example, flash starts at
-\`0x10000000\` and RAM at \`0x20000000\`. The linker script lists those regions and assigns code to flash and
-variables to RAM. You will read real linker scripts in the MCU architecture and eCTF sections.
+**The linker script decides where things live.** On a PC, the operating system chooses addresses when it loads a
+program. A microcontroller has no operating system to do that. It has fixed memories at fixed addresses: on a
+MAX78000, for example, flash starts at \`0x10000000\` and RAM at \`0x20000000\`. The linker script lists those
+regions and assigns code to flash and variables to RAM. You'll read real linker scripts in the MCU architecture
+and eCTF sections.
 
-**The ELF file is for you; the binary is for the chip.** The ELF keeps symbol names, section tables and debug
-information. The debugger and the disassembler read it. The \`.bin\` is only the bytes that go into flash.`,
+**The ELF file is for you, and the binary is for the chip.** The ELF keeps symbol names, section tables and debug
+information, which is what the debugger and the disassembler read. The \`.bin\` is only the bytes that go into
+flash.`,
 
     `## Cross-compilers
 
-A **[[Cross-compiler]]** runs on one kind of machine (the *host*, your laptop) and produces code for another (the
-*target*). Its name usually states the target as a *triple*: architecture, vendor or OS, and ABI.
+The compile stage has to produce instructions for the target's CPU while running on yours. A compiler that does
+this is a **[[Cross-compiler]]**: it runs on one kind of machine (the *host*, your laptop) and produces code for
+another (the *target*).
+
+A cross-compiler's name usually states its target as a *triple*: architecture, vendor or OS, and ABI. (The ABI,
+or application binary interface, is the set of conventions compiled code follows, such as how functions pass
+arguments.) You can see the triples in the command names below.
 
 | Toolchain | Compiler command | Target | Where you meet it |
 |---|---|---|---|
@@ -183,37 +198,42 @@ A **[[Cross-compiler]]** runs on one kind of machine (the *host*, your laptop) a
 | Espressif RISC-V GCC | \`riscv32-esp-elf-gcc\` | RISC-V-based ESP chips: ESP32-C3, ESP32-C6 | Installed and selected for you by ESP-IDF |
 | TI Arm Clang | \`tiarmclang\` | Arm Cortex-M; an LLVM/Clang-based compiler from TI | The eCTF 2026 reference build (MSPM0L2228) |
 
-The eCTF 2026 line deserves attention if you come from GCC. That reference design is built with TI Arm Clang
-(\`ti-cgt-armllvm\`), not \`arm-none-eabi-gcc\`. Most of your C is unaffected, but compiler flags, linker script
-syntax, some attributes and the supporting utilities (\`tiarmobjcopy\` instead of \`arm-none-eabi-objcopy\`) differ.
-Do not assume a flag you know from GCC means the same thing; check the compiler's own documentation.
+Pay attention to the eCTF 2026 line if you come from GCC. That reference design is built with TI Arm Clang
+(\`ti-cgt-armllvm\`), and not with \`arm-none-eabi-gcc\`. Most of your C is unaffected. What differs is the
+compiler flags, the linker script syntax, some attributes and the supporting utilities (\`tiarmobjcopy\` instead of
+\`arm-none-eabi-objcopy\`). Don't assume a flag you know from GCC means the same thing. Check the compiler's own
+documentation.
 
-The same family of tools comes with each compiler, with the same prefix: \`arm-none-eabi-objdump\` (disassemble),
-\`-size\` (how big is each section), \`-nm\` (list symbols), \`-gdb\` (debugger). On Ubuntu the multi-architecture
-debugger is packaged as \`gdb-multiarch\`.`,
+Each compiler comes with the same family of helper tools, named with the same prefix:
+\`arm-none-eabi-objdump\` (disassemble), \`-size\` (how big each section is), \`-nm\` (list symbols) and \`-gdb\`
+(debugger). On Ubuntu the multi-architecture debugger is packaged as \`gdb-multiarch\`.`,
 
     {
       t: 'callout',
       kind: 'note',
       title: 'How to find out which compiler a build really used',
-      md: `Do not guess from the documentation. CMake-based projects, including ESP-IDF, can write a file named \`compile_commands.json\` into the build directory. It contains the exact compiler command line for every source file. Open it and read the first entry: the compiler's full path, every \`-I\` include path and every \`-D\` definition are there. For a Makefile project, \`make V=1\` or \`make -n\` usually prints the commands.`,
+      md: `Don't guess from the documentation, because the build can tell you. CMake-based projects, including ESP-IDF, can write a file named \`compile_commands.json\` into the build directory. It contains the exact compiler command line for every source file.
+
+Open it and read the first entry. The compiler's full path, every \`-I\` include path and every \`-D\` definition are all there.
+
+For a Makefile project, \`make V=1\` or \`make -n\` usually prints the commands.`,
     },
 
     `## Make: rebuild only what changed
 
-A project has many source files, and recompiling all of them after every edit wastes time. **Make** solves one
-problem: given which files depend on which, and the commands to produce them, run only the commands whose inputs are
-newer than their outputs.
+A project has many source files, and recompiling all of them after every edit wastes time. **Make** solves that
+one problem. You tell it which files depend on which, and the commands that produce them. It then runs only the
+commands whose inputs are newer than their outputs.
 
-A Makefile is a list of **rules**:
+You write that information in a Makefile, which is a list of **rules**:
 
 \`\`\`text
 target: prerequisites
 <TAB>command that builds target from prerequisites
 \`\`\`
 
-Here is a complete small project. The function computes how many timer ticks an LED should stay on or off; it is
-the kind of pure logic you can and should test on your PC before it goes near a board.`,
+Let's look at a complete small project. Its one function computes how many timer ticks an LED should stay on or
+off. It's the kind of pure logic you can, and should, test on your PC before it goes near a board.`,
 
     { t: 'code', lang: 'c', status: 'host-tested', caption: 'blink_math.h', code: BLINK_H },
     {
@@ -225,11 +245,11 @@ the kind of pure logic you can and should test on your PC before it goes near a 
       explain: [
         {
           lines: '5-7',
-          md: `Division by zero is undefined behaviour in C. On a Cortex-M0+ with no divide instruction it would call a library routine; on other cores it may raise a fault. The guard makes the behaviour defined on every target.`,
+          md: `Division by zero is undefined behaviour in C, so what happens depends on the target. On a Cortex-M0+, which has no divide instruction, it would call a library routine. On other cores it may raise a fault. The guard makes the behaviour defined on every target.`,
         },
         {
           lines: '8',
-          md: `Integer division truncates. The \`u\` suffix keeps the arithmetic unsigned so the result does not depend on the width of \`int\` on the target.`,
+          md: `Integer division truncates. The \`u\` suffix keeps the arithmetic unsigned, so the result doesn't depend on how wide \`int\` is on the target.`,
         },
       ],
     },
@@ -237,31 +257,31 @@ the kind of pure logic you can and should test on your PC before it goes near a 
       t: 'code',
       lang: 'c',
       status: 'host-tested',
-      caption: 'main.c — a host-side check. The exit status is 0 only if the result is right.',
+      caption: 'main.c is a host-side check. Its exit status is 0 only if the result is right.',
       code: MAIN_C,
     },
     {
       t: 'code',
       lang: 'makefile',
       status: 'host-tested',
-      caption: 'Makefile. The indented lines must start with a TAB character, not spaces.',
+      caption: 'Makefile. The indented lines must start with a TAB character. Spaces will not work.',
       code: MAKEFILE,
       explain: [
         {
           lines: '1-3',
-          md: `Variables. \`:=\` assigns immediately. \`CC\` is the conventional name for the C compiler: change this one line to \`arm-none-eabi-gcc\` (and add target flags) and the same rules cross-compile. That substitution is the heart of every embedded Makefile.`,
+          md: `These are variables, and \`:=\` assigns immediately. \`CC\` is the conventional name for the C compiler. Change this one line to \`arm-none-eabi-gcc\` (and add target flags) and the same rules cross-compile. That substitution is the heart of every embedded Makefile.`,
         },
         {
           lines: '5-6',
-          md: `The first rule is the default goal. It says: \`blink_demo\` depends on the two object files; to make it, run the compiler as a **linker**. \`$@\` expands to the target name (\`blink_demo\`) and \`$^\` to all prerequisites (\`main.o blink_math.o\`).`,
+          md: `The first rule is the default goal, the one Make builds when you don't name a target. It says that \`blink_demo\` depends on the two object files, and that to make it you run the compiler as a **linker**. \`$@\` expands to the target name (\`blink_demo\`) and \`$^\` to all the prerequisites (\`main.o blink_math.o\`).`,
         },
         {
           lines: '8-9',
-          md: `A **pattern rule**: any \`something.o\` is built from \`something.c\`, and also depends on \`blink_math.h\`. \`-c\` means compile only, do not link. \`$<\` is the first prerequisite (the \`.c\` file). Listing the header as a prerequisite is what makes Make recompile when the header changes.`,
+          md: `This is a **pattern rule**: any \`something.o\` is built from \`something.c\`, and it also depends on \`blink_math.h\`. \`-c\` means compile only, without linking. \`$<\` is the first prerequisite (the \`.c\` file). Listing the header as a prerequisite is what makes Make recompile when the header changes.`,
         },
         {
           lines: '11-13',
-          md: `\`clean\` is not a file, so it is declared \`.PHONY\`; otherwise a file that happened to be called \`clean\` would stop the rule from ever running.`,
+          md: `\`clean\` isn't a file, so it's declared \`.PHONY\`. Without that, a file that happened to be called \`clean\` would stop the rule from ever running.`,
         },
       ],
     },
@@ -270,7 +290,7 @@ the kind of pure logic you can and should test on your PC before it goes near a 
       lang: 'bash',
       status: 'host-tested',
       caption:
-        'What you should see. The second make does nothing; after editing only main.c, only main.o is recompiled.',
+        'What you should see. The second make does nothing. After you edit only main.c, only main.o is recompiled.',
       code: `$ make
 gcc -Wall -Wextra -std=c11 -O1 -c -o main.o main.c
 gcc -Wall -Wextra -std=c11 -O1 -c -o blink_math.o blink_math.c
@@ -288,7 +308,13 @@ gcc -Wall -Wextra -std=c11 -O1 -o blink_demo main.o blink_math.o`,
       t: 'callout',
       kind: 'mistake',
       title: '"Missing separator" and stale builds',
-      md: `Two classic Makefile faults. **\`Makefile:6: *** missing separator. Stop.\`** means a command line starts with spaces instead of a TAB, usually because an editor converted it. **A change that has no effect** usually means a dependency is not listed: if the pattern rule did not name \`blink_math.h\`, editing the header would rebuild nothing and you would be testing old code. When behaviour does not match the source, run \`make clean\` and rebuild before you believe anything else. Real projects have the compiler generate header dependencies automatically (\`-MMD\`).`,
+      md: `There are two classic Makefile faults, and you'll meet both.
+
+**\`Makefile:6: *** missing separator. Stop.\`** means a command line starts with spaces instead of a TAB, usually because an editor converted it.
+
+**A change that has no effect** usually means a dependency isn't listed. If the pattern rule didn't name \`blink_math.h\`, editing the header would rebuild nothing, and you'd be testing old code. When the behaviour doesn't match the source, run \`make clean\` and rebuild before you believe anything else.
+
+Real projects don't list headers by hand. They have the compiler generate header dependencies automatically (\`-MMD\`).`,
     },
 
     {
@@ -297,7 +323,7 @@ gcc -Wall -Wextra -std=c11 -O1 -o blink_demo main.o blink_math.o`,
       choices: [
         {
           t: 'None. Only a comment changed, so the output would be identical.',
-          why: `Make does not read file contents. It compares modification times, and the header is now newer than the objects that depend on it.`,
+          why: `Make doesn't read what's inside a file. It compares modification times, and the header is now newer than the objects that depend on it.`,
         },
         {
           t: 'One: only blink_math.o, because the header belongs to blink_math.c.',
@@ -309,17 +335,22 @@ gcc -Wall -Wextra -std=c11 -O1 -o blink_demo main.o blink_math.o`,
           why: `The pattern rule makes every \`.o\` depend on \`blink_math.h\`, and the executable depends on both objects.`,
         },
       ],
-      reveal: `Make works purely from timestamps and the dependency graph. The header is a prerequisite of both objects, so both are out of date; once they are rebuilt they are newer than \`blink_demo\`, so it is relinked. This was checked on the host: \`touch blink_math.h && make\` runs exactly three commands. It is also why changing a widely included header in a large firmware project triggers a long rebuild.`,
+      reveal: `Make works purely from timestamps and the dependency graph. Let's follow it through.
+
+The header is a prerequisite of both objects, so both are now out of date. Once they're rebuilt, they're newer than \`blink_demo\`, so that gets relinked too. That makes three commands. This was checked on the host: \`touch blink_math.h && make\` runs exactly three commands.
+
+It's also why changing a widely included header in a large firmware project triggers a long rebuild.`,
     },
 
     `## CMake: describe the project, generate the build
 
-Make needs you to write the rules. **CMake** sits one level up: you describe *what* the project is (these sources
-make this executable, with these options), and CMake **generates** the build files for an underlying tool, usually
-Ninja or Make. ESP-IDF, Zephyr and many vendor SDKs are built on CMake, so you need to be able to read a
-\`CMakeLists.txt\`.
+With Make, you write the rules yourself. **CMake** sits one level up. You describe *what* the project is (these
+sources make this executable, with these options), and CMake **generates** the build files for an underlying tool,
+usually Ninja or Make.
 
-The same project as above:`,
+ESP-IDF, Zephyr and many vendor SDKs are built on CMake, so you need to be able to read a \`CMakeLists.txt\`.
+
+Here's the same project as above, described for CMake:`,
 
     {
       t: 'code',
@@ -330,20 +361,23 @@ The same project as above:`,
       explain: [
         {
           lines: '1',
-          md: `The oldest CMake version this file is written for. It also selects that version's default behaviours ("policies").`,
+          md: `This is the oldest CMake version the file is written for. It also selects that version's default behaviours (CMake calls them "policies").`,
         },
         {
           lines: '2',
-          md: `Names the project and says it contains C. This is the point where CMake finds and tests a C compiler. In a cross-build, a **toolchain file** given on the command line tells it to use the cross-compiler instead of the host \`gcc\`.`,
+          md: `This names the project and says it contains C. It's the point where CMake finds and tests a C compiler. In a cross-build, a **toolchain file** given on the command line tells CMake to use the cross-compiler instead of the host \`gcc\`.`,
         },
-        { lines: '4-5', md: `Request C11 and make it a hard requirement, not a preference.` },
+        {
+          lines: '4-5',
+          md: `These request C11 and make it a hard requirement instead of a preference.`,
+        },
         {
           lines: '7',
-          md: `A **target**: an executable named \`blink_demo\` built from these two sources. CMake works out header dependencies itself by asking the compiler, so there is no equivalent of the hand-written header prerequisite in the Makefile.`,
+          md: `This defines a **target**: an executable named \`blink_demo\`, built from these two sources. CMake works out the header dependencies itself by asking the compiler. So there's no equivalent of the hand-written header prerequisite you saw in the Makefile.`,
         },
         {
           lines: '8',
-          md: `Options that apply to this target only. \`PRIVATE\` means "when compiling this target, but not passed on to things that link against it".`,
+          md: `These options apply to this target only. \`PRIVATE\` means "use them when compiling this target, but don't pass them on to things that link against it".`,
         },
       ],
     },
@@ -351,7 +385,7 @@ The same project as above:`,
       t: 'code',
       lang: 'bash',
       status: 'host-tested',
-      caption: 'Two steps: configure (generate build files), then build.',
+      caption: 'There are two steps: configure (which generates the build files), then build.',
       code: `$ cmake -S . -B build -G Ninja
 $ cmake --build build
 [1/3] Building C object CMakeFiles/blink_demo.dir/blink_math.c.o
@@ -362,26 +396,27 @@ half period = 250 ticks`,
       explain: [
         {
           lines: '1',
-          md: `\`-S\` is the source directory, \`-B\` the build directory, \`-G\` the generator. All generated files go into \`build/\`, which you never commit and can always delete. This is an *out-of-source* build.`,
+          md: `\`-S\` is the source directory, \`-B\` is the build directory and \`-G\` is the generator. All the generated files go into \`build/\`, which you never commit and can always delete. This is called an *out-of-source* build.`,
         },
         {
           lines: '2',
-          md: `Runs the underlying tool (here Ninja). Use this form and you do not need to remember which generator was chosen.`,
+          md: `This runs the underlying tool (Ninja, here). If you use this form, you don't need to remember which generator was chosen.`,
         },
       ],
     },
 
     `### Reading an ESP-IDF project
 
-An ESP-IDF project is a CMake project with two short files. \`idf.py\` is a wrapper that runs CMake and Ninja with
-the right toolchain file and then the flashing tool.`,
+Now you can read the build files of the SDK you're about to install. An ESP-IDF project is a CMake project with two
+short files. The \`idf.py\` command you'll type is a wrapper: it runs CMake and Ninja with the right toolchain
+file, and then the flashing tool.`,
 
     {
       t: 'code',
       lang: 'cmake',
       status: 'idf-checked',
       caption:
-        'The hello_world example in ESP-IDF v6.1: top-level CMakeLists.txt, then main/CMakeLists.txt (comments shortened). Compared line for line with examples/get-started/hello_world in the v6.1 source tree; not built here.',
+        'The hello_world example in ESP-IDF v6.1: the top-level CMakeLists.txt, then main/CMakeLists.txt (comments shortened). It was compared line for line with examples/get-started/hello_world in the v6.1 source tree. It was not built here.',
       code: String.raw`# hello_world/CMakeLists.txt
 cmake_minimum_required(VERSION 3.22)
 
@@ -397,32 +432,36 @@ idf_component_register(SRCS "hello_world_main.c"
       explain: [
         {
           lines: '4',
-          md: `Pulls in ESP-IDF's build logic from wherever the environment variable \`IDF_PATH\` points. If the ESP-IDF environment is not active in this terminal, \`IDF_PATH\` is empty and the configure step fails here. That is the cause of most "it built yesterday" problems.`,
+          md: `This pulls in ESP-IDF's build logic from wherever the environment variable \`IDF_PATH\` points. If the ESP-IDF environment isn't active in this terminal, \`IDF_PATH\` is empty and the configure step fails here. That's the cause of most "it built yesterday" problems.`,
         },
         {
           lines: '6',
-          md: `Asks the build to compile only the components this project actually uses, which shortens the first build.`,
+          md: `This asks the build to compile only the components this project uses, which shortens the first build.`,
         },
         {
           lines: '7',
-          md: `Declares the project. ESP-IDF's version of \`project()\` also collects every *component* (ESP-IDF's unit of code: drivers, FreeRTOS, your \`main\`) and sets up the cross-compiler for the selected chip. The three lines must stay in this order.`,
+          md: `This declares the project. ESP-IDF's version of \`project()\` also collects every *component* (ESP-IDF's unit of code: drivers, FreeRTOS, your \`main\`) and sets up the cross-compiler for the selected chip. The three lines must stay in this order.`,
         },
         {
           lines: '10-12',
-          md: `Registers the \`main\` component: which source files it compiles (\`SRCS\`), which other components it uses internally (\`PRIV_REQUIRES\`; the example reads the flash size, so it needs \`spi_flash\`), and which directories hold its public headers. Adding a source file to your project means adding it to \`SRCS\`; calling a driver's API means naming its component in the requirements.`,
+          md: `These register the \`main\` component. They say which source files it compiles (\`SRCS\`), which other components it uses internally (\`PRIV_REQUIRES\`; the example reads the flash size, so it needs \`spi_flash\`), and which directories hold its public headers.
+
+In practice: when you add a source file to your project, you add it to \`SRCS\`. When you call a driver's API, you name its component in the requirements.`,
         },
       ],
     },
 
     `## Installing ESP-IDF on Ubuntu
 
-ESP-IDF is Espressif's SDK: the cross-compilers, the build scripts, FreeRTOS, the drivers and the flashing tools.
+ESP-IDF is Espressif's SDK. It contains the cross-compilers, the build scripts, FreeRTOS, the drivers and the
+flashing tools.
+
 The steps below are taken from the ESP-IDF v6.1 documentation sources. v6.1 was the release GitHub marked as latest
 when this lesson was written (Espressif's rendered "stable" documentation has since moved to v6.1.1, a bug-fix
-release of the same series); if a newer stable release exists when you read this, follow its get-started guide and
+release of the same series). If a newer stable release exists when you read this, follow its get-started guide and
 treat the commands here as the pattern. ESP-IDF requires Python 3.10 or newer.
 
-There are two supported routes. Use one, not both.
+There are two supported routes. Use one of them, not both.
 
 ### Route A: the ESP-IDF Installation Manager (default since v6.0)`,
 
@@ -431,7 +470,7 @@ There are two supported routes. Use one, not both.
       lang: 'bash',
       status: 'reviewed',
       caption:
-        'From docs/en/get-started/linux-setup.rst and eim-install-idf.rst in ESP-IDF v6.1. Not run here: the Espressif download host was not reachable from the environment this course was written in.',
+        'Taken from docs/en/get-started/linux-setup.rst and eim-install-idf.rst in ESP-IDF v6.1. These commands were not run here: the Espressif download host was not reachable from the environment this course was written in.',
       code: `echo "deb [trusted=yes] https://dl.espressif.com/dl/eim/apt/ stable main" | sudo tee /etc/apt/sources.list.d/espressif.list
 sudo apt update
 sudo apt install eim        # GUI and command line; or: sudo apt install eim-cli
@@ -439,26 +478,33 @@ eim install                 # latest stable ESP-IDF, non-interactive`,
       explain: [
         {
           lines: '1',
-          md: `Adds Espressif's package repository to APT's list of sources. \`tee\` is used because the redirection has to happen with root privileges; \`sudo echo ... > file\` would not work, since the shell, not \`sudo\`, opens the file.`,
+          md: `This adds Espressif's package repository to APT's list of sources. Why \`tee\`? Because the write to the file has to happen with root privileges. \`sudo echo ... > file\` wouldn't work, since it's the shell, and not \`sudo\`, that opens the file.`,
         },
-        { lines: '2-3', md: `Refresh the package index, then install the installation manager, \`eim\`.` },
+        {
+          lines: '2-3',
+          md: `These refresh the package index, then install the installation manager, \`eim\`.`,
+        },
         {
           lines: '4',
-          md: `Downloads ESP-IDF, the toolchains and a Python environment. Alternatives: \`eim wizard\` asks questions interactively; \`eim install -i v5.4.2\` installs a specific version. When it finishes, \`eim\` prints the command that activates the environment: a \`source\` of an activation script in its \`tools\` directory, with the ESP-IDF version in the file name. The exact path depends on your user name and version, so copy it from the installer's output into your notebook. You run it in every new terminal in which you want to use ESP-IDF. Espressif's guide shows the installer ending with the line \`You have successfully installed ESP-IDF\` just above that command; if you do not see it, scroll up for the first error and do not continue.`,
+          md: `This downloads ESP-IDF, the toolchains and a Python environment. There are alternatives: \`eim wizard\` asks you questions interactively, and \`eim install -i v5.4.2\` installs a specific version.
+
+When it finishes, \`eim\` prints the command that activates the environment. It's a \`source\` of an activation script in its \`tools\` directory, with the ESP-IDF version in the file name. The exact path depends on your user name and version, so copy it from the installer's output into your notebook. You run it in every new terminal in which you want to use ESP-IDF.
+
+Espressif's guide shows the installer ending with the line \`You have successfully installed ESP-IDF\` directly above that command. If you don't see that line, scroll up to find the first error, and do not continue.`,
         },
       ],
     },
 
     `### Route B: the legacy method (default before v6.0)
 
-You clone the ESP-IDF repository yourself and run its install script. This is still what many tutorials, CI
-scripts and older projects assume, and it makes it easy to keep several versions side by side.`,
+In this route you clone the ESP-IDF repository yourself and run its install script. Many tutorials, CI scripts and
+older projects still assume it, and it makes it easier to keep several versions side by side.`,
 
     {
       t: 'code',
       lang: 'bash',
       status: 'reviewed',
-      caption: 'From docs/en/get-started/linux-macos-setup-legacy.rst in ESP-IDF v6.1. Not run here.',
+      caption: 'Taken from docs/en/get-started/linux-macos-setup-legacy.rst in ESP-IDF v6.1. Not run here.',
       code: `sudo apt-get install git wget flex bison gperf python3 python3-pip python3-venv cmake ninja-build ccache libffi-dev libssl-dev dfu-util libusb-1.0-0
 
 mkdir -p ~/esp
@@ -472,32 +518,41 @@ cd ~/esp/esp-idf
       explain: [
         {
           lines: '1',
-          md: `Host prerequisites. \`cmake\` and \`ninja-build\` drive the build, \`python3-venv\` lets the installer create an isolated Python environment, \`git\` fetches the source.`,
+          md: `These are the host prerequisites. \`cmake\` and \`ninja-build\` drive the build, \`python3-venv\` lets the installer create an isolated Python environment, and \`git\` fetches the source.`,
         },
         {
           lines: '5',
-          md: `\`-b v6.1\` checks out the release tag instead of the development branch. \`--recursive\` also fetches the submodules; without it the build later fails on missing files inside \`components/\`.`,
+          md: `\`-b v6.1\` checks out the release tag instead of the development branch. \`--recursive\` also fetches the submodules. Without it, the build fails later on missing files inside \`components/\`.`,
         },
         {
           lines: '8',
-          md: `Downloads the cross-compiler and tools for the named chip family into \`~/.espressif\` and creates the Python environment. Name the chip on **your** board: \`esp32\`, \`esp32s3\`, \`esp32c3\`, \`esp32c6\`, or several separated by commas (\`./install.sh esp32,esp32c3\`); \`all\` covers every supported chip at the cost of a larger download. The script finishes by printing \`All done! You can now run:\` followed by the export command. If it stops earlier, the last lines say why (most often a network failure part-way through a download: run it again, it resumes).`,
+          md: `This downloads the cross-compiler and tools for the chip family you name into \`~/.espressif\`, and creates the Python environment.
+
+Name the chip on **your** board: \`esp32\`, \`esp32s3\`, \`esp32c3\`, \`esp32c6\`, or several separated by commas (\`./install.sh esp32,esp32c3\`). \`all\` covers every supported chip, at the cost of a larger download.
+
+The script finishes by printing \`All done! You can now run:\` followed by the export command. If it stops earlier, the last lines say why. Most often it's a network failure part-way through a download, in which case run it again and it resumes.`,
         },
         {
           lines: '10',
-          md: `Activates the environment **in this shell**: puts the toolchain and \`idf.py\` on \`PATH\` and sets \`IDF_PATH\`. Note the leading dot. It ends with \`Done! You can now compile ESP-IDF projects.\` You run this line in every new terminal in which you want to use ESP-IDF. Espressif's guide suggests an alias so that it is one word, added to \`~/.bashrc\`: \`alias get_idf='. $HOME/esp/esp-idf/export.sh'\`. Do not put the export line itself in \`~/.bashrc\`: that would activate ESP-IDF's Python environment in every terminal, including ones where it gets in the way.`,
+          md: `This activates the environment **in this shell**: it puts the toolchain and \`idf.py\` on \`PATH\` and sets \`IDF_PATH\`. Note the leading dot, which you met in the Linux lesson. The script ends with \`Done! You can now compile ESP-IDF projects.\`
+
+You run this line in every new terminal in which you want to use ESP-IDF. To make that one word, Espressif's guide suggests adding an alias to \`~/.bashrc\`: \`alias get_idf='. $HOME/esp/esp-idf/export.sh'\`.
+
+Do not put the export line itself in \`~/.bashrc\`. That would activate ESP-IDF's Python environment in every terminal, including ones where it gets in the way.`,
         },
       ],
     },
 
     `### Verify, build, flash
 
-Whichever route you used, activate the environment, then:`,
+Whichever route you used, activate the environment first. Then run these:`,
 
     {
       t: 'code',
       lang: 'bash',
       status: 'reviewed',
-      caption: 'Build and flash the hello_world example. Replace /dev/ttyUSB0 with your port and esp32 with your chip.',
+      caption:
+        'These build and flash the hello_world example. Replace /dev/ttyUSB0 with your port and esp32 with your chip.',
       code: `idf.py --version
 
 mkdir -p ~/esp
@@ -509,32 +564,36 @@ idf.py -p /dev/ttyUSB0 flash monitor`,
       explain: [
         {
           lines: '1',
-          md: `Should print the ESP-IDF version. "command not found" means the environment is not active in this terminal.`,
+          md: `This should print the ESP-IDF version. If you get "command not found", the environment isn't active in this terminal.`,
         },
         {
           lines: '3-4',
-          md: `Work on a copy outside the ESP-IDF tree so that updating ESP-IDF never touches your project. The \`mkdir\` matters if you used Route A, which does not create \`~/esp\` for you. The ESP-IDF build system does not accept spaces in the path of a project, so keep directory names plain.`,
+          md: `You work on a copy outside the ESP-IDF tree, so that updating ESP-IDF never touches your project. The \`mkdir\` matters if you used Route A, which doesn't create \`~/esp\` for you. The ESP-IDF build system doesn't accept spaces in the path of a project, so keep directory names plain.`,
         },
         {
           lines: '6',
-          md: `Selects the chip: \`esp32\`, \`esp32s3\`, \`esp32c3\`, \`esp32c6\` and so on. This picks the cross-compiler (Xtensa or RISC-V) and regenerates the configuration, and it creates a file named \`sdkconfig\` in the project. If the target does not match the chip on the board, the image is for the wrong CPU and the wrong flash layout; the flashing tool reads the chip type when it connects and should stop with a fatal error naming the chip it found, before writing anything.`,
+          md: `This selects the chip: \`esp32\`, \`esp32s3\`, \`esp32c3\`, \`esp32c6\` and so on. It picks the cross-compiler (Xtensa or RISC-V) and regenerates the configuration, and it creates a file named \`sdkconfig\` in the project.
+
+What if the target doesn't match the chip on the board? Then the image is for the wrong CPU and the wrong flash layout. The flashing tool reads the chip type when it connects, and it should stop with a fatal error naming the chip it found, before it writes anything.`,
         },
         {
           lines: '7',
-          md: `Configures with CMake and builds with Ninja. The first build compiles every SDK component the example needs and takes minutes; later builds only recompile what changed. It should end with \`Project build complete. To flash, run:\` and the flashing command.`,
+          md: `This configures with CMake and builds with Ninja. The first build compiles every SDK component the example needs, and it takes minutes. Later builds only recompile what changed. It should end with \`Project build complete. To flash, run:\` and the flashing command.`,
         },
         {
           lines: '8',
-          md: `Writes the bootloader, partition table and application to flash over the serial port, then opens the serial monitor. Exit the monitor with **Ctrl+]**. You should see the boot log, then \`Hello world!\`, chip information and a countdown to restart.`,
+          md: `This writes the bootloader, partition table and application to flash over the serial port, then opens the serial monitor. To leave the monitor, press **Ctrl+]**. You should see the boot log, then \`Hello world!\`, chip information and a countdown to restart.`,
         },
       ],
     },
 
     `## PlatformIO as an alternative
 
-**PlatformIO** is a build and package manager that wraps many vendor SDKs, including ESP-IDF and Arduino for
-ESP32, behind one command (\`pio\`) and one configuration file (\`platformio.ini\`). It downloads toolchains on
-demand and integrates closely with VS Code.
+You'll often see ESP32 projects built with a different tool. **PlatformIO** is a build and package manager that
+wraps many vendor SDKs, including ESP-IDF and Arduino for ESP32, behind one command (\`pio\`) and one configuration
+file (\`platformio.ini\`). It downloads toolchains on demand and integrates closely with VS Code.
+
+A whole project configuration looks like this:
 
 \`\`\`ini
 ; platformio.ini
@@ -545,19 +604,25 @@ framework = espidf
 monitor_speed = 115200
 \`\`\`
 
-\`pio run\` builds, \`pio run -t upload\` flashes, \`pio device monitor\` opens the serial monitor.`,
+The three commands you'd use are \`pio run\` to build, \`pio run -t upload\` to flash, and \`pio device monitor\` to
+open the serial monitor.`,
 
     {
       t: 'callout',
       kind: 'decision',
       title: 'ESP-IDF directly, or PlatformIO?',
-      md: `**This course uses ESP-IDF directly.** Reasons: it is the vendor's primary, documented path; new chips and security features (secure boot, flash encryption, eFuse tools) appear there first; what you see in \`build/\` is exactly what Espressif's documentation describes; and the eCTF-style workflow you are heading for is "a vendor SDK, a Makefile or CMake, a container", which ESP-IDF resembles and a wrapper hides.
+      md: `**This course uses ESP-IDF directly.** There are four reasons:
 
-**Prefer PlatformIO when** you want one tool across boards from several vendors, you want library dependency management, you are working mainly in the Arduino framework, or you need a quick start on a machine where installing ESP-IDF is awkward.
+- It's the vendor's primary, documented path.
+- New chips and security features (secure boot, flash encryption, eFuse tools) appear there first.
+- What you see in \`build/\` is exactly what Espressif's documentation describes.
+- The eCTF-style workflow you're heading for is "a vendor SDK, a Makefile or CMake, a container". ESP-IDF resembles that workflow, and a wrapper hides it.
 
-**The cost of PlatformIO:** its platform packages pin their own ESP-IDF version, which can lag the current release, so an API or configuration option described in the current ESP-IDF documentation may be missing. When something fails you have one more layer to see through. Check which framework version a platform release ships before relying on a feature.
+**Prefer PlatformIO when** you want one tool across boards from several vendors, you want library dependency management, you're working mainly in the Arduino framework, or you need a quick start on a machine where installing ESP-IDF is awkward.
 
-Either way, the concepts in this lesson are the same underneath: a cross-compiler, CMake, a linker script and a flashing tool.`,
+**The cost of PlatformIO:** its platform packages pin their own ESP-IDF version, which can lag behind the current release. So an API or configuration option described in the current ESP-IDF documentation may be missing. And when something fails, you have one more layer to see through. Check which framework version a platform release ships before you rely on a feature.
+
+Whichever you choose, the concepts in this lesson are the same underneath: a cross-compiler, CMake, a linker script and a flashing tool.`,
     },
 
     {
@@ -571,8 +636,8 @@ Either way, the concepts in this lesson are the same underneath: a cross-compile
 
 A teammate changes a \`#define UART_BAUD 115200\` to \`9600\` in \`config.h\`, runs \`make\`, flashes, and the board still talks at 115200. Which single command should they run before rebuilding to be sure every object file is regenerated?`,
       hints: [
-        `According to this rule, what does each object file depend on? Is \`config.h\` in that list?`,
-        `Make believed everything was up to date. You need the conventional target that deletes build outputs.`,
+        `Read the rule again. According to it, what does each object file depend on? Is \`config.h\` in that list?`,
+        `Make believed everything was up to date, so it ran nothing. You need the conventional target that deletes the build outputs.`,
       ],
       answer: {
         type: 'text',
@@ -581,18 +646,18 @@ A teammate changes a \`#define UART_BAUD 115200\` to \`9600\` in \`config.h\`, r
       },
       solution: `\`make clean\` (then \`make\`). \`make -B\` also works: it forces every target to be rebuilt.
 
-The rule says an object depends only on its \`.c\` file. \`config.h\` changed, no \`.c\` file did, so Make ran nothing and the old objects, with 115200 compiled in, were linked and flashed. The board was running old code.
+Here's why the board didn't change. The rule says an object depends only on its \`.c\` file. \`config.h\` changed and no \`.c\` file did, so Make ran nothing. The old objects, with 115200 compiled in, were linked and flashed. The board was running old code.
 
-The durable fix is to give Make the header dependencies: add \`-MMD -MP\` to \`CFLAGS\` so the compiler writes a \`.d\` file listing each object's headers, and add \`-include $(OBJS:.o=.d)\` to the Makefile.
+The lasting fix is to give Make the header dependencies. Add \`-MMD -MP\` to \`CFLAGS\` so the compiler writes a \`.d\` file listing each object's headers, and add \`-include $(OBJS:.o=.d)\` to the Makefile.
 
-The general lesson: when the device's behaviour contradicts the source, first prove the device is running the source you are looking at.`,
+There's a general lesson here: when the device's behaviour contradicts the source, first prove the device is running the source you're looking at.`,
     },
 
     `### Practise: a host-side test catches the fault before a board does
 
-\`main.c\` earlier in this lesson was a host-side check: it called the function and turned the result into an exit status. The lab below is the same idea with one refinement. Its test harness reads the two inputs and the expected result from standard input, so the same program is run five times with five sets of numbers. That is how unit tests for firmware logic are usually driven: one build, many cases.
+Earlier in this lesson, \`main.c\` was a host-side check: it called the function and turned the result into an exit status. The lab below is the same idea with one refinement. Its test harness reads the two inputs and the expected result from standard input, so the same program is run five times with five sets of numbers. Unit tests for firmware logic are usually driven that way: one build, many cases.
 
-The code runs in this app's C interpreter, a simulated 32-bit machine, not on your PC's \`gcc\`. Division by zero stops the simulated program with a fault, as it would on many real cores.`,
+The code runs in this app's C interpreter, which is a simulated 32-bit machine. It doesn't run on your PC's \`gcc\`. Division by zero stops the simulated program with a fault, as it would on many real cores.`,
 
     {
       t: 'widget',
@@ -657,28 +722,30 @@ None of this needed a board, a cable or a flashing step, and each run took well 
       },
     },
 
-    `## Harder application: read a build you did not write
+    `## Reading a build you didn't write
 
-The eCTF 2026 reference firmware is compiled with flags that include:
+To finish, let's use what you know about compilers on a build from the competition. The eCTF 2026 reference
+firmware is compiled with flags that include:
 
 \`\`\`text
 tiarmclang -D__MSPM0L2228__ -mcpu=cortex-m0plus -march=thumbv6m -mfloat-abi=soft ...
 \`\`\`
 
 Without running anything, write in your notebook what each of the four flags tells you about the target, and one
-consequence for the C code you would write. Then compare with the notes below.
+consequence for the C code you'd write. Then compare your notes with these.
 
 - \`-D__MSPM0L2228__\` defines a preprocessor macro. Vendor headers use it to select the register definitions for
-  this exact chip. Consequence: a missing or wrong \`-D\` gives you another chip's register addresses and code that
-  compiles but writes to the wrong places.
-- \`-mcpu=cortex-m0plus\` names the CPU core. The compiler may only emit instructions that core implements.
-- \`-march=thumbv6m\` names the instruction set. ARMv6-M is the small Thumb subset; it has no hardware divide
-  instruction, so every \`/\` and \`%\` on variables becomes a call to a library routine. Consequence: division is
-  slow and its timing depends on the operands, which matters later for timing side channels.
-- \`-mfloat-abi=soft\` says there is no floating-point unit: all \`float\` arithmetic is done by library code.
-  Consequence: avoid floating point in firmware for this target unless you have measured its cost.
+  this exact chip. The consequence: a missing or wrong \`-D\` gives you another chip's register addresses, and code
+  that compiles but writes to the wrong places.
+- \`-mcpu=cortex-m0plus\` names the CPU core. The compiler may only emit instructions that this core implements.
+- \`-march=thumbv6m\` names the instruction set. ARMv6-M is the small Thumb subset. It has no hardware divide
+  instruction, so every \`/\` and \`%\` on variables becomes a call to a library routine. The consequence: division
+  is slow and its timing depends on the operands, which matters later for timing side channels.
+- \`-mfloat-abi=soft\` says there is no floating-point unit, so all \`float\` arithmetic is done by library code.
+  The consequence: avoid floating point in firmware for this target unless you've measured its cost.
 
-You have just extracted four hardware facts from a command line. This is why being able to read the build matters.`,
+You've now pulled four hardware facts out of one command line, which is why it's worth being able to read the
+build.`,
 
     {
       t: 'refs',
@@ -696,7 +763,7 @@ You have just extracted four hardware facts from a command line. This is why bei
         {
           title: 'PlatformIO documentation',
           url: 'https://docs.platformio.org/',
-          note: 'Candidate URL; not load-tested when this lesson was written.',
+          note: 'This is a candidate URL. It was not load-tested when this lesson was written.',
         },
         {
           title: 'MITRE eCTF 2026 reference design: firmware Makefile and Dockerfile',
@@ -712,16 +779,16 @@ You have just extracted four hardware facts from a command line. This is why bei
       choices: [
         {
           t: `A PC executable carries debug information and libraries that make it too large for the ESP32-C3's flash.`,
-          why: `Size is not the obstacle. Even a tiny program compiled this way would not run.`,
+          why: `Size isn't the obstacle. Even a tiny program compiled this way wouldn't run.`,
         },
         {
           t: `It holds instructions for the laptop's CPU and expects an operating system to load it.`,
           ok: true,
-          why: `Different instruction set, different libraries, different memory layout: all three need a cross-toolchain.`,
+          why: `The instruction set is different, the libraries are different and the memory layout is different. You need a cross-toolchain for all three.`,
         },
         {
           t: `The ESP32-C3 executes only interpreted languages, so C must first be translated to MicroPython bytecode.`,
-          why: `Microcontrollers execute machine code from flash. Interpreters are themselves compiled firmware.`,
+          why: `Microcontrollers execute machine code from flash. An interpreter is itself compiled firmware.`,
         },
       ],
     },
@@ -731,16 +798,16 @@ You have just extracted four hardware facts from a command line. This is why bei
       choices: [
         {
           t: `The compiler: the function's prototype is missing from every header that the calling file includes.`,
-          why: `A missing prototype produces a compile-time diagnostic about an implicit declaration, at the line of the call.`,
+          why: `A missing prototype gives you a different message: a compile-time diagnostic about an implicit declaration, at the line of the call.`,
         },
         {
           t: `The linker: the call compiled, but no object file or library given to the linker defines the function.`,
           ok: true,
-          why: `"Undefined reference" is the linker failing to resolve a symbol. Usually a source file is missing from the build's source list.`,
+          why: `"Undefined reference" is the linker telling you it couldn't resolve a symbol. Usually a source file is missing from the build's source list.`,
         },
         {
           t: `The flashing tool: the function was built, but did not fit in the flash region assigned to it.`,
-          why: `Flashing happens after a successful link, and a size problem is reported as a memory region overflowing.`,
+          why: `Flashing only happens after a successful link, and a size problem is reported as a memory region overflowing.`,
         },
       ],
     },
@@ -751,15 +818,15 @@ You have just extracted four hardware facts from a command line. This is why bei
         {
           t: '`$@` is `main.o`; `$<` is `main.c`.',
           ok: true,
-          why: `\`$@\` is the target; \`$<\` is the first prerequisite.`,
+          why: `\`$@\` is the target, and \`$<\` is the first prerequisite.`,
         },
         {
           t: '`$@` is `main.c`; `$<` is `main.o`.',
-          why: `That has them reversed. Think of \`@\` as "the thing being aimed at".`,
+          why: `You have them the wrong way round. It can help to think of \`@\` as "the thing being aimed at".`,
         },
         {
           t: '`$@` is `main.o`; `$<` is `main.c blink_math.h`.',
-          why: `All prerequisites together is a different automatic variable. Passing a header to \`-c\` as an input would also be wrong.`,
+          why: `"All the prerequisites together" is a different automatic variable. It would also be wrong to pass a header to \`-c\` as an input.`,
         },
       ],
     },
@@ -769,16 +836,16 @@ You have just extracted four hardware facts from a command line. This is why bei
       choices: [
         {
           t: `An overnight system update removed ESP-IDF, so it has to be installed again from the start.`,
-          why: `Nothing removes it by itself. Consider what differs between yesterday's terminal and this one.`,
+          why: `Nothing removes it by itself. Think about what's different between yesterday's terminal and this one.`,
         },
         {
           t: `The ESP-IDF environment has not been activated in this shell, so PATH lacks the tools.`,
           ok: true,
-          why: `Activation changes the environment of one shell only. Each new terminal needs it again.`,
+          why: `Activation changes the environment of one shell only, so each new terminal needs it again.`,
         },
         {
           t: `The project directory is owned by another user, so the command must be run with \`sudo\`.`,
-          why: `Root privileges do not put a command on PATH, and building as root damages file ownership in the project.`,
+          why: `Root privileges don't put a command on PATH, and building as root damages file ownership in the project.`,
         },
       ],
     },
@@ -788,16 +855,16 @@ You have just extracted four hardware facts from a command line. This is why bei
       choices: [
         {
           t: `Paste it: both compilers target Arm and follow the same EABI, so their linker options are interchangeable.`,
-          why: `The two are different compiler families with their own drivers, linkers and option sets. Some options overlap; many do not.`,
+          why: `These are two different compiler families, each with its own driver, linker and option set. Some options overlap, but many don't.`,
         },
         {
           t: `Check the option in the TI Arm Clang documentation, then confirm its effect in the map file or disassembly.`,
           ok: true,
-          why: `Treat a different toolchain as a different tool: confirm, then verify the output.`,
+          why: `Treat a different toolchain as a different tool: confirm what the option means, then verify what it did to the output.`,
         },
         {
           t: `Switch the Dockerfile back to GCC so the option works, since the two compilers produce equivalent code.`,
-          why: `Swapping the toolchain changes code generation, libraries and startup code for the whole team. It is a design decision that has to be made openly and against the rules for that year.`,
+          why: `Swapping the toolchain changes code generation, libraries and startup code for the whole team. That's a design decision, and it has to be made openly and checked against the rules for that year.`,
         },
       ],
     },
@@ -807,16 +874,16 @@ You have just extracted four hardware facts from a command line. This is why bei
       choices: [
         {
           t: `You need a security feature that appeared in the newest ESP-IDF release and want it on the day it ships.`,
-          why: `A wrapper pins its own framework version and may not yet include the newest release.`,
+          why: `A wrapper pins its own framework version, so it may not include the newest release yet.`,
         },
         {
           t: `You maintain small projects on boards from several vendors and want one build command.`,
           ok: true,
-          why: `A uniform front end across vendors is what PlatformIO is for.`,
+          why: `Giving you one front end across vendors is what PlatformIO is for.`,
         },
         {
           t: "You want the build directory to match Espressif's documentation exactly.",
-          why: `An extra layer changes paths and invocation. The vendor's own tool is the one its documentation describes.`,
+          why: `An extra layer changes the paths and how the tools are invoked. The vendor's own tool is the one its documentation describes.`,
         },
       ],
     },
@@ -828,26 +895,29 @@ const tools: Lesson = {
   title: 'Supporting tools: Git, Docker, Python and serial terminals',
   minutes: 55,
   summary:
-    'Know exactly what is on the board, build it the same way on every machine, talk to it from a script, and know where the debugging and analysis tools fit.',
+    "How to know exactly what's on the board, build it the same way on every machine, talk to it from a script, and see where the debugging and analysis tools fit.",
   skills: ['fnd-git', 'fnd-repro', 'fnd-serial-tools'],
   blocks: [
     `## Why firmware needs traceability and a reproducible build
 
-In software, the running program and its source are usually on the same machine. In embedded work they are
-separated the moment you flash, and the device carries no memory of where its firmware came from unless you put it
-there. The tools in this lesson exist to answer three questions at any time: **what exactly is on the board, could
-anyone rebuild it bit for bit, and what is the board saying?**
+In ordinary software, the running program and its source are usually on the same machine. In embedded work they're
+separated the moment you flash. The device carries no memory of where its firmware came from, unless you put it
+there.
 
-For example, two boards that are both said to run "the latest code" can behave differently when one image was built
-on a laptop from a tree with uncommitted local edits and the other was built in a container two days later. Without
-a record, nobody can say which source produced the bytes in either chip.`,
+Here's how that goes wrong. Two boards are both said to run "the latest code", yet they behave differently. One
+image was built on a laptop from a tree with uncommitted local edits. The other was built in a container two days
+later. Without a record, nobody can say which source produced the bytes in either chip.
+
+The tools in this lesson exist so that you can answer three questions at any time: **what exactly is on the board,
+could anyone rebuild it bit for bit, and what is the board saying?**`,
 
     `## Git for a hardware project
 
-You need a small part of Git, used consistently.
+Git is the tool that records your source history, and it answers the first question. You only need a small part of
+it, used consistently.
 
-**Commit small, working steps.** A commit is a snapshot of the tracked files with a message. Commit when something
-works, before you start changing it.
+**Commit small, working steps.** A **commit** is a snapshot of the tracked files with a message. Commit when
+something works, before you start changing it.
 
 \`\`\`bash
 git config --global user.name  "Your Name"        # once per computer; Git refuses to
@@ -860,8 +930,8 @@ git log --oneline             # history
 git diff                      # what have I changed since the last commit?
 \`\`\`
 
-**Branch for experiments.** A branch is a movable name for a line of commits. Trying a risky change on a branch
-keeps \`main\` flashable.
+**Branch for experiments.** A **branch** is a movable name for a line of commits. If you try a risky change on a
+branch, \`main\` stays flashable while you experiment.
 
 \`\`\`bash
 git switch -c try-faster-i2c  # create and move to a branch
@@ -869,8 +939,9 @@ git switch main               # back to the known-good line
 git merge try-faster-i2c      # bring the experiment in, if it worked
 \`\`\`
 
-**Ignore what the build produces.** Build output is large, different on every machine, and can always be
-regenerated. Committing it causes pointless conflicts. A \`.gitignore\` file lists patterns Git should not track:
+**Ignore what the build produces.** Build output is large, it's different on every machine, and it can always be
+regenerated. If you commit it, you get pointless conflicts. A \`.gitignore\` file lists the patterns Git should not
+track:
 
 \`\`\`text
 # .gitignore for an ESP-IDF project
@@ -882,20 +953,25 @@ __pycache__/
 *.pyc
 \`\`\`
 
-Whether to commit \`sdkconfig\` (the full generated configuration) is a real choice. Committing it pins every
-option, so everyone builds the same thing. The alternative is to commit only \`sdkconfig.defaults\`, a short file of
-the options you deliberately changed, and let the rest be regenerated. Pick one and write it in the README.`,
+One file needs a decision from you: \`sdkconfig\`, the full generated configuration. If you commit it, every option
+is pinned, so everyone builds the same thing. The alternative is to commit only \`sdkconfig.defaults\`, a short
+file of the options you deliberately changed, and let the rest be regenerated. Pick one and write your choice in
+the README.`,
 
     {
       t: 'callout',
       kind: 'security',
       title: 'Secrets do not belong in the repository',
-      md: `Keys, PINs, Wi-Fi passwords and generated secret files must be in \`.gitignore\` before the first commit. Once a secret is in a commit, deleting the file later does not remove it from history, and anyone with a copy of the repository has it. eCTF reference designs generate secrets at build time into a separate file for this reason. You will design that flow in the Security section.`,
+      md: `Keys, PINs, Wi-Fi passwords and generated secret files must be in \`.gitignore\` before the first commit.
+
+The reason is that Git keeps history. Once a secret is in a commit, deleting the file later doesn't remove it from the history, and anyone with a copy of the repository has it.
+
+That's why eCTF reference designs generate secrets at build time into a separate file. You'll design that flow in the Security section.`,
     },
 
     `### Record what you flashed
 
-Recording the source state at flashing time answers the first of those questions. Before flashing a build you intend to keep or test seriously:
+Commits give you a history. To answer "what exactly is on the board", you also have to record which source state you flashed, at the moment you flash it. Before you flash a build you intend to keep or test seriously, run:
 
 \`\`\`bash
 git status --short                 # must print nothing: no uncommitted changes

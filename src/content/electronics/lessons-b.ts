@@ -435,27 +435,33 @@ export default [
       | **VIH** | Input high: the *lowest* voltage the input is guaranteed to read as 1 |
       | **VIL** | Input low: the *highest* voltage the input is guaranteed to read as 0 |
 
-      Between VIL and VIH the input's reading is not guaranteed.
+      Between VIL and VIH, the input's reading is not guaranteed. It might read 0 or 1.
 
-      A connection from a driver to a receiver is valid when:
+      With those four numbers you can check any connection. We'll call the chip sending the signal the **driver** and the
+      chip reading it the **receiver**. The connection is valid when:
 
       - **VOH (driver) ≥ VIH (receiver)**, and
       - **VOL (driver) ≤ VIL (receiver)**
 
-      The differences are the **noise margins**: how much interference the link tolerates before a bit can be misread.`,
+      In words: the driver's worst-case high must still be high enough for the receiver, and its worst-case low must
+      still be low enough. The differences between each pair are the **noise margins**: how much interference the link
+      tolerates before a bit can be misread.`,
 
       {
         t: 'figure',
         svg: figLogicLevels,
         caption:
-          'The driver guarantees its output stays within the outer bands. The receiver guarantees to interpret the inner bands. The gap is the noise margin.',
+          'The driver guarantees that its output stays within the outer bands. The receiver guarantees how it interprets the inner bands. The gap between them is the noise margin.',
       },
 
-      `## Typical families
+      `## Typical thresholds for common logic families
 
-      CMOS inputs usually have thresholds that scale with their own supply: VIH around 0.7 × VDD and VIL around 0.3 × VDD are
-      the classic figures. Some parts are stricter and some looser, which is why you look it up. TTL-compatible inputs have
-      fixed thresholds: VIH = 2.0 V and VIL = 0.8 V regardless of supply.
+      Where do the actual numbers come from? It depends on the kind of input.
+
+      CMOS inputs usually have thresholds that scale with their own supply. The classic figures are VIH around
+      0.7 × VDD and VIL around 0.3 × VDD. Some parts are stricter and some looser, which is why you look it up.
+
+      TTL-compatible inputs have fixed thresholds instead: VIH = 2.0 V and VIL = 0.8 V regardless of supply.
 
       | Receiver | VIH | VIL |
       |---|---|---|
@@ -467,38 +473,46 @@ export default [
 
       `## Question 1: will it be understood?
 
-      **3.3 V output into a 5 V CMOS input.** The driver's high is at most 3.3 V, typically a little less under load. The
-      receiver wants at least 3.5 V. The condition VOH ≥ VIH fails. It often appears to work, because real thresholds sit
-      nearer the middle than the guaranteed limit, but there is no margin and it can fail with temperature, supply variation
-      or a different batch of parts.
+      Now we can answer the first question for the three combinations you'll meet most often, by applying the VOH ≥ VIH
+      test to each.
 
-      **3.3 V output into a 5 V TTL-compatible input.** The receiver wants 2.0 V. 3.3 V clears it with more than a volt of
-      margin. This works reliably, which is why a 74AHCT or 74HCT buffer powered from 5 V is the standard way to shift a
-      3.3 V signal up to 5 V.
+      **3.3 V output into a 5 V CMOS input.** The driver's high is at most 3.3 V, and typically a little less under load.
+      The receiver wants at least 3.5 V. So the condition VOH ≥ VIH fails. It often appears to work, because real
+      thresholds sit nearer the middle than the guaranteed limit. But there's no margin, and it can fail with
+      temperature, supply variation or a different batch of parts.
 
-      **5 V output into a 3.3 V input.** It will certainly be read as a 1. This direction fails the other question.`,
+      **3.3 V output into a 5 V TTL-compatible input.** Here the receiver wants only 2.0 V, and 3.3 V clears that with
+      more than a volt of margin. This works reliably, which is why a 74AHCT or 74HCT buffer powered from 5 V is the
+      standard way to shift a 3.3 V signal up to 5 V.
+
+      **5 V output into a 3.3 V input.** This will certainly be read as a 1. The trouble with this direction is the other
+      question.`,
 
       `## Question 2: will it be damaged?
 
-      Every pin has an **absolute maximum** input voltage. On most CMOS chips it is the chip's own supply plus a few tenths of
-      a volt. The reason is structural: each pin has protection diodes to the supply rail and to ground. If the pin is driven
-      above the supply by more than a diode drop, the upper diode conducts and current flows from the pin into the chip's
-      supply rail. Uncontrolled, that current damages the diode, raises the 3.3 V rail, or triggers latch-up.
+      Every pin has an **absolute maximum** input voltage, a limit beyond which the datasheet no longer promises the chip
+      survives. On most CMOS chips it's the chip's own supply plus a few tenths of a volt.
 
-      Some chips have inputs built without the upper diode and are specified as **5 V tolerant**: a 5 V signal may be applied
-      while the chip runs at 3.3 V. This is a property of a specific pin on a specific chip, stated in its datasheet, often
-      with conditions (only in digital input mode, only while the chip is powered, not on analog-capable pins).`,
+      Why is the limit tied to the supply? The reason is structural. Each pin has protection diodes to the supply rail
+      and to ground. If you drive the pin above the supply by more than a diode drop, the upper diode conducts, and
+      current flows from the pin into the chip's supply rail. If nothing controls that current, it damages the diode,
+      raises the 3.3 V rail, or triggers latch-up.
+
+      Some chips have inputs built without the upper diode. These are specified as **5 V tolerant**, meaning you may
+      apply a 5 V signal while the chip runs at 3.3 V. This is a property of a specific pin on a specific chip, stated in
+      its datasheet, and it often comes with conditions (only in digital input mode, only while the chip is powered, not
+      on analog-capable pins).`,
 
       {
         t: 'callout',
         kind: 'warn',
-        md: `**"5 V tolerant" must be verified per chip and per pin, in the datasheet.** Do not infer it from a product family, a forum post, or the fact that a board survived. For the original ESP32 the datasheet (v5.3) settles it: it contains **no 5 V-tolerance statement**. The DC characteristics (Table 5-3) give the highest input level as VDD + 0.3 V, and the absolute maximum on the supply pins (Table 5-1) is 3.6 V. So 5 V on an ESP32 GPIO is out of specification, whatever a forum post or a surviving board suggests. For any other chip, read the same two tables in its own datasheet before deciding. Assuming "not tolerant" costs two resistors; the opposite assumption can cost the chip.`,
+        md: `**"5 V tolerant" must be verified per chip and per pin, in the datasheet.** Do not infer it from a product family, a forum post, or the fact that a board survived. For the original ESP32, the datasheet (v5.3) settles it: it contains **no 5 V-tolerance statement**. The DC characteristics (Table 5-3) give the highest input level as VDD + 0.3 V, and the absolute maximum on the supply pins (Table 5-1) is 3.6 V. So 5 V on an ESP32 GPIO is out of specification, whatever a forum post or a surviving board suggests. For any other chip, read the same two tables in its own datasheet before you decide. If you assume "not tolerant" and you're wrong, it costs you two resistors. The opposite assumption can cost you the chip.`,
       },
 
       {
         t: 'predict',
         q: `A 5 V sensor output is connected directly to a GPIO of a 3.3 V microcontroller whose pins are not 5 V tolerant. The board appears to work. Where does current flow when the sensor output is high?`,
-        reveal: `From the sensor output, into the pin, up through the pin's internal protection diode and into the microcontroller's 3.3 V rail. The pin is clamped at roughly 3.3 V plus a diode drop, around 3.9 V, and the only thing limiting the current is the sensor's output resistance. It "works" because the pin still reads a 1. Meanwhile the diode carries a current it was never rated for, the 3.3 V rail is being pushed upward by an outside source, and if the microcontroller is unpowered while the sensor is on, the chip is partially powered through a signal pin. Failures from this tend to appear weeks later as a dead pin or an erratic chip.`,
+        reveal: `It flows from the sensor output, into the pin, up through the pin's internal protection diode and into the microcontroller's 3.3 V rail. The pin is clamped at roughly 3.3 V plus a diode drop, around 3.9 V, and the only thing limiting the current is the sensor's output resistance. It "works" because the pin still reads a 1. Meanwhile three things are going wrong. The diode carries a current it was never rated for. The 3.3 V rail is being pushed upward by an outside source. And if the microcontroller is unpowered while the sensor is on, the chip is partially powered through a signal pin. Failures from this tend to appear weeks later as a dead pin or an erratic chip.`,
       },
 
       {
@@ -506,94 +520,112 @@ export default [
         name: 'circuit-debug',
         props: { scenario: 'wrong-rail' },
         caption:
-          'Something on this board is connected to the wrong supply. Use the meter to find which node is at a voltage it should not be.',
+          `Something on this board is connected to the wrong supply. Use the meter to find which node is at a voltage it shouldn't be.`,
       },
 
       `## Three ways to connect 5 V to 3.3 V
 
+      When the datasheets say a direct connection won't do, you need a **level shifter**: a circuit that converts a
+      signal from one voltage range to the other. There are three common kinds, and which one fits depends on the
+      direction and speed of the signal.
+
       ### 1. Resistor divider (5 V output to 3.3 V input, one direction)
 
-      Two resistors scale the signal: Vout = 5 × R2 / (R1 + R2). With R1 = 10 kΩ on top and R2 = 20 kΩ below, the output is
-      3.33 V. That is the textbook pair, but look at it critically: it lands a few tens of millivolts *above* a nominal 3.3 V
-      rail before any tolerance is counted. A ratio that lands just below the rail, as in the exercise further down, is the
-      better design.
+      Two resistors scale the signal down: Vout = 5 × R2 / (R1 + R2). With R1 = 10 kΩ on top and R2 = 20 kΩ below, the
+      output is 3.33 V.
 
-      It is cheap and adequate for slow, one-way signals: an echo pulse, a UART receive line at moderate baud rate. Its limits:
-      the divider's output resistance (R1 in parallel with R2, 6.7 kΩ here) forms an RC with the pin and wiring capacitance
-      and slows the edges, and it cannot work on a bidirectional line.
+      That's the textbook pair, but look at it critically. It lands a few tens of millivolts *above* a nominal 3.3 V rail
+      before any tolerance is counted. A ratio that lands a little below the rail, as in the exercise further down, is
+      the better design.
+
+      A divider is cheap, and it's adequate for slow, one-way signals: an echo pulse, or a UART receive line at a moderate
+      baud rate. It has two limits. First, the divider's output resistance (R1 in parallel with R2, 6.7 kΩ here) forms an
+      RC with the pin and wiring capacitance, and that slows the edges. Second, it can't work on a bidirectional line.
 
       ### 2. A buffer or dedicated level-shifter IC
 
-      For 3.3 V up to 5 V: a 74AHCT or 74HCT gate powered from 5 V. For 5 V down to 3.3 V: a buffer from a family with
-      5 V-tolerant inputs (such as 74LVC) powered from 3.3 V. For many lines or both directions: a dual-supply translator IC.
-      These give clean, fast edges and are the right choice for SPI and anything above a few hundred kilohertz.
+      Here a logic chip does the conversion, and you pick the chip by direction:
+
+      - For 3.3 V up to 5 V, use a 74AHCT or 74HCT gate powered from 5 V.
+      - For 5 V down to 3.3 V, use a buffer from a family with 5 V-tolerant inputs (such as 74LVC) powered from 3.3 V.
+      - For many lines or both directions, use a dual-supply translator IC.
+
+      These give clean, fast edges, and they're the right choice for SPI and anything above a few hundred kilohertz.
 
       ### 3. MOSFET bidirectional shifter (open-drain buses)
 
-      For I2C, where either side may pull the line low, one small N-MOSFET per line and a pull-up on each side does the job.`,
+      I2C is a special case, because either side may pull the line low. For that, one small N-MOSFET per line and a
+      pull-up on each side does the job.`,
 
       {
         t: 'figure',
         svg: figLevelShifter,
-        caption: 'Bidirectional level shifter for an open-drain line. The gate is tied to the lower supply.',
+        caption:
+          'A bidirectional level shifter for an open-drain line. Notice that the gate is tied to the lower supply.',
       },
 
-      `How it works, case by case:
+      `Let's go through how it works, one case at a time:
 
-      - **Nobody pulls low.** The source is pulled to 3.3 V, the gate is at 3.3 V, so VGS = 0 and the MOSFET is off. Each side
-        rests at its own supply: 3.3 V on the left, 5 V on the right.
-      - **The 3.3 V side pulls low.** The source goes to 0 V while the gate stays at 3.3 V. VGS = 3.3 V, the MOSFET turns on
-        and pulls the 5 V side low as well.
-      - **The 5 V side pulls low.** The drain goes low. The MOSFET's internal body diode (from source to drain) conducts and
-        drags the source down to about 0.6 V. Now VGS is large enough to turn the channel on, and the 3.3 V side goes fully
-        low.
+      - **Nobody pulls low.** The source is pulled to 3.3 V and the gate is at 3.3 V, so VGS = 0 and the MOSFET is off.
+        Each side rests at its own supply: 3.3 V on the left, 5 V on the right.
+      - **The 3.3 V side pulls low.** The source goes to 0 V while the gate stays at 3.3 V. Now VGS = 3.3 V, so the MOSFET
+        turns on and pulls the 5 V side low as well.
+      - **The 5 V side pulls low.** The drain goes low. The MOSFET's internal body diode (from source to drain) conducts
+        and drags the source down to about 0.6 V. Now VGS is large enough to turn the channel on, and the 3.3 V side goes
+        fully low.
 
-      The MOSFET must turn on with a gate drive of less than 3.3 V, the same selection rule as in the transistor lesson. This
-      circuit is what the small "bidirectional logic level converter" breakout boards contain. It is too slow for fast
-      push-pull signals, because the high level is produced only by the pull-ups.`,
+      For this to work, the MOSFET must turn on with a gate drive of less than 3.3 V. That's the same selection rule you
+      met in the transistor lesson.
+
+      This circuit is what the small "bidirectional logic level converter" breakout boards contain. It's too slow for
+      fast push-pull signals, because the high level is produced only by the pull-ups.`,
 
       {
         t: 'widget',
         name: 'voltage-divider',
         props: { challenge: 'level-shift-5v-3v3' },
         caption:
-          'Choose R1 and R2 so a 5 V output is safe for a 3.3 V input and is still read as a 1. The thresholds the tool checks against (0.7 × VDD for a high, VDD + 0.3 V as the damage limit) are typical CMOS figures, not those of a particular chip. The ESP32 datasheet (v5.3, Table 5-3) is slightly stricter on the first: a high needs at least 0.75 × VDD, and a low at most 0.25 × VDD.',
+          'Choose R1 and R2 so that a 5 V output is safe for a 3.3 V input and is still read as a 1. The thresholds the tool checks against (0.7 × VDD for a high, VDD + 0.3 V as the damage limit) are typical CMOS figures, not those of a particular chip. The ESP32 datasheet (v5.3, Table 5-3) is slightly stricter on the first: a high needs at least 0.75 × VDD, and a low at most 0.25 × VDD.',
       },
 
       {
         t: 'exercise',
         prompt: `You have a 3.3 kΩ resistor for the lower leg (R2) and choose 1.8 kΩ for the upper leg (R1). What voltage does a 5 V signal produce at the divider output?`,
         hints: [
-          `Which of the two resistors is the output taken across? Its share of the total resistance is the share of the voltage you get.`,
-          `Vout = Vin × R2 / (R1 + R2).`,
-          `5 × 3.3 / (1.8 + 3.3).`,
+          `Ask yourself which of the two resistors the output is taken across. Its share of the total resistance is the share of the voltage you get.`,
+          `Use the divider formula: Vout = Vin × R2 / (R1 + R2).`,
+          `Put the numbers in: 5 × 3.3 / (1.8 + 3.3).`,
         ],
-        solution: `Vout = 5 × 3.3 / 5.1 = **3.24 V**. That is below 3.3 V, so it is within the supply of a 3.3 V part, and far above a typical 3.3 V CMOS VIH of about 2.3 V (0.7 × VDD) and the ESP32's 0.75 × VDD = 2.48 V (datasheet v5.3, Table 5-3). Check the tolerance too: with 5 % resistors at their worst (R1 low, R2 high) and the 5 V rail at 5.25 V, the output reaches about 3.5 V, uncomfortably close to the ESP32's VDD + 0.3 V = 3.6 V input maximum. Use 1 % resistors or a slightly larger R1 if the limit matters.`,
+        solution: `Vout = 5 × 3.3 / 5.1 = **3.24 V**. That's below 3.3 V, so it's within the supply of a 3.3 V part. It's also far above a typical 3.3 V CMOS VIH of about 2.3 V (0.7 × VDD) and the ESP32's 0.75 × VDD = 2.48 V (datasheet v5.3, Table 5-3). Check the tolerance too. With 5 % resistors at their worst (R1 low, R2 high) and the 5 V rail at 5.25 V, the output reaches about 3.5 V, which is uncomfortably close to the ESP32's VDD + 0.3 V = 3.6 V input maximum. Use 1 % resistors or a slightly larger R1 if the limit matters.`,
         answer: { type: 'number', value: 3.235, tol: 0.03, unit: 'V' },
       },
 
       {
         t: 'callout',
         kind: 'mistake',
-        md: `**Using a resistor divider on a bidirectional or open-drain line such as I2C SDA.** A divider only scales a signal travelling from its top to its tap. When the 3.3 V device tries to drive the tap, it is fighting the divider and the 5 V device sees a level set by the resistors, not a valid logic level. Bidirectional lines need the MOSFET circuit or a translator IC.`,
+        md: `**Using a resistor divider on a bidirectional or open-drain line such as I2C SDA.** A divider only scales a signal travelling from its top to its tap. When the 3.3 V device tries to drive the tap, it's fighting the divider, and the 5 V device sees a level set by the resistors instead of a valid logic level. Bidirectional lines need the MOSFET circuit or a translator IC.`,
       },
 
       {
         t: 'callout',
         kind: 'decision',
         title: 'Design choice: avoid the problem',
-        md: `The best level shifter is none. Many "5 V" modules contain a 3.3 V chip and a regulator, and will run from 3.3 V directly: check the chip's datasheet, not the module listing. Many sensors exist in 3.3 V versions. An I2C bus whose pull-ups go only to 3.3 V is at 3.3 V levels even if a device on it is powered from 5 V, provided that device accepts 3.3 V as a high (check its VIH). Shift levels only when the datasheets say you must.`,
+        md: `The best level shifter is none at all, so check whether you need one before you add it. Many "5 V" modules contain a 3.3 V chip and a regulator, and will run from 3.3 V directly. Check the chip's datasheet for that, not the module listing. Many sensors exist in 3.3 V versions. And an I2C bus whose pull-ups go only to 3.3 V is at 3.3 V levels even if a device on it is powered from 5 V, provided that device accepts 3.3 V as a high (check its VIH). Shift levels only when the datasheets say you must.`,
       },
 
-      `## Harder application
+      `## A harder case: driving 5 V addressable LEDs from 3.3 V
 
-      A 3.3 V microcontroller must send data to a strip of 5 V addressable LEDs. The LED datasheet gives VIH = 0.7 × VDD.`,
+      A 3.3 V microcontroller must send data to a strip of 5 V addressable LEDs. The LED datasheet gives
+      VIH = 0.7 × VDD. Apply the "will it be understood?" test from earlier in the lesson.`,
 
       {
         t: 'exercise',
         prompt: `The LED strip is powered from 5.0 V. What is the minimum input voltage it is guaranteed to read as a 1? Then decide whether a 3.3 V GPIO meets it.`,
-        hints: [`VIH = 0.7 × VDD.`, `Compare with the highest voltage a 3.3 V output can produce.`],
-        solution: `VIH = 0.7 × 5.0 = **3.5 V**. A 3.3 V GPIO cannot reach it, so the link is out of specification even though it frequently works on the bench. Reliable fixes: a 74AHCT buffer powered from 5 V (VIH 2.0 V in, 5 V out); or lower the supply of the *first* LED only (through a series diode, to about 4.3 V), which lowers its threshold to 3.0 V. That first LED then regenerates the signal at a level the rest of the strip accepts. The divider and the MOSFET shifter are both wrong here: a divider only reduces voltage, and the MOSFET circuit's pulled-up rising edge is too slow for this fast one-wire protocol.`,
+        hints: [
+          `The datasheet gives the threshold as a fraction of the supply: VIH = 0.7 × VDD.`,
+          `Once you have VIH, compare it with the highest voltage a 3.3 V output can produce.`,
+        ],
+        solution: `VIH = 0.7 × 5.0 = **3.5 V**. A 3.3 V GPIO can't reach it, so the link is out of specification even though it frequently works on the bench. There are two reliable fixes. One is a 74AHCT buffer powered from 5 V (VIH 2.0 V in, 5 V out). The other is to lower the supply of the *first* LED only (through a series diode, to about 4.3 V), which lowers its threshold to 3.0 V. That first LED then regenerates the signal at a level the rest of the strip accepts. The divider and the MOSFET shifter are both wrong here. A divider only reduces voltage, and the MOSFET circuit's pulled-up rising edge is too slow for this fast one-wire protocol.`,
         answer: { type: 'number', value: 3.5, tol: 0.02, unit: 'V' },
       },
 
@@ -631,15 +663,15 @@ export default [
           {
             t: '0.4 V',
             ok: true,
-            why: 'The margin is the gap between the lowest high the driver produces and the lowest high the receiver accepts.',
+            why: `The margin is the gap between the lowest high the driver produces and the lowest high the receiver accepts: 2.4 V minus 2.0 V.`,
           },
           {
             t: '4.4 V',
-            why: 'Adding the two figures has no physical meaning. The margin is how far the signal can be disturbed before it is misread.',
+            why: `Adding the two figures has no physical meaning. The margin tells you how far the signal can be disturbed before it's misread.`,
           },
           {
             t: 'There is none; the link is invalid',
-            why: 'The driver output exceeds the receiver requirement, so the link is valid with room to spare.',
+            why: `Compare the two figures again. The driver's output is higher than the receiver requires, so the link is valid with room to spare.`,
           },
         ],
       },
@@ -650,15 +682,15 @@ export default [
           {
             t: 'Out of specification: it may work on the bench but has no guaranteed margin',
             ok: true,
-            why: 'The driver cannot reach the guaranteed threshold. Real parts often switch lower, which is why it seems fine until conditions change.',
+            why: `The driver can't reach the guaranteed threshold. Real parts often switch lower than that, which is why it seems fine until conditions change.`,
           },
           {
             t: 'Guaranteed to work, because 3.3 V is more than half of 5 V',
-            why: 'The guaranteed threshold is not the midpoint. The datasheet requires more than the driver can deliver.',
+            why: `The guaranteed threshold isn't the midpoint of the supply. The datasheet requires more than this driver can deliver.`,
           },
           {
             t: 'It will damage the 5 V input',
-            why: 'A voltage below the receiver supply is always safe for it. The concern here is recognition, not damage.',
+            why: `A voltage below the receiver's own supply is always safe for it. The concern here is whether the level is recognised.`,
           },
         ],
       },
@@ -669,15 +701,15 @@ export default [
           {
             t: "The pin's protection diode conducts current into the 3.3 V rail",
             ok: true,
-            why: 'The pin rises a diode drop above the rail and then the diode clamps it, carrying whatever current the source can supply.',
+            why: `The pin rises a diode drop above the rail, and then the diode clamps it and carries whatever current the source can supply.`,
           },
           {
             t: 'The input simply reads 1 and no current flows, since inputs are high-impedance',
-            why: 'It does read 1, but an input is only high-impedance while its voltage is within the supply range. This one is not.',
+            why: `It does read 1, but an input is only high-impedance while its voltage stays within the supply range. This one is outside it.`,
           },
           {
             t: 'The chip regulates the excess voltage down internally at the pin',
-            why: 'GPIO pins have no regulator. They have clamp diodes, which pass the excess into the rail instead of removing it.',
+            why: `GPIO pins have no regulator. What they have is clamp diodes, and those pass the excess into the rail instead of removing it.`,
           },
         ],
       },
@@ -688,15 +720,15 @@ export default [
           {
             t: 'An N-MOSFET bidirectional shifter with pull-ups on both sides',
             ok: true,
-            why: 'I2C lines are bidirectional and open-drain. The MOSFET circuit passes a low in either direction and keeps each side at its own high level.',
+            why: `I2C lines are bidirectional and open-drain. The MOSFET circuit passes a low in either direction and keeps each side at its own high level.`,
           },
           {
             t: 'A resistor divider from 5 V to ground on each of SDA and SCL',
-            why: 'A divider scales in one direction only. SDA is driven from both ends, and the divider would also load the pull-up.',
+            why: `A divider scales in one direction only. SDA is driven from both ends, and the divider would also load the pull-up.`,
           },
           {
             t: 'A 74LVC buffer with 5 V-tolerant inputs, powered from 3.3 V, in each line',
-            why: 'The voltages would be acceptable, but a buffer has a fixed direction. It cannot carry SDA, which both devices drive at different times.',
+            why: `The voltages would be acceptable, but a buffer has a fixed direction. It can't carry SDA, which both devices drive at different times.`,
           },
         ],
       },
@@ -707,15 +739,15 @@ export default [
           {
             t: 'The divider resistance and the pin capacitance form an RC that rounds the edges',
             ok: true,
-            why: 'About 6.7 kΩ of source resistance with tens of picofarads gives a time constant that is a large part of a 1 µs bit.',
+            why: `The divider has about 6.7 kΩ of source resistance. With tens of picofarads, that gives a time constant that's a large part of a 1 µs bit.`,
           },
           {
             t: 'Resistive dividers invert signals once the bit rate exceeds their bandwidth',
-            why: 'A resistive divider never inverts. It attenuates, and with capacitance it slows edges.',
+            why: `A resistive divider never inverts. It attenuates, and with capacitance it slows the edges.`,
           },
           {
             t: 'The divider output voltage rises with frequency and over-drives the 3.3 V input',
-            why: 'With capacitance at the output the amplitude falls with frequency, never rises.',
+            why: `With capacitance at the output, the amplitude falls as frequency goes up. It never rises.`,
           },
         ],
       },
@@ -726,15 +758,15 @@ export default [
           {
             t: "The chip's datasheet: its supply range and its VIH",
             ok: true,
-            why: 'Many such modules run correctly from 3.3 V, or accept a 3.3 V high, which removes the need for any shifting.',
+            why: `Many such modules run correctly from 3.3 V, or accept a 3.3 V high. Either one removes the need for any shifting.`,
           },
           {
             t: 'Whether other people report that it works without one',
-            why: 'A working sample shows only that one unit at one temperature switched. It does not show there is margin.',
+            why: `A working sample shows only that one unit switched at one temperature. It doesn't show that there's any margin.`,
           },
           {
             t: "The module's supply current, so that the 5 V rail can be sized for it",
-            why: "That belongs in the power budget. It says nothing about which voltages the module's pins accept or produce.",
+            why: `That belongs in the power budget. It says nothing about which voltages the module's pins accept or produce.`,
           },
         ],
       },
@@ -752,24 +784,34 @@ export default [
     blocks: [
       `## What converters do and where their errors come from
 
-      An ADC turns a voltage into a number, and a DAC turns a number into a voltage. They connect a microcontroller's
-      digital logic to analog quantities such as sensor outputs and battery voltages. Every reading carries errors from
-      the converter's resolution, its reference, the sampling and the circuit that drives the pin, and this lesson shows
-      where each comes from and how much of it can be removed. For example, a battery monitor that reads a lithium cell
-      through a divider into an ADC can print a voltage that jumps around by 50 mV, reads 0.1 V low at the bottom of the
-      range, and flattens off before the top, while a multimeter shows the battery is steady.`,
+      A microcontroller's logic works in numbers, but the things you want to measure, such as sensor outputs and battery
+      voltages, are analog: they can take any value in a range. Two converters bridge that gap. An ADC turns a voltage
+      into a number, and a DAC turns a number into a voltage.
+
+      The catch is that no reading comes out perfect. Suppose you build a battery monitor that reads a lithium cell
+      through a divider into an ADC. It can print a voltage that jumps around by 50 mV, reads 0.1 V low at the bottom of
+      the range, and flattens off before the top, all while a multimeter shows the battery is steady.
+
+      Each of those symptoms has its own cause. Every reading carries errors from the converter's resolution, its
+      reference, the sampling and the circuit that drives the pin. In this lesson we'll take them one at a time, see
+      where each comes from, and see how much of it you can remove.`,
 
       `## What an ADC does
 
-      An **analog-to-digital converter** compares an input voltage with a **reference voltage** (Vref) and outputs an integer
-      saying what fraction of the reference the input is.
+      An **analog-to-digital converter** (ADC) compares an input voltage with a **reference voltage** (Vref) and outputs
+      an integer that says what fraction of the reference the input is.
 
-      An N-bit converter has 2^N output codes, 0 to 2^N − 1. Each code covers a small range of input voltage, one **LSB**
-      (least significant bit) wide:
+      How fine that fraction can be depends on the number of bits. An N-bit converter has 2^N output codes, numbered 0 to
+      2^N − 1. Each code covers a small range of input voltage, one **LSB** (least significant bit) wide:
 
       **LSB size = Vref / 2^N**
 
-      **code = floor(Vin / Vref × 2^N)**, limited to the maximum code. Going back: **Vin ≈ code × Vref / 2^N**
+      To get from a voltage to a code, the converter works out how many LSBs fit into the input:
+
+      **code = floor(Vin / Vref × 2^N)**, limited to the maximum code. Going back the other way:
+      **Vin ≈ code × Vref / 2^N**
+
+      The table shows how quickly the step size shrinks as you add bits.
 
       | Bits | Codes | LSB at Vref = 3.3 V |
       |---|---|---|
@@ -778,16 +820,19 @@ export default [
       | 12 | 4096 | 0.806 mV |
       | 16 | 65 536 | 0.050 mV |
 
-      **Quantisation** is the unavoidable rounding: all voltages within one LSB give the same code, so even a perfect converter
-      is uncertain by up to one LSB.
+      **Quantisation** is the rounding you can't avoid. All voltages within one LSB give the same code, so even a perfect
+      converter is uncertain by up to one LSB.
 
-      Resolution is not accuracy. A 12-bit converter reports to 1 part in 4096. Whether the report is *right* depends on the
-      reference, the linearity of the converter and the noise.`,
+      One thing to keep straight from the start: resolution is not accuracy. A 12-bit converter reports to 1 part in
+      4096. Whether that report is *right* depends on the reference, the linearity of the converter and the noise, which
+      the rest of this lesson covers.`,
 
       `## The reference is half of every reading
 
-      The converter measures a ratio. Convert the code to volts with a Vref value that is wrong by 2 % and every reading is
-      wrong by 2 %.
+      Remember that the converter measures a ratio: the input as a fraction of Vref. To turn the code back into volts you
+      multiply by Vref, so if the Vref value you use is wrong by 2 %, every reading is wrong by 2 %.
+
+      Where the reference comes from decides how good it is:
 
       - If Vref is the supply rail, the reading inherits the rail's tolerance, its ripple, and its sag when the radio
         transmits.
@@ -795,24 +840,30 @@ export default [
         calibration values in the chip.
       - An external precision reference gives the best absolute accuracy.
 
-      One elegant trick: if the sensor is a divider powered from the *same* voltage as the reference (a thermistor or a
-      potentiometer between Vref and ground), the reference cancels out. The code depends only on the resistor ratio. This is
-      a **ratiometric** measurement.`,
+      There's also a way to make the reference stop mattering. If the sensor is a divider powered from the *same* voltage
+      as the reference (a thermistor or a potentiometer between Vref and ground), the reference cancels out. When Vref
+      moves, the input moves in proportion, so the code depends only on the resistor ratio. This is called a
+      **ratiometric** measurement.`,
 
       `## Sampling and aliasing
 
-      An ADC takes snapshots. The **sample rate** fs is how many it takes per second. Between samples it knows nothing.
+      So far we've treated the input as a steady voltage. When it changes over time, a new kind of error appears.
 
-      The **Nyquist criterion**: to represent a signal you must sample at more than twice its highest frequency. Half the
-      sample rate, fs / 2, is the Nyquist frequency.
+      An ADC takes snapshots. The **sample rate**, written fs, is how many it takes per second. Between samples it knows
+      nothing about the signal.
 
-      A frequency above fs / 2 does not disappear. It shows up in the samples as a lower frequency that was never in the
-      signal: an **alias**. A tone at frequency f sampled at fs appears at |f − k × fs| for the integer k that brings the
-      result into the range 0 to fs / 2. Once sampled, an alias cannot be told apart from a real signal, so it must be removed
-      *before* the converter with an analog low-pass filter (an anti-aliasing filter).
+      How often is often enough? The **Nyquist criterion** answers that: to represent a signal you must sample at more
+      than twice its highest frequency. Half the sample rate, fs / 2, is called the **Nyquist frequency**.
 
-      This matters even for slow measurements. Sampling a battery voltage ten times a second with 50 Hz mains hum on the wire
-      aliases the hum to 0 Hz, a steady offset that depends on when you happened to sample.`,
+      What happens to a frequency above fs / 2? It doesn't disappear. It shows up in the samples as a lower frequency
+      that was never in the signal, called an **alias**. A tone at frequency f sampled at fs appears at |f − k × fs|, for
+      the integer k that brings the result into the range 0 to fs / 2.
+
+      Once sampled, an alias can't be told apart from a real signal. So it has to be removed *before* the converter, with
+      an analog low-pass filter (an **anti-aliasing filter**).
+
+      This matters even for slow measurements. Say you sample a battery voltage ten times a second with 50 Hz mains hum
+      on the wire. The hum aliases to 0 Hz, which is a steady offset that depends on when you happened to sample.`,
 
       {
         t: 'predict',
@@ -820,19 +871,19 @@ export default [
         choices: [
           {
             t: 'A 900 Hz sine, slightly jagged',
-            why: `There are barely more than one sample per cycle. That is too few to follow the waveform at all.`,
+            why: `There's barely more than one sample per cycle. That's too few to follow the waveform at all.`,
           },
           {
             t: 'A clean 100 Hz sine',
             ok: true,
-            why: `Yes. Each sample lands a little earlier in the cycle than the last, tracing out a slow wave at the difference frequency.`,
+            why: `Yes. Each sample lands a little earlier in the cycle than the last, so together they trace out a slow wave at the difference frequency.`,
           },
           {
             t: 'Random noise',
-            why: `The samples are fully determined by the input and the sample clock. The result is a regular pattern, not noise.`,
+            why: `The samples are fully determined by the input and the sample clock, so the result is a regular pattern with nothing random in it.`,
           },
         ],
-        reveal: `|900 − 1000| = 100 Hz. The data shows a convincing 100 Hz signal that does not exist. Nothing in the numbers reveals the mistake. Try it in the widget below: raise the signal frequency past half the sample rate and watch the reconstructed waveform fold back.`,
+        reveal: `|900 − 1000| = 100 Hz. The data shows a convincing 100 Hz signal that doesn't exist, and nothing in the numbers reveals the mistake. Try it in the widget below: raise the signal frequency past half the sample rate and watch the reconstructed waveform fold back.`,
       },
 
       {
@@ -840,121 +891,141 @@ export default [
         name: 'adc-lab',
         props: { bits: 4, vref: 3.3 },
         caption:
-          'Start at 4 bits so the steps are visible. Increase the resolution, then lower the sample rate until the reconstructed signal is wrong.',
+          'Start at 4 bits so that you can see the steps. Increase the resolution, then lower the sample rate until the reconstructed signal is wrong.',
       },
 
       `## Source impedance: the input is not free
 
-      Most microcontroller ADCs are the successive-approximation type with a **sample-and-hold** input. For a short
-      acquisition time a switch connects the pin to a small internal capacitor, which must charge to the input voltage. Then
-      the switch opens and the converter measures the capacitor.`,
+      The next error comes from the circuit that feeds the pin. To understand it, you need to know what the ADC input
+      does when it takes a sample.
+
+      Most microcontroller ADCs are the successive-approximation type with a **sample-and-hold** input. For a short time,
+      called the acquisition time, a switch connects the pin to a small internal capacitor, which has to charge to the
+      input voltage. Then the switch opens and the converter measures the capacitor.`,
 
       {
         t: 'figure',
         svg: figAdcInput,
         caption:
-          'What the signal source sees: a capacitor that must be charged through the source resistance during the sampling window.',
+          'What the signal source sees: a capacitor that it has to charge through the source resistance during the sampling window.',
       },
 
-      `That capacitor charges through the resistance of whatever drives the pin: an RC circuit. If the source resistance is
-      too high, the capacitor does not finish charging in the time available and the reading is wrong, usually low, and
-      dependent on the previous channel sampled.
+      `That capacitor charges through the resistance of whatever drives the pin, so together they form an RC circuit. If
+      the source resistance is too high, the capacitor doesn't finish charging in the time available. The reading is then
+      wrong: usually low, and dependent on the previous channel sampled.
 
-      Datasheets give a maximum recommended source impedance for a given sampling time. When the source is a high-value
-      divider (used to save battery current), the standard fix is a capacitor of 10 nF to 100 nF from the pin to ground. It is
-      thousands of times larger than the sampling capacitor, so it supplies the charge almost without changing voltage, and
-      the divider only needs to top it up between samples. It also filters noise. The cost is response time: 100 kΩ with
-      100 nF has τ = 10 ms.`,
+      Datasheets give a maximum recommended source impedance for a given sampling time. But sometimes you want a
+      high-value source, such as a high-value divider used to save battery current. The standard fix then is a capacitor
+      of 10 nF to 100 nF from the pin to ground.
+
+      Why does that help? The added capacitor is thousands of times larger than the sampling capacitor, so it supplies
+      the charge almost without changing voltage, and the divider only needs to top it up between samples. It also
+      filters noise. The cost is response time: 100 kΩ with 100 nF has τ = 10 ms.`,
 
       `## On real hardware: why ESP32 ADC readings disappoint
 
-      The ESP32 family has SAR ADCs that are convenient but need care. What follows is the general picture from Espressif's
-      documentation; the numbers for your chip are in its datasheet and the ESP-IDF ADC documentation.
+      The ESP32 family has SAR ADCs (SAR is short for successive approximation register, the type described above). They
+      are convenient but need care. What follows is the general picture from Espressif's documentation. The numbers for
+      your chip are in its datasheet and the ESP-IDF ADC documentation.
 
       - **Limited native range, extended by attenuation.** The converter measures against an internal reference that is
-        1100 mV by design (ESP-IDF v6.1, ADC calibration guide). To measure larger voltages, an input **attenuation**
-        setting is selected in software. Each setting has an *effective measurement range* in which results are reasonably
-        accurate. For the original ESP32's 12-bit ADC (datasheet v5.3, Table 4-4) these are 100–950 mV, 100–1250 mV,
-        150–1750 mV and 150–2450 mV for attenuation 0 to 3: never down to 0 V and never up to 3.3 V. Other chips in the
-        family have different ranges. Choose the smallest attenuation that covers your signal.
-      - **Non-linearity near the ends.** Readings close to 0 V and close to the top of the range are compressed or do not
+        1100 mV by design (ESP-IDF v6.1, ADC calibration guide). To measure larger voltages, you select an input
+        **attenuation** setting in software, which scales the input down before conversion. Each setting has an
+        *effective measurement range* in which results are reasonably accurate. For the original ESP32's 12-bit ADC
+        (datasheet v5.3, Table 4-4) these are 100 to 950 mV, 100 to 1250 mV, 150 to 1750 mV and 150 to 2450 mV for
+        attenuation 0 to 3. Notice that they never go down to 0 V and never up to 3.3 V. Other chips in the family have
+        different ranges. Choose the smallest attenuation that covers your signal.
+      - **Non-linearity near the ends.** Readings close to 0 V and close to the top of the range are compressed or don't
         respond. Design the signal to sit in the middle of the recommended range.
       - **Chip-to-chip reference variation.** The internal reference differs between individual chips. Espressif stores
-        calibration data in eFuse at the factory, and ESP-IDF provides calibration functions that convert raw codes to
-        millivolts using it. Use them; do not compute code × 3.3 / 4095 yourself.
-      - **Noise.** The radio, the switching of the digital core and the supply all couple into the reading. Espressif's own
-        guidance is to add a bypass capacitor (100 nF) at the ADC pin and to average multiple samples.
-      - **ADC2 and Wi-Fi.** On the original ESP32, the ADC2 unit is also used by the Wi-Fi driver, so ADC2 pins cannot be
-        relied on while Wi-Fi is in use. Use ADC1 pins. (The details differ on the S3 and C3; see the ESP-IDF ADC
+        calibration data in eFuse at the factory, and ESP-IDF provides calibration functions that use it to convert raw
+        codes to millivolts. Use them. Do not compute code × 3.3 / 4095 yourself.
+      - **Noise.** The radio, the switching of the digital core and the supply all couple into the reading. Espressif's
+        own guidance is to add a bypass capacitor (100 nF) at the ADC pin and to average multiple samples.
+      - **ADC2 and Wi-Fi.** On the original ESP32, the ADC2 unit is also used by the Wi-Fi driver, so you can't rely on
+        ADC2 pins while Wi-Fi is in use. Use ADC1 pins. (The details differ on the S3 and C3; see the ESP-IDF ADC
         documentation.)
 
-      None of this makes the converter unusable. It makes it a converter you design *for*: scale the signal into the good
-      part of the range, filter it, calibrate, average. For measurements that must be accurate, an external ADC on I2C or SPI
-      with its own reference is a few components.`,
+      None of this makes the converter unusable. It means you design *for* it: scale the signal into the good part of the
+      range, filter it, calibrate, and average. For measurements that must be accurate, an external ADC on I2C or SPI
+      with its own reference is only a few components.`,
 
       `## Worked example: reading a lithium cell
 
-      A single lithium cell ranges from 4.2 V (full) to about 3.0 V (empty). Assume, for this example, that the ADC is used
-      with a setting whose accurate range extends to 2.4 V; look up the real figure for your chip.
+      Let's put the whole lesson to work on the battery monitor from the start. A single lithium cell ranges from 4.2 V
+      (full) to about 3.0 V (empty). Assume, for this example, that the ADC is used with a setting whose accurate range
+      extends to 2.4 V. Look up the real figure for your chip.
 
-      - Scale: 4.2 V must map to no more than 2.4 V. A divider with equal resistors gives 2.1 V at full and 1.5 V at empty,
-        comfortably mid-range.
-      - Divider current: with 2 × 100 kΩ the divider draws 4.2 V / 200 kΩ = 21 µA continuously. Acceptable for many devices;
-        for very low-power designs, switch the divider with a MOSFET.
-      - Source impedance: 100 kΩ ∥ 100 kΩ = 50 kΩ, far too high for direct sampling. Add 100 nF at the pin.
-      - Firmware: take 16 or more samples, average, convert with the calibration API to millivolts, multiply by 2.
-      - Tolerance: with two equal 1 % resistors the worst case (one high, one low) moves the ratio by 1 %, about 40 mV
-        at 4.2 V. A one-point calibration against a multimeter removes most of it.`,
+      We'll go through the design decisions in order:
+
+      - **Scale.** 4.2 V must map to no more than 2.4 V. A divider with equal resistors halves the voltage, giving 2.1 V
+        at full and 1.5 V at empty, which is comfortably mid-range.
+      - **Divider current.** With 2 × 100 kΩ the divider draws 4.2 V / 200 kΩ = 21 µA continuously. That's acceptable for
+        many devices. For very low-power designs, switch the divider with a MOSFET.
+      - **Source impedance.** The pin sees 100 kΩ ∥ 100 kΩ = 50 kΩ, which is far too high for direct sampling. Add 100 nF
+        at the pin.
+      - **Firmware.** Take 16 or more samples, average them, convert to millivolts with the calibration API, and
+        multiply by 2 to undo the divider.
+      - **Tolerance.** With two equal 1 % resistors, the worst case (one high, one low) moves the ratio by 1 %, which is
+        about 40 mV at 4.2 V. A one-point calibration against a multimeter removes most of it.`,
 
       {
         t: 'widget',
         name: 'voltage-divider',
         props: { challenge: 'adc-battery' },
         caption:
-          'The same design problem with a different battery: a 9 V block that reads up to 9.6 V when fresh, into an idealised 12-bit ADC that measures 0 to 3.3 V. Scale it into range without wasting battery current, and see the code the ADC returns. (A real ESP32 ADC input has a narrower accurate range, as described above.)',
+          'Here is the same design problem with a different battery: a 9 V block that reads up to 9.6 V when fresh, feeding an idealised 12-bit ADC that measures 0 to 3.3 V. Scale it into range without wasting battery current, and see the code the ADC returns. (A real ESP32 ADC input has a narrower accurate range, as described above.)',
       },
 
       {
         t: 'exercise',
         prompt: `A 10-bit ADC uses a 3.3 V reference. It returns the code 512. What input voltage does that represent, in volts?`,
-        hints: [`One LSB is Vref / 2^N = 3.3 / 1024.`, `Vin ≈ code × LSB.`],
-        solution: `LSB = 3.3 / 1024 = 3.223 mV. Vin = 512 × 3.223 mV = **1.65 V**: half the codes, half the reference. More precisely, code 512 covers inputs from 1.650 V up to 1.653 V; the converter cannot distinguish within that step.`,
+        hints: [
+          `Start with the size of one step. One LSB is Vref / 2^N = 3.3 / 1024.`,
+          `Then count the steps: Vin ≈ code × LSB.`,
+        ],
+        solution: `LSB = 3.3 / 1024 = 3.223 mV. Vin = 512 × 3.223 mV = **1.65 V**. That makes sense: half the codes correspond to half the reference. To be more precise, code 512 covers inputs from 1.650 V up to 1.653 V, and the converter can't distinguish between voltages within that step.`,
         answer: { type: 'number', value: 1.65, tol: 0.01, unit: 'V' },
       },
 
       {
         t: 'callout',
         kind: 'mistake',
-        md: `**Averaging to fix an error that is not noise.** Averaging reduces random noise. It does nothing for an offset, a gain error from a wrong reference value, non-linearity, or an input sagging because of source impedance: you get a very stable wrong answer. Separate the errors first: is the reading *noisy* (varies between samples) or *inaccurate* (steadily off compared with a multimeter)? They have different cures.`,
+        md: `**Averaging to fix an error that is not noise.** Averaging reduces random noise. It does nothing for an offset, a gain error from a wrong reference value, non-linearity, or an input sagging because of source impedance. In those cases you get a very stable wrong answer. So separate the errors first. Is the reading *noisy* (it varies between samples) or *inaccurate* (it's steadily off compared with a multimeter)? The two have different cures.`,
       },
 
       {
         t: 'callout',
         kind: 'decision',
         title: 'Design choice: how many bits do you need?',
-        md: `Work backwards from the quantity. A battery gauge with 50 mV steps over a 4.2 V range needs about 84 steps: 7 bits. A temperature reading to 0.1 °C over 100 °C needs 1000 steps: 10 bits, plus margin for noise, so 12. Asking for more resolution than the noise and reference accuracy support only produces more digits of noise. Spend the effort on the reference, filtering and layout before reaching for a higher-resolution part.`,
+        md: `Work backwards from the quantity you're measuring. A battery gauge with 50 mV steps over a 4.2 V range needs about 84 steps, which is 7 bits. A temperature reading to 0.1 °C over 100 °C needs 1000 steps. That's 10 bits, plus margin for noise, so 12. If you ask for more resolution than the noise and reference accuracy support, all you get is more digits of noise. Spend the effort on the reference, filtering and layout before you reach for a higher-resolution part.`,
       },
 
-      `## DACs
+      `## DACs: going from a number back to a voltage
 
-      A **digital-to-analog converter** does the reverse: Vout = code / 2^N × Vref. The same LSB arithmetic applies. Its
-      output is a staircase, one step per update, which is smoothed by a low-pass filter (a reconstruction filter) for the
-      same reason an ADC needs an anti-aliasing filter.
+      A **digital-to-analog converter** (DAC) does the reverse of an ADC: Vout = code / 2^N × Vref. The same LSB
+      arithmetic applies.
 
-      A DAC output usually cannot drive a load: it is intended to feed a high-impedance input, and needs a buffer amplifier
+      Its output is a staircase, one step per update. A low-pass filter (called a **reconstruction filter**) smooths the
+      steps, for the same reason an ADC needs an anti-aliasing filter.
+
+      A DAC output usually can't drive a load. It's intended to feed a high-impedance input, and needs a buffer amplifier
       for anything else.
 
-      Not every microcontroller has one. The original ESP32 has two 8-bit DAC channels; several later ESP32-family chips
-      have none. Check the peripheral list for your chip. Where there is no DAC, or 8 bits is too coarse, the usual
-      substitutes are PWM followed by a low-pass filter (next lesson) or an external DAC on I2C or SPI.`,
+      Not every microcontroller has a DAC. The original ESP32 has two 8-bit DAC channels, and several later ESP32-family
+      chips have none, so check the peripheral list for your chip. Where there's no DAC, or 8 bits is too coarse, the
+      usual substitutes are PWM followed by a low-pass filter (next lesson) or an external DAC on I2C or SPI.`,
 
-      `## Harder application`,
+      `## A harder case: interference above the Nyquist frequency`,
 
       {
         t: 'exercise',
         prompt: `A vibration sensor is sampled at 2000 samples per second. A motor nearby adds interference at 1700 Hz, and there is no anti-aliasing filter. At what frequency does the interference appear in the sampled data, in hertz?`,
-        hints: [`The Nyquist frequency is 1000 Hz, so 1700 Hz cannot be represented.`, `It folds to |f − fs|.`],
-        solution: `|1700 − 2000| = **300 Hz**. The data contains a strong 300 Hz component that looks exactly like a real vibration. It cannot be removed in software, because genuine 300 Hz vibration would look identical. The cure belongs before the ADC: a low-pass filter with a cutoff well below 1000 Hz, steep enough to suppress 1700 Hz, or a higher sample rate so that the interference falls below Nyquist and can be filtered digitally.`,
+        hints: [
+          `The Nyquist frequency is half the sample rate, 1000 Hz, so 1700 Hz can't be represented as itself.`,
+          `It folds down to |f − fs|.`,
+        ],
+        solution: `|1700 − 2000| = **300 Hz**. The data contains a strong 300 Hz component that looks exactly like a real vibration. You can't remove it in software, because genuine 300 Hz vibration would look identical. The cure belongs before the ADC. Either fit a low-pass filter with a cutoff well below 1000 Hz, steep enough to suppress 1700 Hz, or raise the sample rate so that the interference falls below Nyquist and can be filtered digitally.`,
         answer: { type: 'number', value: 300, tol: 2, unit: 'Hz' },
       },
 
@@ -994,12 +1065,15 @@ export default [
         q: 'A 12-bit ADC with a 2.5 V reference has an LSB of approximately:',
         kind: 'concept',
         choices: [
-          { t: '0.61 mV', ok: true, why: '2.5 V divided into 4096 steps.' },
+          { t: '0.61 mV', ok: true, why: `One LSB is the reference divided by the number of steps: 2.5 V into 4096.` },
           {
             t: '208 mV',
-            why: 'This divides the reference by the number of bits. The number of steps is two to the power of the bits.',
+            why: `This divides the reference by the number of bits. The number of steps is two to the power of the bits.`,
           },
-          { t: '2.5 mV', why: 'This would be a division into 1000 steps, which matches neither 10 nor 12 bits.' },
+          {
+            t: '2.5 mV',
+            why: `This would be the reference divided into 1000 steps, and that count matches neither 10 nor 12 bits.`,
+          },
         ],
       },
       {
@@ -1009,15 +1083,15 @@ export default [
           {
             t: 'Higher than before, because the reference fell',
             ok: true,
-            why: 'The code is the ratio of input to reference. Lower the reference and the ratio rises, though the input did not move.',
+            why: `The code is the ratio of input to reference. When the reference drops, the ratio rises, even though the input didn't move.`,
           },
           {
             t: 'Lower than before, because the supply dropped',
-            why: 'The input did not drop. Only the reference it is compared against did, which increases the ratio.',
+            why: `The input didn't drop. Only the reference it's compared against did, so think about what that does to the ratio.`,
           },
           {
             t: 'The same as before, because the input voltage did not change',
-            why: 'An ADC does not measure volts directly. It measures the input relative to the reference, so a reference change alters the code.',
+            why: `An ADC doesn't measure volts directly. It measures the input relative to the reference, so a change in the reference alters the code.`,
           },
         ],
       },
@@ -1028,15 +1102,15 @@ export default [
           {
             t: 'More than 8 kHz',
             ok: true,
-            why: 'The sample rate must exceed twice the highest frequency present, and practical filters need margin beyond that.',
+            why: `The sample rate must exceed twice the highest frequency present, and practical filters need margin beyond that.`,
           },
           {
             t: '4 kHz',
-            why: 'Sampling at the signal frequency takes one sample per cycle, which shows a constant value and no waveform.',
+            why: `Sampling at the signal frequency takes one sample per cycle. That shows a constant value and no waveform.`,
           },
           {
             t: '2 kHz',
-            why: 'Halving goes the wrong way. Half the sample rate is the highest frequency that can be represented.',
+            why: `Halving goes the wrong way. Half the sample rate is the highest frequency that can be represented.`,
           },
         ],
       },
@@ -1047,15 +1121,15 @@ export default [
           {
             t: 'Add a capacitor of around 100 nF from the pin to ground',
             ok: true,
-            why: 'The sampling capacitor cannot charge through 500 kΩ in the acquisition time. A local reservoir supplies that charge instantly.',
+            why: `The sampling capacitor can't charge through 500 kΩ in the acquisition time. A local reservoir supplies that charge instantly.`,
           },
           {
             t: 'Average a larger number of samples in software',
-            why: 'Each sample suffers the same incomplete charging, so the average is just as low. This is a systematic error, not noise.',
+            why: `Every sample suffers the same incomplete charging, so the average is as low as each one. This is a systematic error, and averaging only helps with noise.`,
           },
           {
             t: 'Increase the ADC resolution setting',
-            why: 'Finer steps report the same wrong voltage in more detail. The input is not settling, whatever the resolution.',
+            why: `Finer steps report the same wrong voltage in more detail. The input isn't settling, whatever the resolution.`,
           },
         ],
       },
@@ -1066,15 +1140,15 @@ export default [
           {
             t: 'The reference differs from chip to chip and the response is not perfectly linear',
             ok: true,
-            why: 'Factory-measured values in eFuse let the driver map raw codes to millivolts for the individual chip.',
+            why: `Factory-measured values in eFuse let the driver map raw codes to millivolts for the individual chip.`,
           },
           {
             t: 'Multiplication and division are too slow on the processor for every ADC sample',
-            why: 'A multiply and divide take well under a microsecond. Calibration exists for accuracy, not speed.',
+            why: `A multiply and a divide take well under a microsecond. Calibration is there to improve accuracy, and speed has nothing to do with it.`,
           },
           {
             t: 'To correct the small error between dividing by 4095 and dividing by 4096 in the formula',
-            why: 'That difference is one part in 4096, about a quarter of a millivolt per volt. The errors that calibration corrects are a hundred times larger.',
+            why: `That difference is one part in 4096, about a quarter of a millivolt per volt. The errors that calibration corrects are a hundred times larger.`,
           },
         ],
       },
@@ -1082,12 +1156,12 @@ export default [
         q: 'An 8-bit DAC with a 3.3 V reference is asked for code 128. Its output, unloaded, is about:',
         kind: 'circuit',
         choices: [
-          { t: '1.65 V', ok: true, why: '128 of 256 steps is half the reference.' },
+          { t: '1.65 V', ok: true, why: `128 out of 256 steps is half the reference.` },
           {
             t: '1.28 V',
-            why: 'The code is not in hundredths of a volt. It is a fraction of the reference: code over 256.',
+            why: `The code isn't a voltage in hundredths of a volt. It's a fraction of the reference: the code over 256.`,
           },
-          { t: '3.3 V', why: 'Full scale needs the maximum code. 128 is the midpoint.' },
+          { t: '3.3 V', why: `Full scale needs the maximum code. 128 is the midpoint of the code range.` },
         ],
       },
     ],
@@ -1103,27 +1177,33 @@ export default [
     blocks: [
       `## What PWM is for
 
-      Pulse-width modulation lets a digital pin deliver a variable average power and carry information in the timing of
-      its pulses. A GPIO has two states, 0 V and 3.3 V, and no "1 V" setting, so PWM is how a microcontroller runs an LED
-      at 30 % brightness, a motor at half speed or a servo held at a precise angle. Dropping voltage in a resistor would
-      work for the LED but wastes power as heat, and for a motor the heat would be considerable.`,
+      A GPIO has two states, 0 V and 3.3 V. There's no "1 V" setting. So how does a microcontroller run an LED at 30 %
+      brightness, a motor at half speed, or a servo held at a precise angle?
 
-      `## Pulse-width modulation
+      You could drop the extra voltage in a resistor. That would work for the LED, but it wastes power as heat, and for a
+      motor the heat would be considerable.
 
-      **PWM** switches the output fully on and fully off, fast, and varies the proportion of time spent on.
+      The usual answer is **pulse-width modulation**, or PWM. It lets a digital pin deliver a variable average power, and
+      it can also carry information in the timing of its pulses. This lesson covers both uses.`,
 
-      - **Period** T: the time for one on-off cycle. **Frequency** f = 1 / T.
-      - **Duty cycle** D: the fraction of each period the output is high, 0 to 100 %.
+      `## How pulse-width modulation works
 
-      The **average** voltage of the waveform is
+      **PWM** switches the output fully on and fully off, fast, and varies the proportion of time it spends on. Two
+      quantities describe the waveform:
+
+      - **Period** T: the time for one on-off cycle. The **frequency** is f = 1 / T.
+      - **Duty cycle** D: the fraction of each period the output is high, from 0 to 100 %.
+
+      If the output is high for the fraction D of the time, then the **average** voltage of the waveform is
 
       **V avg = D × V high**
 
-      Why switching instead of reducing the voltage? Recall the transistor lesson: a switch that is fully on or fully off
-      dissipates almost nothing. PWM delivers a variable average power through a switch that is never in the lossy
+      Why switch instead of reducing the voltage? Think back to the transistor lesson: a switch that is fully on or fully
+      off dissipates almost nothing. PWM delivers a variable average power through a switch that is never in the lossy
       in-between state.
 
-      Whether the load responds to the average depends on the load being slow compared with the PWM period:
+      There's one condition. The load only responds to the average if it's slow compared with the PWM period, so that
+      something smooths out the individual pulses. What does the smoothing depends on the load:
 
       | Load | What does the averaging | Suitable PWM frequency |
       |---|---|---|
@@ -1134,28 +1214,32 @@ export default [
 
       `## On real hardware: a counter and a comparator
 
-      A PWM peripheral is a timer. A counter counts clock ticks from 0 up to a maximum and wraps. A compare register holds a
-      threshold. The output is high while the counter is below the threshold.
+      So how does the chip produce this waveform? A PWM peripheral is a timer. It has two parts:
 
-      - the counter's maximum sets the **period**
-      - the compare value sets the **duty**
+      - A counter counts clock ticks from 0 up to a maximum and then wraps back to 0. The counter's maximum sets the
+        **period**.
+      - A compare register holds a threshold. The output is high while the counter is below the threshold, so the compare
+        value sets the **duty**.
 
-      The number of distinct duty values is the number of counts in a period. This creates a trade-off between frequency and
-      **resolution**:
+      This design has a consequence. The number of distinct duty values you can choose is the number of counts in a
+      period. A higher frequency means a shorter period with fewer counts in it, so there's a trade-off between frequency
+      and **resolution**:
 
       **steps per period = timer clock frequency / PWM frequency**, and **bits of resolution = log2(steps)**
 
-      With an 80 MHz timer clock, 5 kHz PWM gives 16 000 counts per period: 13 bits. At 40 kHz there are 2000 counts: just
-      under 11 bits. You cannot have both a very high frequency and very fine steps from the same clock. The ESP32 LEDC
-      peripheral works this way: you choose a frequency and a duty resolution in bits, and the driver reports an error if the
-      clock cannot provide the combination.`,
+      Let's try it with an 80 MHz timer clock. 5 kHz PWM gives 16 000 counts per period, which is 13 bits. At 40 kHz
+      there are only 2000 counts, which is a little under 11 bits. You can't have both a very high frequency and very
+      fine steps from the same clock.
+
+      The ESP32 LEDC peripheral works this way. You choose a frequency and a duty resolution in bits, and the driver
+      reports an error if the clock can't provide the combination.`,
 
       {
         t: 'widget',
         name: 'pwm-lab',
         props: { freq: 1000, duty: 30, bits: 10 },
         caption:
-          'Vary duty and frequency. Watch the average voltage and the effect on the LED and motor. Then raise the frequency until the available resolution drops.',
+          'Vary the duty and the frequency, and watch the average voltage and the effect on the LED and motor. Then raise the frequency until the available resolution drops.',
       },
 
       {
@@ -1164,7 +1248,7 @@ export default [
         choices: [
           {
             t: 'It becomes ten times brighter',
-            why: `The LED is still on for 30 % of the time. Ten times as many pulses each last a tenth as long.`,
+            why: `The LED is still on for 30 % of the time. There are ten times as many pulses, but each one lasts a tenth as long.`,
           },
           {
             t: 'It stays the same',
@@ -1176,56 +1260,64 @@ export default [
             why: `Each pulse is shorter, but there are proportionally more of them, so the total on-time per second is unchanged.`,
           },
         ],
-        reveal: `Brightness follows duty, not frequency. Frequency is chosen for side effects: flicker, audible whine, switching losses, and available resolution. One caution: perceived brightness is not linear with duty. The eye responds roughly logarithmically, so 50 % duty looks much more than half as bright, and smooth fades need a correction curve in firmware.`,
+        reveal: `Brightness follows duty, and frequency doesn't affect it. You choose the frequency for its side effects: flicker, audible whine, switching losses, and available resolution. One caution: perceived brightness is not linear with duty. The eye responds roughly logarithmically, so 50 % duty looks much more than half as bright, and smooth fades need a correction curve in firmware.`,
       },
 
       `## From PWM to an analog voltage
 
-      An RC low-pass filter passes the DC component of the PWM waveform, which is the average, and attenuates the switching
-      frequency. What is left of the switching is **ripple**.
+      The table above listed "analog voltage" as a load where you add the smoothing yourself. Here's how that works.
+
+      An RC low-pass filter passes the DC component of the PWM waveform, which is the average, and attenuates the
+      switching frequency. It doesn't remove the switching completely. What's left of it is called **ripple**: a small
+      wobble on top of the steady output.
 
       For an RC filter whose time constant is much longer than the PWM period, the peak-to-peak ripple is approximately
 
       **ΔV ≈ V high × D × (1 − D) / (f × R × C)**
 
-      worst at 50 % duty. To make the ripple small you need f × R × C to be large: either a higher PWM frequency or a slower
-      filter. A slower filter responds more slowly when you change the duty. This is the same noise-against-speed trade as
-      every filter.`,
+      The ripple is worst at 50 % duty. To make it small you need f × R × C to be large, which means either a higher PWM
+      frequency or a slower filter. But a slower filter also responds more slowly when you change the duty. This is the
+      same noise-against-speed trade that every filter makes.`,
 
-      `## Worked example
+      `## Worked example: ripple and settling for a filtered PWM output
 
-      3.3 V PWM at 5 kHz, filtered by R = 10 kΩ and C = 1 µF, at 50 % duty.
+      Take 3.3 V PWM at 5 kHz, filtered by R = 10 kΩ and C = 1 µF, at 50 % duty. We'll work out what comes out of the
+      filter.
 
-      - Average: 0.5 × 3.3 = 1.65 V.
-      - R × C = 10 ms, which is 50 PWM periods: the approximation holds.
-      - Ripple: 3.3 × 0.5 × 0.5 / (5000 × 0.01) = 0.825 / 50 = **16.5 mV** peak-to-peak.
-      - Settling after a duty change: about 5 τ = 50 ms.
+      - **Average.** 0.5 × 3.3 = 1.65 V.
+      - **Is the formula valid here?** R × C = 10 ms, which is 50 PWM periods. That's much longer than one period, so the
+        approximation holds.
+      - **Ripple.** 3.3 × 0.5 × 0.5 / (5000 × 0.01) = 0.825 / 50 = **16.5 mV** peak-to-peak.
+      - **Settling after a duty change.** About 5 τ = 50 ms.
 
       Raising the PWM frequency to 50 kHz would cut the ripple to 1.65 mV with the same settling time, at the cost of
       resolution.
 
-      The filter output has 10 kΩ of source resistance, so it can only feed a high-impedance input. To drive a load, buffer it
-      with an op-amp.`,
+      One more thing to watch: the filter output has 10 kΩ of source resistance, so it can only feed a high-impedance
+      input. To drive a load, buffer it with an op-amp.`,
 
       {
         t: 'exercise',
         prompt: `A 3.3 V PWM output runs at 25 % duty. What is its average voltage?`,
-        hints: [`V avg = D × V high, with D as a fraction.`],
-        solution: `0.25 × 3.3 = **0.825 V**. A multimeter on the DC range would show about this value on the raw PWM pin, because it averages too.`,
+        hints: [`Use V avg = D × V high, and write D as a fraction (25 % is 0.25).`],
+        solution: `0.25 × 3.3 = **0.825 V**. A multimeter on the DC range would show about this value on the raw PWM pin, because the meter averages too.`,
         answer: { type: 'number', value: 0.825, tol: 0.01, unit: 'V' },
       },
 
       `## Servo pulses: information in the pulse width
 
-      A hobby servo also takes a pulse train, but uses it differently. It does not average the signal. It **measures the
-      width of each pulse** and treats that width as a position command.
+      That covers PWM as a way to deliver power. The second use is carrying information, and the hobby servo is the
+      standard example.
+
+      A servo also takes a pulse train, but it uses it differently. It doesn't average the signal. It **measures the
+      width of each pulse** and treats that width as a position command. The nominal signal is:
 
       - one pulse about every 20 ms (50 Hz)
       - about 1.0 ms wide for one end of travel, 1.5 ms for centre, 2.0 ms for the other end
 
-      Those are nominal figures; real servos vary, and many accept a wider range. Check the servo's documentation and
-      approach the end stops carefully, because a servo driven against its mechanical limit stalls and draws its full stall
-      current.`,
+      Those are nominal figures. Real servos vary, and many accept a wider range. Check the servo's documentation and
+      approach the end stops carefully, because a servo driven against its mechanical limit stalls and draws its full
+      stall current.`,
 
       {
         t: 'figure',
@@ -1233,39 +1325,42 @@ export default [
         caption: 'The servo reads the width of each pulse. The repetition rate matters much less than the width.',
       },
 
-      `Two electrical points about servos and motors:
+      `There are two electrical points to remember about servos and motors:
 
-      - The signal wire is logic level and draws almost no current. The power wire draws hundreds of milliamps and up to an
-        amp or more when the servo starts or stalls. Power servos from a supply sized for that, not from a microcontroller
-        board's 3.3 V pin, and connect the grounds.
-      - Because the useful range is 1 to 2 ms out of 20 ms, only 5 % of the duty range carries information. Timer resolution
-        matters more than you would expect.`,
+      - The signal wire is logic level and draws almost no current. The power wire is a different matter: it draws
+        hundreds of milliamps, and up to an amp or more when the servo starts or stalls. Power servos from a supply sized
+        for that, not from a microcontroller board's 3.3 V pin, and connect the grounds.
+      - The useful range is 1 to 2 ms out of 20 ms, so only 5 % of the duty range carries information. That makes timer
+        resolution matter more than you'd expect, as the next exercise shows.`,
 
       {
         t: 'exercise',
         prompt: `A PWM timer is set to 50 Hz with 14-bit resolution (16 384 counts per 20 ms period). What compare value produces a 1.5 ms pulse? Round to the nearest whole count.`,
-        hints: [`What fraction of the 20 ms period is 1.5 ms?`, `Multiply that fraction by 16 384.`],
-        solution: `1.5 / 20 = 0.075. 0.075 × 16 384 = 1228.8, so **1229**. The whole travel from 1.0 ms to 2.0 ms spans 819 to 1638: about 819 steps. With 8-bit resolution the same travel would span only 13 steps, which is why servo control uses a high-resolution timer setting.`,
+        hints: [
+          `Start with the pulse as a share of the period. What fraction of 20 ms is 1.5 ms?`,
+          `The compare value is the same fraction of the counts, so multiply that fraction by 16 384.`,
+        ],
+        solution: `1.5 / 20 = 0.075, and 0.075 × 16 384 = 1228.8, so the answer is **1229**. The whole travel from 1.0 ms to 2.0 ms spans compare values 819 to 1638, which is about 819 steps. With 8-bit resolution the same travel would span only 13 steps. That's why servo control uses a high-resolution timer setting.`,
         answer: { type: 'number', value: 1229, tol: 1.5 },
       },
 
       {
         t: 'callout',
         kind: 'mistake',
-        md: `**Driving a motor with PWM and no flyback diode, or a slow one.** With PWM the switch opens thousands of times a second, and every opening produces an inductive kick. The diode conducts on every cycle and must be fast: a Schottky or fast-recovery type, rated for the motor current. The gate pull-down from the transistor lesson matters too, since a PWM pin is undriven until the timer is configured.`,
+        md: `**Driving a motor with PWM and no flyback diode, or a slow one.** With PWM the switch opens thousands of times a second, and every opening produces an inductive kick. So the diode conducts on every cycle, and it must be fast: a Schottky or fast-recovery type, rated for the motor current. The gate pull-down from the transistor lesson matters here too, because a PWM pin is undriven until the timer is configured.`,
       },
 
       {
         t: 'callout',
         kind: 'decision',
         title: 'Design choice: picking a PWM frequency',
-        md: `Too low: visible flicker, audible whine from motors and inductors (the audible band runs to about 20 kHz), large ripple after a filter. Too high: fewer resolution bits from the timer, more energy lost in each switching transition, and gate-drive current from the GPIO becomes significant. Typical choices: 1 to 5 kHz for LEDs with 10 to 13 bits; about 20 kHz for motors; 50 Hz with the highest resolution available for servos; as high as the timer allows for PWM-as-DAC.`,
+        md: `If the frequency is too low, you get visible flicker, audible whine from motors and inductors (the audible band runs to about 20 kHz), and large ripple after a filter. If it's too high, you get fewer resolution bits from the timer, more energy lost in each switching transition, and the gate-drive current from the GPIO becomes significant. Typical choices are 1 to 5 kHz for LEDs with 10 to 13 bits, about 20 kHz for motors, 50 Hz with the highest resolution available for servos, and as high as the timer allows for PWM-as-DAC.`,
       },
 
       `## Modulation in general
 
-      **Modulation** means varying some property of a signal to carry information. PWM varies pulse width. Others you will
-      meet:
+      PWM is one member of a larger family. **Modulation** means varying some property of a signal to carry information.
+      PWM varies pulse width. Here are others you'll meet:
 
       | Scheme | What varies | Where you meet it |
       |---|---|---|
@@ -1275,18 +1370,24 @@ export default [
       | FSK | The carrier frequency is shifted between values | Bluetooth Low Energy, many sub-GHz radios |
       | PSK / QAM | The carrier phase, or phase and amplitude together | Wi-Fi |
 
-      Infrared remote control shows why a carrier is useful. Sunlight and lamps contain plenty of infrared, mostly steady or
-      at mains frequency. A receiver that only responds to infrared flashing at about 38 kHz ignores all of that. The data
-      bits are then sent by turning the 38 kHz carrier on and off. An MCU generates the carrier with a PWM timer at 38 kHz
-      and gates it under software or peripheral control.`,
+      Several of these use a **carrier**: a steady wave at a fixed frequency that the data is impressed on. Infrared
+      remote control shows why a carrier is useful.
 
-      `## Harder application`,
+      Sunlight and lamps contain plenty of infrared, mostly steady or at mains frequency. A receiver that only responds
+      to infrared flashing at about 38 kHz ignores all of that. The data bits are then sent by turning the 38 kHz carrier
+      on and off. An MCU generates the carrier with a PWM timer at 38 kHz and gates it under software or peripheral
+      control.`,
+
+      `## A harder case: how good can a PWM "DAC" be?`,
 
       {
         t: 'exercise',
         prompt: `You want PWM-as-DAC with at most 5 mV peak-to-peak ripple at 50 % duty from a 3.3 V output, using a filter with R × C = 2 ms (so it settles in about 10 ms). What minimum PWM frequency is required, in kHz?`,
-        hints: [`Rearrange ΔV ≈ V × D × (1 − D) / (f × RC) for f.`, `f = 3.3 × 0.25 / (0.005 × 0.002).`],
-        solution: `f = 0.825 / (0.005 × 0.002) = 82 500 Hz = **82.5 kHz**. With an 80 MHz timer clock that leaves 80 000 000 / 82 500 ≈ 970 counts per period, a little under 10 bits. So this "DAC" has about 10-bit resolution, 5 mV ripple and 10 ms settling. To do better on all three at once you need a second filter stage or a real DAC.`,
+        hints: [
+          `You know the ripple you can accept and you want the frequency, so rearrange ΔV ≈ V × D × (1 − D) / (f × RC) for f.`,
+          `With the numbers in: f = 3.3 × 0.25 / (0.005 × 0.002).`,
+        ],
+        solution: `f = 0.825 / (0.005 × 0.002) = 82 500 Hz = **82.5 kHz**. Now check what that costs in resolution. With an 80 MHz timer clock it leaves 80 000 000 / 82 500 ≈ 970 counts per period, a little under 10 bits. So this "DAC" has about 10-bit resolution, 5 mV ripple and 10 ms settling. To do better on all three at once you need a second filter stage or a real DAC.`,
         answer: { type: 'number', value: 82.5, tol: 1.5, unit: 'kHz' },
       },
 
@@ -1319,15 +1420,15 @@ export default [
           {
             t: '500 Hz and 1.25 V',
             ok: true,
-            why: 'Frequency is 1 / 2 ms. Duty is 0.5 / 2 = 25 %, and a quarter of 5 V is 1.25 V.',
+            why: `The frequency is 1 / 2 ms. The duty is 0.5 / 2 = 25 %, and a quarter of 5 V is 1.25 V.`,
           },
           {
             t: '2 kHz and 1.25 V',
-            why: 'The duty is right, but the frequency comes from the whole period, not from the high time.',
+            why: `The duty is right, but the frequency comes from the whole period. This figure was worked out from the high time alone.`,
           },
           {
             t: '500 Hz and 2.5 V',
-            why: 'The frequency is right, but the output is high for a quarter of the period, not half.',
+            why: `The frequency is right, but check the duty again: compare the 0.5 ms high time with the full 2 ms period.`,
           },
         ],
       },
@@ -1338,15 +1439,15 @@ export default [
           {
             t: 'The transistor is always fully on or fully off, wasting little in either',
             ok: true,
-            why: 'A resistor continuously converts the unwanted share of the power into heat. A switch does not.',
+            why: `A resistor continuously converts the unwanted share of the power into heat. A switch that's fully on or fully off doesn't.`,
           },
           {
             t: 'PWM raises the motor supply voltage, so less current is needed for the same power',
-            why: 'PWM never exceeds the supply. It reduces the average by spending part of the time off.',
+            why: `PWM never exceeds the supply. It reduces the average by spending part of the time off.`,
           },
           {
             t: 'Resistors of any practical size cannot carry motor currents without burning out',
-            why: 'Power resistors can. The objection is the energy they waste, not their ability to carry current.',
+            why: `Power resistors can carry motor currents. The objection to them is the energy they waste.`,
           },
         ],
       },
@@ -1357,15 +1458,15 @@ export default [
           {
             t: 'Duty-cycle resolution: a tenth as many counter steps per period',
             ok: true,
-            why: 'Steps per period equal the clock frequency divided by the PWM frequency.',
+            why: `The steps per period equal the clock frequency divided by the PWM frequency, so ten times the frequency leaves a tenth of the steps.`,
           },
           {
             t: 'Average output voltage: at the same duty it falls to a tenth',
-            why: 'The average depends only on the duty cycle and the high level, not on frequency.',
+            why: `The average depends only on the duty cycle and the high level. Frequency doesn't appear in it.`,
           },
           {
             t: 'Nothing: frequency and resolution are set independently by different registers',
-            why: 'Both come from the same counter. A shorter period contains fewer clock ticks to choose a compare value from.',
+            why: `Both come from the same counter. A shorter period contains fewer clock ticks to choose a compare value from.`,
           },
         ],
       },
@@ -1376,15 +1477,15 @@ export default [
           {
             t: 'Stays put, because it responds to pulse width, not duty cycle',
             ok: true,
-            why: 'The duty changed from 7.5 % to 10 %, but the servo measures the width of each pulse and that is unchanged.',
+            why: `The duty changed from 7.5 % to 10 %, but the servo measures the width of each pulse, and that hasn't changed.`,
           },
           {
             t: 'Moves towards one end, because the duty cycle increased from 7.5 % to 10 %',
-            why: 'A device that averaged the signal would respond that way. A servo times each pulse instead.',
+            why: `A device that averaged the signal would respond that way. A servo times each pulse instead.`,
           },
           {
             t: 'Stops working, because only exactly 50 Hz is accepted',
-            why: 'Typical servos accept a range of repetition rates. The pulse width carries the command.',
+            why: `Typical servos accept a range of repetition rates. The command is carried by the pulse width.`,
           },
         ],
       },
@@ -1395,15 +1496,15 @@ export default [
           {
             t: 'Raise the PWM frequency',
             ok: true,
-            why: 'Ripple falls as f × RC grows, and the settling time depends only on RC, which is unchanged.',
+            why: `Ripple falls as f × RC grows. The settling time depends only on RC, and that hasn't changed.`,
           },
           {
             t: 'Increase the capacitor',
-            why: 'That reduces ripple but lengthens the time constant, so the output follows duty changes more slowly.',
+            why: `That does reduce the ripple, but it also lengthens the time constant, so the output follows duty changes more slowly.`,
           },
           {
             t: 'Increase the duty cycle',
-            why: 'Duty sets the output level you are trying to produce. It is not free to change, and ripple peaks at mid-scale anyway.',
+            why: `Duty sets the output level you're trying to produce, so you aren't free to change it. Ripple peaks at mid-scale anyway.`,
           },
         ],
       },
@@ -1414,15 +1515,15 @@ export default [
           {
             t: 'The receiver can filter for 38 kHz and ignore steady ambient infrared',
             ok: true,
-            why: 'Putting the information on a carrier moves it away from the frequencies where the interference lies.',
+            why: `Putting the information on a carrier moves it away from the frequencies where the interference lies.`,
           },
           {
             t: 'Infrared LEDs overheat if they stay on continuously for the length of a data bit',
-            why: 'They can. The carrier is there for noise rejection, not to protect the LED.',
+            why: `Overheating isn't the reason for the carrier. Think about what else in the room is producing infrared.`,
           },
           {
             t: 'A carrier makes the light travel further for the same LED power',
-            why: 'Range depends on optical power and receiver sensitivity. The carrier helps the receiver separate signal from background.',
+            why: `Range depends on optical power and receiver sensitivity. A carrier adds neither of those.`,
           },
         ],
       },
@@ -1440,99 +1541,113 @@ export default [
     blocks: [
       `## Why schematics and breadboards are taught together
 
-      A schematic states which terminals are connected, and a breadboard is one way to make those connections. Building
-      a circuit from a diagram, such as the "typical application circuit" of a few symbols and lines in a sensor's
-      datasheet, means translating between the two. When the result does not work, the fault can be in the understanding
-      of the circuit or in the construction, and the two are hard to tell apart. This lesson gives a method for reading
-      schematics as lists of connections, and a clear picture of what is joined inside a breadboard.`,
+      Picture the "typical application circuit" in a sensor's datasheet: a few symbols and lines. To build it you have to
+      translate between two things. A schematic states which terminals are connected, and a breadboard is one way to make
+      those connections.
+
+      When the result doesn't work, the fault can be in your understanding of the circuit or in your construction of it,
+      and the two are hard to tell apart. That's why these skills are taught together.
+
+      This lesson gives you a method for reading schematics as lists of connections, and a clear picture of what's joined
+      inside a breadboard.`,
 
       `## What a schematic tells you
 
-      A schematic shows **which terminals are electrically connected**. It says nothing about where parts physically sit or
-      how long the wires are.
+      A schematic shows **which terminals are electrically connected**. It says nothing about where parts physically sit
+      or how long the wires are.
 
       The central idea is the **net**: a set of points joined by conductors, all at the same voltage. Every line on a
-      schematic is part of a net. Building a circuit means reproducing every net: all the terminals on a net are joined to
-      each other, and nothing else is.
+      schematic is part of a net. So building a circuit means reproducing every net: all the terminals on a net are
+      joined to each other, and nothing else is joined to them.
 
-      Conventions:
+      To read the nets off a drawing you need to know its conventions:
 
       - A **dot** where lines meet means they are joined. Lines that cross with no dot are not connected.
-      - **Power and ground symbols** are nets too. Every ground symbol on the page is the same net, although no line joins
-        them. The same applies to every "3V3" symbol.
-      - A **net label** (a name written on a wire, such as SDA) connects that wire to every other wire with the same name,
-        again without a drawn line. Larger schematics rely on this heavily.
-      - **Reference designators** name parts: R1, C3, D2, Q1 (transistor), U1 (integrated circuit), J1 (connector), SW1.
-      - Values omit unit symbols and use the multiplier as a decimal point: 4k7 = 4.7 kΩ, 2R2 = 2.2 Ω, 100n = 100 nF,
-        4u7 = 4.7 µF.
+      - **Power and ground symbols** are nets too. Every ground symbol on the page is the same net, although no line
+        joins them. The same applies to every "3V3" symbol.
+      - A **net label** (a name written on a wire, such as SDA) connects that wire to every other wire with the same
+        name, again without a drawn line. Larger schematics rely on this heavily.
+      - **Reference designators** name the parts: R1, C3, D2, Q1 (transistor), U1 (integrated circuit), J1 (connector),
+        SW1.
+      - Values leave out unit symbols and use the multiplier as a decimal point: 4k7 = 4.7 kΩ, 2R2 = 2.2 Ω,
+        100n = 100 nF, 4u7 = 4.7 µF.
       - By habit, higher voltages are drawn towards the top, ground at the bottom, and signals flow left to right.
-      - An IC is drawn as a box with pins arranged for clarity, not as they are on the package. Pin *numbers* are printed by
-        each pin; use them with the package drawing in the datasheet.`,
+      - An IC is drawn as a box with its pins arranged for clarity, which is usually different from their order on the
+        package. Pin *numbers* are printed by each pin. Use them together with the package drawing in the datasheet.`,
 
       {
         t: 'figure',
         svg: figSymbols,
         caption:
-          'Symbols used in this course. Styles vary a little between drawing standards, but these are recognisable everywhere.',
+          'The symbols used in this course. Styles vary a little between drawing standards, but these are recognisable everywhere.',
       },
 
       `## How to read a schematic
 
-      1. **Find the power.** Where does each supply come in, what voltage, and which parts does it reach?
-      2. **Find the ground.** It is the reference for every voltage on the page.
-      3. **Identify the blocks.** Regulator, microcontroller, sensor, output driver. Most circuits are a few familiar blocks
-         joined together: a divider, an RC, a pull-up, a low-side switch.
+      With the conventions in hand, here's an order of work that suits almost any schematic:
+
+      1. **Find the power.** Where does each supply come in, at what voltage, and which parts does it reach?
+      2. **Find the ground.** It's the reference for every voltage on the page.
+      3. **Identify the blocks.** Look for the regulator, the microcontroller, the sensor, the output driver. Most
+         circuits are a few familiar blocks joined together: a divider, an RC, a pull-up, a low-side switch.
       4. **Trace each signal** from its source to its destination, naming every net it passes through.
-      5. **Ask what each part is for.** A resistor from a signal to 3V3 is a pull-up. A 100 nF capacitor from a supply pin to
-         ground is decoupling. A resistor in series with an LED limits current. If you cannot say why a part is there, you do
-         not yet understand the circuit.`,
+      5. **Ask what each part is for.** A resistor from a signal to 3V3 is a pull-up. A 100 nF capacitor from a supply pin
+         to ground is decoupling. A resistor in series with an LED limits current. If you can't say why a part is there,
+         you don't yet understand the circuit.`,
 
-      `## Inside a breadboard
+      `## What's connected inside a breadboard
 
-      A solderless breadboard holds parts in spring clips that are joined in a fixed pattern.`,
+      That's the schematic side. Now for the board you'll build on. A solderless breadboard holds parts in spring clips
+      that are joined in a fixed pattern, and you need to know that pattern before you can place a net on it.`,
 
       {
         t: 'figure',
         svg: figBreadboard,
         caption:
-          'Connections inside a typical breadboard. Coloured bars show holes that are joined. Check your own board with a meter.',
+          'The connections inside a typical breadboard. The coloured bars show which holes are joined. Check your own board with a meter.',
       },
 
-      `- **Terminal strips.** In the main area, each short column of five holes (a to e) is one connected strip. The column on
-        the other side of the centre gap (f to j) is a separate strip. Adjacent columns are not connected.
-      - **The centre gap** isolates the two halves. A DIP integrated circuit straddles it so that each pin gets its own strip.
+      `- **Terminal strips.** In the main area, each short column of five holes (a to e) is one connected strip. The column
+        on the other side of the centre gap (f to j) is a separate strip. Adjacent columns are not connected.
+      - **The centre gap** isolates the two halves. A DIP integrated circuit straddles it so that each pin gets its own
+        strip.
       - **Power rails.** The long rows along the edges are joined lengthwise, and are meant for supply and ground. The two
         rails on one side are separate from each other and from the rails on the other side.
       - **Split rails.** On many full-length boards, each power rail is broken in the middle. If the printed red and blue
-        lines have a gap, the rail has a gap. Parts in the far half get no power until you bridge the break with a jumper.
+        lines have a gap, the rail has a gap. Parts in the far half get no power until you bridge the break with a
+        jumper.
 
-      Check a new breadboard once with a multimeter on the continuity range: along a rail, across the middle of a rail, along
-      a column, and across the centre gap.
+      Check a new breadboard once with a multimeter on the continuity range: along a rail, across the middle of a rail,
+      along a column, and across the centre gap.
 
-      Two parts placed in the same strip are connected. Two leads of *one* part placed in the same strip are shorted together,
-      and the part does nothing: a common slip with resistors and buttons.`,
+      Two rules follow from the pattern. Two parts placed in the same strip are connected. And two leads of *one* part
+      placed in the same strip are shorted together, so the part does nothing. That second one is a common slip with
+      resistors and buttons.`,
 
       {
         t: 'callout',
         kind: 'hw',
-        md: `**Tactile push-buttons.** The common four-legged button has its legs joined in pairs internally: each pair is one side of the switch. Placed one way round on a breadboard it works; rotated a quarter turn, the two strips you are using are permanently joined and it reads as always pressed. Use legs that are diagonally opposite and the orientation no longer matters.`,
+        md: `**Tactile push-buttons.** The common four-legged button has its legs joined in pairs internally, and each pair is one side of the switch. Placed one way round on a breadboard, it works. Rotated a quarter turn, the two strips you're using are permanently joined and it reads as always pressed. If you use legs that are diagonally opposite, the orientation no longer matters.`,
       },
 
       `## From schematic to breadboard: a method
 
-      1. Wire the rails first: supply to the red rail, ground to the blue. Bridge split rails. Join the ground rails on both
-         sides if you use both.
+      Now we can put the two halves together. Work in this order:
+
+      1. Wire the rails first: supply to the red rail, ground to the blue. Bridge split rails. Join the ground rails on
+         both sides if you use both.
       2. Place the large parts (the MCU board, ICs) across the centre gap.
-      3. Go through the schematic **one net at a time**. For each net, put every terminal on that net into the same strip, or
-         join strips with a jumper. Tick the net off on a printed copy.
+      3. Go through the schematic **one net at a time**. For each net, put every terminal on that net into the same strip,
+         or join strips with a jumper. Tick the net off on a printed copy.
       4. Use consistent wire colours: red for supply, black for ground, other colours for signals.
-      5. Before applying power: check for shorts between supply and ground with the continuity range, and check the polarity
-         of every LED, diode, electrolytic capacitor and IC.
-      6. Power up with the load disconnected first if you can, and measure the rails before trusting anything else.
+      5. Before you apply power, check for shorts between supply and ground with the continuity range, and check the
+         polarity of every LED, diode, electrolytic capacitor and IC.
+      6. Power up with the load disconnected first if you can, and measure the rails before you trust anything else.
 
       ## Worked example: LED on a GPIO
 
-      Schematic: GPIO → R1 (330 Ω) → LED anode; LED cathode → GND. Three nets:
+      Let's apply step 3 to a small circuit. The schematic is: GPIO → R1 (330 Ω) → LED anode; LED cathode → GND. Count
+      the nets first. There are three, and the table places each one on the board:
 
       | Net | Terminals on it | On the breadboard |
       |---|---|---|
@@ -1540,12 +1655,13 @@ export default [
       | N1 (unnamed) | R1 end B, LED anode | R1 end B and the LED's long lead both in column 14 |
       | GND | LED cathode, MCU ground | LED's short lead in column 15; jumper from column 15 to the blue rail; blue rail to the MCU GND pin |
 
-      The resistor spans columns 10 to 14. The LED spans columns 14 and 15. No part has both leads in the same column.`,
+      Check the result against the rule from the last section. The resistor spans columns 10 to 14, and the LED spans
+      columns 14 and 15. No part has both leads in the same column.`,
 
       {
         t: 'predict',
         q: `On a breadboard, a resistor is inserted with both of its leads in the same five-hole column, in holes a and c. An LED is in series with it, correctly placed. What happens when power is applied?`,
-        reveal: `Both resistor leads sit on the same strip, so the strip shorts the resistor out: current takes the metal clip, not the resistor. The LED is effectively connected with no current limit and will be overdriven. The board looks right at a glance because all the parts are present. The way to catch this before power is to check each part against the rule "two leads, two different strips", and afterwards to measure the voltage across the resistor: 0 V across a resistor that should be carrying current means it is bypassed or no current is flowing.`,
+        reveal: `Both resistor leads sit on the same strip, so the strip shorts the resistor out. Current takes the metal clip and bypasses the resistor. The LED is effectively connected with no current limit and will be overdriven. The board looks right at a glance, because all the parts are present. To catch this before you apply power, check each part against the rule "two leads, two different strips". Afterwards, measure the voltage across the resistor: 0 V across a resistor that should be carrying current means it's bypassed or no current is flowing.`,
       },
 
       {
@@ -1553,58 +1669,60 @@ export default [
         name: 'breadboard',
         props: { challenge: 'led' },
         caption:
-          'Build the LED circuit: pin IO0 (the switched supply), current-limiting resistor, LED, ground. The virtual board is drawn a quarter-turn from the figure above: its five-hole strips are the numbered rows (a–e and f–j) and the rails run down the sides. The simulation shows current flow and flags shorts.',
+          'Build the LED circuit: pin IO0 (the switched supply), current-limiting resistor, LED, ground. The virtual board is drawn a quarter-turn from the figure above, so its five-hole strips are the numbered rows (a to e and f to j) and the rails run down the sides. The simulation shows current flow and flags shorts.',
       },
 
       {
         t: 'widget',
         name: 'breadboard',
         props: { challenge: 'divider' },
-        caption: 'Build a voltage divider that produces the requested output, and probe the midpoint.',
+        caption: 'Build a voltage divider that produces the requested output, then probe the midpoint to check it.',
       },
 
       {
         t: 'callout',
         kind: 'mistake',
-        md: `**Assuming the rail is powered along its whole length.** A circuit works at one end of the board and an identical one at the other end is dead. The rail is split in the middle. Measure the rail voltage *at the part that is not working*, not at the point where the supply enters.`,
+        md: `**Assuming the rail is powered along its whole length.** The symptom is that a circuit works at one end of the board and an identical one at the other end is dead. The cause is that the rail is split in the middle. Measure the rail voltage *at the part that isn't working*, not at the point where the supply enters.`,
       },
 
-      `## Limits of a breadboard
+      `## Where a breadboard stops being trustworthy
 
-      A breadboard is for low-speed, low-current prototypes. Know where it stops being trustworthy:
+      A breadboard is for low-speed, low-current prototypes. You should know where its limits are, because past them the
+      board itself becomes the fault:
 
-      - **Contact resistance** of a fraction of an ohm per connection, more on worn boards. It matters once currents approach
-        an amp: motors and LED strips should be wired directly, not through the board.
-      - **Stray capacitance** of a few picofarads between adjacent strips, and inductance in long jumpers. Circuits above a
-        few megahertz, fast SPI and sensitive analog front ends misbehave.
-      - **Intermittent contacts.** Thin component leads, bent jumpers and worn clips produce faults that come and go when the
-        board is touched. This is the most common breadboard fault of all.
-      - **No decoupling by default.** You still need the 100 nF at each IC, placed across its supply pins with short leads.`,
+      - **Contact resistance.** Each connection adds a fraction of an ohm, and more on worn boards. It matters once
+        currents approach an amp, so wire motors and LED strips directly and not through the board.
+      - **Stray capacitance** of a few picofarads between adjacent strips, and inductance in long jumpers. Circuits above
+        a few megahertz, fast SPI and sensitive analog front ends misbehave because of these.
+      - **Intermittent contacts.** Thin component leads, bent jumpers and worn clips produce faults that come and go when
+        the board is touched. This is the most common breadboard fault of all.
+      - **No decoupling by default.** You still need the 100 nF at each IC, placed across its supply pins with short
+        leads.`,
 
       {
         t: 'callout',
         kind: 'decision',
         title: 'Design choice: when to leave the breadboard',
-        md: `Stay on the breadboard while the circuit is still changing. Move to soldered stripboard, perfboard or a small PCB when: currents exceed roughly half an amp; signals exceed a few megahertz; the device has to be moved or run unattended; or you have spent more than one session chasing a fault that changes when you press on the wires.`,
+        md: `Stay on the breadboard while the circuit is still changing. Move to soldered stripboard, perfboard or a small PCB when any of these is true: currents exceed roughly half an amp, signals exceed a few megahertz, the device has to be moved or run unattended, or you've spent more than one session chasing a fault that changes when you press on the wires.`,
       },
 
-      `## Harder application`,
+      `## A harder case: two LEDs from one supply`,
 
       {
         t: 'widget',
         name: 'breadboard',
         props: { challenge: 'two-leds' },
-        caption: 'Two LEDs from one supply. Decide whether they should share a resistor, and build it.',
+        caption: 'Run two LEDs from one supply. Decide whether they should share a resistor, then build it.',
       },
 
       {
         t: 'exercise',
         prompt: `Two red LEDs (Vf = 2.0 V each) are to run at 5 mA each from 5 V. Compare (a) each LED with its own resistor, both branches in parallel, and (b) both LEDs in series with a single resistor. For option (b), what resistor value does the calculation give, in ohms?`,
         hints: [
-          `In series the forward voltages add, and the same current flows through both LEDs.`,
+          `In series, the forward voltages add, and the same current flows through both LEDs. So the resistor gets whatever voltage is left over.`,
           `R = (5 − 2.0 − 2.0) / 0.005.`,
         ],
-        solution: `Option (b): R = (5 − 4.0) V / 5 mA = **200 Ω** (fit 220 Ω). Total current drawn is 5 mA. Option (a): each branch needs (5 − 2.0) / 5 mA = 600 Ω (fit 560 or 680 Ω), and the total current is 10 mA. Series uses half the current but leaves only 1 V across the resistor, so brightness is more sensitive to Vf spread, and it would not work at all from 3.3 V (4 V of LED drop exceeds the supply). What you must not do is put two LEDs in parallel on *one* shared resistor: the LED with the slightly lower Vf takes most of the current.`,
+        solution: `Option (b): R = (5 − 4.0) V / 5 mA = **200 Ω** (fit 220 Ω). The total current drawn is 5 mA. Option (a): each branch needs (5 − 2.0) / 5 mA = 600 Ω (fit 560 or 680 Ω), and the total current is 10 mA. So series uses half the current. But it leaves only 1 V across the resistor, which makes brightness more sensitive to Vf spread, and it wouldn't work at all from 3.3 V (4 V of LED drop exceeds the supply). What you must not do is put two LEDs in parallel on *one* shared resistor, because the LED with the slightly lower Vf takes most of the current.`,
         answer: { type: 'number', value: 200, tol: 4, unit: 'Ω' },
       },
 
@@ -1632,15 +1750,15 @@ export default [
           {
             t: 'Not connected',
             ok: true,
-            why: 'A junction is shown explicitly by a dot. A plain crossing is two separate nets that happen to pass on the page.',
+            why: `A junction is always shown explicitly with a dot. A plain crossing is two separate nets that happen to pass each other on the page.`,
           },
           {
             t: 'Connected',
-            why: 'A connection needs a junction dot. Without one the drawing only shows two wires passing each other.',
+            why: `A connection needs a junction dot. Without one, the drawing only shows two wires passing each other.`,
           },
           {
             t: 'Connected only if they are the same colour',
-            why: 'Schematics carry no meaning in line colour. Connection is shown by dots, labels and shared symbols.',
+            why: `Line colour carries no meaning on a schematic. Connections are shown by dots, labels and shared symbols.`,
           },
         ],
       },
@@ -1651,15 +1769,15 @@ export default [
           {
             t: 'Connect all five points together, since every ground symbol is the same net',
             ok: true,
-            why: 'Power and ground symbols are a drawing shorthand for one shared net.',
+            why: `Power and ground symbols are a drawing shorthand for one shared net, so you have to make that net real on the board.`,
           },
           {
             t: 'Leave them separate, exactly as they are drawn on the schematic',
-            why: 'The symbols are separate only to keep the page tidy. Electrically they denote one node.',
+            why: `The symbols are drawn separately only to keep the page tidy. Electrically they all stand for one node.`,
           },
           {
             t: 'Connect only the ones that are close together on the page',
-            why: 'Position on the page says nothing about connection. All symbols with the same name are joined.',
+            why: `Position on the page says nothing about connection. Symbols with the same name are joined wherever they're drawn.`,
           },
         ],
       },
@@ -1670,15 +1788,15 @@ export default [
           {
             t: 'Holes a and e of the same column',
             ok: true,
-            why: 'The five holes of one column on one side of the gap share a single metal strip.',
+            why: `The five holes of one column on one side of the gap share a single metal strip.`,
           },
           {
             t: 'Holes e and f of the same column',
-            why: 'These face each other across the centre gap, which isolates the two halves.',
+            why: `These two face each other across the centre gap, and the gap isolates the two halves.`,
           },
           {
             t: 'Hole a of column 10 and hole a of column 11',
-            why: 'Neighbouring columns are separate strips. Only the power rails run lengthwise.',
+            why: `Neighbouring columns are separate strips. Only the power rails run lengthwise.`,
           },
         ],
       },
@@ -1686,9 +1804,13 @@ export default [
         q: 'A capacitor on a schematic is labelled "4u7". Its value is:',
         kind: 'concept',
         choices: [
-          { t: '4.7 µF', ok: true, why: 'The multiplier letter stands in the place of the decimal point.' },
-          { t: '47 µF', why: 'The letter marks where the decimal point goes: 4, point, 7.' },
-          { t: '4.7 nF', why: 'The letter u stands for micro. Nano would be written with an n.' },
+          {
+            t: '4.7 µF',
+            ok: true,
+            why: `The multiplier letter stands in the place of the decimal point, and u means micro.`,
+          },
+          { t: '47 µF', why: `The letter marks where the decimal point goes, so read it as 4, point, 7.` },
+          { t: '4.7 nF', why: `The letter u stands for micro. Nano would be written with an n.` },
         ],
       },
       {
@@ -1698,15 +1820,15 @@ export default [
           {
             t: 'Whether the power rail is split in the middle and needs a bridging jumper',
             ok: true,
-            why: 'Many boards break the rails halfway. Voltage near the input and none at the far end is the signature.',
+            why: `Many boards break the rails halfway. Voltage near the input and none at the far end is the signature of that.`,
           },
           {
             t: 'Whether the IC is faulty and should be replaced',
-            why: 'With no voltage arriving at its supply pin, the IC has not yet been tested at all.',
+            why: `No voltage is arriving at its supply pin, so the IC hasn't been tested at all yet.`,
           },
           {
             t: 'Whether the supply can deliver enough current for the whole board',
-            why: 'A weak supply would sag everywhere on the rail, including at the input where it measures correctly.',
+            why: `A weak supply would sag everywhere on the rail, including at the input, and there it measures correctly.`,
           },
         ],
       },
@@ -1717,15 +1839,15 @@ export default [
           {
             t: 'Its spring contacts add resistance, so they drop voltage and heat up',
             ok: true,
-            why: 'At 2 A, even a few tenths of an ohm across several contacts costs volts and can soften the plastic.',
+            why: `At 2 A, even a few tenths of an ohm across several contacts costs you volts and can soften the plastic.`,
           },
           {
             t: 'Breadboards only work with digital signals, and a motor is an analog load',
-            why: 'They carry analog and digital alike. The limits are current, frequency and contact reliability.',
+            why: `A breadboard carries analog and digital signals alike. Its limits are current, frequency and contact reliability.`,
           },
           {
             t: 'Motors need AC and breadboards carry only DC',
-            why: 'Small hobby motors are DC devices, and a breadboard is just metal contacts, which pass either.',
+            why: `Small hobby motors are DC devices, and a breadboard is only metal contacts, which pass AC and DC equally.`,
           },
         ],
       },
@@ -1742,53 +1864,61 @@ export default [
     blocks: [
       `## Why the supply has to be designed
 
-      Every chip needs its supply voltage to stay inside its operating range at all times, including the short bursts when
-      the load current jumps. This lesson covers the regulators that produce the rail, the current and heat involved, and
-      the capacitors that hold the rail steady. The usual symptom of a supply that falls short is a reset under load. For
-      example, a sensor node can run perfectly while it only reads its sensor and reset the moment the firmware starts
-      Wi-Fi, with a brown-out message in the serial log or just the boot banner again and again. The code is not at
-      fault: for a few hundred microseconds the supply voltage at the chip dropped below what the chip needs.`,
+      Here's a failure you may well run into. A sensor node runs perfectly while it only reads its sensor. The moment the
+      firmware starts Wi-Fi, it resets, and the serial log shows a brown-out message or the boot banner again and again.
+
+      The code isn't at fault. For a few hundred microseconds, the supply voltage at the chip dropped below what the chip
+      needs. Every chip needs its supply voltage to stay inside its operating range at all times, including the short
+      bursts when the load current jumps. A reset under load is the usual symptom of a supply that falls short.
+
+      So the supply is something you design. This lesson covers the regulators that produce the rail, the current and
+      heat involved, and the capacitors that hold the rail steady.`,
 
       `## What a regulator does
 
-      A **voltage regulator** takes a higher or varying input voltage and holds a fixed output voltage as the load current
-      changes. There are two families.
+      The voltage you have is rarely the voltage your chips need, and it's rarely steady. A **voltage regulator** takes a
+      higher or varying input voltage and holds a fixed output voltage as the load current changes. There are two
+      families, and they work in very different ways.
 
       ### Linear regulators and LDOs
 
-      A linear regulator is a transistor in series between input and output, controlled by a feedback loop so that the output
-      stays constant. It behaves as an automatically adjusted resistor.
+      A linear regulator is a transistor in series between input and output, controlled by a feedback loop so that the
+      output stays constant. You can think of it as a resistor that adjusts itself automatically.
 
-      All the load current flows through that transistor, and the difference between input and output voltage appears across
-      it. So it dissipates
+      All the load current flows through that transistor, and the difference between input and output voltage appears
+      across it. Voltage across a part times current through it is power, so the regulator always dissipates
 
       **P heat = (Vin − Vout) × I load**
 
-      as heat, always. Its efficiency is at best Vout / Vin.
+      as heat. Its efficiency is at best Vout / Vin.
 
-      **Dropout voltage** is the minimum difference Vin − Vout at which it can still regulate. Below that the output falls
-      with the input. An **LDO** (low-dropout regulator) is a linear regulator designed for a small dropout: a few hundred
-      millivolts or less. Older designs need a volt or more. The dropout is given in the datasheet at a stated current and
-      rises with load.
+      There's also a limit on how low the input can go. The **dropout voltage** is the minimum difference Vin − Vout at
+      which the regulator can still regulate. Below that, the output falls with the input.
+
+      An **LDO** (low-dropout regulator) is a linear regulator designed for a small dropout: a few hundred millivolts or
+      less. Older designs need a volt or more. The datasheet gives the dropout at a stated current, and it rises with
+      load.
 
       Linear regulators are simple, cheap, and electrically quiet.
 
       ### Switching regulators
 
-      A switching regulator (a **buck** converter steps down, a **boost** steps up) uses a transistor as a fast on-off switch
-      with an inductor and capacitor to transfer energy in packets. Because the switch is always fully on or fully off, little
-      power is lost: efficiencies of 85 to 95 % are normal.
+      A switching regulator avoids most of that heat. A **buck** converter steps the voltage down and a **boost**
+      converter steps it up. Both use a transistor as a fast on-off switch, with an inductor and a capacitor, to transfer
+      energy in packets. Because the switch is always fully on or fully off, little power is lost, and efficiencies of 85
+      to 95 % are normal. (It's the same reason PWM is efficient.)
 
-      Since power out ≈ power in × efficiency, a buck converter draws *less* input current than it delivers:
+      This has a useful consequence. Since power out ≈ power in × efficiency, a buck converter draws *less* input current
+      than it delivers:
 
       **I in ≈ (Vout × I out) / (Vin × efficiency)**
 
-      The cost: more parts (an inductor), careful layout, and switching ripple and radiated noise at hundreds of kilohertz to
-      megahertz, which can disturb ADCs and radios.
+      The cost is more parts (an inductor), a layout that needs care, and switching ripple and radiated noise at hundreds
+      of kilohertz to megahertz, which can disturb ADCs and radios.
 
       | | Linear / LDO | Switching (buck) |
       |---|---|---|
-      | Efficiency | Vout / Vin at best | 85–95 % typical |
+      | Efficiency | Vout / Vin at best | 85 to 95 % typical |
       | Heat | (Vin − Vout) × I | Small |
       | Output noise | Very low | Ripple at the switching frequency |
       | Parts | Regulator and two capacitors | Regulator, inductor, capacitors, sometimes a diode |

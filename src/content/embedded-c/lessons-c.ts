@@ -14,32 +14,43 @@ const isrSafe: Lesson = {
   blocks: [
     `## Why data shared with an interrupt needs protection
 
-Interrupt-safe programming covers the rules for data that both an interrupt handler and the main program use. It
-applies to almost all firmware, because interrupts are how a microcontroller receives bytes, counts pulses and keeps
-time, and the handler has to pass its results to the rest of the program. A C statement is not one indivisible step,
-and an interrupt can arrive between any two machine instructions. Shared data that is accessed without protection is
-therefore sometimes updated wrongly, in a way that depends on timing.
+Interrupts are how a microcontroller receives bytes, counts pulses and keeps time. In each case the handler has to
+pass its results to the rest of your program, so almost all firmware ends up with some data that both an interrupt
+handler and the main program use. **Interrupt-safe programming** is the set of rules for that shared data.
 
-For example, a flow meter produces one pulse per millilitre. A pin interrupt adds each pulse to \`pending_ml\`, and the
-main loop takes pulses off that counter as it accounts for them. Short bench tests give matching totals. In a long
-test the device reports less liquid than was actually delivered, by a small and different amount each run, although
-each line of the source is correct when read on its own.
+Why does it need rules at all? Because a C statement is not one indivisible step. The compiler turns it into several
+machine instructions, and an interrupt can arrive between any two of them. If you access shared data without
+protection, it's sometimes updated wrongly, and whether that happens depends on timing.
 
-## Theory
+Here's what that looks like in practice. Take a flow meter that produces one pulse per millilitre. A pin interrupt
+adds each pulse to \`pending_ml\`, and the main loop takes pulses off that counter as it accounts for them. Short bench
+tests give matching totals.
+
+In a long test, the device reports less liquid than was actually delivered, by a small and different amount each run.
+Yet each line of the source is correct when you read it on its own. To see where the pulses go, we need to look at
+what the CPU does underneath the C.
+
+## How an interrupt gets in between your instructions
 
 ### An interrupt handler is a function you did not call
 
-When an enabled interrupt becomes pending, the CPU finishes the instruction it is executing, saves its state, and runs
-the handler (the interrupt service routine, **ISR**). When the handler returns, the main program resumes at the next
-instruction, unaware that anything happened. Anything the main program had copied into a CPU register *before* the
-interrupt is still there afterwards, even if the ISR has changed the variable it was copied from.
+When an enabled interrupt becomes pending, the CPU finishes the instruction it's executing, saves its state, and runs
+the handler. The full name for the handler is the interrupt service routine, or **ISR**. When the handler returns,
+the main program resumes at the next instruction, unaware that anything happened.
+
+That last part is where the trouble starts. Anything the main program had copied into a CPU register *before* the
+interrupt is still there afterwards, even if the ISR has changed the variable it was copied from. Main carries on
+with a copy that's now out of date.
 
 ### Read-modify-write is not atomic
 
-\`pending--;\` on a variable in memory compiles to three steps on a load-store CPU such as Arm or RISC-V:`,
+Take \`pending--;\` on a variable in memory. It looks like one step. On a load-store CPU such as Arm or RISC-V it
+compiles to three: load the value into a register, subtract one, store the result back. Now put an interrupt in the
+middle:`,
     {
       t: 'ascii',
-      caption: 'The main program decrements while the ISR increments. One of the two updates is lost.',
+      caption:
+        'The main program decrements while the ISR increments. Main stores its stale copy last, so one of the two updates is lost.',
       text: `main:  LOAD   r0 <- pending        (r0 = 5)
                                               <-- interrupt here
 ISR:          LOAD r1 <- pending   (r1 = 5)
@@ -49,22 +60,30 @@ ISR:          STORE pending <- r1  (pending = 6)
 main:  SUB    r0 <- r0 - 1         (r0 = 4)   stale copy
 main:  STORE  pending <- r0        (pending = 4)   should be 5: one pulse lost`,
     },
-    `An operation is **atomic** if it cannot be observed half-done. A single aligned load or store of a value no wider
-than the CPU's word is atomic on the MCUs in this course. A read-modify-write is not. This is a **race condition**: the
-result depends on timing. It is also the reason such bugs survive testing: the window is a few instructions wide and
-the interrupt has to land inside it.`,
+    `We need a word for an operation that can't be split like this. An operation is **atomic** if it cannot be observed
+half-done. On the MCUs in this course, a single aligned load or store of a value no wider than the CPU's word is
+atomic. A read-modify-write is not, because it's three instructions with gaps between them.
+
+What you saw in the trace is a **race condition**: the result depends on timing. That's also why bugs like this
+survive testing. The window is only a few instructions wide, and the interrupt has to land inside it.`,
     {
       t: 'widget',
       name: 'race-condition',
       props: { scenario: 'counter' },
-      caption: 'Interleave the load, modify and store steps by hand until an update disappears, then protect them.',
+      caption:
+        'Interleave the load, modify and store steps by hand until you make an update disappear, then protect them and try again.',
     },
     `### Multi-word reads can be torn
 
-Even a plain read is unsafe when the value is wider than the CPU can load in one instruction: a \`uint32_t\` on an 8- or
-16-bit MCU, a \`uint64_t\` on a 32-bit one, or any struct with several related fields. The reader gets part of the old
-value and part of the new. The model below plays the part of an 8-bit CPU reading a 16-bit tick counter one byte at a
-time, with the timer interrupt arriving between the two byte reads:`,
+So far the problem needed a write on both sides. Is a plain read safe, then? Only if the CPU can do it in one
+instruction. When the value is wider than the CPU can load at once, even a read is unsafe. That covers a \`uint32_t\`
+on an 8- or 16-bit MCU, a \`uint64_t\` on a 32-bit one, and any struct with several related fields.
+
+In those cases the read takes several instructions, and if the ISR updates the value partway through, the reader
+gets part of the old value and part of the new. That's called a **torn read**.
+
+The model below plays the part of an 8-bit CPU reading a 16-bit tick counter one byte at a time, with the timer
+interrupt arriving between the two byte reads:`,
     code(
       C`
 #include <stdint.h>
@@ -94,18 +113,26 @@ int main(void)
       'host-tested',
       {
         caption:
-          'Prints "before=0x00FF after=0x0100 main saw=0x01FF". The value 0x01FF never existed: it is nearly twice the true count. This is a model on a PC in which the "interrupt" is an ordinary function call placed at the worst moment.',
+          'Prints "before=0x00FF after=0x0100 main saw=0x01FF". Main read the old low byte (0xFF) and the new high byte (0x01), so it saw 0x01FF, a value that never existed and is nearly twice the true count. This is a model on a PC in which the "interrupt" is an ordinary function call placed at the worst moment.',
       },
     ),
     `## Making shared access safe
 
+You now have two ways for shared data to go wrong: a lost update and a torn read. Both come from the ISR running in
+the middle of a sequence. There are three standard ways to stop that, and we'll take them in turn.
+
 ### 1. Critical sections
 
-Disable interrupts, do the short operation, restore them. While interrupts are masked the handler cannot run, so the
-sequence is atomic with respect to it. On Bench-MCU the calls are \`irq_disable()\` and \`irq_enable()\`.
+The most direct fix is to stop the handler from running while you're in the middle of the sequence. Disable
+interrupts, do the short operation, then restore them. A stretch of code protected this way is called a **critical
+section**.
 
-Real code should **save and restore** the previous interrupt state instead of unconditionally re-enabling, so the
-helper can be used from code that already has interrupts off:`,
+While interrupts are disabled (the usual word is **masked**), the handler cannot run, so the sequence is atomic with
+respect to it. On Bench-MCU the calls are \`irq_disable()\` and \`irq_enable()\`.
+
+Real code should **save and restore** the previous interrupt state instead of unconditionally re-enabling. The
+reason is that your helper might be called from code that already has interrupts off, and that code expects them to
+still be off when the helper returns:`,
     code(
       C`
 #include <stdint.h>
@@ -128,27 +155,33 @@ uint32_t take_pending(void)
       'reviewed',
       {
         caption:
-          'Cortex-M form using the CMSIS-Core functions __get_PRIMASK, __disable_irq and __set_PRIMASK. Not compiled here (it needs a CMSIS device header) and not run on hardware. Other architectures and RTOSes provide equivalents, such as portENTER_CRITICAL in FreeRTOS-based SDKs.',
+          'This is the Cortex-M form, using the CMSIS-Core functions __get_PRIMASK, __disable_irq and __set_PRIMASK. It was not compiled here (it needs a CMSIS device header) and not run on hardware. Other architectures and RTOSes give you equivalents, such as portENTER_CRITICAL in FreeRTOS-based SDKs.',
       },
     ),
-    `The price of a critical section is **interrupt latency**: an event that occurs while interrupts are masked waits. Keep
-critical sections to a few statements and never call anything slow inside one.
+    `A critical section isn't free. Its price is **interrupt latency**: an event that occurs while interrupts are masked
+has to wait until you unmask them. So keep critical sections to a few statements, and never call anything slow
+inside one.
 
 ### 2. Make the access atomic by design
 
-- Use the hardware's set/clear registers instead of RMW on shared registers (previous lesson).
-- Share a single word-sized flag or counter that only **one side writes**. If the ISR is the only writer and main only reads a word-sized value, no critical section is needed for that read.
+The second approach avoids the problem instead of guarding against it. You arrange the data so that no access can
+be split in a harmful way:
+
+- Use the hardware's set/clear registers instead of a read-modify-write (RMW) on shared registers, as you saw in the previous lesson.
+- Share a single word-sized flag or counter that only **one side writes**. If the ISR is the only writer and main only reads a word-sized value, that read needs no critical section.
 - For a multi-word value, read it twice and retry until both reads agree, or copy it inside a critical section.
 
 ### 3. A queue with one writer per index
 
-The standard way to pass a stream of bytes from an ISR to the main loop is a **ring buffer** (circular buffer): a
-fixed array with a \`head\` index where the producer writes and a \`tail\` index where the consumer reads. Both indices
-wrap to 0 at the end of the array.`,
+The first two patterns handle a single value. What about a stream, such as received bytes that the ISR has to hand
+to the main loop one after another? The standard answer is a **ring buffer** (also called a circular buffer).
+
+A ring buffer is a fixed array with two indices. The producer writes at \`head\`, and the consumer reads at \`tail\`.
+Both indices wrap to 0 when they reach the end of the array, which is what makes it a ring.`,
     {
       t: 'ascii',
       caption:
-        'An 8-slot ring buffer holding three bytes. Empty when head == tail; full when advancing head would make it equal to tail, so one slot always stays unused.',
+        'An 8-slot ring buffer holding three bytes. It is empty when head == tail. It counts as full when advancing head would make it equal to tail, so one slot always stays unused.',
       text: `index:    0     1     2     3     4     5     6     7
         +-----+-----+-----+-----+-----+-----+-----+-----+
 data:   |     |     | 'a' | 'b' | 'c' |     |     |     |
@@ -160,44 +193,53 @@ data:   |     |     | 'a' | 'b' | 'c' |     |     |     |
 
 count = (head - tail) mod 8        next(i) = (i + 1) mod 8`,
     },
-    `With exactly **one producer and one consumer** (SPSC), this needs no critical section on a CPU where storing an
-index is atomic:
+    `With exactly **one producer and one consumer** (written **SPSC**, for single-producer, single-consumer), this
+needs no critical section on a CPU where storing an index is atomic. Three things make that true:
 
-- only the producer ever writes \`head\`; only the consumer ever writes \`tail\`;
-- the producer writes the data byte **first** and publishes it by updating \`head\` **afterwards**, so the consumer never sees a slot that is not filled yet;
-- each side reads the other's index once; a stale value only makes the buffer look slightly fuller or emptier than it is, which is safe.
+- Only the producer ever writes \`head\`, and only the consumer ever writes \`tail\`. No variable has two writers, so no update can be lost.
+- The producer writes the data byte **first** and publishes it by updating \`head\` **afterwards**, so the consumer never sees a slot that isn't filled yet.
+- Each side reads the other's index once. If that value is stale, the buffer only looks slightly fuller or emptier than it really is, which is safe.
 
-The indices must be \`volatile\`, since each side sees the other's index change. With two producers (two ISRs, or an ISR
-and main both writing) this reasoning no longer holds and you need a critical section again. On multi-core chips such
-as the ESP32, lock-free sharing also depends on memory ordering between cores; use the RTOS queue primitives there.
+The indices must be \`volatile\`, since each side sees the other's index change underneath it.
+
+This reasoning depends on the one-writer rule. With two producers (two ISRs, or an ISR and main both writing) it no
+longer holds, and you need a critical section again. On multi-core chips such as the ESP32, lock-free sharing also
+depends on memory ordering between cores, so use the RTOS queue primitives there.
 
 ## Rules for interrupt handlers`,
     {
       t: 'callout',
       kind: 'decision',
       title: 'Do the minimum in the ISR, the rest in main',
-      md: `An ISR should capture what is urgent (read the data register, note the time, clear the flag), hand it to the main
-program through a flag or a queue, and return. Processing belongs in the main loop or a task, because:
+      md: `An ISR should capture what's urgent (read the data register, note the time, clear the flag), hand it to the main
+program through a flag or a queue, and return. The processing belongs in the main loop or a task, for two reasons:
 
-- while an ISR runs, interrupts of the same or lower priority wait: a long ISR makes every other response late;
-- the main program can use functions that an ISR must not.
+- While an ISR runs, interrupts of the same or lower priority wait. A long ISR makes every other response late.
+- The main program can use functions that an ISR must not.
 
 **Do not call from an ISR:** anything that blocks or waits (delays, polling loops for another peripheral), \`printf\` and
-other buffered I/O, \`malloc\`/\`free\`, and in general any function that is not **reentrant**.`,
+other buffered I/O, \`malloc\`/\`free\`, and in general any function that is not **reentrant**. The next paragraph
+explains that word.`,
     },
     `A function is **reentrant** if it can be interrupted in the middle and safely called again before the first call
-finishes. That requires that it uses only its arguments and locals, with no static buffers, no shared hardware state
-and no unprotected global data. \`printf\` and \`malloc\` usually fail all three: they keep internal buffers and free
-lists, and an ISR that enters them while the main program is halfway through an update of those structures corrupts
-them. Some C library functions with hidden static state (\`strtok\`, \`rand\`) are non-reentrant too.`,
+finishes. For that to work, it has to use only its arguments and locals: no static buffers, no shared hardware state
+and no unprotected global data.
+
+\`printf\` and \`malloc\` usually fail all three conditions. They keep internal buffers and free lists. If an ISR
+enters them while the main program is halfway through updating those structures, the ISR corrupts them.
+
+Some C library functions with hidden static state, such as \`strtok\` and \`rand\`, are non-reentrant too.`,
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Forgetting to acknowledge the interrupt source',
-      md: `Most peripherals keep their interrupt request asserted until the handler clears the status flag (often write-1-to-clear)
-or reads the data register. If the handler returns without doing so, the interrupt fires again immediately and the main
-program never runs. The symptom is a device that appears frozen while a debugger shows it is always inside the same
-handler. The opposite mistake, clearing *all* flags with \`|=\`, discards events that arrived in the meantime.`,
+      md: `Most peripherals keep their interrupt request asserted until the handler clears the status flag (often by writing a 1
+to it, called write-1-to-clear) or reads the data register. If your handler returns without doing so, the interrupt
+fires again immediately and the main program never runs.
+
+The symptom is a device that appears frozen, while a debugger shows it's always inside the same handler.
+
+There's an opposite mistake too: clearing *all* flags with \`|=\`. That discards events that arrived in the meantime.`,
     },
     {
       t: 'predict',
@@ -206,23 +248,23 @@ handler. The opposite mistake, clearing *all* flags with \`|=\`, discards events
         {
           t: 'No: one aligned 32-bit load is atomic here and main never writes it',
           ok: true,
-          why: "Main gets either the old or the new value, both valid. The ISR's increment cannot be disturbed because nothing else writes.",
+          why: "Main gets either the old value or the new one, and both are valid. The ISR's increment can't be disturbed either, because nothing else writes the variable.",
         },
         {
           t: 'Yes: every access to a shared variable needs interrupts disabled',
-          why: 'The danger is in sequences an interrupt can split. One word-sized load cannot be split, and there is no competing write from main.',
+          why: "The danger is in sequences that an interrupt can split. Think about how many instructions this read takes on a 32-bit CPU, and whether main ever writes the variable. If there's nothing to split and no competing write, masking interrupts only adds latency.",
         },
         {
           t: 'No, because `volatile` makes all accesses to the variable atomic',
-          why: "Volatile only forces the access to be performed. The read is safe here because of the variable's size and the single-writer design.",
+          why: "`volatile` only forces each access to be performed. It says nothing about whether an access can be split. Whether this read is safe depends on the variable's size and on who writes it.",
         },
         {
           t: "Yes, because the ISR's `++` is a read-modify-write that main can interrupt",
-          why: 'It is, but the ISR itself cannot be interrupted by main, and main does not write. The RMW would matter if main also modified the variable.',
+          why: "It is a read-modify-write, but main can't interrupt an ISR, and main doesn't write the variable. The RMW would matter if main also modified it.",
         },
       ],
       reveal:
-        'Change any one condition and the answer flips: a `uint64_t` counter, an 8-bit MCU, or main also writing the variable each need protection.',
+        'The answer rests on three conditions, and if you change any one of them it flips. A `uint64_t` counter, an 8-bit MCU, or main also writing the variable would each need protection.',
     },
     clab({
       title: 'Debug: pulses that go missing',
@@ -711,23 +753,27 @@ int main(void)
       prompt:
         'An ISR updates a `struct { int16_t x, y, z; }` accelerometer sample in a global variable. The main loop copies the struct with `sample_t s = latest;` and computes the vector magnitude. Occasionally the magnitude is implausible. Explain why, and give two different fixes.',
       hints: [
-        'How many bytes is the struct? Can a 32-bit CPU copy it with one instruction?',
-        'If the ISR runs in the middle of the copy, which fields are old and which are new?',
-        'Either prevent the ISR from running during the copy, or detect that it did.',
+        'Start with the size. How many bytes is the struct, and can a 32-bit CPU copy that many with one instruction?',
+        'Suppose the ISR runs in the middle of the copy. Which fields in `s` are from the old sample and which are from the new one?',
+        'You have two kinds of fix to choose from: either prevent the ISR from running during the copy, or detect afterwards that it did and copy again.',
       ],
       solution:
-        'The struct is 6 bytes, so the copy takes several load/store instructions. An interrupt in the middle yields, for example, the old `x` with the new `y` and `z` — a sample that was never measured. Fix 1: a critical section around the copy (mask interrupts, copy, restore). Fix 2: a sequence counter the ISR increments on every update; main reads the counter, copies, reads the counter again, and retries if it changed. A third option is a ring buffer of whole samples, with the ISR publishing each sample by advancing `head` only after all three fields are written.',
+        "The struct is 6 bytes, so the copy takes several load/store instructions. If an interrupt lands in the middle, you get, for example, the old `x` with the new `y` and `z`. That's a sample that was never measured, which is why the magnitude is sometimes implausible. Fix 1: put a critical section around the copy (mask interrupts, copy, restore). Fix 2: add a sequence counter that the ISR increments on every update. Main reads the counter, copies the struct, reads the counter again, and retries if it changed. A third option is a ring buffer of whole samples, where the ISR publishes each sample by advancing `head` only after all three fields are written.",
     },
     `## A harder case: the lock that the ISR cannot wait for
 
-Consider a shared log buffer protected with a flag: \`while (busy) {} busy = true; … busy = false;\`. If main takes the
-"lock" and is then interrupted by an ISR that also logs, the ISR finds \`busy\` set and waits for it to clear. Main can
-only clear it after the ISR returns, and the ISR can only return after main clears it. The system is deadlocked with
-interrupts effectively blocked for ever.
+You might be tempted to protect shared data with a flag of your own instead of masking interrupts. Let's see why
+that fails. Consider a shared log buffer protected like this: \`while (busy) {} busy = true; … busy = false;\`.
 
-An interrupt handler can never wait for the code it interrupted. The safe designs are the ones in this lesson: mask the
-interrupt around main's access, or give the ISR its own queue that main drains. (The flag "lock" also has a race in the
-test-then-set itself.) The RTOS section extends this to tasks, where waiting *is* possible and brings its own problems.`,
+Suppose main takes the "lock" and is then interrupted by an ISR that also logs. The ISR finds \`busy\` set and waits
+for it to clear. But main can only clear it after the ISR returns, and the ISR can only return after main clears it.
+Each is waiting for the other. That's a **deadlock**, and here it leaves interrupts effectively blocked for ever.
+
+The general rule is that an interrupt handler can never wait for the code it interrupted. The safe designs are the
+ones in this lesson: mask the interrupt around main's access, or give the ISR its own queue that main drains. (The
+flag "lock" also has a race in the test-then-set itself.)
+
+The RTOS section extends this to tasks, where waiting *is* possible and brings its own problems.`,
     {
       t: 'refs',
       items: [
@@ -743,7 +789,7 @@ test-then-set itself.) The RTOS section extends this to tasks, where waiting *is
         {
           title: 'SEI CERT C: SIG30-C and CON43-C (asynchronous handlers and data races)',
           url: 'https://wiki.sei.cmu.edu/confluence/display/c/SEI+CERT+C+Coding+Standard',
-          note: 'written for signals and threads; the reasoning carries over to ISRs',
+          note: 'these rules are written for signals and threads, but the reasoning carries over to ISRs',
         },
       ],
     },
@@ -756,19 +802,19 @@ test-then-set itself.) The RTOS section extends this to tasks, where waiting *is
         {
           t: "If the ISR runs between main's load and store, its update is overwritten",
           ok: true,
-          why: "Main's copy in a CPU register predates the ISR's change and overwrites it on the store.",
+          why: "Main loaded the byte into a CPU register before the ISR changed it. When main stores that register back, it writes the old value of bit 7 over the ISR's change.",
         },
         {
           t: 'Nothing: the two statements change different bits of the byte',
-          why: 'They change different bits of the *same byte*, and each statement rewrites the whole byte.',
+          why: "They change different bits of the *same byte*, and each statement rewrites the whole byte. There's no instruction here that writes one bit on its own.",
         },
         {
           t: 'Nothing: the variable is volatile, so each update is complete',
-          why: 'Volatile forces the load and the store to happen. It does not stop an interrupt arriving between them.',
+          why: "`volatile` forces the load and the store to happen. It doesn't stop an interrupt from arriving between them.",
         },
         {
           t: "The ISR's write is lost, but only if both run in the same millisecond",
-          why: 'The window is the few instructions between load and store, not a unit of time you can reason about in milliseconds.',
+          why: "The window is the few instructions between main's load and its store. That's far narrower than a millisecond, and a millisecond isn't the unit that decides anything here.",
         },
       ],
     },
@@ -779,19 +825,19 @@ test-then-set itself.) The RTOS section extends this to tasks, where waiting *is
         {
           t: 'The caller may already have interrupts disabled, and enabling them would end its protection',
           ok: true,
-          why: 'Nested use is common. Unconditional enabling silently ends the outer critical section early.',
+          why: 'Nested use is common: a helper gets called from code that is already inside a critical section. If the helper enables interrupts unconditionally, it silently ends that outer critical section early.',
         },
         {
           t: 'Enabling interrupts takes much longer than writing back a saved register value',
-          why: 'Both are a single short instruction. The reason is correctness, not speed.',
+          why: 'Both are a single short instruction, so speed has nothing to do with it. Think about what the helper should do when it is called with interrupts already off.',
         },
         {
           t: 'Interrupts cannot be re-enabled once disabled without a reset',
-          why: 'Masking is fully reversible. The question is only which state to return to.',
+          why: 'Masking is fully reversible, and code masks and unmasks interrupts all the time. The only question is which state to return to.',
         },
         {
           t: 'Restoring the saved state also clears any pending interrupt flags',
-          why: 'Pending requests are kept and served as soon as interrupts are unmasked. Nothing is cleared.',
+          why: 'Nothing is cleared. Pending requests are kept, and they are served as soon as interrupts are unmasked.',
         },
       ],
     },
@@ -802,19 +848,19 @@ test-then-set itself.) The RTOS section extends this to tasks, where waiting *is
         {
           t: 'Advancing `head` is what shows the slot to the consumer, so it must already be filled',
           ok: true,
-          why: 'If `head` moved first, the consumer could run in between and read a byte that has not been written yet.',
+          why: "If `head` moved first, the consumer could run in between the two stores and read a byte that hasn't been written yet.",
         },
         {
           t: 'Because writing `head` first would overwrite the oldest byte in the buffer',
-          why: 'The full check prevents overwriting. The ordering is about when the consumer may look at the new slot.',
+          why: 'Overwriting is prevented by the full check, which runs before either store. The order of the two stores affects something else: what the other side can see between them.',
         },
         {
           t: 'To keep the time spent inside the interrupt handler as short as possible',
-          why: 'Both orders take the same time. Only one of them is correct.',
+          why: 'Both orders run the same two stores and take the same time. Only one of them is correct.',
         },
         {
           t: 'It makes no difference as long as both index variables are declared volatile',
-          why: 'Volatile preserves the order you wrote. It cannot repair an order that exposes an unfilled slot.',
+          why: '`volatile` makes the compiler keep the order you wrote. If that order is wrong, `volatile` faithfully preserves the wrong order.',
         },
       ],
     },
@@ -825,19 +871,19 @@ test-then-set itself.) The RTOS section extends this to tasks, where waiting *is
         {
           t: 'Copying the data register into a ring buffer and clearing the flag',
           ok: true,
-          why: 'Short, bounded, and touches only data designed to be shared with the main program.',
+          why: "It's short, it takes a bounded amount of time, and it touches only data that was designed to be shared with the main program.",
         },
         {
           t: '`printf("got byte %02X\\n", b);` to log each byte as it arrives',
-          why: '`printf` is slow, usually blocks on the output device, and uses internal buffers that the interrupted code may be in the middle of updating.',
+          why: '`printf` is slow and usually blocks on the output device. It also uses internal buffers, and the code you interrupted may be in the middle of updating them.',
         },
         {
           t: '`buf = malloc(len);` to get a buffer of exactly the size needed',
-          why: "The heap's free list may be half-updated by the code that was interrupted, and allocation time is unbounded.",
+          why: "The code that was interrupted may have left the heap's free list half-updated, and the time an allocation takes is unbounded.",
         },
         {
           t: 'A loop that waits 10 ms for a sensor to finish its conversion and then reads it',
-          why: 'Everything of equal or lower priority is blocked for those 10 ms, and many missed events can pile up.',
+          why: 'For those 10 ms, everything of equal or lower priority is blocked, and many missed events can pile up.',
         },
       ],
     },
@@ -848,19 +894,19 @@ test-then-set itself.) The RTOS section extends this to tasks, where waiting *is
         {
           t: 'The handler is re-entered at once, endlessly; main stops making progress',
           ok: true,
-          why: 'The request line is still asserted when the handler returns, so the CPU takes the same interrupt again at once.',
+          why: 'The request line is still asserted when the handler returns, so the CPU takes the same interrupt again straight away, and main never gets a turn.',
         },
         {
           t: 'The interrupt never fires again until the device is reset',
-          why: 'That is the symptom of the opposite problem, such as disabling the source and not re-enabling it.',
+          why: "That's the symptom of the opposite problem, such as disabling the source and not re-enabling it. Here the request is still asserted, so think about what the CPU does with a request that never goes away.",
         },
         {
           t: 'The CPU is reset by the watchdog timer as soon as the first interrupt has occurred',
-          why: 'A watchdog reset may follow eventually if one is enabled, but it is a consequence of the main loop starving, not the direct effect.',
+          why: "A watchdog reset may follow eventually if a watchdog is enabled, but that would be a consequence of the main loop starving. It isn't the direct effect, and it doesn't happen as soon as the first interrupt occurs.",
         },
         {
           t: 'The flag clears itself one clock cycle after the handler returns',
-          why: 'Level-type status flags stay set until software acknowledges them in the way the datasheet specifies.',
+          why: 'Level-type status flags stay set until software acknowledges them in the way the datasheet specifies. They do not time out.',
         },
       ],
     },
@@ -871,19 +917,19 @@ test-then-set itself.) The RTOS section extends this to tasks, where waiting *is
         {
           t: 'A critical section around the read, or reading until two reads agree',
           ok: true,
-          why: 'A 64-bit load is two 32-bit loads. The ISR can run between them and carry from the low word into the high word.',
+          why: 'On a 32-bit MCU a 64-bit load is two 32-bit loads. The ISR can run between them and carry from the low word into the high word, so main ends up with halves from two different values.',
         },
         {
           t: 'Nothing, since main only reads the variable and never writes it',
-          why: 'Read-only is sufficient only when the read is a single instruction. Here it is two.',
+          why: 'Being the read-only side is enough only when the read is a single instruction. Count the loads this read takes on a 32-bit CPU.',
         },
         {
           t: 'Declaring it `const volatile`, so that main cannot disturb it',
-          why: '`const` would stop the ISR from updating it and does nothing about the two-part read.',
+          why: "`const` would stop the ISR from updating the variable, and it does nothing about how many loads the read takes. Main disturbing the variable was never the problem, because main doesn't write it.",
         },
         {
           t: 'Compiling with -O0, so that the compiler reads all 64 bits in one step',
-          why: "No optimisation level changes the width of the CPU's registers.",
+          why: "No optimisation level changes the width of the CPU's registers, so the read takes the same number of loads at every level.",
         },
       ],
     },
@@ -896,31 +942,42 @@ const alignment: Lesson = {
   title: 'Memory alignment',
   minutes: 70,
   summary:
-    'Why types have alignment requirements, where padding comes from, what packed structs cost, and how to move data to and from a wire format without relying on any of it.',
+    'Why types have alignment requirements, where struct padding comes from, what packed structs cost you, and how to move data to and from a wire format without relying on any of it.',
   skills: ['ec-alignment-padding', 'ec-serialize'],
   blocks: [
     `## Why the address of a value matters
 
-Alignment is the requirement that a value of a given type sits at an address that is a multiple of some number,
-usually the type's size. Compilers arrange variables and struct fields to satisfy it, which is where struct padding
-comes from. It becomes the programmer's concern when code reads multi-byte values out of byte buffers, as protocol
-parsers and storage formats do. A misaligned access works on some CPUs and faults on others, so the same source can
-run on one chip and fail on another. For example, this line reads a 32-bit sequence number that starts at byte 1 of a
-received packet:`,
+Up to now you've been able to ignore where exactly in memory a variable lives. The compiler has been handling a rule
+for you, and this lesson is about that rule. **Alignment** is the requirement that a value of a given type sits at an
+address that is a multiple of some number, usually the type's size.
+
+Compilers arrange variables and struct fields to satisfy alignment, and that's where the gaps in a struct, called
+padding, come from. Most of the time you never notice.
+
+It becomes your concern when your code reads multi-byte values out of byte buffers, as protocol parsers and storage
+formats do. There the compiler isn't choosing the addresses any more: the data format is. And a misaligned access
+works on some CPUs and faults on others, so the same source can run on one chip and fail on another.
+
+Here's an example. This line reads a 32-bit sequence number that starts at byte 1 of a received packet:`,
     code(
       C`
 uint32_t seq = *(uint32_t *)&packet[1];
 `,
       'pseudo',
-      { caption: 'Runs on the Cortex-M4 prototype. On the Cortex-M0+ production board it ends in a HardFault.' },
+      {
+        caption:
+          'This line runs on the Cortex-M4 prototype. On the Cortex-M0+ production board the same line ends in a HardFault.',
+      },
     ),
-    `The source is the same on both boards. The difference is how each CPU treats a 4-byte load from an address that is
-not a multiple of 4.
+    `The source is the same on both boards. What differs is how each CPU treats a 4-byte load from an address that is
+not a multiple of 4. To see why they differ, we first need to pin down what "aligned" means.
 
-## Theory: alignment
+## What alignment is and where it comes from
 
-An address is **aligned** for a type if it is a multiple of that type's **alignment requirement**. On the 32-bit ABIs
-used by Cortex-M and RISC-V32 toolchains, each basic type's alignment equals its size up to 4 bytes:
+An address is **aligned** for a type if it's a multiple of that type's **alignment requirement**. The exact numbers
+are set by the **ABI** (application binary interface), the set of conventions a toolchain follows for a given CPU.
+On the 32-bit ABIs used by Cortex-M and RISC-V32 toolchains, each basic type's alignment equals its size up to 4
+bytes:
 
 | Type | Size | Alignment (typical 32-bit MCU ABI) |
 |---|---|---|
@@ -929,28 +986,37 @@ used by Cortex-M and RISC-V32 toolchains, each basic type's alignment equals its
 | \`uint32_t\`, pointers | 4 | 4 |
 | \`uint64_t\` | 8 | 8 on Arm EABI (4 on some other ABIs) |
 
-The requirement comes from hardware. Memory is accessed in word-sized pieces, and a word that straddles two of them
-takes two bus accesses and extra logic to stitch together. CPU designs deal with a misaligned access in one of three
-ways:
+The requirement comes from hardware. Memory is accessed in word-sized pieces. A word that straddles two of those
+pieces takes two bus accesses, plus extra logic to stitch the halves together.
 
-- **Do it anyway**, more slowly (x86, and Armv7-M cores such as Cortex-M3/M4/M7 for ordinary single loads and stores).
-- **Refuse**: raise a fault. Armv6-M cores (Cortex-M0, M0+) do not support unaligned word or halfword access, and Armv7-M cores can be configured to trap it too. Some multi-register and exclusive-access instructions fault on any Cortex-M.
-- **Depends on the implementation**: the RISC-V specification lets an implementation either support misaligned access or raise an address-misaligned exception.
+CPU designers have to decide what to do when a program asks for such an access anyway. There are three answers in
+use:
 
-So code with a misaligned access can work on your development board and fault on the product. In C, merely converting a
-pointer to a type for which it is not correctly aligned is already undefined behaviour (C11 §6.3.2.3 ¶7), before any
-dereference, which also gives the optimiser licence to assume it never happens.
+- **Do it anyway**, more slowly. x86 does this, and so do Armv7-M cores such as Cortex-M3/M4/M7 for ordinary single loads and stores.
+- **Refuse**, by raising a fault. Armv6-M cores (Cortex-M0, M0+) do not support unaligned word or halfword access, and Armv7-M cores can be configured to trap it too. Some multi-register and exclusive-access instructions fault on any Cortex-M.
+- **Depends on the implementation**. The RISC-V specification lets an implementation either support misaligned access or raise an address-misaligned exception.
+
+That explains the two boards from the opening example: code with a misaligned access can work on your development
+board and fault on the product.
+
+The C language takes a stricter view than any of these CPUs. Merely converting a pointer to a type for which it is
+not correctly aligned is already undefined behaviour (C11 §6.3.2.3 ¶7), before you dereference anything. That also
+gives the optimiser licence to assume it never happens.
 
 ### Padding in structs
 
-To keep every field aligned, the compiler:
+A struct has several fields with different alignments, and the compiler has to keep every one of them aligned. It
+does that with three rules:
 
-1. places each field at the next offset that is a multiple of the field's alignment, inserting padding bytes before it if needed;
-2. gives the struct the alignment of its most strictly aligned field;
-3. pads the end so the total size is a multiple of that alignment (otherwise the second element of an array of them would be misaligned).
+1. It places each field at the next offset that is a multiple of the field's alignment, inserting padding bytes before the field if needed.
+2. It gives the struct the alignment of its most strictly aligned field.
+3. It pads the end so the total size is a multiple of that alignment. Without this, the second element of an array of these structs would be misaligned.
 
-Padding bytes have unspecified contents. Two consequences: comparing structs with \`memcmp\` is unreliable, and sending
-a struct's raw bytes can leak stale memory contents to the outside.`,
+Padding bytes have unspecified contents, and that has two consequences. Comparing structs with \`memcmp\` is
+unreliable, because the padding bytes can differ even when every field matches. And sending a struct's raw bytes can
+leak stale memory contents to the outside.
+
+The next program shows the three rules at work on the same four fields, laid out three ways:`,
     code(
       C`
 #include <stddef.h>
@@ -992,19 +1058,19 @@ int main(void)
       'host-tested',
       {
         caption:
-          'Prints "loose : size 12, timestamp@4 flags@8 value@10", "tight : size 8, value@4 id@6 flags@7", "packed: size 8, timestamp@1 flags@5 value@6". The same numbers apply on a 32-bit MCU.',
+          'Prints "loose : size 12, timestamp@4 flags@8 value@10", "tight : size 8, value@4 id@6 flags@7", "packed: size 8, timestamp@1 flags@5 value@6". The same numbers apply on a 32-bit MCU. Each "@" number is the field\'s offset from the start of the struct.',
         explain: [
           {
             lines: '5-10',
-            md: 'Three padding bytes after `id` so `timestamp` starts at 4; one after `flags` so `value` starts at an even offset. A third of the struct is padding.',
+            md: 'The compiler adds three padding bytes after `id` so that `timestamp` starts at offset 4, and one after `flags` so that `value` starts at an even offset. That makes 4 padding bytes out of 12: a third of the struct is padding.',
           },
           {
             lines: '12-17',
-            md: 'Ordering fields from largest to smallest alignment leaves no gaps. The cost is nothing at all, and an array of 1000 records shrinks by 4000 bytes.',
+            md: 'If you order the fields from largest to smallest alignment, each one already lands on a suitable offset and no gaps are left. This costs you nothing at all, and an array of 1000 records shrinks by 4000 bytes.',
           },
           {
             lines: '19-24',
-            md: 'Packing also reaches 8 bytes, but by placing `timestamp` at offset 1, a misaligned address.',
+            md: 'Packing also gets the size down to 8 bytes, but it does so by placing `timestamp` at offset 1, which is a misaligned address.',
           },
         ],
       },
@@ -1015,17 +1081,20 @@ int main(void)
       props: {
         source: 'struct sample {\n  uint8_t  id;\n  uint32_t timestamp;\n  uint8_t  flags;\n  uint16_t value;\n};',
       },
-      caption: 'Reorder the fields until the padding is gone, then switch on "packed" and compare the offsets.',
+      caption:
+        'Reorder the fields until the padding is gone. Then switch on "packed" and compare the offsets with the ones you got by reordering.',
     },
     `## Packed structs: what they cost
 
-\`__attribute__((packed))\` (a compiler extension, not standard C) removes padding. It is used to describe on-disk and
-on-wire layouts. When you access a field **through the packed struct type**, the compiler knows the field may be
-misaligned and generates safe code, byte by byte if the CPU requires it. That is slower and larger than an aligned
-access. The traps:
+The third struct in that program used \`__attribute__((packed))\`. It's a compiler extension, not standard C, and it
+removes padding. People use it to describe on-disk and on-wire layouts, where the format has no gaps.
 
-- **Taking the address of a packed field** (\`uint32_t *p = &pkt.timestamp;\`) produces an ordinary pointer that the compiler assumes is aligned. Dereferencing it elsewhere is a misaligned access again. GCC warns with \`-Waddress-of-packed-member\`.
-- Packing fixes padding but **not byte order**. A packed struct still stores fields in the CPU's own endianness.
+When you access a field **through the packed struct type**, the compiler knows the field may be misaligned and
+generates safe code, byte by byte if the CPU requires it. That code is slower and larger than an aligned access, so
+that's the first cost. The rest are traps:
+
+- **Taking the address of a packed field** (\`uint32_t *p = &pkt.timestamp;\`) produces an ordinary pointer, and the compiler assumes an ordinary pointer is aligned. Dereferencing it elsewhere is a misaligned access again. GCC warns with \`-Waddress-of-packed-member\`.
+- Packing fixes padding but **not byte order**. A packed struct still stores its fields in the CPU's own endianness.
 - The attribute spelling and exact behaviour are compiler-specific.`,
     {
       t: 'callout',
@@ -1033,20 +1102,27 @@ access. The traps:
       title: 'Casting a byte buffer to a wider pointer',
       md: `\`*(uint32_t *)&buf[1]\`, \`(struct header *)rx_buf\`, and \`uint16_t *p = (uint16_t *)byte_ptr\` all tell the compiler
 "this address is suitably aligned" when nothing guarantees it. Even when the buffer happens to start at an aligned
-address, the field offset inside it may not be. This is the single most common cause of alignment faults when code is
-ported from a Cortex-M4 to a Cortex-M0+ or a RISC-V core.`,
+address, the field offset inside it may not be.
+
+This is the single most common cause of alignment faults when code is ported from a Cortex-M4 to a Cortex-M0+ or a
+RISC-V core.`,
     },
     `## The second reason the cast is wrong: strict aliasing
 
-Even when the address is aligned, \`*(uint32_t *)&packet[4]\` is not valid C, for a reason that has nothing to do
-with the CPU. The standard says an object may be accessed only through an lvalue of **its own type** (allowing for
-\`const\`/\`volatile\` and for the signed/unsigned twin), or through a **character type** (C11 §6.5 ¶7). This is the
-**effective type** rule, usually called **strict aliasing**. \`packet\` is an array of \`uint8_t\`; reading four of its
-elements as one \`uint32_t\` breaks the rule and is undefined behaviour.
+Suppose you make sure the address is aligned. Is the cast fine then? No. Even with an aligned address,
+\`*(uint32_t *)&packet[4]\` is not valid C, and this time the reason has nothing to do with the CPU.
 
-The rule exists so the optimiser may assume that pointers to *different* types never refer to the same memory. That
-lets it keep a value in a CPU register across a store through an unrelated pointer. When the assumption is false, the
-generated code is wrong:`,
+The standard says an object may be accessed only through an **lvalue** (an expression that names a piece of memory)
+of **its own type**, allowing for \`const\`/\`volatile\` and for the signed/unsigned twin, or through a **character
+type** (C11 §6.5 ¶7). This is the **effective type** rule, usually called **strict aliasing**. Two pointers
+**alias** when they refer to the same memory, and the rule limits which types are allowed to.
+
+Apply it to the example. \`packet\` is an array of \`uint8_t\`. Reading four of its elements as one \`uint32_t\` breaks
+the rule and is undefined behaviour.
+
+Why would the standard forbid something that looks harmless? The rule exists so the optimiser may assume that
+pointers to *different* types never refer to the same memory. That lets it keep a value in a CPU register across a
+store through an unrelated pointer, without reloading it. When the assumption is false, the generated code is wrong:`,
     code(
       C`
 #include <stdint.h>
@@ -1072,20 +1148,20 @@ int main(void)
       'host-tested',
       {
         caption:
-          'Compiled with gcc 13.3 on the x86-64 host, with no warning at -Wall -Wextra. At -O0 it prints "returned 0, word is now 0". At -O2 it prints "returned 1, word is now 0": the function returns a value the variable does not hold. With -O2 -fno-strict-aliasing it prints "returned 0" again. The program has undefined behaviour, so neither output is "the right one"; other compilers and versions may differ.',
+          'Compiled with gcc 13.3 on the x86-64 host, with no warning at -Wall -Wextra. At -O0 it prints "returned 0, word is now 0". At -O2 it prints "returned 1, word is now 0": the function returns a value that the variable does not hold. With -O2 -fno-strict-aliasing it prints "returned 0" again. The program has undefined behaviour, so neither output is "the right one", and other compilers and versions may differ.',
         explain: [
           {
             lines: '8-10',
-            md: 'At `-O2` GCC does not reload `*w` after the store through `h`: the types differ, so by the rule the store cannot have touched it, and the function returns the constant 1.',
+            md: "At `-O2` GCC doesn't reload `*w` after the store through `h`. The two pointers have different types, so by the rule the store through `h` cannot have touched `*w`, and the function returns the constant 1.",
           },
           {
             lines: '16',
-            md: 'Both pointers refer to `word`. The cast silences the type checker; it does not make the access legal.',
+            md: 'Both pointers refer to `word`. The cast silences the type checker, but it does not make the access legal.',
           },
         ],
       },
     ),
-    `What is and is not allowed:
+    `Here's a summary of what is and is not allowed:
 
 | You want to… | Allowed? | Write |
 |---|---|---|
@@ -1094,19 +1170,25 @@ int main(void)
 | reinterpret one value as another type | through a **union** object, in C | \`u.word = x; … u.bytes[0]\` |
 | overlay a struct on a receive buffer | **no** (aliasing, alignment and padding all at once) | parse field by field |
 
-The exception runs in one direction only: bytes may be used to inspect a \`uint32_t\`, but a \`uint32_t\` lvalue may not
-be used to read an array that was declared as bytes. (\`uint8_t\` is \`unsigned char\` on every mainstream compiler,
-which is why byte-wise code is safe.) Memory-mapped registers are a separate case: \`(volatile uint32_t *)0x40001000\`
-names hardware, not a declared C object, and is the accepted, implementation-specific way to reach it.
+Notice that the character-type exception runs in one direction only. You may use bytes to inspect a \`uint32_t\`, but
+you may not use a \`uint32_t\` lvalue to read an array that was declared as bytes. (\`uint8_t\` is \`unsigned char\` on
+every mainstream compiler, which is why byte-wise code is safe.)
 
-Some projects build with \`-fno-strict-aliasing\`, which makes GCC and Clang stop using the assumption. That is a
-property of the build, not of the code: a library compiled elsewhere, or a different compiler, does not honour it.
-Code that uses \`memcpy\` or shifts is correct everywhere and compiles to the same instructions.
+Memory-mapped registers are a separate case. \`(volatile uint32_t *)0x40001000\` names hardware, not a declared C
+object, and it's the accepted, implementation-specific way to reach that hardware.
+
+You'll also meet projects that build with \`-fno-strict-aliasing\`, which makes GCC and Clang stop using the
+assumption. Keep in mind that this is a property of the build and not of the code: a library compiled elsewhere, or a
+different compiler, does not honour it. Code that uses \`memcpy\` or shifts is correct everywhere and compiles to the
+same instructions.
 
 ## The portable way: serialise byte by byte
 
-Treat the wire format as a sequence of bytes defined by the protocol, and the C struct as a convenient in-memory form
-defined by the compiler. Convert between the two explicitly:`,
+So the cast is out for two separate reasons, alignment and aliasing. What do you write instead?
+
+Start by separating two things the cast was treating as one. The wire format is a sequence of bytes defined by the
+protocol. The C struct is a convenient in-memory form defined by the compiler. Converting between the two is called
+**serialising** (struct to bytes) and deserialising (bytes to struct), and you do it explicitly:`,
     code(
       C`
 #include <stddef.h>
@@ -1141,28 +1223,33 @@ int main(void)
 `,
       'host-tested',
       {
-        caption: 'Prints "00 CA FE 12 34 00 00 00" and "CAFE1234".',
+        caption:
+          'Prints "00 CA FE 12 34 00 00 00" and "CAFE1234". The value was written at offset 1 of the packet and read back unchanged.',
         explain: [
           {
             lines: '5-11',
-            md: 'Four single-byte stores. A byte has alignment 1, so any address is legal. The shifts pick the bytes in the order the protocol defines, here most significant first.',
+            md: 'The value goes out as four single-byte stores. A byte has alignment 1, so any address is legal. The shifts pick out the bytes in the order the protocol defines, which here is most significant first.',
           },
           {
             lines: '13-17',
-            md: "Four byte loads combined with shifts. No pointer cast, no dependence on the CPU's byte order, no padding involved.",
+            md: "Reading is four byte loads combined with shifts. There's no pointer cast, the result doesn't depend on the CPU's byte order, and no padding is involved.",
           },
         ],
       },
     ),
-    `This is a few instructions longer than a cast and correct on every CPU. When the data really is in the machine's own
-byte order and only the alignment is in doubt, \`memcpy(&value, &buf[1], sizeof value)\` is the other correct tool:
-compilers turn a small fixed-size \`memcpy\` into the best instruction sequence the target allows.`,
+    `This is a few instructions longer than a cast, and it's correct on every CPU.
+
+There's one other correct tool. When the data really is in the machine's own byte order and only the alignment is in
+doubt, you can use \`memcpy(&value, &buf[1], sizeof value)\`. Compilers turn a small fixed-size \`memcpy\` into the
+best instruction sequence the target allows.`,
     {
       t: 'callout',
       kind: 'decision',
       title: 'Reorder, pack, or serialise?',
-      md: `- Data that stays **inside** the program: order fields largest-first and let the compiler pad. Fast, portable, small.
-- Data that **leaves** the program (wire, flash, another CPU): serialise field by field. You control size, byte order and padding, and the format survives a change of compiler or MCU.
+      md: `Which of the three you use depends on where the data goes:
+
+- Data that stays **inside** the program: order the fields largest-first and let the compiler pad. That's fast, portable and small.
+- Data that **leaves** the program (wire, flash, another CPU): serialise field by field. You control the size, byte order and padding, and the format survives a change of compiler or MCU.
 - \`packed\` structs: acceptable when a vendor SDK or an existing protocol stack already uses them and all parties share a compiler family and byte order. Never take the address of their fields.`,
     },
     {
@@ -1172,20 +1259,23 @@ compilers turn a small fixed-size \`memcpy\` into the best instruction sequence 
         {
           t: '4',
           ok: true,
-          why: "The fields need 3 bytes. The struct's alignment is 2 (from the `uint16_t`), so the size is rounded up to the next multiple of 2.",
+          why: 'The fields need 3 bytes. The struct takes its alignment from the `uint16_t`, which is 2, so the size is rounded up to the next multiple of 2.',
         },
         {
           t: '3',
-          why: "That is the sum of the field sizes. A struct's size must be a multiple of its alignment so that arrays of it keep every element aligned.",
+          why: "That's the sum of the field sizes. A struct's size must also be a multiple of its alignment, so that every element in an array of them stays aligned.",
         },
         {
           t: '8',
-          why: "Padding rounds up to the struct's own strictest field alignment, which here is 2, not to the CPU word size.",
+          why: "Padding rounds the size up to a multiple of the struct's own strictest field alignment, and the CPU word size doesn't come into it. Work out which field here has the strictest alignment.",
         },
-        { t: '2', why: 'The struct cannot be smaller than its contents, which total 3 bytes before any padding.' },
+        {
+          t: '2',
+          why: "A struct can't be smaller than its contents, and these fields total 3 bytes before any padding.",
+        },
       ],
       reveal:
-        'Trailing padding is easy to forget. It is why `sizeof` of a struct is not the offset of the last field plus its size.',
+        "Trailing padding is easy to forget, because no field comes after it. It's why `sizeof` of a struct is not the offset of the last field plus its size.",
     },
     clab({
       title: 'Modify: shrink a struct without packing it',
@@ -1407,25 +1497,29 @@ int main(void)
       prompt:
         'A `struct { uint8_t type; uint64_t serial; uint16_t crc; }` is compiled for 32-bit Arm (EABI), where `uint64_t` has alignment 8. Give the offset of each field and the total size.',
       hints: [
-        '`serial` must start at a multiple of 8.',
-        '`crc` follows directly after `serial`. Is its offset a multiple of 2?',
-        'The whole struct takes the alignment of `serial`. Round the size up to a multiple of 8.',
+        'Place the fields one at a time. `type` goes at offset 0. `serial` must start at a multiple of 8, so where is the next one?',
+        '`crc` follows directly after `serial`. Work out its offset and check whether it is a multiple of 2.',
+        'The whole struct takes the alignment of `serial`. Find where `crc` ends, then round the size up to a multiple of 8.',
       ],
       solution:
-        '`type` at 0, seven padding bytes, `serial` at 8–15, `crc` at 16–17, six trailing padding bytes: total 24. Of 24 bytes, 13 are padding. Reordered as `serial, crc, type` it is 8 + 2 + 1 = 11, rounded up to 16.',
+        '`type` goes at offset 0. Then come seven padding bytes, so that `serial` can start at 8 and occupy bytes 8 to 15. `crc` follows at 16 to 17, which is already a multiple of 2. Six trailing padding bytes round the size up to a multiple of 8, for a total of 24. Of those 24 bytes, 13 are padding. If you reorder the fields as `serial, crc, type`, the contents are 8 + 2 + 1 = 11 bytes, rounded up to 16.',
       answer: { type: 'number', value: 24, tol: 0, unit: 'bytes' },
     },
     `## A harder case: a fault that depends on the link order
 
-A DMA or radio driver receives packets into \`static uint8_t rx_buf[64];\` and the parser casts \`rx_buf + 4\` to a
-\`uint32_t *\`. This can work for months. If an unrelated one-byte global variable is then added and the linker places
-\`rx_buf\` at an odd address, the product starts faulting.
+Here's a case that shows how an alignment bug can hide. A DMA or radio driver receives packets into
+\`static uint8_t rx_buf[64];\`, and the parser casts \`rx_buf + 4\` to a \`uint32_t *\`. This can work for months.
 
-A \`uint8_t\` array has alignment 1: the linker may put it anywhere. The earlier success was luck. This is why alignment
-bugs are worth removing at the source level and not by experiment: use byte-wise access or \`memcpy\`, or, where a
-buffer truly must be word-aligned for hardware reasons (some DMA controllers require it; check the peripheral's
-documentation), state it with \`_Alignas(4)\` or the compiler's \`aligned\` attribute so that the requirement is in the
-code and enforced by the toolchain.`,
+Then someone adds an unrelated one-byte global variable. If the linker now places \`rx_buf\` at an odd address, the
+product starts faulting, in code that nobody changed.
+
+The explanation is in the buffer's type. A \`uint8_t\` array has alignment 1, so the linker may put it anywhere. The
+earlier success was luck.
+
+This is why alignment bugs are worth removing at the source level and not by experiment. Use byte-wise access or
+\`memcpy\`. Sometimes a buffer truly must be word-aligned for hardware reasons (some DMA controllers require it, so
+check the peripheral's documentation). In that case, state it with \`_Alignas(4)\` or the compiler's \`aligned\`
+attribute, so that the requirement is in the code and enforced by the toolchain.`,
     {
       t: 'refs',
       items: [
@@ -1445,7 +1539,7 @@ code and enforced by the toolchain.`,
         {
           title: 'Arm: Armv6-M Architecture Reference Manual (alignment behaviour) ',
           url: 'https://developer.arm.com/documentation/ddi0419/latest/',
-          note: 'section on alignment support: unaligned accesses generate a fault',
+          note: 'see the section on alignment support, which says that unaligned accesses generate a fault',
         },
         {
           title: 'SEI CERT C: EXP36-C. Do not cast pointers into more strictly aligned pointer types',
@@ -1462,19 +1556,19 @@ code and enforced by the toolchain.`,
         {
           t: 'Armv6-M (M0+) faults on an unaligned word access, while the M4 performs it',
           ok: true,
-          why: 'The address is not a multiple of 4. One core completes the access in several bus cycles; the other raises a fault.',
+          why: "`buf + 1` is not a multiple of 4. One core completes the access anyway, in several bus cycles. The other doesn't support it and raises a fault.",
         },
         {
           t: 'The M0+ has less RAM, so the address is outside its memory',
-          why: 'The address is inside the same buffer on both. The difference is how each core handles its alignment.',
+          why: 'The address is inside the same buffer on both boards, so it is valid memory on both. Look at the address itself and what kind of load is being done from it.',
         },
         {
           t: 'The M0+ is big-endian, so the four bytes are read in the wrong order',
-          why: 'Both are normally little-endian, and a byte-order difference would give a wrong value, not a fault.',
+          why: 'Both cores are normally little-endian. And a byte-order difference would give you a wrong value, where the symptom here is a fault.',
         },
         {
           t: 'The compiler for the M0+ has a bug in its load instruction',
-          why: 'The compiler emitted the word load the source asked for. The cast promised an alignment that was not there.',
+          why: 'The compiler emitted the word load that the source asked for. The cast made a promise to the compiler that the source did not keep.',
         },
       ],
     },
@@ -1485,7 +1579,7 @@ code and enforced by the toolchain.`,
         {
           t: '`uint32_t n; memcpy(&n, rx + 4, sizeof n);` (or assemble it with shifts)',
           ok: true,
-          why: '`memcpy` reads the bytes as bytes, which is allowed for any object, and compilers reduce a fixed 4-byte copy to a single load where the target permits. The original read a `uint8_t` array through a `uint32_t` lvalue, which the effective-type rule forbids, so the optimiser was free to reorder it against the byte stores.',
+          why: '`memcpy` reads the bytes as bytes, which is allowed for any object, and compilers reduce a fixed 4-byte copy to a single load where the target permits. The original code read a `uint8_t` array through a `uint32_t` lvalue. The effective-type rule forbids that, so the optimiser was free to reorder the read against the byte stores, which is where the stale value came from.',
         },
         {
           t: 'Declare the buffer `volatile uint8_t rx[64]` so that every access is really performed',
@@ -1493,11 +1587,11 @@ code and enforced by the toolchain.`,
         },
         {
           t: 'Add `__attribute__((aligned(4)))` to `rx`, because the fault is an alignment problem',
-          why: 'The address was already aligned and nothing faulted. The trouble is the *type* through which the bytes are read, not where they are.',
+          why: 'The question says the address was already aligned, and nothing faulted. The trouble is the *type* through which the bytes are read, and moving the buffer does not change that.',
         },
         {
           t: 'Cast through `void *` first: `*(uint32_t *)(void *)(rx + 4)`',
-          why: 'The extra cast only silences a warning. The access is still a `uint32_t` read of memory declared as `uint8_t`.',
+          why: 'The extra cast only silences a warning. The access itself is unchanged: it is still a `uint32_t` read of memory declared as `uint8_t`.',
         },
       ],
     },
@@ -1508,7 +1602,7 @@ code and enforced by the toolchain.`,
         {
           t: 'It removes padding; byte order is unchanged and fields may be misaligned',
           ok: true,
-          why: "Packing is only about layout gaps. Endianness is untouched, and alignment becomes the compiler's problem on direct accesses and yours through pointers.",
+          why: "Packing is only about the gaps in the layout. Endianness is untouched. Alignment becomes the compiler's problem when you access a field directly, and your problem when you access it through a pointer.",
         },
         {
           t: 'It removes padding and converts the fields to network byte order for the wire',
@@ -1516,11 +1610,11 @@ code and enforced by the toolchain.`,
         },
         {
           t: 'It only reorders the fields so that the least padding is needed',
-          why: 'The compiler never reorders struct fields. Packing keeps the declared order and drops the gaps.',
+          why: 'The compiler never reorders struct fields, with or without this attribute. The fields stay in the order you declared them.',
         },
         {
           t: 'It makes accesses to the struct faster',
-          why: 'Access to misaligned fields is slower, since the compiler must assemble them from bytes on cores that require alignment.',
+          why: 'Access to a misaligned field is slower, because on cores that require alignment the compiler has to assemble the field from bytes.',
         },
       ],
     },
@@ -1531,19 +1625,19 @@ code and enforced by the toolchain.`,
         {
           t: 'Padding bytes have unspecified contents and may differ even when all fields are equal',
           ok: true,
-          why: 'Assigning fields does not write the padding, so it holds whatever was in memory before.',
+          why: "Assigning to the fields doesn't write the padding, so the padding holds whatever was in memory before. `memcmp` compares those bytes along with the fields.",
         },
         {
           t: '`memcmp` stops at the first zero byte, so it may not compare every field',
-          why: 'That is the behaviour of string functions such as `strcmp`. `memcmp` compares exactly the number of bytes requested.',
+          why: "That's how string functions such as `strcmp` behave. `memcmp` compares exactly the number of bytes you ask for, zeros included.",
         },
         {
           t: '`sizeof` of a struct excludes its padding, so trailing fields are not compared',
-          why: '`sizeof` includes internal and trailing padding, which is exactly why the padding gets compared.',
+          why: '`sizeof` includes both internal and trailing padding, so every field is inside the compared range. Think about what else is inside that range.',
         },
         {
           t: 'A struct cannot be passed to a function that takes `void *` without a cast',
-          why: 'A pointer to any object converts to `void *`. The call is valid; its result is the problem.',
+          why: 'A pointer to any object converts to `void *` without a cast, so the call is valid. The problem is with its result.',
         },
       ],
     },
@@ -1554,19 +1648,19 @@ code and enforced by the toolchain.`,
         {
           t: '`(uint16_t)(p[0] | (p[1] << 8))`',
           ok: true,
-          why: "Two byte loads and a shift: no alignment requirement and no dependence on the CPU's byte order.",
+          why: "This is two byte loads and a shift. Byte loads have no alignment requirement, and the shift fixes the byte order in the source, so the result doesn't depend on the CPU's byte order.",
         },
         {
           t: '`*(uint16_t *)p`',
-          why: 'This assumes `p` is 2-byte aligned and that the CPU is little-endian. Neither is guaranteed.',
+          why: 'This assumes that `p` is 2-byte aligned and that the CPU is little-endian. Neither is guaranteed for an arbitrary offset on an arbitrary CPU.',
         },
         {
           t: '`(uint16_t)(p[0] << 8 | p[1])`',
-          why: 'This assembles the bytes in big-endian order: the first byte becomes the high byte.',
+          why: 'This assembles the bytes in big-endian order: the first byte in the buffer becomes the high byte of the result.',
         },
         {
           t: '`((union { uint8_t b[2]; uint16_t w; } *)p)->w`',
-          why: 'A cast to a union pointer has the same alignment and byte-order assumptions as the direct cast.',
+          why: 'Casting to a union pointer makes the same alignment and byte-order assumptions as casting to a `uint16_t` pointer directly.',
         },
       ],
     },
@@ -1577,19 +1671,19 @@ code and enforced by the toolchain.`,
         {
           t: '`uint32_t b; uint8_t a; uint8_t c; uint8_t d;` — 8 bytes',
           ok: true,
-          why: '4 + 1 + 1 + 1 = 7, rounded up to the struct alignment of 4.',
+          why: 'The fields take 4 + 1 + 1 + 1 = 7 bytes with no gaps between them, and the size is then rounded up to a multiple of the struct alignment, which is 4.',
         },
         {
           t: '`uint8_t a; uint8_t c; uint32_t b; uint8_t d;` — 7 bytes',
-          why: 'After two single bytes the 4-byte field still needs two padding bytes, and trailing padding follows `d`: 12 bytes again.',
+          why: 'After two single bytes, the 4-byte field still needs two padding bytes in front of it, and trailing padding follows `d`. That comes to 12 bytes again.',
         },
         {
           t: 'Any order gives 7 bytes; the compiler reorders fields itself',
-          why: 'C compilers must keep the declared order, and the size must be a multiple of 4 here.',
+          why: 'C compilers must keep the fields in the order you declared them. The size also has to be a multiple of 4 here, and 7 is not.',
         },
         {
           t: 'No order is smaller than 12 bytes',
-          why: 'Grouping the three single bytes together removes the internal gap entirely.',
+          why: 'The 12 bytes include an internal gap, and a gap depends on which field follows which. Try placing the three single bytes next to each other.',
         },
       ],
     },
@@ -1602,21 +1696,26 @@ const defensive: Lesson = {
   title: 'Defensive C',
   minutes: 70,
   summary:
-    'Every copy has a bound, every length from outside is checked, every return value is looked at, and size arithmetic is done so that it cannot wrap.',
+    'Four habits for data you do not control: give every copy a bound, check every length that comes from outside, look at every return value, and do size arithmetic so that it cannot wrap.',
   skills: ['ec-bounded-copy', 'ec-validate-lengths'],
   blocks: [
     `## Why C code must check its own inputs
 
-Defensive C is a set of coding habits for handling data the program does not control: packets, commands, files and
-values from other devices. C needs them because the language has no bounds checks, its library functions trust the
-sizes they are given, and nothing forces a caller to look at an error return. Omitting them leads to memory
-corruption and to the vulnerabilities covered in the security section.
+Much of what your firmware handles is data the program doesn't control: packets, commands, files and values from
+other devices. **Defensive C** is a set of coding habits for handling that data.
 
-For example, a configuration command lets a user set a device name, and the handler copies the name into a field of a
-settings struct with \`strcpy(settings.name, received_name);\`. The field is 16 bytes. Next to it in the struct is
-\`admin_enabled\`. A name of 16 characters or more writes past the field, and the 17th byte lands in the flag. All three
-conditions are ordinary: the language has no bounds checks, the library function copies until it finds a zero byte, and
-the data came from outside.
+C needs these habits for three reasons. The language has no bounds checks, its library functions trust the sizes
+they're given, and nothing forces a caller to look at an error return. If you leave the habits out, you get memory
+corruption, and the vulnerabilities covered in the security section.
+
+Let's look at how little it takes. A configuration command lets a user set a device name, and the handler copies the
+name into a field of a settings struct with \`strcpy(settings.name, received_name);\`. The field is 16 bytes. Next to
+it in the struct is \`admin_enabled\`.
+
+What happens when the name is too long? A name of 16 characters or more writes past the field, and the 17th byte
+lands in the flag. (A 16-character name already does it, because \`strcpy\` also writes the zero byte that ends the
+string.) Nothing unusual was needed for this. All three conditions are ordinary: the language has no bounds checks,
+the library function copies until it finds a zero byte, and the data came from outside.
 
 This lesson covers the habits that make this class of bug hard to write. It leads into the security section, where
 you will exploit exactly these mistakes in a simulated device and then verify the fixes. All such exercises in this
@@ -1624,8 +1723,12 @@ course run against intentionally vulnerable simulations.
 
 ## Rule 1: every copy has a bound, and the bound is the destination's size
 
-A copy needs three facts: where from, where to, and **how much the destination can hold**. Functions that take only the
-first two cannot be used safely with data you do not control.
+A copy needs three facts: where the data comes from, where it goes, and **how much the destination can hold**. A
+function that takes only the first two has no way to stop in time, so you can't use it safely with data you don't
+control.
+
+The table compares the usual copy functions on exactly that point: what bounds each one, and whether it leaves you
+with a terminated string.
 
 | Function | Bounded by | Terminates the string? | Notes |
 |---|---|---|---|
@@ -1637,15 +1740,26 @@ first two cannot be used safely with data you do not control.
 
 ### The strncpy trap
 
-\`strncpy\` was designed for fixed-width fields, not as a "safe strcpy". If the source has \`n\` or more characters, it
-fills the destination completely and writes **no terminator**. The overflow is avoided, but the next \`printf("%s")\`
-or \`strlen\` reads on past the end of the field until it finds a zero somewhere in memory.
+Two rows of that table need a closer look, because the functions behave differently from what their names suggest.
 
-### snprintf semantics
+### The strncpy trap
 
-\`snprintf(dst, size, …)\` never writes more than \`size\` bytes and always terminates (for \`size\` > 0). Its return
-value is the number of characters the full output needs, not counting the terminator. So \`ret >= size\` means the
-output was **truncated**, and you can decide whether that is acceptable. A negative return means an encoding error.`,
+\`strncpy\` looks like a "safe strcpy", and many people use it as one. It wasn't designed for that. It was designed
+for fixed-width fields.
+
+Here's the consequence. If the source has \`n\` or more characters, \`strncpy\` fills the destination completely and
+writes **no terminator**. You've avoided the overflow, but the next \`printf("%s")\` or \`strlen\` reads on past the
+end of the field until it finds a zero somewhere in memory.
+
+### What snprintf promises and what it returns
+
+\`snprintf(dst, size, …)\` never writes more than \`size\` bytes, and it always terminates the string (for \`size\` > 0).
+
+Its return value is the part to learn. It's the number of characters the full output needs, not counting the
+terminator, whether or not they all fitted. So \`ret >= size\` means the output was **truncated** (cut short), and you
+can decide whether that's acceptable. A negative return means an encoding error.
+
+The program below runs both functions on an input that's too long for the field:`,
     code(
       C`
 #include <stdio.h>
@@ -1675,15 +1789,15 @@ int main(void)
       'host-tested',
       {
         caption:
-          'Prints "strncpy+terminate: ALEXAND", "snprintf: ALEXAND (needed 9, have 8) TRUNCATED", "snprintf: id=42 (needed 5)". GCC notes the deliberate truncation with a -Wformat-truncation warning on the first snprintf call.',
+          'Prints "strncpy+terminate: ALEXAND", "snprintf: ALEXAND (needed 9, have 8) TRUNCATED", "snprintf: id=42 (needed 5)". The truncation in the first snprintf call is deliberate, and GCC notes it with a -Wformat-truncation warning.',
         explain: [
           {
             lines: '11-12',
-            md: 'The idiom: copy at most `size - 1` characters and write the terminator yourself. Without line 12, and with a full-size copy, the field would hold `ALEXANDR` with no zero byte after it.',
+            md: 'This is the idiom to use with `strncpy`: copy at most `size - 1` characters and write the terminator yourself. Without line 12, and with a full-size copy, the field would hold `ALEXANDR` with no zero byte after it.',
           },
           {
             lines: '16-18',
-            md: '`need` is 9: the input needed 9 characters plus a terminator, but only 7 plus a terminator fit. Comparing the return value with the buffer size detects it.',
+            md: '`need` is 9. The input needed 9 characters plus a terminator, but only 7 plus a terminator fit in the 8-byte field. Comparing the return value with the buffer size is how you detect that.',
           },
         ],
       },
@@ -1692,10 +1806,12 @@ int main(void)
       t: 'callout',
       kind: 'mistake',
       title: 'Bounding the copy by the source instead of the destination',
-      md: `\`strncpy(dst, src, strlen(src))\` and \`memcpy(dst, src, src_len)\` are bounded by the wrong buffer: they protect nothing
-and the first also guarantees a missing terminator. The limit must come from the destination: \`sizeof(dst)\` when
-\`dst\` is an array in scope, or a size parameter passed alongside the pointer. And remember that \`sizeof\` of a pointer
-parameter is 4, not the buffer size.`,
+      md: `\`strncpy(dst, src, strlen(src))\` and \`memcpy(dst, src, src_len)\` are bounded by the wrong buffer. They protect
+nothing, because a source that's too long supplies a limit that's too long. The first one also guarantees a missing
+terminator.
+
+The limit must come from the destination: \`sizeof(dst)\` when \`dst\` is an array in scope, or a size parameter passed
+alongside the pointer. And remember that \`sizeof\` of a pointer parameter is 4, not the buffer size.`,
     },
     clab({
       title: 'Debug: the name that prints the PIN',
@@ -1778,36 +1894,49 @@ int main(void)
     copyLab,
     `## Rule 2: lengths that arrive from outside are claims, not facts
 
+Rule 1 gave every copy a bound. Rule 2 is about the other number in a copy, the length, when that length was sent to
+you.
+
 Any length, count, index or offset that comes from a packet, a file, a user or another device was chosen by someone
-else. Before it is used as a loop bound, copy size or array index, check it against **both** of the following:
+else. Before you use it as a loop bound, copy size or array index, check it against **both** of the following:
 
-- the amount of data actually received (or you read past the end of the input: an over-read that leaks memory), and
-- the capacity of the destination (or you write past it).
+- the amount of data actually received. Otherwise you read past the end of the input, which is called an **over-read** and leaks memory contents; and
+- the capacity of the destination. Otherwise you write past it.
 
-A received packet \`[len][payload…]\` whose \`len\` says 200 when 10 bytes arrived must be rejected, not trusted.
+Take a received packet laid out as \`[len][payload…]\`. If its \`len\` says 200 when only 10 bytes arrived, the
+packet must be rejected, not trusted.
 
 ## Rule 3: size arithmetic must not wrap
 
-Checks are arithmetic, and arithmetic on fixed-width integers wraps. The natural-looking test
+Rule 2 told you to check lengths. Rule 3 is about writing the check itself correctly, because checks are arithmetic,
+and arithmetic on fixed-width integers wraps round to zero when the result is too big for the type.
+
+Here's a test that looks natural:
 
 \`if (offset + length > capacity) reject();\`
 
-is defeated by \`length = 0xFFFFFFF0\`: the sum wraps to a small number, the test passes, and the copy runs wild. The
-robust form never adds attacker-influenced values. It subtracts from the trusted bound, after establishing that the
-subtraction cannot go negative:
+It's defeated by \`length = 0xFFFFFFF0\`. The sum wraps to a small number, the test passes, and the copy runs far past
+the buffer.
+
+The robust form never adds attacker-influenced values together. It subtracts from the trusted bound instead, after
+first establishing that the subtraction cannot go negative:
 
 \`if (offset > capacity || length > capacity - offset) reject();\`
 
-The same care applies to multiplication in allocation sizes: \`count * sizeof(item)\` can wrap to a small number, and
-then the buffer is far smaller than the loop that fills it expects. Check \`count > MAX / sizeof(item)\` first. And keep
-sizes unsigned (\`size_t\`): a signed length that goes negative converts to a huge unsigned value at the first
-\`memcpy\`.`,
+Read it left to right. The first test rejects any \`offset\` beyond the capacity. If we get past it, we know
+\`capacity - offset\` is zero or more, so it's the space that's left, and the second test compares \`length\` with that.
+
+The same care applies to multiplication in allocation sizes. \`count * sizeof(item)\` can wrap to a small number, and
+then the buffer is far smaller than the loop that fills it expects. Check \`count > MAX / sizeof(item)\` first.
+
+Finally, keep sizes unsigned (\`size_t\`). A signed length that goes negative converts to a huge unsigned value at the
+first \`memcpy\`.`,
     {
       t: 'widget',
       name: 'integer-overflow',
       props: { challenge: 'length-check' },
       caption:
-        'Find a length that passes the check and still overflows the buffer. This is a simulation of an intentionally vulnerable routine.',
+        'Try to find a length that passes the check and still overflows the buffer. This is a simulation of an intentionally vulnerable routine.',
     },
     {
       t: 'predict',
@@ -1822,22 +1951,23 @@ memcpy(buf, pkt, hdr_len + body_len);`,
         {
           t: 'Yes: 200 + 100 passes as the 8-bit `total` 44, but the copy uses 300',
           ok: true,
-          why: 'The check and the use compute the "same" expression at different widths. Storing into `uint8_t` truncates; the `memcpy` argument does not.',
+          why: 'The check and the use compute the "same" expression at different widths. Storing the sum into a `uint8_t` truncates it. The `memcpy` argument is computed again and is not truncated.',
         },
         {
           t: 'No: both values are at most 255 and the check rejects anything above 64',
-          why: 'The check tests a truncated copy of the sum. The value passed to `memcpy` is computed again, as an `int`, and is not truncated.',
+          why: 'Look at what the check tests: `total`, which is a `uint8_t` copy of the sum. The value passed to `memcpy` is computed again, as an `int`. Ask whether those two values are always equal.',
         },
         {
           t: 'No: `uint8_t` addition saturates at 255',
-          why: 'C integer types never saturate. Unsigned results are reduced modulo 2ⁿ when stored.',
+          why: 'C integer types never saturate. An unsigned result is reduced modulo 2ⁿ when it is stored, so a sum that is too big comes out small.',
         },
         {
           t: 'Yes, but only when `hdr_len` is 0',
-          why: 'Zero is the harmless case. The problem needs the true sum to exceed 255 so that the stored value wraps.',
+          why: 'Zero is the harmless case, because then the sum is `body_len`, which fits in a `uint8_t`. The problem needs the true sum to exceed 255, so that the stored value wraps.',
         },
       ],
-      reveal: 'Compute a size once, in a type wide enough to hold it, check that variable, and use that same variable.',
+      reveal:
+        'The fix is to compute a size once, in a type wide enough to hold it. Check that variable, and then use that same variable for the copy.',
     },
     clab({
       title: 'Debug: the append that wraps',
@@ -1953,29 +2083,38 @@ int main(void)
       name: 'integer-overflow',
       props: { challenge: 'alloc-size' },
       caption:
-        'The multiplication version of the same mistake: a count times an element size that wraps to a small allocation.',
+        'This is the multiplication version of the same mistake: a count times an element size that wraps round to a small allocation.',
     },
     `## Rule 4: look at every return value
 
-C reports failure through return values, and ignoring one is silent. Typical consequences in firmware:
+The first three rules were about sizes. The fourth is about what happens when a call fails.
 
-- an I²C read fails (sensor unplugged), the buffer keeps its previous contents or stack garbage, and the control loop acts on a stale temperature;
-- \`malloc\` returns \`NULL\` and the next line writes to address 0;
-- a flash write fails and the device reports "settings saved";
-- a signature verification function returns an error code that is treated as "true" because it is non-zero.
+C reports failure through return values, and nothing happens if you ignore one: no warning at run time, no stop. The
+program carries on as if the call had worked. Here are typical consequences in firmware:
 
-Decide for each call what the system should do on failure (retry, use a safe default, enter a fault state, report it)
-and write it down as code. If a result really is irrelevant, say so with \`(void)\` so the next reader knows it was a
-decision. GCC's \`warn_unused_result\` attribute lets a function insist that its callers check.`,
+- An I²C read fails because the sensor is unplugged. The buffer keeps its previous contents or stack garbage, and the control loop acts on a stale temperature.
+- \`malloc\` returns \`NULL\` and the next line writes to address 0.
+- A flash write fails and the device reports "settings saved".
+- A signature verification function returns an error code, and the caller treats it as "true" because it is non-zero.
+
+So for each call, decide what the system should do on failure (retry, use a safe default, enter a fault state,
+report it) and write that decision down as code.
+
+If a result really is irrelevant, say so with \`(void)\`, so the next reader knows it was a decision and not an
+oversight. GCC's \`warn_unused_result\` attribute lets a function insist that its callers check.`,
     {
       t: 'callout',
       kind: 'security',
       title: 'Fail closed',
-      md: `When a check cannot be completed (a length is out of range, a read failed, a state variable has an impossible value),
-take the **safe** path: reject the packet, keep the lock locked, stop the motor. Code structured as "assume success
-unless an error is detected" fails open when an error path is forgotten. Initialise result variables to the failure
-value and set them to success only at the single point where every check has passed. The security section returns to
-this when it covers fault injection.`,
+      md: `Sometimes a check can't be completed: a length is out of range, a read failed, a state variable has an impossible
+value. When that happens, take the **safe** path. Reject the packet, keep the lock locked, stop the motor. That's
+called **failing closed**.
+
+The opposite is **failing open**, and it comes from how the code is structured. Code written as "assume success
+unless an error is detected" fails open whenever an error path is forgotten.
+
+To avoid that, initialise result variables to the failure value, and set them to success only at the single point
+where every check has passed. The security section returns to this when it covers fault injection.`,
     },
     clab({
       title: 'Write: parse a length-prefixed command without trusting the length',
@@ -2101,25 +2240,26 @@ int main(void)
       prompt:
         'A firmware update routine receives `uint32_t offset` and `uint32_t length` and must write `length` bytes at `offset` inside a 0x8000-byte application region. Write the validation condition that rejects every request that would write outside the region, and explain why `offset + length <= 0x8000` is not good enough.',
       hints: [
-        'Pick `offset = 0x7000` and a `length` so large that the 32-bit sum wraps around to a small value.',
-        'Check `offset` on its own first.',
-        'Then compare `length` with the space remaining after `offset`.',
+        'To see the weakness in the sum, pick `offset = 0x7000` and a `length` so large that the 32-bit sum wraps around to a small value. Does the naive test reject it?',
+        'For the correct condition, start by checking `offset` on its own, against the size of the region.',
+        'Once `offset` is known to be inside the region, compare `length` with the space remaining after `offset`. That comparison uses a subtraction, with no addition.',
       ],
       solution:
-        'Reject if `offset > 0x8000 || length > 0x8000 - offset`. With the naive form, `offset = 0x7000` and `length = 0xFFFFA000` sum to `0x100001000`, which truncates to `0x1000`, passing the test while describing a write of four gigabytes starting inside the region. In a bootloader that means overwriting whatever follows the application area, possibly the bootloader itself. The subtraction form cannot wrap because `offset` has already been shown to be at most `0x8000`.',
+        "Reject if `offset > 0x8000 || length > 0x8000 - offset`. Here's why the naive form isn't good enough. With `offset = 0x7000` and `length = 0xFFFFA000`, the sum is `0x100001000`, which truncates to `0x1000` in 32 bits. That passes the test, while the request describes a write of four gigabytes starting inside the region. In a bootloader that means overwriting whatever follows the application area, possibly the bootloader itself. The subtraction form cannot wrap, because by the time it runs `offset` has already been shown to be at most `0x8000`.",
     },
     `## A harder case: a checklist for any function that takes external data
 
-Take any handler that processes a packet, a command line or a stored record, and go through it with these questions.
-This is how a reviewer reads C, and how the security section will ask you to attack it.
+The four rules turn into a set of questions you can ask of any function. Take any handler that processes a packet, a
+command line or a stored record, and go through it with the list below. This is how a reviewer reads C, and how the
+security section will ask you to attack it.
 
 1. **Where does each length, count and index come from?** Mark the ones an outsider controls.
-2. **Is each checked before its first use**, against the real input size and the destination capacity?
+2. **Is each one checked before its first use**, against both the real input size and the destination capacity?
 3. **Can any arithmetic in a check wrap or truncate?** Look for additions and multiplications of unchecked values, narrow types, and signed/unsigned mixing.
-4. **Is the same value that was checked the one that is used?** No recomputation at a different width, no re-reading of a field that could have changed.
+4. **Is the value that was checked the same one that is used?** There should be no recomputation at a different width, and no re-reading of a field that could have changed.
 5. **Is every string terminated** after every bounded copy?
 6. **Is every return value handled**, and does every failure path leave the system in a safe state?
-7. **What do the tools say?** Build with \`-Wall -Wextra\` (add \`-Wconversion -Wshadow -Wformat=2\` for new code), treat warnings as defects, and run unit tests on a PC with \`-fsanitize=address,undefined\`, which catches most of this lesson's bugs at the moment they happen.`,
+7. **What do the tools say?** Build with \`-Wall -Wextra\` (add \`-Wconversion -Wshadow -Wformat=2\` for new code) and treat warnings as defects. Run your unit tests on a PC with \`-fsanitize=address,undefined\`, which catches most of this lesson's bugs at the moment they happen.`,
     {
       t: 'refs',
       items: [
@@ -2155,19 +2295,19 @@ This is how a reviewer reads C, and how the security section will ask you to att
         {
           t: 'Prints `ABCD`, then whatever bytes follow `id` in memory up to a zero byte',
           ok: true,
-          why: 'The four characters fill the array, and `strncpy` adds a terminator only when the source is shorter than the count.',
+          why: 'The four characters fill the array, and `strncpy` adds a terminator only when the source is shorter than the count. With no zero byte in the array, `printf` keeps reading.',
         },
         {
           t: 'Prints `ABC`, because `strncpy` reserves the last byte for the terminator',
-          why: 'That is the behaviour people expect. `strncpy` reserves nothing; it copies up to the count and stops.',
+          why: "That's the behaviour people expect from it. But `strncpy` reserves nothing: it copies up to the count and stops.",
         },
         {
           t: 'Prints `ABCD` exactly; the array size tells `printf` where to stop',
-          why: "`printf` receives only a pointer. It has no knowledge of the array's size and relies on the zero byte.",
+          why: "`printf` receives only a pointer. It knows nothing about the array's size, and the only thing that makes it stop is a zero byte.",
         },
         {
           t: 'Fails to compile because the literal is too long for the array',
-          why: 'The literal is passed as a function argument, not used as an initialiser, so no size check applies.',
+          why: 'The literal is passed as a function argument here. It is not used as an initialiser for the array, so the compiler applies no size check.',
         },
       ],
     },
@@ -2178,19 +2318,19 @@ This is how a reviewer reads C, and how the security section will ask you to att
         {
           t: 'The output was truncated; the full text would have needed 21 characters',
           ok: true,
-          why: 'The return value is the length the complete output would have had. Anything at or above the buffer size means truncation.',
+          why: 'The return value is the length the complete output would have had. Anything at or above the buffer size, here 16, means the output was cut short.',
         },
         {
           t: '21 bytes were written, so the 16-byte buffer has overflowed',
-          why: '`snprintf` never writes more than the size it was given. That is the purpose of the size argument.',
+          why: "`snprintf` never writes more than the size it was given. That's the purpose of the size argument. So the return value can't be a count of bytes written.",
         },
         {
           t: 'An error occurred; errors are reported as values above the buffer size',
-          why: 'Errors are reported as negative values. A large positive value is information about truncation.',
+          why: 'Errors are reported as negative values. A large positive value is information about the output, and no error has occurred.',
         },
         {
           t: 'The buffer contains 21 characters and no terminator',
-          why: 'For a non-zero size the output is always terminated, within the given size.',
+          why: 'For a non-zero size the output is always terminated, and the terminator is inside the size you gave. A 16-byte buffer cannot contain 21 characters.',
         },
       ],
     },
@@ -2201,19 +2341,19 @@ This is how a reviewer reads C, and how the security section will ask you to att
         {
           t: '`if (off > cap || len > cap - off) reject();`',
           ok: true,
-          why: 'No addition of untrusted values, and the subtraction is safe because `off <= cap` has been established first.',
+          why: 'It never adds two untrusted values, so nothing can wrap. The subtraction is safe because the first test has already established `off <= cap` by the time it runs.',
         },
         {
           t: '`if (off + len > cap) reject();`',
-          why: 'The sum can wrap past 2³² to a small number, which then passes the comparison.',
+          why: 'The sum can wrap past 2³² to a small number, and that small number then passes the comparison.',
         },
         {
           t: '`if ((int)(off + len) > (int)cap) reject();`',
-          why: 'Casting to signed makes a large wrapped sum negative, which is "less than" the capacity and is accepted.',
+          why: 'The cast to signed turns a large sum into a negative number. A negative number is "less than" the capacity, so the request is accepted.',
         },
         {
           t: '`if (off + len > cap || len > cap) reject();`',
-          why: 'The extra test bounds `len`, but nothing bounds `off`: a large offset still makes the sum wrap past 2³² to a small number that passes.',
+          why: 'The extra test bounds `len`, but nothing bounds `off`. A large offset still makes the sum wrap past 2³² to a small number that passes.',
         },
       ],
     },
@@ -2224,19 +2364,19 @@ This is how a reviewer reads C, and how the security section will ask you to att
         {
           t: 'Whatever was already in `buf`: an old reading or stack garbage',
           ok: true,
-          why: 'A failed read usually leaves the buffer untouched, so the code proceeds with stale or random data as if it were fresh.',
+          why: 'A failed read usually leaves the buffer untouched. The code then carries on with stale or random data as if it were a fresh reading.',
         },
         {
           t: "Zeros, because a driver always clears the caller's buffer when a read fails",
-          why: "Drivers generally do not clear the caller's buffer on failure. Assuming zeros is itself a hidden dependency.",
+          why: "Drivers generally don't clear the caller's buffer on failure. If your code assumes zeros, it has a hidden dependency on one driver's behaviour.",
         },
         {
           t: 'Nothing; the program stops with an error at the failed call',
-          why: 'C has no exceptions. A returned error code that nobody reads has no effect on control flow.',
+          why: 'C has no exceptions. An error code that is returned and never read has no effect on control flow, so execution continues on the next line.',
         },
         {
           t: 'The value 0xFF, since an idle I²C line always reads high',
-          why: 'That may occur with some drivers that clock in data regardless, but it cannot be relied on, and it is still not a valid measurement.',
+          why: "That may happen with some drivers that clock in data regardless, but you can't rely on it. And 0xFF still wouldn't be a valid measurement.",
         },
       ],
     },
@@ -2252,19 +2392,19 @@ return authorised;`,
         {
           t: 'It fails open: any check that is skipped, forgotten or returns an unexpected code grants access',
           ok: true,
-          why: 'A safer structure starts from "not authorised" and sets success only after every check has positively passed.',
+          why: 'The variable starts at `true`, so access is the default and each check can only take it away. A safer structure starts from "not authorised" and sets success only after every check has positively passed.',
         },
         {
           t: 'It evaluates both checks even when the first has already failed, which wastes time',
-          why: 'Running both checks is not a flaw in itself, and can even help to keep timing uniform.',
+          why: "Running both checks isn't a flaw in itself, and it can even help to keep the timing uniform.",
         },
         {
           t: 'A `bool` cannot be returned from a function, so the result is converted unpredictably',
-          why: 'Returning `bool` is ordinary C99. The problem is the initial value, not the type.',
+          why: 'Returning `bool` is ordinary C99, and nothing is converted unpredictably. The type of the variable is fine.',
         },
         {
           t: 'It should compare the PIN with `strcmp` instead of calling a helper function',
-          why: 'How the PIN is compared is inside `check_pin`. The flaw asked about is in the structure of this function.',
+          why: 'How the PIN is compared is a detail inside `check_pin`. The question is about a flaw in the structure of this function.',
         },
       ],
     },
@@ -2275,19 +2415,19 @@ return authorised;`,
         {
           t: 'A negative `int` length passes `len < MAX` and then becomes a huge copy size',
           ok: true,
-          why: 'The comparison is done as signed and succeeds; the conversion at the call turns −1 into 4 294 967 295.',
+          why: 'The comparison is done as signed, so a negative length is "less than" the maximum and the check succeeds. Then the conversion at the call turns −1 into 4 294 967 295.',
         },
         {
           t: 'Unsigned arithmetic is faster than signed arithmetic on microcontrollers',
-          why: 'Addition and comparison cost the same either way. The reason is correctness of range checks.',
+          why: 'Addition and comparison cost the same either way. Speed is not what separates the two types here.',
         },
         {
           t: 'Unsigned values cannot overflow, so checks on a length are no longer needed at all',
-          why: 'They wrap, which is defined but still dangerous. That is why checks are written with subtraction from a trusted bound.',
+          why: "Unsigned values wrap. That's defined behaviour, but it's still dangerous, which is why checks are written with subtraction from a trusted bound.",
         },
         {
           t: '`int` is only 8 bits on most MCUs, which is too small for a buffer length',
-          why: '`int` is at least 16 bits everywhere and 32 bits on the cores used in this course.',
+          why: '`int` is at least 16 bits everywhere, and it is 32 bits on the cores used in this course.',
         },
       ],
     },

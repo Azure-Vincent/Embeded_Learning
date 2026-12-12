@@ -133,76 +133,79 @@ measured on physical hardware.`,
     },
     {
       term: 'Module',
-      def: 'A small pre-built PCB carrying an SoC with the parts it needs (flash, crystal, antenna), sold as one component. ESP32-WROOM is a module.',
+      def: 'A small pre-built PCB that carries an SoC together with the parts it needs (flash, crystal, antenna), sold as one component so you can drop it onto your own board. ESP32-WROOM is a module.',
     },
-    { term: 'Program counter (PC)', def: 'The CPU register holding the address of the next instruction to fetch.' },
+    {
+      term: 'Program counter (PC)',
+      def: 'The CPU register that holds the address of the next instruction to fetch. It is how the CPU keeps its place in your program.',
+    },
     {
       term: 'Stack pointer (SP)',
-      def: 'The CPU register holding the address of the top of the stack. On Cortex-M it points at the last item pushed.',
+      def: 'The CPU register that holds the address of the top of the stack. On Cortex-M it points at the last item pushed.',
     },
     {
       term: 'Link register (LR)',
-      def: "Arm register r14. Holds the return address after a call, or an EXC_RETURN code inside an exception handler. RISC-V's equivalent is `ra`.",
+      def: "Arm register r14. After a call it holds the return address, so the function knows where to go back to. Inside an exception handler it holds an EXC_RETURN code instead. RISC-V's equivalent is `ra`.",
     },
     {
       term: 'Load/store architecture',
-      def: 'A CPU design in which arithmetic operates only on registers and memory is accessed only by explicit load and store instructions.',
+      def: 'A CPU design in which arithmetic works only on registers. To touch memory you have to use an explicit load or store instruction; nothing else reaches it.',
     },
     {
       term: 'Pipeline',
-      def: 'Overlapping the fetch, decode and execute stages of successive instructions so that a new instruction starts every cycle.',
+      def: 'Overlapping the fetch, decode and execute stages of successive instructions, so that a new instruction can start every cycle while the earlier ones are still being worked on.',
     },
     {
       term: 'Memory-mapped I/O (MMIO)',
-      def: 'Giving peripheral registers addresses in the same space as memory, so ordinary loads and stores control hardware.',
+      def: 'Giving peripheral registers addresses in the same space as memory. Once that is done, ordinary loads and stores are all you need to control hardware.',
     },
     {
       term: 'Register (peripheral)',
-      def: 'A group of flip-flops at a fixed address that controls or reports the state of a peripheral.',
+      def: 'A group of flip-flops at a fixed address that controls a peripheral or reports its state.',
     },
     {
       term: 'Base address',
-      def: "The address of a peripheral instance's first register. Individual registers are found at base plus offset.",
+      def: "The address of a peripheral instance's first register. You find each individual register at base plus offset.",
     },
     {
       term: 'Write-1-to-clear (W1C)',
-      def: 'A register bit that is cleared by writing 1 to it; writing 0 has no effect. Used for event flags so that clearing one flag cannot disturb others.',
+      def: 'A register bit that you clear by writing 1 to it; writing 0 has no effect. It is used for event flags, so that clearing one flag cannot disturb the others.',
     },
     {
       term: 'Reserved bit',
-      def: 'A register bit with no documented function. Preserve its read value or write the documented reset value.',
+      def: 'A register bit with no documented function. When you write the register, either preserve the value you read from that bit or write the documented reset value.',
     },
     {
       term: 'volatile',
-      def: 'A C type qualifier telling the compiler that every read and write of the object in the source must be performed, in order. Required for hardware registers and for data shared with interrupt handlers. It does not make operations atomic.',
+      def: 'A C type qualifier that tells the compiler it must perform every read and write of the object that appears in the source, in order. You need it for hardware registers and for data shared with interrupt handlers. It does not make operations atomic.',
     },
     {
       term: 'Read-modify-write',
-      def: 'Updating part of a register or variable by loading it, changing the copy and storing it back. Three separate steps that an interrupt can split.',
+      def: 'Updating part of a register or variable by loading it, changing the copy and storing it back. That is three separate steps, and an interrupt can land between them.',
     },
     {
       term: 'SRAM',
-      def: 'Static RAM: fast, freely writable memory that keeps its contents only while powered. It survives a reset.',
+      def: 'Static RAM: fast memory you can write freely, which keeps its contents only while it is powered. It does survive a reset.',
     },
     {
       term: 'Flash memory',
-      def: 'Non-volatile memory that is erased in blocks (to all 1s) and programmed by clearing bits to 0, with a limited number of erase cycles.',
+      def: 'Non-volatile memory with two unequal operations: you erase it in blocks (to all 1s) and program it by clearing bits to 0. Each block can only be erased a limited number of times.',
     },
     {
       term: 'Mask ROM',
-      def: 'Read-only memory whose contents are fixed when the chip is manufactured. Holds first-stage boot code.',
+      def: 'Read-only memory whose contents are fixed when the chip is manufactured. It holds the first-stage boot code.',
     },
     {
       term: 'EEPROM',
-      def: 'Electrically erasable non-volatile memory with byte-level erase and usually higher endurance than program flash; used for small amounts of configuration data.',
+      def: 'Electrically erasable non-volatile memory that can be erased a byte at a time and usually has higher endurance than program flash. It is used for small amounts of configuration data.',
     },
     {
       term: 'eFuse / OTP',
-      def: 'One-time-programmable bits that can be changed once and never restored. Used for keys, security configuration and lifecycle state.',
+      def: 'One-time-programmable bits: you can change each one once and never change it back. They are used for keys, security configuration and lifecycle state.',
     },
     {
       term: 'Endurance',
-      def: 'The number of program/erase cycles a flash or EEPROM block is guaranteed to withstand. A datasheet parameter.',
+      def: 'The number of program/erase cycles a flash or EEPROM block is guaranteed to withstand. You look it up as a datasheet parameter.',
     },
     {
       term: 'Wear levelling',
@@ -210,156 +213,168 @@ measured on physical hardware.`,
     },
     {
       term: 'Execute in place (XIP)',
-      def: 'Running code directly from non-volatile memory without first copying it to RAM.',
+      def: 'Running code directly from non-volatile memory, without copying it to RAM first.',
     },
     {
       term: 'Flash cache',
-      def: "On chips with external flash such as the ESP32, RAM that holds recently used flash pages, with an MMU mapping them into the CPU's address space.",
+      def: "On chips with external flash, such as the ESP32, the flash cache is RAM that holds recently used flash pages. An MMU maps those pages into the CPU's address space.",
     },
     {
       term: 'Pin multiplexing',
-      def: 'Selecting which internal signal (GPIO or a peripheral function) is connected to a package pin.',
+      def: 'Choosing which internal signal (GPIO or a peripheral function) is connected to a package pin.',
     },
     {
       term: 'Alternate function',
-      def: 'A peripheral signal that a pin can carry instead of plain GPIO, chosen through the pin multiplexer.',
+      def: 'A peripheral signal that a pin can carry instead of plain GPIO. You choose it through the pin multiplexer.',
     },
     {
       term: 'Drive strength',
-      def: "How much current an output pin's transistors can source or sink; often configurable. Higher strength gives faster edges and more noise.",
+      def: "How much current an output pin's transistors can source or sink. It is often configurable. Higher strength gives you faster edges and also more noise.",
     },
     {
       term: 'Schmitt trigger',
-      def: 'An input buffer with hysteresis: separate rising and falling thresholds, so slow or noisy edges produce a single clean transition.',
+      def: 'An input buffer with hysteresis, meaning it has separate rising and falling thresholds. Because of that gap, a slow or noisy edge produces a single clean transition.',
     },
     {
       term: 'Strapping pin',
-      def: 'A pin sampled at reset to select a boot option, after which it becomes an ordinary pin.',
+      def: 'A pin the chip samples at reset to select a boot option. After that it becomes an ordinary pin.',
     },
     {
       term: 'RC oscillator',
-      def: 'An on-chip clock source set by a resistor and capacitor. Starts quickly and costs nothing, but is accurate only to about a percent.',
+      def: 'An on-chip clock source whose frequency is set by a resistor and a capacitor. It starts quickly and costs nothing, but it is accurate only to about a percent.',
     },
     {
       term: 'Crystal oscillator',
-      def: "A clock source using a quartz crystal's mechanical resonance; accurate to tens of parts per million.",
+      def: "A clock source that uses a quartz crystal's mechanical resonance. It is accurate to tens of parts per million.",
     },
     {
       term: 'PLL',
-      def: 'Phase-locked loop: a circuit that multiplies a reference clock frequency while preserving its fractional accuracy.',
+      def: 'Phase-locked loop: a circuit that multiplies the frequency of a reference clock while preserving its fractional accuracy.',
     },
     {
       term: 'Clock tree',
-      def: 'The network of sources, multiplexers, dividers and gates that distributes clocks to the CPU and peripherals.',
+      def: 'The network of sources, multiplexers, dividers and gates that carries clocks to the CPU and the peripherals.',
     },
     {
       term: 'Clock gating',
-      def: 'Switching off the clock to an unused peripheral to save power. A gated peripheral does not respond to register accesses.',
+      def: 'Switching off the clock to a peripheral you are not using, to save power. A gated peripheral does not respond to register accesses.',
     },
     {
       term: 'Interrupt',
-      def: 'A hardware request that makes the CPU suspend the current code, run a handler, and resume.',
+      def: 'A hardware request that makes the CPU suspend the code it is running, run a handler, and then resume.',
     },
-    { term: 'Interrupt service routine (ISR)', def: 'The handler function that runs in response to an interrupt.' },
+    {
+      term: 'Interrupt service routine (ISR)',
+      def: 'The handler function that runs in response to an interrupt.',
+    },
     {
       term: 'Vector table',
-      def: 'An array of handler addresses indexed by exception number. On Cortex-M its first two entries are the initial stack pointer and the reset handler.',
+      def: 'An array of handler addresses indexed by exception number, which is how the CPU finds the right handler. On Cortex-M its first two entries are the initial stack pointer and the reset handler.',
     },
     {
       term: 'Pending',
-      def: 'The state of an interrupt that has been requested but not yet serviced, because it is masked or a higher-priority handler is running.',
+      def: 'The state of an interrupt that has been requested but not yet serviced, either because it is masked or because a higher-priority handler is running.',
     },
-    { term: 'Interrupt latency', def: 'The time from an interrupt request to the first instruction of its handler.' },
+    {
+      term: 'Interrupt latency',
+      def: 'The time from an interrupt request to the first instruction of its handler.',
+    },
     {
       term: 'NVIC',
-      def: 'Nested Vectored Interrupt Controller: the interrupt controller built into every Cortex-M core, holding enable, pending and priority state for each interrupt.',
+      def: 'Nested Vectored Interrupt Controller: the interrupt controller built into every Cortex-M core. It holds the enable, pending and priority state for each interrupt.',
     },
     {
       term: 'SysTick',
-      def: 'A 24-bit down-counting timer built into Cortex-M cores (optional on the smallest, ARMv6-M ones), normally used for the operating-system tick.',
+      def: 'A 24-bit timer that counts down, built into Cortex-M cores (optional on the smallest, ARMv6-M ones). It is normally used for the operating-system tick.',
     },
-    { term: 'Prescaler', def: "A divider in front of a timer's counter that lowers the counting frequency." },
+    {
+      term: 'Prescaler',
+      def: "A divider in front of a timer's counter. It lowers the frequency the counter counts at.",
+    },
     {
       term: 'Auto-reload',
-      def: 'The timer register that defines the count at which the counter restarts, and therefore the timer period.',
+      def: 'The timer register that sets the count at which the counter restarts. Because it sets where the count ends, it also sets the timer period.',
     },
     {
       term: 'Input capture',
-      def: 'A timer function that latches the counter value in hardware at the instant of an edge on a pin.',
+      def: 'A timer function that latches the counter value in hardware at the instant an edge arrives on a pin.',
     },
     {
       term: 'Output compare',
-      def: 'A timer function that acts (sets a flag, changes a pin) when the counter equals a programmed value. The basis of hardware PWM.',
+      def: 'A timer function that acts (sets a flag, changes a pin) when the counter equals a value you programmed. Hardware PWM is built on it.',
     },
     {
       term: 'Watchdog timer',
-      def: 'A counter that resets the system unless firmware restarts it regularly, to recover from hangs.',
+      def: 'A counter that resets the system unless your firmware restarts it regularly. Its purpose is to recover from hangs.',
     },
     {
       term: 'Windowed watchdog',
-      def: 'A watchdog that also resets the system when it is fed too early, catching runaway loops.',
+      def: 'A watchdog that also resets the system when it is fed too early, which catches runaway loops.',
     },
     {
       term: 'DMA',
-      def: 'Direct memory access: a controller that copies data between peripherals and memory on hardware triggers without CPU involvement.',
+      def: 'Direct memory access: a controller that copies data between peripherals and memory when a hardware trigger fires, without the CPU taking part.',
     },
     {
       term: 'SAR ADC',
-      def: 'Successive-approximation analogue-to-digital converter: samples the input on a capacitor, then finds the code by binary search, one bit per clock.',
+      def: 'Successive-approximation analogue-to-digital converter. It samples the input on a capacitor, then finds the code by binary search, one bit per clock.',
     },
     {
       term: 'Sample time',
-      def: 'How long an ADC connects its sampling capacitor to the input before converting. Must be long enough for the capacitor to settle through the source resistance.',
+      def: 'How long an ADC connects its sampling capacitor to the input before it converts. It must be long enough for the capacitor to settle through the source resistance.',
     },
     {
       term: 'Bootloader',
-      def: 'Code that runs before the application to select, load, verify or update it. The first stage is usually in ROM; later stages are in flash.',
+      def: 'Code that runs before the application to select, load, verify or update it. The first stage is usually in ROM, and later stages are in flash.',
     },
     {
       term: 'Root of trust',
-      def: 'The component every later security check depends on and that cannot itself be changed: typically mask ROM plus one-time-programmable configuration.',
+      def: 'The component that every later security check depends on and that cannot itself be changed. Typically it is mask ROM plus one-time-programmable configuration.',
     },
     {
       term: 'Reset vector',
-      def: 'The address the CPU begins executing from after reset; on Cortex-M, the second entry of the vector table.',
+      def: 'The address the CPU starts executing from after reset. On Cortex-M it is the second entry of the vector table.',
     },
     {
       term: 'Brown-out reset',
-      def: 'A reset triggered when the supply voltage falls below a threshold, preventing the CPU from running at an unsafe voltage.',
+      def: 'A reset triggered when the supply voltage falls below a threshold. It stops the CPU from running at an unsafe voltage.',
     },
     {
       term: 'Linker script',
-      def: 'The file that tells the linker which memory regions exist and which sections go into each.',
+      def: 'The file that tells the linker which memory regions exist and which sections go into each one.',
     },
-    { term: '.text', def: 'The section containing machine code. Stored in flash.' },
+    { term: '.text', def: 'The section that contains machine code. It is stored in flash.' },
     {
       term: '.rodata',
-      def: 'The section containing constants and string literals. Stored in flash and read in place.',
+      def: 'The section that contains constants and string literals. It is stored in flash and read in place.',
     },
     {
       term: '.data',
-      def: 'The section containing variables with non-zero initial values. The values are stored in flash and copied to RAM by startup code.',
+      def: 'The section that contains variables with non-zero initial values. The values are stored in flash, and startup code copies them to RAM.',
     },
     {
       term: '.bss',
-      def: 'The section containing variables that start at zero. Occupies RAM only; startup code clears it.',
+      def: 'The section that contains variables that start at zero. It occupies RAM only, and startup code clears it.',
     },
     {
       term: 'LMA / VMA',
-      def: "Load memory address (where a section's bytes are stored in the image) and virtual memory address (where the program expects them at run time). They differ for `.data`.",
+      def: "Load memory address (where a section's bytes are stored in the image) and virtual memory address (where the program expects to find them at run time). The two differ for `.data`.",
     },
-    { term: 'Map file', def: 'A linker output listing the address and size of every section and symbol.' },
+    {
+      term: 'Map file',
+      def: 'A file the linker writes that lists the address and size of every section and symbol.',
+    },
     {
       term: 'Stack frame',
-      def: 'The region of stack belonging to one function call: saved registers, return address and local variables.',
+      def: 'The region of stack that belongs to one function call: its saved registers, return address and local variables.',
     },
     {
       term: 'Heap',
-      def: 'A RAM region from which blocks are allocated and freed at run time with `malloc` and `free`.',
+      def: 'A region of RAM from which blocks are allocated and freed at run time with `malloc` and `free`.',
     },
     {
       term: 'Fragmentation',
-      def: 'Free heap memory split into pieces too small to satisfy a request, although their total would be enough.',
+      def: 'What happens when free heap memory is split into pieces that are each too small to satisfy a request, even though their total would be enough.',
     },
     {
       term: 'Endianness',
@@ -367,15 +382,15 @@ measured on physical hardware.`,
     },
     {
       term: 'Thumb',
-      def: 'The compact instruction encoding used by all Cortex-M processors: 16-bit instructions mixed with 32-bit ones (Thumb-2).',
+      def: 'The compact instruction encoding that all Cortex-M processors use: 16-bit instructions mixed with 32-bit ones (Thumb-2).',
     },
     {
       term: 'MSP / PSP',
-      def: 'The main and process stack pointers of a Cortex-M. Handlers always use MSP; an RTOS runs tasks on PSP.',
+      def: 'The main and process stack pointers of a Cortex-M. Handlers always use MSP, and an RTOS runs its tasks on PSP.',
     },
     {
       term: 'EXC_RETURN',
-      def: 'A special value placed in LR on Cortex-M exception entry that encodes which stack holds the saved frame and which mode to return to.',
+      def: 'A special value the CPU places in LR on Cortex-M exception entry. It encodes which stack holds the saved frame and which mode to return to.',
     },
     {
       term: 'HardFault',
@@ -383,176 +398,183 @@ measured on physical hardware.`,
     },
     {
       term: 'MPU (memory protection unit)',
-      def: 'Hardware that enforces access permissions on a few address regions without translating addresses.',
+      def: 'Hardware that enforces access permissions on a few address regions. Unlike an MMU, it does not translate addresses.',
     },
-    { term: 'VTOR', def: 'Vector Table Offset Register: holds the base address of the active Cortex-M vector table.' },
+    {
+      term: 'VTOR',
+      def: 'Vector Table Offset Register: it holds the base address of the active Cortex-M vector table.',
+    },
     {
       term: 'CSR',
-      def: 'Control and status register: RISC-V processor state reached with dedicated instructions rather than memory addresses.',
+      def: 'Control and status register: RISC-V processor state that you reach with dedicated instructions instead of memory addresses.',
     },
     {
       term: 'mepc / mcause / mtvec',
-      def: 'RISC-V machine-mode CSRs holding the interrupted PC, the reason for a trap, and the trap handler address.',
+      def: 'RISC-V machine-mode CSRs. In that order, they hold the interrupted PC, the reason for a trap, and the trap handler address.',
     },
     {
       term: 'Trap',
-      def: 'RISC-V term for any transfer of control to a handler, covering both interrupts and exceptions.',
+      def: 'The RISC-V term for any transfer of control to a handler. It covers both interrupts and exceptions.',
     },
     {
       term: 'PLIC / CLINT',
-      def: 'Common RISC-V interrupt hardware: the platform-level interrupt controller for peripheral interrupts and the core-local interruptor for timer and software interrupts.',
+      def: 'Common RISC-V interrupt hardware. The PLIC is the platform-level interrupt controller, for peripheral interrupts. The CLINT is the core-local interruptor, for timer and software interrupts.',
     },
   ],
 
   troubleshooting: [
     {
-      symptom: 'Writes to a peripheral register have no effect and it reads back zero',
+      symptom: 'You write to a peripheral register, nothing happens, and it reads back zero',
       area: 'Clocks',
       causes:
-        "The peripheral's clock gate is closed, the peripheral is held in reset, or (MSPM0) its power enable has not been set. Less often: the address is wrong, or the register is write-only.",
-      fix: 'Enable clock and power for the peripheral before any other access. Check the access type of the register. Confirm the address against the device header.',
+        "Most often the peripheral isn't running at all: its clock gate is closed, it is held in reset, or (MSPM0) its power enable has not been set. Less often, the address is wrong or the register is write-only.",
+      fix: 'Enable clock and power for the peripheral before you access it in any other way. Then check the access type of the register, and confirm the address against the device header.',
     },
     {
-      symptom: 'A peripheral is configured and reports activity, but its pin does not move',
+      symptom: "A peripheral is configured and reports activity, but its pin doesn't move",
       area: 'GPIO',
       causes:
-        "The pin's function select still routes plain GPIO (or nothing) to the pad; or the pin is input-only; or it is used internally by the module.",
-      fix: 'Set the alternate function or matrix routing for the pin. Check the pin table for restrictions (for example ESP32 GPIO34–39 and GPIO6–11).',
+        "The peripheral is working but its signal never reaches the pad. Either the pin's function select still routes plain GPIO (or nothing) to the pad, or the pin is input-only, or the module uses it internally.",
+      fix: 'Set the alternate function or matrix routing for the pin. Check the pin table for restrictions (for example ESP32 GPIO34 to 39 and GPIO6 to 11).',
     },
     {
       symptom: 'Setting one GPIO pin changes other pins on the same port',
       area: 'Registers',
       causes:
-        'A whole-register assignment where a bit operation was meant, or a read-modify-write on the output register interrupted by a handler that changes the same port.',
-      fix: "Use `|=` / `&= ~` when you own the register, and the port's set/clear/toggle registers whenever interrupts or other tasks share it.",
+        'Either you assigned the whole register where you meant a bit operation, or a read-modify-write on the output register was interrupted by a handler that changes the same port.',
+      fix: "Use `|=` / `&= ~` when you own the register. Whenever interrupts or other tasks share the port, use the port's set/clear/toggle registers instead.",
     },
     {
-      symptom: 'Interrupt handler runs continuously; main loop is starved',
+      symptom: 'Interrupt handler runs continuously and the main loop is starved',
       area: 'Interrupts',
       causes:
-        'The flag that raised the request is not cleared in the handler, or is cleared incorrectly (writing 0 to a write-1-to-clear bit, or clearing the wrong register).',
-      fix: "Clear the peripheral's flag as its register table specifies, early in the handler. Check in the debugger that the flag reads 0 afterwards.",
+        "The flag that raised the request is still set when the handler returns, so the request never goes away. Either the handler doesn't clear it, or it clears it the wrong way (writing 0 to a write-1-to-clear bit, or clearing the wrong register).",
+      fix: "Clear the peripheral's flag the way its register table specifies, early in the handler. Then check in the debugger that the flag reads 0 afterwards.",
     },
     {
       symptom: 'Interrupt handler never runs',
       area: 'Interrupts',
       causes:
-        'One link in the chain is open: peripheral interrupt enable, controller enable, global mask, priority, or the vector table entry does not point at your function (wrong handler name, or the wrong vector table is active after a bootloader).',
-      fix: "Walk the chain in order with the debugger. Check the handler's address in the map file against the vector table contents, and VTOR against the application's table.",
+        "A request has to pass through a chain of switches, and one link in that chain is open: the peripheral interrupt enable, the controller enable, the global mask, or the priority. Or the vector table entry doesn't point at your function (wrong handler name, or the wrong vector table is active after a bootloader).",
+      fix: "Walk the chain in order with the debugger. Check the handler's address in the map file against the vector table contents, and check VTOR against the application's table.",
     },
     {
       symptom: 'A status event is occasionally lost',
       area: 'Registers',
-      causes: '`|=` used on a write-1-to-clear flag register clears every flag that was set at the moment of the read.',
+      causes:
+        'You used `|=` on a write-1-to-clear flag register. The read returns a 1 for every flag that is set at that moment, and writing those 1s back clears all of them, including flags you have not handled yet.',
       fix: 'Write only the mask of the flag you handled: `STATUS = FLAG;`.',
     },
     {
       symptom: 'A polling loop on a register or shared variable hangs only in optimised builds',
       area: 'C',
-      causes: 'The object is not `volatile`, so the compiler read it once and hoisted the read out of the loop.',
-      fix: 'Access registers through `volatile` pointers and declare variables shared with handlers `volatile`. Remember this does not make multi-step updates safe.',
+      causes:
+        "The object isn't `volatile`, so the compiler read it once and hoisted the read out of the loop. The loop then keeps testing the same old value.",
+      fix: "Access registers through `volatile` pointers, and declare variables shared with handlers `volatile`. Remember that this doesn't make multi-step updates safe.",
     },
     {
       symptom: 'UART output is garbage, or becomes garbage when warm or after a clock change',
       area: 'Clocks',
       causes:
-        'Baud divisor computed for a different clock frequency, coarse divisor rounding, or an RC oscillator drifting beyond the roughly ±2 % per side that a UART tolerates.',
-      fix: 'Recompute the divisor from the actual peripheral clock, measure a bit time with a scope or logic analyser, and use a crystal or calibration if two RC-clocked devices must talk.',
+        'The two ends disagree about the bit time. The baud divisor was computed for a different clock frequency, the divisor rounding is coarse, or an RC oscillator has drifted beyond the roughly ±2 % per side that a UART tolerates.',
+      fix: 'Recompute the divisor from the actual peripheral clock, and measure a bit time with a scope or logic analyser. If two RC-clocked devices must talk, use a crystal or calibration.',
     },
     {
       symptom: 'Device resets every few seconds',
       area: 'Watchdog',
       causes:
-        'Watchdog not fed in time: a blocking call or long flash operation exceeds the timeout, or the feed was never added. Could also be a brown-out.',
-      fix: 'Read the reset-cause register at boot to tell watchdog from brown-out. Find the long operation and bound it; do not simply add feeds inside it.',
+        "The watchdog isn't being fed in time: a blocking call or a long flash operation exceeds the timeout, or the feed was never added. It could also be a brown-out.",
+      fix: "Read the reset-cause register at boot to tell a watchdog reset from a brown-out. Then find the long operation and bound it. Do not add feeds inside it to make the reset go away.",
     },
     {
-      symptom: 'Device hangs and the watchdog does not recover it',
+      symptom: "Device hangs and the watchdog doesn't recover it",
       area: 'Watchdog',
       causes:
-        'The watchdog is fed from a timer interrupt or from inside a busy-wait loop, so feeding continues while the application is stuck. Or the watchdog was never enabled, or is frozen by a debug setting.',
-      fix: 'Feed from one place that proves a full pass of real work. Confirm the watchdog is running in the release configuration by deliberately hanging the main loop.',
+        'The watchdog is fed from a timer interrupt or from inside a busy-wait loop, so the feeding carries on while the application is stuck. Or the watchdog was never enabled, or a debug setting has frozen it.',
+      fix: 'Feed from one place that proves a full pass of real work has happened. Confirm the watchdog is running in the release configuration by deliberately hanging the main loop.',
     },
     {
-      symptom: 'Flash data reads back with more zero bits than were written',
+      symptom: 'Flash data reads back with more zero bits than you wrote',
       area: 'Memory',
-      causes: 'The location was programmed without erasing first; the result is the AND of old and new contents.',
-      fix: 'Erase the containing page before programming, or use an append-only scheme that writes only to erased locations. Always verify by reading back.',
+      causes:
+        'The location was programmed without being erased first. Programming can only clear bits, so what you read back is the AND of the old and new contents.',
+      fix: 'Erase the page that contains the location before you program it, or use an append-only scheme that writes only to erased locations. Always verify by reading back.',
     },
     {
       symptom: 'Stored settings become corrupt after months in the field',
       area: 'Memory',
       causes:
-        'Flash endurance exceeded by frequent erases of one page, or power lost during an erase with only one copy of the data.',
-      fix: 'Reduce erase frequency by appending records, rotate across at least two pages, add a checksum and a sequence number, and budget cycles against the datasheet endurance.',
+        'Either frequent erases of one page have exceeded the flash endurance, or power was lost during an erase and there was only one copy of the data.',
+      fix: 'Erase less often by appending records, rotate across at least two pages, add a checksum and a sequence number, and budget your cycles against the datasheet endurance.',
     },
     {
       symptom: 'Initialised global variables hold wrong values at start-up',
       area: 'Linker',
       causes:
-        'Startup code is not copying `.data` from flash to RAM: symbol names do not match the linker script, a custom reset handler skips it, or the image was linked with the wrong RAM base.',
-      fix: "Compare the startup file's symbols with the linker script. In the map file, check that `.data` has a RAM address and a flash load address.",
+        "Startup code isn't copying `.data` from flash to RAM. The usual reasons: its symbol names don't match the linker script, a custom reset handler skips the copy, or the image was linked with the wrong RAM base.",
+      fix: "Compare the startup file's symbols with the linker script. In the map file, check that `.data` has both a RAM address and a flash load address.",
     },
     {
       symptom: 'Firmware faults immediately after reset, before main',
       area: 'Linker',
       causes:
-        'The image was linked for different flash or RAM addresses than the chip or bootloader uses (for example a 128 KB RAM region from another chip reused on an MSPM0L2228, which has 32 KB, so the initial stack pointer lands outside RAM; the base `0x2000_0000` is not the problem there, because that chip maps the same 32 KB at `0x2000_0000`, `0x2010_0000` and `0x2020_0000` with different error checking. Or an application linked at the start of flash but loaded after a bootloader).',
-      fix: 'Decode the first two words of the image: the stack pointer must lie in real RAM (check base and length against the datasheet memory map) and the reset vector inside the region the image is loaded to.',
+        'The image was linked for different flash or RAM addresses than the chip or bootloader uses. One example is a 128 KB RAM region from another chip reused on an MSPM0L2228, which has 32 KB, so the initial stack pointer lands outside RAM. The base `0x2000_0000` is not the problem there, because that chip maps the same 32 KB at `0x2000_0000`, `0x2010_0000` and `0x2020_0000` with different error checking. Another example is an application linked at the start of flash but loaded after a bootloader.',
+      fix: 'Decode the first two words of the image. The stack pointer must lie in real RAM (check base and length against the datasheet memory map), and the reset vector must lie inside the region the image is loaded to.',
     },
     {
       symptom: 'Application works after a bootloader jump until its first interrupt',
       area: 'Boot',
       causes:
-        "The vector table base still points at the bootloader's table, or the bootloader left its own interrupts enabled.",
-      fix: "Before jumping: disable and clear interrupts, set VTOR to the application's table, load its initial stack pointer, then branch to its reset handler.",
+        "The vector table base still points at the bootloader's table, so the first interrupt is sent to the wrong handler. Or the bootloader left its own interrupts enabled.",
+      fix: "Before the jump, do four things in order: disable and clear interrupts, set VTOR to the application's table, load the application's initial stack pointer, then branch to its reset handler.",
     },
     {
       symptom: 'Global variables change with no code writing them',
       area: 'Memory',
       causes:
-        'Stack overflow into `.bss`/heap, a buffer overflow in a neighbouring variable, or a DMA transfer with a count larger than its buffer.',
-      fix: 'Set a data watchpoint on the variable. Measure stack high-water mark; check the map file for what sits next to the variable; check DMA counts against buffer sizes.',
+        'Something is writing past its own memory: a stack overflow into `.bss`/heap, a buffer overflow in a neighbouring variable, or a DMA transfer with a count larger than its buffer.',
+      fix: 'Set a data watchpoint on the variable. Measure the stack high-water mark, check the map file for what sits next to the variable, and check DMA counts against buffer sizes.',
     },
     {
       symptom: '`malloc` returns NULL after days of operation',
       area: 'Memory',
       causes: 'Heap fragmentation or a slow leak.',
-      fix: 'Log free heap and largest free block over time. Replace run-time allocation with static buffers or fixed-size pools.',
+      fix: 'Log the free heap and the largest free block over time. Replace run-time allocation with static buffers or fixed-size pools.',
     },
     {
       symptom: 'Multi-byte values from a sensor or packet are wrong by large factors',
       area: 'C',
       causes:
-        'Byte order mismatch: the device sends big-endian and the code reads the bytes as a native little-endian integer, often via a pointer cast.',
-      fix: "Assemble values from individual bytes with shifts in the order the device's datasheet specifies.",
+        'The byte order is mismatched: the device sends big-endian and your code reads the bytes as a native little-endian integer, often through a pointer cast.',
+      fix: "Build each value from its individual bytes with shifts, in the order the device's datasheet specifies.",
     },
     {
       symptom: 'Code that ran on a Cortex-M4 hard-faults on a Cortex-M0+',
       area: 'Architecture',
       causes:
-        'Unaligned word access (always a HardFault on ARMv6-M), or stack use that grew because division and floating point became library calls and the stack no longer fits.',
-      fix: 'Find the faulting PC from the stacked frame. Replace pointer casts on packed data with byte-wise access; re-measure stack use.',
+        'One cause is an unaligned word access, which is always a HardFault on ARMv6-M. The other is stack use that grew because division and floating point became library calls, so the stack no longer fits.',
+      fix: 'Find the faulting PC from the stacked frame. Replace pointer casts on packed data with byte-wise access, and measure stack use again.',
     },
     {
       symptom: 'ADC readings are low or depend on the previously sampled channel',
       area: 'ADC',
-      causes: 'Sample time too short for the source impedance, so the sampling capacitor does not settle.',
+      causes:
+        "The sample time is too short for the source impedance, so the sampling capacitor doesn't finish settling before the conversion starts.",
       fix: 'Lengthen the sample time, lower the source impedance, or add a capacitor at the pin.',
     },
     {
       symptom: 'ESP32 crashes when an interrupt fires during a flash write',
       area: 'Memory',
       causes:
-        'The handler, or data it uses, is in cache-mapped flash, which is unavailable while the cache is disabled.',
+        'The handler, or data it uses, is in cache-mapped flash, and that flash is unavailable while the cache is disabled.',
       fix: 'Place the handler and everything it touches in internal RAM (`IRAM_ATTR`, and RAM-resident data), as the ESP-IDF documentation describes.',
     },
     {
       symptom: 'RISC-V interrupt handler corrupts the interrupted code intermittently',
       area: 'Architecture',
       causes:
-        'The handler is a plain C function: it does not save caller-saved registers and returns with `ret` instead of `mret`.',
-      fix: "Use the compiler's interrupt attribute or an assembly entry stub that saves and restores registers and ends with `mret`.",
+        "The handler is a plain C function. It doesn't save caller-saved registers, and it returns with `ret` instead of `mret`.",
+      fix: "Use the compiler's interrupt attribute, or an assembly entry stub that saves and restores registers and ends with `mret`.",
     },
   ],
 

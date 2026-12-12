@@ -915,7 +915,7 @@ ls -l /dev/serial/by-id/       # stable names that do not change with plug order
           },
           {
             lines: '5',
-            md: "The names `ttyUSB0` and `ttyACM0` are handed out in plug order, so they can change from one day to the next. The `by-id` links are derived from the descriptors and the serial number, so they stay the same. Use those in your scripts.",
+            md: "The names `ttyUSB0` and `ttyACM0` are handed out in plug order, so the same board can get a different name next time. The `by-id` links are derived from the descriptors and the serial number, so they are stable. Use those in your scripts.",
           },
         ],
       },
@@ -945,16 +945,20 @@ ls -l /dev/serial/by-id/       # stable names that do not change with plug order
         prompt:
           'A full-speed bulk endpoint has a maximum packet size of 64 bytes. Suppose the host fits 19 such packets for this device into every 1 ms frame. What throughput is that in kilobytes per second (1 kB = 1000 bytes)?',
         hints: [
-          'How many bytes cross the bus in one frame, and how many frames are there in a second?',
+          'Work in two stages. How many bytes cross the bus in one frame, and how many frames are there in a second?',
           'Bytes per frame = packets per frame × bytes per packet = 19 × 64 = 1216 bytes per millisecond.',
-          'Multiply by 1000 frames per second and divide by 1000 for kB.',
+          'Multiply by 1000 frames per second to get bytes per second, then divide by 1000 to get kB.',
         ],
         solution:
-          '19 × 64 = 1216 bytes per 1 ms frame = **1216 kB/s**, about 1.2 MB/s. That is the order of the ceiling for full-speed bulk transfers, and bulk has no guaranteed share: other devices on the same bus reduce it. Compare 11.5 kB/s for a 115200-baud UART, which is the reason native-USB boards flash so much faster.',
+          "Each 1 ms frame carries 19 × 64 = 1216 bytes. There are 1000 frames in a second, so that's 1 216 000 bytes per second, or **1216 kB/s**, about 1.2 MB/s. That's the order of the ceiling for full-speed bulk transfers. Bulk has no guaranteed share, though, so other devices on the same bus reduce it. Compare it with 11.5 kB/s for a 115200-baud UART. That difference is the reason native-USB boards flash so much faster.",
         answer: { type: 'number', value: 1216, tol: 5, unit: 'kB/s' },
       },
       `### Reading a descriptor byte by byte
-\`lsusb -v\` decodes descriptors for you, but they are only a few bytes each and you should be able to read one raw, because that is what a protocol analyser or a firmware source file shows. Every descriptor starts with its own length and a type code (1 = device, 2 = configuration, 4 = interface, 5 = endpoint). Multi-byte fields are **little-endian**. An endpoint descriptor has seven bytes:
+\`lsusb -v\` decodes descriptors for you. But they're only a few bytes each, and you should be able to read one raw, because raw bytes are what a protocol analyser or a firmware source file shows you.
+
+Two rules cover all of them. Every descriptor starts with its own length and then a type code (1 = device, 2 = configuration, 4 = interface, 5 = endpoint). And multi-byte fields are **little-endian**, meaning the low byte comes first.
+
+We'll use the endpoint descriptor as the example. It has seven bytes:
 
 | Offset | Field | Meaning |
 |---|---|---|
@@ -965,18 +969,26 @@ ls -l /dev/serial/by-id/       # stable names that do not change with plug order
 | 4, 5 | wMaxPacketSize | bytes per packet, low byte first |
 | 6 | bInterval | polling interval for interrupt and isochronous endpoints (frames; 1 ms each at full speed) |
 
-Worked example: \`07 05 81 02 40 00 00\`. Length 7, type 5 (endpoint). Address 0x81 = 1000 0001: IN, endpoint 1. Attributes 0x02: bulk. Maximum packet 0x0040 = 64 bytes. This is the data-in pipe of a typical full-speed CDC-ACM serial port: "EP1 IN, bulk, 64 bytes".`,
+### Worked example: decoding one endpoint descriptor
+Let's decode \`07 05 81 02 40 00 00\` with the table, one field at a time.
+
+1. The first byte is the length, 7, and the second is the type, 5, so this is an endpoint descriptor.
+2. The address byte is 0x81 = 1000 0001. Bit 7 is 1, so the direction is IN. The low four bits are 0001, so it's endpoint 1.
+3. The attributes byte is 0x02, which means bulk.
+4. The maximum packet size is stored low byte first, so the bytes 40 00 mean 0x0040 = 64 bytes.
+
+Put together, that reads "EP1 IN, bulk, 64 bytes". This is the data-in pipe of a typical full-speed CDC-ACM serial port.`,
       {
         t: 'exercise',
         prompt:
           'A full-speed device returns this endpoint descriptor: `07 05 02 03 08 00 0A`. Describe the endpoint in the form `EP<number> <IN or OUT> <transfer type>`, for example `EP1 IN bulk`.',
         hints: [
-          'Which byte holds the direction and the number, and which holds the transfer type? Use the table of offsets.',
-          'Byte 2 is 0x02 = 0000 0010: look at bit 7 for the direction and the low four bits for the number. Byte 3 is 0x03: look at its two lowest bits.',
-          'Bit 7 of 0x02 is 0, so the host sends to this endpoint. 0x03 in the attributes is the fourth transfer type in the list.',
+          'Use the table of offsets. Which byte holds the direction and the number, and which one holds the transfer type?',
+          'Byte 2 is 0x02 = 0000 0010. Look at bit 7 for the direction and at the low four bits for the number. Byte 3 is 0x03, and there you look at its two lowest bits.',
+          'Bit 7 of 0x02 is 0, so the host sends to this endpoint. In the attributes, 0x03 is the fourth transfer type in the list.',
         ],
         solution:
-          "**EP2 OUT interrupt.** 0x02 has bit 7 clear (OUT, host-to-device) and endpoint number 2; attributes 0x03 = interrupt. The remaining bytes say 8 bytes per packet (0x0008, low byte first) and a polling interval of 0x0A = 10 frames = 10 ms. A small OUT interrupt endpoint like this is how a HID device receives output reports, for example a keyboard's LED states.",
+          "**EP2 OUT interrupt.** The address byte 0x02 has bit 7 clear, which means OUT (host-to-device), and its low bits give endpoint number 2. The attributes byte is 0x03, which is interrupt.\n\nThe remaining bytes tell you the rest: 8 bytes per packet (0x0008, low byte first) and a polling interval of 0x0A = 10 frames = 10 ms. A small OUT interrupt endpoint like this is how a HID device receives output reports, for example a keyboard's LED states.",
         answer: {
           type: 'text',
           accept: ['^\\s*(ep|endpoint)\\s*0?2[\\s,]+out[\\s,]+interrupt\\s*$'],
@@ -988,30 +1000,38 @@ Worked example: \`07 05 81 02 40 00 00\`. Length 7, type 5 (endpoint). Address 0
         t: 'callout',
         kind: 'mistake',
         title: 'The charge-only cable',
-        md: 'Many USB cables shipped with chargers and gadgets contain only the two power wires. The board powers up, its LED lights, and the computer sees nothing, with no `dmesg` line at all. Before debugging drivers, try a cable you have personally used for data. Label the charge-only ones or throw them away.',
+        md: "Many USB cables shipped with chargers and gadgets contain only the two power wires. With one of those, the board powers up and its LED lights, but the computer sees nothing, and there's no `dmesg` line at all.\n\nBefore you debug drivers, try a cable you have personally used for data. Label the charge-only ones or throw them away.",
       },
       {
         t: 'callout',
         kind: 'security',
         title: 'A USB device is whatever its descriptors claim',
-        md: 'The host trusts the descriptors. A microcontroller can enumerate as a keyboard and type commands, which is the basis of "bad USB" attacks, and a device you are testing may expose a DFU or debug interface that hands over its firmware. When you assess a device you own, read its full descriptor tree: unexpected interfaces are entry points. When you design one, expose only the interfaces the product needs.',
+        md: 'The host trusts the descriptors. A microcontroller can enumerate as a keyboard and type commands, which is the basis of "bad USB" attacks. And a device you are testing may expose a DFU or debug interface that hands over its firmware.\n\nWhen you assess a device you own, read its full descriptor tree, because unexpected interfaces are entry points. When you design a device, expose only the interfaces the product needs.',
       },
-      `## A harder case
-Example: a custom board with a native-USB MCU enumerates on one laptop but gives "device descriptor read/64, error -71" on another, through the same cable.
+      `## A harder case: it enumerates on one laptop but not another
+Here's a fault to reason through. A custom board with a native-USB MCU enumerates on one laptop, but on another it gives "device descriptor read/64, error -71", through the same cable. Where do you look?
 
-The failure is in step 2 of enumeration, so no driver or class is involved yet: this is signal quality or power. The differences between two hosts are their port's drive strength, the VBUS voltage under load, and timing margins. Candidates in order: VBUS sagging when the board's regulator starts (measure it at the board); missing or wrong series resistors and long, unmatched D+/D− traces; the MCU's USB clock coming from an RC oscillator that is outside USB's tolerance. Full-speed USB demands a far more accurate clock than a UART does, which is why USB designs use a crystal or a clock-recovery scheme. The reasoning is the same as for a UART tolerance budget, at a different scale.`,
+Start with where the failure happens. It's in step 2 of enumeration, so no driver or class is involved yet. That leaves signal quality or power.
+
+Next, ask what differs between two hosts. The differences are their port's drive strength, the VBUS voltage under load, and their timing margins. That gives us three candidates, in this order:
+
+1. VBUS sags when the board's regulator starts. Measure it at the board.
+2. The series resistors are missing or wrong, or the D+/D− traces are long and unmatched.
+3. The MCU's USB clock comes from an RC oscillator that is outside USB's tolerance.
+
+The third one deserves a note. Full-speed USB demands a far more accurate clock than a UART does, which is why USB designs use a crystal or a clock-recovery scheme. The reasoning is the same as for a UART tolerance budget, at a different scale.`,
       {
         t: 'refs',
         items: [
           {
             title: 'USB-IF document library',
             url: 'https://www.usb.org/documents',
-            note: 'USB 2.0 specification and class specifications (CDC, HID, MSC, DFU). URL not load-tested from this environment.',
+            note: 'Holds the USB 2.0 specification and the class specifications (CDC, HID, MSC, DFU). This URL was not load-tested from this environment.',
           },
           {
             title: 'ESP-IDF: USB Serial/JTAG controller console (docs source)',
             url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-guides/usb-serial-jtag-console.rst',
-            note: 'Which chips have it, which pins, and its limitations.',
+            note: 'Tells you which chips have it, which pins it uses, and what its limitations are.',
           },
         ],
       },
@@ -1024,15 +1044,15 @@ The failure is in step 2 of enumeration, so no driver or class is involved yet: 
           {
             t: 'A separate USB-to-UART bridge chip sits between the connector and the MCU',
             ok: true,
-            why: "ttyUSB names are created by the kernel's vendor-specific USB-serial drivers, which serve bridge chips. A real UART lies behind it.",
+            why: "The ttyUSB names are created by the kernel's vendor-specific USB-serial drivers, and those drivers serve bridge chips. So there's a real UART behind it.",
           },
           {
             t: 'The MCU has a USB controller and implements the CDC-ACM class itself',
-            why: 'A CDC-ACM interface is claimed by the cdc_acm driver, which names its ports ttyACM.',
+            why: 'A CDC-ACM interface is claimed by the cdc_acm driver, and that driver names its ports ttyACM.',
           },
           {
             t: 'The board is acting as a USB host and the PC has attached to it as a device',
-            why: 'A host does not appear as a device node on another host. The board enumerated as a device.',
+            why: "A host doesn't appear as a device node on another host. For the PC to create a device node, the board must have enumerated as a device.",
           },
         ],
       },
@@ -1043,15 +1063,15 @@ The failure is in step 2 of enumeration, so no driver or class is involved yet: 
           {
             t: 'Reset → read device descriptor → set address → read configuration → set configuration',
             ok: true,
-            why: 'The device must first be reachable at the default address so the host can identify it, then be given its own address before the detailed descriptors are read and a configuration chosen.',
+            why: 'The device first has to be reachable at the default address, so that the host can identify it. Then it gets its own address. Only after that does the host read the detailed descriptors and choose a configuration.',
           },
           {
             t: 'Set address → reset → read device descriptor → read configuration → set configuration',
-            why: 'A reset returns the device to address 0, so an address assigned before the reset would be lost.',
+            why: 'A reset returns the device to address 0, so an address assigned before the reset would be lost straight away.',
           },
           {
             t: 'Set configuration → read configuration → read device descriptor → set address → reset',
-            why: 'The host cannot choose a configuration it has not read yet, and the reset comes first because it puts the device into a known state.',
+            why: "The host can't choose a configuration it hasn't read yet. And the reset is what puts the device into a known state, so it can't be the last step.",
           },
         ],
       },
@@ -1062,15 +1082,15 @@ The failure is in step 2 of enumeration, so no driver or class is involved yet: 
           {
             t: 'Isochronous: guaranteed bandwidth each frame, and no retry of late samples',
             ok: true,
-            why: 'Audio needs a steady rate more than perfection. Retransmitting a damaged packet would only delay the samples behind it.',
+            why: 'Audio needs a steady rate more than it needs every sample to be perfect. Retransmitting a damaged packet would only delay the samples behind it.',
           },
           {
             t: 'Bulk: it is reliable, so no audio sample is ever lost or has to be repeated',
-            why: 'Bulk gets whatever bus time is left over, with no timing guarantee. Reliable delivery that arrives late produces gaps in audio.',
+            why: 'Bulk gets whatever bus time is left over, with no timing guarantee. A sample that is delivered reliably but late still leaves a gap in the audio.',
           },
           {
             t: 'Interrupt: the microphone interrupts the host whenever it has new samples',
-            why: 'No USB device can initiate a transfer. Interrupt endpoints are polled by the host and are meant for small, occasional reports.',
+            why: 'No USB device can start a transfer. Interrupt endpoints are polled by the host, and they are meant for small, occasional reports.',
           },
         ],
       },
@@ -1081,15 +1101,15 @@ The failure is in step 2 of enumeration, so no driver or class is involved yet: 
           {
             t: 'HID, using generic reports',
             ok: true,
-            why: 'Every major OS ships a HID driver and lets applications exchange reports with generic HID devices.',
+            why: 'Every major OS ships with a HID driver, and lets applications exchange reports with generic HID devices.',
           },
           {
             t: 'Vendor-specific, since a custom class avoids all standard drivers',
-            why: 'A vendor-specific interface has no standard driver, so each operating system needs one supplied or configured.',
+            why: 'Avoiding the standard drivers is the problem here. A vendor-specific interface has no standard driver, so each operating system needs one supplied or configured.',
           },
           {
             t: 'Mass storage, with the reports written to a file',
-            why: 'Mass storage presents a block device with a file system. Passing small live reports through it would mean abusing files as a message channel.',
+            why: 'Mass storage presents a block device with a file system. To pass small live reports through it, you would have to misuse files as a message channel.',
           },
         ],
       },
@@ -1100,11 +1120,11 @@ The failure is in step 2 of enumeration, so no driver or class is involved yet: 
           {
             t: 'The host never saw a pull-up on D+ or D−: charge-only cable or pull-up not enabled',
             ok: true,
-            why: 'Attachment is detected purely by a data line being pulled high. With no data wires, or no pull-up, the host has nothing to react to.',
+            why: 'The only way the host detects an attachment is by a data line being pulled high. With no data wires, or no pull-up, the host has nothing to react to.',
           },
           {
             t: 'The driver for the device is not installed, so the kernel ignores the device silently',
-            why: 'A missing driver still produces kernel messages showing the new device and its IDs. Complete silence means enumeration never began.',
+            why: 'Even with a missing driver, the kernel still logs messages showing the new device and its IDs. Complete silence means enumeration never began.',
           },
           {
             t: 'The baud rate is wrong, so the host cannot read the descriptors',
@@ -1119,15 +1139,15 @@ The failure is in step 2 of enumeration, so no driver or class is involved yet: 
           {
             t: 'From the device to the host',
             ok: true,
-            why: "Directions are always named from the host's side: IN means into the host.",
+            why: "USB always names directions from the host's side, so IN means into the host.",
           },
           {
             t: 'From the host to the device',
-            why: "That would be an OUT endpoint. The naming follows the host's point of view even in device firmware.",
+            why: "That would be an OUT endpoint. The naming follows the host's point of view, even when you're writing device firmware.",
           },
           {
             t: 'Both ways, since bulk endpoints are bidirectional',
-            why: 'Only the control endpoint carries data in both directions. Every other endpoint has one fixed direction.',
+            why: 'Only the control endpoint carries data in both directions. Every other endpoint has one fixed direction, whatever its transfer type.',
           },
         ],
       },
@@ -1140,18 +1160,24 @@ The failure is in step 2 of enumeration, so no driver or class is involved yet: 
     title: 'Roles on a bus: controller and peripheral',
     minutes: 25,
     summary:
-      'Who drives the clock, who may speak when, and how to read documents written with either the old or the new names.',
+      "You'll sort out who drives the clock and who may speak when on each bus, and learn to read documents written with either the old or the new names.",
     skills: ['proto-roles'],
     blocks: [
       `## Why roles and names need sorting out
-On every bus in this section the devices are not equal, and each device's part in a transfer is its role. The names for the roles and for the signals differ between vendors and between generations of documents, so one wire can have several names. For example, one datasheet labels a pin **SDO**, another labels the pin it connects to **MISO**, a third calls it **POCI**, and a 2012 application note for the same bus talks about the "slave". A schematic can have a net named \`SPI_MOSI\` running to a pin called \`DIN\`. Wiring a bus requires knowing which names mean the same wire, and which device is in charge.
+You've now met five buses, and on every one of them the devices aren't equal. One generates the clock, or one is allowed to speak first, and the others follow. The part a device plays in a transfer is its **role**.
+
+The trouble is the naming. The names for the roles and for the signals differ between vendors and between generations of documents, so one wire can have several names. For example, one datasheet labels a pin **SDO**, another labels the pin it connects to **MISO**, a third calls it **POCI**, and a 2012 application note for the same bus talks about the "slave". A schematic can have a net named \`SPI_MOSI\` running to a pin called \`DIN\`.
+
+To wire a bus correctly, you need to know which names mean the same wire, and which device is in charge. This lesson sorts out both.
 
 ## What a role is
-A role answers three questions:
+A role is the answer to three questions:
 
 1. **Who generates the clock** (or the timing)?
 2. **Who may start a transfer?**
 3. **Who decides which device is being spoken to?**
+
+Here are the answers for each bus in this section:
 
 | Bus | Who clocks | Who may start | How a device is selected |
 |---|---|---|---|
@@ -1162,16 +1188,20 @@ A role answers three questions:
 | USB | host | host only | device address assigned at enumeration |
 | RS-485 | each end times itself | decided by the protocol on top | usually an address byte in the frame |
 
-Two patterns cover nearly everything. In a **controller/peripheral** bus (SPI, I2C, USB) one device runs the conversation and the others only answer. The peripheral cannot report an event on its own; it must be **polled**, or it needs an extra wire outside the bus, an interrupt or "data ready" pin, to ask for attention. In a **peer** bus (CAN, UART) any node may transmit without being asked, which then requires a rule for simultaneous senders, or a guarantee that there is only one sender per wire.
+Two patterns cover nearly everything in that table.
 
-The role belongs to the **transaction**, not to the chip. An ESP32 is an I2C controller towards its sensors and can at the same time be an SPI peripheral of a larger processor.
+In a **controller/peripheral** bus (SPI, I2C, USB), one device runs the conversation and the others only answer. The consequence is that a peripheral can't report an event on its own. Either it must be **polled** (asked regularly), or it needs an extra wire outside the bus, an interrupt or "data ready" pin, to ask for attention.
+
+In a **peer** bus (CAN, UART), any node may transmit without being asked. That freedom has a cost too. The bus then needs a rule for what happens when two nodes send at once, or a guarantee that there is only one sender per wire.
+
+One more point before the names. The role belongs to the **transaction**, and a chip isn't stuck with one. An ESP32 is an I2C controller towards its sensors, and at the same time it can be an SPI peripheral of a larger processor.
 
 ## The names
 The roles were historically called **master** and **slave**. Standards bodies and vendors have been replacing those terms. You need to recognise both generations, because datasheets stay in circulation for decades.
 
-**I2C.** The NXP specification UM10204 changed its wording in revision 7 (2021): *master* became **controller** and *slave* became **target**. Signal names SDA and SCL did not change.
+**I2C.** The NXP specification UM10204 changed its wording in revision 7 (2021): *master* became **controller** and *slave* became **target**. The signal names SDA and SCL did not change.
 
-**SPI.** There is no single authority, so several naming schemes coexist:
+**SPI.** There is no single authority for SPI, so several naming schemes exist side by side:
 
 | Function | Traditional | Controller/peripheral forms | Device-centred |
 |---|---|---|---|
@@ -1180,13 +1210,19 @@ The roles were historically called **master** and **slave**. Standards bodies an
 | Select | SS | **CS** | CS, nCS, CE |
 | Clock | SCK, SCLK | SCK, SCLK | CLK |
 
-MOSI/MISO, COPI/CIPO and PICO/POCI name the **wire**: the same name appears at both ends, and you connect like to like. SDI/SDO and DIN/DOUT name the **pin** from that chip's point of view: one chip's SDO goes to the other's SDI. Mixing the two conventions is how MOSI ends up wired to an output.
+The columns of that table follow two different conventions, and telling them apart is what keeps your wiring right.
 
-**UART** has no controller, but TX and RX are also pin-centred: TX connects to RX.
+MOSI/MISO, COPI/CIPO and PICO/POCI name the **wire**. The same name appears at both ends, and you connect like to like.
 
-**USB** uses host and device (or function); **CAN** just says node.
+SDI/SDO and DIN/DOUT name the **pin**, from that chip's own point of view. One chip's SDO goes to the other chip's SDI.
 
-This course writes controller/peripheral, uses target for I2C where the specification does, and keeps MOSI/MISO as signal names because most current datasheets and tools still print them.`,
+If you mix the two conventions, you can end up with MOSI wired to an output.
+
+**UART** has no controller, but TX and RX are pin-centred names too: TX connects to RX.
+
+**USB** uses host and device (or function). **CAN** has no roles to name, so it says node.
+
+This course writes controller/peripheral, uses target for I2C where the specification does, and keeps MOSI/MISO as signal names, because most current datasheets and tools still print them.`,
       {
         t: 'predict',
         q: "A sensor's datasheet labels its SPI pins SCLK, CS, SDI and SDO. Your MCU's SPI peripheral has pins named SCK, MOSI, MISO and a GPIO for chip select. Which MCU pin connects to the sensor's SDO?",
@@ -1194,30 +1230,30 @@ This course writes controller/peripheral, uses target for I2C where the specific
           {
             t: 'MISO',
             ok: true,
-            why: "SDO is the sensor's serial data output. Data leaving the peripheral travels to the controller on the wire the controller calls MISO.",
+            why: "SDO is the sensor's serial data output. Data leaving the peripheral travels to the controller, and the controller calls that wire MISO.",
           },
           {
             t: 'MOSI',
-            why: "MOSI is the controller's output. Joining it to the sensor's output puts two push-pull drivers on one wire.",
+            why: "MOSI is the controller's output. If you join it to the sensor's output, you put two push-pull drivers on one wire.",
           },
           {
             t: 'Either, because the driver can swap the pins',
-            why: 'Some chips can remap pins, but the electrical fact stands: an output must go to an input. The names are what you have to translate first.',
+            why: 'Some chips can remap pins, but the electrical fact stays the same: an output must go to an input. You have to translate the names first to know which is which.',
           },
         ],
         reveal:
-          "SDO (sensor out) → MISO (controller in); SDI (sensor in) ← MOSI (controller out). When pins are named from the chip's own point of view, cross them; when they are named after the wire (MOSI, MISO, COPI, CIPO), connect like to like.",
+          "The wiring is SDO (sensor out) → MISO (controller in), and SDI (sensor in) ← MOSI (controller out). The rule to take away has two halves. When pins are named from the chip's own point of view, cross them. When they are named after the wire (MOSI, MISO, COPI, CIPO), connect like to like.",
       },
       {
         t: 'exercise',
         prompt:
           'An older document shows an I2C "slave address 0x3C" and an SPI pin called "SS". Write the modern I2C role name for the device that owns address 0x3C (one word).',
         hints: [
-          'It is the term used in UM10204 revision 7 for the device that responds to an address.',
-          'Controller is the other role.',
+          "You're looking for the term UM10204 revision 7 uses for the device that responds to an address.",
+          'I2C has two role names, and controller is the other one.',
         ],
         solution:
-          '**Target.** The address 0x3C itself is unchanged. "SS" (slave select) is the same wire as CS (chip select).',
+          '**Target.** Only the name of the role changed. The address 0x3C itself is the same as before. And "SS" (slave select) is the same wire as CS (chip select).',
         answer: {
           type: 'text',
           accept: ['^\\s*target\\s*$', '^\\s*peripheral\\s*$'],

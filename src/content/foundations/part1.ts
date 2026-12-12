@@ -188,7 +188,7 @@ supply were specified for.`,
         {
           t: 'It exceeds the absolute maximum pin voltage, so damage is possible.',
           ok: true,
-          why: `VIN max is VDD + 0.3 V = 3.6 V, so 5 V is 1.4 V beyond the stress limit. The pin would also read as logic 1, and that's what makes this mistake so easy to miss.`,
+          why: `VIN max is VDD + 0.3 V = 3.6 V, so 5 V is 1.4 V beyond the stress limit. The pin would also read as logic 1, which is why this mistake so often goes unnoticed.`,
         },
         {
           t: 'It reads as logic 0, because 5 V lies outside the valid input range and out-of-range inputs are treated as low.',
@@ -410,13 +410,13 @@ const bench: Lesson = {
   title: 'Your hardware bench in three tiers',
   minutes: 45,
   summary:
-    "What to buy first, what to add later, what each instrument is for, which boards are for learning and which are competition hardware, and how to keep yourself and your parts safe.",
+    'What to buy first, what to add later, what each instrument is for, which boards are for learning and which are competition hardware, and how to keep yourself and your parts safe.',
   skills: ['fnd-bench-plan', 'fnd-safety'],
   blocks: [
     `## What bench equipment is for
 
 In the last lesson you saw that a prediction only pays off when you can check it. Bench instruments are how you
-check. Each one lets you test a different class of hypothesis directly, so when you buy equipment you're really
+check. Each one lets you test a different class of hypothesis directly, so when you buy equipment you're
 deciding which questions you want to be able to answer.
 
 Take a common situation. You've flashed a board that should print a line every second, and the terminal stays

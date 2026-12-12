@@ -478,7 +478,7 @@ The general lesson is that a pin has a life before \`main()\`, and external part
           },
           {
             t: '1, because CMOS inputs default high when left open',
-            why: "A default high level needs a pull-up to provide it, and no pull is enabled here.",
+            why: 'A default high level needs a pull-up to provide it, and no pull is enabled here.',
           },
         ],
       },
@@ -567,7 +567,7 @@ The general lesson is that a pin has a life before \`main()\`, and external part
     title: 'Clock systems and oscillators',
     minutes: 40,
     summary:
-      "Every flip-flop in the chip waits for a clock edge. We look at where those edges come from, how accurate they are, and what happens to a peripheral whose clock is off.",
+      'Every flip-flop in the chip waits for a clock edge. We look at where those edges come from, how accurate they are, and what happens to a peripheral whose clock is off.',
     skills: ['mcu-sk-clock'],
     blocks: [
       `## What the clock system does
@@ -745,7 +745,7 @@ calibrate the RC oscillator against a known reference.`,
         t: 'callout',
         kind: 'mistake',
         title: 'Changing the system clock and forgetting everything derived from it',
-        md: "Baud divisors, timer prescalers, ADC sample times, flash wait states and the SysTick reload were all computed for the old frequency. If you switch the clock source without recomputing them, every one of them breaks at once. Keep one function that owns the clock configuration, and derive everything else from a single `system_clock_hz` value.",
+        md: 'Baud divisors, timer prescalers, ADC sample times, flash wait states and the SysTick reload were all computed for the old frequency. If you switch the clock source without recomputing them, every one of them breaks at once. Keep one function that owns the clock configuration, and derive everything else from a single `system_clock_hz` value.',
       },
 
       {
@@ -1123,7 +1123,7 @@ bool uart_get(uint8_t *out)
         explain: [
           {
             lines: '6-8',
-            md: "This is a ring buffer with one writer per index. The ISR only writes `rx_head`, and main only writes `rx_tail`. That split is what makes it safe without a lock. Each index is a single aligned 32-bit word, which a 32-bit CPU loads or stores in one instruction, so neither side ever sees a half-updated index.",
+            md: 'This is a ring buffer with one writer per index. The ISR only writes `rx_head`, and main only writes `rx_tail`. That split is what makes it safe without a lock. Each index is a single aligned 32-bit word, which a 32-bit CPU loads or stores in one instruction, so neither side ever sees a half-updated index.',
           },
           {
             lines: '12',
@@ -1575,69 +1575,85 @@ lock behaviour differ per chip, so read the watchdog chapter of the reference ma
           },
           {
             t: 'The timer interrupt stops because main code is blocked',
-            why: 'Interrupts preempt main code regardless of what it is doing; that is their purpose.',
+            why: "Interrupts preempt main code whatever it is doing. That's their purpose.",
           },
         ],
         reveal:
-          'A feed must be evidence that the thing you care about is making progress. A timer interrupt proves only that the timer works. This is the classic watchdog anti-pattern.',
+          'A feed has to be evidence that the thing you care about is making progress. A timer interrupt proves only that the timer works. This is the classic watchdog anti-pattern.',
       },
 
       `### Feeding strategy
 
+So where should the feed go? The rule from that prediction is that a feed must prove real work got done. These five
+practices follow from it:
+
 - Feed from **one place**, at the end of a complete pass of the main loop, after the work is done.
-- In a multi-task system, each task sets a "still alive" bit when it completes a cycle; a supervisor feeds the
-  watchdog only when **all** bits are set, then clears them.
-- Choose the timeout from the system's needs: longer than the worst legitimate loop time (including flash erases),
-  shorter than the time in which a hang becomes dangerous.
+- In a multi-task system, have each task set a "still alive" bit when it completes a cycle. A supervisor feeds the
+  watchdog only when **all** the bits are set, then clears them.
+- Choose the timeout from what the system needs. It must be longer than the worst legitimate loop time (including
+  flash erases) and shorter than the time in which a hang becomes dangerous.
 - Do not feed inside long blocking loops "to keep it happy". Give those loops their own timeout and error path.
-- On every boot, read the reset cause. Count watchdog resets; a product that silently reboots daily has a bug.`,
+- On every boot, read the reset cause, and count the watchdog resets. A product that silently reboots daily has a
+  bug.`,
 
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Disabling the watchdog "for now" during development',
-        md: 'Code written without a watchdog accumulates long blocking calls. Turning it on a week before release produces dozens of resets and no time to fix their causes. Keep it enabled from the first day, with a generous timeout, and pause it only while halted in the debugger (most chips have a debug-freeze option for exactly this).',
+        md: 'Code written without a watchdog accumulates long blocking calls, because nothing objects to them. Turn the watchdog on a week before release and you get dozens of resets and no time to fix their causes. Keep it enabled from the first day, with a generous timeout, and pause it only while halted in the debugger (most chips have a debug-freeze option for this).',
       },
 
       {
         t: 'callout',
         kind: 'security',
         title: "A watchdog reset is also an attacker's tool",
-        md: 'A reset restarts the boot sequence, which is the favourite target for glitching, and leaves RAM contents intact. An attacker who can cause hangs can cause unlimited boot attempts. Count consecutive abnormal resets in non-volatile storage and slow down or lock out after too many; verify by forcing resets and checking that the delay really increases.',
+        md: 'A reset restarts the boot sequence, which is the favourite target for glitching, and it leaves RAM contents intact. So an attacker who can cause hangs can cause unlimited boot attempts. To defend against that, count consecutive abnormal resets in non-volatile storage, and slow down or lock out after too many. Verify it by forcing resets and checking that the delay really increases.',
       },
 
       {
         t: 'exercise',
         prompt: `A 16-bit timer is clocked at 48 MHz. You need a PWM frequency of exactly 25 kHz with no prescaler (PSC = 0). What value goes in the auto-reload register, given that the counter counts from 0 to ARR inclusive?`,
         hints: [
-          'How many counter ticks fit into one PWM period at this clock?',
+          'Start with one PWM period. How many counter ticks fit into it at this clock?',
           'Counts per PWM period = 48,000,000 / 25,000. Is that the number to write, given that the counter also spends one tick on the value 0?',
           'Counting 0…ARR is ARR + 1 counts, so ARR is one less than the number of counts per period.',
         ],
         answer: { type: 'number', value: 1919, tol: 0 },
-        solution: `48,000,000 / 25,000 = 1920 counts per period, so **ARR = 1919**. That gives 1920 duty steps (almost 11 bits). Writing 1920 would give 24,987 Hz: a 0.05 % error that nobody notices on a motor and that breaks a protocol expecting exact timing.`,
+        solution: `One period needs 48,000,000 / 25,000 = 1920 counts. The counter counts from 0, so 1920 counts means **ARR = 1919**. That gives 1920 duty steps (almost 11 bits).
+
+What if you wrote 1920 by mistake? You'd get 24,987 Hz. That is a 0.05 % error, which nobody notices on a motor and which breaks a protocol that expects exact timing.`,
       },
 
-      `## Harder application
+      `## Going further: one watchdog, two timing requirements
 
-A product has a main loop that normally takes 5 ms but takes up to 600 ms when it erases a flash page. Safety analysis
-says a hang must be detected within 200 ms. A single watchdog timeout cannot satisfy both. Propose a design. (One
-answer: split the erase into steps that return to the main loop between pages, so the loop time is bounded by one page
-erase; if one page erase alone exceeds 200 ms, put the outputs into their safe state before starting the erase and
-lengthen the timeout only for that phase, restoring it afterwards. What you must not do is feed blindly inside the
-erase routine: that removes the protection during exactly the operation most likely to hang.)`,
+A product has a main loop that normally takes 5 ms but takes up to 600 ms when it erases a flash page. Safety
+analysis says a hang must be detected within 200 ms. A single watchdog timeout can't satisfy both. Propose a design.
+
+One answer: split the erase into steps that return to the main loop between pages, so that the loop time is bounded
+by one page erase. If one page erase alone exceeds 200 ms, put the outputs into their safe state before starting the
+erase, lengthen the timeout only for that phase, and restore it afterwards.
+
+What you must not do is feed blindly inside the erase routine. That removes the protection during the very operation
+most likely to hang.`,
     ],
     quiz: [
       {
         q: 'A timer has f_clk = 1 MHz, PSC = 9, ARR = 999, counting 0 to ARR. What is the update period?',
         kind: 'code',
         choices: [
-          { t: '10 ms', ok: true, why: '(9 + 1) × (999 + 1) / 1,000,000 = 10,000 / 1,000,000 s.' },
+          {
+            t: '10 ms',
+            ok: true,
+            why: 'Use the update-period formula with the +1 on each value: (9 + 1) × (999 + 1) / 1,000,000 = 10,000 / 1,000,000 s.',
+          },
           {
             t: '8.991 ms',
-            why: 'This multiplies the raw register values without the +1 on each; both the prescaler and the counter include the zero count.',
+            why: 'This multiplies the raw register values without the +1 on each. Both the prescaler and the counter include the zero count.',
           },
-          { t: '1 ms', why: 'This ignores the prescaler, which divides the clock by ten before the counter sees it.' },
+          {
+            t: '1 ms',
+            why: 'This leaves out the prescaler, which divides the clock by ten before the counter sees it.',
+          },
         ],
       },
       {
@@ -1647,15 +1663,15 @@ erase routine: that removes the protection during exactly the operation most lik
           {
             t: 'Hardware latches the count at the edge, whatever the interrupt latency',
             ok: true,
-            why: 'The software can read the capture register late; the number it reads is still the count at the edge.',
+            why: 'The software can read the capture register as late as it likes. The number it reads is still the count at the moment of the edge.',
           },
           {
             t: 'Capture uses a faster clock than the counter, which adds resolution',
-            why: 'Capture copies the same counter, at the same clock; no extra resolution is created.',
+            why: 'Capture copies the same counter, running at the same clock. It creates no extra resolution.',
           },
           {
             t: 'Capture interrupts always have the highest priority',
-            why: 'Priority is configurable and is not what makes the timestamp exact.',
+            why: "Priority is configurable, and it isn't what makes the timestamp exact.",
           },
         ],
       },
@@ -1666,15 +1682,15 @@ erase routine: that removes the protection during exactly the operation most lik
           {
             t: 'It drops by a factor of 10: a period holds a tenth of the counts',
             ok: true,
-            why: 'Resolution equals the number of counter ticks per period.',
+            why: 'Resolution equals the number of counter ticks per period, and a period ten times shorter holds a tenth as many ticks.',
           },
           {
             t: 'It is unchanged, because resolution depends only on the register width',
-            why: 'Register width is an upper limit; the usable steps are set by the reload value.',
+            why: 'The register width is only an upper limit. The steps you can use are set by the reload value.',
           },
           {
             t: 'It increases, because edges occur more often',
-            why: 'More frequent edges do not add counter states within each period.',
+            why: "More frequent edges don't add counter states within each period.",
           },
         ],
       },
@@ -1685,15 +1701,15 @@ erase routine: that removes the protection during exactly the operation most lik
           {
             t: "Once, at the end of the main loop, after the pass's work is done",
             ok: true,
-            why: 'The feed then proves that every part of the loop ran to completion.',
+            why: 'A feed placed there proves that every part of the loop ran to completion.',
           },
           {
             t: 'In the periodic tick interrupt, so feeding is always on time',
-            why: 'The tick keeps running when main code is stuck, so the hang would go undetected.',
+            why: 'The tick keeps running when main code is stuck, so the feeds would continue and the hang would go undetected.',
           },
           {
             t: 'Before and after every function call, to be safe',
-            why: 'Feeds scattered everywhere mean a loop stuck in almost any small region still feeds, hiding the hang.',
+            why: 'With feeds scattered everywhere, a loop stuck in almost any small region of the code still feeds, and that hides the hang.',
           },
         ],
       },
@@ -1704,15 +1720,15 @@ erase routine: that removes the protection during exactly the operation most lik
           {
             t: 'Firmware that feeds too often, such as a runaway loop',
             ok: true,
-            why: 'An early feed violates the window and causes a reset, so "too fast" becomes detectable as well as "too slow".',
+            why: 'An early feed violates the window and causes a reset. So the watchdog can now detect "too fast" as well as "too slow".',
           },
           {
             t: 'Failure of the main oscillator, because the window is timed by a second clock',
-            why: 'That is addressed by giving the watchdog an independent clock, with or without a window.',
+            why: 'You deal with that by giving the watchdog an independent clock, and that works with or without a window.',
           },
           {
             t: 'A stack overflow, because the window check also inspects the stack pointer',
-            why: 'Neither kind of watchdog observes memory; overflow is detected only indirectly if it causes a hang.',
+            why: 'Neither kind of watchdog observes memory. It detects an overflow only indirectly, if the overflow causes a hang.',
           },
         ],
       },
@@ -1723,15 +1739,15 @@ erase routine: that removes the protection during exactly the operation most lik
           {
             t: '32 µs',
             ok: true,
-            why: '(uint16_t)(0x0010 − 0xFFF0) = 0x0020 = 32 counts; unsigned subtraction absorbs the wrap.',
+            why: 'Subtract as 16-bit unsigned values: (uint16_t)(0x0010 − 0xFFF0) = 0x0020 = 32 counts, and each count is 1 µs. The unsigned subtraction absorbs the wrap.',
           },
           {
             t: '65,504 µs',
-            why: 'That is the result of subtracting the other way round; the falling edge came after the rising edge.',
+            why: "That's what you get by subtracting the other way round. The falling edge came after the rising edge.",
           },
           {
             t: 'It cannot be determined because the counter wrapped',
-            why: "A single wrap is handled exactly by modular arithmetic of the counter's width.",
+            why: "A single wrap doesn't lose the information. Modular arithmetic at the counter's width handles it exactly.",
           },
         ],
       },

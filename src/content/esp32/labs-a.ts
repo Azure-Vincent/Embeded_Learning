@@ -1833,15 +1833,15 @@ Before you write any code, draw the state machine on paper with every state, eve
         {
           t: 'Because deciding that the line has settled takes time, and an ISR must return at once',
           ok: true,
-          why: 'The ISR fires on every bounce edge and cannot wait to see whether the line settles. The task can block on the queue with a timeout, which is the "wait for quiet" operation.',
+          why: "The ISR fires on every bounce edge, and it can't wait around to see whether the line settles. The task can: it blocks on the queue with a timeout, and that is the \"wait for quiet\" operation.",
         },
         {
           t: 'Because `gpio_set_level` is one of the calls that are forbidden inside an ISR',
-          why: 'It is a single register write and is allowed in interrupt context. The reason lies in what debouncing requires, not in that call.',
+          why: "It's a single register write, and it's allowed in interrupt context. Think about what debouncing itself requires.",
         },
         {
           t: 'Because an ISR is not allowed to read or write global variables such as `presses`',
-          why: 'They can, and the edge-counting version does. Sharing needs care, but it is not prohibited.',
+          why: "An ISR can use globals, and the edge-counting version does. Sharing them needs care, but it isn't prohibited.",
         },
       ],
     },
@@ -1852,15 +1852,15 @@ Before you write any code, draw the state machine on paper with every state, eve
         {
           t: 'It still works, but the button task may start up to one tick later',
           ok: true,
-          why: 'The queue send makes the task ready. Without the yield request, the interrupted task resumes and the switch happens at the next tick interrupt or blocking call.',
+          why: 'The queue send is what makes the task ready. Without the yield request, the interrupted task resumes first, and the switch to the button task happens at the next tick interrupt or blocking call.',
         },
         {
           t: 'The queue send fails and the event is lost',
-          why: 'The item is copied into the queue before the yield is considered. The yield affects only when the receiver runs.',
+          why: 'The item is copied into the queue before the yield is even considered. The yield affects only when the receiver runs.',
         },
         {
           t: 'The interrupt is never acknowledged, so the handler fires again and again',
-          why: 'The GPIO driver clears the interrupt status before calling your handler. Yielding has nothing to do with acknowledging the interrupt.',
+          why: 'The GPIO driver clears the interrupt status before it calls your handler. Yielding has nothing to do with acknowledging the interrupt.',
         },
       ],
     },
@@ -1871,10 +1871,13 @@ Before you write any code, draw the state machine on paper with every state, eve
         {
           t: 'About 4.5 ms',
           ok: true,
-          why: 'τ = R·C = 45 000 Ω × 100 × 10⁻⁹ F = 4.5 ms, and one time constant is the 63% point.',
+          why: 'The time constant is τ = R·C = 45 000 Ω × 100 × 10⁻⁹ F = 4.5 ms, and one time constant is the point where the voltage has reached 63%.',
         },
-        { t: 'About 0.45 ms', why: 'Check the powers of ten: 45 kΩ is 4.5 × 10⁴ Ω and 100 nF is 10⁻⁷ F.' },
-        { t: 'About 45 ms', why: 'That would need 1 µF. 100 nF is ten times smaller.' },
+        {
+          t: 'About 0.45 ms',
+          why: 'Check the powers of ten again: 45 kΩ is 4.5 × 10⁴ Ω and 100 nF is 10⁻⁷ F.',
+        },
+        { t: 'About 45 ms', why: 'That would need 1 µF. 100 nF is ten times smaller than that.' },
       ],
     },
     {
@@ -1884,11 +1887,11 @@ Before you write any code, draw the state machine on paper with every state, eve
         {
           t: 'Interrupt-driven, because the CPU can sleep until an edge arrives',
           ok: true,
-          why: 'A polling loop must wake every few milliseconds for ever, which dominates the energy budget of a device that otherwise sleeps all day.',
+          why: 'A polling loop has to wake every few milliseconds for ever. In a device that otherwise sleeps all day, those wake-ups dominate the energy budget.',
         },
         {
           t: 'Polling every 10 ms, because it is simpler and uses about the same energy',
-          why: 'It is simpler, but 8.6 million wake-ups a day to catch a handful of presses is not equally efficient.',
+          why: "It is simpler. But 8.6 million wake-ups a day to catch a handful of presses doesn't cost the same energy.",
         },
         {
           t: 'Polling once a second, because so few wake-ups cost almost nothing',
@@ -2099,14 +2102,14 @@ const p3: Lab = {
   kind: 'Project',
   minutes: 180,
   summary:
-    'Use the LEDC peripheral to dim an LED, then drive a small DC motor through a MOSFET with a flyback diode and its own supply. Learn why frequency and resolution trade against each other.',
+    "You'll use the LEDC peripheral to dim an LED, then drive a small DC motor through a MOSFET with a flyback diode and its own supply. Along the way you'll see why frequency and resolution trade against each other.",
   skills: ['esp-pa-ledc', 'esp-pa-mosfet-driver'],
   objectives: [
-    'Explain how PWM produces an adjustable average from a pin that can only be fully on or fully off.',
-    'Configure an LEDC timer and channel, and compute the highest duty resolution available at a given frequency.',
-    'Choose a PWM frequency for an LED and for a motor, with reasons.',
-    'Build a low-side N-MOSFET switch, and explain the purpose of the gate resistor, the gate pull-down, the flyback diode, the bulk capacitor and the common ground.',
-    'Explain why a motor must not be powered from the 3.3 V pin or a GPIO.',
+    'Explain how PWM gets an adjustable average out of a pin that can only be fully on or fully off.',
+    'Configure an LEDC timer and channel, and work out the highest duty resolution you can have at a given frequency.',
+    'Choose a PWM frequency for an LED and for a motor, and give your reasons.',
+    'Build a low-side N-MOSFET switch, and explain what the gate resistor, the gate pull-down, the flyback diode, the bulk capacitor and the common ground are each for.',
+    'Explain why you must not power a motor from the 3.3 V pin or a GPIO.',
   ],
   hardware: [
     'ESP32 DevKit, breadboard, and the LED with 330 Ω on GPIO18 from project 1.',
@@ -2121,52 +2124,74 @@ const p3: Lab = {
   ],
   software: ['ESP-IDF v6.1; copy the project skeleton to `p3_pwm`.'],
   background: [
-    `## An average from a switch
+    `## How a switch gives you an average
 
-A GPIO has two output states. To make an LED half as bright or a motor run at half speed you switch it on and off faster than the load can follow, and vary the fraction of time it is on. That fraction is the **duty cycle**; the repetition rate is the **PWM frequency**. An LED flickering at 5 kHz looks steadily dim because your eye averages it. A motor's inductance and inertia average the current and speed.
+A GPIO has two output states: fully on and fully off. So how do you make an LED half as bright, or a motor run at half speed?
 
-## How LEDC generates it
+You switch the pin on and off faster than the load can follow, and you vary the fraction of the time it's on. That fraction is the **duty cycle**, and the rate at which the pattern repeats is the **PWM frequency**. (PWM stands for pulse-width modulation.)
 
-LEDC is a counter and a comparator. A **timer** counts from 0 to 2ⁿ − 1 at a rate derived from a source clock, then wraps. n is the duty resolution in bits. A **channel** drives its pin high when the counter passes \`hpoint\` and low when it has been high for \`duty\` counts. Several channels can share one timer and therefore one frequency.
+The load does the averaging. An LED flickering at 5 kHz looks steadily dim because your eye averages it. For a motor, the inductance of the windings averages the current and the inertia of the rotor averages the speed.
 
-The counter must make 2ⁿ steps per PWM period, so
+## How LEDC generates the signal
+
+LEDC is the ESP32's PWM peripheral, and inside it is a counter and a comparator.
+
+A **timer** counts from 0 to 2ⁿ − 1 at a rate derived from a source clock, and then wraps round to 0. The number n is the **duty resolution** in bits: it sets how many different duty values you can choose from.
+
+A **channel** drives its pin high when the counter passes \`hpoint\`, and low again when the pin has been high for \`duty\` counts. Several channels can share one timer, and they then share one frequency.
+
+Now the important limit. The counter has to make 2ⁿ steps in every PWM period, and it can't step faster than its clock. So
 
 \`f_pwm × 2ⁿ ≤ f_clock\`
 
-With an 80 MHz source clock (the APB clock on the original ESP32; other chips and clock sources differ, see the LEDC page of the ESP-IDF docs for your chip), 5 kHz allows up to 13 bits (80 000 000 / 5000 = 16 000 ≥ 8192) and 20 kHz allows up to 11 bits (4000 ≥ 2048). Ask for more and \`ledc_timer_config\` returns an error.`,
+Let's put numbers in. With an 80 MHz source clock, 5 kHz allows up to 13 bits (80 000 000 / 5000 = 16 000 ≥ 8192) and 20 kHz allows up to 11 bits (4000 ≥ 2048). If you ask for more, \`ledc_timer_config\` returns an error.
+
+The 80 MHz figure is the APB clock on the original ESP32. Other chips and clock sources differ, so see the LEDC page of the ESP-IDF docs for your chip.`,
     {
       t: 'widget',
       name: 'pwm-lab',
       props: { freq: 5000, duty: 25, bits: 13 },
-      caption: 'Change frequency and resolution and watch the limit appear.',
+      caption: 'Change the frequency and the resolution here, and watch the limit appear.',
     },
     {
       t: 'callout',
       kind: 'decision',
-      md: `**Which frequency?** *LED:* anything above a few hundred Hz hides flicker from the eye, but cameras and moving eyes still catch it; 1–5 kHz is a common choice and still leaves 13 bits of resolution. *Motor:* below about 20 kHz the windings act as a loudspeaker and the motor whines at the PWM frequency. 20 kHz is just above hearing. Higher still wastes energy: every switching edge spends time with the MOSFET half-on, and those losses grow with frequency.`,
+      md: `**Which frequency should you pick?** It depends on the load.
+
+*For an LED:* anything above a few hundred Hz hides the flicker from your eye, but cameras and moving eyes still catch it. 1 to 5 kHz is a common choice, and it still leaves you 13 bits of resolution.
+
+*For a motor:* below about 20 kHz the windings act as a loudspeaker, and the motor whines at the PWM frequency. 20 kHz is just above hearing. Going higher still wastes energy, because every switching edge spends time with the MOSFET half-on, and those losses grow with frequency.`,
     },
-    `## Why a transistor, and why these extra parts
+    `## Why you need a transistor, and what the extra parts are for
 
-A small motor draws hundreds of milliamps running and often more than an amp stalled or starting. A GPIO should be asked for a few milliamps. So the GPIO only *controls* a switch that carries the motor current. An N-channel MOSFET between the motor and ground (a **low-side switch**) turns on when its gate is a few volts above its source, and the source is at ground, so a 3.3 V pin can drive it directly if the MOSFET is a logic-level type.
+A small motor draws hundreds of milliamps when it's running, and often more than an amp when it's stalled or starting. A GPIO should be asked for a few milliamps. So the GPIO can't carry the motor current. It only *controls* a switch that does.
 
-- **Flyback diode.** A motor winding is an inductor, and an inductor's current cannot stop instantly. When the MOSFET turns off, the winding raises the drain voltage as high as it must to keep the current flowing, easily tens of volts, which destroys the MOSFET. A diode across the motor, cathode to the positive supply, gives that current a path: it circulates through the diode and decays. With PWM this happens on every cycle.
-- **Gate pull-down.** From reset until your code configures the pin, the GPIO floats. A floating gate can sit at any voltage, so the motor may run at power-up. 100 kΩ to ground holds it off.
-- **Gate resistor.** The gate is a capacitor. Charging it from a pin is a brief current spike; 220 Ω limits it to about 15 mA peak and damps ringing on the gate wire.
-- **Separate supply, common ground.** Motor current spikes on the 3.3 V rail make the ESP32 brown out and reset. Give the motor its own supply. The grounds must still be joined: the gate voltage is measured relative to the MOSFET's source, so without a common ground the pin has no defined effect on the gate.
-- **Bulk capacitor.** Supplies the current peaks locally so that the battery leads' resistance and inductance do not turn them into voltage dips.`,
+The switch here is an N-channel MOSFET between the motor and ground, an arrangement called a **low-side switch**. A MOSFET turns on when its gate is a few volts above its source. Here the source is at ground, so a 3.3 V pin can drive the gate directly, as long as the MOSFET is a logic-level type.
+
+The circuit has five more features, and each one is there to prevent a specific problem:
+
+- **Flyback diode.** A motor winding is an inductor, and the current in an inductor can't stop instantly. When the MOSFET turns off, the winding raises the drain voltage as high as it must to keep the current flowing. That's easily tens of volts, which destroys the MOSFET. A diode across the motor, with its cathode to the positive supply, gives that current a path: it circulates through the diode and decays. With PWM this happens on every cycle.
+- **Gate pull-down.** From reset until your code configures the pin, the GPIO floats. A floating gate can sit at any voltage, so the motor may run at power-up. A 100 kΩ resistor to ground holds the MOSFET off.
+- **Gate resistor.** The gate is a capacitor. Charging it from a pin causes a brief current spike. 220 Ω limits that to about 15 mA peak, and it damps ringing on the gate wire.
+- **Separate supply, common ground.** Motor current spikes on the 3.3 V rail make the ESP32 brown out (its supply dips too low) and reset. So give the motor its own supply. The grounds must still be joined, because the gate voltage is measured relative to the MOSFET's source. Without a common ground, the pin has no defined effect on the gate.
+- **Bulk capacitor.** This supplies the current peaks locally, so that the resistance and inductance of the battery leads don't turn them into voltage dips.`,
     {
       t: 'callout',
       kind: 'warn',
-      title: 'Current limits and safety',
-      md: `${CURRENT_NOTE} Never connect a motor to a GPIO or to the DevKit's 3V3 pin. Secure the motor before it runs, keep fingers and hair away from the shaft, and unplug the motor supply while rewiring.`,
+      title: 'Current limits, and staying safe around the motor',
+      md: `${CURRENT_NOTE}
+
+Never connect a motor to a GPIO or to the DevKit's 3V3 pin. Secure the motor before it runs, keep fingers and hair away from the shaft, and unplug the motor supply while you rewire.`,
     },
-    `${PORTING} LEDC exists on all three chips. \`LEDC_LOW_SPEED_MODE\` is used here because it is the only mode the S3 and C3 have.`,
+    `${PORTING}
+
+LEDC exists on all three chips. This project uses \`LEDC_LOW_SPEED_MODE\` because it's the only mode the S3 and C3 have.`,
   ],
   diagram: [
     {
       t: 'ascii',
       caption:
-        'Wiring for the motor stage. Hold the MOSFET with its markings facing you and read the pin order from ITS datasheet: it differs between parts.',
+        'The wiring for the motor stage. Hold the MOSFET with its markings facing you and read the pin order from ITS datasheet, because the order differs between parts.',
       text: String.raw`
 From                          To                            Why
 ----------------------------  ----------------------------  ---------------------------------------
@@ -2191,20 +2216,21 @@ Do NOT connect motor supply + to any DevKit pin.
       t: 'figure',
       svg: P3_FIG,
       caption:
-        'Low-side MOSFET switch. D1 is the flyback diode: when Q1 turns off, the motor current continues through D1 instead of forcing the drain voltage up. C2 (100 nF) sits directly across the motor terminals; C1 is the bulk capacitor across the motor supply.',
+        'The low-side MOSFET switch. D1 is the flyback diode: when Q1 turns off, the motor current carries on through D1 and so does not force the drain voltage up. C2 (100 nF) sits directly across the motor terminals, and C1 is the bulk capacitor across the motor supply.',
     },
     {
       t: 'widget',
       name: 'transistor-switch',
       props: { type: 'nmos', challenge: 'motor' },
-      caption: 'Build the same stage in simulation. Remove the flyback diode there, not on your bench.',
+      caption:
+        'Build the same stage in simulation. If you want to see what happens without the flyback diode, remove it here and never on your bench.',
     },
   ],
   steps: [
     {
       title: 'A fixed 25 % duty on the LED',
       blocks: [
-        `Start with the LED from project 1: it is a safe load and you can see the result.`,
+        `We'll start with the LED from project 1. It's a safe load, and you can see the result with your own eyes.`,
         {
           t: 'predict',
           q: 'The pin will be high 25 % of the time at 5 kHz. A multimeter on DC volts is connected from GPIO18 to GND. What will it read?',
@@ -2212,24 +2238,26 @@ Do NOT connect motor supply + to any DevKit pin.
             {
               t: 'About 0.8 V, the average over many cycles',
               ok: true,
-              why: 'A DC meter averages over many cycles: 25 % of 3.3 V is about 0.83 V. The pin itself is never at 0.8 V; it is at 3.3 V a quarter of the time and 0 V otherwise.',
+              why: "A DC meter averages over many cycles, and 25 % of 3.3 V is about 0.83 V. The pin itself is never at 0.8 V. It's at 3.3 V for a quarter of the time and at 0 V for the rest.",
             },
             {
               t: 'About 3.3 V, because the meter holds the peaks',
-              why: 'A DC voltmeter integrates over a fraction of a second, thousands of PWM cycles. It cannot follow a 5 kHz signal.',
+              why: "A DC voltmeter integrates over a fraction of a second, which is thousands of PWM cycles. It can't follow a 5 kHz signal.",
             },
             {
               t: 'It jumps between 0 V and 3.3 V as the pin switches',
-              why: 'That is what you saw at 1 Hz in project 1. At 5 kHz the changes are far faster than the meter updates.',
+              why: "That's what you saw at 1 Hz in project 1. At 5 kHz the changes are far faster than the meter updates.",
             },
           ],
           reveal:
-            'This gives you a way to check a duty cycle with nothing but a multimeter: V_avg / 3.3 V. It works on the pin. Across the LED it does not scale linearly, because the LED voltage is roughly constant whenever it conducts.',
+            "This gives you a way to check a duty cycle with nothing but a multimeter: V_avg / 3.3 V. It works on the pin. Across the LED it doesn't scale linearly, because the LED voltage is roughly constant whenever the LED conducts.",
         },
         { t: 'code', lang: 'c', status: 'idf-built', code: P3_STATIC, caption: 'main/main.c, version 1: fixed duty' },
-        `**You should see** the LED clearly dimmer than full on, with no visible flicker, and \`duty 2047 of 8191\` in the log. **Measure** GPIO18 to GND on DC volts: about 0.8 V. Change the duty to one half and three quarters, re-flash, and record the meter reading each time. Plot the three points; they should lie on a straight line through zero.
+        `**You should see** the LED clearly dimmer than full on, with no visible flicker, and \`duty 2047 of 8191\` in the log.
 
-Wave the board quickly from side to side in a dim room. You should see a dotted trail rather than a continuous streak: that is the PWM, made visible by movement.`,
+**Measure** GPIO18 to GND on DC volts. You should get about 0.8 V. Then change the duty to one half and to three quarters, re-flash each time, and record the meter reading. Plot the three points. They should lie on a straight line through zero.
+
+There's also a way to see the PWM itself. Wave the board quickly from side to side in a dim room. You should see a dotted trail where a steady light would leave a continuous streak. The movement spreads the on and off times out in space.`,
         {
           t: 'exercise',
           prompt: `**Debugging exercise A.** This program is meant to set 50 % duty but the LED stays off, with no error in the log. What is missing?`,
@@ -2238,53 +2266,69 @@ ESP_ERROR_CHECK(ledc_channel_config(&ch_cfg));          /* .duty = 0 */
 ESP_ERROR_CHECK(ledc_set_duty(PWM_MODE, LED_CHANNEL, LED_DUTY_MAX / 2));
 ESP_LOGI(TAG, "duty set");`,
           hints: [
-            'Compare with version 1, line by line, after the channel configuration.',
-            'Why might hardware want a new duty value to take effect only at a chosen moment?',
+            'Compare this with version 1, line by line, starting after the channel configuration.',
+            'Why might the hardware want a new duty value to take effect only at a moment it chooses?',
           ],
           answer: { type: 'text', accept: ['update', 'ledc_update_duty'], nudge: 'One call from version 1 is absent.' },
-          solution: `\`ledc_update_duty()\` is missing. \`ledc_set_duty\` only writes the new value into the channel's duty register, where it waits; \`ledc_update_duty\` sets the bits that tell the hardware to load it. The peripheral applies the new duty at the start of a PWM period, so the output never contains a truncated or stretched pulse. The two-step design also lets you prepare several channels and update them together.`,
+          solution: `\`ledc_update_duty()\` is missing. Setting the duty takes two calls, and here's what each does.
+
+\`ledc_set_duty\` only writes the new value into the channel's duty register, where it waits. \`ledc_update_duty\` sets the bits that tell the hardware to load it.
+
+Why two steps? The peripheral applies the new duty at the start of a PWM period, so the output never contains a truncated or stretched pulse. The two-step design also lets you prepare several channels and then update them together.`,
         },
       ],
     },
     {
       title: 'Fade in software, then let the hardware do it',
       blocks: [
-        `Replace the fixed duty with a ramp from 0 to 100 % and back, one percent every 20 ms.`,
+        `A fixed duty is the simplest case. Now make it change: replace the fixed duty with a ramp from 0 to 100 % and back, one percent every 20 ms.`,
         {
           t: 'code',
           lang: 'c',
           status: 'idf-checked',
           code: P3_RAMP,
-          caption: 'Version 2: software ramp (fragment; the configuration above it is unchanged)',
+          caption: 'Version 2: a software ramp (this is a fragment, and the configuration above it is unchanged)',
         },
-        `**You should see** the LED breathe with a 4 s period. Look closely at the dim end: brightness seems to rise quickly at first and then hardly change over the upper half. Your eye responds roughly logarithmically, so equal duty steps are not equal brightness steps. The challenge at the end returns to this.
+        `**You should see** the LED "breathe" with a 4 s period.
 
-LEDC can also ramp the duty itself, in hardware, so the CPU is not involved between the start and end points:`,
-        { t: 'code', lang: 'c', status: 'idf-checked', code: P3_FADE, caption: 'Version 3: hardware fade (fragment)' },
-        `**You should see** a smoother fade: the hardware steps through every duty value its resolution allows instead of 100 coarse steps.`,
+Look closely at the dim end. The brightness seems to rise quickly at first, and then hardly change over the upper half. That's your eye, which responds roughly logarithmically, so equal steps in duty aren't equal steps in brightness. The challenge at the end comes back to this.
+
+In version 2 the CPU sets every step. LEDC can also ramp the duty itself, in hardware, so the CPU isn't involved between the start point and the end point:`,
+        {
+          t: 'code',
+          lang: 'c',
+          status: 'idf-checked',
+          code: P3_FADE,
+          caption: 'Version 3: a hardware fade (fragment)',
+        },
+        `**You should see** a smoother fade. The software ramp took 100 coarse steps, and the hardware steps through every duty value its resolution allows.`,
         {
           t: 'exercise',
           prompt:
             'The LED timer runs at 5 kHz from an 80 MHz clock. What is the largest whole number of bits of duty resolution it can have?',
           hints: [
-            'The counter needs 2ⁿ clock ticks per PWM period.',
-            '80 000 000 / 5000 = 16 000. Which power of two fits?',
+            'The counter needs 2ⁿ clock ticks in every PWM period. How many clock ticks does one period contain?',
+            '80 000 000 / 5000 = 16 000. Which is the largest power of two that fits into that?',
           ],
           answer: { type: 'number', value: 13, tol: 0 },
-          solution: `80 000 000 / 5000 = 16 000 clock ticks per period. 2¹³ = 8192 fits; 2¹⁴ = 16 384 does not. So **13 bits**. The driver gets the exact frequency by using a fractional clock divider (here 16 000 / 8192 ≈ 1.95).`,
+          solution: `One period contains 80 000 000 / 5000 = 16 000 clock ticks. Now look for the largest power of two that fits: 2¹³ = 8192 fits, and 2¹⁴ = 16 384 doesn't. So the answer is **13 bits**.
+
+You might notice that 8192 doesn't divide 16 000 evenly. The driver still gets the exact frequency, by using a fractional clock divider (here 16 000 / 8192 ≈ 1.95).`,
         },
       ],
     },
     {
       title: 'Build the MOSFET stage and test it without PWM',
       blocks: [
-        `Unplug USB and the motor supply. Build the motor stage from the wiring table. Before connecting the motor supply, check with the multimeter:
+        `Unplug USB and the motor supply, then build the motor stage from the wiring table. Before you connect the motor supply, check three things with the multimeter:
 
-- Continuity between DevKit GND and motor-supply negative: **beep** (common ground).
-- Resistance from Q1 gate to GND: about 100 kΩ.
-- Diode range across D1: one direction shows a few hundred mV, the other shows open. The striped end goes to motor supply +.
+- Continuity between DevKit GND and motor-supply negative: the meter should **beep**. That's the common ground.
+- Resistance from Q1 gate to GND: about 100 kΩ. That's the pull-down.
+- Diode range across D1: one direction shows a few hundred mV, and the other shows open. The striped end goes to motor supply +.
 
-Now a test with no firmware involved. Leave the R1 lead that goes to GPIO23 unconnected. Connect the motor supply. The motor must be **off** (the pull-down holds the gate low). Touch the free R1 lead to the DevKit's 3V3 pin: the motor must **run**. Remove it: the motor stops.`,
+Now run a test that involves no firmware at all, the same idea as step 3 of project 1. Leave the R1 lead that goes to GPIO23 unconnected, and connect the motor supply. The motor must be **off**, because the pull-down holds the gate low.
+
+Touch the free R1 lead to the DevKit's 3V3 pin. The motor must **run**. Take the lead away, and the motor stops.`,
         {
           t: 'predict',
           q: 'During that test, with the gate at 3.3 V and the motor running, you measure the voltage from Q1 drain to ground. What tells you the MOSFET is properly on?',
@@ -2292,19 +2336,19 @@ Now a test with no firmware involved. Leave the R1 lead that goes to GPIO23 unco
             {
               t: 'A small drain voltage, typically well under 0.2 V',
               ok: true,
-              why: 'A fully enhanced MOSFET looks like a small resistance, so V_DS = I × R_DS(on) is small and almost all the supply voltage is across the motor. If you measure half a volt or more, the gate drive is too low for this part and it will run hot.',
+              why: "A MOSFET that's fully on looks like a small resistance, so V_DS = I × R_DS(on) is small, and almost all the supply voltage is across the motor. If you measure half a volt or more, the gate drive is too low for this part and it will run hot.",
             },
             {
               t: 'A drain voltage equal to the supply voltage',
-              why: 'That is what you see when the MOSFET is off: no current, so no drop across the motor, and the drain sits at the supply.',
+              why: "That's what you see when the MOSFET is off. No current flows, so there's no drop across the motor, and the drain sits at the supply.",
             },
             {
               t: 'A drain voltage of exactly 3.3 V, matching the gate',
-              why: 'The gate controls the channel; it does not set the drain voltage. The drain voltage is whatever the motor current drops across the channel resistance.',
+              why: "The gate controls the channel. It doesn't set the drain voltage. The drain voltage is whatever the motor current drops across the channel resistance.",
             },
           ],
           reveal:
-            'Measure it and write it down. From V_DS and the motor current you can estimate R_DS(on) and compare it with the datasheet figure at V_GS near 3.3 V. Touch the MOSFET after 30 s: it should be barely warm.',
+            'Measure it and write it down. From V_DS and the motor current you can estimate R_DS(on), and compare it with the datasheet figure at V_GS near 3.3 V. Then touch the MOSFET after 30 s. It should be barely warm.',
         },
         {
           t: 'exercise',

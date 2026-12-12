@@ -12,7 +12,7 @@ const section: Section = {
   track: 'hardware',
   requires: ['electronics'],
   tagline:
-    "We open the chip and look inside: CPU, memory, registers, clocks, interrupts and boot, down to the address and the bit.",
+    'We open the chip and look inside: CPU, memory, registers, clocks, interrupts and boot, down to the address and the bit.',
   intro: `A microcontroller is a small computer, and what makes it different from the computer on your desk is that you
 can reach every part of it from C. That includes the CPU's registers, the memory map, the clock tree, and the hardware
 that turns a store instruction into a voltage on a pin. In this section we open the package and look at each of those
@@ -484,7 +484,7 @@ measured on physical hardware.`,
       area: 'Watchdog',
       causes:
         "The watchdog isn't being fed in time: a blocking call or a long flash operation exceeds the timeout, or the feed was never added. It could also be a brown-out.",
-      fix: "Read the reset-cause register at boot to tell a watchdog reset from a brown-out. Then find the long operation and bound it. Do not add feeds inside it to make the reset go away.",
+      fix: 'Read the reset-cause register at boot to tell a watchdog reset from a brown-out. Then find the long operation and bound it. Do not add feeds inside it to make the reset go away.',
     },
     {
       symptom: "Device hangs and the watchdog doesn't recover it",

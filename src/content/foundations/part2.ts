@@ -1546,7 +1546,8 @@ Often you can avoid current mode entirely: measure the voltage across a known re
 
     {
       t: 'ascii',
-      caption: 'Where the meter goes. For V, across the part with the circuit powered. For A, in series, in the opened path.',
+      caption:
+        'Where the meter goes. For V, across the part with the circuit powered. For A, in series, in the opened path.',
       text: `Voltage across the resistor            Current through the LED
 
  3V3 ----[ R ]----+---->|---- GND       3V3 ----[ R ]----( A )---->|---- GND
@@ -1601,7 +1602,8 @@ Use the tool below to set the values and see the expected current.`,
       t: 'widget',
       name: 'ohms-law',
       props: { v: 1.3, r: 330 },
-      caption: 'The resistor sees 1.3 V. Change the resistance, and watch what happens to the current and the power dissipated.',
+      caption:
+        'The resistor sees 1.3 V. Change the resistance, and watch what happens to the current and the power dissipated.',
     },
 
     {

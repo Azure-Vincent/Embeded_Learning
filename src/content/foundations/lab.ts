@@ -343,7 +343,8 @@ A board connected through the chip's own USB Serial/JTAG port (ESP32-S3, C3, C6)
     },
     {
       symptom: '`idf.py: command not found`',
-      cause: 'The ESP-IDF environment is not active in this terminal. Activation only lasts for the terminal you ran it in.',
+      cause:
+        'The ESP-IDF environment is not active in this terminal. Activation only lasts for the terminal you ran it in.',
       fix: 'In this terminal, run the activation command for your install route (the `source` line printed by `eim`, or `. $HOME/esp/esp-idf/export.sh`).',
     },
     {
@@ -359,8 +360,10 @@ A board connected through the chip's own USB Serial/JTAG port (ESP32-S3, C3, C6)
       fix: 'Create a virtual environment with `python3 -m venv .venv`, activate it with `. .venv/bin/activate`, then install there. Never use `--break-system-packages` for project tools.',
     },
     {
-      symptom: 'You get `cmake: not found` or `ninja: not found`, or CMake reports it is older than the required minimum',
-      cause: "The host prerequisites are missing, or the distribution's CMake is older than this ESP-IDF version needs.",
+      symptom:
+        'You get `cmake: not found` or `ninja: not found`, or CMake reports it is older than the required minimum',
+      cause:
+        "The host prerequisites are missing, or the distribution's CMake is older than this ESP-IDF version needs.",
       fix: 'Run `sudo apt-get install cmake ninja-build`. Ubuntu 22.04 and 24.04 ship a CMake that meets the 3.22 minimum. On an older release, ask the ESP-IDF tools installer for its own copy (`python3 $IDF_PATH/tools/idf_tools.py install cmake ninja` on the legacy route, then source `export.sh` again and check `which cmake`). On Linux the installer does not download them by default.',
     },
     {

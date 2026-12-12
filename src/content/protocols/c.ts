@@ -216,35 +216,42 @@ const lessons: Lesson[] = [
       'How you turn a stream of bytes into messages: delimiters, byte stuffing, length fields and headers, and how to write a parser that recovers after it receives garbage.',
     skills: ['proto-frame-design'],
     blocks: [
-      `## What framing is
-A UART delivers **bytes**. It carries no information about where a message starts or ends. Marking those boundaries is **framing**, and it is the job of the protocol built on top of the link.
+      `## Why a byte stream needs framing
+A UART delivers **bytes**, one after another. It tells you nothing about where a message starts or where it ends. Marking those boundaries is called **framing**, and it's the job of the protocol you build on top of the link.
 
-Without framing, one lost byte breaks a link permanently. For example, board A sends a 6-byte reading every 100 ms over a UART and board B reads 6 bytes in a loop. This works until one byte is lost to noise. From then on every reading B decodes is made of the tail of one message and the head of the next. B never recovers, and every value is plausible enough not to look broken.
+To see why you need it, look at a link that has none. Board A sends a 6-byte reading every 100 ms over a UART, and board B reads 6 bytes in a loop. This works until noise causes one byte to be lost.
 
-A framing scheme must answer three questions:
+From then on, B's count is off by one. Every reading it decodes is made of the tail of one message and the head of the next. B never recovers, and every value is plausible enough that nothing looks broken. Without framing, one lost byte breaks the link permanently.
+
+So a framing scheme has to answer three questions:
 
 1. Where does a message **start**?
 2. Where does it **end**?
-3. After an error, how does the receiver **find the next start**? (resynchronisation)
+3. After an error, how does the receiver **find the next start**? This is called **resynchronisation**.
 
-The third is the one beginners leave out. With it, a link glitches and recovers; without it, the link stops working after the first error.
+The third is the one beginners leave out. A link that can resynchronise glitches and then recovers. A link that can't stops working after the first error.
 
 ## Four ways to mark boundaries
-**1. Time gaps.** A message is whatever arrives between two silences. Modbus RTU does this: frames are separated by at least 3.5 character times of idle line. No overhead, and it resynchronises at every gap, but it needs precise timing, and anything that inserts delays (a USB adapter, an operating-system buffer, a radio link) destroys the gaps.
+**1. Time gaps.** Here a message is whatever arrives between two silences. Modbus RTU does this: its frames are separated by at least 3.5 character times of idle line. It adds no overhead, and the receiver resynchronises at every gap. The cost is that it needs precise timing, and anything that inserts delays (a USB adapter, an operating-system buffer, a radio link) destroys the gaps.
 
-**2. Delimiters in text.** Messages are lines ending in \`\\n\`. GPS receivers (NMEA sentences start with \`$\` and end with CR LF) and AT-command modems do this. Easy to read in a terminal, easy to resynchronise. Works because the payload is restricted to printable characters, which is also the cost: binary data must be converted to hex or Base64, roughly doubling or adding a third to its size.
+**2. Delimiters in text.** Here messages are lines ending in \`\\n\`. GPS receivers do this (their NMEA sentences start with \`$\` and end with CR LF), and so do AT-command modems. Text lines are easy to read in a terminal and easy to resynchronise on.
 
-**3. Delimiters with byte stuffing.** For binary payloads a delimiter value will eventually appear inside the data. **Byte stuffing** rewrites the payload so that it cannot.
+It works because the payload is restricted to printable characters, so the line ending can never appear inside it. That restriction is also the cost: binary data has to be converted to hex, which roughly doubles its size, or to Base64, which adds about a third.
 
-- **SLIP** (RFC 1055) ends every frame with the byte 0xC0 (END). Inside the data, 0xC0 is replaced by the two bytes 0xDB 0xDC, and 0xDB itself by 0xDB 0xDD. Simple; the worst case doubles the frame.
+**3. Delimiters with byte stuffing.** With a binary payload, whatever value you pick as the delimiter will eventually appear inside the data. **Byte stuffing** rewrites the payload so that it can't. Two schemes are common:
+
+- **SLIP** (RFC 1055) ends every frame with the byte 0xC0, which it calls END. Inside the data, 0xC0 is replaced by the two bytes 0xDB 0xDC, and 0xDB itself is replaced by 0xDB 0xDD. It's simple, but in the worst case it doubles the frame.
 - **COBS** (consistent overhead byte stuffing) removes all 0x00 bytes so that 0x00 can be the delimiter. It replaces each zero with a count of how many non-zero bytes follow before the next zero. The overhead is fixed and small: one byte per 254, whatever the data.
 
-With either, resynchronisation is trivial and certain: wait for the next delimiter. A delimiter can never be data.
+With either scheme, resynchronisation is trivial and certain: the receiver waits for the next delimiter. A delimiter can never be data.
 
-**4. Start marker plus length.** A start-of-frame byte, then a length field, then that many bytes. No transformation of the payload, and the receiver knows in advance how much to expect. But the start byte *can* occur inside the payload, so a receiver that is out of step may lock onto a false start. A check value over the frame (next lesson) is what exposes a false start; the parser then has to hunt again.`,
+**4. Start marker plus length.** Here the frame is a start-of-frame byte, then a length field, then that many bytes. The payload isn't transformed at all, and the receiver knows in advance how much to expect.
+
+The weakness is that the start byte *can* occur inside the payload, so a receiver that is out of step may lock onto a false start. What exposes a false start is a check value computed over the frame, which is the subject of the next lesson. When the check fails, the parser has to hunt for a start byte again.`,
       {
         t: 'ascii',
-        caption: 'COBS by example: each code byte says "the next zero (or the end) is this many bytes ahead"',
+        caption:
+          'COBS worked on two examples. Read each code byte as "the next zero (or the end) is this many bytes ahead".',
         text: `raw:      11 22 00 33
 encoded:  03 11 22 02 33  00
           |        |      +-- frame delimiter (the only zero on the wire)
@@ -259,32 +266,32 @@ encoded:  02 11 01 01 01  00`,
         lang: 'c',
         status: 'host-tested',
         caption:
-          'COBS encoder and decoder with self-test (compiled with gcc -Wall -Wextra -std=c11 and run; prints "COBS vectors and round trips pass")',
+          'A COBS encoder and decoder with a self-test (compiled with gcc -Wall -Wextra -std=c11 and run; it prints "COBS vectors and round trips pass")',
         code: COBS_REF,
         explain: [
           {
             lines: '10-26',
-            md: 'The encoder keeps a hole in the output (`code_at`) for the code byte of the current run and fills it in when it meets a zero or the end. `code` counts the non-zero bytes written since the hole, plus one.',
+            md: "The encoder can't write a code byte until it knows how long the current run is. So it leaves a hole in the output (`code_at`) for that byte, and fills the hole in when it meets a zero or the end. `code` counts the non-zero bytes written since the hole, plus one.",
           },
           {
             lines: '19-22',
-            md: 'A run of 254 non-zero bytes fills the code byte to 0xFF, which means "254 data bytes follow and there was **no** zero". A new run then starts. This is where the one-byte-per-254 overhead comes from.',
+            md: 'What if there is no zero for a long time? A run of 254 non-zero bytes fills the code byte to 0xFF, which means "254 data bytes follow and there was **no** zero". A new run then starts. This is where the overhead of one byte per 254 comes from.',
           },
           {
             lines: '34-35',
-            md: 'The decoder rejects a code that is zero or that points past the end of the buffer **before** it copies anything. A decoder that trusts the code byte is a buffer over-read waiting for a corrupted frame.',
+            md: 'The decoder rejects a code that is zero, or that points past the end of the buffer, **before** it copies anything. If a decoder trusts the code byte, the first corrupted frame makes it read past the end of its buffer (a buffer over-read).',
           },
           {
             lines: '37',
-            md: 'A zero inside the encoded data can only be corruption or a mis-detected frame boundary. Reject, do not guess.',
+            md: "A zero inside the encoded data can only mean corruption or a mis-detected frame boundary. The decoder rejects the frame here. It doesn't try to guess what was meant.",
           },
         ],
       },
-      `## Anatomy of a frame
-A typical binary frame, the kind you will design in Lab B:`,
+      `## What goes inside a frame
+Marking the boundaries is half of the design. The other half is deciding what the frame carries besides the data. Here is a typical binary frame, the kind you'll design in Lab B:`,
       {
         t: 'ascii',
-        caption: 'A length-prefixed frame. The numbers are byte offsets.',
+        caption: 'A length-prefixed frame. The numbers along the top are byte offsets.',
         text: `  0      1      2      3      4      5 ... 4+LEN   5+LEN  6+LEN
 +------+------+------+------+------+-------------+------+------+
 | SOF  | VER  | TYPE | SEQ  | LEN  |   PAYLOAD   |   CRC-16    |
@@ -292,37 +299,47 @@ A typical binary frame, the kind you will design in Lab B:`,
 +------+------+------+------+------+-------------+------+------+
         \\________________ covered by the CRC ___/`,
       },
-      `- **SOF** (start of frame): a fixed byte to hunt for.
-- **VER**: protocol version. One byte now saves a painful migration later: a receiver can reject, or adapt to, frames from newer firmware instead of misreading them.
-- **TYPE**: what the message is, which tells the receiver how to interpret the payload.
-- **SEQ**: a sequence number. Lets a reply be matched to its request, and lets a receiver notice lost or repeated frames.
-- **LEN**: how many payload bytes follow.
-- **PAYLOAD**.
-- **CRC**: a check over everything after SOF.
+      `Going through the fields from left to right:
 
-### Endianness on the wire
-Any field wider than one byte needs a stated byte order. The value 0x1234 can be sent as 12 34 (**big-endian**, most significant byte first, also called network order) or 34 12 (**little-endian**). Neither is better; unstated is the bug. Write it in the protocol document, and never rely on the CPU's own order by copying a struct onto the wire: the layout of a C struct (padding, alignment, byte order) belongs to the compiler and the CPU, not to your protocol. Serialise field by field with shifts:
+- **SOF** (start of frame): a fixed byte for the receiver to hunt for.
+- **VER**: the protocol version. Spending one byte on it now saves a painful migration later, because a receiver can reject, or adapt to, frames from newer firmware instead of misreading them.
+- **TYPE**: what the message is. This tells the receiver how to interpret the payload.
+- **SEQ**: a sequence number. It lets a reply be matched to its request, and it lets a receiver notice lost or repeated frames.
+- **LEN**: how many payload bytes follow.
+- **PAYLOAD**: the data itself.
+- **CRC**: a check computed over everything after SOF.
+
+### Endianness: which byte goes first on the wire
+As soon as a field is wider than one byte, there is a question the frame diagram doesn't answer: which byte is sent first? The value 0x1234 can be sent as 12 34, most significant byte first. That order is called **big-endian**, or network order. It can also be sent as 34 12, which is **little-endian**.
+
+Neither order is better. The bug is leaving it unstated, so write the byte order in the protocol document.
+
+Also, never rely on the CPU's own order by copying a struct onto the wire. The layout of a C struct (its padding, alignment and byte order) belongs to the compiler and the CPU, and your protocol has no control over it. Serialise field by field with shifts instead:
 
 \`buf[0] = (uint8_t)(v >> 8); buf[1] = (uint8_t)v;\` &nbsp; and &nbsp; \`v = (uint16_t)((buf[0] << 8) | buf[1]);\`
 
-That code produces the same bytes on every machine.`,
+The shifts work on the value, whatever order the CPU stores it in, so that code produces the same bytes on every machine.`,
       {
         t: 'widget',
         name: 'endianness',
         props: { value: 0x12345678 },
-        caption: 'See the same 32-bit value laid out in both byte orders, then do the network-order task.',
+        caption: 'Look at the same 32-bit value laid out in both byte orders, then do the network-order task.',
       },
       `### TLV: fields that describe themselves
-When messages will grow new optional fields, encode each one as **type, length, value**: a tag byte, a length byte, then the data. A receiver that meets an unknown tag reads its length and skips it. Old firmware keeps working with new messages. The cost is two bytes per field and a parser that must check every length against the bytes remaining.
+A fixed layout like the one above is awkward when you expect messages to gain new optional fields over time. For that case, encode each field as **type, length, value** (TLV): a tag byte, a length byte, then the data.
 
-## The receiver is a state machine
-Bytes arrive one at a time, in an interrupt or a polling loop, and a frame may be split across any number of reads. So the parser cannot be written as "read header, then read payload". It must remember where it is between bytes. That is a **state machine**: one state per part of the frame, one byte in, at most one transition.`,
+The benefit shows when a receiver meets a tag it doesn't know. It reads the length and skips that many bytes, so old firmware keeps working with new messages. The cost is two bytes per field, and a parser that must check every length against the number of bytes remaining.
+
+## Why the receiver has to be a state machine
+Bytes arrive one at a time, in an interrupt or a polling loop, and a frame may be split across any number of reads. So you can't write the parser as "read the header, then read the payload". It has to remember where it is in the frame between one byte and the next.
+
+A piece of code that works this way is a **state machine**. It has one state per part of the frame. Each byte that comes in is handled according to the current state and causes at most one transition to another state.`,
       {
         t: 'widget',
         name: 'state-machine',
         props: { machine: 'uart-parser' },
         caption:
-          'Feed the parser bytes one at a time. Try a frame with a wrong check byte, and a byte of garbage before the SOF.',
+          'Feed the parser bytes one at a time and watch the state change. Try a frame with a wrong check byte, then a byte of garbage before the SOF.',
       },
       {
         t: 'predict',
@@ -331,38 +348,38 @@ Bytes arrive one at a time, in an interrupt or a polling loop, and a frame may b
           {
             t: 'It writes 196 bytes into the 16-byte buffer and swallows the following frames',
             ok: true,
-            why: 'The parser believes the length. It keeps storing bytes past the end of the buffer and treats the next several real frames as payload of the damaged one.',
+            why: 'The parser believes whatever length it is given. It keeps storing bytes past the end of the buffer, and it treats the next several real frames as payload of the damaged one.',
           },
           {
             t: 'The checksum fails at the end, so the frame is dropped and no harm is done',
-            why: 'The checksum is only examined after the claimed number of bytes has been stored. The damage happens before that point.',
+            why: 'The parser only looks at the checksum after it has stored the number of bytes the length claimed. The damage happens before it gets that far.',
           },
           {
             t: 'It ignores the frame, because 196 is larger than any valid length',
-            why: 'Nothing in the parser as described compares the length with a limit. A value is only invalid if code checks it.',
+            why: 'Nothing in the parser as described compares the length with a limit. A value only counts as invalid if some code checks it.',
           },
         ],
         reveal:
-          'Both failures at once: a buffer overflow and a long loss of synchronisation. The length must be validated **the moment it arrives**, before it is used as a count. And a parser needs an inter-byte **timeout** so that a frame which never completes cannot hold it in the middle state for ever. A length field is attacker-controlled input as well as noise-controlled: this exact bug is a classic firmware vulnerability, and the security section returns to it.',
+          "You get two failures at once: a buffer overflow and a long loss of synchronisation. The fix for the first is to validate the length **the moment it arrives**, before it's used as a count. The fix for the second is an inter-byte **timeout**, so that a frame which never completes can't hold the parser in a middle state for ever. Keep in mind that noise isn't the only thing that can set a length field. An attacker can set it too. This exact bug is a classic firmware vulnerability, and the security section returns to it.",
       },
       {
         t: 'widget',
         name: 'packet-explorer',
         props: { challenge: 'find-length-bug' },
         caption:
-          'Make a receiver that trusts LEN write past its buffer, then choose the fix that actually closes the hole.',
+          'Here a receiver trusts LEN. Make it write past its buffer, then choose the fix that closes the hole.',
       },
-      `## Resynchronisation after garbage
-When the parser detects an error (bad length, bad check or timeout), it must get back in step. The rules that make that work:
+      `## Getting back in step after garbage
+When the parser detects an error (a bad length, a bad check or a timeout), it has to get back in step with the sender. Four rules make that work:
 
 1. **Go back to hunting for SOF** after any error. Never assume the next byte starts a frame.
-2. **Reset on silence.** If no byte arrives for longer than a frame could possibly take, return to the hunting state. This also cleans up after a sender that reset mid-frame.
-3. **Never trust a field before the check passes**, except to bound the work: the length must be range-checked immediately; everything else waits for the CRC.
-4. **Count what you drop.** Counters for bad checks, bad lengths and skipped bytes cost a few bytes of RAM and turn "it sometimes glitches" into a number you can watch.
+2. **Reset on silence.** If no byte arrives for longer than a frame could possibly take, return to the hunting state. This also cleans up after a sender that reset in the middle of a frame.
+3. **Never trust a field before the check passes**, with one exception that exists to bound the work: the length must be range-checked immediately. Everything else waits for the CRC.
+4. **Count what you drop.** Counters for bad checks, bad lengths and skipped bytes cost a few bytes of RAM, and they turn "it sometimes glitches" into a number you can watch.
 
-With a start marker and length, a false SOF inside a payload can make the parser consume the beginning of the next real frame while it finds out. It will lose a frame or two and then recover. Protocols that cannot afford that use byte stuffing, where a delimiter is never ambiguous.
+Even with these rules, a start marker plus length has a limit. A false SOF inside a payload can make the parser consume the beginning of the next real frame while it finds out. It will lose a frame or two and then recover. Protocols that can't afford that use byte stuffing, where a delimiter is never ambiguous.
 
-The exercise below builds such a parser. Its frame format is deliberately small: SOF 0x7E, a LEN byte (1 to 8), LEN payload bytes, and a check byte equal to the sum of LEN and all payload bytes modulo 256.`,
+In the exercise below you'll build a parser of this kind. Its frame format is deliberately small: SOF 0x7E, a LEN byte (1 to 8), LEN payload bytes, and a check byte equal to the sum of LEN and all payload bytes modulo 256.`,
       {
         t: 'widget',
         name: 'c-lab',
@@ -532,40 +549,52 @@ int main(void)
         prompt:
           'A frame format is: SOF (1 byte), LEN (1 byte), payload, CRC-16 (2 bytes). The link is a UART at 115200 baud, 8N1. How many milliseconds does a frame with a 60-byte payload take to transmit?',
         hints: [
-          'Total bytes = 1 + 1 + 60 + 2.',
-          '64 bytes, and each byte is 10 bits on the wire in 8N1.',
-          '640 bits at 115 200 bits per second.',
+          'Start by counting every byte in the frame: total bytes = 1 + 1 + 60 + 2.',
+          'That makes 64 bytes, and in 8N1 each byte takes 10 bits on the wire.',
+          'So you have 640 bits to send at 115 200 bits per second.',
         ],
         solution:
-          "64 bytes × 10 bits = 640 bits. 640 / 115 200 = 5.56 ms. This number sets your timeouts: an inter-byte timeout must exceed one byte time (87 µs) by a healthy factor, and a response timeout must exceed the request time plus the responder's processing time plus the response time.",
+          "The frame is 64 bytes, and 64 bytes × 10 bits = 640 bits. At 115 200 bits per second that takes 640 / 115 200 = 5.56 ms. You'll use this number to set your timeouts. An inter-byte timeout must exceed one byte time (87 µs) by a healthy factor. A response timeout must exceed the request time plus the responder's processing time plus the response time.",
         answer: { type: 'number', value: 5.56, tol: 0.1, unit: 'ms' },
       },
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Sending a struct',
-        md: '`uart_write_bytes(port, &msg, sizeof msg)` with a C struct works between two identical boards running the same compiler, and breaks when either end changes: a different CPU pads the struct differently or orders bytes the other way, or a new field shifts every offset. The protocol becomes "whatever this compiler does". Define the wire format in a document, byte by byte, and write explicit encode and decode functions for it.',
+        md: 'Calling `uart_write_bytes(port, &msg, sizeof msg)` on a C struct works between two identical boards running the same compiler. It breaks when either end changes. A different CPU pads the struct differently or orders the bytes the other way, or a new field shifts every offset. At that point your protocol is "whatever this compiler does". Define the wire format in a document, byte by byte, and write explicit encode and decode functions for it.',
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Which framing should you choose?',
-        md: `- **Humans will read it, speed is unimportant** → text lines. Debuggable with any terminal.
-- **Binary, over a UART or anything stream-like, must recover instantly** → COBS or SLIP plus a CRC. The delimiter is never ambiguous.
-- **Binary, simple, occasional loss of a frame or two is acceptable** → start marker + length + CRC, with strict length checks and a timeout.
-- **A reliable transport already gives you message boundaries** (CAN frames, USB HID reports) → no framing needed; you still want type, sequence and version fields.`,
+        md: `- **People will read it and speed is unimportant** → text lines. You can debug them with any terminal.
+- **Binary, over a UART or anything stream-like, and it must recover instantly** → COBS or SLIP plus a CRC. The delimiter is never ambiguous.
+- **Binary, simple, and losing a frame or two now and then is acceptable** → start marker + length + CRC, with strict length checks and a timeout.
+- **A reliable transport already gives you message boundaries** (CAN frames, USB HID reports) → you need no framing, but you still want type, sequence and version fields.`,
       },
-      `## A harder case
-Example: a firmware update protocol sends 1 KiB data blocks over a UART using SOF + 16-bit length + payload + CRC-32. The observed failure is an update that hangs at 37 % and needs a power cycle.
+      `## A harder case: the update that hangs at 37 %
+Here is a failure to diagnose with what you now know. A firmware update protocol sends 1 KiB data blocks over a UART using SOF + 16-bit length + payload + CRC-32. The observed failure is an update that hangs at 37 % and needs a power cycle.
 
-Work out a mechanism before reading on. A corrupted length field can claim up to 65 535 bytes. If the parser accepts any 16-bit length, it now waits for some 64 kB that will never come in one piece; the sender, getting no acknowledgement, retries the same 1 KiB block, which the receiver swallows as payload, about sixty retries' worth. If the sender gives up after a few retries, both sides wait for ever. The fixes are the rules above: reject any length above the largest block the protocol defines; reset the parser when the line is idle for longer than a byte or two; and bound the number of retries with an explicit abort message so that the failure is reported instead of hanging. Each rule costs a few lines of code.`,
+Try to work out a mechanism before you read on.
+
+Start with the length field. If it gets corrupted, it can claim up to 65 535 bytes. If the parser accepts any 16-bit length, it now waits for some 64 kB that will never come in one piece.
+
+Now look at the sender. It gets no acknowledgement, so it retries the same 1 KiB block. The receiver swallows each retry as payload, and it would take about sixty retries to fill what it's waiting for. If the sender gives up after a few retries, both sides wait for ever.
+
+The fixes are the rules from this lesson:
+
+- Reject any length above the largest block the protocol defines.
+- Reset the parser when the line is idle for longer than a byte or two.
+- Bound the number of retries, and send an explicit abort message so that the failure is reported instead of hanging.
+
+Each rule costs a few lines of code.`,
       {
         t: 'refs',
         items: [
           {
             title: 'RFC 1055: SLIP',
             url: 'https://www.rfc-editor.org/rfc/rfc1055',
-            note: 'The original two-page description of SLIP framing, with C code. URL not load-tested from this environment.',
+            note: 'The original description of SLIP framing. It is two pages long and includes C code. URL not load-tested from this environment.',
           },
         ],
       },
@@ -578,15 +607,15 @@ Work out a mechanism before reading on. A corrupted length field can claim up to
           {
             t: 'Every later message is assembled from parts of two messages, indefinitely',
             ok: true,
-            why: 'With nothing marking a boundary, the receiver keeps counting from its shifted position and never realigns.',
+            why: 'Nothing marks a boundary, so the receiver keeps counting in sixes from its shifted position and never realigns.',
           },
           {
             t: 'Only the message containing the lost byte is affected; the next one starts cleanly',
-            why: 'That would require the receiver to find the start of the next message, which needs a marker, a gap or a check that it does not have.',
+            why: "For that to happen, the receiver would have to find the start of the next message. That takes a marker, a gap or a check, and this receiver doesn't have any of them.",
           },
           {
             t: 'The UART reports a framing error and the driver realigns on the next message',
-            why: 'A UART framing error concerns the stop bit of one byte. The UART knows nothing about where your multi-byte messages begin.',
+            why: 'A UART framing error is about the stop bit of a single byte. The UART has no idea where your multi-byte messages begin.',
           },
         ],
       },
@@ -597,7 +626,7 @@ Work out a mechanism before reading on. A corrupted length field can claim up to
           {
             t: 'The delimiter value never appears inside an encoded frame',
             ok: true,
-            why: 'The encoding removes the delimiter value from the data. With start+length, the start value can legitimately occur in a payload and be mistaken for a boundary.',
+            why: 'The encoding removes the delimiter value from the data, so seeing it always means a boundary. With start+length, the start value can legitimately occur in a payload and be mistaken for a boundary.',
           },
           {
             t: 'Stuffed frames are shorter, so fewer of them are hit by noise',

@@ -144,11 +144,11 @@ its limits.`,
           },
           {
             t: 'It runs the application from a small internal flash, but at reduced speed because the cache is unused',
-            why: "The original ESP32 has no internal program flash to fall back on. Check where the widget draws the flash block.",
+            why: 'The original ESP32 has no internal program flash to fall back on. Check where the widget draws the flash block.',
           },
         ],
         reveal:
-          "The boot ROM is part of the silicon. It always runs, and it prints a reset reason and boot mode on UART0. Everything after that depends on external parts being present and correctly wired. You can turn this into a general rule for diagnosing a dead board: find the earliest stage that is guaranteed to work, and look for its output.",
+          'The boot ROM is part of the silicon. It always runs, and it prints a reset reason and boot mode on UART0. Everything after that depends on external parts being present and correctly wired. You can turn this into a general rule for diagnosing a dead board: find the earliest stage that is guaranteed to work, and look for its output.',
       },
 
       {
@@ -489,7 +489,7 @@ first pushes LR onto the stack, and at the end it pops that value back into PC. 
         t: 'callout',
         kind: 'mistake',
         title: 'Believing one C statement is one indivisible step',
-        md: "An operation is **atomic** if nothing can interrupt it partway. On a load/store machine, no C statement that touches memory is atomic unless the hardware gives you a special instruction or you disable interrupts around it. `flags |= 4;` is a load, an OR and a store. Treat every read-modify-write as three separate events.",
+        md: 'An operation is **atomic** if nothing can interrupt it partway. On a load/store machine, no C statement that touches memory is atomic unless the hardware gives you a special instruction or you disable interrupts around it. `flags |= 4;` is a load, an OR and a store. Treat every read-modify-write as three separate events.',
       },
 
       {
@@ -587,7 +587,7 @@ both under one protected section, and that is the subject of the RTOS section.`,
           },
           {
             t: 'The CPU raises a fault at the second `bl`, because LR is already in use',
-            why: "Overwriting LR is legal. The processor has no way to know that the old value still mattered.",
+            why: 'Overwriting LR is legal. The processor has no way to know that the old value still mattered.',
           },
         ],
       },
@@ -837,7 +837,7 @@ Both savings are wrong for hardware, where the value can change by itself and ev
           },
         ],
         reveal:
-          "`|=` on a W1C register clears every flag that happened to be set at the moment of the read. Here that includes TX_DONE, so the transmit side then waits forever for an event that has already been erased. The correct form is `STATUS = RX_DONE;`.",
+          '`|=` on a W1C register clears every flag that happened to be set at the moment of the read. Here that includes TX_DONE, so the transmit side then waits forever for an event that has already been erased. The correct form is `STATUS = RX_DONE;`.',
       },
 
       `## Practise the bit operations
@@ -1254,7 +1254,7 @@ disabled.`,
         t: 'callout',
         kind: 'security',
         title: 'Burning the wrong fuse is permanent',
-        md: "Security eFuses and NONMAIN lock bits cannot be undone. A wrong secure-boot key digest, or debug disabled before the firmware works, turns a board into scrap. So rehearse on a simulator or a sacrificial board, read back and verify before any irreversible step, and keep a written record of every fuse you burn.",
+        md: 'Security eFuses and NONMAIN lock bits cannot be undone. A wrong secure-boot key digest, or debug disabled before the firmware works, turns a board into scrap. So rehearse on a simulator or a sacrificial board, read back and verify before any irreversible step, and keep a written record of every fuse you burn.',
       },
 
       `## Worked example: working out a wear budget
@@ -1294,7 +1294,7 @@ This append-and-rotate scheme is the core of every flash key-value store, includ
           },
         ],
         reveal:
-          "RAM survives reset, so the key is still there for the bootloader to read out. You have three defences. Erase secrets as soon as you no longer need them. Zero sensitive RAM early in your own startup code. And disable or authenticate ROM bootloader commands that read memory. To verify the defence, do what the attacker does: reset under a debugger and dump the region.",
+          'RAM survives reset, so the key is still there for the bootloader to read out. You have three defences. Erase secrets as soon as you no longer need them. Zero sensitive RAM early in your own startup code. And disable or authenticate ROM bootloader commands that read memory. To verify the defence, do what the attacker does: reset under a debugger and dump the region.',
       },
 
       {
@@ -1423,7 +1423,11 @@ schemes work this way.`,
         q: 'A 4 KB sector rated for 100,000 erase cycles stores 8-byte records appended one after another, erasing only when full. Roughly how many records can be written before the rating is reached?',
         kind: 'code',
         choices: [
-          { t: '51 million', ok: true, why: 'A 4 KB sector holds 512 records of 8 bytes, and each fill costs one erase. So 512 records per fill × 100,000 erases = 51.2 million.' },
+          {
+            t: '51 million',
+            ok: true,
+            why: 'A 4 KB sector holds 512 records of 8 bytes, and each fill costs one erase. So 512 records per fill × 100,000 erases = 51.2 million.',
+          },
           {
             t: '100,000 records',
             why: 'That assumes one erase per record. Appending gets you hundreds of records out of each erase.',

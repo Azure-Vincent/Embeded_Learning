@@ -1917,15 +1917,15 @@ Three things to consider: when the save happens relative to movement, the IRAM f
         {
           t: 'Contact bounce producing several real edges',
           ok: true,
-          why: 'Mechanical contacts chatter for milliseconds, and each transition through the threshold is a genuine edge.',
+          why: `Mechanical contacts chatter for milliseconds, and each transition through the threshold is a genuine edge.`,
         },
         {
           t: 'The queue is duplicating items',
-          why: 'A FreeRTOS queue delivers each item exactly once. The extra events were generated before the queue.',
+          why: `A FreeRTOS queue delivers each item exactly once. The extra events were generated before they reached the queue.`,
         },
         {
           t: 'The internal pull-up is too strong, so the line rings on release',
-          why: 'Pull-up strength affects current and rise time, not the number of times the contacts physically make and break.',
+          why: `Pull-up strength affects current and rise time. It doesn't change how many times the contacts physically make and break.`,
         },
       ],
     },
@@ -1936,15 +1936,15 @@ Three things to consider: when the save happens relative to movement, the IRAM f
         {
           t: 'An early interrupt calls `xQueueSendFromISR` with a NULL handle and crashes',
           ok: true,
-          why: 'The interrupt is live as soon as the handler is added. Everything the handler uses must exist before that.',
+          why: `The interrupt is live as soon as the handler is added, so everything the handler uses must exist before that.`,
         },
         {
           t: 'Nothing; pin interrupts stay disabled until `app_main` returns to the scheduler',
-          why: 'There is no such deferral. A pin interrupt is active from the moment it is enabled.',
+          why: `ESP-IDF doesn't defer anything like that. A pin interrupt is active from the moment it's enabled.`,
         },
         {
           t: 'The queue is created with the wrong item size',
-          why: 'Item size is set by the argument to xQueueCreate and does not depend on the order of the calls.',
+          why: `The item size is set by the argument to xQueueCreate. It doesn't depend on the order of the calls.`,
         },
       ],
     },
@@ -1956,38 +1956,48 @@ lessons.push({
   id: 'esp-l-adc',
   title: 'Analog input and the ADC',
   minutes: 45,
-  summary: 'The oneshot driver, attenuation, calibration, and how to get a number you can trust.',
+  summary: `We'll cover the oneshot driver, attenuation and calibration, and how to end up with a number you can trust.`,
   skills: ['esp-adc-read'],
   blocks: [
     `## Why a raw ADC reading is not a voltage
 
-The ADC turns a voltage on a pin into a number, the raw code. A common way to convert the code to volts is \`raw * 3.3 / 4095\`. For example, two boards that measure a battery through a divider with that formula can report 3.71 V and 3.94 V while a multimeter shows 3.80 V on both, and the last digit flickers by twenty counts between readings.
+The ADC (analog-to-digital converter) turns a voltage on a pin into a number, called the **raw code**. A common way to convert that code to volts is \`raw * 3.3 / 4095\`, and you'll see it in a lot of example code.
 
-That formula assumes an ideal converter with a 3.3 V reference. The ESP32's ADC has neither property. Its reference is an internal voltage that is 1100 mV by design and differs from chip to chip, its input range is set by a programmable attenuator, and its transfer curve bends near the ends. Getting volts out takes the driver's calibration, and getting stable volts takes averaging.`,
+Here's what happens when you use it. Two boards that measure a battery through a divider with that formula can report 3.71 V and 3.94 V while a multimeter shows 3.80 V on both, and the last digit flickers by twenty counts between readings.
+
+The formula assumes an ideal converter with a 3.3 V reference. The ESP32's ADC has neither property:
+
+- Its reference is an internal voltage that is 1100 mV by design and differs from chip to chip.
+- Its input range is set by a programmable attenuator.
+- Its transfer curve bends near the ends.
+
+So getting volts out takes the driver's calibration, and getting stable volts takes averaging. This lesson covers both.`,
 
     `## How the ESP32 ADC is arranged
 
-- It is a successive-approximation converter. The classic ESP32 gives 12-bit results (0–4095); other chips differ, and \`ADC_BITWIDTH_DEFAULT\` selects the chip's native width.
-- There are two units. On the ESP32, **ADC1** is on GPIO32–39 and **ADC2** shares pins with other functions and is used by Wi-Fi. Use ADC1 unless you have a reason not to. On the ESP32-C3, ADC2 oneshot reads are not supported at all.
-- The converter itself measures up to roughly its reference voltage. An **attenuator** in front scales larger inputs down:
+- It's a successive-approximation converter. The classic ESP32 gives 12-bit results (0 to 4095). Other chips differ, and \`ADC_BITWIDTH_DEFAULT\` selects the chip's native width.
+- There are two units. On the ESP32, **ADC1** is on GPIO32 to 39. **ADC2** shares pins with other functions and is used by Wi-Fi. Use ADC1 unless you have a reason not to. On the ESP32-C3, ADC2 oneshot reads aren't supported at all.
+- The converter itself measures up to roughly its reference voltage. To measure anything larger, an **attenuator** in front scales the input down:
 
 | Attenuation | Effective measurement range on the ESP32 | Use |
 |---|---|---|
-| \`ADC_ATTEN_DB_0\` | 100–950 mV | Small signals; finest resolution in mV per count |
-| \`ADC_ATTEN_DB_2_5\` | 100–1250 mV | |
-| \`ADC_ATTEN_DB_6\` | 150–1750 mV | |
-| \`ADC_ATTEN_DB_12\` | 150–2450 mV | Widest range |
+| \`ADC_ATTEN_DB_0\` | 100 to 950 mV | Small signals; finest resolution in mV per count |
+| \`ADC_ATTEN_DB_2_5\` | 100 to 1250 mV | |
+| \`ADC_ATTEN_DB_6\` | 150 to 1750 mV | |
+| \`ADC_ATTEN_DB_12\` | 150 to 2450 mV | Widest range |
 
-These are the ranges over which the ESP32 datasheet (ADC characteristics table) specifies the calibrated error; other chips have their own table. Two things follow. Even at the widest setting the top of the range is **well below 3.3 V** and the response flattens beyond it, and the converter cannot measure down to 0 V either. Design dividers to keep the signal in the middle of the range.
+These are the ranges over which the ESP32 datasheet (ADC characteristics table) specifies the calibrated error. Other chips have their own table.
 
-- Each chip's reference error is measured at the factory and stored in eFuse. The **calibration** driver uses it to convert raw codes to millivolts.`,
+Two things follow from the table. Even at the widest setting, the top of the range is **well below 3.3 V**, and the response flattens beyond it. And the converter can't measure down to 0 V either. So design your dividers to keep the signal in the middle of the range.
+
+- Each chip's reference error is measured at the factory and stored in eFuse. The **calibration** driver uses that stored value to convert raw codes to millivolts.`,
 
     {
       t: 'widget',
       name: 'adc-lab',
       props: { bits: 12, vref: 3.3 },
       caption:
-        'An ideal ADC: quantisation steps and aliasing. A real ESP32 adds reference error and non-linearity on top of this model.',
+        'This is an ideal ADC, showing quantisation steps and aliasing. A real ESP32 adds reference error and non-linearity on top of this model.',
     },
 
     `## Worked example: calibrated voltage on one channel`,
@@ -1996,7 +2006,7 @@ These are the ranges over which the ESP32 datasheet (ADC characteristics table) 
       t: 'code',
       lang: 'c',
       status: 'idf-built',
-      caption: 'Oneshot read with calibration (classic ESP32: line fitting)',
+      caption: `A oneshot read with calibration (classic ESP32, which uses line fitting)`,
       code: R`#include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_adc/adc_oneshot.h"
@@ -2056,31 +2066,31 @@ void app_main(void)
       explain: [
         {
           lines: '8',
-          md: 'Channels are numbered per ADC unit, not by GPIO. The mapping is chip-specific; `adc_oneshot_io_to_channel()` converts a GPIO number for you.',
+          md: 'Channels are numbered per ADC unit, not by GPIO. The mapping is chip-specific, and `adc_oneshot_io_to_channel()` converts a GPIO number for you.',
         },
         {
           lines: '15-19',
-          md: "Creates a handle for ADC unit 1 and enables the SAR ADC's clock and power. One handle per unit; channels are configured on it. No interrupt or task is installed: a oneshot conversion is started and polled by the calling task.",
+          md: "This creates a handle for ADC unit 1 and enables the SAR ADC's clock and power. You get one handle per unit, and you configure channels on it. No interrupt or task is installed: a oneshot conversion is started and polled by the calling task.",
         },
         {
           lines: '21-25',
-          md: 'Attenuation and width are per channel. Configuring the channel also hands the pad to the analog (RTC IO) side: its digital input and pull resistors are switched off so they cannot load the signal.',
+          md: 'Attenuation and width are set per channel. Configuring the channel also hands the pad to the analog (RTC IO) side: its digital input and pull resistors are switched off so they cannot load the signal.',
         },
         {
           lines: '43',
-          md: "`adc_oneshot_read` takes the driver's lock for the unit, writes the channel's attenuation, starts one conversion, waits for the done flag and returns the 12-bit code. It blocks for tens of microseconds and must not be called from an ISR.",
+          md: "`adc_oneshot_read` does the whole conversion. It takes the driver's lock for the unit, writes the channel's attenuation, starts one conversion, waits for the done flag and returns the 12-bit code. It blocks for tens of microseconds and must not be called from an ISR.",
         },
         {
           lines: '28-37',
-          md: 'Calibration schemes are chip-specific. The ESP32 and S2 use **line fitting**; the S3, C3 and C6 use **curve fitting** (`adc_cali_curve_fitting_config_t` and `adc_cali_create_scheme_curve_fitting`, guarded by `ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED`). Creation can fail if the eFuse values are absent, so the code carries on uncalibrated and says so.',
+          md: 'Calibration schemes are chip-specific. The ESP32 and S2 use **line fitting**. The S3, C3 and C6 use **curve fitting** (`adc_cali_curve_fitting_config_t` and `adc_cali_create_scheme_curve_fitting`, guarded by `ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED`). Creation can fail if the eFuse values are absent, so the code carries on uncalibrated and says so.',
         },
         {
           lines: '40-46',
-          md: 'Sixteen conversions summed and divided. Averaging N readings of random noise reduces it by about the square root of N.',
+          md: 'Here sixteen conversions are summed and divided. Averaging N readings of random noise reduces the noise by about the square root of N.',
         },
         {
           lines: '49',
-          md: 'Converts a raw code to millivolts **at the pin** using the per-chip reference value. If there is an external divider, scale by its ratio afterwards.',
+          md: 'This converts a raw code to millivolts **at the pin**, using the per-chip reference value. If there is an external divider, scale by its ratio afterwards.',
         },
       ],
     },
@@ -2088,21 +2098,21 @@ void app_main(void)
     {
       t: 'callout',
       kind: 'note',
-      md: `**Old tutorials.** Before ESP-IDF v5 the calls were \`adc1_config_width\`, \`adc1_config_channel_atten\`, \`adc1_get_raw\` from \`driver/adc.h\`, with calibration in \`esp_adc_cal.h\`. That legacy driver was deprecated in v5.0 and **removed in v6.0**, so such code no longer builds. Also, \`ADC_ATTEN_DB_11\` was renamed \`ADC_ATTEN_DB_12\` during v5 (the same setting); v6.1 has only the new name.`,
+      md: `**Reading old tutorials.** Before ESP-IDF v5 the calls were \`adc1_config_width\`, \`adc1_config_channel_atten\`, \`adc1_get_raw\` from \`driver/adc.h\`, with calibration in \`esp_adc_cal.h\`. That legacy driver was deprecated in v5.0 and **removed in v6.0**, so code written that way no longer builds. Also, \`ADC_ATTEN_DB_11\` was renamed \`ADC_ATTEN_DB_12\` during v5 (it's the same setting), and v6.1 has only the new name.`,
     },
 
-    `## Noise and source impedance
+    `## Dealing with noise and source impedance
 
-The ADC is a few millimetres from a radio transmitter. Readings jitter, most of all while Wi-Fi transmits. Three measures, in order of cost:
+The ADC sits a few millimetres from a radio transmitter. Readings jitter, most of all while Wi-Fi transmits. You have three measures against that, listed here in order of cost:
 
-1. **Average** in software, as above.
-2. **A small capacitor** (around 100 nF) from the ADC pin to ground. The converter samples by briefly connecting a small internal capacitor to the pin; a high-impedance source such as a 100 kΩ divider cannot recharge it in time, and the external capacitor acts as a local reservoir.
-3. **Keep the signal mid-range** and away from the ends of the curve.`,
+1. **Average** in software, as the example does.
+2. **Add a small capacitor** (around 100 nF) from the ADC pin to ground. Here's why it helps. The converter samples by briefly connecting a small internal capacitor to the pin. A high-impedance source such as a 100 kΩ divider can't recharge it in time, and the external capacitor acts as a local reservoir.
+3. **Keep the signal mid-range**, away from the ends of the curve.`,
 
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**Converting with \`raw * 3.3 / 4095\`.** This is the formula from the start of this lesson. It is wrong three ways: the full-scale voltage depends on attenuation and is not 3.3 V, the reference differs per chip, and the curve is not straight. Use \`adc_cali_raw_to_voltage\`. If calibration is unavailable, say so in the output and do not present the number as volts.`,
+      md: `**Converting with \`raw * 3.3 / 4095\`.** This is the formula from the start of this lesson, and now you can say what's wrong with it. It's wrong in three ways: the full-scale voltage depends on attenuation and isn't 3.3 V, the reference differs per chip, and the curve isn't straight. Use \`adc_cali_raw_to_voltage\`. If calibration is unavailable, say so in the output and do not present the number as volts.`,
     },
 
     {
@@ -2115,29 +2125,35 @@ esp_err_t err = adc_oneshot_read(adc2, chan, &raw);`,
       choices: [
         {
           t: 'Readings continue unchanged, because the ADC and the radio are separate blocks',
-          why: 'That would require ADC2 to be independent of the radio. On this chip the Wi-Fi driver uses that converter.',
+          why: `That would need ADC2 to be independent of the radio. On this chip the Wi-Fi driver uses that converter.`,
         },
         {
           t: '`adc_oneshot_read` starts returning errors while Wi-Fi is active',
           ok: true,
-          why: 'ADC2 is shared with Wi-Fi on the ESP32; the driver arbitrates and the application read loses.',
+          why: `On the ESP32, ADC2 is shared with Wi-Fi. The driver arbitrates between them, and the application's read loses.`,
         },
         {
           t: 'Wi-Fi fails to connect because the ADC holds the pin',
-          why: 'The radio has priority over the application in this arbitration, so Wi-Fi is not the side that suffers.',
+          why: `In this arbitration the radio has priority over the application, so Wi-Fi isn't the side that suffers.`,
         },
       ],
-      reveal: `GPIO26 is an ADC2 pin. On the ESP32, S2 and S3, ADC2 is also used by Wi-Fi and \`adc_oneshot_read\` arbitrates between the two, so reads fail with a timeout error when Wi-Fi has the converter. The code above also ignores \`err\`, so \`raw\` would silently keep a stale or uninitialised value. Move the sensor to an ADC1 pin (GPIO32–39) and check the return value.`,
+      reveal: `GPIO26 is an ADC2 pin. On the ESP32, S2 and S3, Wi-Fi also uses ADC2, and \`adc_oneshot_read\` arbitrates between the two. When Wi-Fi has the converter, your reads fail with a timeout error.
+
+There's a second problem in the code. It ignores \`err\`, so \`raw\` would silently keep a stale or uninitialised value. Move the sensor to an ADC1 pin (GPIO32 to 39) and check the return value.`,
     },
 
     {
       t: 'exercise',
       prompt: `A single lithium cell (up to 4.2 V) is measured through a divider of two equal resistors, so the pin sees half the battery voltage. The calibrated reading at the pin is 1880 mV. What is the battery voltage in millivolts?`,
       hints: [
-        `\`adc_cali_raw_to_voltage\` reports the voltage at the pin, after the divider.`,
+        `\`adc_cali_raw_to_voltage\` reports the voltage at the pin, which is after the divider.`,
         `Equal resistors divide by two, so multiply back by two.`,
       ],
-      solution: `1880 mV × 2 = **3760 mV**. The divider also keeps the pin at 2.1 V when the cell is full, inside the 150–2450 mV range for 12 dB attenuation. Two practical points: a divider permanently connected across a battery draws current forever (use high values plus the capacitor from this lesson, or switch the divider with a transistor), and resistor tolerance adds directly to the error (two 1 % parts can be nearly 2 % out in ratio).`,
+      solution: `The pin sees half the battery voltage, so we multiply back: 1880 mV × 2 = **3760 mV**.
+
+It's worth checking the divider against the ADC's range too. When the cell is full, the pin sits at 2.1 V, which is inside the 150 to 2450 mV range for 12 dB attenuation.
+
+Two practical points. A divider permanently connected across a battery draws current forever, so use high values plus the capacitor from this lesson, or switch the divider with a transistor. And resistor tolerance adds directly to the error: two 1 % parts can be nearly 2 % out in ratio.`,
       answer: { type: 'number', value: 3760, tol: 5, unit: 'mV' },
     },
 
@@ -2157,13 +2173,15 @@ const adc_cali_line_fitting_config_t cali_cfg = {
 };
 ESP_ERROR_CHECK(adc_cali_create_scheme_line_fitting(&cali_cfg, &cali));`,
       hints: [
-        `Every call succeeds, so the mistake is two settings that disagree, not one that is invalid. Which settings appear twice?`,
-        `The raw code is produced by the hardware with one attenuation and converted to millivolts by a formula built for another.`,
+        `Every call succeeds, so no single setting is invalid. The mistake is two settings that disagree. Which settings appear twice?`,
+        `The hardware produces the raw code with one attenuation, and a formula built for a different attenuation converts it to millivolts.`,
         `Compare \`.atten\` in the two structures. A raw code of about 2300 means about 2 V at 12 dB, but only about 0.6 V on the 0 dB line.`,
       ],
-      solution: `The **\`.atten\` field of \`cali_cfg\`** says 0 dB while the channel is configured for 12 dB. The attenuator really is at 12 dB, so 2.00 V produces a mid-scale raw code; the calibration handle then converts that code with the 0 dB line, whose full scale is about 1 V. Neither driver knows about the other, so nothing reports an error.
+      solution: `The **\`.atten\` field of \`cali_cfg\`** says 0 dB while the channel is configured for 12 dB.
 
-The worked example avoids this by using one \`#define ADC_ATTEN\` in both places. That is the general repair for "two settings that must agree": make them one setting. The same rule gives you the answer to the question below about sharing a calibration handle.`,
+Follow the reading through. The attenuator really is at 12 dB, so 2.00 V produces a mid-scale raw code. The calibration handle then converts that code with the 0 dB line, whose full scale is about 1 V. Neither driver knows about the other, so nothing reports an error.
+
+The worked example avoids this by using one \`#define ADC_ATTEN\` in both places. That's the general repair for "two settings that must agree": make them one setting. The same rule gives you the answer to the question below about sharing a calibration handle.`,
       answer: {
         type: 'text',
         accept: ['.*atten.*'],
@@ -2171,9 +2189,15 @@ The worked example avoids this by using one \`#define ADC_ATTEN\` in both places
       },
     },
 
-    `## Harder: choosing attenuation for resolution
+    `## A harder case: choosing attenuation for resolution
 
-A temperature sensor outputs 0.1 V to 0.9 V. You could read it at 12 dB attenuation with everything else, or at 0 dB. Reason about which gives finer resolution in millivolts per count and why, and what you must check in the datasheet before committing to 0 dB (on the ESP32 the specified range at 0 dB is 100–950 mV, so this sensor uses all of it and its lowest readings sit on the edge; allow margin for chip-to-chip variation). Then decide whether one calibration handle can serve both this channel and a battery channel at 12 dB. (It cannot: the calibration scheme is created for a specific attenuation, so each attenuation in use needs its own handle.)`,
+A temperature sensor outputs 0.1 V to 0.9 V. You could read it at 12 dB attenuation along with everything else, or at 0 dB.
+
+First, reason about which setting gives finer resolution in millivolts per count, and why.
+
+Second, work out what you must check in the datasheet before committing to 0 dB. On the ESP32 the specified range at 0 dB is 100 to 950 mV, so this sensor uses all of it and its lowest readings sit on the edge. Allow margin for chip-to-chip variation.
+
+Third, decide whether one calibration handle can serve both this channel and a battery channel at 12 dB. (It can't. The calibration scheme is created for a specific attenuation, so each attenuation in use needs its own handle.)`,
 
     {
       t: 'refs',
@@ -2201,15 +2225,15 @@ A temperature sensor outputs 0.1 V to 0.9 V. You could read it at 12 dB attenuat
         {
           t: 'The internal ADC reference voltage varies from chip to chip',
           ok: true,
-          why: 'The reference is 1100 mV by design but differs per device; factory-measured values in eFuse let the calibration driver correct for it.',
+          why: `The reference is 1100 mV by design but differs per device. The factory-measured values in eFuse let the calibration driver correct for it.`,
         },
         {
           t: 'The boards have different amounts of flash',
-          why: 'Flash size has no connection to the analog front end or its reference.',
+          why: `Flash size has no connection to the analog front end or its reference.`,
         },
         {
           t: 'One board is running the ADC at a different bit width by default',
-          why: 'The same firmware configures the same width on both. The difference is analog, inside the chip.',
+          why: `The same firmware configures the same width on both boards. The difference is analog, and it's inside the chip.`,
         },
       ],
     },
@@ -2220,15 +2244,15 @@ A temperature sensor outputs 0.1 V to 0.9 V. You could read it at 12 dB attenuat
         {
           t: "It supplies the brief charge that the ADC's sampling capacitor draws",
           ok: true,
-          why: 'The sample-and-hold needs charge in a very short time; a local reservoir keeps the pin voltage from dipping during sampling.',
+          why: `The sample-and-hold needs charge in a very short time. A local reservoir keeps the pin voltage from dipping while it samples.`,
         },
         {
           t: 'It raises the ADC reference voltage, widening the input range',
-          why: 'The reference is internal to the chip and is not affected by a capacitor on an input pin.',
+          why: `The reference is internal to the chip. A capacitor on an input pin doesn't affect it.`,
         },
         {
           t: 'It increases the divider ratio, so the pin sits nearer mid-range',
-          why: 'A capacitor to ground does not change the DC ratio set by the two resistors.',
+          why: `A capacitor to ground doesn't change the DC ratio, which is set by the two resistors.`,
         },
       ],
     },
@@ -2239,15 +2263,15 @@ A temperature sensor outputs 0.1 V to 0.9 V. You could read it at 12 dB attenuat
         {
           t: 'The S3 supports curve-fitting calibration, not line fitting',
           ok: true,
-          why: 'Calibration schemes are chip-specific, which is why code guards them with the ADC_CALI_SCHEME_..._SUPPORTED macros.',
+          why: `Calibration schemes are chip-specific. That's why code guards them with the ADC_CALI_SCHEME_..._SUPPORTED macros.`,
         },
         {
           t: 'The S3 has no ADC calibration data in eFuse at all',
-          why: 'S3 chips carry factory ADC calibration data in eFuse as well. Note that the failure is at build time, before any eFuse is read.',
+          why: `S3 chips carry factory ADC calibration data in eFuse too. Notice also that the failure is at build time, before any eFuse is read.`,
         },
         {
           t: 'Calibration requires Wi-Fi to be initialised first on the S3',
-          why: 'Calibration only reads eFuse values and has no dependency on the radio.',
+          why: `Calibration only reads eFuse values. It has no dependency on the radio.`,
         },
       ],
     },
@@ -2255,14 +2279,18 @@ A temperature sensor outputs 0.1 V to 0.9 V. You could read it at 12 dB attenuat
       q: 'You average 64 readings instead of 16. Roughly how does random noise in the result change?',
       kind: 'concept',
       choices: [
-        { t: 'It halves', ok: true, why: 'Averaging N uncorrelated samples reduces noise by √N. √64/√16 = 2.' },
+        {
+          t: 'It halves',
+          ok: true,
+          why: `Averaging N uncorrelated samples reduces noise by √N, and √64/√16 = 2.`,
+        },
         {
           t: 'It falls to a quarter',
-          why: 'Noise falls with the square root of the number of samples, not in direct proportion.',
+          why: `That would be direct proportion to the number of samples. Noise falls with the square root of that number.`,
         },
         {
           t: 'It is unchanged; averaging only helps with offset',
-          why: 'Averaging does nothing for a constant offset. Random variation is precisely what it reduces.',
+          why: `You have it the wrong way round: averaging does nothing for a constant offset. Random variation is exactly what it reduces.`,
         },
       ],
     },
@@ -2273,15 +2301,15 @@ A temperature sensor outputs 0.1 V to 0.9 V. You could read it at 12 dB attenuat
         {
           t: 'Divide the signal down so it stays in the middle of the ADC range',
           ok: true,
-          why: 'The usable range ends below the supply and the response flattens near the top. Keeping the signal away from the ends avoids the non-linear region.',
+          why: `The usable range ends below the supply, and the response flattens near the top. Keeping the signal away from the ends avoids the non-linear region.`,
         },
         {
           t: 'Switch to 0 dB attenuation to get more headroom at the top of the range',
-          why: 'Lower attenuation gives a smaller input range, so the signal would clip much sooner.',
+          why: `Lower attenuation gives a smaller input range, so the signal would clip much sooner.`,
         },
         {
           t: 'Increase the bit width so the top of the range has more codes',
-          why: 'More bits subdivide the same range more finely. They do not extend the range or straighten the curve.',
+          why: `More bits subdivide the same range more finely. They don't extend the range or straighten the curve.`,
         },
       ],
     },
@@ -2293,7 +2321,7 @@ lessons.push({
   id: 'esp-l-ledc',
   title: 'PWM with LEDC',
   minutes: 40,
-  summary: 'A timer plus a channel, the frequency-against-resolution trade-off, and hardware fades.',
+  summary: `You'll build PWM from a timer plus a channel, see why frequency trades against resolution, and use hardware fades.`,
   skills: ['esp-ledc-pwm'],
   blocks: [
     `## Why frequency and resolution are linked

@@ -810,15 +810,15 @@ The result is text you can recognise, sprinkled with odd symbols. When output is
           {
             t: 'The TX output, idling high and driven push-pull',
             ok: true,
-            why: 'A driven output holds its level against a 10 kΩ load. A floating or weakly pulled-up input would be dragged down.',
+            why: 'A driven output holds its level against a 10 kΩ load. An input that was floating or only weakly pulled up would be dragged down by it.',
           },
           {
             t: 'The RX input, held high by its internal pull-up resistor',
-            why: 'An input does not drive its pin. With a weak pull-up at most, a 10 kΩ resistor to ground would visibly lower the voltage.',
+            why: "An input doesn't drive its pin. It has a weak pull-up at most, so a 10 kΩ resistor to ground would visibly lower the voltage.",
           },
           {
             t: 'A ground pin, since its level does not move under load',
-            why: "A ground pin measures 0 V relative to the board's ground, not 3.3 V.",
+            why: "A ground pin measures 0 V relative to the board's ground. This pin measures 3.3 V.",
           },
         ],
       },
@@ -831,16 +831,18 @@ The result is text you can recognise, sprinkled with odd symbols. When output is
     title: 'Baud rates and clock synchronisation',
     minutes: 40,
     summary:
-      'Bit time, divider error, and how far apart two clocks may drift before a UART frame breaks, with the arithmetic.',
+      'We work out the bit time, the error a clock divider introduces, and how far apart two clocks may drift before a UART frame breaks, doing the arithmetic at each step.',
     skills: ['proto-baud-budget'],
     blocks: [
       `## Why both ends must agree on the bit time
-A UART link has no clock wire, so each end times the bits with its own oscillator. The link works only while the two ends agree closely on how long a bit is. This lesson covers where a baud rate comes from, how much disagreement a frame tolerates, and why the same hardware can be accurate at one rate and wrong at another.
+A UART link has no clock wire, so each end times the bits with its own oscillator. The link works only while the two ends agree closely on how long a bit is.
 
-For example, a board with a 16 MHz oscillator talks at 9600 baud without trouble. Set to 115200 with identical settings on both sides, its output is garbage most of the time, and it gets worse when the board is warm. The frame format is correct in both cases; at 115200 the two ends no longer agree on how long a bit is.
+Here's a puzzle that shows what happens when they don't. A board with a 16 MHz oscillator talks at 9600 baud without trouble. Set it to 115200, with identical settings on both sides, and its output is garbage most of the time. It gets worse when the board is warm.
 
-## Bit time
-The **baud rate** is the number of symbols per second. For a UART a symbol is one bit, so baud and bits per second are the same number. The duration of one bit is
+The frame format is correct in both cases. What has changed is that at 115200 the two ends no longer agree on how long a bit is. To see why, this lesson covers three things: where a baud rate comes from, how much disagreement a frame tolerates, and why the same hardware can be accurate at one rate and wrong at another.
+
+## How long one bit lasts
+The **baud rate** is the number of symbols per second. For a UART a symbol is one bit, so baud and bits per second are the same number. The duration of one bit, the **bit time**, is the reciprocal:
 
 **t_bit = 1 / baud**
 
@@ -850,36 +852,44 @@ The **baud rate** is the number of symbols per second. For a UART a symbol is on
 | 115200 | 8.68 µs | 11 520 |
 | 921600 | 1.085 µs | 92 160 |
 
-Each 8N1 byte costs 10 bit times, so throughput in bytes per second is baud ÷ 10.
+Remember from the last lesson that each 8N1 byte costs 10 bit times. So the throughput in bytes per second is baud ÷ 10, which is where the third column comes from.
 
 ## Where the baud rate comes from
-A UART has no knob marked "115200". It has a clock input and an integer **divider**. A typical design with ×16 oversampling produces
+A UART has no knob marked "115200". What it has is a clock input and an integer **divider**: a counter that turns the fast clock into a slower one. A typical design with ×16 oversampling produces
 
 **baud = f_clock / (16 × divider)**
 
-so the divider you want is f_clock / (16 × baud). If that is not a whole number you must round it, and the baud rate you actually get is not the one you asked for.
+Rearranging, the divider you want is f_clock / (16 × baud). The catch is that the divider must be a whole number. If the result isn't one you have to round it, and then the baud rate you get is different from the one you asked for.
 
 ### Worked example: 16 MHz, 115200 baud
-divider = 16 000 000 / (16 × 115 200) = 8.68. The nearest integer is 9.
+Let's run the 16 MHz board from the start of the lesson through that formula.
+
+First, the divider we'd like: 16 000 000 / (16 × 115 200) = 8.68. The hardware can't divide by 8.68, so we take the nearest integer, 9.
+
+Next, the rate that divider really produces:
 
 actual baud = 16 000 000 / (16 × 9) = 111 111
 
+Finally, how far that is from what we asked for:
+
 error = (111 111 − 115 200) / 115 200 = **−3.55 %**
 
-At 9600 baud the same clock needs 104.17, rounds to 104, and gives 9615 baud: an error of +0.16 %. The oscillator and the code are the same, and the error is more than twenty times larger. This is why the 16 MHz board in the example above works at 9600 baud and fails at 115200.
+Now do the same at 9600 baud. The same clock needs a divider of 104.17, which rounds to 104 and gives 9615 baud: an error of +0.16 %. The oscillator and the code are the same, and the error at 115200 is more than twenty times larger. That's why the board works at 9600 baud and fails at 115200.
 
-This is why "strange" crystal frequencies such as 14.7456 MHz or 11.0592 MHz exist: 14 745 600 / (16 × 115 200) = 8 exactly. They are standard baud rates multiplied by a power of two.
+It also explains why "strange" crystal frequencies such as 14.7456 MHz or 11.0592 MHz exist. Try one: 14 745 600 / (16 × 115 200) = 8 exactly, with nothing to round. These frequencies are standard baud rates multiplied by a power of two.
 
-Modern UARTs reduce the problem with **fractional dividers** (the ESP32's UART has one) or lower oversampling factors, so the achievable rates are much finer-grained. The principle remains: the driver computes a divider, and you should know what rate you really got. On an unfamiliar chip, calculate it or measure a bit with a logic analyser.
+Modern UARTs reduce the problem with **fractional dividers** (the ESP32's UART has one) or lower oversampling factors, so the rates they can reach are much more finely spaced. The principle remains: the driver computes a divider, and you should know what rate you really got. On an unfamiliar chip, calculate it, or measure a bit with a logic analyser.
 
 ## How much error is too much?
-The receiver re-synchronises on the falling edge of every start bit, then free-runs for the rest of the frame using its own clock. If its clock is slightly fast or slow relative to the sender's, each sample lands a little further from the centre of its bit. The error **accumulates** across the frame and is thrown away at the next start bit.
+We have an error of −3.55 %. Is that a problem? To answer, look at what the receiver does with its clock.
 
-So the question is: by the last sample of the frame, has the sampling point drifted out of the bit it was aimed at?`,
+The receiver re-synchronises on the falling edge of every start bit. After that it free-runs for the rest of the frame on its own clock. If that clock is slightly fast or slow relative to the sender's, each sample lands a little further from the centre of its bit than the one before. The error **accumulates** across the frame, and is thrown away at the next start bit.
+
+So the question to ask is this: by the last sample of the frame, has the sampling point drifted out of the bit it was aimed at?`,
       {
         t: 'ascii',
         caption:
-          'A receiver running 4 % slow. Each sample (^) lands later within its bit; the last one is close to the edge.',
+          'A receiver running 4 % slow. Each sample (^) lands a little later within its bit than the one before, and the last one is close to the edge.',
         text: `sender   | start |  D0  |  D1  |  D2  |  D3  |  D4  |  D5  |  D6  |  D7  | stop |
 ideal        ^      ^      ^      ^      ^      ^      ^      ^      ^      ^
 4% slow      ^      ^       ^      ^       ^       ^       ^       ^        ^        ^
@@ -888,19 +898,21 @@ ideal        ^      ^      ^      ^      ^      ^      ^      ^      ^      ^
                                               stop bit spans 9.0 to 10.0: still inside, with 0.12 bit to spare`,
       },
       `### The tolerance budget for 8N1
-- The receiver aims its last sample at the centre of the stop bit, which is **9.5 bit times** after the start edge.
-- A sample is good as long as it lands inside its own bit: at most **±0.5 bit** away from the centre.
-- So the total mismatch between the two clocks must be less than 0.5 / 9.5 = **5.26 %**.
+We can turn that question into a number in three steps:
 
-That is the theoretical limit with perfect edges. Now subtract real effects:
+- The receiver aims its last sample at the centre of the stop bit. That's **9.5 bit times** after the start edge: the start bit, eight data bits, and half of the stop bit.
+- A sample is good as long as it lands inside its own bit, which means at most **±0.5 bit** away from the centre.
+- So the drift over 9.5 bit times must stay under 0.5 bit. The total mismatch between the two clocks must be less than 0.5 / 9.5 = **5.26 %**.
 
-- With ×16 oversampling the receiver only notices the start edge at its next sample tick, up to 1/16 of a bit late. The budget shrinks to (0.5 − 0.0625) / 9.5 = **4.6 %**.
+That's the theoretical limit with perfect edges. Real links fall short of it for three reasons:
+
+- With ×16 oversampling, the receiver only notices the start edge at its next sample tick, which can be up to 1/16 of a bit late. The budget shrinks to (0.5 − 0.0625) / 9.5 = **4.6 %**.
 - Real edges take time to rise and fall, and cables and level shifters delay rising and falling edges differently. That eats some more.
-- The budget is **shared**. If the sender is 2.3 % fast and the receiver is 2.3 % slow, the mismatch is 4.6 %.
+- The budget is **shared** between the two ends. If the sender is 2.3 % fast and the receiver is 2.3 % slow, the mismatch is 4.6 %.
 
-The usual engineering rule that comes out of this: keep **each end within about ±2 %** of the nominal rate, and prefer much better. The 16 MHz board at −3.55 % breaks that rule on its own, before the other end contributes anything.
+The usual engineering rule that comes out of this is to keep **each end within about ±2 %** of the nominal rate, and to prefer much better. The 16 MHz board at −3.55 % breaks that rule on its own, before the other end contributes anything.
 
-A longer frame is less tolerant: 8E2 has 12 bits, so the last stop-bit sample is at 11.5 bit times and the ideal limit falls to 0.5 / 11.5 = 4.3 %.`,
+A longer frame is less tolerant, because the drift has more bit times to build up. 8E2 has 12 bits, so the last stop-bit sample is at 11.5 bit times, and the ideal limit falls to 0.5 / 11.5 = 4.3 %.`,
       {
         t: 'predict',
         q: 'A transmitter is 3 % fast and a receiver is 3 % slow, both 8N1. Which bits of the frame are most likely to be read wrongly?',
@@ -908,11 +920,11 @@ A longer frame is less tolerant: 8E2 has 12 bits, so the last stop-bit sample is
           {
             t: 'The last ones: bit 7 and the stop bit',
             ok: true,
-            why: 'Drift grows linearly from the start edge. A 6 % mismatch moves the last sample by about 0.57 of a bit, past the edge; early bits are still sampled safely.',
+            why: 'Drift grows linearly from the start edge, so it is largest at the end of the frame. A 6 % mismatch moves the last sample by about 0.57 of a bit, which is past the edge. The early bits are still sampled safely.',
           },
           {
             t: 'All bits equally, because the two clocks differ by the same amount throughout the frame',
-            why: 'The receiver re-aligns at the start edge, so its first samples are nearly perfect. The error has to build up before it matters.',
+            why: 'The clocks do differ by a constant amount, but the receiver re-aligns at the start edge, so its first samples are nearly perfect. The error has to build up before it matters.',
           },
           {
             t: 'The first ones: the start bit and bit 0, before the receiver has locked on',
@@ -920,76 +932,90 @@ A longer frame is less tolerant: 8E2 has 12 bits, so the last stop-bit sample is
           },
         ],
         reveal:
-          'At a 6 % mismatch the sample aimed at 9.5 bit times lands near 10.07 or 8.93, in the wrong bit. Slightly smaller mismatches corrupt only frames where the neighbouring bit differs. That is the signature of a marginal baud error: mostly correct text with occasional wrong characters whose **high bits** are affected, plus framing errors.',
+          "At a 6 % mismatch, the sample aimed at 9.5 bit times lands near 10.07 or 8.93, which is in the wrong bit. A slightly smaller mismatch corrupts only the frames where the neighbouring bit has a different level. That gives you the signature of a marginal baud error: mostly correct text, with occasional wrong characters whose **high bits** are affected, plus framing errors.",
       },
       {
         t: 'exercise',
         prompt:
           'An MCU clocks its UART from 8 MHz with ×16 oversampling and an integer divider. You ask for 115200 baud. What is the baud-rate error, in percent, with the best integer divider? Give the magnitude.',
         hints: [
-          'The hardware can only divide by a whole number. What divider would give exactly 115200, and what happens to the rate when you round it?',
-          'Ideal divider = 8 000 000 / (16 × 115 200) = 4.34, so the nearest integer is 4.',
-          'Actual baud = 8 000 000 / (16 × 4) = 125 000. Error = (actual − wanted) / wanted.',
+          'The hardware can only divide by a whole number. Work out what divider would give exactly 115200, then ask what happens to the rate when you round it.',
+          'The ideal divider is 8 000 000 / (16 × 115 200) = 4.34, so the nearest integer is 4.',
+          'With a divider of 4, the actual baud is 8 000 000 / (16 × 4) = 125 000. The error is (actual − wanted) / wanted.',
         ],
         solution:
-          'Divider 4.34 → 4. Actual rate 125 000 baud. Error = (125 000 − 115 200) / 115 200 = **+8.5 %**: far outside the budget, the link cannot work. Options: a different clock, a UART with a fractional divider or ×8 oversampling, or a rate the clock can make exactly, such as 125 000 or 250 000 baud if the other end allows it.',
+          "The ideal divider is 4.34, which rounds to 4. That gives an actual rate of 125 000 baud. The error is (125 000 − 115 200) / 115 200 = **+8.5 %**. That's far outside the budget, so the link cannot work. Your options are a different clock, a UART with a fractional divider or ×8 oversampling, or a rate the clock can make exactly, such as 125 000 or 250 000 baud if the other end allows it.",
         answer: { type: 'number', value: 8.51, tol: 0.2, unit: '%' },
       },
       {
         t: 'exercise',
         prompt: 'How long, in microseconds, is one bit at 57600 baud?',
         hints: [
-          'Bit time is the reciprocal of the baud rate.',
-          '1 / 57 600 s. Multiply by 1 000 000 for microseconds.',
+          'The bit time is the reciprocal of the baud rate.',
+          "That's 1 / 57 600 seconds. Multiply by 1 000 000 to get microseconds.",
         ],
-        solution: '1 / 57 600 = 17.36 µs. A full 8N1 byte is ten of those: 173.6 µs.',
+        solution:
+          'The bit time is 1 / 57 600 s = 17.36 µs. A full 8N1 byte is ten of those, which comes to 173.6 µs.',
         answer: { type: 'number', value: 17.36, tol: 0.1, unit: 'µs' },
       },
       `## Why crystals matter
-The divider error is only half of the budget. The other half is the oscillator itself.
+So far we've blamed the divider. The divider error is only half of the budget, though. The other half is the oscillator that feeds it, and there are two common kinds:
 
-- A **quartz crystal** is typically accurate to tens of parts per million. 50 ppm is 0.005 %: irrelevant to a UART.
-- An **internal RC oscillator** is far less accurate and moves with temperature and supply voltage. Factory-trimmed ones are often specified at around a percent at room temperature and worse across the full temperature range; the exact figure is in the clock section of your chip's datasheet.
+- A **quartz crystal** is typically accurate to tens of parts per million. 50 ppm is 0.005 %, which is irrelevant to a UART.
+- An **internal RC oscillator** is far less accurate, and it moves with temperature and supply voltage. Factory-trimmed ones are often specified at around a percent at room temperature and worse across the full temperature range. The exact figure is in the clock section of your chip's datasheet.
 
-Two devices running from RC oscillators can each be inside their own specification and still be too far apart for a UART. An RC oscillator's drift with temperature is also how a marginal link gets worse as a board warms up, as in the example at the start of this lesson. If a design must use a UART and has no crystal, check the oscillator's tolerance **over temperature** against the ±2 % rule, or have one side measure the other's bit time and adapt (auto-baud).`,
+Two devices running from RC oscillators can each be inside their own specification and still be too far apart for a UART. An RC oscillator's drift with temperature is also how a marginal link gets worse as a board warms up, which was the last part of the puzzle at the start of this lesson.
+
+So if a design must use a UART and has no crystal, check the oscillator's tolerance **over temperature** against the ±2 % rule. The alternative is to have one side measure the other's bit time and adapt, which is called auto-baud.`,
       {
         t: 'widget',
         name: 'uart-terminal',
         props: { baud: 9600, format: '8N1', peer: 'sensor' },
         caption:
-          'The simulated sensor has its own settings. Change your baud rate a little at a time and note at what mismatch the first errors appear, and in which characters.',
+          'The simulated sensor has its own settings. Change your baud rate a little at a time. Note at what mismatch the first errors appear, and in which characters.',
       },
       {
         t: 'widget',
         name: 'logic-analyzer',
         props: { capture: 'uart-unknown-baud' },
         caption:
-          'Nothing tells you the baud rate of this capture. Find the narrowest pulse, measure it with the cursors, and take the reciprocal.',
+          'Nothing tells you the baud rate of this capture, so you have to measure it. Find the narrowest pulse, measure it with the cursors, and take the reciprocal.',
       },
       {
         t: 'callout',
         kind: 'note',
         title: 'Finding an unknown baud rate',
-        md: 'The shortest low or high pulse in a long enough capture is one bit time (a single 0 between 1s, or the reverse). Measure it and compute 1 / t. Then pick the nearest **standard** rate: 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600. A measured 8.7 µs is 115200, not "114 943". If the result is not near any standard rate, you may have measured two bits, or the device uses a custom rate.',
+        md: 'In a long enough capture, the shortest low or high pulse is one bit time (a single 0 between 1s, or the reverse). Measure it and compute 1 / t.\n\nThen pick the nearest **standard** rate: 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600. A measured 8.7 µs is 115200, not "114 943".\n\nIf the result isn\'t near any standard rate, you may have measured two bits, or the device uses a custom rate.',
       },
       {
         t: 'widget',
         name: 'protocol-debug',
         props: { scenario: 'baud-mismatch' },
-        caption: 'A device that prints readable text for some people and garbage for others. Measure before you guess.',
+        caption:
+          'This device prints readable text for some people and garbage for others. Measure before you guess.',
       },
-      `## Why synchronous buses do not have this problem
-On SPI and I2C the controller sends a clock edge for every bit. The receiving side has no stopwatch running, so there is nothing to drift. The controller's clock can be 5 % off, or change speed mid-transfer, or stop for a second between two bits, and the transfer is still correct. This is the single largest practical advantage of a clock wire, and it is why cheap sensors without crystals speak I2C or SPI rather than UART.
+      `## Why synchronous buses don't have this problem
+On SPI and I2C the controller sends a clock edge for every bit. The receiving side has no stopwatch running, so there's nothing to drift. The controller's clock can be 5 % off, or change speed mid-transfer, or stop for a second between two bits, and the transfer is still correct.
 
-What a synchronous bus asks for instead is that data be stable for a short time around each clock edge (set-up and hold times), which limits how *fast* the clock may go.
+This is the single largest practical advantage of a clock wire. It's why cheap sensors without crystals speak I2C or SPI and not UART.
 
-### Clock stretching
-I2C adds one refinement. Because SCL is open-drain, the device that is *not* generating the clock can still hold it low. A slow peripheral that needs time, for example to finish a conversion, keeps SCL low after a bit; the controller releases SCL, sees that it has not risen, and waits. This is **clock stretching**: flow control built into the clock wire. It only works because the controller reads SCL back instead of assuming it went high, and a controller that does not check (some bit-banged ones, and some hardware ones by configuration) will corrupt transfers with such a peripheral.
+A synchronous bus has a timing requirement of its own, but a different one. The data must be stable for a short time around each clock edge (the **set-up and hold times**). That limits how *fast* the clock may go, and says nothing about how accurate it must be.
 
-## A harder case
-A battery-powered sensor uses its internal RC oscillator, specified by its datasheet as ±1.5 % from 0 to 50 °C, and a divider that gives +0.8 % error at the chosen rate. The receiver is crystal-driven with a fractional divider and negligible error. Is 8N1 safe?
+### Clock stretching: flow control on the clock wire
+I2C adds one refinement. SCL is open-drain, so the device that is *not* generating the clock can still hold it low.
 
-Worst case the sender is 1.5 + 0.8 = 2.3 % off; the receiver contributes nothing, so the mismatch is 2.3 % against a budget of about 4.6 % before edge effects. That works, with margin. Now replace the receiver with an identical sensor: both can be 2.3 % off in opposite directions, 4.6 % in total, and the margin is gone. The same part is fine in one system and marginal in another, because tolerance is a property of the **pair**.`,
+A slow peripheral uses that when it needs time, for example to finish a conversion: it keeps SCL low after a bit. The controller releases SCL, sees that it hasn't risen, and waits. This is **clock stretching**, and it amounts to flow control built into the clock wire.
+
+It only works because the controller reads SCL back instead of assuming it went high. A controller that doesn't check (some bit-banged ones, and some hardware ones by configuration) will corrupt transfers with such a peripheral.
+
+## A harder case: the same sensor in two systems
+A battery-powered sensor uses its internal RC oscillator, which its datasheet specifies as ±1.5 % from 0 to 50 °C. Its divider gives +0.8 % error at the chosen rate. The receiver is crystal-driven with a fractional divider and negligible error. Is 8N1 safe?
+
+Add up the worst case. The sender can be 1.5 + 0.8 = 2.3 % off, and the receiver contributes nothing. So the mismatch is 2.3 %, against a budget of about 4.6 % before edge effects. That works, with margin.
+
+Now replace the receiver with an identical sensor. Both can be 2.3 % off in opposite directions, which is 4.6 % in total, and the margin is gone.
+
+The same part is fine in one system and marginal in another, because tolerance is a property of the **pair**.`,
     ],
     quiz: [
       {
@@ -999,15 +1025,15 @@ Worst case the sender is 1.5 + 0.8 = 2.3 % off; the receiver contributes nothing
           {
             t: '115200: its ideal divider is small, so rounding changes it by a large fraction',
             ok: true,
-            why: 'Rounding 8.68 to 9 changes the divider by 3.7 %. Rounding 104.17 to 104 changes it by 0.16 %.',
+            why: 'Compare the two roundings. Going from 8.68 to 9 changes the divider by 3.7 %. Going from 104.17 to 104 changes it by 0.16 %.',
           },
           {
             t: '9600: slower rates accumulate more drift over the longer duration of each bit',
-            why: 'Drift is measured in fractions of a bit, so it does not depend on how long a bit is. What matters is the relative rounding of the divider.',
+            why: "Drift is measured in fractions of a bit, so it doesn't depend on how long a bit is. What matters is how much the rounding changes the divider in relative terms.",
           },
           {
             t: 'Both the same, since the error comes from the oscillator and that is unchanged',
-            why: 'The oscillator is the same, but the divider is a different integer in each case, and rounding hurts small integers far more.',
+            why: 'The oscillator is the same, but the divider is a different integer in each case, and rounding hurts a small integer far more than a large one.',
           },
         ],
       },
@@ -1018,15 +1044,15 @@ Worst case the sender is 1.5 + 0.8 = 2.3 % off; the receiver contributes nothing
           {
             t: 'It tolerates less mismatch: drift builds up over more bit times',
             ok: true,
-            why: 'The allowed half-bit of drift is divided by a longer distance, so the percentage budget is smaller.',
+            why: 'The allowed drift is still half a bit, but now it is divided by a longer distance to the last sample. That makes the percentage budget smaller.',
           },
           {
             t: 'It tolerates more mismatch: the extra stop bit gives the receiver time to recover',
-            why: 'A second stop bit adds idle time between frames. The receiver still has to sample every earlier bit correctly using the same free-running clock.',
+            why: 'A second stop bit adds idle time between frames. The receiver still has to sample every earlier bit correctly, using the same free-running clock.',
           },
           {
             t: 'It tolerates the same mismatch: only the baud rate sets the budget, not the frame',
-            why: 'The budget is a fraction of a bit spread across the frame length, so the number of bits in the frame directly sets it.',
+            why: 'The budget is a fraction of a bit spread across the length of the frame. So the number of bits in the frame sets it directly.',
           },
         ],
       },
@@ -1037,15 +1063,15 @@ Worst case the sender is 1.5 + 0.8 = 2.3 % off; the receiver contributes nothing
           {
             t: 'The baud rates are marginally matched and one oscillator drifts when warm',
             ok: true,
-            why: "A marginal mismatch corrupts only some frames, and an RC oscillator's frequency shifts with temperature, pushing it over the edge.",
+            why: "A marginal mismatch corrupts only some frames, which fits the mostly readable text. An RC oscillator's frequency shifts with temperature, and that pushes the link over the edge as it warms.",
           },
           {
             t: 'TX and RX are swapped, and the fault shows more as the connector warms up',
-            why: 'Swapped data lines give no communication at all. They cannot produce mostly correct text.',
+            why: "Swapped data lines give you no communication at all. They can't produce text that is mostly correct.",
           },
           {
             t: 'The frame format is 7E1 on one side and 8N1 on the other, which corrupts some characters',
-            why: 'A format mismatch produces the same wrong characters consistently and does not depend on temperature.',
+            why: "A format mismatch gets the same characters wrong every time, and it doesn't depend on temperature.",
           },
         ],
       },

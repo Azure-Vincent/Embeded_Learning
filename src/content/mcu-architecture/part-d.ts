@@ -549,7 +549,7 @@ system calls, and interrupts. So an interrupt is one kind of exception.
 
 Each exception has a number. Numbers 1 to 15 are defined by Arm. Numbers 16 and up are the chip's peripheral
 interrupts, managed by the **NVIC** (nested vectored interrupt controller). The NVIC is part of the core, not a
-vendor peripheral, so it works the same way on every Cortex-M chip.
+vendor peripheral.
 
 | No. | Name | Purpose |
 |---|---|---|
@@ -1013,7 +1013,7 @@ and compares the two as it goes.`,
 ### A base and extensions
 
 The first thing to know is that RISC-V is an open instruction-set *specification*, not a core. Anyone may
-implement it, so "a RISC-V chip" tells you less than "a Cortex-M4" does.
+implement it.
 
 It is also modular. There's a small mandatory base, plus named extensions that a core may or may not have. The
 combination is spelled out in a short text called the **architecture string**.
@@ -1179,12 +1179,12 @@ Two consequences follow from this design:
 
       `### Interrupt controllers
 
-A chip has dozens of peripheral interrupts. How do they all reach the core? The specification itself defines
+A chip has many peripheral interrupt sources. How do they all reach the core? The specification itself defines
 only three standard machine interrupt inputs: software, timer and external (bits 3, 7 and 11 of
 \`mie\`/\`mip\`, matching their cause codes). Bits 16 and above are left for each platform to use as it likes.
 
 So the work of handling many sources is done by controllers outside the core. On the Cortex-M that job belongs
-to the NVIC, which is the same on every chip. On RISC-V the classic companions are:
+to the NVIC, which is part of the core. On RISC-V the classic companions are separate blocks:
 
 - **CLINT** (core-local interruptor): memory-mapped \`mtime\` and \`mtimecmp\` registers that raise the timer
   interrupt when time reaches the compare value, and a software-interrupt bit.

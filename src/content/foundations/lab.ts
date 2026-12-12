@@ -12,11 +12,11 @@ export default {
     "You'll install and verify the toolchain, build ESP-IDF hello_world, flash it and read its serial output, and record every version in your notebook. If you have no board, there's a no-hardware path.",
   skills: ['fnd-idf-install', 'fnd-linux-serial', 'fnd-serial-tools', 'fnd-git', 'fnd-learn-loop', 'fnd-debug-method'],
   objectives: [
-    'Install the host tools and ESP-IDF on Ubuntu and prove each is working with a verification command',
-    'Build the hello_world example and identify the files a build produces and where each is written in flash',
-    "Find a board's serial device, fix access to it properly, and flash and monitor the board",
-    'Record tool versions and the flashed source state in a notebook entry that someone else could reproduce',
-    'Without hardware: complete the build, inspect its output, and use a Workbench tool to practise the serial step',
+    'Install the host tools and ESP-IDF on Ubuntu, and prove that each one works by running a verification command',
+    'Build the hello_world example, then identify the files the build produces and where each one is written in flash',
+    "Find your board's serial device, fix access to it the proper way, then flash the board and monitor it",
+    'Record the tool versions and the source state you flashed in a notebook entry that someone else could reproduce from',
+    'If you have no hardware: complete the build, inspect its output, and use a Workbench tool to practise the serial step',
   ],
   hardware: [
     'A computer running Ubuntu (22.04 or 24.04 LTS recommended), installed natively if possible',

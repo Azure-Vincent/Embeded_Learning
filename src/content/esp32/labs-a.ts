@@ -768,42 +768,42 @@ You'd have found this out in the pin table in the datasheet, or in the ESP-IDF G
       explain: [
         {
           lines: at(P1_FINAL, '.pin_bit_mask'),
-          md: '`pin_bit_mask` is a 64-bit mask, one bit per GPIO number, so one call can configure several pins. `1ULL << 18` is bit 18. Writing `LED_GPIO` here instead of the shift is a classic bug: 18 is binary 10010, which selects GPIO1 and GPIO4.',
+          md: "`pin_bit_mask` is a 64-bit mask with one bit per GPIO number, which is how one call can configure several pins. `1ULL << 18` is bit 18.\n\nA classic bug is to write `LED_GPIO` here in place of the shift. The value 18 is binary 10010, and as a mask that selects GPIO1 and GPIO4.",
         },
         {
           lines: at(P1_FINAL, '.mode'),
-          md: "`GPIO_MODE_INPUT_OUTPUT` makes the driver set the pin's bit in the output-enable register (through `GPIO_ENABLE_W1TS_REG`) and set the input-enable bit in the pad's IO_MUX register. Push-pull is the default; open-drain is a separate mode that sets the pad-driver bit in the pin's `GPIO_PINn_REG`.",
+          md: "`GPIO_MODE_INPUT_OUTPUT` makes the driver do two things. It sets the pin's bit in the output-enable register (through `GPIO_ENABLE_W1TS_REG`), and it sets the input-enable bit in the pad's IO_MUX register.\n\nPush-pull is the default. Open-drain is a separate mode that sets the pad-driver bit in the pin's `GPIO_PINn_REG`.",
         },
         {
           lines: at(P1_FINAL, '.pull_up_en', '.pull_down_en'),
-          md: "The pull resistors are bits in the pad's IO_MUX register (some pads are also controlled through the RTC IO block; the driver handles that). An actively driven output does not need a pull.",
+          md: "The pull resistors are bits in the pad's IO_MUX register. (Some pads are also controlled through the RTC IO block, and the driver handles that for you.) We leave both off because an actively driven output doesn't need a pull.",
         },
         {
           lines: at(P1_FINAL, '.intr_type'),
-          md: 'No interrupt: the interrupt-type field of `GPIO_PINn_REG` is cleared.',
+          md: "We don't want an interrupt from this pin, so the interrupt-type field of `GPIO_PINn_REG` is cleared.",
         },
         {
           lines: at(P1_FINAL, 'gpio_config(&led_cfg)'),
-          md: '`gpio_config` also selects the GPIO function in IO_MUX and routes the "simple GPIO output" signal to the pad through the GPIO matrix output-select register for this pin. `ESP_ERROR_CHECK` aborts with a file and line number if the call returns anything but `ESP_OK`.',
+          md: '`gpio_config` does the routing as well. It selects the GPIO function in IO_MUX, and it routes the "simple GPIO output" signal to the pad through the GPIO matrix output-select register for this pin.\n\n`ESP_ERROR_CHECK` wraps the call. If the call returns anything but `ESP_OK`, it aborts and prints a file and line number.',
         },
         {
           lines: at(P1_FINAL, 'gpio_set_level'),
-          md: '`gpio_set_level` writes `1 << 18` to `GPIO_OUT_W1TS_REG` or `GPIO_OUT_W1TC_REG` (for pins 32 and above there is a second register set). One bus write; the pin transistor switches a few nanoseconds later.',
+          md: '`gpio_set_level` writes `1 << 18` to `GPIO_OUT_W1TS_REG` or `GPIO_OUT_W1TC_REG`, depending on the level you asked for. (For pins 32 and above there is a second register set.) That is one bus write, and the pin transistor switches a few nanoseconds later.',
         },
         {
           lines: at(P1_FINAL, 'ESP_LOGI'),
-          md: '`gpio_get_level` reads `GPIO_IN_REG` and shifts out bit 18. `ESP_LOGI` formats into a buffer and sends it to UART0, which the USB-serial chip forwards to your PC. At 115200 baud a 40-character line takes about 3.5 ms to leave the chip.',
+          md: '`gpio_get_level` reads `GPIO_IN_REG` and shifts out bit 18.\n\n`ESP_LOGI` formats the message into a buffer and sends it to UART0, which the USB-serial chip forwards to your PC. That takes time: at 115200 baud a 40-character line needs about 3.5 ms to leave the chip.',
         },
         {
           lines: at(P1_FINAL, 'vTaskDelay'),
-          md: '`pdMS_TO_TICKS(500)` converts milliseconds to scheduler ticks. With the default 100 Hz tick that is 50 ticks. The task is moved to the Blocked list; the tick interrupt moves it back when the count is reached.',
+          md: '`pdMS_TO_TICKS(500)` converts milliseconds to scheduler ticks. With the default 100 Hz tick, 500 ms is 50 ticks. The task is moved to the Blocked list, and the tick interrupt moves it back when the count is reached.',
         },
       ],
     },
-    `**What is portable.** The three C calls work unchanged on every ESP32-family chip. The register *names* \`GPIO_OUT_W1TS_REG\` and \`GPIO_OUT_W1TC_REG\` also exist on the S3 and C3, but their addresses, the IO_MUX layout and the number of pins differ. Look them up in the *IO MUX and GPIO Matrix* chapter of the Technical Reference Manual for your chip rather than copying addresses between chips.`,
+    `**What carries over to other chips.** The three C calls work unchanged on every ESP32-family chip. The register *names* \`GPIO_OUT_W1TS_REG\` and \`GPIO_OUT_W1TC_REG\` also exist on the S3 and C3, but their addresses, the IO_MUX layout and the number of pins differ. So don't copy addresses between chips. Look them up in the *IO MUX and GPIO Matrix* chapter of the Technical Reference Manual for the chip you have.`,
   ],
   testing: [
-    `Work down this list; each line is one observation and how to get it.
+    `Work down this list from top to bottom. Each row is one observation, how to get it, and what you should see.
 
 | Check | How | You should see |
 |---|---|---|

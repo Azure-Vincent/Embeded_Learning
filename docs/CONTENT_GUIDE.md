@@ -43,9 +43,9 @@ Every skill must be referenced by at least one lesson or lab.
 
 Every lesson follows this arc. Do not present a finished solution before the learner has had to think.
 
-1. Open by stating **what the topic is and why it matters**: a definition, where it is used, and what goes wrong
-   without it, as plain facts. Do not open with a story, a fictional company or a "you are debugging…" vignette.
-   A concrete failure may be given as a short example after the definition.
+1. Open with **the problem the topic solves**: what the student could do so far, where that stops working (a
+   concrete case with numbers), and what is needed next. Then name and define the topic. Do not open with a
+   story, a fictional company or a "you are debugging…" vignette.
 2. Explain the **theory** in plain language.
 3. Show how it appears on **actual hardware** (name pins, registers, parts, datasheet parameters).
 4. A **worked example** with numbers or code.
@@ -133,13 +133,24 @@ where the key is the longest option in more than 40% of questions.
 
 ## Style
 
-Plain, direct and informational. Sentence-case headings that name what the section holds ("Why an input needs a
-defined level", not "The problem"). Explain _why_ before _how_. No filler, no hype.
+Write as a knowledgeable tutor explaining the subject to one student, in a relaxed, direct voice. The goal is
+comprehension: simplify the language, never the subject matter.
 
-- Exposition states facts. Keep narrative for exercises, predictions and lab scenarios, where a situation is the task.
-- No suspense or reveal structure in explanations, no invented characters or companies outside exercises and labs,
-  and no closing line that only repeats the paragraph.
+- Address the student as "you"; use "we" and "let's" for working through something together. Contractions are fine.
+- Say _why_ before _what_ and _how_. Start from the problem or the question a student would ask, then the mechanism,
+  then its name. Introduce each term in bold with a plain meaning before relying on it, and keep the correct term.
+- Short paragraphs, one idea each. Walk through examples step by step with the numbers, and say what each step does.
+- Connect each idea to the one before it, so a lesson reads as one explanation and not as a set of reference entries.
+- An analogy is welcome where it is accurate: mark it as an analogy and say where it stops holding. Never invent
+  facts, products, statistics or anecdotes to make a point.
+- Sentence-case headings that say what the part covers ("Why polling isn't enough", not "Theory").
+- Calm and adult. No exclamation marks, praise, cheerleading, "simply", "just", "obviously", or filler openers.
+- No invented characters, companies or story scenes in explanations. A situation belongs where it is the task:
+  exercises, predictions and lab scenarios.
 - No em dashes or en dashes in prose; use a comma, colon, full stop or parentheses.
-- Do not use "not X but Y" unless the first half corrects something a learner really believes.
+- Do not use "not X but Y" unless the first half corrects something a student really believes, and no closing line
+  that only repeats the paragraph.
+- Feedback (`why`, `hints`, `reveal`, `solution`) uses the same voice. A wrong choice's `why` explains the
+  misconception without naming the right answer.
   JS strings: use backtick template literals; escape backticks as \` and `${` as `\${`; C backslashes inside
   template literals must be doubled (`\\n`) — or wrap the code in `String.raw\`…\``.

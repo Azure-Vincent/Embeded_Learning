@@ -232,57 +232,57 @@ block says which.`,
   troubleshooting: [
     {
       area: 'Serial',
-      symptom: 'Permission denied when opening /dev/ttyUSB0 or /dev/ttyACM0',
+      symptom: 'You get "Permission denied" when opening /dev/ttyUSB0 or /dev/ttyACM0',
       causes:
-        'The device node is owned by `root:dialout` with no access for other users, and your login session is not in `dialout`.',
-      fix: '`sudo usermod -aG dialout "$USER"`, then log out and back in. Confirm with `id -nG`. Do not work around it with `sudo` or `chmod 666`.',
+        'The device node is owned by `root:dialout` and gives no access to other users, and your login session is not in `dialout`.',
+      fix: 'Run `sudo usermod -aG dialout "$USER"`, then log out and back in. Confirm it worked with `id -nG`. Do not work around the problem with `sudo` or `chmod 666`.',
     },
     {
       area: 'Serial',
-      symptom: 'Board powers up but no serial port appears and lsusb shows nothing new',
+      symptom: 'The board powers up, but no serial port appears and lsusb shows nothing new',
       causes:
-        '1. Charge-only USB cable. 2. Damaged cable or connector. 3. In a VM or WSL, the device is still attached to the host. 4. Faulty USB hub.',
-      fix: 'Watch `sudo dmesg -w` while plugging in. No new lines means an electrical or passthrough problem: change the cable first, then the port, then check VM/WSL device attachment.',
+        'There are four usual suspects. 1. A charge-only USB cable. 2. A damaged cable or connector. 3. In a VM or WSL, a device that is still attached to the host. 4. A faulty USB hub.',
+      fix: 'Watch `sudo dmesg -w` while you plug the board in. If no new lines appear, the problem is electrical or in the passthrough. Change the cable first, then the port, then check that the device is attached to the VM or WSL.',
     },
     {
       area: 'Serial',
-      symptom: 'ttyUSB0 appears and disappears about a second later',
+      symptom: 'ttyUSB0 appears, then disappears about a second later',
       causes:
-        '`brltty` (Braille display driver) claims CH340 and CP210x bridge chips on some Ubuntu releases. dmesg shows "now disconnected from ttyUSB0" near a line naming brltty.',
-      fix: '`sudo apt remove brltty` if you do not use a Braille display, then replug.',
+        '`brltty` (a Braille display driver) claims CH340 and CP210x bridge chips on some Ubuntu releases. In dmesg you will see "now disconnected from ttyUSB0" near a line that names brltty.',
+      fix: 'If you do not use a Braille display, run `sudo apt remove brltty`, then replug the board.',
     },
     {
       area: 'Serial',
-      symptom: 'Port is busy for a few seconds after plugging in, or stray characters reach the board at boot',
-      causes: 'ModemManager opens new serial ports and sends modem AT commands to probe them.',
-      fix: 'Wait and retry; or `sudo systemctl disable --now ModemManager` if you have no mobile-broadband modem; or add a udev rule setting `ENV{ID_MM_DEVICE_IGNORE}="1"` for the board\'s USB IDs.',
+      symptom: 'The port is busy for a few seconds after you plug in, or stray characters reach the board at boot',
+      causes: 'ModemManager opens each new serial port and sends modem AT commands to probe it.',
+      fix: 'You have three options. Wait and retry. Or, if you have no mobile-broadband modem, run `sudo systemctl disable --now ModemManager`. Or add a udev rule that sets `ENV{ID_MM_DEVICE_IGNORE}="1"` for the board\'s USB IDs.',
     },
     {
       area: 'Serial',
-      symptom: 'Serial output has missing characters or fragments; no error is reported',
+      symptom: 'The serial output has missing characters or arrives in fragments, and no error is reported',
       causes:
-        'Two programs have the same port open (a forgotten `screen` session, a second monitor, an IDE serial panel) and each receives part of the data.',
-      fix: 'Find them with `sudo fuser -v /dev/ttyUSB0` and close all but one.',
+        'Two programs have the same port open (a forgotten `screen` session, a second monitor, an IDE serial panel), and each one receives part of the data.',
+      fix: 'Find them with `sudo fuser -v /dev/ttyUSB0`, and close all but one.',
     },
     {
       area: 'Serial',
-      symptom: 'Serial monitor shows continuous unreadable characters',
+      symptom: 'The serial monitor shows a continuous stream of unreadable characters',
       causes:
-        "1. Terminal baud rate differs from the firmware's. 2. Wrong serial format. 3. On ESP32 boards, a crystal frequency setting that does not match the board scales every baud rate.",
-      fix: "Set the terminal to the firmware's rate (115200 8N1 for ESP-IDF defaults). Prefer `idf.py monitor`, which reads the project's setting. Then check the crystal frequency option against the board's documentation.",
+        "There are three possibilities. 1. The terminal's baud rate differs from the firmware's. 2. The serial format is wrong. 3. On ESP32 boards, the crystal frequency setting does not match the board, which scales every baud rate.",
+      fix: "Set the terminal to the firmware's rate (115200 8N1 for the ESP-IDF defaults). Better, use `idf.py monitor`, which reads the project's setting. If that does not fix it, check the crystal frequency option against the board's documentation.",
     },
     {
       area: 'Serial',
-      symptom: 'Stuck inside a serial terminal; Ctrl+C does nothing',
-      causes: 'Terminal programs pass Ctrl+C through to the device.',
-      fix: '`idf.py monitor`: Ctrl+]. picocom: Ctrl+A then Ctrl+X. minicom: Ctrl+A then X. screen: Ctrl+A then K, then y.',
+      symptom: 'You are stuck inside a serial terminal, and Ctrl+C does nothing',
+      causes: 'Terminal programs pass Ctrl+C through to the device, so it never reaches the terminal program itself.',
+      fix: 'Each program has its own exit keys. `idf.py monitor`: Ctrl+]. picocom: Ctrl+A then Ctrl+X. minicom: Ctrl+A then X. screen: Ctrl+A then K, then y.',
     },
     {
       area: 'Serial',
       symptom: 'The port name changes between ttyUSB0 and ttyUSB1',
       causes:
-        'Numbers are assigned in order of arrival, and an old node stays reserved while a program still holds it open.',
-      fix: 'Close programs holding the old port. For a permanent name, add a udev rule with `SYMLINK+="name"` matching the board\'s vendor and product IDs.',
+        'The numbers are assigned in order of arrival, and an old node stays reserved while a program still holds it open.',
+      fix: 'Close the programs that are holding the old port. If you want a permanent name, add a udev rule with `SYMLINK+="name"` that matches the board\'s vendor and product IDs.',
     },
     {
       area: 'Flashing',

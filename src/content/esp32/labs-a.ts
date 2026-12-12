@@ -1795,15 +1795,15 @@ Before you write any code, draw the state machine on paper with every state, eve
         {
           t: 'The pin reads 1 whether or not the button is pressed',
           ok: true,
-          why: 'Released, the pull-up holds it high. Pressed, the switch also connects it to 3.3 V. There is no state in which anything pulls it low. For a button to 3V3 you need a pull-down.',
+          why: "When the button is released, the pull-up holds the pin high. When it's pressed, the switch connects it to 3.3 V as well. There's no state in which anything pulls it low. A button wired to 3V3 needs a pull-down.",
         },
         {
           t: 'The logic is simply inverted: pressed reads 1 and released reads 0',
-          why: 'For released to read 0, something must pull the pin to ground when the switch is open. With a pull-up, nothing does.',
+          why: 'For released to read 0, something has to pull the pin to ground while the switch is open. With a pull-up, nothing does.',
         },
         {
           t: 'Pressing the button shorts the 3.3 V supply',
-          why: 'A short needs a path from 3.3 V to ground. Pressing connects 3.3 V to a pin that is already pulled to 3.3 V; no current flows.',
+          why: 'A short needs a path from 3.3 V to ground. Pressing connects 3.3 V to a pin that is already pulled to 3.3 V, so no current flows.',
         },
       ],
     },
@@ -1814,15 +1814,15 @@ Before you write any code, draw the state machine on paper with every state, eve
         {
           t: 'Reduce `STABLE_POLLS` to 2 and keep the 10 ms poll period',
           ok: true,
-          why: 'The filter then needs three agreeing samples spanning 20 ms, still far longer than a 2 ms bounce burst, and the shortest press that can be accepted drops from just over 30 ms to just over 20 ms.',
+          why: 'The filter then needs three agreeing samples that span 20 ms. That is still far longer than a 2 ms bounce burst, and the shortest press it can accept drops from just over 30 ms to just over 20 ms.',
         },
         {
           t: 'Reduce the poll period to 1 ms and keep `STABLE_POLLS` at 3',
-          why: 'With a 10 ms tick, a 1 ms delay becomes 0 ticks: the loop no longer blocks and three samples span microseconds, which is shorter than a bounce.',
+          why: 'With a 10 ms tick, a 1 ms delay becomes 0 ticks. The loop no longer blocks, and three samples span microseconds, which is shorter than a bounce.',
         },
         {
           t: 'Increase `STABLE_POLLS` to 6 and keep the 10 ms poll period',
-          why: 'That makes the filter demand a longer steady press, so quick taps are rejected more often, not less.',
+          why: 'That makes the filter demand a longer steady press, so it rejects quick taps more often than before.',
         },
       ],
     },

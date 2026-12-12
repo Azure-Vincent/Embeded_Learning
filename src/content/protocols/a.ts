@@ -768,19 +768,19 @@ The result is text you can recognise, sprinkled with odd symbols. When output is
           {
             t: 'An RS-232 transceiver, which shifts and inverts the levels',
             ok: true,
-            why: 'RS-232 idles at a negative voltage and swings to a positive one. A transceiver translates both the voltage range and the polarity.',
+            why: 'RS-232 idles at a negative voltage and swings to a positive one. A transceiver translates both things that differ: the voltage range and the polarity.',
           },
           {
             t: 'A resistor divider on each RS-232 output to scale it down to 3.3 V',
-            why: 'A divider scales a positive voltage. It still passes a negative voltage to the pin, and it does not undo the inversion.',
+            why: "A divider scales a positive voltage down. It still passes a negative voltage to the pin, and it doesn't undo the inversion.",
           },
           {
             t: 'Nothing, provided both ends use the same baud rate and frame format',
-            why: "Matching settings make the frames agree logically. The voltages are a separate layer, and here they would exceed the pin's ratings.",
+            why: "Matching settings make the frames agree logically. The voltages are a separate layer, and here they'd exceed the pin's ratings.",
           },
           {
             t: 'Pull-up resistors to 3.3 V on both data lines',
-            why: 'Pull-ups define an otherwise floating level. They cannot protect a pin from a driven ±12 V signal.',
+            why: "A pull-up defines a level on a line that would otherwise float. It can't protect a pin from a signal that is actively driven to ±12 V.",
           },
         ],
       },
@@ -791,15 +791,15 @@ The result is text you can recognise, sprinkled with odd symbols. When output is
           {
             t: 'Hardware flow control (RTS/CTS), so the sender pauses while the buffer is full',
             ok: true,
-            why: 'The loss is an overrun: data arrives while nobody empties the buffer. RTS/CTS tells the sender to wait.',
+            why: 'The loss is an overrun: data keeps arriving during the flash write, while nobody is emptying the buffer. RTS/CTS tells the sender to wait until there is room again.',
           },
           {
             t: 'XON/XOFF software flow control, which needs no extra wires and works with any data',
-            why: 'XON/XOFF reserves two byte values as control codes. Raw binary data contains those values, so it would pause and resume at random unless escaped.',
+            why: 'XON/XOFF reserves two byte values as control codes. Raw binary data contains those values, so unless they were escaped the link would pause and resume at random.',
           },
           {
             t: 'A parity bit on every byte, so the receiver can detect and recover what was lost',
-            why: 'Parity detects a flipped bit within a byte that did arrive. It cannot recover bytes the receiver never stored.',
+            why: "Parity detects a flipped bit inside a byte that did arrive. It can't bring back bytes the receiver never stored.",
           },
         ],
       },

@@ -907,15 +907,15 @@ ls -l /dev/serial/by-id/       # stable names that do not change with plug order
         explain: [
           {
             lines: '2',
-            md: 'The kernel log shows enumeration as it happens: the new address, the VID:PID, the strings, and which driver claimed which interface. If nothing at all appears when you plug in, the fault is electrical: cable (many are charge-only, with no data wires), pull-up, or power.',
+            md: "The kernel log shows you enumeration as it happens: the new address, the VID:PID, the strings, and which driver claimed which interface. If nothing at all appears when you plug in, the fault is electrical. Suspect the cable (many are charge-only, with no data wires), the pull-up, or the power.",
           },
           {
             lines: '3',
-            md: 'Prints the descriptor tree described above. Look for `bInterfaceClass`: 2 and 10 are the CDC control and data interfaces, 3 is HID, 8 is mass storage, 255 is vendor-specific. Replace the vendor ID with the one `lsusb` printed for your device.',
+            md: 'This prints the descriptor tree described above. Look for `bInterfaceClass`: 2 and 10 are the CDC control and data interfaces, 3 is HID, 8 is mass storage, and 255 is vendor-specific. Replace the vendor ID with the one `lsusb` printed for your device.',
           },
           {
             lines: '5',
-            md: '`ttyUSB0` and `ttyACM0` are handed out in plug order. The `by-id` links are derived from the descriptors and serial number, so scripts should use those.',
+            md: "The names `ttyUSB0` and `ttyACM0` are handed out in plug order, so they can change from one day to the next. The `by-id` links are derived from the descriptors and the serial number, so they stay the same. Use those in your scripts.",
           },
         ],
       },
@@ -926,19 +926,19 @@ ls -l /dev/serial/by-id/       # stable names that do not change with plug order
           {
             t: 'Correct text: there is no UART in the path, so the baud setting has no effect',
             ok: true,
-            why: "The bytes travel as USB bulk packets from the chip's USB controller. A CDC-ACM device receives the requested baud rate as a control message and, having no UART, is free to ignore it.",
+            why: "The bytes travel as USB bulk packets from the chip's USB controller. A CDC-ACM device does receive the baud rate you asked for, as a control message. But it has no UART to apply it to, so it's free to ignore it.",
           },
           {
             t: "Garbage, because the firmware's console runs at 115200 baud and the monitor at 9600",
-            why: 'A baud mismatch needs an asynchronous UART link with two clocks. Here the data is carried in USB packets with their own timing and error checking.',
+            why: 'For a baud mismatch you need an asynchronous UART link, where each end runs its own clock. Here the data is carried in USB packets, which have their own timing and error checking.',
           },
           {
             t: 'Nothing, because a CDC-ACM port only opens when both ends agree on the baud rate',
-            why: 'Opening the port sends the line settings to the device as information. The device does not have to act on them and the host does not wait for agreement.',
+            why: "Opening the port sends the line settings to the device as information. The device doesn't have to act on them, and the host doesn't wait for any agreement.",
           },
         ],
         reveal:
-          'Correct text. The same test on a board with a bridge chip gives garbage, because there the setting configures a real UART inside the bridge. This is a quick way to tell which kind of board you have, alongside the device name.',
+          "You see correct text. Try the same test on a board with a bridge chip and you get garbage, because there the setting configures a real UART inside the bridge. So this is a quick way to tell which kind of board you have, alongside the device name.",
       },
       {
         t: 'exercise',

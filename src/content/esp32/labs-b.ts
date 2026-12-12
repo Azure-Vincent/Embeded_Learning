@@ -1920,30 +1920,36 @@ What remains after the last byte is the CRC. The receiver runs the same division
 Sending the high byte first is a convention of this protocol. All that matters is that both ends agree.`,
   ],
   testing: [
-    `| Test | How | You should see |
+    `These tests go from the PC, to one board, to the pair, and then to the faults. Work through them in that order.
+
+| Test | How | You should see |
 |---|---|---|
-| Host tests | \`./frame_test\` on the PC | \`frame: all checks passed\` |
-| Loopback | One board, GPIO25 jumpered to GPIO26 | 6 bytes \`68 65 6c 6c 6f 0a\` each second; \`nothing received\` with the jumper removed |
-| Bit time | Cursors across one byte's start bit, or across 10 bits divided by 10 | 8.7 µs per bit, 86.8 µs per byte |
+| Host tests | Run \`./frame_test\` on the PC | \`frame: all checks passed\` |
+| Loopback | One board, with GPIO25 jumpered to GPIO26 | 6 bytes \`68 65 6c 6c 6f 0a\` each second, and \`nothing received\` with the jumper removed |
+| Bit time | Put the cursors across one byte's start bit, or across 10 bits and divide by 10 | 8.7 µs per bit, 86.8 µs per byte |
 | Idle level | Capture with no traffic | Both data lines high |
 | Frame bytes | UART decoder, 115200 8N1, on board A's TX | \`A5 03 01 01 00 00 BE 5A\` for node 1's first PING |
 | Echo | Decoder on board A's RX | \`A5 03 02 01 00 00 25 86\` within a few milliseconds of the PING |
-| Sequence | Read both monitors for a minute | Every PING answered by a PONG with the same sequence; no gaps |
-| Wire pulled | Disconnect and reconnect one data wire | At most one \`bad CRC\`; reception resumes; no frame with wrong contents is logged |
-| Noise injected | Tap the loose wire on GND / 3V3 | Error counters rise; no crash, no reset; clean frames afterwards |
-| Ground removed | Power board B from a USB charger, remove the ground wire | Errors or silence; restoring ground restores the link |`,
+| Sequence | Read both monitors for a minute | Every PING answered by a PONG with the same sequence, and no gaps |
+| Wire pulled | Disconnect and reconnect one data wire | At most one \`bad CRC\`. Reception resumes, and no frame with wrong contents is logged |
+| Noise injected | Tap the loose wire on GND / 3V3 | The error counters rise, with no crash and no reset, and clean frames follow |
+| Ground removed | Power board B from a USB charger and remove the ground wire | Errors or silence. Restoring ground restores the link |`,
     {
       t: 'callout',
       kind: 'note',
       title: 'Decoding a UART byte by hand',
-      md: `Do this once without the decoder. From the falling edge of the start bit, step one bit time (8.68 µs) at a time and read the level in the middle of each bit. The first data bit after the start bit is bit 0. For \`0xA5\` (1010 0101) the line shows: start 0, then 1 0 1 0 0 1 0 1, then stop 1. Reading it left to right gives the byte backwards, which is the most common mistake when decoding by eye.`,
+      md: `Do this once without the decoder, so you know what the decoder is doing for you.
+
+Start at the falling edge of the start bit. Step along one bit time (8.68 µs) at a time, and read the level in the middle of each bit. The first data bit after the start bit is bit 0.
+
+For \`0xA5\` (1010 0101) the line shows: start 0, then 1 0 1 0 0 1 0 1, then stop 1. If you read that left to right you get the byte backwards, and that's the most common mistake when decoding by eye.`,
     },
     {
       t: 'widget',
       name: 'logic-analyzer',
       props: { capture: 'uart-9600-hello' },
       caption:
-        'Practise decoding a simulated UART capture by hand: measure the bit time, find the start bit, read LSB first.',
+        'Practise decoding a simulated UART capture by hand. Measure the bit time, find the start bit, then read the bits LSB first.',
     },
   ],
   troubleshooting: [

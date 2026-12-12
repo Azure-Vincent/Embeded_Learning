@@ -213,7 +213,7 @@ const lessons: Lesson[] = [
     title: 'Data framing and packet structures',
     minutes: 50,
     summary:
-      'Turning a stream of bytes into messages: delimiters, byte stuffing, length fields, headers, and a parser that recovers from garbage.',
+      'How you turn a stream of bytes into messages: delimiters, byte stuffing, length fields and headers, and how to write a parser that recovers after it receives garbage.',
     skills: ['proto-frame-design'],
     blocks: [
       `## What framing is

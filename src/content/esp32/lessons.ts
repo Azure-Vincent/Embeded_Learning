@@ -1898,15 +1898,15 @@ Three things to consider: when the save happens relative to movement, the IRAM f
         {
           t: 'To switch to the unblocked task on leaving the ISR if it has higher priority',
           ok: true,
-          why: 'Without the yield, the higher-priority task would wait until the next scheduler tick to run.',
+          why: `Without the yield, the higher-priority task would wait until the next scheduler tick before it ran.`,
         },
         {
           t: 'To acknowledge the interrupt in the GPIO peripheral so that the same pin can fire again',
-          why: 'The GPIO ISR service clears the interrupt status itself. The flag concerns the scheduler, not the peripheral.',
+          why: `The GPIO ISR service clears the interrupt status itself. The flag is about the scheduler, not the peripheral.`,
         },
         {
           t: 'To re-enable the interrupts that were masked when the handler was entered',
-          why: 'Nothing was disabled by the handler. The flag only tells the scheduler whether a context switch is worthwhile.',
+          why: `The handler didn't disable anything, so there's nothing to re-enable. The flag carries information for the scheduler.`,
         },
       ],
     },

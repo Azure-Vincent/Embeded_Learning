@@ -1566,12 +1566,12 @@ lock behaviour differ per chip, so read the watchdog chapter of the reference ma
         choices: [
           {
             t: 'The watchdog resets the system within one timeout period',
-            why: 'The watchdog only fires if feeding stops. What is still running while the main loop is stuck?',
+            why: 'The watchdog only fires if the feeding stops. What is still running while the main loop is stuck?',
           },
           {
             t: 'Nothing: the interrupt keeps feeding and the system stays hung',
             ok: true,
-            why: 'Interrupts continue to run when main code is stuck in a loop, so the watchdog sees a healthy system.',
+            why: 'Interrupts keep running while main code is stuck in a loop. The feeds keep coming, so as far as the watchdog can tell the system is healthy.',
           },
           {
             t: 'The timer interrupt stops because main code is blocked',

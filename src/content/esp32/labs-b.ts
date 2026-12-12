@@ -862,69 +862,72 @@ The LEDs never show an intermediate pattern, and that's the reason the chip has 
       t: 'callout',
       kind: 'note',
       title: 'What a correct capture proves, and what it does not',
-      md: `A clean capture at the ESP32 pins proves the firmware and the driver configuration. It does not prove the chip received it: a wire in the wrong breadboard row still gives a perfect capture. When the capture is right and the LEDs are wrong, move the probes to the 74HC595's own pins 14, 11 and 12 and capture again there.`,
+      md: `A clean capture at the ESP32 pins proves that the firmware and the driver configuration are right. It doesn't prove the chip received the data. A wire in the wrong breadboard row still gives you a perfect capture.
+
+So when the capture is right and the LEDs are wrong, move the probes to the 74HC595's own pins 14, 11 and 12 and capture again there.`,
     },
   ],
   troubleshooting: [
     {
       symptom: 'No LED ever lights',
-      cause: 'OE (pin 13) floating or tied high, LEDs reversed, or the chip has no power',
-      fix: "Measure pin 16 to pin 8: 3.3 V. Measure pin 13: 0 V. Check each LED's cathode goes to ground. Write `0xFF` to rule out a pattern problem.",
+      cause: 'OE (pin 13) is floating or tied high, the LEDs are in backwards, or the chip has no power.',
+      fix: "Measure from pin 16 to pin 8: you should read 3.3 V. Measure pin 13: you should read 0 V. Check that each LED's cathode goes to ground. Then write `0xFF` to rule out a problem with the pattern.",
     },
     {
       symptom: 'LEDs show a random pattern that never changes',
       cause:
-        'RCLK never sees a rising edge: the CS wire is on the wrong pin, or `spics_io_num` does not match the wiring',
-      fix: 'Probe pin 12 of the 595 itself. You should see it go low and high once per write.',
+        "RCLK never sees a rising edge. Either the CS wire is on the wrong pin, or `spics_io_num` doesn't match the wiring.",
+      fix: 'Probe pin 12 of the 595 itself. You should see it go low and then high once per write.',
     },
     {
       symptom: 'Pattern walks D7 to D0 instead of D0 to D7',
-      cause: 'Bit order is LSB first, or the LEDs are wired to the outputs in reverse order',
-      fix: 'Remove `SPI_DEVICE_BIT_LSBFIRST`. If the capture decodes `01 02 04` MSB-first, the firmware is right and the wiring is mirrored.',
+      cause: 'The bit order is LSB first, or the LEDs are wired to the outputs in reverse order.',
+      fix: 'Remove `SPI_DEVICE_BIT_LSBFIRST`. If the capture decodes as `01 02 04` MSB-first, the firmware is right and the wiring is mirrored.',
     },
     {
       symptom: 'Pattern is off by one position or occasionally wrong',
       cause:
-        'Mode 1 or 2 (data changing on the sampling edge), or long loose wires causing ringing on SCLK so the chip sees extra clock edges',
-      fix: 'Confirm mode 0 on the capture. Shorten the clock wire, keep ground close, lower the clock speed and see if the error rate changes.',
+        'The mode is 1 or 2, so the data changes on the sampling edge. Or long, loose wires are causing ringing on SCLK, and the chip sees extra clock edges.',
+      fix: 'Confirm mode 0 on the capture. Shorten the clock wire, keep ground close, then lower the clock speed and see whether the error rate changes.',
     },
     {
       symptom: 'LEDs change one position per write regardless of the value',
-      cause: '`length` set in bytes (1) instead of bits (8)',
-      fix: 'Count clocks per transaction on the capture; set `.length = 8`.',
+      cause: '`length` has been set in bytes (1) when it should be in bits (8).',
+      fix: 'Count the clocks per transaction on the capture, then set `.length = 8`.',
     },
     {
       symptom: 'All LEDs flicker dimly while data is being sent',
       cause:
-        'RCLK tied to SRCLK (a common shortcut in tutorials), so the outputs follow the shift register one clock behind',
-      fix: 'Give RCLK its own signal (the CS line) so outputs change only at the end of a transaction.',
+        'RCLK is tied to SRCLK (a common shortcut in tutorials), so the outputs follow the shift register one clock behind.',
+      fix: 'Give RCLK its own signal (the CS line) so that the outputs change only at the end of a transaction.',
     },
     {
       symptom: '`spi_bus_initialize` returns `ESP_ERR_INVALID_STATE`',
-      cause: 'The host is already initialised, by your own code running twice or by another component',
-      fix: 'Initialise the bus once at start-up; add devices to it as needed.',
+      cause:
+        'The host has already been initialised, either by your own code running twice or by another component.',
+      fix: 'Initialise the bus once at start-up, and add devices to it as you need them.',
     },
     {
       symptom: 'Board fails to boot or flash after wiring',
       cause:
-        'A signal was connected to a strapping pin (GPIO0, 2, 5, 12 or 15) and holds it at the wrong level during reset',
-      fix: 'Move the signal to a non-strapping GPIO. Disconnect the wire and confirm the board boots again.',
+        "You've connected a signal to a strapping pin (GPIO0, 2, 5, 12 or 15), and it holds that pin at the wrong level during reset.",
+      fix: 'Move the signal to a GPIO that is not a strapping pin. Disconnect the wire and confirm the board boots again.',
     },
     {
       symptom: 'JEDEC ID reads `FF FF FF` or `00 00 00`',
       cause:
-        'Flash not driving MISO: wrong CS pin, MISO not connected, HOLD or WP floating low, or the part is not powered',
-      fix: 'Probe CS at the flash chip and MISO during the transaction. Tie HOLD and WP high.',
+        "The flash isn't driving MISO. The CS pin is wrong, MISO isn't connected, HOLD or WP is floating low, or the part has no power.",
+      fix: 'Probe CS at the flash chip, and probe MISO during the transaction. Tie HOLD and WP high.',
     },
   ],
-  challenge: `Build a 16-LED bar graph from **two** cascaded 74HC595s (QH' of the first into SER of the second, SRCLK and RCLK shared) that shows a level from 0 to 16.
+  challenge: `Build a 16-LED bar graph that shows a level from 0 to 16, using **two** cascaded 74HC595s. Cascading means QH' of the first chip feeds SER of the second, and the two chips share SRCLK and RCLK.
 
-- Decide the byte order from the model before writing firmware, and extend \`sr595_model.c\` with a test that proves your \`bar16()\` function lights LEDs in order from the first chip to the second.
-- Send both bytes in **one** transaction so all 16 outputs change on the same latch edge. Show on a capture that there are 16 clocks between the CS edges.
-- Add brightness control without adding a GPIO per LED: drive OE from an LEDC PWM channel. Work out which duty cycle means "off" given that OE is active low, and make sure the outputs are disabled from reset until your first write.
-- Write down the worst-case current through each chip's supply pin with all LEDs on and compare it with the datasheet's limit.
+- Use the model to decide the byte order before you write any firmware. Extend \`sr595_model.c\` with a test that proves your \`bar16()\` function lights the LEDs in order from the first chip to the second.
+- Send both bytes in **one** transaction, so that all 16 outputs change on the same latch edge. Show on a capture that there are 16 clocks between the CS edges.
+- Add brightness control without adding a GPIO per LED, by driving OE from an LEDC PWM channel. OE is active low, so work out which duty cycle means "off", and make sure the outputs are disabled from reset until your first write.
+- Write down the worst-case current through each chip's supply pin with all LEDs on, and compare it with the datasheet's limit.
 
-No solution is given. Your evidence is the passing model test, the capture, and the current calculation.`,
+There's no solution given for this one. Your evidence is the passing model test, the capture and the current calculation.`,
   quiz: [
     {
       kind: 'concept',

@@ -706,12 +706,12 @@ must be told.`,
         choices: [
           {
             t: '1000 counts: the write was stored and took effect once the clock arrived',
-            why: 'Storing a value needs a clock edge at the register. Was there one at the time of the write?',
+            why: 'A register needs a clock edge to store a value. Was there one at the register at the time of the write?',
           },
           {
             t: "Whatever the reload register's reset value gives",
             ok: true,
-            why: 'With the gate closed the register never clocked the data in. Only accesses after the gate opens count.',
+            why: 'With the gate closed, the register never clocked the 1000 in. Only accesses made after the gate opens count.',
           },
           {
             t: 'The timer does not run at all, because its configuration is incomplete',

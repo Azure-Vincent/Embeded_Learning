@@ -284,15 +284,15 @@ The risk is the clock's idle level changing between transactions, since mode 0 i
           {
             t: 'It transmits a dummy byte; the same eight clocks shift the reply in',
             ok: true,
-            why: 'The two shift registers form a ring, so every transferred byte is an exchange. Reading requires generating clocks, which means sending something.',
+            why: 'The two shift registers form a ring, so every byte transferred is an exchange. To read, the controller has to generate clocks, and generating clocks means sending something.',
           },
           {
             t: 'It sets a read/write line and waits for the peripheral to clock the data out',
-            why: 'A peripheral never generates the clock, and SPI has no direction line. Any read/write flag is a bit inside the command byte, defined by the device.',
+            why: "A peripheral never generates the clock, and SPI has no direction line. If a device has a read/write flag, it's a bit inside the command byte, defined by that device.",
           },
           {
             t: 'It releases MOSI so that the peripheral can drive both data lines during the reply',
-            why: 'Each data line has a fixed direction. The peripheral only ever drives MISO.',
+            why: 'Each data line has a fixed direction, and that never changes during a transfer. The peripheral only ever drives MISO.',
           },
         ],
       },
@@ -303,15 +303,15 @@ The risk is the clock's idle level changing between transactions, since mode 0 i
           {
             t: 'Mode 0',
             ok: true,
-            why: 'Idle low gives CPOL 0. Data changes on falling edges, so it is sampled on rising edges, which are the first edges after idle: CPHA 0.',
+            why: "The clock idles low, which gives CPOL 0. Data changes on falling edges, so it's sampled on rising edges. From an idle-low clock, the rising edge is the first edge after idle, so CPHA is 0.",
           },
           {
             t: 'Mode 1',
-            why: 'Mode 1 also idles low, but it changes data on the rising edge and samples on the falling edge.',
+            why: 'Mode 1 does idle low, but it changes data on the rising edge and samples on the falling edge. The capture shows data changing on the falling edge.',
           },
           {
             t: 'Mode 3',
-            why: 'Mode 3 samples on rising edges too, but its clock idles high, which is not what the capture shows.',
+            why: "Mode 3 does sample on rising edges, but its clock idles high, and that isn't what the capture shows.",
           },
         ],
       },

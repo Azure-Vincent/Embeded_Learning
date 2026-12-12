@@ -663,7 +663,7 @@ There's a simpler habit that removes this whole class of bug: leave the Offset c
       },
     },
 
-    `## Harder: reading a boot log
+    `## A harder task: reading a boot log
 
 Flash any example, open the monitor and press EN. Before your own output you should see lines from the two earlier stages we walked through.
 
@@ -704,15 +704,15 @@ This is worth practising because telling which stage printed the last line is th
         {
           t: "Each chip's mask ROM loads the bootloader from a fixed offset",
           ok: true,
-          why: 'The first-stage bootloader is in ROM and cannot be changed; the offset it reads from is a fixed property of each chip.',
+          why: `The first-stage bootloader is in ROM and can't be changed, so the offset it reads from is a fixed property of each chip.`,
         },
         {
           t: 'It is a menuconfig option whose default differs between the two targets',
-          why: 'The partition table offset is configurable, but the bootloader offset is not: the code that reads it is in ROM, before any configuration exists.',
+          why: `You can configure the partition table offset, but not this one. The code that reads the bootloader runs before any configuration exists.`,
         },
         {
           t: 'RISC-V chips need the reset vector at address zero of the flash',
-          why: 'The offset is a position in external flash, not a CPU address. The CPU starts executing in mask ROM on both chips.',
+          why: `The offset is a position in external flash, not a CPU address. On both chips the CPU starts executing in mask ROM.`,
         },
       ],
     },
@@ -723,15 +723,15 @@ This is worth practising because telling which stage printed the last line is th
         {
           t: '`sdkconfig`',
           ok: true,
-          why: 'menuconfig writes the full configuration to sdkconfig, and the build generates sdkconfig.h from it.',
+          why: `menuconfig writes the full configuration to sdkconfig, and the build generates sdkconfig.h from it.`,
         },
         {
           t: '`CMakeLists.txt`',
-          why: 'CMakeLists files describe sources and dependencies. Kconfig options are stored separately so they can be changed without editing build scripts.',
+          why: `CMakeLists files describe sources and dependencies. Kconfig options are stored separately, so you can change them without editing build scripts.`,
         },
         {
           t: '`partitions.csv`',
-          why: 'That file only describes the flash layout. It has nothing to do with compile-time options such as log level.',
+          why: `That file only describes the flash layout. It has nothing to do with compile-time options such as the log level.`,
         },
       ],
     },
@@ -742,15 +742,15 @@ This is worth practising because telling which stage printed the last line is th
         {
           t: 'Hold BOOT, tap EN, release BOOT, then retry',
           ok: true,
-          why: 'That sequence holds GPIO0 low through reset, which puts the ROM in download mode even if the auto-reset circuit did not manage it.',
+          why: `That sequence holds GPIO0 low through reset, which puts the ROM in download mode even if the auto-reset circuit didn't manage it.`,
         },
         {
           t: 'Run `idf.py fullclean`, rebuild, then retry the flash',
-          why: 'That deletes build output on the PC. The error is about the chip not answering on the serial port, which no rebuild can affect.',
+          why: `That deletes build output on the PC. The error says the chip isn't answering on the serial port, and no rebuild can change that.`,
         },
         {
           t: 'Lower the application log level so the port is quiet',
-          why: 'The application is not running when esptool connects. The chip must be in the ROM serial bootloader, which depends on GPIO0 at reset.',
+          why: `The application isn't running when esptool connects. The chip has to be in the ROM serial bootloader, and that depends on a pin level at reset, not on what the application prints.`,
         },
       ],
     },
@@ -761,15 +761,15 @@ This is worth practising because telling which stage printed the last line is th
         {
           t: 'The component must list the GPIO driver in `REQUIRES` or `PRIV_REQUIRES`',
           ok: true,
-          why: 'Only `main` gets every component implicitly. Other components see only the include paths of components they declare.',
+          why: 'Only `main` gets every component implicitly. Any other component sees only the include paths of the components it declares.',
         },
         {
           t: 'Driver headers can only be included from `main`; other components must call through it',
-          why: 'Any component may include driver headers directly. Ask what differs between how `main` and an ordinary component obtain their include paths.',
+          why: 'Any component may include driver headers directly. Ask yourself what differs between how `main` and an ordinary component get their include paths.',
         },
         {
           t: 'The GPIO driver must first be enabled in menuconfig for components other than `main`',
-          why: 'There is no such per-component switch, and `main` is using the driver in the same build without one.',
+          why: 'No such per-component switch exists, and `main` is using the driver in the same build without one.',
         },
       ],
     },
@@ -780,15 +780,15 @@ This is worth practising because telling which stage printed the last line is th
         {
           t: 'Run `idf.py size-components` and shrink the largest contributors',
           ok: true,
-          why: 'Per-component size shows where the bytes are (often logging strings, unused protocol stacks or tables), which is where reductions come from.',
+          why: `The per-component breakdown shows where the bytes are (often logging strings, unused protocol stacks or tables), and that's where reductions come from.`,
         },
         {
           t: 'Buy a module with more flash, so that the same partition table has room to spare',
-          why: 'More flash only helps after the partition table is also changed, and it leaves the image as large as before.',
+          why: `More flash only helps once the partition table is changed as well, and it leaves the image as large as before.`,
         },
         {
           t: 'Erase the whole flash before flashing, to free the space old images occupy',
-          why: 'Erasing does not change the size of the image or the partition; the size check happens at build time on the PC.',
+          why: `Erasing doesn't change the size of the image or the partition. The size check happens at build time on the PC.`,
         },
       ],
     },
@@ -800,12 +800,16 @@ lessons.push({
   id: 'esp-l-frameworks',
   title: 'Arduino versus ESP-IDF, and writing C and C++ for it',
   minutes: 45,
-  summary: 'What Arduino hides, what app_main really is, and how ESP-IDF code reports errors and logs.',
+  summary: `We'll see what Arduino hides, what app_main really is, and how ESP-IDF code reports errors and writes logs.`,
   skills: ['esp-arduino-map', 'esp-error-handling', 'esp-logging'],
   blocks: [
     `## Two frameworks for the same chip
 
-ESP32 programs are written against one of two frameworks, Arduino or ESP-IDF. A search for "ESP32 blink" returns both kinds of program. One has \`setup()\` and \`loop()\`. The other has \`app_main()\` and a \`while (1)\` with \`vTaskDelay\`. Both make the same pin toggle on the same silicon. Being able to read both matters because about half of the published code is in each style, and because diagnosing a fault requires knowing which abstraction is responsible for it.`,
+ESP32 programs are written against one of two frameworks, Arduino or ESP-IDF. If you search for "ESP32 blink" you'll get both kinds of program. One has \`setup()\` and \`loop()\`. The other has \`app_main()\` and a \`while (1)\` with \`vTaskDelay\`. Both make the same pin toggle on the same silicon.
+
+You need to be able to read both, for two reasons. About half of the published code is in each style. And when you're diagnosing a fault, you have to know which layer of abstraction is responsible for it.
+
+Here are the two versions of blink, side by side.`,
 
     {
       t: 'code',
@@ -850,29 +854,32 @@ void app_main(void)
     }
 }`,
       explain: [
-        { lines: '1-2', md: 'FreeRTOS headers. `FreeRTOS.h` must come before any other FreeRTOS header.' },
+        {
+          lines: '1-2',
+          md: 'These are the FreeRTOS headers. `FreeRTOS.h` must come before any other FreeRTOS header.',
+        },
         {
           lines: '9',
-          md: '`gpio_reset_pin` puts the pad in a known state: its IO MUX function is set to plain GPIO, input and output are disabled and the pull-up is enabled. Some pads power up routed to another peripheral (GPIO12–15 to JTAG, for instance), and this undoes that.',
+          md: '`gpio_reset_pin` puts the pad in a known state: its IO MUX function is set to plain GPIO, input and output are disabled, and the pull-up is enabled. You do this because some pads power up routed to another peripheral (GPIO12 to 15 go to JTAG, for instance), and this call undoes that.',
         },
         {
           lines: '10',
-          md: 'Enables the output driver for this pad: one bit is written to `GPIO_ENABLE_W1TS`, and the GPIO matrix is told to drive the pad from the `GPIO_OUT` register.',
+          md: 'This enables the output driver for the pad. One bit is written to `GPIO_ENABLE_W1TS`, and the GPIO matrix is told to drive the pad from the `GPIO_OUT` register.',
         },
         {
           lines: '13,15',
-          md: 'Writes one bit to `GPIO_OUT_W1TS` (set) or `GPIO_OUT_W1TC` (clear). The pin changes within a few CPU cycles; no driver task or interrupt is involved.',
+          md: 'Each call writes one bit to `GPIO_OUT_W1TS` (set) or `GPIO_OUT_W1TC` (clear). The pin changes within a few CPU cycles, and no driver task or interrupt is involved.',
         },
         {
           lines: '14,16',
-          md: '`vTaskDelay` puts this task to sleep for a number of scheduler ticks. The CPU runs other tasks, or idles, until it wakes.',
+          md: '`vTaskDelay` puts this task to sleep for a number of scheduler ticks. Until it wakes, the CPU runs other tasks or idles.',
         },
       ],
     },
 
-    `## Same hardware underneath
+    `## The same hardware and the same SDK underneath
 
-The Arduino core for ESP32 is a library **built on ESP-IDF**. There is no separate "Arduino firmware". The mapping is direct:
+The Arduino core for ESP32 is a library **built on ESP-IDF**. There's no separate "Arduino firmware". Each Arduino call maps directly onto something you'll meet in this section:
 
 | Arduino | What runs underneath |
 |---|---|
@@ -884,33 +891,37 @@ The Arduino core for ESP32 is a library **built on ESP-IDF**. There is no separa
 | \`WiFi.begin\` | \`esp_wifi\`, \`esp_netif\` and the event loop |
 | Board menu options | A precompiled \`sdkconfig\` you mostly cannot change |
 
-What Arduino hides is choice. The configuration is fixed when the core is compiled, the IDF version is whatever that core release bundles, and drivers are wrapped in defaults. That is helpful for a first prototype and limiting when you need a non-default partition table, security features, precise control of a peripheral or a known library version.`,
+So what does Arduino hide? Choice. The configuration is fixed when the core is compiled, the IDF version is whatever that core release bundles, and the drivers are wrapped in defaults.
+
+That helps with a first prototype. It limits you when you need a non-default partition table, security features, precise control of a peripheral or a known library version.`,
 
     {
       t: 'callout',
       kind: 'decision',
-      md: `**This course uses ESP-IDF in C.** The goal is to understand the machine: the scheduler, the drivers, the flash layout, the security features. Those are first-class in ESP-IDF and partly hidden in Arduino. Arduino remains a reasonable choice for a quick experiment or when a library you need exists only there. A middle path exists: the Arduino core can be added to an ESP-IDF project **as a component**, giving you \`menuconfig\` and the IDF build with Arduino libraries on top. It supports specific IDF versions only, so check the Arduino core's documentation for the pairing before you rely on it.`,
+      md: `**This course uses ESP-IDF in C.** The goal is for you to understand the machine: the scheduler, the drivers, the flash layout, the security features. Those are first-class in ESP-IDF and partly hidden in Arduino.
+
+Arduino is still a reasonable choice for a quick experiment, or when a library you need exists only there. There's also a middle path: you can add the Arduino core to an ESP-IDF project **as a component**, which gives you \`menuconfig\` and the IDF build with Arduino libraries on top. It supports specific IDF versions only, so check the Arduino core's documentation for the pairing before you rely on it.`,
     },
 
     {
       t: 'callout',
       kind: 'note',
-      md: `**Arduino core versions differ too.** Arduino-ESP32 core 3.x changed several APIs from 2.x (the LEDC PWM functions, for example, went from \`ledcSetup\` + \`ledcAttachPin\` to \`ledcAttach\`). A sketch that will not compile is often written for the other major version.`,
+      md: `**Arduino core versions differ too.** Arduino-ESP32 core 3.x changed several APIs from 2.x. The LEDC PWM functions, for example, went from \`ledcSetup\` + \`ledcAttachPin\` to \`ledcAttach\`. If a sketch won't compile, it was often written for the other major version.`,
     },
 
     `## app_main is a task
 
-On a bare-metal microcontroller, \`main()\` is all there is. On ESP-IDF, by the time \`app_main()\` is called the scheduler is already running, and \`app_main\` is the body of one task, the **main task**, with a modest stack (a few kilobytes, set by \`CONFIG_ESP_MAIN_TASK_STACK_SIZE\`) and a low priority.
+On a bare-metal microcontroller, \`main()\` is all there is. ESP-IDF is different. By the time \`app_main()\` is called, the scheduler is already running, and \`app_main\` is the body of one task among others. That task is called the **main task**. It has a modest stack (a few kilobytes, set by \`CONFIG_ESP_MAIN_TASK_STACK_SIZE\`) and a low priority.
 
-Three consequences:
+Three things follow from that:
 
-- \`app_main\` **may return**. The main task is deleted; every other task you created keeps running.
+- \`app_main\` **may return**. When it does, the main task is deleted, and every other task you created keeps running.
 - A large local array in \`app_main\` can overflow the main task's stack.
 - A loop in \`app_main\` that never blocks starves lower-priority work on that core and will trip the task watchdog. Always sleep with \`vTaskDelay\` or block on a queue.`,
 
-    `## Errors: esp_err_t
+    `## How ESP-IDF reports errors: esp_err_t
 
-Nearly every ESP-IDF function returns \`esp_err_t\`, an integer where \`ESP_OK\` is zero. The compiler does not force you to look at it. There are three things you can do with it, and choosing between them is an engineering decision:`,
+Nearly every ESP-IDF function returns \`esp_err_t\`, an integer where \`ESP_OK\` is zero. The compiler doesn't force you to look at it, so what you do with it is up to you. You have three options, and choosing between them is an engineering decision. The listing below shows all three:`,
 
     {
       t: 'code',
@@ -953,19 +964,19 @@ void app_main(void)
       explain: [
         {
           lines: '13-14',
-          md: 'Propagate: this function cannot fix the problem, so it reports it and lets the caller decide. `esp_err_to_name` turns the code into text such as `ESP_ERR_NVS_NOT_FOUND`.',
+          md: 'The first option is to propagate. This function can\'t fix the problem, so it reports it and lets the caller decide. `esp_err_to_name` turns the code into text such as `ESP_ERR_NVS_NOT_FOUND`.',
         },
         {
           lines: '18-20',
-          md: 'Recover: a missing key on first boot is expected, so substitute a default. Note that `nvs_close` is called before the early return; a leaked handle is a resource leak.',
+          md: 'The second option is to recover. A missing key on first boot is expected, so we substitute a default. Notice that `nvs_close` is called before the early return. If it weren\'t, the handle would leak, and a leaked handle is a resource leak.',
         },
         {
           lines: '27',
-          md: '`ESP_ERROR_CHECK` prints the error, file and line and calls `abort()`, which resets the chip. Appropriate only when continuing is pointless.',
+          md: 'The third option is to abort. `ESP_ERROR_CHECK` prints the error, file and line and calls `abort()`, which resets the chip. That\'s appropriate only when continuing is pointless.',
         },
         {
           lines: '32',
-          md: 'On a 32-bit ESP target `uint32_t` is `unsigned long` on some toolchains, so `%u` with a cast (or `PRIu32` from `<inttypes.h>`) avoids a format warning.',
+          md: 'On a 32-bit ESP target `uint32_t` is `unsigned long` on some toolchains. Using `%u` with a cast (or `PRIu32` from `<inttypes.h>`) avoids a format warning.',
         },
       ],
     },
@@ -973,23 +984,27 @@ void app_main(void)
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**Wrapping everything in \`ESP_ERROR_CHECK\`.** Examples do it to stay short. In a product it converts every transient fault into a reboot: a sensor that fails to acknowledge once, a Wi-Fi network that is briefly absent. The device then appears to "randomly reset". Use it for initialisation that cannot fail in a working device, and handle runtime errors.`,
+      md: `**Wrapping everything in \`ESP_ERROR_CHECK\`.** Examples do it to stay short. In a product it turns every transient fault into a reboot: a sensor that fails to acknowledge once, a Wi-Fi network that's briefly absent. From the outside, the device then appears to "randomly reset". Use it for initialisation that can't fail in a working device, and handle runtime errors properly.`,
     },
 
-    `## Logging
+    `## Logging with levels and tags
 
-\`ESP_LOGE\`, \`ESP_LOGW\`, \`ESP_LOGI\`, \`ESP_LOGD\`, \`ESP_LOGV\` print error, warning, info, debug and verbose messages. Each takes a **tag** (a short string naming the module) and a printf-style format. A line looks like \`I (1234) cfg: interval 1000 ms\`: level, milliseconds since boot, tag, message.
+ESP-IDF gives you five logging macros: \`ESP_LOGE\`, \`ESP_LOGW\`, \`ESP_LOGI\`, \`ESP_LOGD\`, \`ESP_LOGV\`. They print error, warning, info, debug and verbose messages. Each takes a **tag** (a short string naming the module) and a printf-style format.
 
-Two filters apply. The **compile-time maximum level** (\`CONFIG_LOG_MAXIMUM_LEVEL\`, Info by default) removes more verbose calls from the binary entirely, format strings included. The **run-time level** can then be lowered per tag with \`esp_log_level_set("wifi", ESP_LOG_WARN)\`. A debug message that does not appear is usually compiled out, not broken.`,
+A line looks like \`I (1234) cfg: interval 1000 ms\`. Reading left to right, that's the level, the milliseconds since boot, the tag, and the message.
 
-    `## C++ on ESP-IDF
+Two filters decide which messages you see. The **compile-time maximum level** (\`CONFIG_LOG_MAXIMUM_LEVEL\`, Info by default) removes more verbose calls from the binary entirely, format strings included. The **run-time level** can then be lowered per tag with \`esp_log_level_set("wifi", ESP_LOG_WARN)\`.
 
-ESP-IDF compiles \`.cpp\` files with a modern C++ compiler and you may write components in C++. The caveats:
+So when a debug message doesn't appear, it's usually compiled out, not broken.`,
+
+    `## Writing C++ on ESP-IDF
+
+ESP-IDF compiles \`.cpp\` files with a modern C++ compiler, and you may write components in C++. There are four caveats:
 
 - \`app_main\` is called from C startup code, so in a \`.cpp\` file it must be declared \`extern "C" void app_main(void)\`. Without it the linker reports an undefined reference to \`app_main\`, because the C++ compiler has mangled the name.
-- **Exceptions and RTTI are disabled by default** to save flash and RAM. \`throw\` aborts, and \`dynamic_cast\`/\`typeid\` are unavailable, until you enable them in menuconfig. Check before pulling in a library that depends on either.
+- **Exceptions and RTTI are disabled by default** to save flash and RAM. Until you enable them in menuconfig, \`throw\` aborts, and \`dynamic_cast\`/\`typeid\` are unavailable. Check before you pull in a library that depends on either.
 - C-style designated initialisers (\`.mode = GPIO_MODE_OUTPUT\`) are allowed in C++20 only **in declaration order** and without skipping into nested designators freely. Config structs copied from C examples sometimes need their fields reordered.
-- Global objects with constructors run before \`app_main\`, when little of the system is ready. Do not touch drivers from a global constructor.`,
+- Global objects with constructors run before \`app_main\`, when little of the system is ready. Don't touch drivers from a global constructor.`,
 
     {
       t: 'predict',

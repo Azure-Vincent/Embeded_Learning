@@ -112,9 +112,11 @@ If \`python3 --version\` reports something older than 3.10, stop here. Upgrade U
     },
     {
       title: 'Give your user access to serial ports',
-      md: `Add yourself to \`dialout\`, then **log out of the desktop and back in** (or reboot). Open a new terminal and check that \`dialout\` appears. Do this now, before a board is involved, so that a permission problem cannot be confused with a cable problem later.
+      md: `Add yourself to \`dialout\`, then **log out of the desktop and back in** (or reboot). Open a new terminal and check that \`dialout\` appears in the list.
 
-If you do not use a Braille display, also remove \`brltty\`, which claims common USB serial chips on some Ubuntu releases.`,
+Do this now, before a board is involved. That way you can't confuse a permission problem with a cable problem later.
+
+If you don't use a Braille display, also remove \`brltty\`, which claims common USB serial chips on some Ubuntu releases.`,
       code: `sudo usermod -aG dialout "$USER"\n# log out and back in, then in a new terminal:\nid -nG\n\n# optional, if you have no Braille display:\nsudo apt remove brltty`,
       lang: 'bash',
       status: 'reviewed',
@@ -123,11 +125,11 @@ If you do not use a Braille display, also remove \`brltty\`, which claims common
       title: 'Install ESP-IDF',
       md: `Choose **one** route.
 
-**Route A, Installation Manager (the default since ESP-IDF v6.0).** When \`eim install\` finishes, it prints a \`source ".../activate_idf_<version>.sh"\` command. Copy that exact line into your notebook: it is how you activate the environment in every new terminal.
+**Route A, Installation Manager (the default since ESP-IDF v6.0).** When \`eim install\` finishes, it prints a \`source ".../activate_idf_<version>.sh"\` command. Copy that exact line into your notebook, because it's how you activate the environment in every new terminal.
 
 **Route B, legacy.** Clone the release and run its install script, then source \`export.sh\`.
 
-Either way, finish by running \`idf.py --version\` and \`echo $IDF_PATH\` in the activated terminal and recording both.`,
+Whichever route you take, finish by running \`idf.py --version\` and \`echo $IDF_PATH\` in the activated terminal, and record both outputs.`,
       blocks: [
         {
           t: 'code',
@@ -153,17 +155,19 @@ Either way, finish by running \`idf.py --version\` and \`echo $IDF_PATH\` in the
         {
           t: 'callout',
           kind: 'note',
-          md: `If a newer stable ESP-IDF than v6.1 exists when you do this lab, use the version its get-started guide names. Record the version you installed; later lessons will ask.`,
+          md: `If a newer stable ESP-IDF than v6.1 exists when you do this lab, use the version its get-started guide names. Record the version you installed, because later lessons will ask for it.`,
         },
       ],
     },
     {
       title: 'Copy hello_world, put it under Git, select your chip',
-      md: `Copy the example out of the ESP-IDF tree, create a repository with a \`.gitignore\` **before** the first build so build output is never committed, and select the target that matches the chip on your board (\`esp32\`, \`esp32s3\`, \`esp32c3\`, \`esp32c6\`). With no board, use \`esp32\`.
+      md: `There are three things to do in this step. Copy the example out of the ESP-IDF tree. Create a repository with a \`.gitignore\` **before** the first build, so that build output is never committed. Then select the target that matches the chip on your board (\`esp32\`, \`esp32s3\`, \`esp32c3\`, \`esp32c6\`). If you have no board, use \`esp32\`.
 
-Git refuses to commit until it knows your name and e-mail address, so the first two lines set them; skip them if \`git config --global user.name\` already prints a name. \`set-target\` writes the full configuration to a new file, \`sdkconfig\`, which \`git status --short\` should list as untracked (\`??\`). This lab commits it, so that the repository records every option the image was built with. If the later build adds other untracked files that are not build output (for example \`dependencies.lock\`), commit those too.
+Git refuses to commit until it knows your name and e-mail address, so the two \`git config\` lines set them. Skip them if \`git config --global user.name\` already prints a name.
 
-Before running \`set-target\`, predict: which cross-compiler will this choice select, Xtensa or RISC-V?`,
+\`set-target\` writes the full configuration to a new file, \`sdkconfig\`, and \`git status --short\` should list it as untracked (\`??\`). This lab commits it, so that the repository records every option the image was built with. If the later build adds other untracked files that aren't build output (for example \`dependencies.lock\`), commit those too.
+
+Before you run \`set-target\`, make a prediction: which cross-compiler will this choice select, Xtensa or RISC-V?`,
       code: `mkdir -p ~/esp\ncp -r $IDF_PATH/examples/get-started/hello_world ~/esp/\ncd ~/esp/hello_world\n\ngit config --global user.name  "Your Name"          # once per computer, if never done\ngit config --global user.email "you@example.com"\n\ngit init\nprintf 'build/\\nsdkconfig.old\\nmanaged_components/\\nbuild.log\\n' > .gitignore\ngit add .\ngit commit -m "Import ESP-IDF hello_world example unchanged"\n\nidf.py set-target esp32\ngit status --short\ngit add sdkconfig\ngit commit -m "Select target esp32"`,
       lang: 'bash',
       status: 'reviewed',

@@ -47,7 +47,7 @@ const lessons: Lesson[] = [
     title: 'Signals on a wire: serial communication basics',
     minutes: 35,
     summary:
-      'Parallel or serial, clocked or not, who may drive the line, and what the line does when nobody is talking.',
+      'The four things every link has to settle: parallel or serial, clocked or not, who may drive the line, and what the line does when nobody is talking.',
     skills: ['proto-line-states'],
     blocks: [
       `## What a serial link has to define

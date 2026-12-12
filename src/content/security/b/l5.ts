@@ -83,16 +83,18 @@ export default {
   title: 'Insecure bootloaders, update paths and exposed debug interfaces',
   minutes: 55,
   summary:
-    'The routes by which code and data get into and out of a product: what goes wrong when they are left open, and how to close and test them.',
+    'Every product has routes that carry code in and routes that can carry data out. We look at what goes wrong when one is left open, and how you close and test each of them.',
   skills: ['sec-b-update-review', 'sec-b-debug-lockdown'],
   blocks: [
-    `## What the weaknesses are
+    `## What the weaknesses are: paths left open
 
-Part A of this section explains how secure boot, signed updates, debug-port locking and flash encryption work. This lesson covers the specific ways those mechanisms are left incomplete, and how you find the gaps in your own design.
+Part A of this section explains how secure boot, signed updates, debug-port locking and flash encryption work. In this lesson we look at the specific ways those mechanisms get left incomplete, and at how you find the gaps in your own design.
 
-A mechanism can be present and still leave its path open. For example, an irrigation controller verifies an ECDSA signature on every update. Version 1.0.3 had a defect that exposed a diagnostic command which prints the key store, and version 1.4.2 removed it. With no version check, a unit running 1.4.2 still accepts the signed 1.0.3 image, so the defect can be brought back without breaking the signature scheme.
+You might expect that a product with signed updates has a safe update path. It doesn't follow. A mechanism can be present and still leave its path open.
 
-Every product has paths that carry code in and paths that can carry memory out. Each is a weakness when left unauthenticated:
+Here's an example. An irrigation controller verifies an ECDSA signature on every update. Version 1.0.3 had a defect: it exposed a diagnostic command that prints the key store. Version 1.4.2 removed that command. Now suppose the updater has no version check. A unit running 1.4.2 still accepts the 1.0.3 image, because that image carries a genuine signature. So the defect can be brought back, and nobody had to break the signature scheme to do it.
+
+That's one path and one gap. Every product has several paths that carry code in, and several that can carry memory out. Each one is a weakness when it's left unauthenticated:
 
 | Path | Weakness when open | CWE |
 |---|---|---|
@@ -104,31 +106,47 @@ Every product has paths that carry code in and paths that can carry memory out. 
 | UART console, test pads | shell or diagnostic commands | CWE-489 |
 | The flash chip itself | contents read directly | CWE-312 |
 
-## How they arise
+## How these gaps come about
 
-**Unverified stages.** At reset the core starts from a fixed address. Recall the boot sequence from the architecture section: on a Cortex-M the first two words of the vector table give the initial stack pointer and the reset handler. A bootloader that finds an application simply loads those two words from the application's table and jumps. Unless it first checks a signature over the application with a key it trusts, it will jump into anything that occupies the slot. The *chain of trust* is only as long as its first unverified link.
+None of these gaps needs a careless team. Each one has an ordinary cause, so let's take them in turn.
 
-**Verification that covers the wrong bytes.** The signature is checked over the body but the header (length, load address, version) is not signed; or the image is verified in a staging area and then a different copy is executed; or it is verified once at install time and never again at boot.
+**Unverified stages.** At reset the core starts from a fixed address. Recall the boot sequence from the architecture section: on a Cortex-M the first two words of the vector table give the initial stack pointer and the reset handler. A bootloader that finds an application loads those two words from the application's table and jumps.
 
-**Rollback.** A signature says "the vendor built this". It does not say "this is the current version". Every image the vendor ever signed stays valid forever unless the device keeps a minimum acceptable version in storage that an update cannot lower.
+Notice what that bootloader never asked: who put this application here? Unless it first checks a signature over the application, using a key it trusts, it will jump into anything that occupies the slot. Each stage vouching for the next is called the *chain of trust*, and the chain is only as long as its first unverified link.
 
-**Development keys and test signatures.** An engineering build accepts images signed with a test key that is in the source repository; the acceptance of that key ships.
+**Verification that covers the wrong bytes.** Here the check exists but looks at the wrong thing. There are three common forms:
 
-**Interfaces that were needed yesterday.** The debug port was essential during bring-up. The ROM serial bootloader is how the production line programs the part. The UART console is how field failures are diagnosed. Each is enabled by default on a blank chip, and each stays enabled unless closing it is an explicit, verified step in manufacturing. On Arm cores the debug access port can halt the processor and read any address the processor can, so an open SWD port makes every software check in this course irrelevant.
+- The signature is checked over the body, but the header (length, load address, version) isn't signed.
+- The image is verified in a staging area, and then a different copy is executed.
+- The image is verified once at install time and never again at boot.
 
-**Firmware is readable.** Images are distributed as update files, stored in external SPI flash that any programmer can read, and readable through any debug port left open. So anything compiled into the image (strings, keys, PINs, URLs, the code of every check) must be assumed known to an adversary. This is the reason for the rule from lesson 3: a secret that is the same in every image is not a secret.
+**Rollback.** A signature says "the vendor built this". It doesn't say "this is the current version". So every image the vendor ever signed stays valid forever, unless the device keeps a minimum acceptable version in storage that an update can't lower.
+
+**Development keys and test signatures.** During development, an engineering build accepts images signed with a test key, and that test key is in the source repository. The weakness appears when the acceptance of that key ships in the product.
+
+**Interfaces that were needed yesterday.** The debug port was essential during bring-up. The ROM serial bootloader is how the production line programs the part. The UART console is how field failures are diagnosed. Each of these is enabled by default on a blank chip, and each stays enabled unless closing it is an explicit, verified step in manufacturing.
+
+The debug port is the most serious of the three. On Arm cores the debug access port can halt the processor and read any address the processor can. So an open SWD port makes every software check in this course irrelevant.
+
+**Firmware is readable.** Think about where a firmware image ends up. It's distributed as an update file. It's stored in external SPI flash that any programmer can read. And it's readable through any debug port left open.
+
+So you have to assume an adversary knows anything compiled into the image: strings, keys, PINs, URLs, and the code of every check. This is the reason for the rule from lesson 3: a secret that is the same in every image is not a secret.
 
 ## How it appears on actual hardware
 
-- **ESP32 family.** Secure Boot V2 has the ROM verify the second-stage bootloader, which verifies the application; flash encryption protects the external flash contents. Both are off until enabled by programming eFuses (ESP-IDF security documentation; part A covers the procedure).
-- **MSPM0L2228** (2026 eCTF MCU). The NONMAIN boot configuration exposed in TI's SDK includes debug access (enabled, enabled with password, or disabled), SWD port enable, bootstrap-loader options, and mass-erase and factory-reset policy. These are configuration words programmed with the image. TI's technical reference manual (SLAU847F, sections 1.4.2 and 1.4.3) gives the semantics: three SWD security levels (no restrictions, which is the factory default; custom; SW-DP fully disabled); a ROM bootstrap loader on UART or I2C that is enabled by default and always requires a 256-bit password; and static write protection that an SWD mass erase or factory reset overrides unless those commands are password-protected or disabled. The boot configuration routine's own application check is a 32-bit CRC, which detects corruption and does not authenticate.
+Let's see what these settings look like on three chips you may meet.
+
+- **ESP32 family.** With Secure Boot V2, the ROM verifies the second-stage bootloader, which in turn verifies the application. Flash encryption protects the contents of the external flash. Both are off until you enable them by programming eFuses (ESP-IDF security documentation; part A covers the procedure).
+- **MSPM0L2228** (2026 eCTF MCU). The NONMAIN boot configuration exposed in TI's SDK includes debug access (enabled, enabled with password, or disabled), SWD port enable, bootstrap-loader options, and mass-erase and factory-reset policy. These are configuration words programmed with the image. TI's technical reference manual (SLAU847F, sections 1.4.2 and 1.4.3) gives the semantics. There are three SWD security levels: no restrictions, which is the factory default; custom; and SW-DP fully disabled. There is a ROM bootstrap loader on UART or I2C that is enabled by default and always requires a 256-bit password. And there is static write protection, which an SWD mass erase or factory reset overrides unless those commands are password-protected or disabled. One more detail matters here: the boot configuration routine's own application check is a 32-bit CRC, which detects corruption and does not authenticate.
 - **MAX78000** (2024 and 2025 eCTF MCU). Check the device user guide for its debug-lock and ROM bootloader options; this course has not verified them. (MITRE's 2025 rules do show that a serial boot ROM interface exists, entered by holding the UART0 RX and SWDCLK pads low at power-up.)
 
-In every case the pattern is the same: the secure setting exists, it is not the default, and some settings are irreversible, so teams postpone them, sometimes past shipment.
+In every case the pattern is the same. The secure setting exists, it isn't the default, and some settings are irreversible. That last point is why teams postpone them, sometimes past shipment.
 
 ## What an adversary gains
 
-- From **unauthenticated boot or update**: arbitrary code on the device, which means every key the device can use and every action it can take. Condition: access to the update channel or to the flash.
+For each weakness, here's what it gives an adversary and what they need in order to use it.
+
+- From **unauthenticated boot or update**: arbitrary code on the device. That means every key the device can use and every action it can take. Condition: access to the update channel or to the flash.
 - From **rollback**: the vulnerabilities of an old version, with a genuine signature. Condition: a copy of the old image, which update servers and archives provide.
 - From an **open debug port or serial bootloader**: the whole image and the RAM contents, including keys, and the ability to alter them. Condition: physical access to pads on the board.
 - From a **readable image**: every embedded secret, and a map of where to look for the other weaknesses in this half of the section.`,
@@ -145,43 +163,50 @@ In every case the pattern is the same: the secure setting exists, it is not the 
         {
           t: 'It finds the signature valid and installs 1.0.3, diagnostic command included',
           ok: true,
-          why: 'The signature answers "who built this", and the vendor did. Nothing in the check compares versions.',
+          why: 'The signature answers one question, "who built this?", and the vendor did build it. Nothing in the check compares versions, so the old image goes in.',
         },
         {
           t: 'It rejects the image because the signature has expired',
-          why: 'A signature is a mathematical relation between the image and the key and has no built-in lifetime. Expiry would need a trusted clock and a signed date, which small devices rarely have.',
+          why: "A signature is a mathematical relation between the image and the key, and it has no built-in lifetime. For a signature to expire, the device would need a trusted clock and a signed date, and small devices rarely have those.",
         },
         {
           t: 'It rejects the image because secure boot only allows the newest signed version to run',
-          why: 'Secure boot checks authenticity. Knowing which version is newest requires state that this device does not keep.',
+          why: "Secure boot checks authenticity. To know which version is newest, the device would have to keep some state about versions, and this device doesn't keep any.",
         },
         {
           t: 'It installs 1.0.3 but the removed command stays removed',
-          why: 'The command was removed by changing the code. The old image is the old code.',
+          why: 'The command was removed by changing the code. The old image is the old code, so whatever it contained comes back with it.',
         },
       ],
-      reveal: 'Try it on the simulated updater below: its catalogue contains several signed images.',
+      reveal:
+        'You can try this yourself on the simulated updater below. Its catalogue contains several signed images.',
     },
     widget(
       'vuln-device',
       { device: 'rollback-updater' },
       'The updater checks signatures correctly. Read the release notes of each image in the catalogue before deciding what to try, and note which of the rejected images are rejected for the right reason.',
     ),
-    `### Debrief
+    `### What the two simulations showed
 
-In the boot-chain simulation, with secure boot off the modified application simply ran: no stage asked a question. With it on, the stage *before* the modified one refused to continue, and a genuine older version still booted until anti-rollback was switched on.
+Start with the boot-chain simulation. With secure boot off, the modified application ran, because no stage asked a question. With secure boot on, the stage *before* the modified one refused to continue. A genuine older version, though, still booted until you switched anti-rollback on.
 
-The updater rejected the unsigned image and the image signed with the engineering key, as it should. It accepted an older release because "signed" was the only question it asked. The fix has two parts: the version must be inside the signed data, and the device must hold a minimum version that only moves up.
+The updater behaved the same way. It rejected the unsigned image and the image signed with the engineering key, as it should. It accepted an older release because "is it signed?" was the only question it asked.
 
-Now the other direction: what can be learned from an image.`,
+The fix has two parts. The version must be inside the signed data, and the device must hold a minimum version that only moves up.
+
+So far we've looked at code going in. Now let's look at the other direction: what can be learned from an image.`,
     widget(
       'firmware-inspector',
       { image: 'lockbox' },
       'A raw dump of a fictional keypad lock, as it would come from an update file or a flash chip. Predict first: which of the things this lock must keep secret will be readable without any disassembly? Then use the strings and hex views to complete the tasks.',
     ),
-    `The service credential was a string constant. No disassembly was needed. Compare with the \`updater\` image in the Workbench: it contains a *public* key, which is meant to be public, and finding it gives an adversary nothing, provided the device cannot be made to replace it.
+    `The service credential was a string constant, so you didn't need any disassembly to find it.
+
+Compare that with the \`updater\` image in the Workbench. It contains a *public* key. A public key is meant to be public, and finding it gives an adversary nothing, provided the device can't be made to replace it.
 
 ## How a team detects these
+
+You find these gaps in two ways: by asking questions of the design, and by testing a real unit.
 
 **Review questions:**
 
@@ -189,44 +214,44 @@ Now the other direction: what can be learned from an image.`,
 - Is the image verified at install time, at every boot, or both? Between verification and execution, can the bytes change?
 - Which keys does the release bootloader accept? Is any of them a development key?
 - Where is the minimum version stored? Can the update process, or a flash programmer, lower it? When is it raised?
-- List every physical interface, including unpopulated headers and test pads. For each: state in development, state in production, how the change is made, and how it is checked.
-- If a stranger had the complete firmware image, what would they learn that they should not?
+- List every physical interface, including unpopulated headers and test pads. For each one, write down its state in development, its state in production, how the change is made, and how it is checked.
+- If a stranger had the complete firmware image, what would they learn that they shouldn't?
 
 **Tests and measurements:**
 
 - Offer the device a modified image, an unsigned image, an image signed with the development key, a truncated image, and each previously released image.
-- On a production-configured unit of your own, attempt a debug connection and a ROM bootloader connection; both must fail in the way the vendor documents.
-- Run \`strings\` and an entropy scan over the release image; search for key-shaped constants.
-- Probe the console UART on a production unit: is there output at boot? Does it accept input?
+- On a production-configured unit of your own, attempt a debug connection and a ROM bootloader connection. Both must fail in the way the vendor documents.
+- Run \`strings\` and an entropy scan over the release image, and search for key-shaped constants.
+- Probe the console UART on a production unit. Is there output at boot? Does it accept input?
 
-## The defences
+## The defences, in the order they depend on each other
 
-Part A describes the mechanisms. The review checklist, in dependency order:
+Part A describes the mechanisms. Here they are as a review checklist. The order matters, because each item relies on the ones before it:
 
-1. **An immutable root** (ROM or write-protected first stage) holding or anchoring the verification key.
+1. **An immutable root** (ROM or a write-protected first stage) that holds or anchors the verification key.
 2. **Every stage verifies the next, every boot**, over header and body together.
-3. **Structural checks, then signature, then version**, and only then any use of the image:`,
+3. **Structural checks, then signature, then version**, and only after all three do you use the image for anything:`,
     code(UPDATE_CHECK, 'host-tested', {
       caption:
-        'Order of acceptance checks for an update image. Tested on the host with a stub sig_verify: bad magic, zero and oversized length, bad signature, older, equal and newer versions.',
+        'The order of the acceptance checks for an update image. This was tested on the host with a stub sig_verify, using bad magic, zero and oversized length, a bad signature, and older, equal and newer versions.',
       explain: [
         {
           lines: '26-28',
-          md: 'Length is bounded by the slot before it is used for anything, including the hash. An unbounded length would make the verifier itself read outside the image (lessons 1 and 2).',
+          md: "The length is bounded by the slot before it's used for anything, including the hash. Why so early? An unbounded length would make the verifier itself read outside the image (lessons 1 and 2).",
         },
         {
           lines: '29-31',
-          md: 'The signature covers the header as well as the body, so `version` and `length` are trustworthy after this line and not before.',
+          md: 'The signature covers the header as well as the body. So you can trust `version` and `length` after this line, and not before it.',
         },
         {
           lines: '32-34',
-          md: 'The rollback test uses the signed version. `min_version` comes from storage that an update cannot rewrite: one-time-programmable fuses or a protected flash region. Equal versions are accepted so that a unit can be re-flashed with the same release.',
+          md: "The rollback test uses the signed version. `min_version` comes from storage that an update can't rewrite: one-time-programmable fuses or a protected flash region. Equal versions are accepted so that you can re-flash a unit with the same release.",
         },
       ],
     }),
-    `4. **Raise the minimum version only after the new image has booted and confirmed itself.** Raising it at install time turns a bad release into a permanently dead unit.
-5. **Production keys only** in production bootloaders; fail the release build if a development key is present.
-6. **Close or authenticate every service interface** as a manufacturing step: debug port, ROM bootloader, console. Where field diagnosis is needed, prefer an authenticated unlock tied to the individual device (challenge-response, lesson 4) over a port left open.
+    `4. **Raise the minimum version only after the new image has booted and confirmed itself.** If you raise it at install time, a bad release becomes a permanently dead unit, because the unit can no longer go back to the image that worked.
+5. **Production keys only** in production bootloaders. Make the release build fail if a development key is present.
+6. **Close or authenticate every service interface** as a manufacturing step: debug port, ROM bootloader, console. Where you need field diagnosis, prefer an authenticated unlock tied to the individual device (challenge-response, lesson 4) over a port left open.
 7. **No secrets in the image.** Per-device secrets go into protected storage at provisioning. Encrypt external flash where the platform supports it, with a key that never leaves the chip.`,
     {
       t: 'callout',

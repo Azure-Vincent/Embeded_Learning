@@ -10,25 +10,33 @@ export default [
     title: 'DMA, ADC and DAC peripherals',
     minutes: 45,
     summary:
-      'Moving data without the CPU, and the digital side of analogue conversion: how a SAR converter spends its clock cycles and who tells it when to start.',
+      'How data gets moved without the CPU doing the work, and the digital side of analogue conversion: how a SAR converter spends its clock cycles and who tells it when to start.',
     skills: ['mcu-sk-dma-adc'],
     blocks: [
       `## Why data is moved without the CPU
 
-Direct memory access (DMA) moves data between a peripheral and memory without the CPU executing instructions for
-each item. It is used for fast, steady streams, where one interrupt per item costs too much processor time and one
-late interrupt loses data. For example, take an ADC that must sample a vibration sensor at 100 kHz and a UART that
-receives a 921,600 baud stream. With one interrupt per sample and one per byte, the CPU takes about 190,000
-interrupts a second. At roughly a microsecond of entry, exit and handler each, a fifth of the processor goes into
-moving single words from a register to an array, and one long critical section anywhere in the firmware loses data.
+In the interrupts lesson, the handler picked up each byte or sample as it arrived. That works well until the data
+comes in a fast, steady stream. Then one interrupt per item starts to cost real processor time, and a single late
+interrupt loses data.
+
+Let's put numbers on it. Take an ADC that must sample a vibration sensor at 100 kHz and a UART that receives a
+921,600 baud stream. With one interrupt per sample and one per byte, the CPU takes about 190,000 interrupts a
+second. Each one costs roughly a microsecond of entry, exit and handler, so a fifth of the processor goes into
+moving single words from a register to an array. And one long critical section anywhere in the firmware loses data.
+
+What you want is for the hardware to do the copying itself. That's **direct memory access (DMA)**: data moves
+between a peripheral and memory without the CPU executing instructions for each item.
+
 The second half of this lesson covers the digital side of the ADC and the DAC.`,
 
-      `## Theory: DMA
+      `## How a DMA controller works
 
-A **direct memory access (DMA) controller** is a small bus master. It is given a source address, a destination
-address, a count and a trigger. Each time the trigger fires (a peripheral saying "I have data" or "I need data"), the
-controller performs one read and one write on the bus by itself, adjusts the addresses, and decrements the
-count. The CPU is not interrupted until the count reaches zero, or half-way if you ask for that too.
+A **DMA controller** is a small bus master, meaning it can drive reads and writes on the bus the way the CPU does.
+You give it a source address, a destination address, a count and a trigger. Each time the trigger fires (a
+peripheral saying "I have data" or "I need data"), the controller performs one read and one write on the bus by
+itself, adjusts the addresses, and decrements the count.
+
+The CPU isn't interrupted until the count reaches zero, or half-way if you ask for that too.
 
 A channel's configuration is always the same handful of fields:
 
@@ -41,32 +49,40 @@ A channel's configuration is always the same handful of fields:
 | Trigger | "receive data available" | "conversion complete" |
 | Mode | circular, or one-shot | circular with half/full interrupts |
 
-**Circular mode** wraps the destination back to the start when the count runs out, giving a continuously filled ring
-buffer. With **half-transfer and transfer-complete interrupts** the firmware processes one half of the buffer while
-the hardware fills the other.
+The last row needs explaining. In one-shot mode the transfer stops when the count runs out. **Circular mode**
+wraps the destination back to the start instead, which gives you a ring buffer that the hardware fills
+continuously.
+
+Circular mode pairs with **half-transfer and transfer-complete interrupts**. One fires when the buffer is half
+full and the other when it's full, so your firmware can process one half of the buffer while the hardware fills
+the other.
 
 ### What it costs you
 
-DMA makes a second writer of memory that the compiler knows nothing about.
+DMA puts a second writer into your memory, and the compiler knows nothing about it. That has several
+consequences, and each one is a bug you can write without the compiler or any bounds check noticing.
 
-- **Ownership.** While a transfer is active, the buffer belongs to the hardware. Reading the half that is being
-  filled gives a mixture of old and new samples. Decide, for every buffer, which side owns which part at which time.
-- **Lifetime.** A buffer on the stack of a function that returns while DMA is still running becomes a hardware-driven
-  stack corruption. DMA buffers are static or otherwise outlive the transfer.
-- **Length.** The controller writes exactly *count* items. A count larger than the buffer is a buffer overflow that
-  no bounds check sees. On a system with no MMU it will overwrite whatever follows.
-- **Caches.** On cores with a data cache (Cortex-M7 class and above, application processors), the CPU may read a
-  stale cached copy of memory that DMA has changed, or DMA may transmit stale RAM because the new data is still in
-  the cache. Drivers must flush before a transmit and invalidate after a receive, and buffers must be aligned to
-  cache lines. The Cortex-M4 and M0+ in this course have no data cache, so the problem does not arise there; it
-  will arise on the next chip you use.
-- **Variable-length input.** DMA counts items, it does not know where a message ends. For UART reception combine it
-  with an idle-line or timeout interrupt, then compute how many bytes arrived from the remaining count.`,
+- **Ownership.** While a transfer is active, the buffer belongs to the hardware. If you read the half that is
+  being filled, you get a mixture of old and new samples. For every buffer, decide which side owns which part
+  at which time.
+- **Lifetime.** Suppose the buffer is on the stack of a function, and the function returns while DMA is still
+  running. The hardware keeps writing to that address, so you now have stack corruption driven by hardware.
+  DMA buffers have to be static, or otherwise outlive the transfer.
+- **Length.** The controller writes exactly *count* items. A count larger than the buffer is a buffer overflow
+  that no bounds check sees. On a system with no MMU it will overwrite whatever follows.
+- **Caches.** On cores with a data cache (Cortex-M7 class and above, application processors), the CPU may read
+  a stale cached copy of memory that DMA has changed. It works the other way too: DMA may transmit stale RAM
+  because the new data is still in the cache. Drivers must flush before a transmit and invalidate after a
+  receive, and buffers must be aligned to cache lines. The Cortex-M4 and M0+ in this course have no data cache,
+  so the problem doesn't arise there. It will arise on the next chip you use.
+- **Variable-length input.** DMA counts items. It doesn't know where a message ends. For UART reception,
+  combine it with an idle-line or timeout interrupt, then work out how many bytes arrived from the remaining
+  count.`,
 
       {
         t: 'ascii',
         caption:
-          'UART receive into a circular buffer by DMA. The CPU runs only at the half and full marks, and on idle.',
+          'DMA receiving UART bytes into a circular buffer. The CPU only runs at the half and full marks, and when the line goes idle.',
         text: R`   UART RX reg ──(trigger: byte ready)──► DMA ──► buf[0] buf[1] ... buf[31] | buf[32] ... buf[63]
                                                   └────── first half ──────┘ └──── second half ────┘
    half interrupt : CPU may read buf[0..31]   (hardware is writing buf[32..63])
@@ -78,27 +94,38 @@ DMA makes a second writer of memory that the compiler knows nothing about.
         t: 'callout',
         kind: 'decision',
         title: 'Polling, interrupt per item, or DMA?',
-        md: `- **Polling**: the data rate is low and the loop is fast, or simplicity matters most (bootloaders).
-- **Interrupt per item**: up to a few tens of kilohertz of events, or when each item needs a decision.
-- **DMA**: steady streams faster than that, or any stream where a single missed deadline corrupts the data (audio, ADC sampling, high-speed serial, driving LED strips).
+        md: `You now have three ways to get data in and out. Here's when each one fits:
+
+- **Polling**: use it when the data rate is low and the loop is fast, or when simplicity matters most (bootloaders).
+- **Interrupt per item**: good for up to a few tens of kilohertz of events, or when each item needs a decision.
+- **DMA**: for steady streams faster than that, or any stream where a single missed deadline corrupts the data (audio, ADC sampling, high-speed serial, driving LED strips).
+
 DMA is the hardest of the three to debug. Do not reach for it until the arithmetic says the interrupt version cannot work.`,
       },
 
-      `## Theory: the SAR ADC as a peripheral
+      `## The SAR ADC as a peripheral
 
-The electronics section covered references, resolution and quantisation. Here is what the converter does with its
-clock. Most MCU ADCs are **successive-approximation (SAR)** converters:
+The electronics section covered references, resolution and quantisation. Here we look at what the converter does
+with its clock, because that decides how you configure it.
 
-1. **Sample.** A switch connects the selected input pin to a small internal capacitor for the *sample time*.
-2. **Hold.** The switch opens; the capacitor's voltage is the thing to be measured.
-3. **Convert.** A binary search, one bit per ADC clock: an internal DAC is set to half scale and a comparator says
-   whether the held voltage is above or below it. That decides the top bit. Then three quarters or one quarter,
-   deciding the next bit, and so on. An N-bit result takes about N clock cycles.
-4. **Result.** The code is written to the data register and a "done" flag is set.`,
+Most MCU ADCs are **successive-approximation (SAR)** converters. A SAR converter finds the answer by trying
+values and narrowing down, in four steps:
+
+1. **Sample.** A switch connects the selected input pin to a small internal capacitor for a period called the
+   *sample time*.
+2. **Hold.** The switch opens. The voltage now sitting on the capacitor is the thing to be measured.
+3. **Convert.** This is a binary search, one bit per ADC clock. An internal DAC is set to half scale, and a
+   comparator says whether the held voltage is above or below it. That decides the top bit. Next the DAC tries
+   three quarters or one quarter, which decides the next bit, and so on. An N-bit result takes about N clock
+   cycles.
+4. **Result.** The code is written to the data register and a "done" flag is set.
+
+The table below follows one conversion through step 3.`,
 
       {
         t: 'ascii',
-        caption: 'A 4-bit successive approximation of 0.69 × Vref. Result 1011 = 11/16 = 0.6875.',
+        caption:
+          'A 4-bit successive approximation of an input at 0.69 × Vref. Each step keeps or drops one bit. The result is 1011 = 11/16 = 0.6875.',
         text: R`  step  trial code  DAC output   input >= DAC?   bit kept
   ────  ──────────  ───────────  ──────────────  ────────
    1     1000       0.5000 Vref   yes             1
@@ -109,34 +136,43 @@ clock. Most MCU ADCs are **successive-approximation (SAR)** converters:
 
       `### Sample time
 
-The sampling capacitor charges through the source's output resistance plus the internal switch resistance: an RC
-circuit. To settle within half an LSB of an N-bit converter the capacitor needs about (N + 1) × ln 2 time constants:
-roughly 9 τ for 12 bits. A high-impedance source (a 100 kΩ divider) with too short a sample time gives readings that
-are low, noisy, and that depend on which channel was converted *before*, because the capacitor still holds part of
-the previous channel's voltage. Fixes: lengthen the sample time, lower the source impedance, or add a capacitor at
-the pin much larger than the sampling capacitor.
+How long should step 1 last? The sampling capacitor charges through the source's output resistance plus the
+internal switch resistance. A resistance charging a capacitor is an RC circuit, so the voltage approaches its
+final value gradually, at a rate set by the time constant τ.
+
+To settle within half an LSB of an N-bit converter, the capacitor needs about (N + 1) × ln 2 time constants. For
+12 bits that's roughly 9 τ.
+
+Now picture a high-impedance source, such as a 100 kΩ divider, with too short a sample time. The capacitor never
+finishes charging. The readings come out low and noisy, and they depend on which channel was converted *before*,
+because the capacitor still holds part of the previous channel's voltage.
+
+There are three fixes: lengthen the sample time, lower the source impedance, or add a capacitor at the pin that
+is much larger than the sampling capacitor.
 
 ### Triggers and references
 
-- **Software trigger**: write a start bit, wait for done. The sample instant has the jitter of your code.
-- **Hardware trigger**: a timer event starts each conversion. The sample instants are exact to a clock cycle.
+Something has to tell the converter when to start, and something has to define what full scale means.
+
+- **Software trigger**: you write a start bit and wait for done. The sample instant has the jitter of your code.
+- **Hardware trigger**: a timer event starts each conversion, so the sample instants are exact to a clock cycle.
   Signal processing needs this. Pair it with DMA and the whole acquisition runs with no CPU involvement.
-- **Reference**: the code is a ratio to V_ref. A reference tied to the supply moves with the supply; an internal
-  or external reference does not. The MSPM0L2228 has a VREF module; whether to use it, the supply, or an external
-  reference is a board-level decision, and the available voltages are in the datasheet.
+- **Reference**: the code is a ratio to V_ref. A reference tied to the supply moves with the supply. An internal
+  or external reference does not. The MSPM0L2228 has a VREF module. Whether to use it, the supply, or an
+  external reference is a board-level decision, and the available voltages are in the datasheet.
 
 ### Platform notes
 
 - The MSPM0L2228 ADC is 12-bit, 1.68 Msps, with up to 26 external channels (TI datasheet SLASF94A, Features, p.1).
   The original ESP32 has two 12-bit SAR ADCs with 18 channels in total (ESP32 Series Datasheet v5.3, section 4.9.1).
 - The MAX78000 ADC resolution is a datasheet item this course has not verified (Analog Devices' site could not be
-  read when the facts were checked); look it up. The MSDK driver shows external inputs AIN0–AIN3.
+  read when the facts were checked), so look it up. The MSDK driver shows external inputs AIN0 to AIN3.
 - On the original ESP32, the pins of ADC2 cannot be used for conversions while Wi-Fi is in use, because the radio
-  uses that converter. Plan analogue inputs on ADC1.
-- A **DAC** is the reverse: a register value sets an output voltage, code / 2^N × V_ref. It is updated by
-  software or, for waveforms, by a timer trigger with DMA feeding samples from a table. The output is a weak source and
-  normally needs a buffer amplifier. Many MCUs have no DAC and use filtered PWM instead; check the device header's
-  peripheral list.`,
+  uses that converter. Plan your analogue inputs on ADC1.
+- A **DAC** is the reverse of an ADC: a register value sets an output voltage, code / 2^N × V_ref. You update it
+  from software or, for waveforms, from a timer trigger with DMA feeding samples from a table. The output is a
+  weak source and normally needs a buffer amplifier. Many MCUs have no DAC and use filtered PWM instead, so
+  check the device header's peripheral list.`,
 
       {
         t: 'predict',
@@ -144,49 +180,55 @@ the pin much larger than the sampling capacitor.
         choices: [
           {
             t: '1.5 V, the divider output, because an ADC input draws no current',
-            why: 'That would require the sampling capacitor to fully charge through 500 kΩ in a fraction of a microsecond.',
+            why: 'For that to happen, the sampling capacitor would have to charge fully through 500 kΩ in a fraction of a microsecond.',
           },
           {
             t: 'Less than 1.5 V, pulled toward the previous channel',
             ok: true,
-            why: "The capacitor starts at channel B's voltage and cannot charge through such a high source resistance within the sample window.",
+            why: "The capacitor starts at channel B's voltage, and it can't finish charging through such a high source resistance within the sample window.",
           },
           {
             t: "Exactly 0 V, because the capacitor keeps the previous channel's charge",
-            why: 'Some charge does flow during the sample window, so the reading moves part of the way toward the true value.',
+            why: 'Some charge does flow during the sample window, so the reading moves part of the way toward the true value. It does not stay where the previous channel left it.',
           },
         ],
         reveal:
-          'The source resistance seen by the ADC is the two divider resistors in parallel, 500 kΩ. With a sampling capacitance of a few picofarads plus pin capacitance, τ is several microseconds, and nine of those are needed. A 100 nF capacitor from the pin to ground acts as a charge reservoir and solves it, at the cost of slowing how fast the reading follows the rail.',
+          "Start with the resistance the ADC sees. From the pin, the two divider resistors are in parallel, so the source resistance is 500 kΩ. The sampling capacitance is a few picofarads plus pin capacitance, which makes τ several microseconds, and the capacitor needs nine of those to settle. The shortest sample time is nowhere near that. A 100 nF capacitor from the pin to ground acts as a charge reservoir and solves the problem. The cost is that the reading follows changes on the rail more slowly.",
       },
 
       {
         t: 'callout',
         kind: 'mistake',
-        title: 'Starting the next DMA transfer from a buffer the CPU is still reading',
-        md: 'One-shot DMA into a buffer, then "process" in main code while the completion handler has already restarted the transfer into the same buffer. Data changes under the processing code. Use two buffers and swap them, or circular mode with strict half ownership.',
+        title: 'Starting the next DMA transfer into a buffer the CPU is still reading',
+        md: 'The pattern looks like this: you run a one-shot DMA into a buffer, then "process" it in main code, but the completion handler has already restarted the transfer into the same buffer. The data changes under the processing code. Use two buffers and swap them, or use circular mode with strict ownership of each half.',
       },
 
       {
         t: 'exercise',
         prompt: `A 12-bit SAR ADC is driven from a source whose resistance, together with the internal switch, is 20 kΩ. The sampling capacitance is 10 pF. Using the rule of 9 time constants for 12-bit settling, what is the minimum sample time in microseconds?`,
         hints: [
-          'What kind of circuit do a resistance and the sampling capacitor form, and what single number describes how fast it settles?',
-          'τ = R × C = 20,000 Ω × 10 × 10⁻¹² F. Keep track of the powers of ten.',
-          'τ = 0.2 µs. The rule in the lesson says how many of these a 12-bit result needs.',
+          'What kind of circuit do a resistance and the sampling capacitor form together, and what single number describes how fast it settles?',
+          'The time constant is τ = R × C = 20,000 Ω × 10 × 10⁻¹² F. Keep track of the powers of ten as you multiply.',
+          'You should get τ = 0.2 µs. The rule in the lesson says how many of these a 12-bit result needs, so multiply by that.',
         ],
         answer: { type: 'number', value: 1.8, tol: 0.05, unit: 'µs' },
-        solution: `τ = 20 kΩ × 10 pF = 200 ns. 9 τ = **1.8 µs**. Choose the next sample-time setting above that. The capacitance and switch resistance for a real part are in the ADC section of its datasheet's electrical characteristics.`,
+        solution: `First find the time constant: τ = 20 kΩ × 10 pF = 200 ns. A 12-bit result needs nine of them, so 9 τ = **1.8 µs**. In practice you'd choose the next sample-time setting above that. For a real part, the capacitance and switch resistance are in the ADC section of its datasheet's electrical characteristics.`,
       },
 
-      `## Harder application
+      `## Putting it together: design the vibration-sensor acquisition
 
-Design the acquisition for the vibration-sensor example at the start of this lesson: 100 kHz sampling, processed in blocks of 256 samples. State the
-trigger source, the DMA mode, the buffer size, which interrupts are enabled, how many interrupts per second the CPU now
-takes, and how long the processing code has for each block before data is overwritten. (Timer compare event at
-100 kHz triggers the ADC; DMA in circular mode into a 512-sample static buffer; half and full interrupts; 100,000 / 256
-≈ 391 interrupts per second instead of 100,000; each block must be processed within 2.56 ms, the time the hardware
-takes to fill the other half.)`,
+Go back to the vibration-sensor example at the start of this lesson: 100 kHz sampling, processed in blocks of 256
+samples. Design the acquisition. State the trigger source, the DMA mode, the buffer size, which interrupts are
+enabled, how many interrupts per second the CPU now takes, and how long the processing code has for each block
+before data is overwritten. Try it before reading on.
+
+Here is one design that works:
+
+- A timer compare event at 100 kHz triggers the ADC, so the sample spacing is exact.
+- DMA runs in circular mode into a 512-sample static buffer. That's two blocks of 256.
+- The half and full interrupts are enabled, one per block.
+- The CPU now takes 100,000 / 256 ≈ 391 interrupts per second instead of 100,000.
+- Each block must be processed within 2.56 ms, which is the time the hardware takes to fill the other half.`,
     ],
     quiz: [
       {

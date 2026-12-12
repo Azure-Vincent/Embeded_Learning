@@ -126,32 +126,44 @@ export default {
   title: 'RTOS security: privilege, isolation and the system-call boundary',
   minutes: 55,
   summary:
-    'A classic RTOS runs every task in one address space with full privilege, so one compromised task is a compromised device. How MPU-backed task isolation, a validated system-call boundary, guarded stacks and a trimmed configuration limit the damage.',
+    'A classic RTOS runs every task in one address space with full privilege, so if one task is compromised, the whole device is. You\'ll see how MPU-backed task isolation, a validated system-call boundary, guarded stacks and a trimmed configuration limit the damage.',
   skills: ['def-b-partition-domains', 'def-b-syscall-validate', 'def-b-stack-protect'],
   blocks: [
     `## Why task boundaries are not security boundaries
 
-RTOS isolation is the use of the processor's privilege levels and its memory protection unit to separate tasks from each other and from the kernel. It limits what a defect in one task exposes. A classic RTOS build has none of it: every task runs in one address space with full privilege, so a memory-safety defect in any task exposes every asset on the device.
+We'll use one example device for the whole lesson, so let's meet it first. A battery-powered field node runs FreeRTOS on a Cortex-M4 with three application tasks:
 
-This lesson uses one example device throughout. A battery-powered field node runs FreeRTOS on a Cortex-M4 with three application tasks. The **sensor** task reads an I2C sensor and filters the samples. The **crypto** task holds the device key, in its static data, and computes a MAC over each report. The **comms** task frames reports for a radio module and parses the commands that come back.
+- The **sensor** task reads an I2C sensor and filters the samples.
+- The **crypto** task holds the device key, in its static data, and computes a MAC over each report.
+- The **comms** task frames reports for a radio module and parses the commands that come back.
 
-Take as the defect a comms parser that copies a length-prefixed field into a fixed buffer without checking the length, as in the *Memory-safety defects: buffer overflows* lesson in Embedded Security. The parser and the key are in different tasks with different stacks and different priorities. The question for this lesson is what, in the firmware as built, stops code running in the comms task from reading the crypto task's memory.
+Now give it a defect. Suppose the comms parser copies a length-prefixed field into a fixed buffer without checking the length, as in the *Memory-safety defects: buffer overflows* lesson in Embedded Security.
+
+The parser and the key are in different tasks, with different stacks and different priorities. That looks like separation. So here's the question for this lesson: in the firmware as built, what stops code running in the comms task from reading the crypto task's memory?
+
+In a classic RTOS build, the answer is nothing. Every task runs in one address space with full privilege, so a memory-safety defect in any task exposes every asset on the device.
+
+The fix has a name. **RTOS isolation** means using the processor's privilege levels and its memory protection unit to separate tasks from each other and from the kernel. It limits what a defect in one task exposes. The rest of this lesson is about how it works and what it leaves open.
 
 ## One address space, one privilege level
 
-In the RTOS section you built tasks as C functions, each with its own stack and a task control block (TCB), and let the kernel switch between them. That gives each task its own *flow of control*. It does not give each task its own *memory*. In a classic RTOS build:
+In the RTOS section you built tasks as C functions, each with its own stack and a task control block (TCB), and let the kernel switch between them. That gives each task its own *flow of control*. It doesn't give each task its own *memory*.
+
+Here's what a classic RTOS build looks like underneath:
 
 - every task, every interrupt handler and the kernel are linked into one image and share one set of addresses;
 - any code can form a pointer to any address and use it: another task's stack, a queue's storage, the TCB list the scheduler walks, a key in \`.data\`, a peripheral register;
 - all code runs at the processor's privileged level, so any code can mask interrupts, reprogram the clock, drive the flash controller or change the vector table.
 
-In such a build nothing stops the comms task from reading the key. Task boundaries are a scheduling concept, and a task's stack is private only by convention.
+So in such a build nothing stops the comms task from reading the key. Task boundaries are a scheduling concept, and a task's stack is private only by convention.
 
-This matters for robustness as well as security: a stray pointer in one task silently corrupts another, and the crash appears somewhere unrelated. For security it sets the size of every defect. With one address space, **the consequence of a memory-safety bug in the least important task equals the consequence of one in the most important task**. An adversary who gains control of the program counter in the comms task can, at mechanism level:
+This matters for robustness as well as security. A stray pointer in one task silently corrupts another, and the crash shows up somewhere unrelated.
+
+For security, it sets the size of every defect. With one address space, **the consequence of a memory-safety bug in the least important task equals the consequence of one in the most important task**. Think about an adversary who gains control of the program counter in the comms task. At mechanism level, here's what they can do:
 
 | Action | Why nothing stops it |
 |---|---|
-| Read the device key | It is ordinary RAM or flash at a known address in the same map |
+| Read the device key | It's ordinary RAM or flash at a known address in the same map |
 | Overwrite another task's stack or TCB | Kernel structures are ordinary RAM too |
 | Reprogram flash, including the update slot | The flash controller is a memory-mapped peripheral open to privileged code |
 | Stop the system or hide from it | Privileged code may mask interrupts and feed the watchdog |
@@ -161,19 +173,21 @@ The defences in Embedded Security (bounds checks, canaries, sanitizer-tested par
       t: 'callout',
       kind: 'note',
       title: 'What you already have',
-      md: `The *Debug port protection and memory protection* lesson in Embedded Security introduced the two Cortex-M privilege levels, the \`CONTROL.nPRIV\` bit, the SVC call gate and how MPU regions are programmed. This lesson does not repeat the register-level detail. It asks what an RTOS has to do with those mechanisms so that *tasks* are separated from each other and from the kernel.`,
+      md: `You've met the hardware side of this already. The *Debug port protection and memory protection* lesson in Embedded Security introduced the two Cortex-M privilege levels, the \`CONTROL.nPRIV\` bit, the SVC call gate and how MPU regions are programmed. I won't repeat the register-level detail here. This lesson asks what an RTOS has to do with those mechanisms so that *tasks* are separated from each other and from the kernel.`,
     },
     `## What an isolating RTOS adds
 
-Hardware gives two things: a privilege bit and a table of memory regions (the [[MPU]]). An RTOS with memory-protection support turns them into task isolation with four mechanisms.
+The hardware gives you two things: a privilege bit and a table of memory regions (the [[MPU]]). On their own they don't separate tasks. An RTOS with memory-protection support turns them into task isolation using four mechanisms, and each one builds on the one before.
 
-**1. Tasks run unprivileged.** The kernel, start-up code and interrupt handlers stay privileged. Application tasks run in unprivileged thread mode. An unprivileged task cannot write the MPU registers, cannot mask interrupts through the system registers and cannot reach the System Control Space; on Cortex-M an attempt raises a fault.
+**1. Tasks run unprivileged.** The kernel, start-up code and interrupt handlers stay privileged. Application tasks run in unprivileged thread mode. An unprivileged task can't write the MPU registers, can't mask interrupts through the system registers and can't reach the System Control Space. On Cortex-M an attempt raises a fault.
 
-**2. The memory map changes at every context switch.** You saw in the *Context switching* lesson that the kernel saves one task's registers and restores another's. An MPU-aware port does one more thing in the same handler: it loads the incoming task's set of regions into the MPU. While task A runs, task B's stack and data are simply not accessible. A few regions are common to all tasks (for example the code in flash, read-only and executable), a few belong to the kernel (privileged access only), and the rest are per task.
+**2. The memory map changes at every context switch.** You saw in the *Context switching* lesson that the kernel saves one task's registers and restores another's. An MPU-aware port does one more thing in the same handler: it loads the incoming task's set of regions into the MPU. So while task A runs, task B's stack and data aren't accessible at all.
 
-**3. Kernel objects are reached only through the kernel.** Queues, mutexes and TCBs live in privileged memory. A task cannot follow a pointer into them. It asks the kernel to act, through a [[System call]].
+Not every region changes. A few are common to all tasks (for example the code in flash, read-only and executable), a few belong to the kernel (privileged access only), and the rest are per task.
 
-**4. The kernel checks what it is asked.** The system-call handler is privileged and can touch everything, so it must decide for each request whether *this caller* is entitled to it. The section on the system-call boundary covers this check. It is where isolating designs most often fail.`,
+**3. Kernel objects are reached only through the kernel.** Queues, mutexes and TCBs live in privileged memory, so a task can't follow a pointer into them. It has to ask the kernel to act on its behalf, and the way it asks is a [[System call]].
+
+**4. The kernel checks what it's asked.** The system-call handler is privileged and can touch everything. That means it has to decide, for each request, whether *this caller* is entitled to it. We'll come to this check in the section on the system-call boundary. It's where isolating designs most often fail.`,
     {
       t: 'ascii',
       text: `
@@ -199,39 +213,43 @@ Hardware gives two things: a privilege bit and a table of memory regions (the [[
  On the next context switch the kernel reloads the per-task regions,
  and a different set of rows becomes accessible.`,
       caption:
-        "The same physical memory, seen through one task's MPU regions. The layout is illustrative; real addresses come from your linker script.",
+        "This is the same physical memory, seen through one task's MPU regions. The layout is illustrative. Real addresses come from your linker script.",
     },
-    `### What isolation does not do
+    `### What isolation doesn't do
 
-It does not remove the bug, and it does not take away the task's *legitimate* authority. A compromised comms task can still send anything it likes to the radio and can still make every system call the comms task is allowed to make. Isolation converts "the adversary owns the device" into "the adversary owns one task". How bad that is depends on how the work is divided between tasks, a design decision practised in the worked example below.
+Isolation doesn't remove the bug, and it doesn't take away the task's *legitimate* authority. A compromised comms task can still send anything it likes to the radio, and it can still make every system call the comms task is allowed to make.
 
-An MPU also differs from the [[MMU]] of an application processor. An MPU restricts access inside one shared address space using a small number of regions (often 8 or 16; the device's reference manual states how many). It does not give each task its own virtual addresses. The region count is a hard budget that shapes the design.
+What isolation does is convert "the adversary owns the device" into "the adversary owns one task". How bad that is depends on how you divide the work between tasks. That's a design decision, and you'll practise it in the worked example below.
 
-## How it appears in real kernels
+One more limit to keep in mind: an MPU isn't the [[MMU]] of an application processor. An MPU restricts access inside one shared address space using a small number of regions (often 8 or 16; the device's reference manual states how many). It doesn't give each task its own virtual addresses. The region count is a hard budget, and it shapes the design.
 
-**FreeRTOS.** The kernel is supplied with separate MPU ports for Cortex-M cores that have an MPU, alongside the ordinary ports. With an MPU port:
+## How isolation appears in real kernels
 
-- a task is created with \`xTaskCreateRestricted()\`, which takes a \`TaskParameters_t\` structure holding the task's stack buffer and a short array of memory regions with their access rights;
-- a task is privileged only if \`portPRIVILEGE_BIT\` is ORed into its priority. A privileged task can drop to unprivileged and cannot return;
-- kernel code and data are placed in dedicated linker sections (the kernel sources mark them \`PRIVILEGED_FUNCTION\` and \`PRIVILEGED_DATA\`) which the port covers with privileged-only regions. Your linker script has to provide those sections and the symbols the port expects;
+**FreeRTOS.** The kernel is supplied with separate MPU ports for Cortex-M cores that have an MPU, alongside the ordinary ports. With an MPU port, four things change:
+
+- you create a task with \`xTaskCreateRestricted()\`, which takes a \`TaskParameters_t\` structure holding the task's stack buffer and a short array of memory regions with their access rights;
+- a task is privileged only if \`portPRIVILEGE_BIT\` is ORed into its priority. A privileged task can drop to unprivileged and can't return;
+- kernel code and data are placed in dedicated linker sections (the kernel sources mark them \`PRIVILEGED_FUNCTION\` and \`PRIVILEGED_DATA\`), which the port covers with privileged-only regions. Your linker script has to provide those sections and the symbols the port expects;
 - API functions called from unprivileged tasks go through wrapper functions that enter the kernel through the SVC exception.
 
-The number of per-task regions, the names of the access flags and the behaviour of the wrappers differ between the ARMv7-M and ARMv8-M ports and between kernel versions. Recent kernels strengthened the boundary (opaque handles in place of kernel pointers, a separate stack for system calls, optional per-task access control for kernel objects). Read the MPU pages of the FreeRTOS documentation and \`include/mpu_wrappers.h\` for the version you build, and do not assume that an old tutorial describes it.`,
+The details vary. The number of per-task regions, the names of the access flags and the behaviour of the wrappers differ between the ARMv7-M and ARMv8-M ports and between kernel versions. Recent kernels strengthened the boundary (opaque handles in place of kernel pointers, a separate stack for system calls, optional per-task access control for kernel objects).
+
+So read the MPU pages of the FreeRTOS documentation and \`include/mpu_wrappers.h\` for the version you build, and don't assume that an old tutorial describes it.`,
     code(RESTRICTED_TASK, 'reviewed', {
       caption:
-        'Creating an unprivileged FreeRTOS task with two private regions. Written against the FreeRTOS documentation for the ARMv7-M MPU ports; not compiled or run here. `comms_task`, `RADIO_UART_BASE` and `comms_private_ram` are placeholders, and the ARMv8-M ports use different region flags.',
+        'This creates an unprivileged FreeRTOS task with two private regions. It was written against the FreeRTOS documentation for the ARMv7-M MPU ports and has not been compiled or run here. `comms_task`, `RADIO_UART_BASE` and `comms_private_ram` are placeholders, and the ARMv8-M ports use different region flags.',
       explain: [
         {
           lines: '4-6',
-          md: 'With an MPU port the stack is supplied by you, not taken from the heap, because the port wraps an MPU region around exactly this buffer. On ARMv7-M a region must be a power of two in size and aligned to that size, hence the alignment attribute.',
+          md: 'With an MPU port you supply the stack yourself, and it is not taken from the heap. The reason is that the port wraps an MPU region around exactly this buffer. On ARMv7-M a region must be a power of two in size and aligned to that size, which is why the alignment attribute is there.',
         },
         {
           lines: '16',
-          md: 'The privilege decision is one bit in the priority field. Leaving it out is the secure default; adding it "to make a fault go away" hands the task the whole device.',
+          md: 'The whole privilege decision is one bit in the priority field. Leaving it out is the secure default. If you add it "to make a fault go away", you hand the task the whole device.',
         },
         {
           lines: '20-21',
-          md: 'Each row is loaded into the MPU when this task is switched in and removed when it is switched out. The task can reach its own 4 KB of data and one peripheral. Both are marked never-execute, so bytes received from the radio cannot be run as code.',
+          md: 'Each row is loaded into the MPU when this task is switched in and removed when it is switched out. So the task can reach its own 4 KB of data and one peripheral. Both are marked never-execute, which means bytes received from the radio cannot be run as code.',
         },
         {
           lines: '22',
@@ -239,19 +257,23 @@ The number of per-task regions, the names of the access flags and the behaviour 
         },
       ],
     }),
-    `**Zephyr.** Zephyr calls the same idea *user mode* and enables it with \`CONFIG_USERSPACE\` on architectures that support it. A thread created with the \`K_USER\` option runs unprivileged. Three concepts from its documentation are worth knowing by name:
+    `**Zephyr.** Zephyr calls the same idea *user mode* and enables it with \`CONFIG_USERSPACE\` on architectures that support it. A thread created with the \`K_USER\` option runs unprivileged. Three concepts from its documentation are worth knowing by name, and you'll recognise each from the four mechanisms above:
 
 - **Kernel object permissions.** A user thread may only use a kernel object (a semaphore, a queue, a device driver instance) if it has been granted access to that object, for example with \`k_object_access_grant()\`. Every system call checks the grant.
-- **Memory domains.** A domain is a set of memory partitions; threads are added to a domain and can reach only its partitions and their own stack.
-- **Verified system calls.** Each system call has an implementation function and a separate verification function that validates the arguments of a user-mode caller before calling the implementation. The build system generates the marshalling code.
+- **Memory domains.** A domain is a set of memory partitions. Threads are added to a domain and can reach only its partitions and their own stack.
+- **Verified system calls.** Each system call has an implementation function and a separate verification function. The verification function validates the arguments of a user-mode caller before calling the implementation. The build system generates the marshalling code.
 
-**Not every port isolates.** Many FreeRTOS deployments use the ordinary non-MPU port. In the ESP-IDF configuration used in the RTOS section of this course, application tasks share one privilege level; check the ESP-IDF documentation for the memory-protection features your particular chip offers. Cortex-M0+ parts may or may not include an MPU. Whether isolation is available is a property of chip, port and configuration together, and it belongs in the hardware selection discussion, not at the end of the project.
+**Not every port isolates.** Many FreeRTOS deployments use the ordinary non-MPU port. In the ESP-IDF configuration used in the RTOS section of this course, application tasks share one privilege level. Check the ESP-IDF documentation for the memory-protection features your particular chip offers. Cortex-M0+ parts may or may not include an MPU.
+
+So whether isolation is available depends on the chip, the port and the configuration together. That makes it a question for the hardware selection discussion. If you leave it to the end of the project, the answer may already be fixed.
 
 ## The system call is the boundary
 
-Once tasks are unprivileged, every request to the kernel crosses a trust boundary in the sense of the *Embedded threat modelling* lesson: data flows from less trusted code to more trusted code. The kernel side runs with full privilege, so it can read and write anywhere. If it uses a caller's arguments without checking them, the caller borrows that privilege. The classic name for this is the [[Confused deputy]].
+Once tasks are unprivileged, every request to the kernel crosses a trust boundary in the sense of the *Embedded threat modelling* lesson: data flows from less trusted code to more trusted code.
 
-Three kinds of argument need three kinds of check:
+Why does that matter so much here? The kernel side runs with full privilege, so it can read and write anywhere. If it uses a caller's arguments without checking them, the caller borrows that privilege. The classic name for this is the [[Confused deputy]]: privileged code tricked into using its own authority for a less privileged caller.
+
+A system call usually carries three kinds of argument, and each needs its own kind of check:
 
 | Argument | What a hostile task passes | What the kernel must do |
 |---|---|---|
@@ -259,20 +281,20 @@ Three kinds of argument need three kinds of check:
 | **Pointer** (a buffer to read from or write to) | The address of the key, of a TCB, of a peripheral register | Check that the whole range lies inside memory the *calling task* may access for that direction (read or write) |
 | **Length or count** | A huge value, zero, or one chosen so that \`pointer + length\` wraps | Bound it against the object's size, and do the range check without forming a sum that can overflow (the *Integer overflows and length handling* lesson) |
 
-A fourth problem is timing. If the kernel checks a buffer and then reads it again later, something else may have changed it in between: another task that shares the memory, or an interrupt. Copy the data into kernel memory once, validate the copy and use only the copy.
+There's a fourth problem, and it's about timing. If the kernel checks a buffer and then reads it again later, something else may have changed it in between: another task that shares the memory, or an interrupt. The answer is to copy the data into kernel memory once, validate the copy and use only the copy.
 
-The following worked example shows the checks for one call. It is a plain-C model that you can compile on your computer; a real kernel takes the caller's regions from the TCB.`,
+The worked example below shows the checks for one call. It's a plain-C model that you can compile on your computer. A real kernel takes the caller's regions from the TCB.`,
     code(SYSCALL_CHECK, 'host-tested', {
       caption:
-        'A model of the kernel side of a queue-send system call, with the range check written so that it cannot wrap. Compiled with gcc -Wall -Wextra -std=c11 and run on the host with boundary and hostile arguments (last byte of a region, one past the end, a pointer into kernel memory, a length of SIZE_MAX, unissued and unpermitted handles).',
+        'This is a model of the kernel side of a queue-send system call, with the range check written so that it cannot wrap. It was compiled with gcc -Wall -Wextra -std=c11 and run on the host with boundary and hostile arguments (last byte of a region, one past the end, a pointer into kernel memory, a length of SIZE_MAX, unissued and unpermitted handles).',
       explain: [
         {
           lines: '14-32',
-          md: 'The question asked is "may this *task* touch these bytes", not "is this a valid address". The kernel itself could access the key; the test is against the caller\'s regions only.',
+          md: 'Look at which question this function asks. It asks "may this *task* touch these bytes", which is a different question from "is this a valid address". The kernel itself could access the key, so the test is made against the caller\'s regions only.',
         },
         {
           lines: '26-29',
-          md: 'The offset into the region is computed by subtraction after establishing `addr >= base`, and the length is compared with the space remaining. There is no `addr + len` anywhere, so a length near the maximum cannot wrap to a small value.',
+          md: 'The code first establishes `addr >= base`, then computes the offset into the region by subtraction, and then compares the length with the space remaining. There is no `addr + len` anywhere, so a length near the maximum cannot wrap to a small value.',
         },
         {
           lines: '48-50',
@@ -280,11 +302,11 @@ The following worked example shows the checks for one call. It is a plain-C mode
         },
         {
           lines: '51-54',
-          md: 'Authorisation: the queue exists and this task is on its list of permitted senders. Without this, any task could inject messages into any queue it could guess the number of.',
+          md: 'This is the authorisation step: the queue exists, and this task is on its list of permitted senders. Without it, any task could inject messages into any queue whose number it could guess.',
         },
         {
           lines: '55-62',
-          md: "Only after the handle, the size and the pointer have each passed does the privileged copy happen. The message now lives in kernel memory; later changes to the task's buffer do not affect it.",
+          md: "The privileged copy happens only after the handle, the size and the pointer have each passed. The message now lives in kernel memory, so later changes to the task's buffer do not affect it.",
         },
       ],
     }),
@@ -292,23 +314,27 @@ The following worked example shows the checks for one call. It is a plain-C mode
       t: 'callout',
       kind: 'mistake',
       title: 'Validating in the wrapper the task calls',
-      md: `A common design puts the argument checks in the convenient library function that tasks link against (\`queue_send()\` in the application's own address range) and lets the privileged handler trust what arrives. Compromised code does not call your wrapper. It executes the SVC instruction directly with registers of its choosing. Every check that protects the kernel has to run on the privileged side of the exception, on values the unprivileged side can no longer change.`,
+      md: `A common design puts the argument checks in the convenient library function that tasks link against (\`queue_send()\` in the application's own address range) and lets the privileged handler trust what arrives.
+
+The trouble is that compromised code doesn't call your wrapper. It executes the SVC instruction directly, with registers of its choosing. So every check that protects the kernel has to run on the privileged side of the exception, on values the unprivileged side can no longer change.`,
     },
-    `## Stacks: detection and guard regions
+    `## Stacks: detecting an overflow and guarding against it
 
-Each task has its own stack, sized by you when the task is created. If the task uses more than that (deep call chains, a large local array, the exception frame that the core pushes when an interrupt arrives at the deepest point), the stack pointer moves past the end of the buffer and the task writes over whatever the linker or the heap placed next to it. In an unprotected system that neighbour may be another task's stack or a kernel structure, and the failure appears later, somewhere else. From a security point of view an input that controls recursion depth or a variable-length local array gives an adversary a write outside the task's own data.
+Each task has its own stack, and you choose its size when you create the task. What happens if the task uses more than that? It can happen through deep call chains, a large local array, or the exception frame that the core pushes when an interrupt arrives at the deepest point. The stack pointer moves past the end of the buffer, and the task writes over whatever the linker or the heap placed next to it.
 
-There are three levels of defence. They differ in *when* they notice.
+In an unprotected system that neighbour may be another task's stack or a kernel structure, and the failure appears later, somewhere else. That's the robustness problem. The security problem is that an input which controls recursion depth, or the size of a variable-length local array, gives an adversary a write outside the task's own data.
+
+There are three levels of defence. The thing to compare is *when* each one notices.
 
 | Method | How it works | What it misses |
 |---|---|---|
-| **High-water mark** | The stack is filled with a known pattern at creation; a debug call reports how much was never overwritten (\`uxTaskGetStackHighWaterMark()\` in FreeRTOS, which you used in the RTOS lab) | It is a measurement for sizing during development. It detects nothing at run time |
-| **Software check at the context switch** | The kernel inspects the outgoing task's stack pointer, or the pattern in the last bytes of its stack, and calls a hook (\`configCHECK_FOR_STACK_OVERFLOW\` and \`vApplicationStackOverflowHook()\` in FreeRTOS; Zephyr has a comparable stack sentinel option) | It runs *after* the overflow. The damage is done, the system may crash before the next switch, and a write that jumps over the checked bytes is not seen |
+| **High-water mark** | The stack is filled with a known pattern at creation; a debug call reports how much was never overwritten (\`uxTaskGetStackHighWaterMark()\` in FreeRTOS, which you used in the RTOS lab) | It's a measurement for sizing during development. It detects nothing at run time |
+| **Software check at the context switch** | The kernel inspects the outgoing task's stack pointer, or the pattern in the last bytes of its stack, and calls a hook (\`configCHECK_FOR_STACK_OVERFLOW\` and \`vApplicationStackOverflowHook()\` in FreeRTOS; Zephyr has a comparable stack sentinel option) | It runs *after* the overflow. The damage is done, the system may crash before the next switch, and a write that jumps over the checked bytes isn't seen |
 | **Hardware guard** | A [[Guard region]] with no access rights sits at the stack limit, or the core compares the stack pointer with a limit register on every change (ARMv8-M stack limit registers, where the core has them) | Very little: the first access beyond the limit faults before memory is corrupted. A single large jump past a small guard region can still land beyond it |
 
-With an MPU port and per-task regions you get the hardware behaviour almost for free: memory below the task's stack is not in its map. FreeRTOS's own documentation describes the software check as a development aid; treat it that way. Zephyr selects hardware stack protection through its configuration system (see \`CONFIG_HW_STACK_PROTECTION\` in its documentation).
+With an MPU port and per-task regions you get the hardware behaviour almost for free, because memory below the task's stack isn't in its map. FreeRTOS's own documentation describes the software check as a development aid, and you should treat it that way. Zephyr selects hardware stack protection through its configuration system (see \`CONFIG_HW_STACK_PROTECTION\` in its documentation).
 
-Whichever method detects the overflow, decide what the handler does. In a release build the safe reaction is to record the task and the faulting address in a few bytes of non-volatile or retained memory, then reset. Do not try to continue: the task's state is unknown.`,
+Whichever method detects the overflow, you still have to decide what the handler does. In a release build the safe reaction is to record the task and the faulting address in a few bytes of non-volatile or retained memory, then reset. Do not try to continue: the task's state is unknown.`,
     {
       t: 'predict',
       q: 'A task has a 512-byte stack. A function called near the bottom of the stack declares a 600-byte local array and writes only to the first 16 bytes of it (the lowest addresses), then returns. The system uses the software check that inspects the last 20 bytes of the stack for the fill pattern at each context switch. No context switch happens while the function runs. What does the check report?',
@@ -316,29 +342,29 @@ Whichever method detects the overflow, decide what the handler does. In a releas
         {
           t: 'Nothing: the write landed beyond the stack, and the pattern bytes were skipped',
           ok: true,
-          why: "Declaring the array only moves the stack pointer; the bytes actually written are far below the stack's end, in a neighbour's memory. The pattern at the stack limit is intact and the stack pointer is back in range by the time the kernel looks.",
+          why: "Declaring the array only moves the stack pointer. The bytes that were written are far below the stack's end, in a neighbour's memory. So the pattern at the stack limit is intact, and the stack pointer is back in range by the time the kernel looks.",
         },
         {
           t: 'An overflow, because the stack pointer went below the stack limit while the function ran',
-          why: 'The kernel examines the stack only when it switches the task out. A pointer excursion that has ended by then leaves no trace in the stack pointer.',
+          why: 'The kernel only examines the stack when it switches the task out. If the stack pointer went out of range and came back before then, it leaves no trace for the kernel to see.',
         },
         {
           t: 'An overflow, because any write below the stack limit destroys the fill pattern',
-          why: 'Only writes that touch the particular bytes being checked change them. A large local array can step over those bytes entirely.',
+          why: 'A write only changes the pattern if it touches the particular bytes being checked. A large local array can step over those bytes entirely.',
         },
         {
           t: 'Nothing, and nothing was harmed, because the array was never fully used',
-          why: 'Sixteen bytes were written to memory that belongs to something else. Unused parts of the array are harmless; the used part is the corruption.',
+          why: "Sixteen bytes were written to memory that belongs to something else. The unused parts of the array are harmless, but the used part is the corruption.",
         },
       ],
       reveal:
-        "This is the gap between detecting an overflow and preventing one. Notice that a narrow guard region directly below the stack would have been stepped over as well, since the write landed some 600 bytes down. Two mechanisms do catch it: a per-task memory map in which nothing outside the task's own stack and data is accessible, so the write faults wherever it lands, and a stack limit register (on cores that have one), which faults when the stack pointer itself is moved below the limit.",
+        "This is the gap between detecting an overflow and preventing one. Notice that a narrow guard region directly below the stack would have been stepped over as well, because the write landed some 600 bytes down. Two mechanisms do catch it. The first is a per-task memory map in which nothing outside the task's own stack and data is accessible, so the write faults wherever it lands. The second is a stack limit register (on cores that have one), which faults when the stack pointer itself is moved below the limit.",
     },
     `## Worked example: partitioning the field node
 
-This example partitions the field node described at the start of the lesson. Assume a Cortex-M4 whose MPU has eight regions and an RTOS port that leaves each task three regions of its own in addition to its stack (check your port; this number is the constraint you design to). ${SCOPE}
+Let's partition the field node from the start of the lesson. Assume a Cortex-M4 whose MPU has eight regions, and an RTOS port that leaves each task three regions of its own in addition to its stack. Check your own port for this number, because it's the constraint you design to. ${SCOPE}
 
-**Step 1: list the assets and who needs them.**
+**Step 1: list the assets and who needs them.** You can't decide who gets access until you know what there is to protect.
 
 | Asset | Needed by | Why |
 |---|---|---|
@@ -348,11 +374,18 @@ This example partitions the field node described at the start of the lesson. Ass
 | Flash controller, clock and watchdog configuration | nobody at run time | changed only at start-up or by an update service |
 | Kernel objects (queues, TCBs) | kernel | tasks use them only through system calls |
 
-**Step 2: rank the tasks by exposure.** The comms task parses bytes from outside the device, so it is the most likely to be compromised. The sensor task parses data from a bus an adversary with physical access could drive (the bus lessons in Protocols). The crypto task receives only fixed-size messages from the other two.
+**Step 2: rank the tasks by exposure.** Which task is an adversary most likely to get into? The comms task parses bytes from outside the device, so it's the most likely to be compromised. The sensor task parses data from a bus that an adversary with physical access could drive (the bus lessons in Protocols). The crypto task receives only fixed-size messages from the other two.
 
-**Step 3: decide the data flows.** Tasks exchange data by value through queues: sensor to crypto (a sample record), crypto to comms (a report with its MAC), comms to crypto (a received command and its tag), crypto to sensor (a verified command such as "change the sampling period"). Because queues copy, no two tasks need to share memory.
+**Step 3: decide the data flows.** Tasks exchange data by value through queues. There are four flows:
 
-**Step 4: write the access matrix.**
+- sensor to crypto (a sample record);
+- crypto to comms (a report with its MAC);
+- comms to crypto (a received command and its tag);
+- crypto to sensor (a verified command such as "change the sampling period").
+
+Because queues copy, no two tasks need to share memory.
+
+**Step 4: write the access matrix.** Now put the first three steps together: one row per memory region, one column per domain.
 
 | Memory region | sensor | comms | crypto | privileged (kernel, start-up, fault handlers) |
 |---|---|---|---|---|
@@ -367,40 +400,52 @@ This example partitions the field node described at the start of the lesson. Ass
 | Hardware crypto accelerator and random number generator | none | none | read/write | read/write |
 | Flash controller, clocks, watchdog | none | none | none | read/write |
 
-**Step 5: check the budget.** The crypto task needs its data, the key page and the accelerator: three per-task regions, exactly the budget. The comms and sensor tasks need two each. If a task needed five, you would have to merge regions (placing two peripherals in one region exposes everything between them), move a function into another task, or put the access behind a system call.
+**Step 5: check the budget.** Count the per-task regions each task needs. The crypto task needs its data, the key page and the accelerator. That's three per-task regions, exactly the budget. The comms and sensor tasks need two each.
 
-**Step 6: read off what a compromise buys.** With this matrix a compromised comms task cannot read the key, cannot write flash and cannot touch the sensor bus. It can send arbitrary frames, and it can put arbitrary messages on the comms to crypto queue.`,
+What if a task needed five? You'd have three options: merge regions (but placing two peripherals in one region exposes everything between them), move a function into another task, or put the access behind a system call.
+
+**Step 6: read off what a compromise buys.** With this matrix a compromised comms task can't read the key, can't write flash and can't touch the sensor bus. It can still send arbitrary frames, and it can put arbitrary messages on the comms to crypto queue.`,
     {
       t: 'callout',
       kind: 'decision',
       title: 'Should the crypto task be privileged?',
-      md: `A common instinct is to make the task that holds the key privileged "because it is the trusted one". Privilege is permission to bypass the MPU and says nothing about trust. A privileged crypto task with a bug in its message handling exposes the kernel, the flash controller and every other task. Keeping it unprivileged with *exclusive* access to the key region gives it exactly what its job needs. The same reasoning applies to drivers: a driver task that needs one peripheral gets one peripheral region, not privilege. Reserve privileged execution for the kernel, the fault handlers and a small service that performs operations no task should hold directly, such as flash writes during an update. Isolation has a cost: more regions to budget, system-call overhead on each kernel service, and linker-script work. On a product whose only assets are public sensor readings that cost may not be justified; on one holding a key shared with a fleet it is.`,
+      md: `A common instinct is to make the task that holds the key privileged "because it is the trusted one". But privilege is permission to bypass the MPU, and it says nothing about trust. A privileged crypto task with a bug in its message handling exposes the kernel, the flash controller and every other task.
+
+Keep it unprivileged with *exclusive* access to the key region, and it has exactly what its job needs. The same reasoning applies to drivers: a driver task that needs one peripheral gets one peripheral region, and stays unprivileged.
+
+Reserve privileged execution for the kernel, the fault handlers and a small service that performs operations no task should hold directly, such as flash writes during an update.
+
+Isolation does have a cost: more regions to budget, system-call overhead on each kernel service, and linker-script work. On a product whose only assets are public sensor readings, that cost may not be justified. On one holding a key shared with a fleet, it is.`,
     },
     `### The interface is now the attack surface
 
-Step 6 leaves the compromised comms task able to *ask the crypto task for things*. If the crypto task will MAC any bytes placed on its queue, the adversary does not need the key: it has a signing service. So design the messages, not only the memory:
+Look again at where step 6 leaves us. The compromised comms task can still *ask the crypto task for things*. If the crypto task will MAC any bytes placed on its queue, the adversary doesn't need the key, because it has a signing service.
+
+So you have to design the messages as well as the memory:
 
 - the crypto task accepts fixed-size, typed records and validates every field, exactly as the kernel validates system-call arguments;
 - it MACs only report structures that came from the sensor queue, and only verifies (never generates) tags for data arriving from the comms queue;
 - queue permissions are part of the design: the comms task may send to the command queue and receive from the report queue, and nothing else.
 
-Isolation moves the boundary from "everywhere" to a few queues and system calls. Those remaining interfaces are where review effort goes.
+Isolation moves the boundary from "everywhere" to a few queues and system calls. Those remaining interfaces are where your review effort goes.
 
 ## Secure configuration: build less kernel
 
-A kernel feature that is compiled in is reachable by a compromised task and is code that may contain defects. A release configuration should be a deliberate reduction of the development one.
+A kernel feature that's compiled in is reachable by a compromised task, and it's code that may contain defects. So a release configuration should be a deliberate reduction of the development one. Here are five places to cut or tighten.
 
-- **Remove unused kernel features.** FreeRTOS selects API functions and subsystems with \`INCLUDE_...\` and \`configUSE_...\` settings in \`FreeRTOSConfig.h\`; Zephyr uses Kconfig. If no task is ever deleted, do not build task deletion. If the run-time statistics and trace facilities are used only on the bench, leave them out of the release.
-- **Remove the shell and debug commands.** A command interpreter on a UART that can read memory, list tasks or call functions is a debugger without authentication. The *Insecure bootloaders, update paths and exposed debug interfaces* lesson covered the hardware side; the kernel side is the same decision. Zephyr's shell and FreeRTOS command-line add-ons belong in development builds only, or behind real authentication if field service needs them.
-- **Decide what assertions do.** \`configASSERT()\` and its equivalents are valuable: they stop the system when an invariant breaks. The risk is in what they *emit*. An assertion that prints the file name, line number and expression on a console tells an observer which check failed and hands a reverse engineer a map of the source tree; the strings alone are visible in the image (the firmware analysis lessons in Debugging). In release builds keep the check, make the reaction "record a short code and reset", and compile the text out.
-- **Initialise and lock.** Set the MPU up before the first task runs, keep the default memory map privileged-only so that anything you forgot is inaccessible to tasks, and enable any option your kernel offers to restrict where system calls may originate.
-- **Use the vendor's checklist.** Zephyr documents a hardening tool that compares your configuration with recommended values; FreeRTOS documents the MPU-port constants. Start from those documents and record each deviation with its reason.
+- **Remove unused kernel features.** FreeRTOS selects API functions and subsystems with \`INCLUDE_...\` and \`configUSE_...\` settings in \`FreeRTOSConfig.h\`. Zephyr uses Kconfig. If no task is ever deleted, don't build task deletion. If you use the run-time statistics and trace facilities only on the bench, leave them out of the release.
+- **Remove the shell and debug commands.** A command interpreter on a UART that can read memory, list tasks or call functions is a debugger without authentication. The *Insecure bootloaders, update paths and exposed debug interfaces* lesson covered the hardware side, and the kernel side is the same decision. Zephyr's shell and FreeRTOS command-line add-ons belong in development builds only, or behind real authentication if field service needs them.
+- **Decide what assertions do.** \`configASSERT()\` and its equivalents are valuable, because they stop the system when an invariant breaks. The risk is in what they *emit*. An assertion that prints the file name, line number and expression on a console tells an observer which check failed, and it hands a reverse engineer a map of the source tree. Even without a console, the strings are visible in the image (the firmware analysis lessons in Debugging). In release builds keep the check, make the reaction "record a short code and reset", and compile the text out.
+- **Initialise and lock.** Set the MPU up before the first task runs. Keep the default memory map privileged-only, so that anything you forgot is inaccessible to tasks. And enable any option your kernel offers to restrict where system calls may originate.
+- **Use the vendor's checklist.** Zephyr documents a hardening tool that compares your configuration with recommended values, and FreeRTOS documents the MPU-port constants. Start from those documents and record each deviation with its reason.
 
-## Detecting and verifying
+## Detecting violations and verifying the design
 
-A protection fault is a detection signal. On ARMv7-M the memory-management fault status and address registers tell you which address was touched and whether it was a read, write or instruction fetch; on ARMv6-M the violation arrives as a HardFault with less detail. Have the handler store the task identity and address before resetting, and report the count through your telemetry. A device in the field that takes repeated protection faults in the comms task is either hitting a bug or being probed, and both are things you want to know.
+A protection fault is a detection signal, so use it as one. On ARMv7-M the memory-management fault status and address registers tell you which address was touched and whether it was a read, write or instruction fetch. On ARMv6-M the violation arrives as a HardFault with less detail.
 
-To verify the design, test the *negative* cases in a dedicated test build on your own board or an emulator:
+Have the handler store the task identity and address before resetting, and report the count through your telemetry. A device in the field that takes repeated protection faults in the comms task is either hitting a bug or being probed, and you want to know about both.
+
+How do you check that the isolation does what the matrix says? Test the *negative* cases, the things that are supposed to fail, in a dedicated test build on your own board or an emulator:
 
 1. From each unprivileged task, read and write one address in every region the matrix says is forbidden. Each access must fault, and the fault record must name the right task.
 2. From an unprivileged task, attempt to write an MPU register and to mask interrupts through the system registers. Both must fail.
@@ -411,40 +456,60 @@ To verify the design, test the *negative* cases in a dedicated test build on you
       t: 'exercise',
       prompt: `The comms task needs 2600 bytes of private data (frame buffers and parser state). The MPU is an ARMv7-M one, where a region's size must be a power of two and its base address a multiple of its size. What is the smallest region size, in bytes, that covers the task's data with a single region?`,
       hints: [
-        'List the powers of two around the requirement: 1024, 2048, 4096, 8192.',
-        'The region must be at least as large as the data. Which is the first power of two that is not smaller than 2600?',
-        'Then think about the remaining bytes of that region: what else might the linker put there if you do not stop it?',
+        'Start by writing down the powers of two around the requirement: 1024, 2048, 4096, 8192.',
+        'The region has to be at least as large as the data. Which is the first power of two that is not smaller than 2600?',
+        'Once you have the size, think about the bytes of that region the data does not fill. What else might the linker put there if you do not stop it?',
       ],
       answer: { type: 'number', value: 4096, tol: 0, unit: 'bytes' },
-      solution: `**4096 bytes.** 2048 is too small, and the next power of two is 4096. The base address must then be a multiple of 4096, so the linker script needs a dedicated, aligned output section for this task's data.
+      solution: `**4096 bytes.** 2048 is too small to hold 2600 bytes, and the next power of two is 4096. The base address must then be a multiple of 4096, so the linker script needs a dedicated, aligned output section for this task's data.
 
-Two consequences follow. First, 1496 bytes of the region are slack. If the linker is allowed to place unrelated variables there, the comms task can read and write them, so pad the section to the full region size or fill it only with comms data. Second, alignment wastes address space between sections; with several tasks this adds up on a small part. ARMv7-M subregions can trim a region in eighths, and ARMv8-M MPUs describe regions by base and limit address with a finer granularity, which avoids most of this waste. Check which architecture your core implements before doing the layout.`,
+Two consequences follow from that choice.
+
+First, 4096 − 2600 = 1496 bytes of the region are slack. If the linker is allowed to place unrelated variables there, the comms task can read and write them. So pad the section to the full region size, or fill it only with comms data.
+
+Second, alignment wastes address space between sections, and with several tasks this adds up on a small part. There are ways to recover most of it: ARMv7-M subregions can trim a region in eighths, and ARMv8-M MPUs describe regions by base and limit address with a finer granularity. Check which architecture your core implements before you do the layout.`,
     },
     {
       t: 'exercise',
       prompt: `Review this system-call handler from a privileged kernel service. The caller is an unprivileged task. Find every way a hostile task could use it to read or write memory it has no right to, and state the check that closes each.`,
       code: ADC_SYSCALL,
       hints: [
-        'Look at each of the three parameters in turn. Which of them is used to form an address?',
-        'What is `n * sizeof(uint16_t)` when `n` is 0x80000001 and the arithmetic is 32 bits wide?',
+        'Take the three parameters one at a time. Which of them is used to form an address?',
+        'Work out `n * sizeof(uint16_t)` when `n` is 0x80000001 and the arithmetic is 32 bits wide. What value does the limit check see?',
         'The loop writes through `out` with kernel privilege. Whose permissions should decide whether that write is allowed?',
-        'Is every task entitled to every ADC channel?',
+        'Now think about the caller. Is every task entitled to every ADC channel?',
       ],
-      solution: `1. **Unchecked index.** \`channel\` selects an element of \`adc_table\` with no range check. A large value makes \`ch\` point at arbitrary kernel memory, which the driver then treats as a channel structure. Check \`channel < ADC_CHANNELS\` first.
-2. **Wrapping size calculation.** With 32-bit arithmetic, \`n = 0x80000001\` gives \`bytes = 2\`, which passes the limit while the loop runs about two thousand million times. Bound the count itself: \`n == 0 || n > ADC_MAX_BYTES / sizeof(uint16_t)\` is rejected.
+      solution: `There are four ways in. Take the parameters in the order the handler uses them.
+
+1. **Unchecked index.** \`channel\` selects an element of \`adc_table\` with no range check. A large value makes \`ch\` point at arbitrary kernel memory, which the driver then treats as a channel structure. Check \`channel < ADC_CHANNELS\` first.
+2. **Wrapping size calculation.** With 32-bit arithmetic, \`n = 0x80000001\` gives \`bytes = 2\`, because the multiplication by two wraps. That passes the limit, while the loop runs about two thousand million times. The fix is to bound the count itself: reject the call when \`n == 0 || n > ADC_MAX_BYTES / sizeof(uint16_t)\`.
 3. **Confused deputy on \`out\`.** The kernel writes samples wherever the task points: a TCB, another task's stack, the key's working copy. Before the loop, confirm that the whole range \`out .. out + n * 2\` lies in memory the *calling task* may write, using a subtraction-based check like \`task_may_access()\` in the worked example. Better still, sample into a kernel buffer and copy out once after the check.
 4. **Missing authorisation.** Nothing ties the channel to the caller. If one channel measures a tamper sensor or a battery that only one task should see, record per-channel permissions and check them.
 
-A fifth observation for the review: the function returns the same \`-1\` for every failure and nothing is logged. A count of rejected system calls per task is cheap to keep and is evidence that a task is misbehaving.`,
+There's a fifth observation worth putting in the review. The function returns the same \`-1\` for every failure, and nothing is logged. A count of rejected system calls per task is cheap to keep, and it's evidence that a task is misbehaving.`,
     },
-    `## Harder application
+    `## Harder application: adding an update task and a service console
 
-Two new requirements are added to the field node.
+Now it's your turn to extend the design. Two new requirements are added to the field node.
 
 1. **Over-the-air update.** A new task must receive an image in chunks from the comms task, write it to the inactive flash slot and request a reboot. The *Secure firmware updates and anti-rollback* lesson covers how the bootloader verifies the image.
 2. **Field service console.** Technicians want a UART command that prints task states and lets them read back configuration values on site.
 
-For each requirement, decide: which domain the new code runs in; which regions and kernel objects it gets; whether any privileged service must be added, and what that service validates; how the access matrix changes; and what the compromise of the comms task buys the adversary after the change. Two questions need an explicit answer. The update task needs flash writes, which the matrix reserved for privileged code: does the task become privileged, or does it call a privileged service that only writes inside the inactive slot? The console wants to list tasks: which kernel feature does that re-enable in the release build, and what authentication (the *Authentication weaknesses and bypasses* lesson) stands in front of it? There is no single right answer; a good one states the remaining risk explicitly.`,
+For each requirement, work through the same decisions we made in the worked example:
+
+- which domain the new code runs in;
+- which regions and kernel objects it gets;
+- whether any privileged service must be added, and what that service validates;
+- how the access matrix changes;
+- what the compromise of the comms task buys the adversary after the change.
+
+Two questions need an explicit answer from you.
+
+The update task needs flash writes, which the matrix reserved for privileged code. Does the task become privileged, or does it call a privileged service that only writes inside the inactive slot?
+
+The console wants to list tasks. Which kernel feature does that re-enable in the release build, and what authentication (the *Authentication weaknesses and bypasses* lesson) stands in front of it?
+
+There's no single right answer. A good one states the remaining risk explicitly.`,
     {
       t: 'refs',
       items: [

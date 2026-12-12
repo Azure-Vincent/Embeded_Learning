@@ -21,11 +21,16 @@ const section: Section = {
   title: 'Capstone Projects',
   track: 'competition',
   requires: ['esp32', 'protocols'],
-  tagline: 'Six integrative projects where you design, build, debug, analyse and secure a whole system on your own.',
+  tagline:
+    'Six projects that pull the course together: in each one you design, build, debug, analyse and secure a whole system on your own.',
   labsTitle: 'Capstones',
-  intro: `These are not exercises with one right answer. Each capstone hands you a brief — requirements, a method, scaffolding, a test plan and a rubric — and asks you to pull the whole course together into a working, defensible system. You get the engineering milestones, the design questions worth arguing about, and the tests that decide whether you are done. You do not get a finished solution: the point is to prove you can produce one.
+  intro: `Up to now, most of what you've done had one right answer you could check against. The capstones don't. Each one hands you a brief (requirements, a method, scaffolding, a test plan and a rubric) and asks you to pull the whole course together into a working system that you can defend.
 
-Work in order if you can. Capstone 1 integrates a device; 2 and 3 add real communication and real-time behaviour; 4 and 5 are the two halves of security — build the defences, then analyse something that lacks them; 6 is the final integrative project, modelled on the shape of MITRE eCTF work and explicitly not an official challenge. Nothing here was run on physical hardware; firmware is written against the vendor SDKs, every attack targets this course's own simulations or hardware you own, and every claim is something you verify, not something you take on trust.`,
+Here's what you get: the engineering milestones, the design questions worth arguing about, and the tests that decide whether you're done. What you don't get is a finished solution, because the point is to prove you can produce one.
+
+Work through them in order if you can, since each builds on the last. Capstone 1 integrates a device. Capstones 2 and 3 add real communication and real-time behaviour. Capstones 4 and 5 are the two halves of security: first you build the defences, then you analyse something that lacks them. Capstone 6 is the final integrative project. It's modelled on the shape of MITRE eCTF work, and it is explicitly not an official challenge.
+
+One thing to keep in mind throughout: nothing here was run on physical hardware. The firmware is written against the vendor SDKs, every attack targets this course's own simulations or hardware you own, and every claim is something you verify yourself. Don't take any of it on trust.`,
   skills: cat('skills'),
   lessons: cat('lessons'),
   labs: cat('labs'),

@@ -19,68 +19,85 @@ export default [
     id: 'elec-pullups',
     title: 'Pull-up and pull-down resistors',
     minutes: 40,
-    summary: 'Why an unconnected input reads garbage, and how one resistor gives every wire a defined level.',
+    summary:
+      'Why an input with nothing connected to it reads garbage, and how one resistor gives every wire a defined level.',
     skills: ['elec-pullup'],
     blocks: [
       `## Why an input needs a defined level
 
-      A digital input reads a valid 0 or 1 only while something sets its voltage. A pull-up or pull-down resistor gives a
-      wire a defined level whenever no switch or output is driving it. These resistors appear on buttons, reset and enable
-      pins, MOSFET gates and open-drain buses such as I2C. Without one, the pin reads noise. For example, a button wired
-      from a GPIO to ground with no pull-up reads 0 when pressed, as expected. When released it reads 0, then 1, then 0,
-      and changes when a hand moves near the wire, although the firmware that reads the pin is correct.`,
+      Here's a fault you'll meet sooner or later. You wire a button from a GPIO to ground, with nothing else on the pin.
+      Pressed, it reads 0, as you'd expect. Released, it reads 0, then 1, then 0, and it changes when you move your hand
+      near the wire. The firmware that reads the pin is correct, so what's wrong?
 
-      `## Floating inputs
+      The answer is that a digital input reads a valid 0 or 1 only while something sets its voltage. When the button is
+      released, nothing does, and the pin reads noise.
 
-      A CMOS input is the gate of a pair of MOSFETs: an insulated plate with a capacitance of a few picofarads and a leakage
-      current measured in nanoamps. It draws essentially nothing, which is what makes it a good input.
+      The fix is one resistor. A **pull-up** or **pull-down** resistor gives a wire a defined level whenever no switch or
+      output is driving it. You'll find these resistors on buttons, reset and enable pins, MOSFET gates and open-drain
+      buses such as I2C. This lesson explains why they're needed and how to choose one.`,
 
-      It also means that when nothing drives the pin, nothing sets its voltage. The few picofarads hold whatever charge they
-      last had, and any nearby electric field (mains wiring, a finger, the adjacent pin toggling) moves that charge about.
-      The pin **floats**. Reading it returns noise.
+      `## What a floating input is
 
-      Put numbers on it (illustrative values; your chip's are in its datasheet). Take a pin capacitance of 5 pF and a stray
-      current of 10 nA from leakage or coupling. From I = C × dV/dt, the pin voltage moves at
-      10 nA / 5 pF = 2000 V/s: two volts every millisecond, enough to cross from a 0 to a 1 between two reads. Now add a
-      10 kΩ pull-up. The same 10 nA flowing through 10 kΩ shifts the pin by 10 nA × 10 kΩ = 0.1 mV. The stray current has not
-      gone away; it has been given an easy path, and the pin stays within a fraction of a millivolt of the rail.
+      To see why the pin misbehaves, look at what's behind it. A CMOS input is the gate of a pair of MOSFETs: an insulated
+      plate with a capacitance of a few picofarads and a leakage current measured in nanoamps. It draws essentially
+      nothing, which is what makes it a good input.
 
-      A floating input has a second cost. When its voltage drifts into the region between low and high, both transistors of
-      the input stage conduct partially at once and the pin draws extra supply current. On a battery device, floating pins
-      can dominate the sleep current.
+      That same property causes the problem. When nothing drives the pin, nothing sets its voltage. The few picofarads
+      hold whatever charge they last had, and any nearby electric field (mains wiring, a finger, the adjacent pin
+      toggling) moves that charge about. We say the pin **floats**, and reading it returns noise.
 
-      Rule: **every input must be driven to a defined level at all times**, by a device output or by a resistor.`,
+      Let's put numbers on it. These are illustrative values; your chip's are in its datasheet. Take a pin capacitance of
+      5 pF and a stray current of 10 nA from leakage or coupling. From I = C × dV/dt, the pin voltage moves at
+      10 nA / 5 pF = 2000 V/s. That's two volts every millisecond, enough to cross from a 0 to a 1 between two reads.
+
+      Now add a 10 kΩ pull-up. The same 10 nA flowing through 10 kΩ shifts the pin by 10 nA × 10 kΩ = 0.1 mV. The stray
+      current hasn't gone away. It has been given an easy path, and the pin stays within a fraction of a millivolt of the
+      rail.
+
+      A floating input has a second cost. When its voltage drifts into the region between low and high, both transistors
+      of the input stage conduct partially at once, and the pin draws extra supply current. On a battery device, floating
+      pins can dominate the sleep current.
+
+      So here's the rule to carry forward: **every input must be driven to a defined level at all times**, by a device
+      output or by a resistor.`,
 
       `## Pull-up and pull-down
 
-      A **pull-up** is a resistor from the signal to the positive rail. A **pull-down** is a resistor from the signal to
-      ground. Each provides a *weak* default: weak enough that a switch or an output can easily override it, strong enough to
-      beat leakage and noise.
+      The two resistors differ only in where they connect. A **pull-up** is a resistor from the signal to the positive
+      rail. A **pull-down** is a resistor from the signal to ground.
 
-      With a pull-up and a button to ground:
+      Each one provides a *weak* default. It's weak enough that a switch or an output can easily override it, and strong
+      enough to beat leakage and noise.
 
-      - released: no current flows through the resistor (the input draws none), so there is no voltage across it and the pin
-        sits at the rail: logic 1
-      - pressed: the button connects the pin to ground: logic 0. Current V / R flows through the resistor for as long as the
-        button is held
+      Let's follow a pull-up with a button to ground through both states:
 
-      The logic is inverted: pressed reads 0. This "active low" arrangement is the common one, and firmware handles it.`,
+      - Released: no current flows through the resistor (the input draws none), so there's no voltage across it and the
+        pin sits at the rail. That reads as logic 1.
+      - Pressed: the button connects the pin to ground, which reads as logic 0. A current of V / R flows through the
+        resistor for as long as the button is held.
+
+      Notice that the logic is inverted: pressed reads 0. This arrangement is called **active low**. It's the common one,
+      and the firmware handles the inversion.`,
 
       {
         t: 'figure',
         svg: figButtonPullup,
-        caption: 'Button with pull-up. The resistor defines the released level; the button overrides it.',
+        caption:
+          'A button with a pull-up. The resistor sets the level while the button is released, and the button overrides it when pressed.',
       },
 
-      `## Choosing a value
+      `## How to choose the resistor value
 
-      The resistor is a compromise between two things.
+      The value is a compromise, because going too far in either direction causes a different problem.
 
-      **Too small** wastes current whenever the line is pulled the other way, and can exceed what the driving device can sink.
-      A 100 Ω pull-up on 3.3 V draws 33 mA every time the button is pressed.
+      **Too small** wastes current whenever the line is pulled the other way, and can exceed what the driving device can
+      sink. A 100 Ω pull-up on 3.3 V draws 33 mA every time the button is pressed.
 
-      **Too large** makes the line weak: leakage currents create a significant voltage across it, noise couples in easily, and
-      with the capacitance of the wire it forms a slow RC, so the rising edge takes too long.
+      **Too large** makes the line weak. Leakage currents create a significant voltage across the resistor, and noise
+      couples in easily. The resistor also forms a slow RC with the capacitance of the wire, so the rising edge takes too
+      long.
+
+      The table gives typical values for the common uses, with the reason behind each.
 
       | Use | Typical value | Why |
       |---|---|---|
@@ -92,26 +109,26 @@ export default [
 
       `## Internal or external?
 
-      Most microcontrollers can connect an internal pull-up or pull-down to a pin under software control. They are convenient
-      and cost nothing, with three limits:
+      You don't always have to fit a resistor yourself. Most microcontrollers can connect an internal pull-up or
+      pull-down to a pin under software control. These are convenient and cost nothing, but they have three limits:
 
-      - They are **weak and imprecise**: tens of kilohms, with a wide tolerance. The value and its range are in the
-        datasheet's DC characteristics (the ESP32 datasheet v5.3, Table 5-3, gives 45 kΩ typical for both pull-up and
+      - They are **weak and imprecise**: tens of kilohms, with a wide tolerance. You'll find the value and its range in
+        the datasheet's DC characteristics (the ESP32 datasheet v5.3, Table 5-3, gives 45 kΩ typical for both pull-up and
         pull-down).
-      - They do not exist until your firmware enables them. During reset and boot the pin floats. For anything that must be in
-        a safe state from power-on (a MOSFET gate, a chip-select, a motor-enable), fit an external resistor.
+      - They don't exist until your firmware enables them. During reset and boot the pin floats. For anything that must
+        be in a safe state from power-on (a MOSFET gate, a chip-select, a motor-enable), fit an external resistor.
       - Not every pin has them. On the original ESP32, GPIO34 to GPIO39 are input-only and have no internal pull-up or
         pull-down, so they always need an external one.
 
-      Some pins have a further constraint: **strapping pins** are sampled at reset to select the boot mode. An external
-      pull-up or pull-down on a strapping pin can stop the chip booting. On the original ESP32 these are GPIO0, GPIO2, GPIO5,
-      GPIO12 and GPIO15; other chips differ, so check the datasheet for yours.`,
+      Some pins come with a further constraint. **Strapping pins** are pins the chip samples at reset to select its boot
+      mode. An external pull-up or pull-down on a strapping pin can stop the chip booting. On the original ESP32 these are
+      GPIO0, GPIO2, GPIO5, GPIO12 and GPIO15. Other chips differ, so check the datasheet for yours.`,
 
       {
         t: 'widget',
         name: 'gpio-electrical',
         caption:
-          'One GPIO pin. Set it to input and leave it floating, then add an internal pull-up, then a pull-down. Switch it to an open-drain output and see what is needed to produce a high level.',
+          'This is one GPIO pin. Set it to input and leave it floating, then add an internal pull-up, then a pull-down. After that, switch it to an open-drain output and see what you need to add to produce a high level.',
       },
 
       {
@@ -120,26 +137,26 @@ export default [
         choices: [
           {
             t: 'A solid 1, the pull-up wins',
-            why: `Neither resistor is stronger than the other. They carry the same current and share the voltage.`,
+            why: `Neither resistor is stronger than the other. They're the same value, so they carry the same current and share the voltage between them.`,
           },
           {
             t: 'A solid 0, the pull-down wins',
-            why: `Neither resistor is stronger than the other. They carry the same current and share the voltage.`,
+            why: `Neither resistor is stronger than the other. They're the same value, so they carry the same current and share the voltage between them.`,
           },
           {
             t: 'About 1.65 V: an undefined level',
             ok: true,
-            why: `Yes. Two equal resistors from rail to ground form a divider, and its midpoint is in the forbidden zone between low and high.`,
+            why: `Yes. Two equal resistors from rail to ground form a divider, and its midpoint sits in the forbidden zone between low and high.`,
           },
         ],
-        reveal: `You have built a voltage divider that holds the pin at half the supply, the worst possible place: neither a valid low nor a valid high, and the point where the input stage draws most current. This happens by accident more often than you would think: an internal pull-down enabled in firmware against an external pull-up, or a module with its own pull-up connected to a board that also has one pulling the other way.`,
+        reveal: `You've built a voltage divider that holds the pin at half the supply. That's the worst possible place: it's neither a valid low nor a valid high, and it's the point where the input stage draws most current. This happens by accident more often than you'd think. An internal pull-down gets enabled in firmware against an external pull-up, or a module with its own pull-up is connected to a board that also has one pulling the other way.`,
       },
 
       {
         t: 'widget',
         name: 'circuit-debug',
         props: { scenario: 'floating-input' },
-        caption: 'A button input that misbehaves. Find out why with the multimeter and fix it.',
+        caption: 'This button input misbehaves. Use the multimeter to find out why, then fix it.',
       },
 
       {
@@ -152,20 +169,24 @@ export default [
 
       `## Open-drain outputs and shared buses
 
-      A normal **push-pull** output has two transistors: one connects the pin to the supply for a 1, the other to ground for
-      a 0. If two push-pull outputs are joined and disagree, one drives high while the other drives low: a short circuit from
-      supply to ground through both.
+      Pull-ups have a second job beyond buttons: they let several devices share one wire. To see why that needs a
+      resistor, start with what goes wrong without one.
 
-      An **open-drain** output has only the lower transistor. It can pull the line low, or let go. It never drives high. A
-      single pull-up resistor on the wire supplies the high level.
+      A normal **push-pull** output has two transistors. One connects the pin to the supply for a 1, and the other
+      connects it to ground for a 0. If you join two push-pull outputs and they disagree, one drives high while the other
+      drives low. That's a short circuit from supply to ground through both.
+
+      An **open-drain** output has only the lower transistor. It can pull the line low, or let go. It never drives high.
+      A single pull-up resistor on the wire supplies the high level instead.
 
       Now any number of devices can share the wire safely:
 
-      - if every device lets go, the resistor pulls the line high
-      - if any device pulls low, the line is low
+      - If every device lets go, the resistor pulls the line high.
+      - If any device pulls low, the line is low.
 
-      Nobody ever fights. This "wired-AND" behaviour is why I2C, 1-Wire, and shared interrupt and reset lines are open-drain.
-      It is also the mechanism behind I2C clock stretching and bus arbitration, which the protocols section builds on.`,
+      No two outputs ever fight each other. This behaviour is called **wired-AND**, and it's why I2C, 1-Wire, and shared
+      interrupt and reset lines are open-drain. It's also the mechanism behind I2C clock stretching and bus arbitration,
+      which the protocols section builds on.`,
 
       {
         t: 'figure',
@@ -175,62 +196,66 @@ export default [
 
       `## Worked example: sizing I2C pull-ups
 
-      The pull-up on an open-drain bus has a lower and an upper limit.
+      The same "too small, too large" compromise applies to the pull-up on an open-drain bus, and here we can calculate
+      both ends. The resistor has a lower limit and an upper limit.
 
-      **Lower limit: the weakest driver must be able to pull the line to a valid low.** The I2C specification requires a
-      device to sink 3 mA while holding the line below 0.4 V (standard and fast modes). At 3.3 V:
+      **Lower limit: the weakest driver must be able to pull the line to a valid low.** A smaller resistor means more
+      current for the device to sink when it pulls low. The I2C specification requires a device to sink 3 mA while holding
+      the line below 0.4 V (standard and fast modes). At 3.3 V, the resistor then has 3.3 − 0.4 V across it, so:
 
       R min = (3.3 − 0.4) V / 3 mA ≈ **970 Ω**
 
-      **Upper limit: the line must rise fast enough.** When all devices let go, the resistor charges the bus capacitance (pins,
-      tracks, wires): an RC. The specification gives the time to rise from 30 % to 70 % of the supply as t = 0.8473 × R × C,
-      and limits it to 1000 ns in standard mode (100 kHz) and 300 ns in fast mode (400 kHz).
+      **Upper limit: the line must rise fast enough.** When all devices let go, the resistor has to charge the bus
+      capacitance (pins, tracks, wires). That's an RC, and a bigger resistor makes it slower. The specification gives the
+      time to rise from 30 % to 70 % of the supply as t = 0.8473 × R × C, and limits it to 1000 ns in standard mode
+      (100 kHz) and 300 ns in fast mode (400 kHz).
 
-      For fast mode with 100 pF of bus capacitance:
+      Take fast mode with 100 pF of bus capacitance and solve for R:
 
       R max = 300 ns / (0.8473 × 100 pF) ≈ **3.5 kΩ**
 
-      So any value between about 1 kΩ and 3.5 kΩ works; 2.2 kΩ is a sound choice. Long jumper wires add capacitance and push
-      R max down.`,
+      So any value between about 1 kΩ and 3.5 kΩ works, and 2.2 kΩ is a sound choice. Keep in mind that long jumper wires
+      add capacitance and push R max down.`,
 
       {
         t: 'exercise',
         prompt: `An I2C bus runs in standard mode (rise time limit 1000 ns) on a breadboard with long wires, giving about 200 pF of bus capacitance. What is the largest pull-up resistance that still meets the rise time, in ohms?`,
         hints: [
-          `Which limit is this: the one set by how much current a device can sink, or the one set by how fast the resistor can charge the bus capacitance? Only one of them gets worse as R grows.`,
-          `Rise time (30 % to 70 %) = 0.8473 × R × C. Set it equal to the limit and solve for R.`,
+          `Start by deciding which limit this is. Is it the one set by how much current a device can sink, or the one set by how fast the resistor can charge the bus capacitance? Only one of them gets worse as R grows.`,
+          `The rise time (30 % to 70 %) is 0.8473 × R × C. Set it equal to the limit and solve for R.`,
           `R max = t / (0.8473 × C), with t = 0.000 001 s and C = 0.000 000 000 2 F.`,
         ],
-        solution: `R max = 1000 ns / (0.8473 × 200 pF) = **5.9 kΩ**. The common 4.7 kΩ meets it; 10 kΩ does not, even though 10 kΩ pull-ups are fitted to many breakout boards. A marginal rise time shows up as occasional NACKs and corrupted bytes that vanish when you shorten the wires or lower the clock speed.`,
+        solution: `R max = 1000 ns / (0.8473 × 200 pF) = **5.9 kΩ**. The common 4.7 kΩ meets it. 10 kΩ doesn't, even though 10 kΩ pull-ups are fitted to many breakout boards. A marginal rise time shows up as occasional NACKs and corrupted bytes that vanish when you shorten the wires or lower the clock speed.`,
         answer: { type: 'number', value: 5900, tol: 120, unit: 'Ω' },
       },
 
       {
         t: 'callout',
         kind: 'mistake',
-        md: `**Stacking pull-ups without noticing.** Most I2C breakout boards carry their own pull-ups. Three boards with 4.7 kΩ each on one bus put the resistors in parallel: about 1.6 kΩ. Five boards give under 1 kΩ, below the minimum, and a weak device can no longer pull the line to a valid low. Count the pull-ups on a bus and compute the parallel value.`,
+        md: `**Stacking pull-ups without noticing.** Most I2C breakout boards carry their own pull-ups. Put three boards with 4.7 kΩ each on one bus and the resistors are in parallel: about 1.6 kΩ. Five boards give under 1 kΩ, which is below the minimum, and a weak device can no longer pull the line to a valid low. So count the pull-ups on a bus and work out the parallel value.`,
       },
 
       {
         t: 'callout',
         kind: 'decision',
         title: 'Design choice: pull-up or pull-down for a button?',
-        md: `Either gives a defined level. Pull-up with a switch to ground is the convention because: internal pull-ups are more commonly available than pull-downs; routing a ground wire to a remote switch is safer than routing the supply (a damaged wire shorts ground to ground, not supply to ground); and open-drain logic already works this way. Use a pull-down when the default must be low for hardware reasons: a MOSFET gate, or an enable pin that must stay inactive at power-up.`,
+        md: `Either one gives a defined level. A pull-up with a switch to ground is the convention, for three reasons. Internal pull-ups are more commonly available than pull-downs. Routing a ground wire to a remote switch is safer than routing the supply (a damaged wire shorts ground to ground, not supply to ground). And open-drain logic already works this way. Use a pull-down when the default must be low for hardware reasons: a MOSFET gate, or an enable pin that must stay inactive at power-up.`,
       },
 
-      `## Harder application
+      `## A harder case: the pull-up that drains a battery
 
-      A battery-powered door sensor uses a reed switch that is **closed** for as long as the door is shut, which is nearly
-      always. The input has a 10 kΩ pull-up to 3.3 V and the switch connects it to ground.`,
+      A battery-powered door sensor uses a reed switch that is **closed** for as long as the door is shut, which is
+      nearly always. The input has a 10 kΩ pull-up to 3.3 V, and the switch connects it to ground. Think about what the
+      pull-up is doing during all that time.`,
 
       {
         t: 'exercise',
         prompt: `How much current does the 10 kΩ pull-up waste while the door is shut, in microamps? Then decide what you would change if the rest of the device sleeps at 10 µA.`,
         hints: [
-          `With the switch closed, the full supply is across the pull-up.`,
-          `I = 3.3 V / 10 kΩ. Convert to microamps.`,
+          `With the switch closed, the pin is at ground, so the full supply is across the pull-up.`,
+          `I = 3.3 V / 10 kΩ. Then convert the result to microamps.`,
         ],
-        solution: `I = 3.3 / 10 000 = **330 µA**, thirty-three times the sleep current of everything else. Options: raise the pull-up to 1 MΩ (3.3 µA; acceptable if wiring is short and the pin's leakage is small compared with that); use a switch that is open in the normal state; or power the pull-up from a GPIO and enable it only for the few microseconds needed to sample the switch, which reduces the average to almost nothing at the cost of not getting an edge interrupt.`,
+        solution: `I = 3.3 / 10 000 = **330 µA**, which is thirty-three times the sleep current of everything else. You have three options. You can raise the pull-up to 1 MΩ (3.3 µA, acceptable if the wiring is short and the pin's leakage is small compared with that). You can use a switch that is open in the normal state. Or you can power the pull-up from a GPIO and enable it only for the few microseconds needed to sample the switch, which reduces the average to almost nothing at the cost of not getting an edge interrupt.`,
         answer: { type: 'number', value: 330, tol: 5, unit: 'µA' },
       },
 
@@ -268,15 +293,15 @@ export default [
           {
             t: 'Nothing sets its voltage, so stray charge moves it across the thresholds',
             ok: true,
-            why: 'With nanoamp leakage and picofarad capacitance, a very small coupled charge is enough to swing the pin.',
+            why: `The pin has only nanoamps of leakage and a few picofarads of capacitance, so a very small coupled charge is enough to swing its voltage.`,
           },
           {
             t: 'The input draws a current from neighbouring pins, and that current varies',
-            why: 'A CMOS input draws almost no current from anywhere. That is the root of the problem, not the cure: with no current path, nothing holds the voltage still.',
+            why: `A CMOS input draws almost no current from anywhere. That's what causes the trouble: with no current path, nothing holds the voltage still.`,
           },
           {
             t: 'Unconnected pins default to ground but the reading is delayed',
-            why: 'There is no default. Unless a resistor or driver is connected, the pin has no path to either rail.',
+            why: `There's no default. Unless a resistor or a driver is connected, the pin has no path to either rail.`,
           },
         ],
       },
@@ -284,12 +309,19 @@ export default [
         q: 'A button with a 10 kΩ pull-up to 3.3 V is held down. What current flows through the resistor?',
         kind: 'circuit',
         choices: [
-          { t: '0.33 mA', ok: true, why: 'The button puts 0 V on the pin, so the full 3.3 V is across 10 kΩ.' },
+          {
+            t: '0.33 mA',
+            ok: true,
+            why: `The pressed button puts 0 V on the pin, so the full 3.3 V is across the 10 kΩ resistor.`,
+          },
           {
             t: 'None, because the input draws no current',
-            why: 'The input draws none, but the pressed button provides a path to ground through the resistor.',
+            why: `It's true that the input draws none, but the pressed button gives the current a path to ground through the resistor.`,
           },
-          { t: '33 mA', why: 'That would need a 100 Ω resistor. Volts divided by kilohms gives milliamps.' },
+          {
+            t: '33 mA',
+            why: `That figure would need a 100 Ω resistor. Remember that volts divided by kilohms gives milliamps.`,
+          },
         ],
       },
       {
@@ -299,15 +331,15 @@ export default [
           {
             t: 'An external pull-down on the gate',
             ok: true,
-            why: 'A physical resistor acts from the moment power arrives, before any code has run.',
+            why: `A physical resistor acts from the moment power arrives, before any code has run.`,
           },
           {
             t: 'Enabling the internal pull-down as the first line of main()',
-            why: 'Between power-on and that line executing, the pin is undriven for milliseconds or longer, and stays so if the firmware fails to start.',
+            why: `Between power-on and that line running, the pin is undriven for milliseconds or longer. It stays undriven if the firmware fails to start.`,
           },
           {
             t: 'Driving the GPIO low in the firmware initialisation',
-            why: 'Initialisation code only runs after reset and boot complete. The gate floats until then.',
+            why: `Initialisation code only runs after reset and boot have finished. Until then the gate floats.`,
           },
         ],
       },
@@ -318,15 +350,15 @@ export default [
           {
             t: 'A large current flows from supply to ground through both output transistors',
             ok: true,
-            why: 'One device connects the wire to the rail and the other to ground: a short limited only by the transistors themselves.',
+            why: `One device connects the wire to the rail and the other connects it to ground. That's a short, limited only by the transistors themselves.`,
           },
           {
             t: 'The wire reads low, because a low output always wins over a high one',
-            why: 'Low wins only on open-drain buses, where nothing drives high. Push-pull outputs both drive actively.',
+            why: `Low wins only on open-drain buses, where nothing drives high. Two push-pull outputs both drive actively.`,
           },
           {
             t: 'The outputs detect the conflict and both switch themselves off',
-            why: 'Ordinary GPIO outputs have no contention detection. They keep driving until something overheats.',
+            why: `Ordinary GPIO outputs can't detect contention. They keep driving until something overheats.`,
           },
         ],
       },
@@ -337,15 +369,15 @@ export default [
           {
             t: 'Added wiring and pin capacitance has slowed the rising edges beyond the limit',
             ok: true,
-            why: 'Five 10 kΩ in parallel is a reasonable 2 kΩ, so the more probable culprit is the extra capacitance of five boards and their wires.',
+            why: `Five 10 kΩ resistors in parallel come to a reasonable 2 kΩ, so the pull-up value is fine. The more probable culprit is the extra capacitance of five boards and their wires.`,
           },
           {
             t: 'The combined pull-up, now 50 kΩ, is too weak to pull the line high',
-            why: 'Pull-ups on the same line are in parallel, so adding boards lowers the resistance.',
+            why: `Pull-ups on the same line are in parallel, so each board you add lowers the resistance.`,
           },
           {
             t: 'I2C supports only one device on each bus',
-            why: 'I2C is a multi-device bus by design. Each device has an address.',
+            why: `I2C is designed as a multi-device bus. Each device has its own address.`,
           },
         ],
       },
@@ -356,15 +388,15 @@ export default [
           {
             t: 'GPIO34–39 have no internal pull resistors, so the pin floats',
             ok: true,
-            why: 'The software request has nothing to switch on. These pins need an external resistor.',
+            why: `The software request has nothing to switch on. These pins need an external resistor.`,
           },
           {
             t: 'Internal pull-ups take several seconds to charge the pin after being enabled',
-            why: 'A pull-up acts within microseconds, limited only by the RC of the resistor and the pin capacitance.',
+            why: `A pull-up acts within microseconds. The only delay is the RC of the resistor and the pin capacitance.`,
           },
           {
             t: 'GPIO35 is a strapping pin and is held by the bootloader',
-            why: 'The strapping pins on this chip are GPIO0, 2, 5, 12 and 15. The issue here is the missing resistor.',
+            why: `The strapping pins on this chip are GPIO0, 2, 5, 12 and 15, and GPIO35 isn't one of them. Look at what the pin itself has available.`,
           },
         ],
       },

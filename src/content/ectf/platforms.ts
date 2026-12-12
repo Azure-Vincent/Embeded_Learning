@@ -49,167 +49,167 @@ const skills: Skill[] = [
 const glossary: GlossaryTerm[] = [
   {
     term: 'eCTF',
-    def: `MITRE's Embedded Capture the Flag competition. Teams build a secure design on specified hardware from a functional specification and security requirements, then attack other teams' designs. The rules for a given year are the authority: [rules.ectf.mitre.org](${S.rules}) hosts 2026 and, as archived reference, 2024 and 2025.`,
+    def: `MITRE's Embedded Capture the Flag competition. Your team gets a functional specification and a set of security requirements, builds a secure design on the hardware MITRE specifies, and then attacks the other teams' designs. When you need to settle a question about a given year, that year's rules are the authority: [rules.ectf.mitre.org](${S.rules}) hosts 2026 and, as archived reference, 2024 and 2025.`,
   },
   {
     term: 'Insecure reference design',
-    def: `The example implementation MITRE publishes each year. It meets the functional requirements and is deliberately insecure. Repositories: [mitre-cyber-academy](${S.mcaOrg}) for 2016–2025, [ectfmitre](${S.y2026}) for 2026 — not \`github.com/ectf\`.`,
+    def: `The example implementation MITRE publishes each year. It meets the functional requirements, and it's insecure on purpose: securing it is your job. You'll find the repositories under [mitre-cyber-academy](${S.mcaOrg}) for 2016 to 2025 and under [ectfmitre](${S.y2026}) for 2026. They are not at \`github.com/ectf\`.`,
   },
   {
     term: 'Functional requirement',
-    def: 'A statement of what the system must do for a legitimate user. Defined by the year’s specification; the reference design shows one way to meet it.',
+    def: 'A statement of what the system must do for a legitimate user. The year’s specification defines these, and the reference design shows you one way to meet them.',
   },
   {
     term: 'Security requirement',
-    def: 'A statement of what an attacker must not be able to achieve. Defined by the year’s rules, not by the reference repository. 2024 had five, 2025 and 2026 three each; the platform lessons summarise them and link the rules pages, which remain the authoritative wording.',
+    def: 'A statement of what an attacker must not be able to achieve. These come from the year’s rules, so don’t look for them in the reference repository. 2024 had five, and 2025 and 2026 had three each. The platform lessons summarise them and link the rules pages, and the rules pages remain the authoritative wording.',
   },
   {
     term: 'Host tools',
-    def: 'The programs on the PC side that talk to the device over a defined interface (serial in the recent years). They fix the wire protocol; in 2025 the MITRE tools package is marked "DO NOT MODIFY".',
+    def: 'The programs that run on the PC and talk to the device over a defined interface (serial in the recent years). Because the device has to answer them, they fix the wire protocol for you. In 2025 the MITRE tools package is marked "DO NOT MODIFY".',
   },
   {
     term: 'eCTF bootloader',
-    def: 'A MITRE-provided bootloader that occupies the start of flash and through which team images are installed. 2024/2025: at `0x10000000`, team image at `0x1000E000`, update mode by holding SW1 at reset (blue LED). 2026: at `0x0`, team image at `0x6000`, update mode by holding S2 (PB21) at reset (LED D1 flashes red). Design-phase boards take an unprotected “insecure” build; attack boards carry a keyed secure one. What the secure build checks internally is not published.',
+    def: 'A bootloader that MITRE provides. It sits at the start of flash, and your team’s images are installed through it. In 2024/2025 it is at `0x10000000` with the team image at `0x1000E000`, and you enter update mode by holding SW1 at reset (blue LED). In 2026 it is at `0x0` with the team image at `0x6000`, and you enter update mode by holding S2 (PB21) at reset (LED D1 flashes red). Design-phase boards take an unprotected “insecure” build, while attack boards carry a keyed secure one. What the secure build checks internally is not published.',
   },
   {
     term: 'Platform brief',
-    def: 'This course’s name for a short, fully cited summary of a board: memory map, boot flow, build/flash/debug procedure, security features with limits, open questions. A course exercise, not an eCTF deliverable.',
+    def: 'This course’s name for a short summary of a board in which every statement is cited: memory map, boot flow, build/flash/debug procedure, security features with their limits, and open questions. It is a course exercise and is not an eCTF deliverable.',
   },
   {
     term: 'Memory map',
-    def: 'The assignment of address ranges to flash, RAM, peripherals and configuration memory. It is a property of the device, not of the CPU core: two Cortex-M parts can place RAM at different addresses, and one part can show the same RAM at several addresses (the MSPM0L2228 does).',
+    def: 'The assignment of address ranges to flash, RAM, peripherals and configuration memory. The memory map belongs to the device, and the CPU core doesn’t decide it: two Cortex-M parts can place RAM at different addresses, and one part can show the same RAM at several addresses (the MSPM0L2228 does).',
   },
   {
     term: 'Linker script',
-    def: 'The file that tells the linker where memory regions are and which sections go in them (`firmware.ld` in the reference designs; a `.cmd` file for TI’s toolchain). The quickest authoritative place to read a memory layout.',
+    def: 'The file that tells the linker where the memory regions are and which sections go in them (`firmware.ld` in the reference designs, or a `.cmd` file for TI’s toolchain). When you want a memory layout you can trust, this is the quickest authoritative place to read it.',
   },
   {
     term: 'Vector table',
-    def: 'On Cortex-M, the table whose first word is the initial stack pointer and second word the reset handler address, followed by exception and interrupt handlers.',
+    def: 'On Cortex-M, the table the CPU reads to find out where to start and where each handler lives. Its first word is the initial stack pointer and its second word is the reset handler address. The exception and interrupt handlers follow.',
   },
   {
     term: 'Memory alias',
-    def: 'A second address range that reaches the same physical memory. The MSPM0L2228 maps its one 32 KB SRAM at `0x20000000` (ECC-checked), `0x20100000` (parity-checked) and `0x20200000` (unchecked): a write through one view is visible through the others. The views differ in what error checking the access gets.',
+    def: 'A second address range that reaches the same physical memory. The MSPM0L2228 maps its one 32 KB SRAM at `0x20000000` (ECC-checked), `0x20100000` (parity-checked) and `0x20200000` (unchecked), so a write through one view is visible through the others. What differs between the views is the error checking each access gets.',
   },
   {
     term: 'VTOR',
-    def: 'Vector Table Offset Register. Where present (it is on the MSPM0L2228’s Cortex-M0+), it lets the vector table live somewhere other than address 0, which is how a bootloader can hand over to an application linked higher in flash.',
+    def: 'Vector Table Offset Register. Where a core has one (the MSPM0L2228’s Cortex-M0+ does), it lets the vector table live somewhere other than address 0. That is how a bootloader can hand over to an application linked higher in flash.',
   },
   {
     term: 'ARMv7-M',
-    def: 'The Arm architecture profile implemented by the Cortex-M4: the Thumb-2 instruction set, with optional floating point (present on the MAX78000’s Cortex-M4).',
+    def: 'The Arm architecture profile that the Cortex-M4 implements. It uses the Thumb-2 instruction set and has optional floating point, which is present on the MAX78000’s Cortex-M4.',
   },
   {
     term: 'ARMv6-M',
-    def: 'The Arm architecture profile implemented by the Cortex-M0+: a smaller Thumb instruction set with no hardware divide and no FPU. The 2026 reference design builds with `-march=thumbv6m -mfloat-abi=soft`.',
+    def: 'The Arm architecture profile that the Cortex-M0+ implements. It has a smaller Thumb instruction set, with no hardware divide and no FPU. That is why the 2026 reference design builds with `-march=thumbv6m -mfloat-abi=soft`.',
   },
   {
     term: 'Xtensa',
-    def: 'The instruction-set architecture of the original ESP32 (LX6 cores) and the ESP32-S3 (LX7 cores), per their datasheets. Not Arm and not RISC-V; needs its own toolchain and debugger support.',
+    def: 'The instruction-set architecture of the original ESP32 (LX6 cores) and the ESP32-S3 (LX7 cores), per their datasheets. It is neither Arm nor RISC-V, so it needs its own toolchain and its own debugger support.',
   },
   {
     term: 'RISC-V',
-    def: 'An open instruction-set architecture. Used by the ESP32-C3 and -C6 as the main core, and by the MAX78000 as a second core that the Arm core must start.',
+    def: 'An open instruction-set architecture. The ESP32-C3 and -C6 use it as their main core. The MAX78000 has it as a second core, which the Arm core must start.',
   },
   {
     term: 'MSDK',
-    def: `Analog Devices' "Maxim Microcontrollers SDK" for the MAX78000 and related parts: drivers, board support packages, toolchain components (GNU Arm Embedded, RISC-V GCC, an OpenOCD build, Make). [Repository](${S.msdk}). eCTF 2024 pinned tag \`v2023_06\`; eCTF 2025 pinned \`v2024_02\`.`,
+    def: `Analog Devices' "Maxim Microcontrollers SDK" for the MAX78000 and related parts. It gives you drivers, board support packages and toolchain components (GNU Arm Embedded, RISC-V GCC, an OpenOCD build, Make). [Repository](${S.msdk}). eCTF 2024 pinned tag \`v2023_06\`, and eCTF 2025 pinned \`v2024_02\`.`,
   },
   {
     term: 'Board support package (BSP)',
-    def: 'The SDK layer that describes a particular board: which pins carry the console, LEDs and buttons, and how on-board parts are powered. `FTHR_RevA` is the MSDK BSP for the MAX78000FTHR.',
+    def: 'The SDK layer that describes one particular board: which pins carry the console, LEDs and buttons, and how the on-board parts are powered. `FTHR_RevA` is the MSDK BSP for the MAX78000FTHR.',
   },
   {
     term: 'DAPLink',
-    def: 'Debug-adapter firmware that presents a mass-storage drive, a debug interface and a serial port over one USB connection. On the MAX78000FTHR it runs on the on-board MAX32625PICO adapter; dropping `erase.act` on the drive mass-erases the target.',
+    def: 'Debug-adapter firmware that gives you a mass-storage drive, a debug interface and a serial port over one USB connection. On the MAX78000FTHR it runs on the on-board MAX32625PICO adapter. If you drop `erase.act` on the drive, it mass-erases the target.',
   },
   {
     term: 'MAX32625PICO',
-    def: 'The debug adapter integrated on the MAX78000FTHR. A separate microcontroller from the MAX78000; holding SW5 while plugging in puts it in MAINTENANCE mode to update its own firmware.',
+    def: 'The debug adapter built into the MAX78000FTHR. It is a separate microcontroller from the MAX78000. If you hold SW5 while plugging the board in, the adapter enters MAINTENANCE mode so that its own firmware can be updated.',
   },
   {
     term: 'MSPM0 SDK',
-    def: `Texas Instruments' SDK for the MSPM0 family: driverlib, examples, middleware and tool documentation. [Repository](${S.ti}). The eCTF 2026 reference design pins \`mspm0_sdk_2_06_00_05\`.`,
+    def: `Texas Instruments' SDK for the MSPM0 family. It contains driverlib, examples, middleware and tool documentation. [Repository](${S.ti}). The eCTF 2026 reference design pins \`mspm0_sdk_2_06_00_05\`.`,
   },
   {
     term: 'driverlib',
-    def: 'TI’s peripheral driver library in the MSPM0 SDK. The 2026 reference Makefile links the build for the `mspm0l122x_l222x` device family.',
+    def: 'TI’s peripheral driver library, which is part of the MSPM0 SDK. The 2026 reference Makefile links the build for the `mspm0l122x_l222x` device family.',
   },
   {
     term: 'SysConfig',
-    def: 'TI’s graphical configuration tool that generates pin, clock and peripheral setup code for driverlib. Named in the SDK’s tools documentation; not required to build the 2026 reference design.',
+    def: 'TI’s graphical configuration tool. It generates the pin, clock and peripheral setup code for driverlib. The SDK’s tools documentation names it, but you don’t need it to build the 2026 reference design.',
   },
   {
     term: 'TI Arm Clang',
-    def: 'TI’s LLVM-based compiler toolchain (`tiarmclang`). The eCTF 2026 reference design builds with version `4.0.3.LTS`, not with `arm-none-eabi-gcc`.',
+    def: 'TI’s LLVM-based compiler toolchain (`tiarmclang`). The eCTF 2026 reference design builds with version `4.0.3.LTS` of it and does not build with `arm-none-eabi-gcc`.',
   },
   {
     term: 'XDS110',
-    def: 'A TI debug probe supporting JTAG and SWD, with a UART channel. In eCTF 2026 it is an **external** probe wired to the MSP-LITO-L2228 board with 8 jumper wires; TI’s LP-MSPM0L2228 LaunchPad has one on the board.',
+    def: 'A TI debug probe that supports JTAG and SWD and also has a UART channel. In eCTF 2026 it is an **external** probe that you wire to the MSP-LITO-L2228 board with 8 jumper wires. TI’s LP-MSPM0L2228 LaunchPad has one on the board.',
   },
   {
     term: 'MSP-LITO-L2228',
-    def: `The eCTF 2026 board: a custom TI board carrying the MSPM0L2228, not sold commercially. MITRE describes TI’s LP-MSPM0L2228 LaunchPad as “largely interchangeable” ([rules](${S.r26board})). Its schematic was not read for this course.`,
+    def: `The eCTF 2026 board. It is a custom TI board that carries the MSPM0L2228, and it isn't sold commercially. MITRE describes TI’s LP-MSPM0L2228 LaunchPad as “largely interchangeable” ([rules](${S.r26board})). Its schematic was not read for this course.`,
   },
   {
     term: 'UniFlash',
-    def: 'TI’s stand-alone flash programming tool. In eCTF 2026 it is used once per board, through the XDS110, to install the MITRE insecure bootloader; team images then go through that bootloader with `uvx ectf hw … flash`.',
+    def: 'TI’s stand-alone flash programming tool. In eCTF 2026 you use it once per board, through the XDS110, to install the MITRE insecure bootloader. After that, team images go through that bootloader with `uvx ectf hw … flash`.',
   },
   {
     term: 'NONMAIN',
-    def: 'The MSPM0 configuration flash region (at `0x41C00000` on the MSPM0L2228) holding boot policy: `BCR_CONFIG` and `BSL_CONFIG`. 1 KB at `0x41C00000`–`0x41C003FF`. A wrong write can disable debug access; read TRM SLAU847 section 1.4 before touching it.',
+    def: 'The MSPM0 configuration flash region that holds the boot policy, in the structures `BCR_CONFIG` and `BSL_CONFIG`. On the MSPM0L2228 it is 1 KB, from `0x41C00000` to `0x41C003FF`. A wrong write here can disable debug access, so read TRM SLAU847 section 1.4 before you touch it.',
   },
   {
     term: 'BCR (boot configuration routine) configuration',
-    def: 'The NONMAIN structure that sets debug access, SWD enable, mass-erase and factory-reset policy, bootloader mode, static write protection and the secure-boot application check on MSPM0 parts.',
+    def: 'The NONMAIN structure that holds the boot policy settings on MSPM0 parts. It sets debug access, SWD enable, the mass-erase and factory-reset policy, bootloader mode, static write protection and the secure-boot application check.',
   },
   {
     term: 'BSL (bootstrap loader)',
-    def: 'The MSPM0’s ROM serial loader, configured by `BSL_CONFIG` in NONMAIN. On the MSPM0L2228 it works over UART or I2C, always requires a 256-bit password, is enabled by default and can be disabled; it starts on the BSL-invoke pin at boot, on a blank device, or on request from software (datasheet SLASF94A section 8.34; TRM SLAU847F section 1.4.3).',
+    def: 'The MSPM0’s serial loader in ROM, which `BSL_CONFIG` in NONMAIN configures. On the MSPM0L2228 it works over UART or I2C and always requires a 256-bit password. It is enabled by default and can be disabled. It starts in three cases: when the BSL-invoke pin is asserted at boot, when the device is blank, or when software requests it (datasheet SLASF94A section 8.34; TRM SLAU847F section 1.4.3).',
   },
   {
     term: 'Customer Secure Code (CSC)',
-    def: 'TI’s MCUboot-based secure-boot stage for the MSPM0L122x/L222x and G351x families: ECDSA P-256 with SHA-256, firewalls, key store setup, bank swapping, rollback protection. TI states it "does not guarantee a full secure boot implementation on a device".',
+    def: 'TI’s secure-boot stage for the MSPM0L122x/L222x and G351x families, based on MCUboot. It provides ECDSA P-256 with SHA-256, firewalls, key store setup, bank swapping and rollback protection. Keep TI’s own caveat in mind: it states that CSC "does not guarantee a full secure boot implementation on a device".',
   },
   {
     term: 'KEYSTORECTL',
-    def: 'The MSPM0L222x key store: “secure key storage for up to four AES keys” of 128 or 256 bits, meant to be loaded during Customer Secure Code so that the AES engine can use a key without application code being able to read it (datasheet SLASF94A section 8.21). Whether you can rely on it depends on who runs before your code and issues INITDONE — in eCTF 2026 attack boards, MITRE’s bootloader.',
+    def: 'The MSPM0L222x key store: “secure key storage for up to four AES keys” of 128 or 256 bits. The keys are meant to be loaded during Customer Secure Code, so that the AES engine can use a key without application code being able to read it (datasheet SLASF94A section 8.21). Whether you can rely on it depends on who runs before your code and issues INITDONE. On eCTF 2026 attack boards, that is MITRE’s bootloader.',
   },
   {
     term: 'Secure Boot V2',
-    def: 'Espressif’s current verified-boot scheme: the ROM verifies the second-stage bootloader, which verifies the app. RSA-PSS with RSA-3072 by default; on the original ESP32 it needs chip revision v3.0 or later.',
+    def: 'Espressif’s current verified-boot scheme. The ROM verifies the second-stage bootloader, and that bootloader then verifies the app. It uses RSA-PSS with RSA-3072 by default. On the original ESP32 it needs chip revision v3.0 or later.',
   },
   {
     term: 'Flash encryption',
-    def: 'Espressif’s feature that keeps the contents of external flash unreadable without a key held in eFuses. The original ESP32 uses an AES-256 scheme with a per-block key tweak; newer chips use XTS-AES. It provides confidentiality, not authenticity.',
+    def: 'Espressif’s feature that keeps the contents of external flash unreadable to anyone without a key held in eFuses. The original ESP32 uses an AES-256 scheme with a per-block key tweak, and newer chips use XTS-AES. It gives you confidentiality only. It does not give you authenticity.',
   },
   {
     term: 'eFuse',
-    def: 'One-time-programmable bits inside an ESP32 chip that hold keys and security configuration. Programming is irreversible, which makes eFuses a trust anchor and makes mistakes permanent.',
+    def: 'One-time-programmable bits inside an ESP32 chip that hold keys and security configuration. Once you program one, you can’t undo it. That permanence is what makes eFuses a trust anchor, and it also makes any mistake permanent.',
   },
   {
     term: 'Strapping pin',
-    def: 'A pin sampled at reset to select a boot option. On the original ESP32: GPIO0, 2, 5, 12 and 15 (what each selects is in datasheet section 3, “Boot Configurations”). External circuitry on such a pin can stop the chip booting normally.',
+    def: 'A pin that the chip samples at reset to select a boot option. On the original ESP32 these are GPIO0, 2, 5, 12 and 15 (datasheet section 3, “Boot Configurations”, says what each one selects). If your external circuitry pulls on such a pin, it can stop the chip booting normally.',
   },
   {
     term: 'USB Serial/JTAG',
-    def: 'A fixed-function controller in the ESP32-S3, -C3 and -C6 that provides a serial console, flashing and JTAG debugging over one USB connection at the same time.',
+    def: 'A fixed-function controller in the ESP32-S3, -C3 and -C6. It gives you a serial console, flashing and JTAG debugging over one USB connection, all at the same time.',
   },
   {
     term: 'OpenOCD',
-    def: `Open On-Chip Debugger: host software that drives a debug probe and offers a GDB server. Analog Devices ships its own build with the MSDK; MSPM0 support is in [upstream OpenOCD](${S.oocd}).`,
+    def: `Open On-Chip Debugger: software on your PC that drives a debug probe and offers a GDB server. Analog Devices ships its own build with the MSDK. MSPM0 support is in [upstream OpenOCD](${S.oocd}).`,
   },
   {
     term: 'Nix shell',
-    def: 'A reproducible development environment described by a `shell.nix` file. The eCTF 2024 reference design used one to provide the compiler, Python, Poetry and an Analog Devices OpenOCD fork.',
+    def: 'A reproducible development environment that a `shell.nix` file describes. The eCTF 2024 reference design used one to provide the compiler, Python, Poetry and an Analog Devices OpenOCD fork.',
   },
   {
     term: 'Poetry',
-    def: 'A Python dependency and packaging tool. Used in eCTF 2024 for the `ectf_tools` package; replaced in 2025 by a plain virtual environment and pip.',
+    def: 'A Python dependency and packaging tool. eCTF 2024 used it for the `ectf_tools` package. In 2025 it was replaced by a plain virtual environment and pip.',
   },
   {
     term: 'uv',
-    def: 'A Python package and project tool. In eCTF 2026 it is required host software: the MITRE tools run as `uvx ectf …` and the team’s `ectf26_design` secrets generator is run through `uvx` too.',
+    def: 'A Python package and project tool. In eCTF 2026 it is required host software: the MITRE tools run as `uvx ectf …`, and your team’s `ectf26_design` secrets generator runs through `uvx` too.',
   },
 ];
 

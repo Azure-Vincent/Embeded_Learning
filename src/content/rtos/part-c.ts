@@ -11,28 +11,32 @@ const lessons: Lesson[] = [
     title: 'Mutexes and priority inversion',
     minutes: 55,
     summary:
-      'Ownership, hold time and recursion; how a low-priority task can stall a high-priority one indefinitely; priority inheritance, its limits, and the Mars Pathfinder resets.',
+      `What a mutex gives you (ownership, hold time, recursion), how a low-priority task can stall a high-priority one indefinitely, and how priority inheritance bounds that. We also cover where inheritance stops helping, and the Mars Pathfinder resets.`,
     skills: ['rtos-sk-mutex', 'rtos-sk-inversion'],
     blocks: [
       `## What a mutex protects and what it can cost
 
-A mutex is a lock that lets one task at a time use a shared resource such as a bus, a driver or a data structure. It is the standard protection for anything that takes too long for a critical section. Using one has a timing cost that the code does not show: a high-priority task that needs the lock can be delayed by tasks that never touch it. This effect is called priority inversion, and this lesson covers the mutex itself, the inversion, and the protocols that bound it.
+When two tasks share a bus, a driver or a data structure, you need a way to make sure only one of them is using it at any moment. For very short work a critical section does that. For anything that takes longer, the standard tool is a **mutex**: a lock that lets one task at a time use the shared resource.
 
-The running example is three tasks that share nothing but one I2C bus. The **high**-priority task reads an IMU every 5 ms. The **low**-priority task reads a slow temperature sensor once a second. A **medium**-priority task compresses log data and never touches the bus. The bus is protected with a lock, and yet every few minutes the IMU task misses its deadline by 80 ms. The cause is the medium task, although it takes no lock at all.`,
+A mutex has a timing cost that you can't see in the code. A high-priority task that needs the lock can be delayed by tasks that never touch it. That effect is called **priority inversion**. In this lesson we'll look at the mutex itself, then at the inversion, then at the protocols that put a bound on it.
+
+We'll use one running example: three tasks that share nothing except one I2C bus. The **high**-priority task reads an IMU every 5 ms. The **low**-priority task reads a slow temperature sensor once a second. A **medium**-priority task compresses log data and never touches the bus.
+
+The bus is protected with a lock, and yet every few minutes the IMU task misses its deadline by 80 ms. The cause turns out to be the medium task, even though it takes no lock at all. By the end of the lesson you'll be able to explain how.`,
 
       `## What a mutex is
 
-A [[Mutex]] (mutual exclusion lock) lets one task at a time into a region of code that uses a shared resource. Compared with a binary semaphore it has three properties that matter:
+A [[Mutex]] (short for mutual exclusion lock) lets one task at a time into a region of code that uses a shared resource. You've already met the binary semaphore, which looks similar. A mutex differs from it in three ways that matter:
 
-- **Ownership.** The kernel records which task holds it. Only that task should give it back. This is why a mutex cannot be used from an ISR: an ISR is not a task and cannot be an owner.
-- **Priority inheritance.** If a higher-priority task blocks on a mutex, the kernel temporarily raises the holder's priority to match. Explained below.
-- **Created available.** \`xSemaphoreCreateMutex()\` returns a mutex that can be taken at once; a binary semaphore starts empty.`,
+- **Ownership.** The kernel records which task holds the mutex, and only that task should give it back. This is why you can't use a mutex from an ISR: an ISR isn't a task, so it can't be an owner.
+- **Priority inheritance.** If a higher-priority task blocks on a mutex, the kernel temporarily raises the holder's priority to match. We'll get to why that matters below.
+- **Created available.** \`xSemaphoreCreateMutex()\` returns a mutex that can be taken straight away. A binary semaphore starts empty.`,
       {
         t: 'code',
         lang: 'c',
         status: 'idf-checked',
         caption:
-          'A mutex-protected bus transaction with a timeout. `i2c_read_imu_registers()` and `convert_units()` are your own; the FreeRTOS calls and error codes were checked against the ESP-IDF v6.1 headers.',
+          'Here is a bus transaction protected by a mutex, with a timeout. `i2c_read_imu_registers()` and `convert_units()` are functions you would write yourself. The FreeRTOS calls and error codes were checked against the ESP-IDF v6.1 headers.',
         code: C`static SemaphoreHandle_t s_i2c_mutex;       /* s_i2c_mutex = xSemaphoreCreateMutex(); */
 
 esp_err_t imu_read(imu_sample_t *out)
@@ -51,48 +55,70 @@ esp_err_t imu_read(imu_sample_t *out)
         explain: [
           {
             lines: '5',
-            md: "If the mutex is free the kernel marks this task as holder and returns immediately. If not, the task moves to the Blocked state on the mutex's wait list — and the kernel compares its priority with the holder's (see inheritance).",
+            md: `If the mutex is free, the kernel marks this task as the holder and returns immediately. If it's taken, the task moves to the Blocked state on the mutex's wait list, and the kernel compares its priority with the holder's (that comparison is what drives inheritance, covered below).`,
           },
           {
             lines: '5-7',
-            md: 'A finite timeout turns a stuck bus or a deadlock into an error you can log and recover from, instead of a silent hang.',
+            md: `The timeout is finite on purpose. If the bus gets stuck or the tasks deadlock, you get an error you can log and recover from, where an infinite wait would give you a silent hang.`,
           },
           {
             lines: '8-9',
-            md: 'Every path between take and give must reach the give. Note there is no early `return` between them.',
+            md: 'Every path between the take and the give has to reach the give. Notice there is no early `return` between them.',
           },
           {
             lines: '11-13',
-            md: 'Work on private data happens after the give. The **hold time** — how long the mutex is held — is what every other user of the bus may have to wait.',
+            md: `The work on private data happens after the give. The **hold time** is how long the mutex is held, and it's what every other user of the bus may have to wait.`,
           },
         ],
       },
-      `**Hold time is the design parameter.** The longest time any task holds a mutex is the longest any other task can be made to wait for it once. Do the minimum under the lock: copy data out, release, then process. Never log, delay, or wait for user input while holding a mutex.
+      `### Hold time is the number you design
 
-**Recursive mutexes** (\`xSemaphoreCreateRecursiveMutex\`, \`xSemaphoreTakeRecursive\`/\`GiveRecursive\`) may be taken again by the task that already holds them; they are released when given the same number of times. An ordinary mutex taken twice by the same task blocks that task on itself forever. Recursive mutexes are sometimes a legitimate convenience when a locked public function calls another locked public function, but needing one often signals that the locking boundaries are unclear. A cleaner structure is public functions that lock and call private \`_unlocked\` helpers.`,
+The longest time any task holds a mutex is the longest any other task can be made to wait for it once. So hold time is the design parameter, and you want it small.
+
+Do the minimum under the lock: copy the data out, release, then process. Never log, delay, or wait for user input while holding a mutex.
+
+### Recursive mutexes
+
+What happens if a task that already holds a mutex tries to take it again? With an ordinary mutex, the task blocks on itself forever.
+
+A **recursive mutex** (\`xSemaphoreCreateRecursiveMutex\`, \`xSemaphoreTakeRecursive\`/\`GiveRecursive\`) allows it. The task that already holds one may take it again, and the mutex is released once it has been given the same number of times.
+
+Recursive mutexes are sometimes a legitimate convenience when a locked public function calls another locked public function. But if you find you need one, that's often a sign that the locking boundaries are unclear. A cleaner structure is public functions that lock and then call private \`_unlocked\` helpers.`,
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Using a mutex as a signal, or a semaphore as a lock',
-        md: `Taking a mutex in one task and giving it in another (or an ISR) breaks ownership: the inheritance bookkeeping is attached to the wrong task and \`configASSERT\` builds stop in the kernel. Conversely, guarding a resource with a **binary semaphore** works functionally but has **no priority inheritance**, which reintroduces the problem below. Signal with semaphores or notifications; lock with mutexes.`,
+        md: `If you take a mutex in one task and give it in another (or in an ISR), you break ownership. The inheritance bookkeeping ends up attached to the wrong task, and builds with \`configASSERT\` stop in the kernel.
+
+The opposite mistake is guarding a resource with a **binary semaphore**. It works functionally, but it has **no priority inheritance**, which brings back the problem described below.
+
+The rule: signal with semaphores or notifications, and lock with mutexes.`,
       },
 
-      `## Priority inversion
+      `## How priority inversion happens
 
-Take three tasks on one core: H (high), M (medium), L (low). H and L share a lock. M shares nothing.
+Take three tasks on one core: H (high), M (medium) and L (low). H and L share a lock. M shares nothing. Follow what happens step by step:
 
 1. L takes the lock.
-2. H becomes ready, preempts L, and tries to take the lock. It blocks. L resumes. So far this is **bounded** inversion: H waits for L's critical section, which you kept short.
-3. M becomes ready. M is higher than L, so it preempts L. M does not need the lock, so nothing stops it.
-4. L cannot run, so it cannot release the lock, so H cannot run. **H is now waiting for M** — a task of lower priority that it has no relationship with.
+2. H becomes ready, preempts L, and tries to take the lock. It blocks, and L resumes. So far this is **bounded** inversion: H waits for L's critical section, which you kept short.
+3. M becomes ready. M has a higher priority than L, so it preempts L. M doesn't need the lock, so nothing stops it.
+4. L can't run, so it can't release the lock, so H can't run. **H is now waiting for M**, a lower-priority task that it has no relationship with.
 
-This is **unbounded [[Priority inversion]]**: H's delay is not limited by any critical section but by how long M (and any other medium-priority task) chooses to run. In the I2C example at the start of this lesson, the 80 ms is the log compressor.
+This is **unbounded [[Priority inversion]]**. H's delay is no longer limited by any critical section. It's limited by how long M (and any other medium-priority task) chooses to run. In the I2C example at the start of this lesson, the 80 ms is the log compressor.
 
-The trace below uses the numbers of the simulator that follows it, so you can check every tick. Low (priority 1) starts at tick 0, works 1 tick, then holds the lock for 4 ticks of work. High (priority 3) is released at tick 2, works 1 tick, then needs the lock for 2 ticks. Medium (priority 2) is released at tick 3 and computes for 6 ticks without touching the lock. The lock is a binary semaphore.`,
+### A trace you can check tick by tick
+
+The trace below uses the same numbers as the simulator that follows it, so you can check every tick.
+
+- Low (priority 1) starts at tick 0, works for 1 tick, then holds the lock for 4 ticks of work.
+- High (priority 3) is released at tick 2, works for 1 tick, then needs the lock for 2 ticks.
+- Medium (priority 2) is released at tick 3 and computes for 6 ticks without touching the lock.
+
+The lock is a binary semaphore, so there's no inheritance.`,
       {
         t: 'ascii',
         caption:
-          'Unbounded priority inversion with a lock that has no inheritance. █ = running, ▒ = Blocked on the lock, r = Ready but not chosen, . = not released or finished.',
+          'Unbounded priority inversion with a lock that has no inheritance. Reading the symbols: █ = running, ▒ = Blocked on the lock, r = Ready but not chosen, . = not released yet or already finished.',
         text: `tick:    0  1  2  3  4  5  6  7  8  9 10 11 12 13 14
 High:    .  .  █  ▒  ▒  ▒  ▒  ▒  ▒  ▒  ▒  ▒  █  █  .
 Medium:  .  .  .  █  █  █  █  █  █  .  .  .  .  .  .
@@ -115,7 +141,7 @@ tick 12  High gets the lock 9 ticks after asking: 3 ticks of Low's critical sect
         props: { scenario: 'priority-inversion' },
         title: 'Watch the inversion',
         caption:
-          "The starting values are the ones in the trace above. Lengthen Medium's run time: High's response time grows tick for tick with it, although they share nothing. Then solve the task without touching a priority.",
+          "The starting values are the ones in the trace above. Try lengthening Medium's run time: High's response time grows tick for tick with it, even though the two share nothing. Then solve the task without touching a priority.",
       },
       {
         t: 'predict',
@@ -124,23 +150,24 @@ tick 12  High gets the lock 9 ticks after asking: 3 ticks of Low's critical sect
           {
             t: "Low, running at High's priority, so Medium cannot preempt it.",
             ok: true,
-            why: "When H blocked, the kernel raised L to H's priority. M is now lower than L and stays Ready until L gives the mutex and drops back.",
+            why: "When H blocked, the kernel raised L to H's priority. That puts M below L, so M stays Ready until L gives the mutex and drops back down.",
           },
           {
             t: "Medium, because priority 2 is higher than Low's priority 1.",
-            why: "That compares M with L's base priority. While L holds a mutex that H is waiting for, its effective priority is H's.",
+            why: "That compares M with L's base priority. While L holds a mutex that H is waiting for, L's effective priority is H's.",
           },
           {
             t: 'High, because the kernel hands it the mutex as soon as it asks.',
-            why: 'The kernel cannot take the resource away from L mid-transaction; it can only make L finish as quickly as possible.',
+            why: "The kernel can't take the resource away from L in the middle of a transaction. All it can do is make L finish as quickly as possible.",
           },
         ],
         reveal:
-          "With inheritance, H waits for at most L's remaining critical section. M runs only after H has finished. The inversion is bounded by the hold time again.",
+          "With inheritance, H waits for at most what's left of L's critical section. M only runs after H has finished. So the inversion is bounded by the hold time again.",
       },
       {
         t: 'ascii',
-        caption: "The same task set with a mutex. The bottom row is Low's effective priority.",
+        caption:
+          "Here is the same task set with a mutex in place of the binary semaphore. The bottom row shows Low's effective priority.",
         text: `tick:    0  1  2  3  4  5  6  7  8  9 10 11 12 13 14
 High:    .  .  █  ▒  ▒  ▒  █  █  .  .  .  .  .  .  .
 Medium:  .  .  .  r  r  r  r  r  █  █  █  █  █  █  .
@@ -160,50 +187,79 @@ tick 8   High is done: response time 6 instead of 12. Only now does Medium start
         props: { scenario: 'priority-inheritance' },
         title: 'The same scenario with inheritance',
         caption:
-          "Watch Low's priority column change at tick 3 and tick 6. The task set here asks for more: High must finish by tick 7, and with a 4-tick critical section it finishes at tick 8. Inheritance cannot help further — find what can.",
+          "Watch Low's priority column change at tick 3 and again at tick 6. The task set here asks for more: High must finish by tick 7, and with a 4-tick critical section it finishes at tick 8. Inheritance can't help any further, so find what can.",
       },
 
-      `## Limits of priority inheritance
+      `## Where priority inheritance stops helping
 
-- **It bounds the wait; it does not remove it.** H still waits for the rest of L's critical section. Worst-case blocking for a task is (roughly) the longest critical section of any lower-priority task on each mutex it uses.
-- **Only mutexes inherit.** Binary semaphores, queues and critical sections do not.
-- **FreeRTOS's implementation is simplified.** When a task holds several mutexes, its inherited priority is dropped only when it has released all of them, so it can run boosted for longer than it should. The kernel source calls this a deliberate simplification; the mechanism is exact only for a task that holds one mutex at a time.
-- **It does nothing if the holder is blocked** on something else (a delay, another mutex). Raising the priority of a sleeping task does not wake it. Never block while holding a mutex.
-- **On two cores** a medium task may simply run on the other core, so inversion may not appear in the same form — but it still exists whenever all the contenders are tied to one core or the system is busy.
+Inheritance fixed the trace above, but it has limits you need to know before you rely on it.
 
-An alternative family of protocols, **[[Priority ceiling]]**, gives each mutex a *ceiling*: the highest priority of any task that ever uses it. In the simple variant (immediate ceiling, also called highest-locker) a task is raised to the ceiling the moment it **takes** the mutex, not when someone later blocks on it. Compare the two on the trace above: with inheritance, High started, ran into the lock and waited; with a ceiling of 3, Low would have run its whole critical section at priority 3 from tick 1, and High would not have started until the lock was free.
+- **It bounds the wait without removing it.** H still waits for the rest of L's critical section. A task's worst-case blocking is (roughly) the longest critical section of any lower-priority task on each mutex it uses.
+- **Only mutexes inherit.** Binary semaphores, queues and critical sections don't.
+- **FreeRTOS's implementation is simplified.** When a task holds several mutexes, its inherited priority is only dropped once it has released all of them, so it can run boosted for longer than it should. The kernel source calls this a deliberate simplification. The mechanism is exact only for a task that holds one mutex at a time.
+- **It does nothing if the holder is blocked** on something else (a delay, another mutex). Raising the priority of a sleeping task doesn't wake it. Never block while holding a mutex.
+- **On two cores** a medium task may run on the other core instead, so inversion may not appear in the same form. It still exists whenever all the contenders are tied to one core or the system is busy.
 
-On one core, and provided no task blocks while holding a lock, the ceiling protocol guarantees more than inheritance does: a task can be blocked **at most once** per activation, for one critical section of a lower-priority task, even if it uses several locks; and tasks that use only ceiling locks cannot deadlock with each other. Inheritance gives neither guarantee: a task that takes two mutexes can be blocked once for each, and deadlock is still possible. The price of a ceiling is that it delays tasks between the holder's priority and the ceiling even when nobody wants the lock, and that you must know every user of every lock in advance.
+### The alternative: a priority ceiling
 
-FreeRTOS provides inheritance only. The harder case at the end of this lesson looks at a hand-made ceiling; the last lesson of this section removes the lock altogether by giving the resource to one owner task.`,
+There's another family of protocols, called **[[Priority ceiling]]**. Each mutex gets a *ceiling*: the highest priority of any task that ever uses it.
+
+In the simple variant (immediate ceiling, also called highest-locker), a task is raised to the ceiling the moment it **takes** the mutex. Inheritance, by contrast, only raises it when someone later blocks on the mutex.
+
+Compare the two on the trace above. With inheritance, High started, ran into the lock and waited. With a ceiling of 3, Low would have run its whole critical section at priority 3 from tick 1, and High wouldn't have started until the lock was free.
+
+On one core, and provided no task blocks while holding a lock, the ceiling protocol guarantees more than inheritance does:
+
+- A task can be blocked **at most once** per activation, for one critical section of a lower-priority task, even if it uses several locks.
+- Tasks that use only ceiling locks can't deadlock with each other.
+
+Inheritance gives neither guarantee. A task that takes two mutexes can be blocked once for each, and deadlock is still possible.
+
+A ceiling has a price too. It delays tasks whose priority lies between the holder's and the ceiling even when nobody wants the lock, and you have to know every user of every lock in advance.
+
+FreeRTOS provides inheritance only. The harder case at the end of this lesson looks at a hand-made ceiling. The last lesson of this section removes the lock altogether by giving the resource to one owner task.`,
       {
         t: 'callout',
         kind: 'decision',
         title: 'Three ways out of the I2C problem',
-        md: `1. **Mutex with inheritance and short hold time.** Simple; H's worst-case wait is one full transaction by L.
-2. **One "bus owner" task.** Only that task touches I2C; others send it requests through a queue. No lock, no inversion; latency becomes queueing delay you can prioritise.
+        md: `1. **A mutex with inheritance and a short hold time.** This is the simple option. H's worst-case wait is one full transaction by L.
+2. **One "bus owner" task.** Only that task touches I2C, and the others send it requests through a queue. There's no lock and no inversion. The latency becomes queueing delay, which you can prioritise.
 3. **Give the slow sensor its own bus.** Hardware removes the sharing entirely.
 
-Option 1 is right when transactions are short. Option 2 scales better and makes timeouts and error recovery live in one place. What is never right: a binary semaphore as the lock.`,
+Option 1 is right when transactions are short. Option 2 scales better, and it puts timeouts and error recovery in one place. The one choice that's never right is a binary semaphore as the lock.`,
       },
 
       `## Mars Pathfinder, briefly
 
-In July 1997, shortly after landing, the Mars Pathfinder lander began resetting itself, losing or delaying data each time. The account written afterwards by Glenn Reeves, who led the flight software team at JPL, is the standard reference (it circulates under the title "What really happened on Mars?"), and what follows keeps to it. The lander ran VxWorks. A high-priority bus-management task and a low-priority meteorological data task both used a shared resource (the "information bus") protected by a mutex that had been created **without** priority inheritance. Occasionally the low task held the mutex when the bus task needed it, and a medium-priority communications task then ran for a long time, preempting the low one. A scheduling check that ran every cycle noticed that the bus task had not completed, treated that as a serious fault and reset the system.
+This bug has a well-known real case. In July 1997, shortly after landing, the Mars Pathfinder lander began resetting itself, losing or delaying data each time.
 
-The engineers reproduced the fault on a replica of the spacecraft computer on Earth, with the operating system's event tracing switched on, and fixed the lander by uploading a small change that turned priority inheritance **on** for that mutex. The lessons usually drawn: inversion is a real and rare-timing bug; the reset logic did its job by turning a stalled task into a recoverable restart; and leaving tracing and patching facilities in the flight software made remote diagnosis and repair possible. Details beyond these — exact task names, how often it happened — vary between retellings; go to Reeves's account if you need them.`,
+The standard reference is the account written afterwards by Glenn Reeves, who led the flight software team at JPL (it circulates under the title "What really happened on Mars?"). What follows keeps to that account.
+
+The lander ran VxWorks. A high-priority bus-management task and a low-priority meteorological data task both used a shared resource (the "information bus"). It was protected by a mutex that had been created **without** priority inheritance.
+
+You can now predict the rest. Occasionally the low task held the mutex when the bus task needed it, and a medium-priority communications task then ran for a long time, preempting the low one. A scheduling check that ran every cycle noticed that the bus task hadn't completed, treated that as a serious fault and reset the system.
+
+The engineers reproduced the fault on a replica of the spacecraft computer on Earth, with the operating system's event tracing switched on. They fixed the lander by uploading a small change that turned priority inheritance **on** for that mutex.
+
+These are the lessons usually drawn from it:
+
+- Inversion is a real bug, and it depends on rare timing.
+- The reset logic did its job by turning a stalled task into a recoverable restart.
+- Leaving tracing and patching facilities in the flight software made remote diagnosis and repair possible.
+
+Details beyond these (exact task names, how often it happened) vary between retellings. Go to Reeves's account if you need them.`,
 
       {
         t: 'exercise',
         prompt:
           "Worst-case blocking. H (priority 3) needs 2 ms of CPU per activation and takes mutex B once. L (priority 1) holds mutex B for at most 4 ms. M (priority 2), which does not use B, runs for up to 30 ms at a time. No task is higher than H. With priority inheritance, what is H's worst-case response time in ms (from becoming ready to finishing)?",
         hints: [
-          'With inheritance, can M run while H is waiting for the mutex?',
-          'Response time = own execution + worst-case blocking by a lower-priority holder.',
+          'Start with M. With inheritance, can it run while H is waiting for the mutex?',
+          "H's response time is its own execution time plus the worst-case blocking by a lower-priority task that holds the mutex.",
         ],
         answer: { type: 'number', value: 6, tol: 0.1, unit: 'ms' },
         solution:
-          "With inheritance, L runs at H's priority while H waits, so M cannot intervene. Blocking is at most L's 4 ms hold time: **2 + 4 = 6 ms**. Without inheritance (e.g. a binary semaphore used as the lock) one burst of M adds 30 ms — 36 ms — and since M can become ready again and again, there is no real bound.",
+          "With inheritance, L runs at H's priority while H waits, so M can't get in. That leaves L as the only thing H waits for, and L holds the mutex for at most 4 ms. Add H's own 2 ms of work: **2 + 4 = 6 ms**.\n\nCompare that with no inheritance (for example a binary semaphore used as the lock). One burst of M adds 30 ms, which makes 36 ms. And since M can become ready again and again, there's no real bound at all.",
       },
 
       {
@@ -227,26 +283,26 @@ void logger_write_block(const uint8_t *data, size_t len)   /* priority 2 */
     xSemaphoreGive(bus_lock);
 }`,
         hints: [
-          'What kind of object is the lock, and what does that kind lack?',
-          'List everything that happens while the lock is held. Which of those need the bus?',
-          'What happens to the display task if `sd_write` hangs?',
+          'Look at how the lock is created. What kind of object is it, and what does that kind lack?',
+          'List everything that happens while the lock is held. Which of those things need the bus?',
+          'Suppose `sd_write` hangs. What happens to the display task?',
         ],
         solution:
-          '1. **A binary semaphore is used as a lock.** No priority inheritance, so when the display task (8) waits for the bus, the audio task (5) can preempt the logger (2) and stall the display indefinitely. Use `xSemaphoreCreateMutex()`.\n2. **Hold time includes logging and a 5 ms delay.** While the logger sleeps, it still holds the bus; inheritance cannot speed up a blocked task. Give the mutex right after `sd_write`; if the card truly needs the bus idle for 5 ms, that is a property of the SD driver to handle deliberately (and to budget as hold time), not something to hide.\n3. **`portMAX_DELAY` everywhere.** A hung card blocks the display forever with no diagnostic. Use a finite timeout and handle failure.',
+          "1. **A binary semaphore is used as a lock.** It has no priority inheritance. So when the display task (8) waits for the bus, the audio task (5) can preempt the logger (2) and stall the display indefinitely. Use `xSemaphoreCreateMutex()`.\n2. **The hold time includes logging and a 5 ms delay.** While the logger sleeps it still holds the bus, and inheritance can't speed up a blocked task. Give the mutex right after `sd_write`. If the card truly needs the bus idle for 5 ms, that's a property of the SD driver: handle it deliberately there and budget it as hold time, so it isn't hidden.\n3. **`portMAX_DELAY` everywhere.** A hung card blocks the display forever and gives you no diagnostic. Use a finite timeout and handle the failure.",
       },
 
-      `## A harder case`,
+      `## A harder case: raising your own priority instead of locking`,
       {
         t: 'exercise',
         prompt:
           'A team replaces a mutex with "raise my own priority to the maximum, do the work, restore it" (using `vTaskPrioritySet`) to avoid inversion. On a single core, what does this achieve, what does it cost compared with a mutex, and when is it actually reasonable? What changes on a dual-core ESP32?',
         hints: [
-          'While at maximum priority, which tasks can preempt it?',
-          'Which tasks are delayed — only those that want the resource, or all of them?',
-          'On two cores, does being the highest-priority task stop a task on the other core?',
+          'While the task is at maximum priority, which tasks can preempt it?',
+          'Which tasks get delayed: only the ones that want the resource, or all of them?',
+          'On two cores, does being the highest-priority task stop a task that is running on the other core?',
         ],
         solution:
-          "On one core it is a hand-made **priority ceiling at the maximum level**: nothing can preempt the task during the work, so no other task can touch the resource and no inversion occurs. The cost: **every** task is delayed for the duration, including urgent ones that never use the resource — like suspending the scheduler. A real ceiling would raise only to the highest priority among the resource's users. It is reasonable when the protected work is short and all the urgent tasks use the resource anyway.\n\nOn a dual-core ESP32 it provides **no exclusion at all**: a task on the other core runs concurrently regardless of priority. There you need a mutex, or a spinlock-based critical section for very short work.",
+          "On one core this is a hand-made **priority ceiling at the maximum level**. Nothing can preempt the task during the work, so no other task can touch the resource and no inversion occurs.\n\nThe cost is that **every** task is delayed for the duration, including urgent ones that never use the resource. In effect it's like suspending the scheduler. A real ceiling would raise the task only to the highest priority among the resource's users. So the trick is reasonable when the protected work is short and all the urgent tasks use the resource anyway.\n\nOn a dual-core ESP32 it provides **no exclusion at all**: a task on the other core runs at the same time regardless of priority. There you need a mutex, or a spinlock-based critical section for very short work.",
       },
 
       {
@@ -278,15 +334,15 @@ void logger_write_block(const uint8_t *data, size_t len)   /* priority 2 */
           {
             t: 'The medium-priority task that does not use the lock at all.',
             ok: true,
-            why: 'It preempts the low-priority holder, which therefore cannot release the lock; its run time has nothing to do with any critical section.',
+            why: "It preempts the low-priority holder, so the holder can't release the lock. And how long it runs has nothing to do with any critical section, so nothing limits the delay.",
           },
           {
             t: 'The low-priority task, because its critical section can be of any length.',
-            why: 'Its critical section is whatever length you wrote, and that is the bounded part of the wait. If it were allowed to run it would release promptly.',
+            why: "Its critical section is whatever length you wrote, and that's the bounded part of the wait. If it were allowed to run, it would release the lock promptly.",
           },
           {
             t: 'The high-priority task itself, by blocking.',
-            why: 'Blocking on a held lock is correct behaviour. The fault is in what is allowed to run while it waits.',
+            why: 'Blocking on a held lock is correct behaviour. The fault lies in what is allowed to run while it waits.',
           },
         ],
       },
@@ -297,15 +353,15 @@ void logger_write_block(const uint8_t *data, size_t len)   /* priority 2 */
           {
             t: 'Temporarily runs the holder at priority 9 until it gives the mutex.',
             ok: true,
-            why: 'The holder then cannot be preempted by tasks at priorities 3–8, so it finishes its critical section as soon as possible.',
+            why: "While it's boosted, tasks at priorities 3 to 8 can't preempt the holder, so it finishes its critical section as soon as possible.",
           },
           {
             t: 'Takes the mutex from the holder and transfers it to the priority-9 task at once.',
-            why: 'The holder may be halfway through using the resource. Taking it away would corrupt whatever the mutex protects.',
+            why: 'The holder may be halfway through using the resource. Taking the mutex away at that point would corrupt whatever it protects.',
           },
           {
             t: 'Lowers the waiting task to priority 2.',
-            why: 'Lowering the waiter would make matters worse. The boost goes to the holder.',
+            why: "Lowering the waiter would make things worse, because even more tasks could then run ahead of it. The kernel doesn't touch the waiter's priority.",
           },
         ],
       },
@@ -316,15 +372,15 @@ void logger_write_block(const uint8_t *data, size_t len)   /* priority 2 */
           {
             t: 'A mutex has an owner task, and an ISR is not a task.',
             ok: true,
-            why: 'Ownership and the priority-inheritance state are attached to the task that took the mutex. The correct pattern is for the ISR to signal completion and for the owning task to give the mutex.',
+            why: 'Ownership and the priority-inheritance state are attached to the task that took the mutex. The correct pattern is for the ISR to signal that the transfer is complete, and for the owning task to give the mutex.',
           },
           {
             t: 'An ISR cannot call any kernel function, mutex or otherwise.',
-            why: 'They can call the FromISR family. The restriction is specific to what a mutex means.',
+            why: 'ISRs can call the FromISR family of functions. The restriction here comes from what a mutex means.',
           },
           {
             t: 'Giving a mutex takes too long for interrupt context.',
-            why: 'Speed is not the issue. The operation is semantically wrong and the kernel does not support it.',
+            why: "Speed isn't the issue. The operation is wrong in meaning, and the kernel doesn't support it.",
           },
         ],
       },
@@ -335,15 +391,15 @@ void logger_write_block(const uint8_t *data, size_t len)   /* priority 2 */
           {
             t: 'Nothing useful: the holder is asleep, and a raised priority does not shorten a delay.',
             ok: true,
-            why: 'The waiter is blocked for the remainder of the 100 ms. Inheritance only helps a holder that is Ready and being preempted.',
+            why: 'The waiter stays blocked for the rest of the 100 ms. Inheritance only helps a holder that is Ready and being preempted.',
           },
           {
             t: 'The kernel cancels the rest of the delay so that the holder can finish and give.',
-            why: 'The kernel never cuts a delay short because of a mutex. The holder asked to sleep and it sleeps.',
+            why: 'The kernel never cuts a delay short because of a mutex. The holder asked to sleep, so it sleeps.',
           },
           {
             t: 'The higher-priority task skips the mutex.',
-            why: 'Exclusion is never bypassed. The waiter stays blocked until the give or its timeout.',
+            why: 'Exclusion is never bypassed. The waiter stays blocked until the mutex is given or its own timeout runs out.',
           },
         ],
       },
@@ -354,15 +410,15 @@ void logger_write_block(const uint8_t *data, size_t len)   /* priority 2 */
           {
             t: 'Enabling priority inheritance on the mutex shared by the high- and low-priority tasks.',
             ok: true,
-            why: 'With inheritance the low-priority holder could no longer be preempted by the medium-priority task while the high-priority task waited.',
+            why: "With inheritance on, the medium-priority task could no longer preempt the low-priority holder while the high-priority task was waiting.",
           },
           {
             t: 'Disabling the check that kept resetting the system when the bus task ran late.',
-            why: 'That check was the safety net that recovered the system each time. Removing it would have left the bus task stalled with nothing to notice.',
+            why: 'That check was the safety net that recovered the system each time. Without it, the bus task would have stayed stalled with nothing to notice.',
           },
           {
             t: 'Permanently raising the low-priority task above the medium-priority communications task.',
-            why: 'A permanent change would distort the whole schedule. The fix was a boost that applies only while the mutex is contended.',
+            why: 'A permanent change would distort the whole schedule. The real fix only changes priorities while the mutex is contended.',
           },
         ],
       },
@@ -373,15 +429,15 @@ void logger_write_block(const uint8_t *data, size_t len)   /* priority 2 */
           {
             t: 'It is blocking that a higher-priority user of the mutex can suffer on each activation.',
             ok: true,
-            why: 'Under inheritance, a task can be blocked for the longest critical section of a lower-priority task on a mutex it uses. That blocking has to be added to its worst-case response time.',
+            why: 'Under inheritance, a task can be blocked for the longest critical section of a lower-priority task on a mutex it uses. You have to add that blocking to its worst-case response time.',
           },
           {
             t: 'It is the time the kernel needs to create the mutex and add it to its lists.',
-            why: 'Creation happens once at start-up and plays no part in run-time response.',
+            why: 'Creation happens once at start-up, so it plays no part in run-time response.',
           },
           {
             t: "It lengthens the holder's own response time and nobody else's.",
-            why: 'The holder is the one task it does not delay. It matters to everyone else who wants the resource.',
+            why: "The holder is the one task that hold time doesn't delay. It matters to everyone else who wants the resource.",
           },
         ],
       },

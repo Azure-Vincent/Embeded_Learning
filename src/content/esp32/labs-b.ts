@@ -108,7 +108,7 @@ const skills: Skill[] = [
 const CMAKE_NOTE = (reqs: {
   srcs: string;
   req: string;
-}) => `Create a project from the ESP-IDF \`hello_world\` example or with \`idf.py create-project\`. In \`main/CMakeLists.txt\` list the source files and the components whose headers you include:
+}) => `Start a new project, either by copying the ESP-IDF \`hello_world\` example or with \`idf.py create-project\`. The build system needs two things from you in \`main/CMakeLists.txt\`: the source files to compile, and the components whose headers you include.
 
 \`\`\`
 idf_component_register(SRCS ${reqs.srcs}
@@ -116,7 +116,9 @@ idf_component_register(SRCS ${reqs.srcs}
                        PRIV_REQUIRES ${reqs.req})
 \`\`\`
 
-If the build stops with a header not found, the component that owns that header is missing from \`PRIV_REQUIRES\`; the ESP-IDF API reference page for the header names its component. Then \`idf.py set-target esp32\`, \`idf.py build\`, \`idf.py -p PORT flash monitor\` (leave the monitor with Ctrl+]).`;
+If the build stops because a header can't be found, the component that owns that header is missing from \`PRIV_REQUIRES\`. The ESP-IDF API reference page for the header tells you which component it belongs to.
+
+Then run \`idf.py set-target esp32\`, \`idf.py build\` and \`idf.py -p PORT flash monitor\`. You leave the monitor with Ctrl+].`;
 
 // ───────────────────────────── Project 6: SPI ─────────────────────────────
 const p6Figure = (() => {
@@ -194,15 +196,15 @@ const p6: Lab = {
   kind: 'Project',
   minutes: 150,
   summary:
-    'Drive eight LEDs through a 74HC595 shift register with the ESP-IDF SPI master driver, prove the clock mode and bit order on a logic analyser, then read the JEDEC ID of an SPI flash chip on the same bus.',
+    "You'll drive eight LEDs through a 74HC595 shift register using the ESP-IDF SPI master driver, prove the clock mode and bit order on a logic analyser, and then read the JEDEC ID of an SPI flash chip on the same bus.",
   skills: ['esp-pb-spi-txn', 'esp-pb-shiftreg', 'esp-pb-debug-link'],
   objectives: [
-    'Explain what SCLK, MOSI, MISO and CS each do, and why SPI needs no addresses or acknowledgements.',
-    'Choose the SPI mode (CPOL, CPHA) and bit order for a part from its datasheet timing diagram.',
-    'Build a transaction with `spi_transaction_t` and say what the hardware does for each field.',
-    'Predict which output of a shift register a given bit of a byte reaches, for one chip and for a chain.',
-    'Capture a transaction with a logic analyser and decide from the capture whether a fault is in wiring, mode, bit order or length.',
-    'Read a device identifier over full-duplex SPI and account for the byte received while the command is sent.',
+    'Explain what each of SCLK, MOSI, MISO and CS does, and why SPI gets by without addresses or acknowledgements.',
+    "Read a part's datasheet timing diagram and choose the SPI mode (CPOL, CPHA) and bit order from it.",
+    'Build a transaction with `spi_transaction_t` and say what the hardware does in response to each field.',
+    'Predict which shift-register output a given bit of a byte ends up on, both for one chip and for a chain.',
+    'Capture a transaction with a logic analyser and use the capture to decide whether a fault is in the wiring, the mode, the bit order or the length.',
+    'Read a device identifier over full-duplex SPI, and account for the byte that comes back while the command is still going out.',
   ],
   hardware: [
     'ESP32 DevKit (original ESP32, for example a board with an ESP32-WROOM-32 module) and a USB cable',
@@ -219,13 +221,17 @@ const p6: Lab = {
     'gcc on your PC, to run the shift-register model',
   ],
   background: [
-    `### The problem
+    `### The problem: eight LEDs and three spare pins
 
-You want eight indicator LEDs but you have three GPIOs to spare. A shift register turns three pins into eight outputs, and with a second chip into sixteen. The bus that drives it, SPI, is the same one used by flash memory, displays, ADCs and SD cards, so the habits you form here carry over.
+Suppose you want eight indicator LEDs but you only have three GPIOs to spare. A **shift register** is a chip that takes bits in one at a time on a single pin and presents them side by side on several output pins. With one of them, three pins become eight outputs. Add a second chip and you have sixteen.
+
+The bus that drives it is **SPI**. Flash memory, displays, ADCs and SD cards use the same bus, so the habits you form in this project carry over to all of them.
 
 ### What SPI is, electrically
 
-SPI is two shift registers connected in a ring, one in the controller and one in the peripheral, plus a clock that only the controller drives.
+The simplest way to picture SPI is as two shift registers connected in a ring, one in the controller and one in the peripheral. Each clock pulse moves one bit round the ring. Only the controller drives the clock.
+
+Four signals do the work:
 
 | Signal | Driven by | Job |
 |---|---|---|
@@ -234,11 +240,13 @@ SPI is two shift registers connected in a ring, one in the controller and one in
 | MISO | peripheral | peripheral-out, controller-in data |
 | CS (active low) | controller | selects one peripheral and marks where a transaction starts and ends |
 
-All lines are push-pull, so there are no pull-ups and the bus can run at megahertz rates. The price is that there is no acknowledgement. If the peripheral is missing, unpowered or wired wrong, the controller cannot tell: a write "succeeds" and a read returns whatever level MISO floats to, usually \`0xFF\` or \`0x00\`. That is why you verify SPI with a capture or with a read of a known value.
+All four lines are push-pull, meaning each one is actively driven both high and low. That's why there are no pull-up resistors and why the bus can run at megahertz rates.
 
-### Mode: which edge samples
+The price is that there's no acknowledgement. If the peripheral is missing, unpowered or wired wrong, the controller can't tell. A write "succeeds", and a read returns whatever level MISO happens to float to, usually \`0xFF\` or \`0x00\`. So you can't trust a return code to tell you SPI is working. You verify it with a capture, or by reading back a value you already know.
 
-Two settings describe the clock. **CPOL** is the level SCLK rests at. **CPHA** says whether data is sampled on the first or the second edge after CS falls.
+### Mode: which clock edge samples the data
+
+Both ends have to agree on when a bit is read. Two settings describe that. **CPOL** (clock polarity) is the level SCLK rests at between transactions. **CPHA** (clock phase) says whether data is sampled on the first or the second clock edge after CS falls. Two settings with two values each give four **SPI modes**:
 
 | Mode | CPOL | CPHA | SCLK idles | Data sampled on | Data changes on |
 |---|---|---|---|---|---|
@@ -247,35 +255,49 @@ Two settings describe the clock. **CPOL** is the level SCLK rests at. **CPHA** s
 | 2 | 1 | 0 | high | falling edge | rising edge |
 | 3 | 1 | 1 | high | rising edge | falling edge |
 
-The rule for getting it right: find the timing diagram in the peripheral's datasheet, see which edge it samples on, and choose a mode in which the controller changes MOSI on the *opposite* edge. That gives the data half a clock period to settle before it is sampled.`,
+How do you pick the right one? Find the timing diagram in the peripheral's datasheet and see which edge it samples on. Then choose a mode in which the controller changes MOSI on the *opposite* edge. That gives the data half a clock period to settle before it's sampled.`,
     {
       t: 'callout',
       kind: 'hw',
       title: 'The 74HC595 in one paragraph',
-      md: `The 74HC595 contains an 8-stage **shift register** and an 8-bit **storage register**. On each rising edge of SRCLK (pin 11) the level on SER (pin 14) enters stage A and every stage passes its bit to the next; stage H also appears on QH' (pin 9) for cascading. Nothing reaches the output pins until a rising edge on RCLK (pin 12) copies all eight stages into the storage register, which drives QA to QH. OE (pin 13, active low) enables the outputs; SRCLR (pin 10, active low) clears the shift register. Supply range, output current per pin and the total current limit for the package are in the datasheet's recommended operating conditions; with 1 kΩ resistors at 3.3 V each LED draws roughly (3.3 V − 2 V) / 1 kΩ ≈ 1.3 mA, far inside any 74HC595's limits.`,
+      md: `The 74HC595 contains two registers: an 8-stage **shift register** and an 8-bit **storage register**.
+
+The shift register is where bits arrive. On each rising edge of SRCLK (pin 11), the level on SER (pin 14) enters stage A and every stage passes its bit to the next one. Stage H also appears on QH' (pin 9), which is there so you can cascade a second chip.
+
+Nothing reaches the output pins while that's going on. The outputs change only when a rising edge on RCLK (pin 12) copies all eight stages into the storage register, which is what drives QA to QH.
+
+Two more pins control the chip. OE (pin 13, active low) enables the outputs, and SRCLR (pin 10, active low) clears the shift register.
+
+The supply range, the output current per pin and the total current limit for the package are in the datasheet's recommended operating conditions. With 1 kΩ resistors at 3.3 V, each LED draws roughly (3.3 V − 2 V) / 1 kΩ ≈ 1.3 mA, which is far inside any 74HC595's limits.`,
     },
     `### Why the chip-select line can be the latch
 
-The 74HC595 has no chip select. But look at what CS does in a transaction: it falls before the first clock and **rises** after the last one. A rising edge after the last bit is exactly what RCLK needs. So you connect the driver's CS output to RCLK and the latch happens for free at the end of every transaction, with all eight outputs changing at the same instant.`,
+The 74HC595 has no chip select pin, which looks like a problem for an SPI driver that expects one. But look at what CS does during a transaction: it falls before the first clock and **rises** after the last one.
+
+A rising edge after the last bit is exactly what RCLK needs. So you connect the driver's CS output to RCLK. The latch then happens at the end of every transaction with no extra code, and all eight outputs change at the same instant.`,
     {
       t: 'callout',
       kind: 'decision',
       title: 'Why the SPI peripheral instead of toggling GPIOs',
-      md: `You could bit-bang this with three \`gpio_set_level\` calls per bit. It works for a shift register and is a good way to understand it. The hardware SPI peripheral is the better default because the timing is produced by a clock divider, not by how long your code takes; it is unaffected by interrupts; it reaches megahertz speeds; and the same driver later talks to flash, displays and sensors with DMA. Bit-banging is the fallback when you have run out of SPI hosts or need an odd bit count the peripheral cannot make.`,
+      md: `You could **bit-bang** this, which means producing the waveform yourself with three \`gpio_set_level\` calls per bit. It works for a shift register, and it's a good way to understand one.
+
+The hardware SPI peripheral is still the better default, for four reasons. Its timing comes from a clock divider, so it doesn't depend on how long your code takes. Interrupts don't disturb it. It reaches megahertz speeds. And the same driver later talks to flash, displays and sensors with DMA.
+
+Keep bit-banging as the fallback for when you've run out of SPI hosts, or when you need an odd bit count the peripheral can't produce.`,
     },
     {
       t: 'widget',
       name: 'spi-analyzer',
       props: { mode: 0 },
       caption:
-        'Change the mode and the bit order and watch which edge the data is sampled on. Find the mode where the controller changes MOSI on the same edge the peripheral samples.',
+        'Change the mode and the bit order, and watch which edge the data is sampled on. See if you can find the mode where the controller changes MOSI on the same edge the peripheral samples on.',
     },
   ],
   diagram: [
     {
       t: 'ascii',
       caption:
-        'Pin-by-pin wiring. Pin numbers are for the DIP-16 package; pin 1 is left of the notch with the notch facing up.',
+        'The wiring, pin by pin. The pin numbers are for the DIP-16 package. With the notch facing up, pin 1 is to the left of the notch.',
       text: `
 ESP32 DevKit        74HC595 pin         Notes
 ------------        ----------------    ------------------------------------------
@@ -311,23 +333,33 @@ GND                 breadboard ground rail (always connect this first)
       t: 'figure',
       svg: p6Figure,
       caption:
-        'ESP32 to 74HC595 to eight LEDs. Three signal wires carry data, clock and latch; OE and SRCLR are tied off so the chip is always enabled and never cleared.',
+        'The ESP32 feeds the 74HC595, which drives eight LEDs. Three signal wires carry data, clock and latch. OE and SRCLR are tied off, so the chip is always enabled and never cleared.',
     },
-    { t: 'ascii', text: p6Timing, caption: 'What one transaction should look like. Timing is not to scale.' },
+    {
+      t: 'ascii',
+      text: p6Timing,
+      caption: "What one transaction should look like on your capture. The timing isn't drawn to scale.",
+    },
     {
       t: 'callout',
       kind: 'note',
       title: 'Why these pins, and adapting to other chips',
-      md: `GPIO18, GPIO23 and GPIO4 are ordinary outputs on the original ESP32: none is a strapping pin (GPIO0, 2, 5, 12, 15), none belongs to the module's flash (GPIO6–11) and none is input-only (GPIO34–39). The driver routes \`SPI2_HOST\` to any pins through the GPIO matrix; the maximum clock is lower through the matrix than on the host's dedicated pins (the limit is in the SPI master documentation), which does not matter at 100 kHz.
+      md: `GPIO18, GPIO23 and GPIO4 are ordinary outputs on the original ESP32. None of them is a strapping pin (GPIO0, 2, 5, 12, 15), none belongs to the module's flash (GPIO6–11) and none is input-only (GPIO34–39).
 
-On an **ESP32-S3** or **ESP32-C3** keep \`SPI2_HOST\` (the C3 has only that one general-purpose host) and change the three pin numbers. Avoid that chip's strapping pins and its USB pins: GPIO19/20 on the S3 and GPIO18/19 on the C3 carry the USB Serial/JTAG signals. Check the chip's GPIO page before choosing.`,
+The driver can route \`SPI2_HOST\` to any pins through the GPIO matrix. The maximum clock is lower through the matrix than on the host's dedicated pins (the limit is in the SPI master documentation), but that doesn't matter at 100 kHz.
+
+On an **ESP32-S3** or **ESP32-C3**, keep \`SPI2_HOST\` (the C3 has only that one general-purpose host) and change the three pin numbers. Stay away from that chip's strapping pins and its USB pins: GPIO19/20 on the S3 and GPIO18/19 on the C3 carry the USB Serial/JTAG signals. Check the chip's GPIO page before you choose.`,
     },
   ],
   steps: [
     {
       title: 'Wire the shift register with the ESP32 unplugged',
       blocks: [
-        `Place the 74HC595 across the breadboard's centre gap. Wire power first: pin 16 to 3V3, pin 8 to GND, the 100 nF capacitor directly between them. Tie pin 10 (SRCLR) to 3V3 and pin 13 (OE) to GND. Add the eight resistor and LED pairs from QA…QH to ground, cathode (short leg, flat side) to ground. Leave the three signal wires off for now.
+        `Place the 74HC595 across the breadboard's centre gap, so its two rows of pins sit on separate halves.
+
+Wire power first: pin 16 to 3V3, pin 8 to GND, and the 100 nF capacitor directly between them. Then tie pin 10 (SRCLR) to 3V3 and pin 13 (OE) to GND.
+
+Next add the eight resistor and LED pairs from QA…QH to ground. The cathode (the short leg, on the flat side of the LED) goes to ground. Leave the three signal wires off for now.
 
 Plug in USB so the board supplies 3.3 V.`,
         {
@@ -336,27 +368,29 @@ Plug in USB so the board supplies 3.3 V.`,
           choices: [
             {
               t: 'All off, because the chip clears both registers at power-on',
-              why: 'The 74HC595 has no power-on reset. SRCLR clears only the shift register, and only while it is held low.',
+              why: "The 74HC595 has no power-on reset. SRCLR clears only the shift register, and only while it's held low, and you've tied it high.",
             },
             {
               t: 'An arbitrary pattern that may differ between power-ups',
               ok: true,
-              why: 'The storage-register flip-flops power up in whatever state they settle into. Nothing defines it until the first latch. This is why the firmware writes 0x00 before anything else, and why a real product would hold OE high (outputs off) until that first write.',
+              why: 'The flip-flops in the storage register power up in whatever state they happen to settle into, and nothing defines that state until the first latch. This is why the firmware writes 0x00 before it does anything else, and why a real product would hold OE high (outputs off) until that first write.',
             },
             {
               t: 'All on, because unconnected inputs float high and load ones into the outputs',
-              why: 'Floating inputs do not load the storage register; only a rising edge on RCLK does. A floating RCLK might produce such an edge from noise, but then the pattern is still undefined.',
+              why: "A floating input doesn't load anything into the storage register. Only a rising edge on RCLK does that. A floating RCLK might pick up such an edge from noise, but the pattern it latched would still be undefined.",
             },
           ],
           reveal:
-            'Whatever you see, write it down, then power-cycle twice and compare. Undefined power-up state is a design problem you solve in hardware (a pull-up on OE that the firmware later overrides) when the outputs drive something that matters.',
+            "Whatever you see, write it down, then power-cycle twice and compare. An undefined power-up state is a design problem, and when the outputs drive something that matters you solve it in hardware: a pull-up on OE that the firmware later overrides.",
         },
       ],
     },
     {
       title: 'Run the shift-register model on your PC',
       blocks: [
-        `Before touching firmware, settle the question that causes most confusion: for a byte sent most-significant-bit first, which output does bit 0 reach? The model below is the chip reduced to two bytes of state and two functions, one per clock pin.`,
+        `Before you touch the firmware, let's settle the question that causes the most confusion with shift registers: if you send a byte most-significant-bit first, which output does bit 0 end up on?
+
+You can answer that on your PC. The model below is the chip reduced to two bytes of state and two functions, one for each clock pin.`,
         {
           t: 'predict',
           q: 'You send the byte `0x01` MSB first to one 74HC595, then pulse RCLK. Which LED lights?',
@@ -364,19 +398,19 @@ Plug in USB so the board supplies 3.3 V.`,
             {
               t: 'D0 on QA',
               ok: true,
-              why: 'The first bit sent (bit 7) is pushed furthest along and ends in QH. The last bit sent (bit 0) has only just entered and sits in QA. So with MSB first, bit n of the byte drives output number n.',
+              why: 'The first bit sent (bit 7) gets pushed furthest along and ends up in QH. The last bit sent (bit 0) has only just entered, so it sits in QA. That gives you a rule for MSB first: bit n of the byte drives output number n.',
             },
             {
               t: 'D7 on QH',
-              why: 'That would be true if bit 0 were sent first: it would then be pushed along by the seven bits that follow. Work out which bit enters last.',
+              why: "That would be true if bit 0 were sent first, because the seven bits that follow would push it along. Here the order is MSB first, so work out which bit enters last.",
             },
             {
               t: 'None until a second byte is sent',
-              why: 'Eight clocks move eight bits fully into the eight stages. The latch edge after them makes the result visible; no second byte is needed.',
+              why: "Eight clocks move eight bits all the way into the eight stages. The latch edge that follows makes the result visible, so there's no need for a second byte.",
             },
           ],
           reveal:
-            'Compile and run the model to check your answer, then read its `main`: it also shows what LSB-first does and where bytes land in a two-chip chain.',
+            'Compile and run the model to check your answer. Then read its `main`, which also shows what LSB-first does and where the bytes land in a two-chip chain.',
         },
         {
           t: 'code',
@@ -456,16 +490,19 @@ int main(void)
           explain: [
             {
               lines: '7-10',
-              md: 'The whole chip is 16 flip-flops. Keeping the shift and storage registers separate in the model is what lets you see why outputs do not flicker while bits move.',
+              md: "The whole chip is 16 flip-flops. The model keeps the shift register and the storage register separate, and that separation is what lets you see why the outputs don't flicker while bits are moving.",
             },
             {
               lines: '15-20',
-              md: "One rising edge on SRCLK. The value returned is what QH' presented *before* the edge, because a second chip clocked by the same edge samples the old value.",
+              md: "This is one rising edge on SRCLK. The function returns what QH' was showing *before* the edge, because a second chip clocked by the same edge samples the old value.",
             },
-            { lines: '26-33', md: 'An SPI master sending one byte is eight of those edges with a chosen bit order.' },
+            {
+              lines: '26-33',
+              md: 'When an SPI master sends one byte, all that happens is eight of those edges, with the bits taken in the order you chose.',
+            },
             {
               lines: '57-63',
-              md: "In a chain, the first byte you send is pushed through into the far chip. Send the far chip's data first.",
+              md: "In a chain, the first byte you send gets pushed through into the far chip. So send the far chip's data first.",
             },
           ],
         },
@@ -475,7 +512,7 @@ int main(void)
       title: 'Send bytes from the ESP32',
       blocks: [
         CMAKE_NOTE({ srcs: '"main.c"', req: 'esp_driver_spi' }),
-        `Connect the three signal wires (GPIO23 → pin 14, GPIO18 → pin 11, GPIO4 → pin 12), then flash this program.`,
+        `Now connect the three signal wires you left off earlier: GPIO23 → pin 14, GPIO18 → pin 11 and GPIO4 → pin 12. Then flash this program.`,
         {
           t: 'code',
           lang: 'c',

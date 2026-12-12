@@ -8,77 +8,86 @@ const learning: Lesson = {
   title: 'How this course works and how engineers learn',
   minutes: 35,
   summary:
-    'Predict, attempt, explain. Why reading is not the same as being able to do it, and how to read the two tables in a datasheet that keep parts alive.',
+    'Predict, attempt, explain. Why reading something is different from being able to do it, and how to read the two datasheet tables that keep your parts alive.',
   skills: ['fnd-learn-loop', 'fnd-datasheet'],
   blocks: [
     `## What a tutorial leaves out
 
-A tutorial transfers a procedure: it says *what to connect*. Engineering needs the model behind the procedure,
-because the next circuit is never exactly the one in the tutorial. The model covers *what limits the connection*:
-how much current a pin can supply, what happens to the supply rail when you exceed it, and where the manufacturer
-writes those limits down.
+A tutorial hands you a procedure: it tells you *what to connect*. That's enough to rebuild the tutorial's circuit,
+but the next circuit you build is never exactly that one. To change anything safely you need the model behind the
+procedure, which is *what limits the connection*: how much current a pin can supply, what happens to the supply
+rail when you exceed it, and where the manufacturer writes those limits down.
 
-For example, a tutorial circuit with an LED and a resistor on a microcontroller pin works as described. Replacing
-the LED with a small buzzer can make the board reset every time the buzzer sounds, and after a few tries the pin can
-stop working for good. Nothing in the tutorial was wrong. It gave the connections and left out the limits.
+Here's how that plays out. A tutorial circuit with an LED and a resistor on a microcontroller pin works as
+described. Now you swap the LED for a small buzzer. The board can reset every time the buzzer sounds, and after a
+few tries the pin can stop working for good.
 
-This lesson covers how to build that model on purpose, how this course checks that you have it, and how to read
-the datasheet tables where a part's limits are written.`,
+Nothing in the tutorial was wrong. It gave you the connections and left out the limits.
 
-    `## Why reading feels like learning and is not
+In this lesson you'll see how to build that model on purpose, how this course checks that you have it, and how to
+read the datasheet tables where a part's limits are written.`,
 
-When you read a clear explanation, each sentence makes sense, so you feel you understand. That feeling measures how
-fluent the *text* is, not what you can *do*. The test of understanding is whether you can produce the answer with the
-page closed, in a situation the page did not cover.
+    `## Why reading feels like learning when it isn't
 
-Three habits close that gap. The course is built around them.
+When you read a clear explanation, each sentence makes sense, so you feel you understand it. That feeling tells you
+how fluent the *text* is. It tells you nothing about what you can *do*. The real test of understanding is whether
+you can produce the answer with the page closed, in a situation the page didn't cover.
+
+Three habits close that gap, and the course is built around them.
 
 1. **Predict.** Before you run code, power a circuit or open an explanation, write down what you expect and why. A
-   prediction forces you to use your current model. If it is wrong, you find out exactly where.
-2. **Attempt.** Do the exercise before looking at the solution, even badly. A failed attempt tells you which step you
-   could not do, which is the only part of the solution you actually need to study.
-3. **Explain.** Afterwards, say in your own words why the result came out as it did, at the level of voltage, current,
-   registers or bytes. If you can only say "because that is how the example did it", you have a procedure and no model.
+   prediction forces you to use the model you currently have. If it's wrong, you find out exactly where.
+2. **Attempt.** Do the exercise before you look at the solution, even if you do it badly. A failed attempt tells
+   you which step you couldn't do, and that step is the only part of the solution you need to study.
+3. **Explain.** Afterwards, say in your own words why the result came out the way it did, at the level of voltage,
+   current, registers or bytes. If all you can say is "because that is how the example did it", you have a
+   procedure and no model.
 
 Experienced engineers work the same way. Before a measurement they say "I expect about 1.6 V here". If the meter
-reads 3.3 V they have learned something in one second. Without the expectation, 3.3 V is just a number.`,
+then reads 3.3 V, they've learned something in one second. Without the expectation, 3.3 V would have been a number
+with nothing to compare it against.`,
 
     {
       t: 'callout',
       kind: 'why',
       title: 'Why the course hides solutions until you try',
-      md: `Every exercise keeps its solution locked until you have submitted an answer or used the hints. This is deliberate. If the solution is visible, your eyes go to it, it looks reasonable, and you never discover that you could not have produced it.`,
+      md: `Every exercise keeps its solution locked until you've submitted an answer or used the hints. That's deliberate. If the solution is visible, your eyes go straight to it, it looks reasonable, and you never find out that you couldn't have produced it yourself.`,
     },
 
-    `## How progress is earned here
+    `## How you earn progress here
 
-The app records evidence, not page views.
+The app records evidence of what you can do. It doesn't count page views.
 
-- **Lessons** end with an assessment. A wrong answer shows why it is wrong and lets you try again, but only your
-  **first attempt** at each question counts. You master a lesson when at least **80%** of its questions were right
-  first time. Retaking is allowed; the best score is kept.
-- **Sections** unlock when 80% of the lessons in each prerequisite section are mastered, or when you pass that
+- **Lessons** end with an assessment. If you get a question wrong, you're shown why and you can try again, but only
+  your **first attempt** at each question counts. You master a lesson when at least **80%** of its questions were
+  right first time. You can retake the assessment, and the app keeps your best score.
+- **Sections** unlock when you've mastered 80% of the lessons in each prerequisite section, or when you pass that
   section's checkpoint test. If you already know the material, take the checkpoint and move on.
-- **Labs** are recorded in one of two ways once every step is ticked and the lab assessment is passed: *built and
+- **Labs** are recorded once you've ticked every step and passed the lab assessment, in one of two ways: *built and
   tested on real hardware*, or *completed without hardware*. You choose, and only you know which is true.
-- The **skills matrix** shows, for each skill, the strongest evidence you have: explained (you passed a lesson that
-  teaches it), practised (you mastered every lesson for it and completed their exercises), built in a lab, or
-  verified on hardware.
+- The **skills matrix** shows, for each skill, the strongest evidence you have. The levels are: explained (you
+  passed a lesson that teaches it), practised (you mastered every lesson for it and completed their exercises),
+  built in a lab, or verified on hardware.
 
-The distinction between the last two levels matters. A simulation that behaves correctly proves your reasoning matches
-the model. It does not prove your wiring, your power supply or your solder joints.`,
+Pay attention to the difference between the last two levels. When a simulation behaves correctly, that proves your
+reasoning matches the model. It doesn't prove your wiring, your power supply or your solder joints.`,
 
     {
       t: 'callout',
       kind: 'sim',
       title: 'Simulated results and physical results are different kinds of evidence',
-      md: `The interactive tools in this course are **models**. A simulated multimeter never has a flat battery, a simulated wire never has a broken strand inside its insulation, and a simulated pin does not die when you overload it. Each tool states what it leaves out. When you write up a result, say which kind it is: "simulated in the Workbench" or "measured on my board with my meter". Nothing in this course's own material was run on physical hardware, so where a lesson says "you should see", treat it as a prediction to check, not as a measurement someone made.`,
+      md: `The interactive tools in this course are **models**. A simulated multimeter never has a flat battery, a simulated wire never has a broken strand inside its insulation, and a simulated pin doesn't die when you overload it. Each tool states what it leaves out.
+
+When you write up a result, say which kind it is: "simulated in the Workbench" or "measured on my board with my meter".
+
+Nothing in this course's own material was run on physical hardware. So where a lesson says "you should see", treat that as a prediction for you to check. It isn't a measurement someone made.`,
     },
 
     `## Keep a lab notebook
 
-Memory is unreliable about exactly the details that matter in hardware: which pin, which cable, which firmware
-build, what the meter read *before* you changed something. Engineers write these down as they go.
+Your memory is least reliable about exactly the details that matter in hardware: which pin, which cable, which
+firmware build, what the meter read *before* you changed something. That's why engineers write these down as they
+go.
 
 A useful entry has five parts:
 
@@ -90,37 +99,40 @@ A useful entry has five parts:
 | Observation | What actually happened, including the surprising parts | "3.28 V open; 0.02 V pressed; flickers when I touch the wire" |
 | Conclusion and next step | What you now believe and what you will test next | "Works. Flicker suggests a loose jumper; replace and re-measure" |
 
-Write the observation even when it matches the prediction, and especially when it does not. The app has a notebook
-(left menu, **Lab notebook**) stored in your browser; you can download it as Markdown. A paper notebook or a text file
-in your project's Git repository works just as well. The tool does not matter. The habit does.`,
+Write the observation down even when it matches the prediction, and especially when it doesn't. The app has a
+notebook (left menu, **Lab notebook**) that's stored in your browser, and you can download it as Markdown. A paper
+notebook or a text file in your project's Git repository works as well. Which tool you use doesn't matter, as long
+as you keep the habit.`,
 
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Changing three things and noting none',
-      md: `Swapping the cable, moving a wire and re-flashing all at once may get a dead board working, but it does not show which change fixed it. The fault will come back and you will be no faster at finding it. Change one thing, write it down, test.`,
+      md: `Say you swap the cable, move a wire and re-flash all at once, and the dead board comes back to life. You still don't know which change fixed it. The fault will come back, and you'll be no faster at finding it the second time. Change one thing, write it down, test.`,
     },
 
     `## Reading a datasheet: the two tables that keep parts alive
 
-A [[Datasheet]] is the manufacturer's contract for a part. It is long, and most of it you will not need on a given
-day. Two tables near the front decide whether your circuit survives, and beginners regularly confuse them.
+Earlier I said the manufacturer writes a part's limits down somewhere. That place is the [[Datasheet]], which is
+the manufacturer's contract for the part. It's long, and on any given day you won't need most of it. But two
+tables near the front decide whether your circuit survives, and beginners regularly confuse them.
 
-**[[Absolute maximum ratings]]** are stress limits. Beyond them the part may be permanently damaged. The table almost
-always carries a note saying that operation at these limits is *not* implied: the manufacturer promises nothing
-about behaviour there, only that going further may destroy the part.
+The first is **[[Absolute maximum ratings]]**. These are stress limits: go beyond them and the part may be
+permanently damaged. The table almost always carries a note saying that operation at these limits is *not* implied.
+In other words, the manufacturer promises nothing about how the part behaves there, only that going further may
+destroy it.
 
-**[[Recommended operating conditions]]** are the range in which every other number in the datasheet is guaranteed.
-You design inside this table.
+The second is **[[Recommended operating conditions]]**. This is the range in which every other number in the
+datasheet is guaranteed. This is the table you design inside.
 
-A third table, usually called **DC characteristics** or **electrical characteristics**, tells you what the part does
-inside the recommended range: what voltage counts as a logic 1 on an input, how far an output voltage sags when you
-draw current from it.`,
+There's also a third table, usually called **DC characteristics** or **electrical characteristics**. It tells you
+what the part does while it's inside the recommended range: what voltage counts as a logic 1 on an input, and how
+far an output voltage sags when you draw current from it.`,
 
     {
       t: 'ascii',
       caption:
-        'Illustrative excerpt. The part is invented and so are the numbers; the layout and wording are what you will find in most microcontroller datasheets.',
+        "An illustrative excerpt. The part is invented and so are the numbers, but the layout and wording are what you'll find in most microcontroller datasheets.",
       text: `EXAMPLE-MCU (fictional)
 
 Table 5. Absolute maximum ratings
@@ -147,22 +159,23 @@ Table 9. DC characteristics (VDD = 3.3 V, TA = 25 C)
 
     `### Worked example: may I drive this LED?
 
-Given: an LED to be run at 20 mA, for a bright indicator, straight from an output pin of the fictional part above.
+Let's use the excerpt to answer a real design question. You want to run an LED at 20 mA, for a bright indicator,
+straight from an output pin of the fictional part above. Are you allowed to?
 
-1. **Find the per-pin limit.** Table 5 says 40 mA. 20 mA is below it.
-2. **Ask which table that came from.** Table 5 is absolute maximum. It answers "what destroys the pin", not "what may
-   I design for".
+1. **Find the per-pin limit.** Table 5 says 40 mA, and 20 mA is below it. So far it looks fine.
+2. **Ask which table that came from.** Table 5 is the absolute maximum table. It answers "what destroys the pin".
+   It doesn't answer "what may I design for".
 3. **Find the designed-for current.** Table 9 specifies the output voltage at 8 mA. That condition is the
-   manufacturer telling you the load the output stage was characterised with. At 8 mA the high level is guaranteed to
-   be at least 3.3 V − 0.4 V = 2.9 V.
-4. **Ask what happens at 20 mA.** The datasheet does not say. The output transistor has resistance, so the pin
-   voltage will sag further, by an amount nobody has promised. The LED will be dimmer than your calculation, the pin
-   will dissipate more heat, and you are relying on behaviour outside the contract.
-5. **Decide.** Run the LED at 8 mA or less from the pin, or switch the LED with a transistor so the pin supplies only
-   a small control current. Both are designs inside the guaranteed range.
+   manufacturer telling you what load the output stage was characterised with. At 8 mA the high level is guaranteed
+   to be at least 3.3 V − 0.4 V = 2.9 V.
+4. **Ask what happens at 20 mA.** The datasheet doesn't say. The output transistor has resistance, so the pin
+   voltage will sag further, by an amount nobody has promised. The LED will be dimmer than your calculation says,
+   the pin will dissipate more heat, and you're relying on behaviour outside the contract.
+5. **Decide.** Either run the LED from the pin at 8 mA or less, or switch the LED with a transistor so the pin
+   supplies only a small control current. Both designs stay inside the guaranteed range.
 
-The same reasoning applies to the buzzer example at the start of this lesson: its current exceeded what the pin and
-the supply were specified for.`,
+The same reasoning explains the buzzer at the start of this lesson: its current was more than the pin and the
+supply were specified for.`,
 
     {
       t: 'predict',
@@ -170,28 +183,32 @@ the supply were specified for.`,
       choices: [
         {
           t: 'It reads as logic 1 and nothing else happens: 5 V is well above VIH, and a higher level only adds noise margin.',
-          why: `It is above VIH, so it would read as 1, but you have checked only the table that describes behaviour. Look at what Table 5 allows on a pin.`,
+          why: `You're right that it's above VIH, so it would read as 1. But you've only checked the table that describes behaviour. Look at what Table 5 allows on a pin.`,
         },
         {
           t: 'It exceeds the absolute maximum pin voltage, so damage is possible.',
           ok: true,
-          why: `VIN max is VDD + 0.3 V = 3.6 V. 5 V is 1.4 V beyond the stress limit. It would also read as logic 1, which is what makes the mistake easy to miss.`,
+          why: `VIN max is VDD + 0.3 V = 3.6 V, so 5 V is 1.4 V beyond the stress limit. The pin would also read as logic 1, and that's what makes this mistake so easy to miss.`,
         },
         {
           t: 'It reads as logic 0, because 5 V lies outside the valid input range and out-of-range inputs are treated as low.',
-          why: `Logic thresholds do not work that way. Anything above VIH is a 1. The question is whether the pin survives being held there.`,
+          why: `Logic thresholds don't work that way: anything above VIH is a 1. What you need to ask is whether the pin survives being held there.`,
         },
       ],
-      reveal: `The limit is written relative to VDD because of how the pin is built: a protection diode runs from the pin to the supply rail. Raise the pin more than a diode drop above VDD and that diode conducts, pushing current into the supply rail through a structure that was never meant to carry it continuously. The part may work for a while and fail later, which is the worst kind of fault to debug. You will design the fix, a voltage divider or level shifter, in the Electronics section.`,
+      reveal: `Why is the limit written relative to VDD? Because of how the pin is built: a protection diode runs from the pin to the supply rail.
+
+If you raise the pin more than a diode drop above VDD, that diode conducts. It pushes current into the supply rail through a structure that was never meant to carry it continuously.
+
+The part may work for a while and fail later, which is the worst kind of fault to debug. You'll design the fix, a voltage divider or level shifter, in the Electronics section.`,
     },
 
     {
       t: 'exercise',
       prompt: `Still using the fictional excerpt. You want eight LEDs lit at the same time, each from its own output pin, each at the 8 mA for which VOH is specified. What total current do the I/O pins supply, in mA? Then decide whether it respects the *total* limit in Table 5.`,
       hints: [
-        `Where does the current for each LED come from, and through which pins of the chip does all of it finally enter and leave?`,
-        `The LEDs are on separate output pins, so each pin carries one LED's current, but the currents add inside the chip. Two rows of Table 5 apply: one per pin, one for all pins together.`,
-        `Total = number of pins × current per pin. Compare the per-pin figure with the IIO row and the total with the SIIO row.`,
+        `Think about where the current for each LED comes from. Through which pins of the chip does all of it finally enter and leave?`,
+        `The LEDs are on separate output pins, so each pin carries one LED's current. Inside the chip, though, those currents add up. That means two rows of Table 5 apply: one per pin, and one for all pins together.`,
+        `Total = number of pins × current per pin. Compare the per-pin figure with the IIO row, and the total with the SIIO row.`,
       ],
       answer: {
         type: 'number',
@@ -202,57 +219,62 @@ the supply were specified for.`,
       },
       solution: `8 pins × 8 mA = **64 mA**. The per-pin figure (8 mA) is inside the specified condition, and the total (64 mA) is far below the 200 mA absolute maximum for all pins together.
 
-The total limit exists because all the pin currents flow through the same supply and ground pins and bond wires of the chip. A design can respect every per-pin limit and still exceed the total, for example 30 LEDs at 8 mA each (240 mA). Always check both rows.
+Why is there a total limit at all? Because all the pin currents flow through the same supply pins, ground pins and bond wires of the chip. A design can respect every per-pin limit and still exceed the total: 30 LEDs at 8 mA each come to 240 mA, for example. So always check both rows.
 
-One caution about what this check proves. Table 5 is still a stress table, so "below 200 mA" means "not in the damage region", and 64 mA is comfortably clear of it. A design that needed 190 mA would pass the same arithmetic and would be a bad design: look for a recommended or characterised total in the operating-conditions and DC tables, and if the datasheet gives none, keep a wide margin.`,
+There's one caution about what this check proves. Table 5 is still a stress table, so "below 200 mA" only means "not in the damage region", and 64 mA is comfortably clear of it. A design that needed 190 mA would pass the same arithmetic and would still be a bad design. Look for a recommended or characterised total in the operating-conditions and DC tables, and if the datasheet gives none, keep a wide margin.`,
     },
 
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Designing to "typical"',
-      md: `Datasheet tables have Min, Typ and Max columns. *Typical* describes an average part at room temperature and is not guaranteed. If your circuit only works when a parameter is at its typical value, some of the parts you buy will not work. Design so the circuit works at the guaranteed Min and Max.`,
+      md: `Datasheet tables have Min, Typ and Max columns. *Typical* describes an average part at room temperature, and it isn't guaranteed. If your circuit only works when a parameter sits at its typical value, some of the parts you buy won't work in it. Design so the circuit works at the guaranteed Min and Max.`,
     },
 
     `## Finding these numbers in a real datasheet
 
-A real microcontroller datasheet runs to dozens of pages. You do not read it front to back; you go to it with a question. A routine that works on almost every part:
+A real microcontroller datasheet runs to dozens of pages. You don't read it front to back. You go to it with a question. Here's a routine that works on almost every part:
 
-1. **Check you have the right document.** The title page names the exact part number and a revision or date. A *datasheet* gives limits and pinout; a *reference manual* (or "technical reference manual") explains registers and peripherals. Electrical limits are in the datasheet.
-2. **Use the table of contents or the PDF search**, not scrolling. Search for \`Absolute Maximum\`, then \`Recommended Operating\`, then \`DC Characteristics\` (some vendors say "Electrical Characteristics" or "Static characteristics").
+1. **Check you have the right document.** The title page names the exact part number and a revision or date. A *datasheet* gives limits and pinout, while a *reference manual* (or "technical reference manual") explains registers and peripherals. The electrical limits are in the datasheet.
+2. **Use the table of contents or the PDF search** instead of scrolling. Search for \`Absolute Maximum\`, then \`Recommended Operating\`, then \`DC Characteristics\` (some vendors say "Electrical Characteristics" or "Static characteristics").
 3. **Read a table row from left to right:** symbol, parameter, **conditions**, Min, Typ, Max, unit. The conditions column is part of the number. "VOH min = VDD − 0.4 V" means nothing until you add "at IOH = 8 mA".
-4. **Read the table's header line and every footnote.** The header often fixes the supply voltage and temperature at which the whole table applies. Footnotes carry the exceptions: pins with a lower limit, a total that applies per group of pins, values "guaranteed by design, not tested".
-5. **Check the unit and its prefix** before you copy a number: mA against µA, and V against mV, are a factor of a thousand.
+4. **Read the table's header line and every footnote.** The header often fixes the supply voltage and temperature at which the whole table applies. The footnotes carry the exceptions: pins with a lower limit, a total that applies per group of pins, values "guaranteed by design, not tested".
+5. **Check the unit and its prefix** before you copy a number. mA against µA, or V against mV, is a factor of a thousand.
 6. **Write down where you found it:** document name, revision, table or section number. Next month you, or a reviewer, will want to check it.
 
-If you cannot find a limit you need, that absence is information: you may not assume a value. Design with a wide margin and say so in your notes.
+What if you can't find a limit you need? Then that absence is information in itself: you may not assume a value. Design with a wide margin and say so in your notes.
 
 ### See a pin limit at work
 
-The tool below is a model of the worked example: an LED and a series resistor on an output pin. Set **Pin current limit** to the 8 mA of the fictional Table 9, then move the resistor and watch the current readout against that limit. Find the smallest standard resistor that keeps the pin inside it, then tick **Leave the resistor out** to see what a tutorial circuit that "works" can hide. The resistor arithmetic behind the readout is the subject of the Electronics section; here, concentrate on which number you are comparing with which limit.`,
+The tool below is a model of the worked example: an LED and a series resistor on an output pin. Set **Pin current limit** to the 8 mA of the fictional Table 9, then move the resistor and watch the current readout against that limit.
+
+Find the smallest standard resistor that keeps the pin inside the limit. Then tick **Leave the resistor out** to see what a tutorial circuit that "works" can hide.
+
+The resistor arithmetic behind the readout is the subject of the Electronics section. For now, concentrate on which number you're comparing with which limit.`,
 
     {
       t: 'widget',
       name: 'led-resistor',
       props: { vsupply: 3.3, vf: 2.0 },
       caption:
-        "A model, not a measurement: the LED is a fixed voltage drop and the pin an ideal source. The 8 mA figure is this lesson's fictional part, not any real chip's limit.",
+        "This is a model and not a measurement: the LED is treated as a fixed voltage drop and the pin as an ideal source. The 8 mA figure belongs to this lesson's fictional part. It isn't any real chip's limit.",
     },
 
-    `## Harder application: a real datasheet
+    `## Now try it on a real datasheet
 
-Do this now with the microcontroller you will use first. For an ESP32 board, find the *ESP32 Series Datasheet* on
-Espressif's documentation site (the References page links to it). Do not search for a blog post that quotes the
-numbers. Open the PDF and find:
+Do this now with the microcontroller you'll use first. For an ESP32 board, find the *ESP32 Series Datasheet* on
+Espressif's documentation site (the References page links to it). Don't search for a blog post that quotes the
+numbers. Open the PDF itself and find:
 
 1. The absolute maximum ratings table. Record its section number and the supply-voltage limits.
 2. The recommended operating conditions table. Record the supply range.
 3. The DC characteristics table. Record the conditions under which the output high and low voltages are specified,
    and any per-pin or cumulative current figures and their footnotes.
 
-Write the section numbers and values in a notebook entry titled "ESP32 electrical limits". This course does not
-quote those numbers for you. Finding them is the skill, and a number copied from a course is one more thing that
-could be out of date.`,
+Write the section numbers and values in a notebook entry titled "ESP32 electrical limits".
+
+This course doesn't quote those numbers for you, on purpose. Finding them is the skill you're practising, and a
+number copied from a course is one more thing that could be out of date.`,
 
     {
       t: 'refs',
@@ -260,7 +282,7 @@ could be out of date.`,
         {
           title: 'Espressif: ESP32 Series Datasheet',
           url: 'https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf',
-          note: 'URL loads (it redirects to documentation.espressif.com). In version 5.3 the tables this exercise asks for are in section 5 (Tables 5-1 to 5-3); check the version on the title page of the copy you open.',
+          note: 'The URL loads (it redirects to documentation.espressif.com). In version 5.3, the tables this exercise asks for are in section 5 (Tables 5-1 to 5-3). Check the version on the title page of the copy you open.',
         },
       ],
     },

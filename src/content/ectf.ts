@@ -18,9 +18,11 @@ const section: Section = {
   track: 'competition',
   requires: ['security', 'rtos'],
   tagline:
-    'The hardware MITRE’s Embedded Capture the Flag has actually used, and the design-then-review workflow it rewards.',
+    'Get to know the hardware MITRE’s Embedded Capture the Flag has actually used, and practise the design-then-review workflow it rewards.',
   labsTitle: 'Practice scenarios',
-  intro: `MITRE’s eCTF has changed hardware several times. This track names the year for every platform statement, works from MITRE’s public reference repositories and the manufacturers’ SDKs, and is explicit about what could not be verified. The practice scenarios are written for this course: they are modelled on the *shape* of eCTF work — a functional spec, security requirements, an insecure reference design, then a review that finds and fixes its weaknesses — and are not official MITRE challenges.`,
+  intro: `MITRE’s eCTF has changed hardware several times, so anything you read about "the eCTF board" is only true for a particular year. That's why this track names the year for every platform statement. It works from MITRE’s public reference repositories and the manufacturers’ SDKs, and it tells you plainly what could not be verified.
+
+The practice scenarios are written for this course. They are modelled on the *shape* of eCTF work: you get a functional spec, security requirements and an insecure reference design, and then you carry out a review that finds and fixes its weaknesses. They are not official MITRE challenges.`,
   skills: cat('skills'),
   lessons: cat('lessons'),
   labs: cat('labs'),

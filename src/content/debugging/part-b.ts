@@ -35,17 +35,19 @@ const lessons: Lesson[] = [
     title: 'Debug interfaces: JTAG and SWD',
     minutes: 50,
     summary:
-      'How a few pins give an outside tool control of the processor: the TAP, the DAP, and why two wires are enough.',
+      "How a handful of pins let a tool outside the chip take control of the processor. You'll meet the TAP and the DAP, and see why two wires are enough.",
     skills: ['dbg-jtag-swd-id'],
     blocks: [
       `## What a debug interface is and why it exists
 
-A debug interface lets an outside tool stop the processor, read its registers and memory, and step it, without any cooperation from the code. Every modern microcontroller has hardware for this, reached through a handful of dedicated pins. The two interfaces you will meet are **JTAG** and **SWD**.
+Up to now, the only view you've had into a running program is what the program prints. That has a catch: \`printf\` debugging needs working firmware to debug broken firmware. Think about firmware that hangs before it initialises the UART. It produces no log at all, because the code that would have printed it never ran.
 
-Without such an interface, the only view into a program is what the program prints, and \`printf\` debugging needs working firmware to debug broken firmware. For example, firmware that hangs before it initialises the UART produces no log, because the code that would print it never ran.`,
-      `## Theory: JTAG
+What you want in that situation is a way in that doesn't depend on the code. That's a **debug interface**: hardware that lets an outside tool stop the processor, read its registers and memory, and step it one instruction at a time, without any cooperation from the code.
 
-JTAG (IEEE 1149.1) was designed for testing soldered boards, and debug was added on top. It is a way of shifting bits through registers inside a chip.
+Every modern microcontroller has hardware for this, and you reach it through a handful of dedicated pins. The two interfaces you'll meet are **JTAG** and **SWD**. We'll take JTAG first, because SWD is easier to understand once you've seen what it replaces.`,
+      `## How JTAG works: shifting bits through registers
+
+**JTAG** (IEEE 1149.1) was designed for testing soldered boards, and debug was added on top later. Underneath, it's a way of shifting bits through registers inside a chip, one bit per clock. It uses four signals, plus a couple of reset lines you'll usually find on the same connector:
 
 | Signal | Direction (from the probe) | Role |
 |---|---|---|
@@ -56,15 +58,15 @@ JTAG (IEEE 1149.1) was designed for testing soldered boards, and debug was added
 | TRST (optional) | out | Resets the test logic only |
 | nRESET / SRST (separate) | out | Resets the whole chip. Not part of JTAG proper, but usually on the same connector |
 
-Inside the chip is a **TAP** (Test Access Port) controller: a 16-state machine clocked by TCK whose next state depends only on TMS. You do not need to memorise it. The shape is what matters:
+Something inside the chip has to decide what those shifted bits mean. That's the job of the **TAP** (Test Access Port) controller: a 16-state machine clocked by TCK, whose next state depends only on TMS. You don't need to memorise the 16 states. What you need is its shape:
 
 - There is one **instruction register (IR)** and several **data registers (DR)**.
-- The state machine has two near-identical columns, one for the IR and one for a DR, each with *capture → shift → update* states.
+- The state machine has two near-identical columns, one for the IR and one for a DR. Each column has *capture → shift → update* states.
 - In a shift state, each TCK moves one bit in from TDI and one bit out on TDO. The chip samples TMS and TDI on the **rising** edge of TCK and changes TDO on the **falling** edge, so the probe reads TDO on the following rising edge.
 - The value in the IR selects **which** data register sits between TDI and TDO.
-- Holding TMS high for five clocks reaches **Test-Logic-Reset** from any state, which is how a tool gets to a known starting point.
+- Holding TMS high for five clocks reaches **Test-Logic-Reset** from any state. That's how a tool gets to a known starting point when it has no idea where the state machine currently is.
 
-So every JTAG operation is: write an instruction into the IR, then shift a data register.`,
+Put those together and every JTAG operation has the same two steps: write an instruction into the IR, then shift a data register.`,
       {
         t: 'ascii',
         text: `                 Test-Logic-Reset  <-- TMS=1 held for 5 clocks, from anywhere
@@ -80,11 +82,15 @@ So every JTAG operation is: write an instruction into the IR, then shift a data 
           Update-DR            Update-IR       the shifted value takes effect
      (pause/exit states omitted: 16 states in total)`,
         caption:
-          'The TAP state machine, reduced to its idea. TMS chooses the path; data moves only in the two shift states.',
+          'The TAP state machine, cut down to the idea behind it. TMS chooses the path, and data only moves in the two shift states.',
       },
-      `### IDCODE
+      `### IDCODE: how a tool finds out what it's connected to
 
-One standard data register is **IDCODE**, 32 bits that identify the device. After a TAP reset the IR selects IDCODE (or the 1-bit BYPASS register if the device has none), so a tool can read IDs without knowing anything about the chip.
+A tool that has only now been plugged in knows nothing about the chip, so which data register can it safely read first? The standard provides one for this purpose: **IDCODE**, 32 bits that identify the device.
+
+After a TAP reset, the IR selects IDCODE on its own (or the 1-bit **BYPASS** register if the device has no IDCODE). So a tool can reset the TAP, shift out a data register, and read an ID without knowing anything about the chip.
+
+The 32 bits are divided like this:
 
 | Bits | Field |
 |---|---|
@@ -93,44 +99,51 @@ One standard data register is **IDCODE**, 32 bits that identify the device. Afte
 | 11:1 | Manufacturer, as a JEDEC JEP106 code |
 | 0 | Always 1 |
 
-Bit 0 being 1 is how a tool tells an IDCODE from a BYPASS register, which captures 0.
+Bit 0 is always 1 for a reason. A BYPASS register captures 0, so that one bit is how a tool tells an IDCODE from a BYPASS register.
 
-### Boundary scan
+### Boundary scan: what JTAG was built for
 
-JTAG's original purpose is the **boundary-scan register**: one cell at every pin, chained together. Through it a tester can read and drive each pin of a soldered chip without running any code, which finds open joints and shorts in manufacturing. It also means that anyone with JTAG access can observe and drive a chip's pins, which matters for security.
+JTAG's original purpose is the **boundary-scan register**: one cell at every pin of the chip, all chained together into one long shift register. Through it, a tester can read and drive each pin of a soldered chip without running any code. In manufacturing, that's how open joints and shorts get found.
 
-### Daisy chains
+The same feature has a second consequence. Anyone with JTAG access can observe and drive a chip's pins, and that matters for security. We'll come back to it at the end of the lesson.
 
-Several TAPs can share TCK and TMS, with one device's TDO feeding the next device's TDI. The tool must know every device's IR length to address one of them while putting the others in BYPASS. This is why OpenOCD target files declare a TAP with its \`-irlen\`, and why a wrong chain description produces confusing errors.`,
-      `## Theory: SWD
+### Daisy chains: several chips on one connector
 
-Arm's **Serial Wire Debug** gives the same access as JTAG over two pins:
+A board with several JTAG devices doesn't need a connector for each. Several TAPs can share TCK and TMS, with one device's TDO feeding the next device's TDI, so the data path runs through all of them in a row.
 
-- **SWCLK**: clock from the probe.
+To talk to one device in the chain, the tool puts the others in BYPASS, and to do that it must know every device's IR length. This is why OpenOCD target files declare a TAP with its \`-irlen\`, and why a wrong chain description produces confusing errors.`,
+      `## How SWD gets the same access over two wires
+
+Four signal pins is a lot to give up on a small microcontroller. Arm's **Serial Wire Debug (SWD)** gives the same access as JTAG over two pins:
+
+- **SWCLK**: the clock from the probe.
 - **SWDIO**: one **bidirectional** data line.
 
-Two wires suffice because JTAG's four are redundant for debug. JTAG needs TMS to walk a state machine and separate TDI/TDO to shift in both directions at once. SWD replaces the state machine with **packets**, and takes turns on one data wire:
+How can two wires do the work of four? For debug, JTAG's four are redundant. JTAG needs TMS to walk a state machine, and it needs separate TDI and TDO lines so it can shift in both directions at once. SWD replaces the state machine with **packets**, and the two sides take turns on one data wire:
 
-1. The probe sends an 8-bit **request**: read or write, which register, parity.
-2. The line **turns around** (the probe stops driving, the target starts).
+1. The probe sends an 8-bit **request**: read or write, which register, and a parity bit.
+2. The line **turns around**: the probe stops driving it and the target starts.
 3. The target answers with a 3-bit **ACK**: OK, WAIT or FAULT.
 4. 32 bits of **data** plus a parity bit follow, driven by whichever side is the source.
 
-On most Cortex-M chips the pins are shared: SWCLK is on the TCK pin and SWDIO on the TMS pin. A tool selects SWD by sending a defined switching sequence on those pins: a line reset (at least 50 clocks with SWDIO held high), then the 16-bit pattern \`0xE79E\` sent least-significant bit first, then another line reset.
+On most Cortex-M chips, SWD and JTAG share pins: SWCLK is on the TCK pin and SWDIO is on the TMS pin. That raises the question of how the chip knows which protocol the tool wants. The tool selects SWD by sending a defined switching sequence on those pins: a line reset (at least 50 clocks with SWDIO held high), then the 16-bit pattern \`0xE79E\` sent least-significant bit first, then another line reset.
 
-### What is at the other end: the DAP
+### What's at the other end of the wires: the DAP
 
-On Arm chips the debug pins do not connect to the processor directly. They connect to a **Debug Access Port (DAP)**:
+On Arm chips, the debug pins don't connect to the processor directly. They connect to a **Debug Access Port (DAP)**, which has two kinds of part:
 
 - The **Debug Port (DP)** is the part that speaks JTAG or SWD. It has an identification register (\`DPIDR\`), a control/status register that powers up the debug logic, and a \`SELECT\` register that chooses an access port.
-- One or more **Access Ports (APs)** hang off the DP. The important one is the **MEM-AP**, a bus master that can read and write the chip's memory map.
+- One or more **Access Ports (APs)** hang off the DP. The important one is the **MEM-AP**. It's a **bus master**, meaning it can start reads and writes on the chip's internal bus the same way the processor does, so it can reach the chip's whole memory map.
 
-A MEM-AP has three registers that do nearly all the work: \`CSW\` (access size and options), \`TAR\` (the address) and \`DRW\` (the data). To read a word of memory the tool writes the address to TAR and reads DRW.
+A MEM-AP has three registers that do nearly all the work: \`CSW\` (access size and options), \`TAR\` (the address) and \`DRW\` (the data). To read a word of memory, the tool writes the address to TAR and then reads DRW.
 
-The processor's debug control registers are themselves **memory-mapped** (in the \`0xE000_Exxx\` region on Cortex-M), as are flash, RAM and every peripheral. A debugger that can read and write memory can therefore halt the core, read its registers, set breakpoints and program flash, all with ordinary memory accesses through the MEM-AP.`,
+Reading memory doesn't sound like enough to debug a processor, so here is the step that makes it enough. The processor's debug control registers are themselves **memory-mapped** (in the \`0xE000_Exxx\` region on Cortex-M). So are flash, RAM and every peripheral.
+
+That means a debugger that can read and write memory can do everything else too. It can halt the core, read its registers, set breakpoints and program flash, all with ordinary memory accesses through the MEM-AP.`,
       {
         t: 'figure',
-        caption: 'The path from your keyboard to a register. Each box only understands the layer next to it.',
+        caption:
+          'The path from your keyboard to a register. Each box only understands the layers right next to it.',
         svg: `<svg viewBox="0 0 640 150" role="img" aria-label="GDB to OpenOCD to probe to debug port to access port to memory bus">
 <g fill="none" stroke="var(--line)" stroke-width="1.5">
 <rect x="6" y="50" width="76" height="46" rx="6"/><rect x="112" y="50" width="88" height="46" rx="6"/><rect x="230" y="50" width="76" height="46" rx="6"/>
@@ -144,94 +157,110 @@ The processor's debug control registers are themselves **memory-mapped** (in the
 <text x="97" y="64" font-size="10">TCP</text><text x="215" y="64" font-size="10">USB</text><text x="335" y="64" font-size="10">SWD/JTAG</text>
 <text x="493" y="140" font-size="11">inside the microcontroller</text></g></svg>`,
       },
-      `### SWO
+      `### SWO: an optional third pin for trace output
 
-Cortex-M3 and larger cores can have a third, optional pin: **SWO** (Serial Wire Output), a one-way trace output. Firmware writes to the Instrumentation Trace Macrocell and the bytes come out on SWO with almost no timing cost, which makes a \`printf\` channel that needs no UART. SWO shares the pin used for JTAG's TDO, so it is available with SWD only. Cortex-M0 and M0+ cores do not have it.`,
-      `## On real hardware
+Cortex-M3 and larger cores can have a third, optional pin: **SWO** (Serial Wire Output), a one-way trace output. Firmware writes to a block called the Instrumentation Trace Macrocell, and the bytes come out on SWO with almost no timing cost. That gives you a \`printf\` channel that needs no UART.
 
-**Arm Cortex-M (MAX78000's Arm core, MSPM0L2228).** Debug is through a DAP. The MSPM0L2228 is a Cortex-M0+, and its NONMAIN boot configuration selects one of three SWD security levels (TRM SLAU847F, section 1.4.2.1): level 0, no restrictions (the factory default); level 1, custom, where application debug, mass erase and factory reset are each enabled, password-protected or disabled; level 2, the SW-DP fully disabled. The MAX78000 also contains a RISC-V core, which is debugged over a separate JTAG port according to the MSDK user guide.
+SWO shares the pin that JTAG uses for TDO, so you can only have it when the transport is SWD. Cortex-M0 and M0+ cores don't have it.`,
+      `## Where you'll find these interfaces on real hardware
 
-**Original ESP32.** JTAG on GPIO12–GPIO15 (MTDI, MTCK, MTMS, MTDO in the chip's naming), which needs an external probe. Two of those pins are also strapping pins, so check the board's schematic before attaching anything that pulls them at reset.
+**Arm Cortex-M (MAX78000's Arm core, MSPM0L2228).** Debug goes through a DAP, as described above. The MSPM0L2228 is a Cortex-M0+, and its NONMAIN boot configuration selects one of three SWD security levels (TRM SLAU847F, section 1.4.2.1):
 
-**ESP32-S3, ESP32-C3, ESP32-C6.** A built-in **USB Serial/JTAG controller** provides a serial console and JTAG together over the chip's USB D+/D− pins (ESP32-C3 GPIO19/18, ESP32-S3 GPIO20/19, ESP32-C6 GPIO13/12). No probe is needed: a USB cable to those pins is the debug connection.
+- Level 0: no restrictions. This is the factory default.
+- Level 1: custom, where application debug, mass erase and factory reset are each enabled, password-protected or disabled.
+- Level 2: the SW-DP is fully disabled.
 
-**Connectors.** Common ones are the 10-pin 1.27 mm Cortex Debug connector and the older 20-pin 2.54 mm header. Besides the signals they carry ground, reset and a **VTref** pin. VTref is an *input to the probe*: the target tells the probe what its logic level is. It does not power the target.`,
-      `## Worked example: reading an ID
+The MAX78000 also contains a RISC-V core, which is debugged over a separate JTAG port according to the MSDK user guide.
 
-OpenOCD prints the ID it finds when it connects. Lines of these two forms are typical:
+**Original ESP32.** JTAG is on GPIO12 to GPIO15 (MTDI, MTCK, MTMS, MTDO in the chip's naming), and it needs an external probe. Two of those pins are also strapping pins, so check the board's schematic before you attach anything that pulls them at reset.
+
+**ESP32-S3, ESP32-C3, ESP32-C6.** These have a built-in **USB Serial/JTAG controller** that provides a serial console and JTAG together over the chip's USB D+/D− pins (ESP32-C3 GPIO19/18, ESP32-S3 GPIO20/19, ESP32-C6 GPIO13/12). You don't need a probe: a USB cable to those pins is the debug connection.
+
+**Connectors.** The common ones are the 10-pin 1.27 mm Cortex Debug connector and the older 20-pin 2.54 mm header. Besides the signals, they carry ground, reset and a **VTref** pin. VTref is an *input to the probe*: it's how the target tells the probe what its logic level is. It does not power the target.`,
+      `## Worked example: decoding an ID by hand
+
+When OpenOCD connects, it prints the ID it finds. Lines of these two forms are typical:
 
 \`\`\`
 Info : JTAG tap: chip.cpu tap/device found: 0x4ba00477 (mfg: 0x23b (ARM Ltd), part: 0xba00, ver: 0x4)
 Info : SWD DPIDR 0x2ba01477
 \`\`\`
 
-Decode \`0x4BA00477\` by hand, as an IDCODE:
+Let's decode \`0x4BA00477\` by hand as an IDCODE, using the field table from earlier and working up from the bottom bit:
 
-- Binary of the low 12 bits \`0x477\` = \`0100 0111 0111\`. Bit 0 is 1: this is an IDCODE.
-- Bits 11:1 = \`0x477 >> 1\` = \`0x23B\`. That is Arm's JEP106 code.
-- Bits 27:12 = \`0xBA00\`: the part number, here an Arm debug port.
-- Bits 31:28 = \`0x4\`: version.
+- Start with the low 12 bits, \`0x477\`. In binary that's \`0100 0111 0111\`. Bit 0 is 1, so this is an IDCODE.
+- Bits 11:1 are the manufacturer. Shifting right by one drops the marker bit: \`0x477 >> 1\` = \`0x23B\`. That is Arm's JEP106 code.
+- Bits 27:12 = \`0xBA00\`. This is the part number, here an Arm debug port.
+- Bits 31:28 = \`0x4\`. This is the version.
 
-So the ID identifies the **debug port designed by Arm**, not the microcontroller vendor's chip. Many Cortex-M parts from different vendors show the same value. To identify the actual microcontroller, a tool goes on to read vendor ID registers and the ROM table through the MEM-AP.
+Look at what that ID names. It identifies the **debug port designed by Arm**, and says nothing about which vendor made the microcontroller. Many Cortex-M parts from different vendors show the same value. To identify the actual microcontroller, a tool goes on to read vendor ID registers and the ROM table through the MEM-AP.
 
-The method, for any ID you meet:
+Here's the same method as a procedure you can use on any ID you meet:
 
-1. Is bit 0 a 1? If not, it is not an IDCODE (a BYPASS register, or a dead line).
-2. Take the last three hex digits (bits 11:0) and shift right once: that is the 11-bit manufacturer field.
+1. Is bit 0 a 1? If it isn't, this is not an IDCODE. You're looking at a BYPASS register or a dead line.
+2. Take the last three hex digits (bits 11:0) and shift right once. The result is the 11-bit manufacturer field.
 3. The next four hex digits (bits 27:12) are the part number, and the top digit is the version.
-4. Compare with what the tool's target file expects. OpenOCD warns when the ID it finds differs from the one in the configuration, which is the first sign that you are using the wrong target file or looking at a different chip.`,
+4. Compare the result with what the tool's target file expects. OpenOCD warns when the ID it finds differs from the one in the configuration, and that warning is the first sign that you're using the wrong target file or looking at a different chip.`,
       {
         t: 'predict',
         q: 'A JTAG chain has two devices. You connect a probe and OpenOCD reports an IDCODE of 0x00000000 for every scan, however many devices you declare. What is the most likely cause?',
         choices: [
           {
             t: 'Neither device implements an IDCODE register, so both select BYPASS',
-            why: 'A device without IDCODE selects BYPASS, which contributes a single 0 bit, but a chip with a debug port almost always implements IDCODE. All zeros for the entire scan suggests no data is coming back at all.',
+            why: 'A device without IDCODE does select BYPASS, and BYPASS contributes a single 0 bit. But a chip with a debug port almost always implements IDCODE. When the entire scan is zeros, that suggests no data is coming back at all.',
           },
           {
             t: 'TDO is not reaching the probe: stuck low, open, or the target is unpowered',
             ok: true,
-            why: 'All-zero data means the probe is sampling a line that never goes high. All ones (0xFFFFFFFF) is the same fault with the line floating or pulled high.',
+            why: 'If every bit reads 0, the probe is sampling a line that never goes high. All ones (0xFFFFFFFF) is the same fault with the line floating or pulled high.',
           },
           {
             t: 'The clock is too slow for the TAP state machine to advance',
-            why: 'JTAG is fully static: it works at any clock rate below the maximum. Slowing down is a fix for marginal wiring, never a cause of failure.',
+            why: "JTAG is fully static, which means it works at any clock rate below the maximum. Slowing the clock down is something you do to fix marginal wiring. It's never a cause of failure.",
           },
         ],
-        reveal: `All zeros or all ones is a wiring or power symptom, not a protocol one. Check target power and VTref, ground, and continuity of each signal. Then lower the adapter speed. Only after the electrical layer is good do chain descriptions and configuration files matter.`,
+        reveal: `When you see all zeros or all ones, think wiring or power before you think protocol. Check target power and VTref, then ground, then the continuity of each signal. After that, lower the adapter speed.
+
+Chain descriptions and configuration files only start to matter once the electrical layer is good.`,
       },
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Reusing the debug pins as GPIO',
-        md: `Debug pins can usually be reconfigured as ordinary GPIO, and firmware that does so early in \`main()\` cuts off the debugger a few microseconds after reset. The probe then "cannot connect" to a perfectly healthy chip. The way back in is **connect under reset**: the probe holds the reset line low, starts talking, and halts the core before the firmware has run. This needs the reset line wired to the probe, which is the reason to route it on your own boards.`,
+        md: `Debug pins can usually be reconfigured as ordinary GPIO. Firmware that does this early in \`main()\` cuts off the debugger a few microseconds after reset, and from then on the probe "cannot connect" to a perfectly healthy chip.
+
+The way back in is called **connect under reset**. The probe holds the reset line low, starts talking, and halts the core before the firmware has had a chance to run. This only works if the reset line is wired to the probe, which is the reason to route it on your own boards.`,
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'JTAG or SWD?',
-        md: `Use **SWD** on Cortex-M when you can: two signal pins, SWO available, and every Cortex-M probe supports it. Use **JTAG** when the chip is not Arm (the original ESP32, RISC-V parts), when several devices share a chain, or when you need boundary scan. Many chips offer both on the same pins, and the tool's \`transport select\` decides.`,
+        md: `On Cortex-M, I'd use **SWD** whenever you can. It takes two signal pins, SWO is available, and every Cortex-M probe supports it.
+
+Use **JTAG** when the chip isn't Arm (the original ESP32, RISC-V parts), when several devices share a chain, or when you need boundary scan. Many chips offer both on the same pins, and the tool's \`transport select\` setting decides which one is used.`,
       },
       {
         t: 'exercise',
         prompt: `An OpenOCD log shows \`JTAG tap: x.cpu tap/device found: 0x120034e5\`. Extract the 11-bit manufacturer field (bits 11:1) and give it in hexadecimal.`,
         hints: [
-          'Which hex digits of the ID hold bits 11 down to 0? Write those digits out in binary before doing anything else.',
-          'Bit 0 is the always-1 marker, not part of the manufacturer code. Which operation removes it and moves bits 11:1 down to bits 10:0?',
-          'Method: keep the last three hex digits, shift the 12-bit value right by one place, and write the 11-bit result in hex. Sanity check: the result must be below 0x800.',
+          'Start by finding which hex digits of the ID hold bits 11 down to 0. Write those digits out in binary before you do anything else.',
+          "Bit 0 is the always-1 marker, so it isn't part of the manufacturer code. Which operation removes it and moves bits 11:1 down to bits 10:0?",
+          "Here's the method: keep the last three hex digits, shift that 12-bit value right by one place, and write the 11-bit result in hex. As a sanity check, the result has to be below 0x800.",
         ],
         answer: {
           type: 'text',
           accept: ['^\\s*(0x)?0*272\\s*$'],
           nudge: 'Take 0x4E5, drop bit 0 by shifting right once, and write the result in hex.',
         },
-        solution: `Low 12 bits: \`0x4E5\`. Shift right by one: \`0x272\`. So the manufacturer field is **0x272**. The JEP106 code is split into a 7-bit identity (\`0x72\`) and a 4-bit bank number (\`0x4\`, meaning four continuation bytes, i.e. bank 5). Look the pair up in the JEP106 list to name the vendor. The part number is \`0x2003\` and the version \`0x1\`.\n\nThis is the ID Espressif's JTAG guide shows for each of the two CPU TAPs of the original ESP32; OpenOCD prints it as \`mfg: 0x272 (Tensilica), part: 0x2003, ver: 0x1\`, because the Xtensa core's TAP carries its designer's code. The RISC-V chips carry Espressif's own code instead, as a quiz question below asks you to work out.`,
+        solution: `The low 12 bits are \`0x4E5\`. Shift that right by one and you get \`0x272\`, so the manufacturer field is **0x272**.
+
+The JEP106 code itself is split into two parts: a 7-bit identity (\`0x72\`) and a 4-bit bank number (\`0x4\`, meaning four continuation bytes, i.e. bank 5). To name the vendor, look that pair up in the JEP106 list. The rest of the ID decodes the usual way: the part number is \`0x2003\` and the version is \`0x1\`.\n\nThis is the ID that Espressif's JTAG guide shows for each of the two CPU TAPs of the original ESP32. OpenOCD prints it as \`mfg: 0x272 (Tensilica), part: 0x2003, ver: 0x1\`, because the Xtensa core's TAP carries its designer's code. The RISC-V chips carry Espressif's own code instead, and a quiz question below asks you to work that one out.`,
       },
-      `## Harder application: the debug port as an attack surface, and its defences
+      `## The debug port as an attack surface, and how to defend it
 
-Everything in this lesson works for anyone who can reach the pins. With an open debug port an attacker who owns a device can read all of flash (the firmware and any keys in it), read RAM while the device runs, change memory, and bypass any check by setting the program counter.
+Everything in this lesson works for anyone who can reach the pins, and that includes people you didn't intend. Suppose an attacker owns one of your devices and its debug port is open. They can read all of flash (the firmware and any keys in it), read RAM while the device runs, change memory, and bypass any check by setting the program counter.
 
-For each defence below, state what it stops and what it does not.
+So a product needs defences, and they differ a lot in what they're worth. As you read each row of the table below, ask two things of it: what does this stop, and what does it leave open?
 
 | Defence | Stops | Does not stop | Verify by |
 |---|---|---|---|
@@ -241,7 +270,13 @@ For each defence below, state what it stops and what it does not.
 | Password or challenge-protected debug | Access without the secret | Leakage of the secret; one shared password for all units | Confirm the password is per-device and never stored in firmware |
 | Not storing long-term secrets where the debug port can reach them | Key extraction even if debug is opened | Abuse of the key while the device is running | Dump a development unit and search for the key |
 
-The settings are chip-specific and some are irreversible. For the MSPM0L2228 the relevant options (debug access enabled / with password / disabled, SWD port enable, mass erase and factory reset policy) are in the NONMAIN boot configuration, described in TI's TRM (SLAU847F, section 1.4.2). The SWD mass-erase and factory-reset passwords are 128-bit. For Espressif chips they are eFuses described in the ESP-IDF security guides. For the MAX78000, check the user guide and datasheet for what debug locking the part provides; this course has not verified it, because Analog Devices' documents could not be read when the facts were checked. Always read the vendor's description of what a locked state still allows, and test it on a unit you can afford to lose.`,
+These settings are chip-specific, and some of them are irreversible. Here's where they live on the course platforms:
+
+- **MSPM0L2228.** The relevant options (debug access enabled / with password / disabled, SWD port enable, mass erase and factory reset policy) are in the NONMAIN boot configuration, described in TI's TRM (SLAU847F, section 1.4.2). The SWD mass-erase and factory-reset passwords are 128-bit.
+- **Espressif chips.** The settings are eFuses, described in the ESP-IDF security guides.
+- **MAX78000.** Check the user guide and datasheet for what debug locking the part provides. This course has not verified it, because Analog Devices' documents could not be read when the facts were checked.
+
+Whichever chip you use, always read the vendor's description of what a locked state still allows, and test it on a unit you can afford to lose.`,
       {
         t: 'refs',
         items: [

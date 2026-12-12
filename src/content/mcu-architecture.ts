@@ -12,21 +12,27 @@ const section: Section = {
   track: 'hardware',
   requires: ['electronics'],
   tagline:
-    'What is inside the chip: CPU, memory, registers, clocks, interrupts and boot, down to the address and the bit.',
-  intro: `A microcontroller is a small computer whose every part you can reach from C: the CPU's registers, the memory
-map, the clock tree, and the hardware that turns a store instruction into a voltage on a pin. This section opens the
-package. It starts with what distinguishes an MCU from other processors, follows a single instruction through the CPU,
-then works outward through memory-mapped registers, memory types, GPIO, clocks, interrupts, timers, DMA and
-converters, to how a chip boots and how the linker decides where everything lives. It ends with the two CPU
-architectures used by this course's hardware: Arm Cortex-M and RISC-V.
+    "We open the chip and look inside: CPU, memory, registers, clocks, interrupts and boot, down to the address and the bit.",
+  intro: `A microcontroller is a small computer, and what makes it different from the computer on your desk is that you
+can reach every part of it from C. That includes the CPU's registers, the memory map, the clock tree, and the hardware
+that turns a store instruction into a voltage on a pin. In this section we open the package and look at each of those
+parts in turn.
 
-Each lesson states what its topic is and what goes wrong without it, and ends with a problem that needs the idea in
-a new setting. The interactive tools are models: they simplify, and each says how. The C exercises run on **Bench-MCU**, a
-fictional teaching target whose registers match no real chip; the habits transfer, the addresses do not. Facts about
-the ESP32 and MSPM0L2228 come from vendor SDK sources, the TI datasheet (SLASF94A) and technical reference manual
-(SLAU847), and Espressif's datasheets. Facts about the MAX78000 come from Analog Devices' SDK sources only: its
-datasheet could not be read when this course's facts were checked, so where a MAX78000 number lives only in the
-datasheet, the text says so and tells you where to look. Nothing here was measured on physical hardware.`,
+We start with what makes an MCU different from other processors, then follow a single instruction through the CPU.
+From there we work outward: memory-mapped registers, memory types, GPIO, clocks, interrupts, timers, DMA and
+converters, then how a chip boots and how the linker decides where everything lives. We finish with the two CPU
+architectures used by this course's hardware, Arm Cortex-M and RISC-V.
+
+Each lesson tells you what its topic is and what goes wrong without it, and ends with a problem that needs the idea
+in a new setting. The interactive tools are models: they simplify, and each one says how. The C exercises run on
+**Bench-MCU**, a fictional teaching target whose registers match no real chip. The habits you build there transfer to
+real chips; the addresses don't.
+
+A word on where the facts come from. Facts about the ESP32 and MSPM0L2228 come from vendor SDK sources, the TI
+datasheet (SLASF94A) and technical reference manual (SLAU847), and Espressif's datasheets. Facts about the MAX78000
+come from Analog Devices' SDK sources only: its datasheet could not be read when this course's facts were checked. So
+where a MAX78000 number lives only in the datasheet, the text says so and tells you where to look. Nothing here was
+measured on physical hardware.`,
 
   skills: [
     {

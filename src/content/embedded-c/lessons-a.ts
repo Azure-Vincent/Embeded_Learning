@@ -9,15 +9,18 @@ const cModel: Lesson = {
   title: 'C for people who already program',
   minutes: 60,
   summary:
-    'What the compiler does with your source, how wide each type really is, and the conversion rules that silently change your numbers.',
+    `You already program, so this lesson covers what's different in C: what the compiler does with your source, how wide each type really is, and the conversion rules that change your numbers without telling you.`,
   skills: ['ec-fixed-width', 'ec-predict-conversions', 'ec-split-header-source'],
   blocks: [
-    `## How C differs from managed languages
+    `## Why C surprises people who already program
 
-C is a thin layer over the machine. A variable is a fixed number of bytes at a fixed place, an operator is a handful of
-instructions, and the rules for mixing types were designed around what a CPU register can do. Python, JavaScript and
-Java hide these details. In C they decide what a program does, and code written with the habits of a managed language
-compiles and then misbehaves. For example, this loop is meant to send 300 calibration pulses:`,
+If you've written Python, JavaScript or Java, most C syntax will look familiar. What's different is how close C sits to
+the machine. A variable is a fixed number of bytes at a fixed place. An operator is a handful of instructions. The rules
+for mixing types were designed around what a CPU register can do.
+
+Managed languages hide these details from you. In C they decide what your program does, so code written with
+managed-language habits compiles and then misbehaves. Here's an example. This loop is meant to send 300 calibration
+pulses:`,
     code(
       C`
 #include <stdint.h>
@@ -32,18 +35,21 @@ void send_pulses(void)
       'pseudo',
       { caption: 'It compiles. It never returns.' },
     ),
-    `In Python an integer grows as needed. In C a \`uint8_t\` is
-exactly eight bits of storage. It can hold 0 to 255, so \`i < 300\` is true for every value \`i\` can ever have. After 255
-the increment wraps to 0 and the loop carries on. GCC will warn about it (\`comparison is always true due to limited
-range of data type\`) but only if warnings are switched on and somebody reads them.
+    `Why does it never return? In Python an integer grows as needed. In C a \`uint8_t\` is exactly eight bits of storage,
+so it can hold 0 to 255 and nothing else. That means \`i < 300\` is true for every value \`i\` can ever have. After 255
+the increment wraps round to 0 and the loop carries on.
 
-This lesson covers the parts of the C model that differ most from managed languages: how source becomes machine code,
-how wide each type is, the conversion rules applied before arithmetic, and the preprocessor.
+GCC will warn you about it (\`comparison is always true due to limited range of data type\`), but only if warnings are
+switched on and somebody reads them.
+
+In this lesson we'll go through the parts of the C model that differ most from managed languages: how source becomes
+machine code, how wide each type is, the conversion rules applied before arithmetic, and the preprocessor.
 
 ## From source text to bytes in flash
 
-A C program is not run by an interpreter and has no runtime that loads modules. It is **translated ahead of time** in
-separate steps, and each step has its own kind of error message:
+A C program isn't run by an interpreter, and there's no runtime that loads modules for you. Your source is
+**translated ahead of time**, before the program ever runs, in separate steps. It helps to know the steps because each
+one has its own kind of error message, and the message tells you which step failed:
 
 | Step | Input → output | What it does | Typical error |
 |---|---|---|---|
@@ -52,21 +58,28 @@ separate steps, and each step has its own kind of error message:
 | Link | all \`.o\` files → \`.elf\` | Fills the holes with addresses and places code and data at the addresses the linker script names. | \`undefined reference to\` |
 | Convert, flash | \`.elf\` → \`.bin\`/\`.hex\` → chip | Copies the bytes into flash. | — |
 
-The consequence that matters most: **the compiler sees one \`.c\` file at a time**. It does not look into other source
-files to find out what \`uart_putc\` is. It only knows what has been *declared* earlier in the same translation unit.
-That is the whole reason header files exist.
+A **translation unit** is what the preprocessor hands to the compiler: one \`.c\` file with all its headers pasted in.
 
-### Declaration and definition
+The consequence that matters most is that **the compiler sees one \`.c\` file at a time**. It doesn't look into your
+other source files to find out what \`uart_putc\` is. It only knows what has been *declared* earlier in the same
+translation unit. That's the whole reason header files exist.
+
+### Declaring a name versus defining it
+
+So there are two different things you can say about a function or variable:
 
 - A **declaration** tells the compiler a name and its type: \`void uart_putc(char c);\`. It reserves nothing.
 - A **definition** creates the thing: the function body, or the storage for a variable.
 
-A header (\`uart.h\`) carries declarations so that any file can \`#include\` it and call the functions. Exactly one source
-file (\`uart.c\`) carries the definitions. Break the rule in either direction and the linker tells you: no definition gives
-\`undefined reference\`, two definitions give \`multiple definition\`.`,
+A header (\`uart.h\`) carries declarations, so any file can \`#include\` it and call the functions. Exactly one source
+file (\`uart.c\`) carries the definitions.
+
+If you break that rule in either direction, the linker tells you. No definition gives \`undefined reference\`. Two
+definitions give \`multiple definition\`.`,
     {
       t: 'ascii',
-      caption: 'A two-file module. main.c never sees uart.c; it sees only the declarations in uart.h.',
+      caption:
+        'A module split across two files. When main.c is compiled, the compiler never looks at uart.c. All it sees is the declarations in uart.h.',
       text: `uart.h   (declarations: the interface)        uart.c   (definitions: the implementation)
 ---------------------------------------       ----------------------------------------
 #ifndef UART_H                                #include "uart.h"
@@ -83,15 +96,20 @@ main.c:   #include "uart.h"   ...   uart_putc('A');
           compile uart.c -> uart.o  (provides: uart_init, uart_putc)
           link main.o + uart.o -> firmware.elf`,
     },
-    `The \`#ifndef UART_H\` / \`#define\` / \`#endif\` wrapper is an **include guard**. Because \`#include\` is text pasting,
-a header included twice (directly and through another header) would otherwise declare its types twice.
+    `Two details in that picture need a word.
 
-\`static\` on \`tx_count\` makes the name private to \`uart.c\`. The lesson on allocation returns to it.
+The \`#ifndef UART_H\` / \`#define\` / \`#endif\` wrapper is an **include guard**. Remember that \`#include\` is text
+pasting. A header can easily get included twice, once directly and once through another header, and without the guard
+it would declare its types twice.
 
-## Types are sizes
+The \`static\` on \`tx_count\` makes that name private to \`uart.c\`. We'll come back to \`static\` in the lesson on
+allocation.
 
-In C the type of a variable decides how many bytes it occupies and how its bits are interpreted. The language standard
-fixes only *minimum* ranges for the classic names:
+## In C, a type is a size
+
+In C the type of a variable decides how many bytes it occupies and how its bits are interpreted. You might expect the
+language to say exactly how big an \`int\` is. It doesn't. For the classic type names, the standard fixes only
+*minimum* ranges, and each compiler picks the real size for its target:
 
 | Type | Standard guarantees | 8-bit AVR | Cortex-M / RISC-V32 / ESP32 | 64-bit Linux PC |
 |---|---|---|---|---|
@@ -102,12 +120,14 @@ fixes only *minimum* ranges for the classic names:
 | \`long long\` | at least 64 bits | 8 | 8 | 8 |
 | pointer | — | 2 | 4 | 8 |
 
-So \`int\` is not "a 32-bit integer". On a 16-bit \`int\` target, \`1000 * 60\` overflows. And \`long\` differs between your
-test PC and the board. Even plain \`char\` is ambiguous: whether it is signed or unsigned is the compiler's choice (it is
-unsigned by default on Arm, signed on x86).
+Look at what the bold cells tell you. \`int\` is not "a 32-bit integer": on a target where \`int\` is 16 bits,
+\`1000 * 60\` overflows. And \`long\` is a different size on your test PC than on the board.
 
-Embedded code talks to hardware whose registers and protocol fields have exact widths. So it uses the **fixed-width
-types** from \`<stdint.h>\`:
+Even plain \`char\` is ambiguous. Whether it's signed or unsigned is the compiler's choice (unsigned by default on Arm,
+signed on x86).
+
+That's a problem for embedded code, because it talks to hardware whose registers and protocol fields have exact
+widths. So embedded code uses the **fixed-width types** from \`<stdint.h>\`, whose names state the width:
 
 | Type | Width | Range |
 |---|---|---|
@@ -120,37 +140,50 @@ types** from \`<stdint.h>\`:
       t: 'callout',
       kind: 'decision',
       title: 'Which integer type?',
-      md: `- A value with a width fixed by hardware or a protocol (a register, a packet field, a sample): **\`uintN_t\`** of exactly that width.
-- A size or an array index: **\`size_t\`**.
-- A small loop counter or general arithmetic: plain \`int\` or \`uint32_t\` is fine and usually fastest on a 32-bit core. A \`uint8_t\` counter saves nothing in a register and adds wrap-around risk.
-- Bit patterns: always **unsigned**. Shifts and masks on signed values have corner cases covered in the bitwise lesson.`,
+      md: `Ask what the value is, and the type follows:
+
+- If its width is fixed by hardware or a protocol (a register, a packet field, a sample), use **\`uintN_t\`** of exactly that width.
+- If it's a size or an array index, use **\`size_t\`**.
+- If it's a small loop counter or general arithmetic, plain \`int\` or \`uint32_t\` is fine and usually fastest on a 32-bit core. A \`uint8_t\` counter saves nothing in a register and adds wrap-around risk, as the pulse loop showed.
+- If it's a bit pattern, always use an **unsigned** type. Shifts and masks on signed values have corner cases, which the bitwise lesson covers.`,
     },
     `## The rules that change your numbers
 
-### Integer promotion
+Now that you know how wide each type is, the next question is what happens when you do arithmetic on them. C applies
+two conversions before it computes anything, and they explain most of the surprises.
+
+### Integer promotion: nothing is computed narrower than int
 
 Before any arithmetic, C converts every operand whose type is narrower than \`int\` (\`char\`, \`short\`, \`uint8_t\`,
-\`uint16_t\`, \`bool\`) to \`int\`. This is called **integer promotion**. The exact rule: the operand becomes \`int\` if
-\`int\` can represent every value of its type, otherwise \`unsigned int\`. On a 32-bit MCU that means \`uint8_t\` and
-\`uint16_t\` both turn into **signed** \`int\`; on a 16-bit-\`int\` MCU a \`uint16_t\` turns into \`unsigned int\`.
-\`uint8_t + uint8_t\` is therefore computed as \`int + int\`. The addition itself cannot overflow at 8 bits. The truncation
+\`uint16_t\`, \`bool\`) to \`int\`. This is called **integer promotion**.
+
+The exact rule is this: the operand becomes \`int\` if \`int\` can represent every value of its type, and
+\`unsigned int\` otherwise. On a 32-bit MCU that means \`uint8_t\` and \`uint16_t\` both turn into **signed** \`int\`.
+On an MCU with a 16-bit \`int\`, a \`uint16_t\` turns into \`unsigned int\`.
+
+So \`uint8_t + uint8_t\` is computed as \`int + int\`. The addition itself can't overflow at 8 bits. The truncation
 happens later, when you *store* the result back into a narrow variable.
 
-### Usual arithmetic conversions
+### Usual arithmetic conversions: bringing two operands to one type
 
-When the two operands still differ after promotion, both are brought to one common type. If one type is wider and can
-represent every value of the other, the narrower operand is converted to it (\`int\` with \`long long\` gives
-\`long long\`; \`unsigned int\` with a 64-bit \`long long\` also gives \`long long\`). When they have the
-same width but differ in signedness, **the signed one is converted to unsigned**. That is how \`-1 < 1u\` becomes false:
-\`-1\` converted to \`unsigned int\` is 4 294 967 295.
+After promotion the two operands may still have different types. C then brings both to one common type.
+
+If one type is wider and can represent every value of the other, the narrower operand is converted to it. \`int\` with
+\`long long\` gives \`long long\`, and \`unsigned int\` with a 64-bit \`long long\` also gives \`long long\`.
+
+The case that catches people is when the two have the same width but differ in signedness. Then **the signed one is
+converted to unsigned**. That's how \`-1 < 1u\` comes out false: \`-1\` converted to \`unsigned int\` is
+4 294 967 295, and that's not less than 1.
 
 ### What happens on overflow
 
-- **Unsigned** arithmetic wraps modulo 2ⁿ. This is defined behaviour and code may rely on it.
-- **Signed** overflow is **undefined behaviour**. The compiler is allowed to assume it never happens and to optimise on that assumption: GCC at \`-O2\` turns \`if (x + 1 < x)\` on an \`int\` into "never true" and deletes the branch. Because of promotion this reaches unsigned-looking code too: with a 32-bit \`int\`, \`uint16_t a = 65535; a * a\` is a signed multiplication that overflows.
-- Converting an out-of-range value *to a signed type* (for example \`(int8_t)0xF0\`) is **implementation-defined**: each compiler documents what it does. GCC and Clang keep the low bits, giving −16.
+What if the result doesn't fit? The answer depends on whether the type is signed:
 
-Those three terms have precise meanings and you will meet them in every later lesson:
+- **Unsigned** arithmetic wraps modulo 2ⁿ. This is defined behaviour and your code may rely on it.
+- **Signed** overflow is **undefined behaviour**. The compiler is allowed to assume it never happens and to optimise on that assumption. For example, GCC at \`-O2\` turns \`if (x + 1 < x)\` on an \`int\` into "never true" and deletes the branch. Because of promotion, this reaches code that looks unsigned too: with a 32-bit \`int\`, \`uint16_t a = 65535; a * a\` is a signed multiplication, and it overflows.
+- Converting an out-of-range value *to a signed type* (for example \`(int8_t)0xF0\`) is **implementation-defined**, which means each compiler documents what it does. GCC and Clang keep the low bits, giving −16.
+
+I used three terms there that have precise meanings, and you'll meet them in every later lesson:
 
 | Term | Meaning | Example |
 |---|---|---|
@@ -158,8 +191,10 @@ Those three terms have precise meanings and you will meet them in every later le
 | Unspecified | One of several allowed behaviours, no documentation required. | order in which function arguments are evaluated, so \`f(g(), h())\` may call \`h\` first |
 | Undefined behaviour (UB) | The standard places no requirement at all. The program may crash, appear to work, or change when the optimisation level changes. | signed overflow, out-of-bounds access, reading an uninitialised local, dereferencing an invalid pointer |
 
-"It worked in the debug build" is the usual signature of undefined behaviour. Nothing checks for it at run time on a
-microcontroller. There is no exception, no stack trace, only whatever the generated instructions happen to do.`,
+When you hear "it worked in the debug build", suspect undefined behaviour first. Nothing checks for it at run time on
+a microcontroller. You get no exception and no stack trace, only whatever the generated instructions happen to do.
+
+Here are those rules in a program you can run on a PC:`,
     code(
       C`
 #include <stdint.h>
@@ -189,19 +224,19 @@ int main(void)
       'host-tested',
       {
         caption:
-          'On the 64-bit Linux host used to check this lesson the output is: sum8=44 sum=300 / x=4464 / n < u is 1 / n < u is 0 / sizeof: char=1 short=2 int=4 long=8 ptr=8. On a 32-bit MCU the last line ends long=4 ptr=4.',
+          'On the 64-bit Linux host used to check this lesson, the output is: sum8=44 sum=300 / x=4464 / n < u is 1 / n < u is 0 / sizeof: char=1 short=2 int=4 long=8 ptr=8. On a 32-bit MCU the last line ends long=4 ptr=4 instead.',
         explain: [
           {
             lines: '7',
-            md: 'Both operands are promoted to `int`, the CPU adds two full registers to get 300 (`0x12C`), and the store keeps only the low byte `0x2C` = 44.',
+            md: 'Both operands are promoted to `int`, so the CPU adds two full registers and gets 300 (`0x12C`). The store then keeps only the low byte, `0x2C`, which is 44.',
           },
           {
             lines: '12',
-            md: '`x += 10000` is `x = (uint16_t)((int)x + 10000)`. The result 70000 is `0x11170`; the low 16 bits are `0x1170` = 4464.',
+            md: 'You can read `x += 10000` as `x = (uint16_t)((int)x + 10000)`. The sum is 70000, which is `0x11170`. The low 16 bits are `0x1170`, which is 4464.',
           },
           {
             lines: '17-18',
-            md: 'Written plainly as `n < u`, the compiler converts `n` to `unsigned` first. `-Wextra` reports it as "comparison of integer expressions of different signedness". The two lines spell out both interpretations so the file compiles without that warning.',
+            md: 'If you wrote this plainly as `n < u`, the compiler would convert `n` to `unsigned` first. `-Wextra` reports that as "comparison of integer expressions of different signedness". These two lines spell out both interpretations with casts, so the file compiles without that warning.',
           },
         ],
       },
@@ -218,23 +253,23 @@ uint8_t average(uint8_t a, uint8_t b)
         {
           t: '150',
           ok: true,
-          why: 'Both operands are promoted to `int`, so the sum is 300 with no loss, the division gives 150, and 150 fits in the `uint8_t` return value. Promotion saved this code. It would break if the operands were `uint32_t` near their maximum, because then there is no wider type to promote to.',
+          why: 'Both operands are promoted to `int`, so the sum is 300 with nothing lost. The division gives 150, and 150 fits in the `uint8_t` return value. Promotion saved this code. It would break if the operands were `uint32_t` near their maximum, because then there\'s no wider type to promote to.',
         },
         {
           t: '22',
-          why: 'That would be the answer if the addition were done in 8 bits (300 wraps to 44, halved is 22). C never does arithmetic narrower than `int`: operands are promoted first.',
+          why: "You'd get that if the addition were done in 8 bits (300 wraps to 44, and half of that is 22). C never does arithmetic narrower than `int`, though: the operands are promoted first.",
         },
         {
           t: '44',
-          why: '44 is 300 truncated to 8 bits, but the truncation happens only when a value is stored into a `uint8_t`, and here the division happens before that.',
+          why: '44 is 300 truncated to 8 bits. But truncation only happens when a value is stored into a `uint8_t`, and here the division happens before that.',
         },
         {
           t: 'It is undefined behaviour',
-          why: 'Undefined behaviour needs signed overflow of the promoted type. 300 is nowhere near the limit of `int`.',
+          why: "For undefined behaviour you'd need signed overflow of the promoted type. 300 is nowhere near the limit of `int`.",
         },
       ],
       reveal:
-        'Promotion to `int` is why small-type arithmetic usually "just works", and also why the bug moves to wherever the value is stored or compared.',
+        'Promotion to `int` is why arithmetic on small types usually "just works". It\'s also why the bug moves to wherever the value is stored or compared.',
     },
     clab({
       title: 'Read: widths and conversions on Bench-MCU',
@@ -318,22 +353,26 @@ int main(void)
       ],
       explain: `Line by line: 300 truncated to 8 bits is 44, kept as \`int\` it is 300. \`0xF0\` as a signed byte is −16. \`0xFFFFFFFF + 1\` wraps to 0, which is defined for unsigned types. \`-1\` becomes 4 294 967 295 in the comparison, so it is not less than 1. 250 + 10 = 260, minus 256 is 4. Every basic type from \`int\` up to a pointer is 4 bytes on a 32-bit MCU; on your PC \`long\` and pointers are 8.`,
     }),
-    `## Control flow and functions: what is different
+    `## Control flow and functions: what C doesn't check
 
-The statements look like Java or JavaScript: \`if\`/\`else\`, \`for\`, \`while\`, \`do … while\`, \`switch\`. The differences are in
-what is *not* checked.
+The statements will look like Java or JavaScript to you: \`if\`/\`else\`, \`for\`, \`while\`, \`do … while\`, \`switch\`. The
+differences are in what is *not* checked for you.
 
-- **Any integer is a condition.** Zero is false, everything else is true. \`if (x = 5)\` assigns, then tests 5, and is always true. \`-Wall\` warns.
-- **\`switch\` falls through.** Without \`break\`, execution continues into the next \`case\`.
-- **Arguments are passed by value.** A function receives *copies*. To let a function change the caller's variable you pass its address. That is the subject of the next lesson.
+- **Any integer is a condition.** Zero is false, everything else is true. So \`if (x = 5)\` assigns, then tests 5, and is always true. \`-Wall\` warns about it.
+- **\`switch\` falls through.** If you leave out \`break\`, execution continues into the next \`case\`.
+- **Arguments are passed by value.** A function receives *copies*. To let a function change the caller's variable, you pass its address. That's the subject of the next lesson.
 - **A function must be declared before it is called.** In C99 and later, calling an undeclared function is an error or at least a loud warning (\`implicit declaration of function\`).
 - **\`void f(void)\`** means "no parameters". **A local variable has no default value**: until you assign it, it holds whatever bytes were left on the stack.
-- **There are no exceptions.** Functions report failure through a return value and nothing forces the caller to look at it.
+- **There are no exceptions.** A function reports failure through its return value, and nothing forces the caller to look at it.
 
 ## The preprocessor is a text editor
 
-\`#define\` does not create a variable or a function. It records a text replacement that is applied before the compiler
-parses anything. That makes macros useful for constants and register addresses, and treacherous when they take arguments:`,
+One more piece of the C model is the preprocessor, the first step in the table at the top. The thing to remember about
+\`#define\` is that it doesn't create a variable or a function. It records a text replacement, and that replacement is
+applied before the compiler parses anything.
+
+That makes macros useful for constants and register addresses. It also makes them treacherous when they take
+arguments:`,
     code(
       C`
 #include <stdio.h>
@@ -349,16 +388,24 @@ int main(void)
 }
 `,
       'host-tested',
-      { caption: 'Prints 33, then 60. The macro argument and the whole expansion both need parentheses.' },
+      {
+        caption:
+          'This prints 33, then 60. The first macro goes wrong because the pasted text has no parentheses. You need them around the macro argument and around the whole expansion.',
+      },
     ),
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Macro arguments are evaluated every time they appear',
-      md: `\`GOOD_DOUBLE(read_adc())\` expands to \`((read_adc()) + (read_adc()))\` and starts **two** conversions. \`GOOD_DOUBLE(i++)\`
-modifies \`i\` twice with no **sequence point** between the two changes (a sequence point is a place, such as the end of a full expression or the \`;\` of a statement, where all earlier side effects are guaranteed complete), which is undefined behaviour. When a macro behaves like a function,
-write a \`static inline\` function instead: it is type-checked, evaluates each argument once, and compiles to the same
-instructions.`,
+      md: `Parentheses don't fix everything. \`GOOD_DOUBLE(read_adc())\` expands to \`((read_adc()) + (read_adc()))\`, so it starts
+**two** conversions where you meant one.
+
+\`GOOD_DOUBLE(i++)\` is worse. It modifies \`i\` twice with no **sequence point** between the two changes. A sequence
+point is a place, such as the end of a full expression or the \`;\` of a statement, where all earlier side effects are
+guaranteed complete. Two changes to one variable without a sequence point between them is undefined behaviour.
+
+So when a macro behaves like a function, write a \`static inline\` function instead. It's type-checked, it evaluates
+each argument once, and it compiles to the same instructions.`,
     },
     clab({
       title: 'Debug: the countdown that runs off the start of the buffer',
@@ -472,23 +519,24 @@ int main(void)
       prompt:
         'A battery monitor on an MCU with a **16-bit** `int` computes `uint32_t mv = adc * 3300 / 4095;` where `adc` is a `uint16_t` holding 4000. The intended result is 3223. Explain what goes wrong and give the smallest change that fixes it on every target.',
       hints: [
-        'What is the type of `adc * 3300` after promotion on a target where `int` is 16 bits? Is 13 200 000 representable in it?',
-        'On that target a `uint16_t` cannot be represented in a 16-bit `int`, so it promotes to `unsigned int`, also 16 bits. The multiplication wraps modulo 65 536 before the result is ever widened.',
-        'The type of the *destination* does not affect how the right-hand side is computed. Make one operand 32 bits wide before multiplying.',
+        'Start with the multiplication on its own. What type does `adc * 3300` have after promotion on a target where `int` is 16 bits? Can that type represent 13 200 000?',
+        "On that target a 16-bit `int` can't represent every `uint16_t` value, so `adc` promotes to `unsigned int`, which is also 16 bits. The multiplication wraps modulo 65 536 before the result is ever widened.",
+        "The type of the *destination* has no effect on how the right-hand side is computed. You need to make one operand 32 bits wide before the multiplication happens.",
       ],
       solution:
-        'The multiplication is carried out in 16-bit `unsigned int`, so 4000 × 3300 = 13 200 000 wraps to 13 200 000 mod 65 536 = 27 264, and 27 264 / 4095 = 6. The assignment to `uint32_t` happens after the damage. Fix: `uint32_t mv = (uint32_t)adc * 3300u / 4095u;` (or write the constant as `3300UL`). On a 32-bit MCU the original line happens to work because `int` is wide enough, which is exactly why this bug survives until the code is ported.',
+        "The multiplication is carried out in 16-bit `unsigned int`. So 4000 × 3300 = 13 200 000 wraps to 13 200 000 mod 65 536 = 27 264, and 27 264 / 4095 = 6. The assignment to `uint32_t` happens after the damage is done. The fix is `uint32_t mv = (uint32_t)adc * 3300u / 4095u;` (or you can write the constant as `3300UL`). On a 32-bit MCU the original line happens to work because `int` is wide enough there, and that's exactly why this bug survives until the code is ported.",
     },
     `## A harder case: the same line on two targets
 
-Code is routinely developed on one chip and reused on another. Consider \`uint32_t elapsed = now - start;\` where both are
-\`uint16_t\` timer captures and the timer wrapped between them (\`start = 65000\`, \`now = 200\`).
+It's routine to develop code on one chip and reuse it on another, so let's look at a line that changes meaning when
+you do. Take \`uint32_t elapsed = now - start;\` where both operands are \`uint16_t\` timer captures and the timer
+wrapped between them (\`start = 65000\`, \`now = 200\`).
 
-- If you store the difference in a **\`uint16_t\`**, you get \`(200 − 65000) mod 65536 = 736\`, the true elapsed count. Unsigned wrap-around makes timer differences work.
-- Stored in a \`uint32_t\` on a 32-bit target, the subtraction happens in \`int\`, gives −64 800, and converts to 4 294 902 496.
+- If you store the difference in a **\`uint16_t\`**, you get \`(200 − 65000) mod 65536 = 736\`, which is the true elapsed count. Unsigned wrap-around is what makes timer differences work.
+- If you store it in a \`uint32_t\` on a 32-bit target, the subtraction happens in \`int\` and gives −64 800. That then converts to 4 294 902 496.
 
-The rule to take away: decide the width in which each calculation must happen and state it with a cast or a correctly
-typed intermediate variable. Do not let the promotion rules decide for you.`,
+The rule to take from this: decide the width each calculation must happen in, and state it with a cast or a correctly
+typed intermediate variable. Don't let the promotion rules decide for you.`,
     {
       t: 'refs',
       items: [

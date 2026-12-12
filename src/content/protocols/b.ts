@@ -10,15 +10,19 @@ const lessons: Lesson[] = [
     title: 'SPI: a shift register with a clock',
     minutes: 45,
     summary:
-      'Four wires, four clock modes, chip-select framing, and how to read the timing diagram that serves as the specification.',
+      "You'll learn SPI's four wires and four clock modes, how chip select frames a transaction, and how to read the datasheet timing diagram that stands in for a specification.",
     skills: ['proto-spi-mode'],
     blocks: [
       `## What SPI is for
-**SPI** (serial peripheral interface) is a clocked bus whose edges are driven hard in both directions, so the clock can run at tens of megahertz. It is used where the amount of data rules out I2C. For example, a display that needs 150 kB of pixel data per refresh would take over three seconds per refresh at I2C Fast-mode.
+I2C gets a lot done with two wires, but it's slow. Think about a display that needs 150 kB of pixel data for every refresh. At I2C Fast-mode, one refresh would take over three seconds. When the amount of data rules out I2C like that, you reach for a different bus.
 
-SPI is also the least standardised bus in this section: there is no SPI specification document in the sense that I2C has one. Each chip's datasheet defines what it expects, and using a part means reading that datasheet.
+That bus is **SPI** (serial peripheral interface). It's a clocked bus, like I2C, but its edges are driven hard in both directions (high as well as low), so the clock can run at tens of megahertz.
+
+SPI is also the least standardised bus in this section. There is no SPI specification document in the sense that I2C has one. Each chip's datasheet defines what that chip expects, so using a part means reading its datasheet. A good part of this lesson is about how to do that.
 
 ## The four wires
+SPI has two kinds of device. The **controller** generates the clock and starts every transfer, and a **peripheral** responds. Four signals connect them:
+
 | Signal | Driven by | Purpose | Other names you will meet |
 |---|---|---|---|
 | **SCLK** | controller | clock | SCK, CLK |
@@ -26,24 +30,34 @@ SPI is also the least standardised bus in this section: there is no SPI specific
 | **MISO** | peripheral | data to the controller | CIPO, POCI, SDI (on the controller), SDO or DOUT (on the peripheral) |
 | **CS** | controller | selects one peripheral, active low | SS, nCS, CSn, CE |
 
-All four are push-pull. That is safe because each wire has one driver, with one exception: MISO is shared by all peripherals, so a peripheral must put its MISO pin into high impedance whenever its CS is high. A part that does not (some do not) cannot share a bus without a buffer.
+The last column is there because datasheets don't agree on names. You'll see every one of them sooner or later.
+
+All four signals are push-pull, meaning the pin actively drives the wire both high and low. That's safe as long as each wire has only one driver, and three of the four do. The exception is MISO, which all the peripherals share. So a peripheral must put its MISO pin into high impedance (stop driving it) whenever its CS is high. A part that doesn't do this (and some don't) can't share a bus without a buffer.
 
 ## What actually happens: two shift registers in a ring
-Inside the controller is a shift register; inside the peripheral is another. MOSI connects the output of the first to the input of the second, and MISO closes the ring. Every clock pulse moves one bit out of each register and into the other. After eight pulses the two bytes have **swapped places**.
+To see why SPI behaves the way it does, look at what's inside each end. The controller contains a shift register, and so does the peripheral. MOSI connects the output of the controller's register to the input of the peripheral's, and MISO connects the peripheral's output back to the controller's input. That closes the ring.
 
-Two consequences follow:
+Every clock pulse moves one bit out of each register and into the other. After eight pulses the two bytes have **swapped places**.
 
-- SPI is always **full duplex**. You cannot receive without sending, or send without receiving. To read a byte you transmit a dummy byte (often 0x00 or 0xFF) and keep what comes back. While you send a command, whatever arrives on MISO is usually meaningless and you discard it.
-- There is no acknowledge. If no peripheral is connected, the controller clocks in whatever level MISO floats or is pulled to, and reports **0xFF or 0x00**. SPI cannot tell you that nobody is there.
+Two consequences follow from that picture:
+
+- SPI is always **full duplex**: data moves in both directions at once. You can't receive without sending, or send without receiving. To read a byte you transmit a dummy byte (often 0x00 or 0xFF) and keep what comes back. While you send a command, whatever arrives on MISO is usually meaningless, and you discard it.
+- There is no acknowledge. If no peripheral is connected, the controller still clocks in whatever level MISO floats at or is pulled to, and reports **0xFF or 0x00**. SPI can't tell you that nobody is there.
 
 ## Chip select frames the transaction
-CS does three jobs. It tells one peripheral that the clocks are meant for it. Its **falling edge resets the peripheral's bit counter**, so both sides agree on where byte 0, bit 7 is. And its rising edge ends the command. Most peripherals interpret the first byte after CS falls as a command or register address, so CS must stay low for the whole multi-byte transaction and go high between transactions. Toggling CS between every byte, or holding it low permanently, breaks most devices.
+CS looks like a simple "you're selected" signal, but it does three jobs.
+
+First, it tells one peripheral that the clocks are meant for it. Second, its **falling edge resets the peripheral's bit counter**, so both sides agree on where byte 0, bit 7 is. Third, its rising edge ends the command.
+
+Most peripherals interpret the first byte after CS falls as a command or a register address. That's why CS must stay low for the whole multi-byte transaction and go high between transactions. Toggling CS between every byte, or holding it low permanently, breaks most devices.
 
 ## Clock modes: CPOL and CPHA
-Controller and peripheral must agree on two things about the clock:
+Both ends share one clock, but that still leaves two questions open: what level does the clock rest at, and on which edge do you read the data line? Controller and peripheral must agree on both. Each answer is a one-bit setting:
 
 - **CPOL** (clock polarity): the level SCLK idles at. 0 = idles low, 1 = idles high.
-- **CPHA** (clock phase): which edge data is **sampled** on. 0 = the first edge after CS falls (the leading edge), 1 = the second (trailing) edge. Data is **shifted** (changed) on the opposite edge.
+- **CPHA** (clock phase): which edge data is **sampled** (read) on. 0 = the first edge after CS falls (the leading edge), 1 = the second (trailing) edge. Data is **shifted** (changed) on the opposite edge.
+
+Two bits give four combinations, and they are numbered as **modes**:
 
 | Mode | CPOL | CPHA | Clock idles | Sample edge | Shift edge |
 |---|---|---|---|---|---|
@@ -52,10 +66,11 @@ Controller and peripheral must agree on two things about the clock:
 | 2 | 1 | 0 | high | falling | rising |
 | 3 | 1 | 1 | high | rising | falling |
 
-Modes 0 and 3 both sample on the **rising** edge and differ only in the idle level; many chips accept either. Modes 1 and 2 sample on the falling edge.`,
+Look at the sample-edge column. Modes 0 and 3 both sample on the **rising** edge and differ only in the idle level, and many chips accept either. Modes 1 and 2 sample on the falling edge.`,
       {
         t: 'ascii',
-        caption: 'One byte, 0xA5 = 1010 0101, MSB first, in mode 0 and in mode 3. ^ marks the sampling edge.',
+        caption:
+          'Here is one byte, 0xA5 = 1010 0101, sent MSB first, in mode 0 and then in mode 3. Each ^ marks a sampling edge.',
         text: `Mode 0 (CPOL=0, CPHA=0)
 CS    ‾‾\\_________________________________________________/‾‾
 SCLK  _____/‾\\__/‾\\__/‾\\__/‾\\__/‾\\__/‾\\__/‾\\__/‾\\________
@@ -77,53 +92,55 @@ MOSI  -----<  1 ><  0 ><  1 ><  0 ><  0 ><  1 ><  0 ><  1 >--
           {
             t: 'Bytes that look like the right ones shifted by one bit',
             ok: true,
-            why: 'Sampling on the edge where the sender shifts means reading either the previous or the next bit, consistently. The bytes come out rotated by one position.',
+            why: "The peripheral samples on the edge where the sender is changing the data, so each time it reads either the previous bit or the next one, and it does so consistently. The bytes come out rotated by one position.",
           },
           {
             t: 'Nothing at all: a mode mismatch stops the peripheral from accepting any clocks',
-            why: 'Nothing in SPI checks the mode. Every clock edge still moves a bit, so data always arrives; it is just the wrong data.',
+            why: "Nothing in SPI checks the mode. Every clock edge still moves a bit, so data always arrives. It's the wrong data, but it arrives.",
           },
           {
             t: 'The correct data with the bit order of every byte reversed',
-            why: 'Bit order (MSB or LSB first) is a separate setting. The clock mode changes when a bit is read, not the order the bits are sent in.',
+            why: 'Bit order (MSB or LSB first) is a separate setting. The clock mode changes the moment at which a bit is read, and has no effect on the order the bits are sent in.',
           },
         ],
         reveal:
-          "A wrong mode gives values that are **almost** right: 0x9F read as 0x3E or 0xCF, an ID of 0x42 read as 0x84 or 0x21. Seeing a known constant arrive doubled, halved or off by a bit is the fingerprint of a CPHA error. Read the device's ID register first, precisely because you know what it should be.",
+          "A wrong mode gives you values that are **almost** right: 0x9F read as 0x3E or 0xCF, or an ID of 0x42 read as 0x84 or 0x21. When a constant you know arrives doubled, halved or off by a bit, that's the fingerprint of a CPHA error. This is why you read the device's ID register first: you already know what it should be, so you can spot the shift.",
       },
       {
         t: 'widget',
         name: 'spi-analyzer',
         props: { mode: 0 },
-        caption: "Run the ID read in mode 0, then change only the controller's mode and compare the bytes it reads.",
+        caption:
+          "Run the ID read in mode 0 first. Then change only the controller's mode and compare the bytes it reads with the ones you got before.",
       },
       {
         t: 'widget',
         name: 'logic-analyzer',
         props: { capture: 'spi-mode0' },
-        caption: 'Decode MOSI and MISO by hand: find CS falling, then read each data line at the rising clock edges.',
+        caption:
+          'Decode MOSI and MISO by hand. Find the point where CS falls, then read each data line at the rising clock edges.',
       },
       `## The datasheet timing diagram is the specification
-Because nothing is standard, every SPI datasheet has a timing diagram. Read it in this order:
+Since nothing about SPI is standard, how do you find out which mode a chip wants? Every SPI datasheet has a timing diagram, and for that chip the diagram is the specification. Read it in this order:
 
 1. **Idle level of the clock** while CS is high → CPOL.
-2. **Which edge has the data stable around it** (drawn as a steady bus between the "X" crossings, with set-up time t_SU before the edge and hold time t_H after) → the sampling edge, and with CPOL, CPHA.
+2. **Which edge has the data stable around it** → the sampling edge, and together with CPOL, that gives you CPHA. Stable data is drawn as a steady bus between the "X" crossings, with the set-up time t_SU marked before the edge and the hold time t_H after it.
 3. **Bit order**: is the first bit labelled D7/MSB or D0/LSB?
-4. **Word structure**: command byte, address bytes, dummy bytes, data; which bit is the read/write flag.
-5. **Limits**: maximum SCLK frequency (often lower for reads than for writes), CS set-up time before the first clock, CS hold time after the last, and the minimum time CS must stay high between transactions.
+4. **Word structure**: command byte, address bytes, dummy bytes, data, and which bit is the read/write flag.
+5. **Limits**: the maximum SCLK frequency (often lower for reads than for writes), the CS set-up time before the first clock, the CS hold time after the last, and the minimum time CS must stay high between transactions.
 
-If the diagram shows SCLK low while CS falls and data stable across the rising edges, it is mode 0. If the clock is high at both ends and data is stable across rising edges, mode 3.`,
+Here's how the first two steps come out for the common cases. If the diagram shows SCLK low while CS falls and data stable across the rising edges, it's mode 0. If the clock is high at both ends and data is stable across rising edges, it's mode 3.`,
       {
         t: 'exercise',
         prompt:
           'A datasheet timing diagram shows SCLK **high** while CS is high. After CS falls, SDI changes on each **falling** edge of SCLK and is drawn stable (with t_SU and t_H marked) around each **rising** edge. Which SPI mode is this? Answer 0, 1, 2 or 3.',
         hints: [
-          'The idle level of the clock gives CPOL.',
-          'Clock idles high → CPOL = 1. Now: is the sampling edge the first edge after idle or the second?',
-          'From idle-high the first edge is falling, the second is rising. Sampling on the second edge means CPHA = 1.',
+          'Start with the level the clock idles at. That gives you CPOL.',
+          'The clock idles high, so CPOL = 1. Now ask: is the sampling edge the first edge after idle, or the second?',
+          'From idle-high, the first edge is falling and the second is rising. The data is sampled on the second edge, which means CPHA = 1.',
         ],
         solution:
-          'CPOL = 1 (idles high). The first edge is falling, where data changes; the second edge is rising, where it is sampled → CPHA = 1. **Mode 3.**',
+          'The clock idles high, so CPOL = 1. The first edge after idle is falling, and that is where the data changes. The second edge is rising, and that is where the data is sampled, so CPHA = 1. CPOL = 1 with CPHA = 1 is **mode 3.**',
         answer: { type: 'number', value: 3, tol: 0 },
       },
       {
@@ -131,33 +148,37 @@ If the diagram shows SCLK low while CS falls and data stable across the rising e
         name: 'logic-analyzer',
         props: { capture: 'spi-mode3' },
         caption:
-          "The same kind of transaction from a mode 3 device. Check the clock's idle level first, then decide which edges to read on.",
+          "This is the same kind of transaction, captured from a mode 3 device. Check the clock's idle level first, then decide which edges to read on.",
       },
       {
         t: 'callout',
         kind: 'mistake',
         title: 'CPHA is not "rising or falling"',
-        md: `The tempting shortcut is "CPHA 0 means sample on the rising edge". It is true only when the clock idles low. CPHA counts edges **from the idle level**: 0 = sample on the first edge away from idle, 1 = sample on the edge that returns to idle. Which direction that edge has depends on CPOL. To name the mode of a capture, always take three steps in this order:
+        md: `There's a shortcut that's easy to pick up from the mode 0 diagram: "CPHA 0 means sample on the rising edge". That's true only when the clock idles low.
+
+CPHA counts edges **from the idle level**. CPHA 0 means you sample on the first edge away from idle, and CPHA 1 means you sample on the edge that returns to idle. Whether that edge is rising or falling depends on CPOL.
+
+So to name the mode of a capture, always take these three steps, in this order:
 
 1. Clock level while CS is high → **CPOL**.
 2. Find the edge around which the data lines are steady → the **sampling edge** (the data changes on the other one).
 3. Is the sampling edge the first edge after idle, or the second? First → **CPHA 0**, second → **CPHA 1**.
 
-Mode = 2 × CPOL + CPHA. A falling sampling edge is mode 1 on an idle-low clock and mode 2 on an idle-high clock.`,
+Then Mode = 2 × CPOL + CPHA. For example, a falling sampling edge is mode 1 on an idle-low clock and mode 2 on an idle-high clock.`,
       },
       {
         t: 'widget',
         name: 'spi-analyzer',
         props: { mode: 0, challenge: 'identify-mode' },
         caption:
-          'Unlabelled captures in a random mode. Apply the three steps, answer, then take a new capture. Repeat until you have named all four modes correctly.',
+          "These captures are unlabelled and each one is in a random mode. Apply the three steps, give your answer, then take a new capture. Keep going until you've named all four modes correctly.",
       },
       {
         t: 'code',
         lang: 'c',
         status: 'idf-checked',
         caption:
-          "Reading a 3-byte ID with ESP-IDF's SPI controller driver (every call, type and field checked against the ESP-IDF v6.1 headers; not compiled as a whole and not run on a board)",
+          "Reading a 3-byte ID with ESP-IDF's SPI controller driver. Every call, type and field was checked against the ESP-IDF v6.1 headers, but the code was not compiled as a whole and not run on a board.",
         code: String.raw`#include "driver/spi_master.h"
 
 static spi_device_handle_t dev;
@@ -191,58 +212,66 @@ esp_err_t flash_read_id(uint8_t id[3])
         explain: [
           {
             lines: '13-18',
-            md: 'Mode, speed and the CS pin belong to the **device**, not the bus, because different chips on the same three wires may need different settings. The driver reprograms the peripheral before each transaction.',
+            md: "Mode, speed and the CS pin belong to the **device**, and you won't find them in the bus configuration above. That's because different chips on the same three wires may need different settings. The driver reprograms the SPI peripheral before each transaction.",
           },
           {
             lines: '24-26',
-            md: 'One transaction of 32 clocks with CS held low throughout. `length` is in **bits**. The three zero bytes exist only to generate clocks for the reply.',
+            md: 'This is one transaction of 32 clocks, with CS held low the whole time. Note that `length` is in **bits**. The three zero bytes are only there to generate clocks for the reply.',
           },
           {
             lines: '27',
-            md: 'A return of `ESP_OK` means the clocks were generated. It says nothing about whether a device answered. Validate the ID against the datasheet value.',
+            md: "A return of `ESP_OK` means the clocks were generated. It tells you nothing about whether a device answered, because SPI has no acknowledge. Check the ID against the value in the datasheet before you trust it.",
           },
           {
             lines: '28',
-            md: '`rx[0]` was clocked in while the command was going out; the peripheral had nothing to say yet, so it is discarded. Forgetting this offset is a common off-by-one.',
+            md: "`rx[0]` was clocked in while the command was going out. The peripheral had nothing to say yet, so we throw that byte away and take the ID from `rx[1]` onwards. Forgetting this offset is a common off-by-one error.",
           },
         ],
       },
       `## More than one peripheral
-- **Separate chip selects**: SCLK, MOSI and MISO are shared; each peripheral gets its own CS line. Simple, any device can be addressed alone, and each can use its own mode and speed. Costs one pin per device.
-- **Daisy chain**: one CS for all; the data output of each device feeds the data input of the next, forming one long shift register. To write three 8-bit devices you clock 24 bits and raise CS, at which point all three latch their part. Saves pins; works only with parts designed for it (shift registers, some DACs and LED drivers), and every transfer is as long as the whole chain.
+A real board usually has several SPI devices. There are two ways to wire them.
+
+- **Separate chip selects**: SCLK, MOSI and MISO are shared, and each peripheral gets its own CS line. It's the simple arrangement: you can address any device on its own, and each one can use its own mode and speed. It costs you one pin per device.
+- **Daisy chain**: one CS serves every device, and the data output of each device feeds the data input of the next, so together they form one long shift register. To write three 8-bit devices you clock 24 bits and raise CS, and at that point all three latch their part. This saves pins, but it works only with parts designed for it (shift registers, some DACs and LED drivers), and every transfer is as long as the whole chain.
 
 ## Speed and wiring
-SPI's clock edges are fast, and the data path is a round trip: the controller's clock edge travels to the peripheral, the peripheral takes some nanoseconds to put its bit on MISO (the clock-to-output time in its datasheet), and that bit travels back, all before the controller's next sampling edge. Long wires add delay and ringing. On a breadboard with 15 cm jumpers, a few megahertz is realistic; tens of megahertz need short traces on a PCB with a solid ground. When an SPI link is unreliable, the first experiment is always to **lower the clock**: if errors disappear, the problem is signal integrity or timing, not your protocol code.`,
+SPI's clock edges are fast, and the data path is a round trip. The controller's clock edge travels to the peripheral. The peripheral takes some nanoseconds to put its bit on MISO (that's the clock-to-output time in its datasheet). Then the bit travels back. All of that has to finish before the controller's next sampling edge.
+
+Long wires add delay and ringing to that round trip. On a breadboard with 15 cm jumpers, a few megahertz is realistic. Tens of megahertz need short traces on a PCB with a solid ground.
+
+So when an SPI link is unreliable, the first experiment is always to **lower the clock**. If the errors disappear, the problem is signal integrity or timing, and your protocol code is fine.`,
       {
         t: 'widget',
         name: 'protocol-debug',
         props: { scenario: 'spi-mode' },
         caption:
-          'A sensor whose ID register reads back a value that is nearly, but not quite, the one in the datasheet.',
+          "This sensor's ID register reads back a value that is nearly, but not quite, the one in the datasheet. Work out why.",
       },
       {
         t: 'callout',
         kind: 'mistake',
         title: 'All 0xFF or all 0x00 is not data',
-        md: "Every byte reading 0xFF usually means MISO is being pulled high and nothing is driving it: wrong CS pin, CS polarity inverted, the device unpowered or held in reset, or MISO not connected. Every byte 0x00 points to MISO shorted or stuck low, or a device that is selected but received a command it does not answer. In both cases the peripheral is not talking, and no amount of changing the mode will help. Check CS at the device's pin first.",
+        md: "If every byte reads 0xFF, it usually means MISO is being pulled high and nothing is driving it. The usual causes are the wrong CS pin, inverted CS polarity, a device that's unpowered or held in reset, or MISO not connected.\n\nIf every byte reads 0x00, that points to MISO shorted or stuck low, or to a device that is selected but received a command it doesn't answer.\n\nIn both cases the peripheral isn't talking, and no amount of changing the mode will help. Check CS at the device's pin first.",
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Why SPI here and not I2C?',
-        md: 'Choose SPI for speed and for streaming large amounts of data: displays, flash memory, SD cards, fast ADCs. You pay with pins (three plus one per device), with the absence of any presence detection, and with having to read a different timing diagram for every chip. For a handful of slow sensors I2C is less wiring and tells you when a device is missing.',
+        md: "Choose SPI when you need speed or you're streaming large amounts of data: displays, flash memory, SD cards, fast ADCs. You pay for it in three ways. It uses more pins (three plus one per device), it can't detect whether a device is present, and you have to read a different timing diagram for every chip. For a handful of slow sensors, I2C needs less wiring and tells you when a device is missing.",
       },
-      `## A harder case
-Example: a flash chip's datasheet allows 50 MHz for most commands but 20 MHz for the plain "read data" command, and an accelerometer on the same bus allows 10 MHz and uses mode 3 while the flash uses mode 0.
+      `## A harder case: two devices that want different settings
+Let's put the pieces together on a bus with two devices that disagree about everything. A flash chip's datasheet allows 50 MHz for most commands but 20 MHz for the plain "read data" command. An accelerometer on the same bus allows 10 MHz and uses mode 3, while the flash uses mode 0. Can they share the wires?
 
-The two can share SCLK, MOSI and MISO, because speed and mode are per-transaction properties, set while that device's CS is low. What must hold is that each device ignores the bus while its CS is high (including clock edges in a mode it does not use, which is true of well-behaved parts because CS high resets their logic) and releases MISO. The risk is the clock's idle level changing between transactions: the driver must set the new idle level **before** asserting the next CS, or the peripheral sees a spurious edge. A logic analyser on CS and SCLK shows this immediately.`,
+They can share SCLK, MOSI and MISO, because speed and mode are per-transaction properties, set while that device's CS is low. Two things must hold for this to work. Each device has to ignore the bus while its CS is high, including clock edges in a mode it doesn't use. That's true of well-behaved parts, because CS high resets their logic. And each device has to release MISO while its CS is high.
+
+The risk is the clock's idle level changing between transactions, since mode 0 idles low and mode 3 idles high. The driver must set the new idle level **before** asserting the next CS, or the peripheral sees a spurious edge. If you put a logic analyser on CS and SCLK, you'll see this immediately.`,
       {
         t: 'refs',
         items: [
           {
             title: 'ESP-IDF: SPI master driver (docs source)',
             url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/spi_master.rst',
-            note: 'Modes, timing considerations, transaction structure.',
+            note: 'Covers the modes, timing considerations and the transaction structure.',
           },
         ],
       },

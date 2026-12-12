@@ -626,8 +626,7 @@ const section: Section = {
       fix: 'Power the servo from a separate supply sized for its stall current, with a bulk capacitor at the servo and the grounds connected. Use a high-resolution timer setting at 50 Hz.',
     },
     {
-      symptom:
-        'The multimeter reads 0 A, or the circuit stops working when you insert the meter to measure current',
+      symptom: 'The multimeter reads 0 A, or the circuit stops working when you insert the meter to measure current',
       area: 'Measurement',
       causes:
         "The fuse on the meter's current range is blown. That typically happens when you measure a voltage with the lead left in the current socket.",

@@ -10,26 +10,33 @@ export default [
     title: 'GPIO architecture',
     minutes: 40,
     summary:
-      'What sits between a register bit and a package pin: direction, output latch, input synchroniser, the pin multiplexer, pulls and drive strength.',
+      'We look at what sits between a register bit and a package pin: direction, output latch, input synchroniser, the pin multiplexer, pulls and drive strength.',
     skills: ['mcu-sk-gpio', 'mcu-sk-bitops'],
     blocks: [
       `## What the GPIO block does
 
-A general-purpose I/O (GPIO) block is the logic between register bits and package pins: direction control, an output
-latch, an input synchroniser, the pin multiplexer, pulls and drive strength. Its registers are shared by every pin
-of a port, so code that changes one pin can disturb another. For example, main code toggles a status LED on pin 3
-with \`GPIO_OUT ^= (1u << 3);\` while a timer interrupt drives a stepper-motor step pulse on pin 7 of the same port
-with \`GPIO_OUT |= (1u << 7);\`. Both statements are correct C and each works alone, but once every few hours the
-motor misses a step. The cause is explained under "Why set and clear registers exist" below.`,
+Here's a bug to keep in mind through this lesson. Main code toggles a status LED on pin 3 with
+\`GPIO_OUT ^= (1u << 3);\`. A timer interrupt drives a stepper-motor step pulse on pin 7 of the same port with
+\`GPIO_OUT |= (1u << 7);\`. Both statements are correct C, and each works alone. But once every few hours the motor
+misses a step.
 
-      `## Theory: the pin's signal chain
+To see why, you need to know what's behind the pins. A **general-purpose I/O (GPIO)** block is the logic between
+register bits and package pins: direction control, an output latch, an input synchroniser, the pin multiplexer,
+pulls and drive strength. We'll take those one at a time.
 
-The electronics section covered the pin's output transistors and input thresholds. Here is the digital logic behind them.`,
+The detail that causes the bug is that the block's registers are shared by every pin of a port. So code that
+changes one pin can disturb another. The full explanation is under "Why set and clear registers exist" below.`,
+
+      `## The pin's signal chain
+
+The electronics section covered the pin's output transistors and input thresholds. This figure shows the digital
+logic that sits behind them. Follow the output path along the top, from the latch through the multiplexer and driver
+to the pin, and the input path along the bottom, from the pin back to the IN register.`,
 
       {
         t: 'figure',
         caption:
-          'One GPIO pin, simplified. Real chips add analogue switches, wake-up logic and interrupt edge detectors.',
+          'One GPIO pin, simplified. Real chips add more: analogue switches, wake-up logic and interrupt edge detectors.',
         svg: `<svg viewBox="0 0 660 300" xmlns="http://www.w3.org/2000/svg" font-family="monospace" font-size="12" fill="currentColor" stroke="currentColor">
   <g fill="none" stroke-width="1.5">
     <rect x="10" y="30" width="130" height="34" rx="4"/><rect x="10" y="84" width="130" height="34" rx="4"/>
@@ -57,7 +64,8 @@ The electronics section covered the pin's output transistors and input threshold
 </svg>`,
       },
 
-      `**Registers you will find on every MCU, under different names:**
+      `Every MCU has a register for each box in that figure. The names differ from vendor to vendor, but the roles are
+the same, so learn the roles:
 
 | Role | Bench-MCU | ESP32 | MSPM0 | MAX78000 (MSDK) |
 |---|---|---|---|---|

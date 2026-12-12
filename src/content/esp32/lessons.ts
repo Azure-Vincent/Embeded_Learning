@@ -248,17 +248,17 @@ mode switch to 3.3 V       GPIO12   input, switch closed at power-up in "service
 status LED                 GPIO16   push-pull output
 SD card detect             GPIO8    input, internal pull-up`,
       hints: [
-        `Take the lines one at a time and ask of each pin: can it do what the configuration column asks, and what does the circuit do to it while the chip is in reset?`,
-        `One pin has no output driver. One is wired to something inside the module. One is sampled at reset and the circuit can hold it high there.`,
+        `Take the lines one at a time and ask two questions of each pin. Can it do what the configuration column asks? And what does the circuit do to it while the chip is in reset?`,
+        `One pin has no output driver. One is wired to something inside the module. One is sampled at reset, and the circuit can hold it high at that moment.`,
         `Check 35 against the input-only group, 8 against the flash group, and 12 against the strapping list. Then check that 33 and 16 really are free on this module (it has no PSRAM).`,
       ],
       solution: `**35, 12 and 8.**
 
-- **GPIO35** is input-only: it has no output driver, so it cannot drive a relay. \`gpio_config\` rejects output mode on it with an error.
-- **GPIO12** is the MTDI strapping pin. With the switch closed at power-up it is high at reset, the chip selects 1.8 V for the flash supply, and a module with 3.3 V flash does not boot. The fault appears only in "service" mode, which is what makes it nasty.
-- **GPIO8** is one of GPIO6–11, wired to the SPI flash inside the module.
+- **GPIO35** is input-only. It has no output driver, so it can't drive a relay. \`gpio_config\` rejects output mode on it with an error.
+- **GPIO12** is the MTDI strapping pin. With the switch closed at power-up it's high at reset, so the chip selects 1.8 V for the flash supply, and a module with 3.3 V flash doesn't boot. The fault appears only in "service" mode, which is what makes it so hard to track down.
+- **GPIO8** is one of GPIO6 to 11, which are wired to the SPI flash inside the module.
 
-GPIO33 is fine: it is an ADC1 pin, so Wi-Fi does not block it. GPIO16 is fine on a module without PSRAM. A corrected plan moves the relay to GPIO25, the switch to GPIO27 and card detect to GPIO26.`,
+The other two are fine. GPIO33 is an ADC1 pin, so Wi-Fi doesn't block it. GPIO16 is free on a module without PSRAM. A corrected plan moves the relay to GPIO25, the switch to GPIO27 and card detect to GPIO26.`,
       answer: {
         type: 'text',
         accept: [
@@ -268,11 +268,13 @@ GPIO33 is fine: it is an ADC1 pin, so Wi-Fi does not block it. GPIO16 is fine on
       },
     },
 
-    `## Harder: choosing a chip
+    `## A harder case: choosing a chip from requirements
 
-A battery-powered door sensor must join a Thread network (IEEE 802.15.4), be flashed and debugged over one USB cable with no extra chips, and it needs only a few GPIOs. Which family member fits, and what do you give up?
+Let's use the family table the other way round, starting from what a product needs. A battery-powered door sensor must join a Thread network (IEEE 802.15.4). It must be flashed and debugged over one USB cable with no extra chips, and it needs only a few GPIOs. Which family member fits, and what do you give up?
 
-The ESP32-C6 is the one in the table with an 802.15.4 radio and a USB Serial/JTAG controller. You give up the second core and the higher clock of the ESP32 and S3, and you move from Xtensa to RISC-V, which changes what a crash dump looks like but not your driver code. You must also keep GPIO12 and GPIO13 free for USB.`,
+Look for the row that has both an 802.15.4 radio and a USB Serial/JTAG controller. That's the ESP32-C6.
+
+Now the cost. You give up the second core and the higher clock of the ESP32 and S3. You also move from Xtensa to RISC-V, which changes what a crash dump looks like but not your driver code. And you must keep GPIO12 and GPIO13 free for USB.`,
 
     {
       t: 'refs',
@@ -305,15 +307,15 @@ The ESP32-C6 is the one in the table with an 802.15.4 radio and a USB Serial/JTA
         {
           t: 'GPIO25 is an ADC2 pin, and ADC2 is used by Wi-Fi',
           ok: true,
-          why: 'On the ESP32, ADC2 is shared with the Wi-Fi driver, so ADC2 channels cannot be relied on while Wi-Fi is running. Move the signal to an ADC1 pin (GPIO32–39).',
+          why: `On the ESP32, ADC2 is shared with the Wi-Fi driver, so you can't rely on ADC2 channels while Wi-Fi is running. Move the signal to an ADC1 pin (GPIO32 to 39).`,
         },
         {
           t: 'Wi-Fi raises the supply noise so much that the ADC cannot convert',
-          why: 'Radio activity does add noise, but noise makes readings jitter. It does not make the driver refuse or time out a conversion.',
+          why: `Radio activity does add noise, but noise makes readings jitter. It doesn't make the driver refuse a conversion or time out.`,
         },
         {
           t: 'GPIO25 is input-only and has no ADC',
-          why: 'The input-only pins are GPIO34–39, and GPIO25 does have an ADC channel. The problem is which ADC unit that channel belongs to.',
+          why: `The input-only pins are GPIO34 to 39, and GPIO25 does have an ADC channel. Think about which ADC unit that channel belongs to.`,
         },
       ],
     },
@@ -324,15 +326,15 @@ The ESP32-C6 is the one in the table with an 802.15.4 radio and a USB Serial/JTA
         {
           t: 'SPI flash, a crystal, an antenna and RF certification',
           ok: true,
-          why: 'The chip has no program flash of its own on most variants; the module supplies it together with the clock and RF parts.',
+          why: `On most variants the chip has no program flash of its own. The module supplies it, together with the clock and RF parts.`,
         },
         {
           t: 'A USB connector, a 3.3 V regulator and the BOOT and EN buttons',
-          why: 'Those belong to the development board that carries the module. The module itself runs from 3.3 V and has no USB connector.',
+          why: `Those belong to the development board that carries the module. The module itself runs from 3.3 V and has no USB connector.`,
         },
         {
           t: 'A second CPU core and extra RAM, which the bare chip lacks',
-          why: 'The number of cores is a property of the silicon. A module cannot change it.',
+          why: `The number of cores is a property of the silicon, so a module can't change it.`,
         },
       ],
     },
@@ -343,15 +345,15 @@ The ESP32-C6 is the one in the table with an 802.15.4 radio and a USB Serial/JTA
         {
           t: 'The chip waits in download mode after every reset',
           ok: true,
-          why: 'GPIO0 is sampled at reset. Low selects the serial bootloader, so the application never starts until GPIO0 is high at reset.',
+          why: `GPIO0 is sampled at reset, and low selects the serial bootloader. The application never starts until GPIO0 is high at reset.`,
         },
         {
           t: 'The flash is powered at the wrong voltage, so boot fails with flash read errors',
-          why: 'Flash voltage is selected by a different strapping pin (GPIO12). GPIO0 chooses between normal boot and download mode.',
+          why: `The flash voltage is selected by a different strapping pin (GPIO12). Look up what GPIO0 chooses between.`,
         },
         {
           t: 'Nothing: strapping pins only matter while a flashing tool is attached',
-          why: 'Strapping pins are sampled at every reset, whether or not a flashing tool is attached.',
+          why: `The chip samples its strapping pins at every reset, whether or not a flashing tool is attached.`,
         },
       ],
     },
@@ -362,15 +364,15 @@ The ESP32-C6 is the one in the table with an 802.15.4 radio and a USB Serial/JTA
         {
           t: 'The driver calls stay the same; the core count, CPU architecture and pin list change',
           ok: true,
-          why: 'ESP-IDF drivers present the same API across chips. Core count, the RISC-V toolchain and pin restrictions all change.',
+          why: `ESP-IDF drivers present the same API across chips. What changes is the core count, the toolchain (RISC-V now) and the pin restrictions.`,
         },
         {
           t: 'The same binary runs on both, because the ESP-IDF drivers hide the difference between the chips',
-          why: 'Xtensa and RISC-V have different instruction sets. You must set the target and rebuild; a binary for one will not execute on the other.',
+          why: `Xtensa and RISC-V have different instruction sets, so a binary for one won't execute on the other. You have to set the target and rebuild.`,
         },
         {
           t: 'Tasks pinned to core 1 keep working, because the scheduler emulates the second core',
-          why: 'The C3 has a single core, so there is no core 1 to pin a task to.',
+          why: `The C3 has a single core, so there's no core 1 to pin a task to.`,
         },
       ],
     },
@@ -381,15 +383,15 @@ The ESP32-C6 is the one in the table with an 802.15.4 radio and a USB Serial/JTA
         {
           t: 'Application code in flash (IROM), via the cache',
           ok: true,
-          why: 'IROM spans 0x400D0000–0x40400000. That is where normal application functions execute from.',
+          why: `IROM spans 0x400D0000 to 0x40400000, and this address falls inside it. That's where normal application functions execute from.`,
         },
         {
           t: 'The first-stage bootloader in the mask ROM',
-          why: 'Mask ROM is 0x40000000–0x40070000. This address is above that range.',
+          why: `Mask ROM is 0x40000000 to 0x40070000. The address in the dump is above that range.`,
         },
         {
           t: 'Interrupt-safe code that was copied into internal RAM (IRAM)',
-          why: 'IRAM is 0x40080000–0x400AA000. The address in the dump is higher than that range.',
+          why: `IRAM is 0x40080000 to 0x400AA000. The address in the dump is higher than that range.`,
         },
       ],
     },
@@ -401,16 +403,20 @@ lessons.push({
   id: 'esp-l-idf',
   title: 'The ESP-IDF environment: build, flash, monitor',
   minutes: 50,
-  summary: 'Project layout, configuration, the three images in flash, and what idf.py and esptool actually do.',
+  summary: `You'll learn how a project is laid out and configured, which three images end up in flash, and what idf.py and esptool actually do.`,
   skills: ['esp-idf-project', 'esp-flash-layout', 'esp-build-flash', 'esp-size'],
   blocks: [
     `## What a build produces and where it goes
 
-ESP-IDF is the SDK used to configure, build, flash and monitor ESP32 firmware. A build is made for one target chip, and "flash the firmware" covers three separate images and a table, each written to its own place in flash. Knowing what a build produces and where each piece goes is what makes a failed flash or a silent board diagnosable. For example, a working project for an ESP32 dev board can be flashed to an ESP32-S3 board with \`idf.py flash\`, the tool can report success, and the board prints nothing useful. The section "What gets flashed where" explains what was written to the chip in that case.`,
+**ESP-IDF** is the SDK you use to configure, build, flash and monitor ESP32 firmware. Two things about it are worth knowing before you type a command. A build is made for one target chip. And "flash the firmware" isn't one write: it covers three separate images and a table, each written to its own place in flash.
 
-    `## What ESP-IDF is
+Why learn this instead of treating the tools as a black box? Because when a flash fails or a board stays silent, knowing what a build produces and where each piece goes is what lets you diagnose it.
 
-ESP-IDF is Espressif's SDK: a CMake build system, a FreeRTOS port, drivers, network stacks and a command-line front end called \`idf.py\`. The current stable release at the time of writing is **v6.1**. From v6.0 the default installer on Linux is the ESP-IDF Installation Manager:
+Here's an example. You can take a working project for an ESP32 dev board and flash it to an ESP32-S3 board with \`idf.py flash\`. The tool can report success, and the board prints nothing useful. We'll come back to this in the section on what gets flashed where, and work out what was written to the chip.`,
+
+    `## What ESP-IDF is and how you install it
+
+ESP-IDF is Espressif's SDK. It bundles a CMake build system, a FreeRTOS port, drivers, network stacks and a command-line front end called \`idf.py\`. The current stable release at the time of writing is **v6.1**. From v6.0 the default installer on Linux is the ESP-IDF Installation Manager:
 
 \`\`\`sh
 echo "deb [trusted=yes] https://dl.espressif.com/dl/eim/apt/ stable main" | sudo tee /etc/apt/sources.list.d/espressif.list
@@ -419,11 +425,13 @@ sudo apt install eim-cli
 eim install
 \`\`\`
 
-Older tutorials clone the repository to \`~/esp/esp-idf\`, run \`./install.sh esp32\` and then \`. $HOME/esp/esp-idf/export.sh\` in each terminal. That legacy method still exists. Either way the result is a shell in which \`idf.py\` and the cross-compilers are on the path. ESP-IDF needs Python 3.10 or newer.`,
+Older tutorials do it differently. They clone the repository to \`~/esp/esp-idf\`, run \`./install.sh esp32\` and then run \`. $HOME/esp/esp-idf/export.sh\` in each terminal. That legacy method still exists.
 
-    `## Project layout
+Either way you end up in the same place: a shell in which \`idf.py\` and the cross-compilers are on the path. ESP-IDF needs Python 3.10 or newer.`,
 
-A project is a directory of **components**. A component is a folder with a \`CMakeLists.txt\` that lists its sources, headers and dependencies. Your code lives in a component that must be called \`main\`.`,
+    `## How a project is laid out
+
+A project is a directory of **components**. A component is a folder with a \`CMakeLists.txt\` that lists its sources, headers and dependencies. Your own code lives in a component that must be called \`main\`.`,
 
     {
       t: 'ascii',
@@ -438,7 +446,7 @@ A project is a directory of **components**. A component is a folder with a \`CMa
 │   └── main.c              contains app_main()
 ├── components/             optional: your own reusable components
 └── build/                  generated: everything the build produces`,
-      caption: 'A minimal ESP-IDF project. Commit sdkconfig.defaults; decide deliberately whether to commit sdkconfig.',
+      caption: `A minimal ESP-IDF project. Commit sdkconfig.defaults, and make a deliberate decision about whether to commit sdkconfig.`,
     },
 
     {
@@ -452,12 +460,15 @@ project(blink)`,
       explain: [
         {
           lines: '1',
-          md: 'Minimum CMake version. The number has risen across IDF releases; copy this line from an example shipped with the IDF version you installed.',
+          md: 'This sets the minimum CMake version. The number has risen across IDF releases, so copy this line from an example shipped with the IDF version you installed.',
         },
-        { lines: '2', md: 'Pulls in the whole ESP-IDF build system. `IDF_PATH` is set by the environment script.' },
+        {
+          lines: '2',
+          md: 'This pulls in the whole ESP-IDF build system. The environment script sets `IDF_PATH` for you.',
+        },
         {
           lines: '3',
-          md: 'Names the project. The application image will be `build/blink.bin` and the debug file `build/blink.elf`.',
+          md: 'This names the project. The name decides the output files: the application image will be `build/blink.bin` and the debug file `build/blink.elf`.',
         },
       ],
     },
@@ -472,7 +483,7 @@ project(blink)`,
       explain: [
         {
           lines: '1-2',
-          md: 'Registers the component. `main` is special: it is allowed to use every other component without listing them. Any other component must name what it uses with `REQUIRES` or `PRIV_REQUIRES` (for example `esp_driver_gpio`). A "header not found" build error in your own component almost always means a missing entry there. The v6.1 `hello_world` template also sets `idf_build_set_property(MINIMAL_BUILD ON)` in the project file; with that line even `main` sees only the components it names, so a `main` that includes `driver/gpio.h` needs `PRIV_REQUIRES esp_driver_gpio`.',
+          md: 'This registers the component. `main` is special: it\'s allowed to use every other component without listing them. Any other component must name what it uses with `REQUIRES` or `PRIV_REQUIRES` (for example `esp_driver_gpio`). So if you get a "header not found" build error in your own component, it almost always means an entry is missing there. One more thing to watch for: the v6.1 `hello_world` template also sets `idf_build_set_property(MINIMAL_BUILD ON)` in the project file. With that line even `main` sees only the components it names, so a `main` that includes `driver/gpio.h` needs `PRIV_REQUIRES esp_driver_gpio`.',
         },
       ],
     },

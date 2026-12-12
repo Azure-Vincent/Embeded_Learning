@@ -125,9 +125,15 @@ const idfRef = (path: string, title: string, note?: string): RefItem => ({
   ...(note ? { note } : {}),
 });
 
-const PORTING = `**Other boards.** The pin numbers here are for the original ESP32 DevKit (ESP32-WROOM-32 module). On an ESP32-S3 or ESP32-C3 board the GPIO numbers that are safe differ: the strapping pins, the pins wired to the module's flash, and the USB D+/D− pins are in different places (USB is GPIO20/19 on the S3 and GPIO19/18 on the C3). Open your board's pinout and the *Strapping pins* and *Pin definitions* sections of the chip datasheet, pick a free GPIO that is none of those, and change the \`#define\` at the top of the file. Nothing else in the code depends on the pin number unless this project says so.`;
+const PORTING = `**If you have a different board.** The pin numbers here are for the original ESP32 DevKit (ESP32-WROOM-32 module). On an ESP32-S3 or ESP32-C3 board, different GPIO numbers are the safe ones. That's because the strapping pins, the pins wired to the module's flash, and the USB D+/D− pins sit in different places (USB is GPIO20/19 on the S3 and GPIO19/18 on the C3).
 
-const CURRENT_NOTE = `The ESP32 datasheet (v5.3, Table 5-3 *DC Characteristics*) gives only *typical* drive capability, about 40 mA sourcing and 28 mA sinking with the drive strength at maximum; it gives no recommended per-pin working current. It also has no 5 V-tolerance statement: an input may not go above VDD + 0.3 V. Keeping each GPIO to a few mA and using a transistor for anything heavier is conservative practice, not a datasheet number.`;
+To move the project over, open your board's pinout and the *Strapping pins* and *Pin definitions* sections of the chip datasheet. Pick a free GPIO that is none of those, and change the \`#define\` at the top of the file. Nothing else in the code depends on the pin number unless this project says so.`;
+
+const CURRENT_NOTE = `How much current can one pin safely supply? The ESP32 datasheet (v5.3, Table 5-3 *DC Characteristics*) doesn't give you a working figure. It gives only *typical* drive capability, about 40 mA sourcing and 28 mA sinking with the drive strength at maximum, and no recommended per-pin working current.
+
+It also has no 5 V-tolerance statement: an input may not go above VDD + 0.3 V.
+
+So when this course tells you to keep each GPIO to a few mA and use a transistor for anything heavier, treat that as conservative practice. It isn't a number from the datasheet.`;
 
 const skills: Skill[] = [
   {
@@ -328,14 +334,14 @@ const p1: Lab = {
   kind: 'Project',
   minutes: 120,
   summary:
-    'Build the toolchain round trip, light one LED with a calculated resistor, and follow gpio_set_level() down to the register that moves the pin.',
+    "You'll get the toolchain round trip working, light one LED through a resistor you've calculated, and follow gpio_set_level() down to the register that moves the pin.",
   skills: ['esp-pa-idf-project', 'esp-pa-gpio-out', 'esp-pa-led-circuit'],
   objectives: [
-    'Create an ESP-IDF project from two CMake files and one C file, then build, flash and monitor it.',
-    'Choose a series resistor for an LED from the supply voltage, the LED forward voltage and a target current, and confirm the current by measurement.',
+    'Create an ESP-IDF project from two CMake files and one C file, then build it, flash it and watch its output in the monitor.',
+    "Choose a series resistor for an LED from the supply voltage, the LED's forward voltage and the current you want, then confirm that current by measuring it.",
     'Configure a pin as a push-pull output with `gpio_config()` and explain what the call changes in IO_MUX and the GPIO registers.',
-    'Explain why `gpio_get_level()` returns 0 on an output-only pin, and why a loop without a delay trips the task watchdog.',
-    'Drive the pin by writing the set/clear registers directly, and say why set/clear registers exist.',
+    'Explain why `gpio_get_level()` returns 0 on an output-only pin, and why a loop with no delay in it trips the task watchdog.',
+    'Drive the pin by writing the set/clear registers yourself, and say why separate set and clear registers exist.',
   ],
   hardware: [
     'ESP32 DevKit board (ESP32-WROOM-32 module) and a USB data cable. An ESP32-S3 or ESP32-C3 board works with a different pin number.',
@@ -353,37 +359,48 @@ const p1: Lab = {
   background: [
     `## What a GPIO output is, electrically
 
-A push-pull output is two transistors inside the chip. One connects the pin to the 3.3 V rail, the other connects it to ground, and the output register decides which one is on. "Set the pin high" means "turn on the top transistor". The pin is then a 3.3 V source with a small internal resistance, and how much current flows is decided entirely by what you connected outside.
+When your code "sets a pin high", what happens inside the chip? A **push-pull output** is two transistors. One connects the pin to the 3.3 V rail, the other connects it to ground, and the output register decides which one is on. So "set the pin high" means "turn on the top transistor".
 
-That is why an LED needs a series resistor. An LED is a diode: below its forward voltage almost nothing flows, above it the current rises very steeply. Connect it straight from a 3.3 V pin to ground and the only things limiting the current are the pin transistor and the LED itself. The resistor makes the current predictable:
+With the top transistor on, the pin behaves like a 3.3 V source with a small internal resistance. The chip doesn't decide how much current flows. That's decided entirely by what you connected outside.
+
+That's why an LED needs a series resistor. An LED is a diode: below its **forward voltage** (the voltage at which it starts to conduct) almost nothing flows, and above it the current rises very steeply. If you connect an LED straight from a 3.3 V pin to ground, the only things limiting the current are the pin transistor and the LED itself. A resistor in series makes the current predictable:
 
 \`I = (V_pin − V_f) / R\`
 
-## What the driver has to configure
+The resistor sees whatever voltage is left after the LED has taken its forward voltage, and Ohm's law turns that leftover voltage into a current you chose.
 
-On the ESP32 a pad can be connected to many internal signals, so three things must be right before a write to the output register reaches the pin:
+## What the driver has to set up before a write reaches the pin
+
+On the ESP32, a **pad** (the physical connection that comes out as a pin) can be connected to many internal signals. So three things have to be right before a write to the output register reaches the pin:
 
 1. **IO_MUX** selects which function owns the pad. The driver selects the plain GPIO function.
 2. **The GPIO matrix** selects which internal signal drives the pad's output. The driver selects the special "simple GPIO output" signal, which is the bit in \`GPIO_OUT_REG\`.
-3. **The output enable** bit for the pin in \`GPIO_ENABLE_REG\` turns the pad driver on. Without it the pin stays high-impedance whatever the output register says.
+3. **The output enable** bit for the pin in \`GPIO_ENABLE_REG\` turns the pad driver on. Without it the pin stays high-impedance (connected to neither rail) whatever the output register says.
 
-\`gpio_config()\` does all three. \`gpio_set_level()\` then only writes one bit.`,
+\`gpio_config()\` does all three. After that, \`gpio_set_level()\` only has to write one bit.`,
     {
       t: 'callout',
       kind: 'why',
-      md: `Why not write the output register directly from the start? You will, in step 7. But the routing in points 1–3 differs between chips, and the driver hides exactly that part. Knowing which half is portable and which is not is the point of this project.`,
+      md: `Why not write the output register yourself from the start? You will, in step 7. But the routing in points 1 to 3 differs between chips, and that's exactly the part the driver hides from you. This project is about learning which half is portable and which half isn't.`,
     },
-    { t: 'callout', kind: 'warn', title: 'Current limits', md: CURRENT_NOTE },
-    `## Why GPIO18
+    { t: 'callout', kind: 'warn', title: 'How much current a pin can give', md: CURRENT_NOTE },
+    `## Why we use GPIO18
 
-The original ESP32 has pins you should not pick for a first experiment: GPIO0, 2, 5, 12 and 15 are strapping pins sampled at reset, GPIO6–11 are wired to the module's flash, GPIO34–39 are input-only, and GPIO1/3 carry the serial console on most DevKits. GPIO18 is none of these.
+Not every pin on the original ESP32 is a good choice for a first experiment. Here are the ones to stay away from, and why:
+
+- GPIO0, 2, 5, 12 and 15 are **strapping pins**: the chip samples them at reset to decide how to boot.
+- GPIO6 to 11 are wired to the module's flash.
+- GPIO34 to 39 are input-only.
+- GPIO1 and GPIO3 carry the serial console on most DevKits.
+
+GPIO18 is none of these.
 
 ${PORTING}`,
   ],
   diagram: [
     {
       t: 'ascii',
-      caption: 'Wiring, pin by pin. Unplug USB while you wire.',
+      caption: 'The wiring, one connection per row. Unplug USB while you wire.',
       text: String.raw`
 From                      To                         Why
 ------------------------  -------------------------  ----------------------------------
@@ -397,48 +414,59 @@ LED cathode (shorter leg, DevKit GND                 return path
       t: 'figure',
       svg: P1_FIG,
       caption:
-        'GPIO18 sources current through R1 and D1 to ground. The LED is on when the pin is high ("active high").',
+        'GPIO18 supplies ("sources") current through R1 and D1 to ground. The LED is on when the pin is high, which is called "active high".',
     },
     {
       t: 'widget',
       name: 'led-resistor',
       props: { vsupply: 3.3, vf: 1.9, challenge: 'gpio-3v3-red' },
-      caption: 'Try resistor values before you build. Watch what happens to the current as you go below about 100 Ω.',
+      caption:
+        'Try some resistor values here before you build anything. Watch what happens to the current as you go below about 100 Ω.',
     },
     {
       t: 'widget',
       name: 'breadboard',
       props: { challenge: 'led' },
       caption:
-        'Place the resistor and LED on a simulated breadboard first. The simulation checks the DC circuit; it does not model your particular LED.',
+        "Place the resistor and LED on a simulated breadboard first. The simulation checks the DC circuit. It doesn't model your particular LED.",
     },
   ],
   steps: [
     {
       title: 'Work out the resistor before touching hardware',
       blocks: [
-        `You want an LED that is clearly visible on a desk. A modern red LED is easily visible at 2–5 mA, far below the 20 mA printed on many kit bags. Assume the pin sits at 3.3 V when high and the LED drops 1.9 V.`,
+        `Start with what you want: an LED that's clearly visible on a desk. How much current does that take? A modern red LED is clearly visible at 2 to 5 mA, far below the 20 mA printed on many kit bags.
+
+For the calculation, assume the pin sits at 3.3 V when it's high and the LED drops 1.9 V.`,
         {
           t: 'exercise',
           prompt: 'With a 330 Ω resistor, V_pin = 3.3 V and V_f = 1.9 V, what current flows, in mA?',
           hints: [
-            'The resistor sees only the voltage that is left after the LED has taken its share.',
-            'I = (3.3 − 1.9) / 330.',
+            "The resistor doesn't see the full 3.3 V. It sees only what's left after the LED has taken its share.",
+            'Put the numbers into the formula from the background: I = (3.3 − 1.9) / 330.',
           ],
           answer: { type: 'number', value: 4.24, tol: 0.15, unit: 'mA' },
-          solution: `(3.3 − 1.9) V / 330 Ω = 1.4 / 330 ≈ **4.2 mA**. The resistor dissipates 1.4 V × 4.2 mA ≈ 6 mW, far below a ¼ W rating, so any through-hole resistor will do.`,
+          solution: `The LED takes 1.9 V of the 3.3 V, which leaves 1.4 V across the resistor. So the current is (3.3 − 1.9) V / 330 Ω = 1.4 / 330 ≈ **4.2 mA**.
+
+It's worth checking the resistor can take that. It dissipates 1.4 V × 4.2 mA ≈ 6 mW, far below a ¼ W rating, so any through-hole resistor will do.`,
         },
         {
           t: 'callout',
           kind: 'decision',
-          md: `**Why 330 Ω and not 100 Ω or 1 kΩ?** 100 Ω gives about 14 mA: bright, but several times what an indicator needs, and every milliamp comes out of the same regulator and the same chip-wide budget as your other pins. 1 kΩ gives about 1.4 mA: fine in a dim room, hard to see in daylight. 330 Ω is a standard E12 value in the middle. In a product you would also choose by battery life.`,
+          md: `**Why 330 Ω and not 100 Ω or 1 kΩ?** Let's look at what each one gives you.
+
+100 Ω gives about 14 mA. That's bright, but it's several times what an indicator needs, and every milliamp comes out of the same regulator and the same chip-wide budget as your other pins.
+
+1 kΩ gives about 1.4 mA. That's fine in a dim room and hard to see in daylight.
+
+330 Ω is a standard E12 value in the middle. In a product you'd also take battery life into account when you choose.`,
         },
       ],
     },
     {
       title: 'Create the project and prove the round trip',
       blocks: [
-        `Before any hardware is involved, prove that you can build, flash and see output. If a later step fails you will then know it is not the toolchain.
+        `Before any hardware is involved, prove that you can build a program, flash it and see its output. Then if a later step fails, you'll know the toolchain isn't the cause.
 
 Create a directory \`p1_led\` with this layout:
 
@@ -454,13 +482,16 @@ p1_led/
           lang: 'cmake',
           status: 'idf-built',
           code: P1_CMAKE_TOP,
-          caption: 'Project-level CMakeLists.txt',
+          caption: 'The project-level CMakeLists.txt',
           explain: [
             {
               lines: '3',
-              md: 'Pulls in the ESP-IDF build system. `IDF_PATH` is set by the environment that the installer activates.',
+              md: 'This line pulls in the ESP-IDF build system. `IDF_PATH` is set for you by the environment that the installer activates.',
             },
-            { lines: '4', md: 'Names the project; the firmware image will be `build/p1_led.bin`.' },
+            {
+              lines: '4',
+              md: 'This names the project. The name decides what the firmware image is called: it will be `build/p1_led.bin`.',
+            },
           ],
         },
         {
@@ -468,11 +499,11 @@ p1_led/
           lang: 'cmake',
           status: 'idf-built',
           code: P1_CMAKE_MAIN,
-          caption: 'main/CMakeLists.txt',
+          caption: 'main/CMakeLists.txt, which describes the one component in this project',
           explain: [
             {
               lines: '2-3',
-              md: "Registers one component called `main` with one source file. With no `REQUIRES` or `PRIV_REQUIRES` line, the `main` component may use every component in the build. ESP-IDF's own v6.1 examples add `idf_build_set_property(MINIMAL_BUILD ON)` to the project-level file to shorten the build; with that line `main` sees only the components it names, so you would add `PRIV_REQUIRES esp_driver_gpio` here for `driver/gpio.h` (and `esp_driver_ledc`, `esp_adc`, `esp_driver_i2c`, `esp_timer` in the later projects).",
+              md: "This registers one component called `main` with one source file. There's no `REQUIRES` or `PRIV_REQUIRES` line, and in that case the `main` component may use every component in the build.\n\nYou'll see a difference if you read ESP-IDF's own v6.1 examples. They add `idf_build_set_property(MINIMAL_BUILD ON)` to the project-level file to shorten the build. With that line, `main` sees only the components it names, so you would add `PRIV_REQUIRES esp_driver_gpio` here for `driver/gpio.h` (and `esp_driver_ledc`, `esp_adc`, `esp_driver_i2c`, `esp_timer` in the later projects).",
             },
           ],
         },

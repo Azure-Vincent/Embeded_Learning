@@ -131,8 +131,7 @@ export default [
         t: 'widget',
         name: 'ohms-law',
         props: { v: 3.3, r: 220 },
-        caption:
-          `Change V and R, and watch the current. Compare the power with the resistor's rating. Then find the smallest resistance that a 0.25 W resistor survives on 5 V.`,
+        caption: `Change V and R, and watch the current. Compare the power with the resistor's rating. Then find the smallest resistance that a 0.25 W resistor survives on 5 V.`,
       },
 
       {
@@ -274,7 +273,10 @@ export default [
             ok: true,
             why: `R = V / I = 3.3 V / 2 mA = 1.65 kΩ. Volts divided by milliamps gives kilohms.`,
           },
-          { t: '6.6 Ω', why: `This multiplies voltage by current. That gives power in milliwatts, which isn't a resistance.` },
+          {
+            t: '6.6 Ω',
+            why: `This multiplies voltage by current. That gives power in milliwatts, which isn't a resistance.`,
+          },
           { t: '0.6 Ω', why: `This divides current by voltage, which gives the inverse of resistance.` },
         ],
       },
@@ -344,8 +346,7 @@ export default [
       {
         t: 'widget',
         name: 'series-parallel',
-        caption:
-          `Build a series pair, then a parallel pair, then a mix of the two. Before you press anything, predict which resistor carries the most current and which one has the largest voltage drop.`,
+        caption: `Build a series pair, then a parallel pair, then a mix of the two. Before you press anything, predict which resistor carries the most current and which one has the largest voltage drop.`,
       },
 
       `## The voltage divider, and what a load does to it
@@ -385,8 +386,7 @@ export default [
         t: 'widget',
         name: 'voltage-divider',
         props: { challenge: 'loaded' },
-        caption:
-          `Here is the same effect with different numbers: a 10 kΩ / 10 kΩ divider from 5 V, loaded by 4.7 kΩ. Before you move a slider, calculate the loaded output yourself (work out R2 ∥ load first). Then make the divider hold 2.5 V with the load connected.`,
+        caption: `Here is the same effect with different numbers: a 10 kΩ / 10 kΩ divider from 5 V, loaded by 4.7 kΩ. Before you move a slider, calculate the loaded output yourself (work out R2 ∥ load first). Then make the divider hold 2.5 V with the load connected.`,
       },
 
       `## Worked example: two sources, two loops
@@ -398,8 +398,7 @@ export default [
       {
         t: 'figure',
         svg: figTwoLoop,
-        caption:
-          `Two sources feed node A through R1 and R3. The current directions are assumed. If an assumption is wrong, the arithmetic will tell us.`,
+        caption: `Two sources feed node A through R1 and R3. The current directions are assumed. If an assumption is wrong, the arithmetic will tell us.`,
       },
 
       `**Step 1: name the unknowns and pick directions.** Call the voltage at node A "VA". We have to guess which way
@@ -796,8 +795,7 @@ will the input see fewer transitions, the same number, or more?`,
         t: 'widget',
         name: 'signal-lab',
         props: { shape: 'sine' },
-        caption:
-          `Blue is the voltage and the dashed line is its mean. The shaded band lies between VIL and VIH, where a logic input promises nothing. Green is what the input reads.`,
+        caption: `Blue is the voltage and the dashed line is its mean. The shaded band lies between VIL and VIH, where a logic input promises nothing. Green is what the input reads.`,
       },
       {
         t: 'callout',
@@ -1033,8 +1031,7 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
         t: 'widget',
         name: 'rc-circuit',
         props: { r: 10000, c: 1e-7, mode: 'charge' },
-        caption:
-          `This is the step response of an RC circuit. Find the time at which the voltage crosses half the supply, and compare it with 0.69 τ.`,
+        caption: `This is the step response of an RC circuit. Find the time at which the voltage crosses half the supply, and compare it with 0.69 τ.`,
       },
 
       `## Capacitors on real hardware
@@ -1087,8 +1084,7 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
         t: 'widget',
         name: 'rc-circuit',
         props: { r: 10000, c: 1e-6, mode: 'debounce' },
-        caption:
-          `A bouncing switch feeding an RC filter. Reduce C until the bounces come through, then find the smallest value that gives one clean edge.`,
+        caption: `A bouncing switch feeding an RC filter. Reduce C until the bounces come through, then find the smallest value that gives one clean edge.`,
       },
 
       {
@@ -1178,7 +1174,10 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
         kind: 'concept',
         choices: [
           { t: '47 nF', ok: true, why: `47 followed by three zeros is 47 000 pF, which is 47 nF.` },
-          { t: '473 pF', why: `The third digit is a multiplier (the number of zeros). It isn't a third significant digit.` },
+          {
+            t: '473 pF',
+            why: `The third digit is a multiplier (the number of zeros). It isn't a third significant digit.`,
+          },
           { t: '4.73 µF', why: `The code counts in picofarads. 47 000 pF is far smaller than a microfarad.` },
         ],
       },
@@ -1317,7 +1316,10 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
       {
         t: 'exercise',
         prompt: `A relay coil of 100 mH carries 50 mA. A switch tries to stop that current in 1 µs. Using V = L × dI/dt, what voltage would the coil generate?`,
-        hints: [`dI/dt is the change in current divided by the time it takes: 0.05 A in 0.000 001 s.`, `Multiply that by L = 0.1 H.`],
+        hints: [
+          `dI/dt is the change in current divided by the time it takes: 0.05 A in 0.000 001 s.`,
+          `Multiply that by L = 0.1 H.`,
+        ],
         solution: `dI/dt = 0.05 / 0.000 001 = 50 000 A/s. V = 0.1 × 50 000 = **5000 V**. In practice the voltage never gets that far. It rises until it reaches the transistor's breakdown voltage (a few tens of volts for a small transistor). Then the transistor conducts in avalanche and absorbs the coil's energy as heat. Each release damages it a little.`,
         answer: { type: 'number', value: 5000, tol: 50, unit: 'V' },
       },
@@ -1364,8 +1366,7 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
       {
         t: 'figure',
         svg: figFlyback,
-        caption:
-          `A flyback diode gives the coil current somewhere to go when the switch opens. Notice that the diode points "against" the supply, with its cathode to positive.`,
+        caption: `A flyback diode gives the coil current somewhere to go when the switch opens. Notice that the diode points "against" the supply, with its cathode to positive.`,
       },
 
       {
@@ -1416,8 +1417,7 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
         t: 'widget',
         name: 'led-resistor',
         props: { challenge: 'gpio-3v3-red' },
-        caption:
-          `Choose a resistor that lights the LED clearly while staying within the pin limit. The task takes this LED's Vf as 1.8 V (the worked example used 2.0 V). It also assumes a pin limit of 8 mA as a stand-in, so look up the real limit for your chip in its datasheet. Calculate first, then check.`,
+        caption: `Choose a resistor that lights the LED clearly while staying within the pin limit. The task takes this LED's Vf as 1.8 V (the worked example used 2.0 V). It also assumes a pin limit of 8 mA as a stand-in, so look up the real limit for your chip in its datasheet. Calculate first, then check.`,
       },
 
       {
@@ -1450,8 +1450,7 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
       {
         t: 'figure',
         svg: figReverseProtect,
-        caption:
-          `A series Schottky diode for reverse-polarity protection. If the supply is connected backwards, the diode blocks and the circuit stays off.`,
+        caption: `A series Schottky diode for reverse-polarity protection. If the supply is connected backwards, the diode blocks and the circuit stays off.`,
       },
 
       {
@@ -1683,8 +1682,7 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
       {
         t: 'figure',
         svg: figNpn,
-        caption:
-          `An NPN low-side switch. The base resistor sets IB, and the collector carries the load current IC. The diode is there because the load is a coil.`,
+        caption: `An NPN low-side switch. The base resistor sets IB, and the collector carries the load current IC. The diode is there because the load is a coil.`,
       },
 
       `### Worked example: driving a 5 V relay from a 3.3 V pin
@@ -1704,14 +1702,16 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
         t: 'widget',
         name: 'transistor-switch',
         props: { type: 'npn' },
-        caption:
-          `Vary the base resistor. Watch for the point where the transistor leaves saturation and starts to heat.`,
+        caption: `Vary the base resistor. Watch for the point where the transistor leaves saturation and starts to heat.`,
       },
 
       {
         t: 'exercise',
         prompt: `An NPN transistor must switch a 200 mA load from a 3.3 V GPIO. Using a forced ratio IC / IB = 20 and VBE = 0.7 V, what base resistor does the calculation give, in ohms?`,
-        hints: [`Find the base current first: IB = 200 mA / 20.`, `The resistor has the GPIO voltage minus VBE across it.`],
+        hints: [
+          `Find the base current first: IB = 200 mA / 20.`,
+          `The resistor has the GPIO voltage minus VBE across it.`,
+        ],
         solution: `IB = 10 mA. RB = (3.3 − 0.7) V / 10 mA = **260 Ω**. You'd fit 270 Ω (IB = 9.6 mA) or 220 Ω. Now for the important check: 10 mA from one GPIO may be more than you want to take, and on some microcontrollers it may approach the pin's rating. This is where a BJT starts to be the wrong tool. A MOSFET needs no steady drive current at all.`,
         answer: { type: 'number', value: 260, tol: 6, unit: 'Ω' },
       },
@@ -1790,8 +1790,7 @@ in the datasheet's DC characteristics table for "hysteresis" or VT+ / VT−.`,
       {
         t: 'figure',
         svg: figLowSide,
-        caption:
-          `The complete low-side MOSFET switch. Rg limits the gate charging current, Rpd holds the gate low while the GPIO isn't driven, and the diode handles the inductive kick from the motor.`,
+        caption: `The complete low-side MOSFET switch. Rg limits the gate charging current, Rpd holds the gate low while the GPIO isn't driven, and the diode handles the inductive kick from the motor.`,
       },
 
       {

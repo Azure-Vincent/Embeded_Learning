@@ -1182,55 +1182,65 @@ no parity, 1 stop bit. You'll decode exactly what that means on the wire in the 
     {
       t: 'predict',
       q: `\`idf.py monitor\` is running in one terminal and showing the board's output. In a second terminal you start \`python read_port.py /dev/ttyUSB0\` on the same port. What do you expect each program to show?`,
-      reveal: `Each byte the board sends is delivered **once**, to whichever program asks the kernel for it first. With two readers, each gets an unpredictable share: both displays show fragments with missing characters, and neither has a complete log. Nothing reports an error, because Linux allows a serial device to be opened more than once unless a program requests an exclusive lock. (Some terminal programs do take a lock and will refuse to start, reporting the port as busy or locked. That is the helpful case.)
+      reveal: `Each byte the board sends is delivered **once**, to whichever program asks the kernel for it first. With two readers, each one gets an unpredictable share. Both displays show fragments with missing characters, and neither has a complete log.
 
-The same thing happens when a forgotten \`screen\` session, a detached monitor or an IDE's serial panel still holds the port: garbled or missing output that looks like a baud-rate or wiring fault. Before suspecting hardware, check who has the port open with \`sudo fuser -v /dev/ttyUSB0\`.
+Nothing reports an error, because Linux allows a serial device to be opened more than once unless a program requests an exclusive lock. (Some terminal programs do take a lock and will refuse to start, reporting the port as busy or locked. That's the helpful case.)
 
-One port, one reader. If two tools need the data, have one read and \`tee\` it to a file the other follows.`,
+You get the same thing when a forgotten \`screen\` session, a detached monitor or an IDE's serial panel still holds the port: garbled or missing output that looks like a baud-rate or wiring fault. So before you suspect hardware, check who has the port open with \`sudo fuser -v /dev/ttyUSB0\`.
+
+The rule is one port, one reader. If two tools need the data, have one read it and \`tee\` it to a file that the other follows.`,
     },
 
     `## Where the other tools fit
 
-You will learn each of these in a later section. For now, know what question each answers and how to check it is
-installed. On Ubuntu, \`apt\` versions can be older than a vendor requires; where a later lesson needs a specific
-build it will say so.
+You'll learn each of these in a later section. For now, know what question each one answers and how to check it's
+installed. On Ubuntu, the \`apt\` versions can be older than a vendor requires. Where a later lesson needs a
+specific build, it will say so.
 
 **OpenOCD** (Open On-Chip Debugger) is the program that talks to a JTAG or SWD debug probe. It translates between
-the probe's USB protocol and the target's debug port, and offers a network port that GDB connects to. It can also
-program flash. Chip vendors often maintain their own builds: Espressif ships one with ESP-IDF, and Analog Devices
-ships one with the MSDK for the MAX78000. Upstream OpenOCD includes a flash driver and board configuration for TI
-MSPM0 parts. For the 2026 eCTF board the rules document OpenOCD for *debugging* only (with an external XDS110
-probe); the bootloader is flashed with TI's UniFlash and firmware is then loaded with the eCTF tools. Verify:
+the probe's USB protocol and the target's debug port, and it offers a network port that GDB connects to. It can
+also program flash.
+
+Chip vendors often maintain their own builds: Espressif ships one with ESP-IDF, and Analog Devices ships one with
+the MSDK for the MAX78000. Upstream OpenOCD includes a flash driver and board configuration for TI MSPM0 parts. For
+the 2026 eCTF board, the rules document OpenOCD for *debugging* only (with an external XDS110 probe). The
+bootloader is flashed with TI's UniFlash, and firmware is then loaded with the eCTF tools. To verify your install:
 \`openocd --version\`.
 
-**GDB** is the debugger: it stops the program, single-steps, shows registers, variables and memory, and maps
+**GDB** is the debugger. It stops the program, single-steps it, shows registers, variables and memory, and maps
 addresses back to source lines using the ELF file. For embedded targets it connects to OpenOCD instead of running
-the program itself. You need a GDB that understands the target's architecture; Ubuntu's \`gdb-multiarch\` package
-covers Arm and RISC-V, and each cross-toolchain ships its own (\`arm-none-eabi-gdb\`, \`xtensa-esp32-elf-gdb\`).
-Verify: \`gdb-multiarch --version\`.
+the program itself.
 
-**Ghidra** is a reverse-engineering suite published by the NSA. Given a binary with no source, it disassembles the
-machine code, recovers functions and produces approximate C (decompilation). In this course you use it on firmware
-you built yourself and on intentionally vulnerable training images, to see what an attacker would see in yours. It
-needs a Java Development Kit; the required version is stated in the installation guide of the release you download.
-Verify: \`java -version\`, then start it with \`./ghidraRun\` from the extracted directory.
+You need a GDB that understands the target's architecture. Ubuntu's \`gdb-multiarch\` package covers Arm and
+RISC-V, and each cross-toolchain ships its own (\`arm-none-eabi-gdb\`, \`xtensa-esp32-elf-gdb\`). To verify:
+\`gdb-multiarch --version\`.
 
-**Renode** is a simulator for whole embedded systems: CPU, memory and peripheral models, able to run unmodified
-firmware binaries for the platforms it supports and to connect several simulated devices together. It lets you test
-firmware with no board and reproduce a fault deterministically. A simulated peripheral is a model, so timing and
-analogue behaviour are not those of the real chip. Verify: \`renode --version\`.
+**Ghidra** is a reverse-engineering suite published by the NSA. You give it a binary with no source, and it
+disassembles the machine code, recovers functions and produces approximate C (this is called decompilation). In
+this course you use it on firmware you built yourself and on intentionally vulnerable training images, to see what
+an attacker would see in yours.
+
+It needs a Java Development Kit, and the required version is stated in the installation guide of the release you
+download. To verify: \`java -version\`, then start it with \`./ghidraRun\` from the extracted directory.
+
+**Renode** is a simulator for whole embedded systems. It has CPU, memory and peripheral models, it can run
+unmodified firmware binaries for the platforms it supports, and it can connect several simulated devices together.
+With it you can test firmware with no board and reproduce a fault deterministically. Keep in mind that a simulated
+peripheral is a model, so its timing and analogue behaviour aren't those of the real chip. To verify:
+\`renode --version\`.
 
 **sigrok and PulseView** are the open-source software for logic analysers (and some oscilloscopes and
-multimeters). \`sigrok-cli\` captures and decodes from the command line; PulseView is the graphical front end with
-protocol decoders for UART, I2C, SPI and many more. Install with \`sudo apt install sigrok-cli pulseview\`. Verify:
-\`sigrok-cli --version\`, and with an analyser plugged in, \`sigrok-cli --scan\` should list it.`,
+multimeters). \`sigrok-cli\` captures and decodes from the command line. PulseView is the graphical front end,
+with protocol decoders for UART, I2C, SPI and many more. Install them with
+\`sudo apt install sigrok-cli pulseview\`. To verify: \`sigrok-cli --version\`, and with an analyser plugged in,
+\`sigrok-cli --scan\` should list it.`,
 
     {
       t: 'exercise',
       prompt: `You are about to flash a build for an important test. Write the single Git command that prints an identifier for the exact source state, including a marker if there are uncommitted changes, to copy into your notebook.`,
       hints: [
-        `The command names a commit relative to the nearest tag.`,
-        `It is \`git describe\`. Which option adds a suffix when the working tree has modifications? Add \`--always\` so it still prints something in a repository with no tags.`,
+        `You've seen this command in the lesson. It names a commit relative to the nearest tag.`,
+        `It's \`git describe\`. Which option adds a suffix when the working tree has modifications? Add \`--always\` as well, so it still prints something in a repository with no tags.`,
       ],
       answer: {
         type: 'text',
@@ -1242,44 +1252,58 @@ protocol decoders for UART, I2C, SPI and many more. Install with \`sudo apt inst
       },
       solution: `\`git describe --tags --always --dirty\`
 
+Here's what each option does:
+
 - \`--tags\` allows lightweight tags as well as annotated ones.
 - \`--always\` falls back to the abbreviated commit hash when no tag is reachable.
 - \`--dirty\` appends \`-dirty\` when tracked files have uncommitted modifications.
 
-If the output ends in \`-dirty\`, stop: commit (or stash) first, rebuild, then flash. Otherwise the identifier you write down does not describe the image on the board.`,
+If the output ends in \`-dirty\`, stop. Commit (or stash) first, rebuild, and then flash. Otherwise the identifier you write down doesn't describe the image on the board.`,
     },
 
     `### Practise: what a wrong setting looks like
 
-Before you meet it on a real board, see the two faults a serial terminal shows most often. In the simulated terminal below, connect with the terminal and the device both at 115200 8N1 and exchange a few characters. Then change only the terminal's baud rate and send again, and after that put the baud rate back and change only the parity. Write down what each mismatch looks like on screen and in the frame waveform. The pattern to remember: a wrong baud rate gives a steady stream of wrong characters from the first byte, with nothing missing, whereas the "two readers on one port" fault above gives correct characters with gaps.`,
+Before you meet them on a real board, see the two faults a serial terminal shows most often. Work through these steps in the simulated terminal below:
+
+1. Connect with the terminal and the device both at 115200 8N1, and exchange a few characters.
+2. Change only the terminal's baud rate and send again.
+3. Put the baud rate back and change only the parity.
+
+Write down what each mismatch looks like on screen and in the frame waveform.
+
+Here's the pattern to remember. A wrong baud rate gives you a steady stream of wrong characters from the first byte, with nothing missing. The "two readers on one port" fault above gives you correct characters with gaps.`,
 
     {
       t: 'widget',
       name: 'uart-terminal',
       props: { baud: 115200, format: '8N1' },
       caption:
-        'A model of a UART link only: it has no USB layer, no device node and no permissions, so it cannot show the faults from lesson 3.',
+        "This models a UART link and nothing else. It has no USB layer, no device node and no permissions, so it can't show the faults from lesson 3.",
     },
 
-    `## Harder application: flashing from inside the build container
+    `## Putting it together: flashing from inside the build container
 
-Given: a team requires everything, including flashing, to happen inside the container so that no one needs tools on
-their host. The container is started with \`--device=/dev/ttyUSB0\`. Flashing works once. The board resets at the end
-of flashing; on this particular board that makes its native USB port disconnect and reconnect. The next flash
-attempt inside the same container fails with "No such device".
+Here's a situation to reason through. A team requires everything, including flashing, to happen inside the
+container, so that no one needs tools on their host. The container is started with \`--device=/dev/ttyUSB0\`.
+
+Flashing works once. The board resets at the end of flashing, and on this particular board that makes its native
+USB port disconnect and reconnect. The next flash attempt inside the same container fails with "No such device".
 
 Write down:
 
-1. Why the node inside the container stopped working although \`/dev/ttyUSB0\` (or \`ttyACM0\`) exists again on the
-   host.
+1. Why the node inside the container stopped working, although \`/dev/ttyUSB0\` (or \`ttyACM0\`) exists again on
+   the host.
 2. Two different ways to make the workflow reliable, with the cost of each.
 3. Which you would choose for a team of four with two boards each, and why.
 
-Points a good answer covers: the container received a device node tied to the device as it existed at start-up,
-and a re-enumerated device is a new device to the kernel; restarting the container per flash works and is slow;
-running the container with broad access to \`/dev\` works but removes isolation you might want; splitting build
-(container) from flash (host) avoids the problem; a udev symlink gives each board a stable name on the host either
-way.`,
+A good answer covers these points:
+
+- The container received a device node tied to the device as it existed at start-up, and a re-enumerated device is
+  a new device to the kernel.
+- Restarting the container for each flash works, and it's slow.
+- Running the container with broad access to \`/dev\` works, but it removes isolation you might want.
+- Splitting the build (container) from the flash (host) avoids the problem.
+- A udev symlink gives each board a stable name on the host, whichever way you go.`,
 
     {
       t: 'refs',
@@ -1304,7 +1328,7 @@ way.`,
         {
           title: 'sigrok and PulseView',
           url: 'https://sigrok.org/wiki/Main_Page',
-          note: 'Candidate URL; not load-tested when this lesson was written. Source: github.com/sigrokproject.',
+          note: 'This is a candidate URL. It was not load-tested when this lesson was written. Source: github.com/sigrokproject.',
         },
       ],
     },
@@ -1316,16 +1340,16 @@ way.`,
       choices: [
         {
           t: `The flash memory had bad blocks at the time the image was written, and the bootloader recorded it.`,
-          why: `The string describes the source tree at build time. It says nothing about the chip's memory.`,
+          why: `The string describes the source tree at build time. It tells you nothing about the chip's memory.`,
         },
         {
           t: `The image was built from a working tree that contained uncommitted changes.`,
           ok: true,
-          why: `The build cannot be reproduced from the repository alone.`,
+          why: `That means nobody can reproduce this build from the repository alone.`,
         },
         {
           t: `The build used debug settings: optimisation off and assertions enabled.`,
-          why: `Optimisation level is a build configuration choice. It is not what this suffix records.`,
+          why: `Optimisation level is a build configuration choice, and this suffix doesn't record it.`,
         },
       ],
     },
@@ -1335,16 +1359,16 @@ way.`,
       choices: [
         {
           t: `A container build applies optimisations that make the firmware run faster on the microcontroller.`,
-          why: `The container exists only on the build machine. The microcontroller runs the same kind of binary either way.`,
+          why: `The container only exists on the build machine. The microcontroller runs the same kind of binary either way.`,
         },
         {
           t: `So that every team, and the organisers, build with the same compiler and SDK versions and get the same firmware.`,
           ok: true,
-          why: `Reproducibility across machines is the purpose.`,
+          why: `The purpose of the container is a build that comes out the same on every machine.`,
         },
         {
           t: `Because the boards' bootloader only accepts images that were packaged and signed inside the container.`,
-          why: `Flashing in those designs is done by host-side tools talking to a bootloader. Docker is not involved in that step.`,
+          why: `In those designs, flashing is done by host-side tools that talk to a bootloader. Docker isn't involved in that step.`,
         },
       ],
     },
@@ -1354,16 +1378,16 @@ way.`,
       choices: [
         {
           t: `Lower the baud rate on both ends, so that fewer bytes are corrupted during the reset.`,
-          why: `The bytes around a reset are not text at any speed. The script must tolerate arbitrary byte values.`,
+          why: `The bytes around a reset aren't text at any speed. Your script has to tolerate arbitrary byte values.`,
         },
         {
           t: `Decode with \`errors="replace"\`, or log the raw bytes.`,
           ok: true,
-          why: `A logger must survive the moments when the data is garbage, since those are the moments you most want recorded.`,
+          why: `A logger has to survive the moments when the data is garbage, because those are the moments you most want recorded.`,
         },
         {
           t: `Wrap the whole read loop in \`try: ... except: pass\` so that no exception can stop the logger.`,
-          why: `That would hide every other error as well, including the port disappearing, and you would log nothing without knowing why.`,
+          why: `That would hide every other error as well, including the port disappearing. You'd log nothing and not know why.`,
         },
       ],
     },
@@ -1373,16 +1397,16 @@ way.`,
       choices: [
         {
           t: `Run it with \`sudo\`, because installing packages needs administrator rights.`,
-          why: `Root does not bypass this protection, and installing into the system Python is what the message is warning against.`,
+          why: `Root doesn't bypass this protection, and installing into the system Python is exactly what the message is warning you against.`,
         },
         {
           t: `Create and activate a virtual environment in the project, then install there.`,
           ok: true,
-          why: `A venv is a private package directory that cannot interfere with the system's Python.`,
+          why: `A venv is a private package directory, so it can't interfere with the system's Python.`,
         },
         {
           t: `Add \`--break-system-packages\`, which is the documented way to tell pip you accept the risk.`,
-          why: `The flag exists, but it does what it says: it risks breaking tools the operating system depends on.`,
+          why: `The flag exists, but it does what its name says: it risks breaking tools the operating system depends on.`,
         },
       ],
     },

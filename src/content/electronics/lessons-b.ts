@@ -2168,15 +2168,15 @@ export default [
           {
             t: '0.8 W and 56 %',
             ok: true,
-            why: 'Heat is (9 − 5) × 0.2. Efficiency of a linear regulator is the output voltage over the input voltage.',
+            why: `The heat is (9 − 5) × 0.2. The efficiency of a linear regulator is the output voltage over the input voltage, 5 / 9.`,
           },
           {
             t: '1.0 W and 100 %',
-            why: 'One watt is the power delivered to the load. The regulator must also get rid of the voltage difference times the current.',
+            why: `One watt is the power delivered to the load. The regulator also has to get rid of the voltage difference times the current.`,
           },
           {
             t: '1.8 W and 44 %',
-            why: '1.8 W is the total input power. The heat in the regulator is only the part that does not reach the load.',
+            why: `1.8 W is the total input power. The heat in the regulator is only the part that doesn't reach the load.`,
           },
         ],
       },
@@ -2187,15 +2187,15 @@ export default [
           {
             t: 'The smallest input-to-output difference at which it still regulates',
             ok: true,
-            why: 'Below that headroom the pass transistor is fully on and the output simply follows the input downward.',
+            why: `With less headroom than that, the pass transistor is fully on and the output follows the input downward.`,
           },
           {
             t: 'The amount by which the output voltage drops when the load is connected',
-            why: 'That is load regulation, usually millivolts. Dropout concerns how much input headroom the regulator needs.',
+            why: `That's called load regulation, and it's usually millivolts. Dropout is about the input side of the regulator.`,
           },
           {
             t: 'The input voltage at which the regulator switches off',
-            why: 'A regulator in dropout does not switch off. It keeps conducting with an output that is too low.',
+            why: `A regulator in dropout doesn't switch off. It keeps conducting, with an output that's too low.`,
           },
         ],
       },
@@ -2206,15 +2206,15 @@ export default [
           {
             t: 'The cable resistance drops enough voltage during the burst to cause dropout',
             ok: true,
-            why: 'Voltage lost in the cable is current times resistance, and both are at their worst during a transmit burst on a long, thin cable.',
+            why: `The voltage lost in the cable is current times resistance. Both are at their worst during a transmit burst on a long, thin cable.`,
           },
           {
             t: 'The long cable corrupts the firmware image as it is uploaded to the board',
-            why: 'Corrupted uploads fail verification. A reset tied to radio activity points at the supply, not the stored program.',
+            why: `A corrupted upload fails verification. And a reset tied to radio activity has nothing to do with the stored program.`,
           },
           {
             t: "The radio signal travels back down the cable and confuses the computer's USB port",
-            why: 'The symptom is a local reset coinciding with peak current draw, which is a supply dip.',
+            why: `The symptom is a local reset on the board, and it coincides with the moment of peak current draw. Follow the current.`,
           },
         ],
       },
@@ -2225,15 +2225,15 @@ export default [
           {
             t: 'Extra path length adds inductance, which delays the current it must deliver',
             ok: true,
-            why: 'The voltage dip is L × dI/dt. Shortening the path reduces L, which is the only term the designer controls.',
+            why: `The voltage dip is L × dI/dt. Shortening the path reduces L, which is the only term the designer controls.`,
           },
           {
             t: 'Ceramic capacitors hold more charge than electrolytics of the same value',
-            why: 'Equal capacitance means equal charge per volt. The difference is how quickly that charge can be delivered.',
+            why: `Equal capacitance means equal charge per volt. The two types differ in how quickly that charge can be delivered.`,
           },
           {
             t: 'It shields the supply pin from radio interference picked up by nearby tracks',
-            why: 'A capacitor is not a shield. It is a local source of charge and a low-impedance path for high-frequency current.',
+            why: `A capacitor isn't a shield. It's a local source of charge and a low-impedance path for high-frequency current.`,
           },
         ],
       },
@@ -2241,14 +2241,18 @@ export default [
         q: 'A device draws 150 mA for 1 s and then sleeps at 50 µA for 9 s, repeatedly. Its average current is about:',
         kind: 'circuit',
         choices: [
-          { t: '15 mA', ok: true, why: '(150 × 1 + 0.05 × 9) / 10 = 15.05 mA. The active burst dominates completely.' },
+          {
+            t: '15 mA',
+            ok: true,
+            why: `(150 × 1 + 0.05 × 9) / 10 = 15.05 mA. The active burst dominates completely.`,
+          },
           {
             t: '75 mA',
-            why: 'A plain average of the two currents ignores how long each lasts. The time in each state is the weight.',
+            why: `A plain average of the two currents ignores how long each one lasts. The time spent in each state is the weight.`,
           },
           {
             t: '50 µA',
-            why: 'The sleep current is the level for most of the time, but the brief active burst carries nearly all of the charge.',
+            why: `The device sits at the sleep current for most of the time, but the brief active burst carries nearly all of the charge.`,
           },
         ],
       },
@@ -2259,15 +2263,15 @@ export default [
           {
             t: 'A buck converter, because a linear regulator would have to dissipate over 20 W',
             ok: true,
-            why: '(24 − 3.3) × 1 A = 20.7 W of heat in a linear part, against a watt or less in a switcher.',
+            why: `A linear part would turn (24 − 3.3) × 1 A = 20.7 W into heat, against a watt or less in a switcher.`,
           },
           {
             t: 'An LDO, because a low dropout voltage means low heat dissipation',
-            why: 'Low dropout only means it can work with little headroom. The heat still equals the actual voltage difference times the current.',
+            why: `Low dropout only means the part can work with little headroom. The heat still equals the actual voltage difference times the current.`,
           },
           {
             t: 'A resistor divider from 24 V',
-            why: 'A divider output changes with load current. It cannot hold 3.3 V for a load that varies.',
+            why: `A divider's output changes with load current, so it can't hold 3.3 V for a load that varies.`,
           },
         ],
       },
@@ -2284,12 +2288,16 @@ export default [
     blocks: [
       `## Why circuits need a shared ground
 
-      Ground is the reference that every voltage in a circuit is measured against and the return path for every signal
-      current. Boards that exchange signals need their grounds connected as well as their signal wires. For example, take
-      two boards that each work on their own, powered from different sources, with one sending UART data to the other
-      over a single wire from TX to RX. The receiver prints garbage, or nothing, even though the wire is intact, the baud
-      rates match and the code is right. The missing connection is the ground. The second half of this lesson lists the
-      faults behind most dead prototypes and gives a method for finding them.`,
+      Take two boards that each work on their own, powered from different sources. One sends UART data to the other over
+      a single wire from TX to RX. The receiver prints garbage, or nothing, even though the wire is intact, the baud
+      rates match and the code is right. What's missing?
+
+      The missing connection is the ground. Ground is the reference that every voltage in a circuit is measured against,
+      and it's also the return path for every signal current. So boards that exchange signals need their grounds
+      connected as well as their signal wires.
+
+      The first half of this lesson explains why. The second half lists the faults behind most dead prototypes and gives
+      you a method for finding them.`,
 
       `## Ground is a reference and a return path
 
@@ -2298,25 +2306,26 @@ export default [
       - A voltage exists only *between two points*. "3.3 V on TX" means 3.3 V between TX and the sender's ground.
       - Current flows only in a *closed loop*. Whatever flows out along the signal wire must return to its source.
 
-      The receiver compares the RX voltage with *its own* ground. If the two grounds are not connected, there is no defined
-      relationship between them: the boards float relative to each other, the receiver's view of the signal is whatever stray
-      capacitance and leakage make it, and no signal current can flow because there is no return path.
+      Now look at the link from the receiver's side. The receiver compares the RX voltage with *its own* ground. If the
+      two grounds aren't connected, there's no defined relationship between them, and the boards float relative to each
+      other. The receiver's view of the signal is then whatever stray capacitance and leakage make it. And no signal
+      current can flow, because there's no return path.
 
-      **Every pair of boards that exchange signals must share a ground connection**, in addition to the signal wires. The
-      exception is deliberate isolation with optocouplers, transformers or digital isolators, which carry the information
-      across by light or magnetic field.`,
+      So the rule is: **every pair of boards that exchange signals must share a ground connection**, in addition to the
+      signal wires. The one exception is deliberate isolation with optocouplers, transformers or digital isolators, which
+      carry the information across by light or magnetic field.`,
 
       {
         t: 'figure',
         svg: figCommonGround,
         caption:
-          'A signal is a loop: out on the signal wire, back on ground. Two boards with separate supplies need the ground wire to complete it.',
+          'A signal is a loop: out on the signal wire and back on ground. Two boards with separate supplies need the ground wire to complete the loop.',
       },
 
       {
         t: 'predict',
         q: `Board A (powered from a laptop's USB) drives a low-side MOSFET on board B, which switches a 12 V lamp from its own 12 V adapter. The GPIO goes to the MOSFET gate. There is no wire between the two grounds. What does the lamp do?`,
-        reveal: `It is unpredictable. The MOSFET responds to the voltage between its gate and its *source*, and the source is on the 12 V adapter's ground. With no connection between the grounds, the GPIO's 3.3 V is 3.3 V relative to something else entirely. The gate-to-source voltage is set by stray capacitance and leakage through the two power supplies. The lamp may stay off, glow dimly, flicker with mains hum, or switch when you touch the board. Add one wire between the grounds and it works. This was the missing connection in the opening problem too.`,
+        reveal: `It's unpredictable. The MOSFET responds to the voltage between its gate and its *source*, and the source is on the 12 V adapter's ground. With no connection between the grounds, the GPIO's 3.3 V is 3.3 V relative to something else entirely. The gate-to-source voltage is then set by stray capacitance and leakage through the two power supplies. The lamp may stay off, glow dimly, flicker with mains hum, or switch when you touch the board. Add one wire between the grounds and it works. This was the missing connection in the opening problem too.`,
       },
 
       {
@@ -2324,48 +2333,55 @@ export default [
         name: 'circuit-debug',
         props: { scenario: 'missing-ground' },
         caption:
-          'The same missing connection in its most common breadboard form: an LED whose cathode is plugged into the − rail, and no current flows. Measure what that "ground" rail reads against the board\'s GND pin, in volts and on the continuity range.',
+          'Here is the same missing connection in its most common breadboard form: an LED whose cathode is plugged into the − rail, and no current flows. Measure what that "ground" rail reads against the board\'s GND pin, in volts and on the continuity range.',
       },
 
       `## Ground is not perfectly 0 V
 
-      Ground wires have resistance and inductance like any conductor. When current flows in a ground wire, a voltage appears
-      along it (V = I × R). Two points both labelled "ground" can differ by millivolts, or by hundreds of millivolts if a
-      motor current shares the path.
+      We've been treating ground as a single point at 0 V. That's an approximation, and you should know when it breaks.
 
-      That matters when a large current and a sensitive signal share a ground wire. If a motor's 2 A return current flows
-      through 50 mΩ of ground wiring that a sensor also uses as its reference, the sensor's ground shifts by 100 mV whenever
-      the motor runs. The ADC sees that as a 100 mV signal.
+      Ground wires have resistance and inductance like any conductor. When current flows in a ground wire, a voltage
+      appears along it (V = I × R). So two points both labelled "ground" can differ by millivolts, or by hundreds of
+      millivolts if a motor current shares the path.
+
+      That matters when a large current and a sensitive signal share a ground wire. Suppose a motor's 2 A return current
+      flows through 50 mΩ of ground wiring that a sensor also uses as its reference. The sensor's ground shifts by
+      2 A × 50 mΩ = 100 mV whenever the motor runs, and the ADC sees that as a 100 mV signal.
 
       The remedy is to control where the current flows:
 
-      - Give heavy loads (motors, LED strips, relays) their own supply *and their own return wire* straight back to the power
-        source.
-      - Join the grounds at **one point**, near the supply: a **star ground**. The heavy current then does not flow through
-        the wires that the logic and sensors use as their reference.
-      - Keep the ground wire for a sensor short and run it alongside its signal wire.
+      - Give heavy loads (motors, LED strips, relays) their own supply *and their own return wire* straight back to the
+        power source.
+      - Join the grounds at **one point**, near the supply. This is called a **star ground**. The heavy current then
+        doesn't flow through the wires that the logic and sensors use as their reference.
+      - Keep the ground wire for a sensor short, and run it alongside its signal wire.
 
       ## Ground loops, briefly
 
-      If two pieces of equipment are connected by more than one ground path (through a signal cable's ground *and* through
-      their mains earth connections, for instance), the paths form a loop. Stray magnetic fields induce a current in that loop,
-      and differences in earth potential between sockets drive one too. The current flowing in the signal ground adds a
-      voltage to the signal: the classic 50 or 60 Hz hum in audio, or offsets and noise in measurements.
+      Too few ground connections is one problem. Too many is another. If two pieces of equipment are connected by more
+      than one ground path (through a signal cable's ground *and* through their mains earth connections, for instance),
+      the paths form a loop, called a **ground loop**.
+
+      Two things drive current round that loop. Stray magnetic fields induce a current in it, and differences in earth
+      potential between sockets drive one too. The current flowing in the signal ground adds a voltage to the signal.
+      That's the classic 50 or 60 Hz hum in audio, or offsets and noise in measurements.
 
       On a single bench with low-voltage boards, ground loops are rarely your problem. They become one with long cables,
-      mains-earthed instruments such as oscilloscopes and bench supplies, and audio. The fixes are to break the loop (single
-      ground path, isolation) or to make the signal immune to it (differential signalling, as RS-485, CAN and USB use).`,
+      mains-earthed instruments such as oscilloscopes and bench supplies, and audio. There are two kinds of fix. You can
+      break the loop (a single ground path, or isolation), or you can make the signal immune to it (differential
+      signalling, as RS-485, CAN and USB use).`,
 
       {
         t: 'callout',
         kind: 'warn',
-        md: `An oscilloscope's probe ground clip is normally connected to mains earth through the instrument. Clipping it to a point in your circuit that is not at earth potential shorts that point to earth through the clip. With a laptop-powered board this is usually harmless, since USB ground is the circuit ground; with mains-powered or earthed supplies it can produce a large current. Clip the ground lead only to the circuit's ground.`,
+        md: `An oscilloscope's probe ground clip is normally connected to mains earth through the instrument. If you clip it to a point in your circuit that is not at earth potential, you short that point to earth through the clip. With a laptop-powered board this is usually harmless, since USB ground is the circuit ground. With mains-powered or earthed supplies it can produce a large current. Clip the ground lead only to the circuit's ground.`,
       },
 
       `## The common faults
 
-      Most prototype failures are one of a short list. Knowing the signature of each turns debugging from guesswork into
-      elimination.
+      Now for fault-finding in general. Most prototype failures come from a short list of faults, and each one leaves a
+      recognisable signature. Once you know the signatures, debugging stops being guesswork and becomes a matter of
+      eliminating candidates one by one.
 
       | Fault | What it is | Signature |
       |---|---|---|
@@ -2382,27 +2398,30 @@ export default [
 
       `## A method that works on any of them
 
-      **Measure, hypothesise, test.** In that order, and one change at a time.
+      Whatever the fault is, the same procedure finds it: **measure, hypothesise, test.** Do them in that order, and make
+      one change at a time.
 
-      1. **State the symptom precisely.** Not "it does not work", but "the LED does not light when GPIO5 is high".
+      1. **State the symptom precisely.** "It does not work" gives you nothing to test. "The LED does not light when
+         GPIO5 is high" does.
       2. **Measure before touching anything.** Start with power: is the supply voltage correct *at the part*, between its
          supply pin and its ground pin? A large share of faults ends here.
-      3. **Follow the signal.** Work from where things are known good towards where they are bad. The fault lies between the
-         last correct measurement and the first incorrect one.
-      4. **Form one hypothesis** that explains *all* the measurements. "The LED is reversed" explains a dark LED with 3.3 V
-         across it. It does not explain a dark LED with 0 V across it.
+      3. **Follow the signal.** Work from where things are known good towards where they are bad. The fault lies between
+         the last correct measurement and the first incorrect one.
+      4. **Form one hypothesis** that explains *all* the measurements. "The LED is reversed" explains a dark LED with
+         3.3 V across it. It doesn't explain a dark LED with 0 V across it.
       5. **Predict what a test will show** if the hypothesis is true, then make that one test or change.
       6. **If the prediction fails, the hypothesis is wrong.** Undo the change. Do not stack a second change on a failed
          first.
       7. **Write down what you found.** The same fault will return in a different circuit.
 
-      Use **half-splitting** on long chains: measure in the middle. If the middle is good, the fault is in the second half;
-      if not, the first. Each measurement halves what is left to search.
+      On long chains, use **half-splitting**: measure in the middle. If the middle is good, the fault is in the second
+      half. If it isn't, the fault is in the first half. Each measurement halves what's left to search.
 
       ## Reading voltages as evidence
 
-      In a series path carrying no current, there is no voltage across any resistor, so the full supply appears across the
-      *break*. That gives a powerful rule for a simple series circuit such as supply → resistor → LED → ground:
+      A voltmeter tells you more than whether power is present. Here's the reasoning. In a series path carrying no
+      current, there's no voltage across any resistor (V = I × R with I = 0), so the full supply appears across the
+      *break*. That gives you a powerful rule for a simple series circuit such as supply → resistor → LED → ground:
 
       | Measurement | Conclusion |
       |---|---|

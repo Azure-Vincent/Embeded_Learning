@@ -609,26 +609,28 @@ Pay attention to which register each function uses. The output is changed throug
       },
       {
         title: 'What changes on a real chip',
-        md: `The functions you wrote keep their names, parameters and structure on any microcontroller. Their bodies change, and usually **more has to happen before the first register write has any effect**. Work through this list with the reference manual of a chip you own or plan to use. Nothing below was run on hardware here; each item tells you what to look for.
+        md: `Your driver works on Bench-MCU. What would it take to run it on a chip you can hold? The functions you wrote keep their names, parameters and structure on any microcontroller. Their bodies change, and usually **more has to happen before the first register write has any effect**.
 
-**1. Clock enable.** To save power, most MCUs keep a peripheral's clock switched off after reset. Until it is enabled in a clock-control or power-control register, writes to that peripheral are typically ignored and reads return zero, and on some families the access faults. A driver that "does nothing" on a new board has usually missed this step. *Look for:* the clock/reset/power chapter, and the peripheral's "initialisation" section.
+Work through this list with the reference manual of a chip you own or plan to use. Nothing below was run on hardware here. Each item tells you what to look for.
 
-**2. Pin multiplexing.** A physical pin can be routed to several internal functions (GPIO, UART TX, timer output, analogue input). The UART's transmitter drives nothing until the pin is switched to the UART function in a pin-mux or alternate-function register, and the reset default is often not GPIO either. *Look for:* the pin function table in the datasheet and the I/O-mux chapter in the reference manual.
+**1. Clock enable.** To save power, most MCUs keep a peripheral's clock switched off after reset. Until you enable it in a clock-control or power-control register, writes to that peripheral are typically ignored and reads return zero, and on some families the access faults. When a driver "does nothing" on a new board, it has usually missed this step. *Look for:* the clock/reset/power chapter, and the peripheral's "initialisation" section.
+
+**2. Pin multiplexing.** A physical pin can be routed to several internal functions (GPIO, UART TX, timer output, analogue input), and a register chooses which. That routing is called **pin multiplexing**, or pin mux. The UART's transmitter drives nothing until the pin is switched to the UART function in a pin-mux or alternate-function register, and the reset default is often not GPIO either. *Look for:* the pin function table in the datasheet and the I/O-mux chapter in the reference manual.
 
 **3. Electrical configuration.** Drive strength, open-drain mode, pull-up and pull-down selection and input enable may each have their own register fields. Bench-MCU has only a pull-up bit.
 
-**4. Baud rate.** The divisor is computed from the peripheral clock frequency, and the formula (integer, fractional, oversampling factor) is specific to the UART design. A wrong peripheral clock assumption gives garbage characters. *Look for:* the baud-rate generation section, and confirm the actual clock that feeds the UART.
+**4. Baud rate.** You compute the divisor from the peripheral clock frequency, and the formula (integer, fractional, oversampling factor) is specific to the UART design. If you assume the wrong peripheral clock, you get garbage characters. *Look for:* the baud-rate generation section, and confirm the actual clock that feeds the UART.
 
-**5. Register names, addresses and bit positions.** Take them from the vendor's device header, which is generated from the same source as the manual. Expect CMSIS-style structs on Cortex-M parts (\`UARTx->CTRL\`-style access, with the register names of that vendor). Expect differences in kind as well as in name: status flags may be write-1-to-clear or cleared by reading, the data register may front a FIFO with its own level flags, and "transmit ready" may be expressed as "transmit FIFO not full".
+**5. Register names, addresses and bit positions.** Take them from the vendor's device header, which is generated from the same source as the manual. On Cortex-M parts, expect CMSIS-style structs (\`UARTx->CTRL\`-style access, with the register names of that vendor). Expect differences in kind as well as in name. Status flags may be write-1-to-clear or cleared by reading. The data register may front a FIFO with its own level flags. And "transmit ready" may be expressed as "transmit FIFO not full".
 
-**6. Interrupt plumbing.** On real hardware an interrupt needs the peripheral's enable bit, the interrupt controller's enable for that line, a handler with the exact name or vector slot the start-up code expects, and correct acknowledgement in the handler.
+**6. Interrupt plumbing.** On real hardware an interrupt needs four things: the peripheral's enable bit, the interrupt controller's enable for that line, a handler with the exact name or vector slot the start-up code expects, and correct acknowledgement in the handler.
 
-**7. Use the vendor's layer when there is one.** Vendors ship HAL or SDK functions for all of this. In an ESP-IDF project, for example, you would normally call the GPIO and UART driver APIs (\`gpio_set_direction\`, \`gpio_set_level\`, \`uart_write_bytes\`) and not write to registers at all; check the ESP-IDF API reference for the version you use. Writing a register-level driver is how you learn what those functions do and how to debug them when they do not.`,
+**7. Use the vendor's layer when there is one.** Vendors ship HAL (hardware abstraction layer) or SDK functions for all of this. In an ESP-IDF project, for example, you'd normally call the GPIO and UART driver APIs (\`gpio_set_direction\`, \`gpio_set_level\`, \`uart_write_bytes\`) and not write to registers at all. Check the ESP-IDF API reference for the version you use. So why write a register-level driver at all? Because it's how you learn what those functions do, and how to debug them when they don't.`,
         blocks: [
           {
             t: 'ascii',
             caption:
-              'The same gpio_init on Bench-MCU and on a typical real MCU. The lines marked + do not exist in the simulator.',
+              "Here is the same gpio_init on Bench-MCU and on a typical real MCU, step for step. The lines marked + don't exist in the simulator.",
             text: `Bench-MCU                              typical real MCU (names differ per vendor)
 ---------------------------------      ----------------------------------------------
                                      + enable the GPIO port's clock / power domain
@@ -641,13 +643,22 @@ set or clear the bit in GPIO_PULLUP    program pull-up / pull-down / drive stren
             t: 'callout',
             kind: 'hw',
             title: 'How to check each step on a board',
-            md: `You should be able to confirm every stage independently, and doing so in order localises a fault quickly. With a debugger, read the clock-enable register and the pin-mux register back after initialisation and compare them with the values you intended. With a multimeter or logic analyser on the pin, you should see the LED pin change level when \`gpio_write\` runs, and you should see a start bit, eight data bits and a stop bit of the expected width on the TX pin when one character is sent. If the registers are right and the pin is silent, suspect the pin mux; if the bit widths are wrong, suspect the clock or the divisor.`,
+            md: `You should be able to confirm every stage on its own, and if you do that in order you'll localise a fault quickly.
+
+Start with a debugger. Read the clock-enable register and the pin-mux register back after initialisation, and compare them with the values you intended.
+
+Then go to the pin, with a multimeter or logic analyser. You should see the LED pin change level when \`gpio_write\` runs. And when one character is sent, you should see a start bit, eight data bits and a stop bit of the expected width on the TX pin.
+
+The two checks together tell you where to look. If the registers are right and the pin is silent, suspect the pin mux. If the bit widths are wrong, suspect the clock or the divisor.`,
           },
         ],
       },
     ],
     walkthrough: [
-      `### What each important line does at the hardware level`,
+      `### What each important line does at the hardware level
+
+Now that the driver works, let's go back over it and look at what the hardware does for each kind of access. There are
+only six.`,
       code(
         C`
 GPIO_DIR |= mask;                              /* (1) */
@@ -660,56 +671,59 @@ return (char)UART_DATA;                        /* (6) */
         'interp',
         {
           caption:
-            'The six register accesses the whole driver is built from. Each appears in a step you ran in the C lab.',
+            'These are the six register accesses the whole driver is built from. Each one appears in a step you ran in the C lab.',
           explain: [
             {
               lines: '1',
-              md: "Load the 32-bit word at `0x40000000`, OR in one bit, store it back. The pin's output driver is switched on. Three bus operations: safe here because it runs once at start-up, before any interrupt uses the port.",
+              md: "The CPU loads the 32-bit word at `0x40000000`, ORs in one bit, and stores it back. That switches on the pin's output driver. It's three bus operations, which is safe here because it runs once at start-up, before any interrupt uses the port.",
             },
             {
               lines: '2',
-              md: 'One store to `0x4000000C`. The peripheral sets the corresponding latch bit itself; the zeros in the written value are ignored. Nothing is read, so nothing can be stale.',
+              md: "This is one store to `0x4000000C`. The peripheral sets the corresponding latch bit itself, and it ignores the zeros in the value you wrote. Nothing is read, so nothing can be stale.",
             },
             {
               lines: '3',
-              md: 'Load `0x40000008`, which samples the pins at that moment, mask one bit, and normalise to 0 or 1. `volatile` in the register definition guarantees a fresh load on every call.',
+              md: 'The CPU loads `0x40000008`, which samples the pins at that moment. Then it masks one bit and normalises the result to 0 or 1. The `volatile` in the register definition guarantees a fresh load on every call.',
             },
             {
               lines: '4',
-              md: 'Repeated loads of `0x40001004`. Each iteration really reads the register because it is `volatile`; without that, an optimiser could turn this into the infinite loop shown in the volatile lesson.',
+              md: "These are repeated loads of `0x40001004`. Each iteration really reads the register, because it's `volatile`. Without that, an optimiser could turn this into the infinite loop you saw in the volatile lesson.",
             },
             {
               lines: '5',
-              md: 'One store to `0x40001000`. This write has a side effect: the UART copies the byte into its shift register and starts clocking it out. `TX_READY` drops until it has finished.',
+              md: 'This is one store to `0x40001000`, and the write has a side effect: the UART copies the byte into its shift register and starts clocking it out. `TX_READY` drops until it has finished.',
             },
             {
               lines: '6',
-              md: 'One load from `0x40001000`. Also a side effect: the byte is removed from the receive buffer and `RX_AVAIL` falls if no more are waiting. Reading twice loses data.',
+              md: 'This is one load from `0x40001000`, and it has a side effect too: the byte is removed from the receive buffer, and `RX_AVAIL` falls if no more are waiting. If you read twice, you lose data.',
             },
           ],
         },
       ),
       `### Why the layers are worth having
 
-Count the places that mention a register address or a status bit: six functions. \`uart_puts\`, \`uart_put_hex8\` and
-\`command_loop\` contain none. When this code moves to another chip, only those six bodies are rewritten and everything
-above them is reused unchanged. The firmware engineering section develops this idea into a hardware abstraction layer.`,
+Count the places in your code that mention a register address or a status bit. You'll find them in six functions.
+\`uart_puts\`, \`uart_put_hex8\` and \`command_loop\` contain none.
+
+That's what the layering buys you. When this code moves to another chip, only those six bodies are rewritten, and
+everything above them is reused unchanged. The firmware engineering section develops this idea into a hardware
+abstraction layer.`,
     ],
     testing: [
-      `Each step has automated tests that load your code into the simulator, drive its inputs (button level, bytes on the
-UART receive line, ADC values) and compare register contents and UART output with the expected result. Use them as you
-would use instruments on a bench:
+      `Each step has automated tests. They load your code into the simulator, drive its inputs (button level, bytes on the
+UART receive line, ADC values) and compare register contents and UART output with the expected result. Use them the
+way you'd use instruments on a bench:
 
 - **Register expectations** (\`GPIO_DIR\`, \`GPIO_OUT\`, \`UART_CTRL\`) correspond to reading registers back in a debugger.
-- **UART transmit expectations** correspond to watching a serial terminal or a logic analyser on the TX pin. Missing characters there mean the handshake is wrong, not the string.
-- **The button input** is set by the test bench the way a finger would set it. Run the released case and confirm you understand why the pin reads 1 with nothing driving it.
+- **UART transmit expectations** correspond to watching a serial terminal or a logic analyser on the TX pin. If characters are missing there, the handshake is wrong. The string is fine.
+- **The button input** is set by the test bench the way a finger would set it. Run the released case and make sure you can explain why the pin reads 1 with nothing driving it.
 
-When a test fails, read the difference it reports before changing code. Then predict what the registers *should* hold
-after each line and find the first line where the simulator disagrees with you.
+When a test fails, read the difference it reports before you change any code. Then predict what the registers *should*
+hold after each line, and find the first line where the simulator disagrees with you.
 
 On a real board you should see the same behaviour through real instruments: the LED follows the command, and a terminal
-set to the right baud rate shows the replies. That statement is a prediction for you to verify, not a measurement made
-here.`,
+set to the right baud rate shows the replies. That statement is a prediction for you to verify. It is not a measurement
+made here.`,
     ],
     troubleshooting: [
       {

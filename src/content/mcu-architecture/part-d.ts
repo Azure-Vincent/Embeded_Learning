@@ -590,8 +590,9 @@ With that in place, the rules are:
 
 ### Exception entry: the stack frame
 
-The interrupts lesson said the CPU saves some registers for you when an interrupt arrives. Here is exactly what
-a Cortex-M does. When an exception is taken, the hardware:
+A handler has to be able to return to the interrupted code as if nothing had happened, so some state must be
+saved on the way in. On a Cortex-M the hardware does that saving itself. When an exception is taken, the
+hardware:
 
 1. Pushes eight words onto the stack in use (MSP or PSP), in the fixed layout below.
 2. Reads the vector and loads PC.
@@ -625,8 +626,8 @@ and the vector read can overlap in time.`,
   Bit 2 of the value: 0 = frame on MSP, 1 = frame on PSP.  Bit 3: 0 = return to handler mode, 1 = thread mode.`,
       },
 
-      `How does the handler get back? With an ordinary function return. A function returns by loading LR into PC,
-and in a handler LR holds an \`EXC_RETURN\` value. Loading that value into PC while in handler mode is what tells
+      `How does the handler get back? With an ordinary function return. A function returns by putting the value it
+was given in LR into PC, and in a handler that value is an \`EXC_RETURN\` code. Loading that value into PC while in handler mode is what tells
 the core to pop the frame and resume.
 
 Look at which registers were stacked: they are exactly the caller-saved set. A C function is already required
@@ -653,7 +654,7 @@ Two details matter when you decode a frame by hand:
         props: { arch: 'cortex-m' },
         title: 'Entry, nesting and return',
         caption:
-          'Run the nested-priority case. At each level, note the EXC_RETURN value in LR and say out loud what it means.',
+          'Run the nested-priority case. At each level, note the EXC_RETURN value in LR and say what it means.',
       },
 
       `## Worked example: where did it fault?
@@ -724,28 +725,39 @@ The \`debug-session\` tool in the debugging section lets you practise this on a 
           },
           {
             t: 'The compiler rejects the code when building for the Cortex-M0+',
-            why: 'The address is a run-time value; the compiler has no way to know it is odd.',
+            why: "The address is a run-time value. The compiler has no way to know that it's odd.",
           },
         ],
         reveal:
-          'Code that is wrong but tolerated on one core becomes a crash on another. Assemble multi-byte values from bytes (previous lesson) and the question never arises. This is one of the first things to check when a port from an M4 to an M0+ hard-faults in protocol code.',
+          'Code that is wrong but tolerated on one core becomes a crash on another. If you assemble multi-byte values from bytes, as in the previous lesson, the question never arises. When a port from an M4 to an M0+ hard-faults in protocol code, this is one of the first things to check.',
       },
 
       `### The MPU
 
-The optional **memory protection unit** lets privileged code define a small number of regions (commonly 8), each with
-a base, a size and access permissions: no access, read-only, read/write, execute-never. An access that violates
-them raises MemManage (ARMv7-M; escalated to HardFault unless the MemManage handler has been enabled) or HardFault
-(ARMv6-M). It does not translate addresses; it only permits or refuses. On these two architectures a region's size
-must be a power of two (at least 32 bytes on ARMv7-M, 256 bytes on ARMv6-M) and its base a multiple of its size, so a
-stack guard is a small aligned block, not an arbitrary range. Until software enables the MPU it does nothing.
-Both course cores have one. Uses:
+The last lesson kept running into the same problem: nothing stops a stray write. The optional **memory
+protection unit (MPU)** is the Cortex-M's answer.
 
-- a no-access region at the end of the stack: overflow faults immediately instead of corrupting data;
+It lets privileged code define a small number of regions (commonly 8), each with a base, a size and access
+permissions: no access, read-only, read/write, execute-never. An access that violates them raises MemManage
+(ARMv7-M; escalated to HardFault unless the MemManage handler has been enabled) or HardFault (ARMv6-M).
+
+Three things to know before you use one:
+
+- It doesn't translate addresses the way an MMU does. It only permits or refuses.
+- On these two architectures a region's size must be a power of two (at least 32 bytes on ARMv7-M, 256 bytes on
+  ARMv6-M) and its base must be a multiple of its size. So a stack guard is a small aligned block, not an
+  arbitrary range.
+- Until software enables the MPU, it does nothing.
+
+Both course cores have one. Here's what it's used for:
+
+- a no-access region at the end of the stack, so that an overflow faults immediately instead of corrupting data;
 - RAM marked execute-never, so injected data cannot be run as code;
 - flash marked read-only and task memory isolated, under an RTOS that runs tasks unprivileged.
 
 ### Cortex-M0+ versus Cortex-M4F
+
+We've been noting differences between the two cores as we went. Here they are in one place.
 
 | | Cortex-M0+ (MSPM0L2228) | Cortex-M4F (MAX78000) |
 |---|---|---|
@@ -762,48 +774,55 @@ Both course cores have one. Uses:
 | Lock-free updates | No exclusive-access instructions | \`ldrex\`/\`strex\` for lock-free updates |
 | MPU, VTOR | Optional in the architecture; present on the MSPM0L2228 | Present |
 
-Practical consequences when moving code to the M0+: \`float\` arithmetic and division become slow library calls; code
-that relied on BASEPRI for critical sections must use PRIMASK; fault handlers have less to report; four priority
-levels must be shared among all interrupts.`,
+What does the table mean in practice when you move code to the M0+?
+
+- \`float\` arithmetic and division become slow library calls.
+- Code that relied on BASEPRI for critical sections must use PRIMASK.
+- Fault handlers have less to report.
+- Four priority levels must be shared among all interrupts.`,
 
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Reading "priority 5" as higher than "priority 2"',
-        md: 'On Cortex-M the numerically lower value preempts the higher. And because only the top bits of the priority field exist, writing a raw value that uses unimplemented low bits silently rounds: on a 2-bit chip, raw priorities 0x00–0x3F are all the same level. Use the vendor or CMSIS priority-setting function and the number of levels from the device header.',
+        md: "On Cortex-M the numerically lower value preempts the higher, so priority 2 beats priority 5. There's a second trap. Because only the top bits of the priority field exist, writing a raw value that uses unimplemented low bits silently rounds. On a 2-bit chip, the raw priorities 0x00 to 0x3F are all the same level. Use the vendor or CMSIS priority-setting function, and take the number of levels from the device header.",
       },
 
       {
         t: 'callout',
         kind: 'security',
         title: 'What the architecture gives a defender',
-        md: 'Execute-never RAM regions, a stack guard region, privileged/unprivileged separation with `svc` as the only way in, and fault handlers that record PC and LR before resetting. None is enabled by default. Each one you turn on converts a class of silent corruption into an immediate, logged fault. Verify by writing a test that deliberately violates the rule and checking that the fault fires.',
+        md: 'The architecture offers four defences: execute-never RAM regions, a stack guard region, privileged/unprivileged separation with `svc` as the only way in, and fault handlers that record PC and LR before resetting. None of them is enabled by default. Each one you turn on converts a class of silent corruption into an immediate, logged fault. Verify each one by writing a test that deliberately violates the rule and checking that the fault fires.',
       },
 
       {
         t: 'exercise',
         prompt: `In a HardFault handler on a Cortex-M0+, LR holds \`0xFFFFFFF9\` and MSP is \`0x2020_7FA0\`. At what address is the stacked PC (the address of the instruction that was executing when the fault occurred)? Answer in hex.`,
         hints: [
-          'First decide which stack pointer the frame is on. What does this LR value say?',
-          'The frame starts at SP with r0, then r1, r2, r3, r12, LR, PC, xPSR, four bytes each. Which position is PC?',
-          'PC is the seventh word, so its offset is 6 × 4 bytes. Add that to MSP in hex.',
+          'First decide which stack pointer the frame is on. What does this LR value tell you about that?',
+          'The frame starts at SP with r0, then r1, r2, r3, r12, LR, PC, xPSR, at four bytes each. Which position is PC in?',
+          'PC is the seventh word, so its offset is 6 × 4 bytes. Add that offset to MSP, working in hex.',
         ],
         answer: {
           type: 'text',
           accept: ['^\\s*(0x)?2020_?7fb8h?\\s*$'],
           nudge: 'Count the words from r0 at offset 0.',
         },
-        solution: `\`0xFFFFFFF9\` confirms the frame is on MSP. PC is at offset \`0x18\`: \`0x2020_7FA0 + 0x18\` = **\`0x2020_7FB8\`**. Read that word (\`x/xw 0x20207fb8\`) to get the faulting instruction's address.`,
+        solution: `The LR value \`0xFFFFFFF9\` confirms the frame is on MSP. In the frame, PC is the seventh word, at offset \`0x18\`. So the stacked PC is at \`0x2020_7FA0 + 0x18\` = **\`0x2020_7FB8\`**. To get the faulting instruction's address, read that word (\`x/xw 0x20207fb8\`).`,
       },
 
-      `## Harder application
+      `## Putting it together: design a HardFault handler
 
-Write, in words, a HardFault handler that works on both course cores and gives a field engineer something useful.
-Consider: which stack pointer holds the frame (test bit 2 of \`EXC_RETURN\`), what to do if the fault *was* a stack
-overflow so the stack itself is unusable (switch to a small dedicated stack first), where to store the stacked PC
-and LR so they survive the reset that follows (a no-init RAM section, checked and reported on the next boot),
-and what must not be done in the handler (anything that could fault again, since a fault inside HardFault locks
-the core up).`,
+Write, in words, a HardFault handler that works on both course cores and gives a field engineer something
+useful. Four questions will shape your design. Each comes with the direction the answer takes:
+
+- **Which stack pointer holds the frame?** Test bit 2 of \`EXC_RETURN\`.
+- **What if the fault *was* a stack overflow, so the stack itself is unusable?** Switch to a small dedicated
+  stack first.
+- **Where do you store the stacked PC and LR so they survive the reset that follows?** In a no-init RAM section,
+  which is checked and reported on the next boot.
+- **What must the handler not do?** Anything that could fault again, since a fault inside HardFault locks the
+  core up.`,
 
       {
         t: 'refs',
@@ -838,15 +857,15 @@ the core up).`,
           {
             t: 'The interrupted code was in thread mode on PSP; the frame is there',
             ok: true,
-            why: 'This EXC_RETURN value encodes "return to thread mode, restore from PSP", the usual case for an RTOS task.',
+            why: 'This EXC_RETURN value encodes "return to thread mode, restore from PSP". That is the usual case when the interrupted code was an RTOS task.',
           },
           {
             t: 'The handler was called from the code address 0xFFFFFFFD',
-            why: 'Values in this range are not code addresses; they are special codes recognised on return.',
+            why: "Values in this range aren't code addresses. They are special codes that the core recognises on return.",
           },
           {
             t: 'A fault occurred during stacking',
-            why: 'Stacking faults are reported through fault exceptions and status bits, not through this value.',
+            why: 'A stacking fault is reported through fault exceptions and status bits. It does not show up in this value.',
           },
         ],
       },
@@ -857,13 +876,16 @@ the core up).`,
           {
             t: 'r0–r3, r12, LR, PC and xPSR',
             ok: true,
-            why: 'Eight words: the caller-saved registers plus the return address and status.',
+            why: "That's eight words: the caller-saved registers, plus the return address and the status.",
           },
           {
             t: 'All of r0–r12, SP, LR and PC',
-            why: "Callee-saved registers r4–r11 are left for the handler's own compiled prologue to save if it uses them.",
+            why: "The hardware pushes less than that. The callee-saved registers r4 to r11 are left for the handler's own compiled prologue to save, if it uses them.",
           },
-          { t: 'Only PC and xPSR', why: 'That would not be enough for a C function to run safely as a handler.' },
+          {
+            t: 'Only PC and xPSR',
+            why: "That wouldn't be enough for a C function to run safely as a handler, because a C function is free to overwrite several registers.",
+          },
         ],
       },
       {
@@ -873,15 +895,15 @@ the core up).`,
           {
             t: 'A preempts B immediately; B resumes when A returns',
             ok: true,
-            why: 'A lower priority number is more urgent, so it nests on top of the running handler.',
+            why: "A lower priority number is more urgent, so A nests on top of B's running handler.",
           },
           {
             t: 'A waits until B finishes, because 3 is greater than 1',
-            why: 'This reads the numbers as "bigger wins"; the architecture orders them the other way.',
+            why: 'This reads the numbers as "bigger wins". The architecture orders them the other way round.',
           },
           {
             t: 'Both handlers are abandoned and a HardFault is raised',
-            why: 'Nesting is a normal, supported situation and involves no fault.',
+            why: 'One handler interrupting another is a normal, supported situation. No fault is involved.',
           },
         ],
       },
@@ -892,15 +914,15 @@ the core up).`,
           {
             t: 'It is not: division is a library call, which defines what zero does',
             ok: true,
-            why: 'ARMv6-M lacks sdiv/udiv and the UsageFault that would report them, so the hardware plays no part.',
+            why: "ARMv6-M has no sdiv/udiv instructions and no UsageFault to report them, so the hardware plays no part in the division at all.",
           },
           {
             t: 'As a UsageFault with the DIVBYZERO bit set, exactly as on the Cortex-M4',
-            why: 'That fault and its status register belong to the larger architecture profile.',
+            why: "That fault and its status register belong to the larger architecture profile. The M0+ doesn't have them.",
           },
           {
             t: 'As a BusFault',
-            why: 'Bus faults concern memory accesses, and this architecture profile does not have a separate one anyway.',
+            why: "Bus faults are about memory accesses, which a division isn't. This architecture profile doesn't have a separate BusFault anyway.",
           },
         ],
       },
@@ -911,15 +933,15 @@ the core up).`,
           {
             t: "IRQ 2 waits until IRQ 5's handler returns, then runs",
             ok: true,
-            why: 'Preemption needs a strictly higher priority. The lower exception number only decides which goes first when both are waiting.',
+            why: 'Preemption needs a strictly higher priority, and these two are equal. The lower exception number only decides which goes first when both are waiting.',
           },
           {
             t: 'IRQ 2 preempts at once, because the lower interrupt number wins a tie',
-            why: 'The number breaks ties between requests that are both pending and waiting. It never interrupts a handler that is already running at the same priority.',
+            why: 'The number does break ties, but only between requests that are both pending and waiting. It never interrupts a handler that is already running at the same priority.',
           },
           {
             t: 'IRQ 2 is discarded, because its priority level is already in use',
-            why: 'A pending request is latched by the interrupt controller and stays pending until it can be taken.',
+            why: "Requests aren't thrown away. The interrupt controller latches a pending request, and it stays pending until it can be taken.",
           },
         ],
       },
@@ -930,11 +952,11 @@ the core up).`,
           {
             t: 'A stack overflow faults at once instead of corrupting memory',
             ok: true,
-            why: 'The first push into the guard region violates the permission and raises an exception.',
+            why: 'The first push that lands in the guard region violates its permission, and that raises an exception straight away.',
           },
           {
             t: 'It increases the usable size of the stack by one region',
-            why: 'It consumes a little of the stack space; it adds none.',
+            why: 'It works the other way. The guard consumes a little of the stack space and adds none.',
           },
           {
             t: 'It encrypts the stack contents',

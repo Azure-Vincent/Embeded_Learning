@@ -344,7 +344,7 @@ GND                 breadboard ground rail (always connect this first)
       t: 'callout',
       kind: 'note',
       title: 'Why these pins, and adapting to other chips',
-      md: `GPIO18, GPIO23 and GPIO4 are ordinary outputs on the original ESP32. None of them is a strapping pin (GPIO0, 2, 5, 12, 15), none belongs to the module's flash (GPIO6–11) and none is input-only (GPIO34–39).
+      md: `GPIO18, GPIO23 and GPIO4 are ordinary outputs on the original ESP32. None of them is a strapping pin (GPIO0, 2, 5, 12, 15), none belongs to the module's flash (GPIO6 to 11) and none is input-only (GPIO34 to 39).
 
 The driver can route \`SPI2_HOST\` to any pins through the GPIO matrix. The maximum clock is lower through the matrix than on the host's dedicated pins (the limit is in the SPI master documentation), but that doesn't matter at 100 kHz.
 
@@ -416,7 +416,7 @@ You can answer that on your PC. The model below is the chip reduced to two bytes
           t: 'code',
           lang: 'c',
           status: 'host-tested',
-          caption: 'sr595_model.c — gcc -Wall -Wextra -std=c11 sr595_model.c -o sr595 && ./sr595',
+          caption: 'sr595_model.c. Build and run it with: gcc -Wall -Wextra -std=c11 sr595_model.c -o sr595 && ./sr595',
           code: String.raw`/* Software model of one or more cascaded 74HC595 shift registers.
  * Bit 0 of .shift is stage QA (nearest SER), bit 7 is QH (feeds QH'). */
 #include <assert.h>
@@ -936,19 +936,19 @@ There's no solution given for this one. Your evidence is the passing model test,
         {
           t: 'Mode 1',
           ok: true,
-          why: 'Idle low is CPOL = 0. The first edge after CS falls is then rising, so a falling-edge sample is the second edge: CPHA = 1. CPOL 0, CPHA 1 is mode 1.',
+          why: 'Idle low means CPOL = 0. The first edge after CS falls is then a rising edge, so a part that samples on the falling edge is sampling on the second edge, which is CPHA = 1. CPOL 0 with CPHA 1 is mode 1.',
         },
         {
           t: 'Mode 0',
-          why: 'Mode 0 also idles low, but it samples on the first (rising) edge. The controller would then be changing data exactly when this sensor samples it.',
+          why: 'Mode 0 does idle low, but it samples on the first (rising) edge. The controller would then be changing the data at exactly the moment this sensor samples it.',
         },
         {
           t: 'Mode 2',
-          why: 'Mode 2 does sample on a falling edge, but its clock idles high, so the edge count after CS falls would be off by one edge for this part.',
+          why: "Mode 2 does sample on a falling edge, but its clock idles high. For this part, that would put the edge count after CS falls off by one edge.",
         },
         {
           t: 'Mode 3',
-          why: 'Mode 3 idles high and samples on the rising edge; both properties are the opposite of what this datasheet shows.',
+          why: 'Mode 3 idles high and samples on the rising edge. Both of those are the opposite of what this datasheet shows.',
         },
       ],
     },
@@ -959,15 +959,15 @@ There's no solution given for this one. Your evidence is the passing model test,
         {
           t: '`B` in the chip connected to MOSI, `A` in the far chip',
           ok: true,
-          why: "The first byte is pushed through the near chip and out of QH' by the eight clocks of the second byte. First sent travels furthest.",
+          why: "The eight clocks of the second byte push the first byte through the near chip and out of its QH' into the far chip. Whatever you send first travels furthest.",
         },
         {
           t: '`A` in the chip connected to MOSI, `B` in the far chip',
-          why: 'That assumes each chip keeps the first byte it sees. A shift register keeps nothing: every clock moves every bit one stage further along.',
+          why: 'That assumes each chip holds on to the first byte it sees. A shift register holds on to nothing: every clock moves every bit one stage further along.',
         },
         {
           t: 'Both chips hold `B`, since the second byte overwrites the first in each',
-          why: "A shift register does not overwrite, it passes bits along. Both chips would hold the same byte only if both SER pins were wired to MOSI in parallel. In a cascade the second chip is fed from the first chip's QH' output.",
+          why: "A shift register passes bits along; it doesn't overwrite them. Both chips would hold the same byte only if both SER pins were wired to MOSI in parallel. In a cascade, the second chip is fed from the first chip's QH' output.",
         },
       ],
     },
@@ -983,15 +983,15 @@ There's no solution given for this one. Your evidence is the passing model test,
         {
           t: '12 clock pulses: all of 0xAB, then the top four bits of 0xCD',
           ok: true,
-          why: '`length` is a bit count. The driver sends bytes in order, most-significant bit first, and stops after 12 bits: 1010 1011 1100.',
+          why: '`length` is a count of bits. The driver sends the bytes in order, most-significant bit first, and stops after 12 bits: 1010 1011 1100.',
         },
         {
           t: '12 bytes, of which the last ten are zero padding',
-          why: 'That reads `length` as a byte count. Check the unit in the `spi_transaction_t` documentation; it also would overrun the 4-byte `tx_data` array.',
+          why: 'That reads `length` as a count of bytes. Check the unit in the `spi_transaction_t` documentation. Twelve bytes would also overrun the 4-byte `tx_data` array.',
         },
         {
           t: '16 clock pulses, because SPI always sends whole bytes',
-          why: 'The controller has a bit counter, not a byte counter. Parts with 12-bit or 9-bit words depend on that.',
+          why: "The controller counts bits, so it isn't tied to whole bytes. Parts with 12-bit or 9-bit words depend on that.",
         },
       ],
     },
@@ -1002,15 +1002,15 @@ There's no solution given for this one. Your evidence is the passing model test,
         {
           t: 'Nothing: the call succeeds even with no sensor connected',
           ok: true,
-          why: 'SPI has no acknowledgement: the controller only generates clocks and data. To know the write arrived you must read something back, such as the same register or an ID register.',
+          why: 'SPI has no acknowledgement. All the controller does is generate clocks and data. To know the write arrived, you have to read something back, such as the same register or an ID register.',
         },
         {
           t: 'The sensor acknowledged the write, as every SPI peripheral must',
-          why: 'An acknowledge bit is a feature of I2C. SPI has no line on which a peripheral could signal that.',
+          why: "An acknowledge bit is a feature of I2C. SPI has no line a peripheral could use to signal that it received something.",
         },
         {
           t: 'The sensor is present, because otherwise the transfer would time out',
-          why: 'A time-out needs something to wait for. The controller does not wait for the peripheral at any point in an SPI transfer.',
+          why: "A time-out needs something to wait for. At no point in an SPI transfer does the controller wait for the peripheral.",
         },
       ],
     },
@@ -1021,15 +1021,15 @@ There's no solution given for this one. Your evidence is the passing model test,
         {
           t: 'The LEDs ghost through intermediate patterns while bits shift',
           ok: true,
-          why: 'Every clock now also latches, so the storage register is no longer a buffer that hides the bits in transit. The outputs also lag the shift register by one clock.',
+          why: 'Every clock now latches as well as shifts, so the storage register no longer works as a buffer that hides the bits in transit. The outputs also lag the shift register by one clock.',
         },
         {
           t: 'Nothing visible changes, because both pins are rising-edge clocks anyway',
-          why: 'They have different jobs: one moves bits, the other publishes them. Merging them removes the reason the chip has two registers.',
+          why: 'The two clocks have different jobs. One moves bits and the other publishes them. Merge them and you remove the reason the chip has two registers.',
         },
         {
           t: 'The chip stops shifting, because the latch freezes the shift register',
-          why: 'SRCLK still gets its edges, so shifting continues. Think about what the storage register does on each of those same edges.',
+          why: 'SRCLK still gets its edges, so the shifting carries on. Think about what the storage register does on each of those same edges.',
         },
       ],
     },
@@ -1040,15 +1040,15 @@ There's no solution given for this one. Your evidence is the passing model test,
         {
           t: 'Polling keeps the CPU busy until the transfer ends, and 4 kB takes far longer',
           ok: true,
-          why: 'One byte is 80 µs of spinning; 4 kB at the same clock is about a third of a second during which lower-priority tasks cannot run. For short transfers the busy-wait is cheaper than blocking and being woken by an interrupt. For long ones, the interrupt-driven call lets the scheduler run other work.',
+          why: "One byte is 80 µs of spinning. 4 kB at the same clock is about a third of a second, and for all of that time lower-priority tasks can't run. For a short transfer, the busy-wait is cheaper than blocking and being woken by an interrupt. For a long one, the interrupt-driven call lets the scheduler run other work.",
         },
         {
           t: 'Polling transfers cannot drive chip select, so a long transfer would lose its framing',
-          why: 'CS handling is the same for both call types. The difference lies in what the calling task does while the hardware shifts bits.',
+          why: 'Both kinds of call handle CS the same way. The difference is in what the calling task does while the hardware shifts the bits.',
         },
         {
           t: 'Polling transfers are limited to the four bytes that fit in the inline `tx_data` field',
-          why: 'Four bytes is the size of the inline `tx_data` field, which is unrelated to whether the driver polls or waits for an interrupt.',
+          why: 'Four bytes is the size of the inline `tx_data` field. That has nothing to do with whether the driver polls or waits for an interrupt.',
         },
       ],
     },
@@ -1114,15 +1114,15 @@ const p7: Lab = {
   kind: 'Project',
   minutes: 180,
   summary:
-    'Link two ESP32 boards over a second UART, then turn a raw byte stream into a protocol: frames with a length and a CRC, parsed by a state machine that survives noise, truncated frames and hostile lengths.',
+    "You'll link two ESP32 boards over a second UART, then turn the raw byte stream into a protocol: frames with a length and a CRC, parsed by a state machine that survives noise, truncated frames and hostile lengths.",
   skills: ['esp-pb-uart-link', 'esp-pb-framing', 'esp-pb-debug-link'],
   objectives: [
-    'Wire a UART link correctly: TX to RX in both directions and a common ground, and explain what each wire is for.',
-    'Configure a second UART with the ESP-IDF driver while UART0 stays free for logs.',
-    'Decide whether two parts with different supply voltages can be connected directly, using VIH, VOH and absolute maximum ratings.',
-    'Explain why a byte stream needs framing, and design a frame with start marker, length, type and CRC.',
-    'Implement the receiver as a state machine that validates the length before using it and recovers from errors.',
-    'Test protocol code on a PC before it ever runs on a board, and confirm frames on a logic analyser.',
+    'Wire a UART link correctly, with TX to RX in both directions and a common ground, and explain what each wire is for.',
+    'Configure a second UART with the ESP-IDF driver, so that UART0 stays free for logs.',
+    'Use VIH, VOH and the absolute maximum ratings to decide whether two parts with different supply voltages can be connected directly.',
+    'Explain why a stream of bytes needs framing, and design a frame with a start marker, a length, a type and a CRC.',
+    'Write the receiver as a state machine that checks the length before using it and recovers from errors.',
+    'Test protocol code on a PC before it ever runs on a board, then confirm the frames on a logic analyser.',
   ],
   hardware: [
     'Two ESP32 DevKit boards and two USB cables',
@@ -1137,46 +1137,58 @@ const p7: Lab = {
     'PulseView or equivalent with a UART decoder',
   ],
   background: [
-    `### The problem
+    `### The problem: a link that delivers bytes, and nothing more
 
-One board measures something; another needs the measurement. A UART is the simplest link between them: two wires and no clock. But a UART delivers *bytes*, with no idea where a message starts or ends, and it delivers them unchecked. Plug the cable in half-way through a transmission, or let a motor inject one noise spike, and the receiver sees garbage that looks exactly like data. This project builds the link, then builds the layer that makes it trustworthy.
+One board measures something, and another board needs the measurement. A UART is the simplest link between them: two wires and no clock.
+
+The catch is what a UART gives you. It delivers *bytes*. It has no idea where a message starts or ends, and it doesn't check what it delivers. Plug the cable in half-way through a transmission, or let a motor inject one noise spike, and the receiver sees garbage that looks exactly like data.
+
+In this project you'll build the link first, and then the layer on top that makes it trustworthy.
 
 ### What is on the wire
 
-A UART line rests high. A byte starts with one low **start bit**, then eight data bits least-significant first, then a high **stop bit**: 10 bit times per byte with the common 8N1 format. There is no clock wire, so both ends must agree on the bit time in advance. At 115200 baud a bit lasts 1/115200 s ≈ 8.68 µs and a byte about 86.8 µs. The receiver finds the falling edge of the start bit and samples the middle of each following bit by its own clock; the two clocks may differ by a few percent before the last sample drifts into the wrong bit.
+A UART line rests high. A byte starts with one low **start bit**, which tells the receiver a byte is coming. Then come eight data bits, least-significant first, and then a high **stop bit**. That's 10 bit times per byte with the common 8N1 format.
+
+There's no clock wire, so both ends have to agree in advance on how long a bit lasts. At 115200 baud a bit lasts 1/115200 s ≈ 8.68 µs, and a byte about 86.8 µs.
+
+How does the receiver stay in step without a clock? It finds the falling edge of the start bit, then uses its own clock to sample the middle of each bit that follows. The two clocks may differ by a few percent before the last sample drifts into the wrong bit.
 
 ### Three wires, each for a reason
 
-- **TX of A to RX of B**, and **TX of B to RX of A**. The names describe each board's own point of view. Connecting TX to TX joins two outputs: nothing is received, and whenever the two outputs disagree they fight each other through the pin drivers.
-- **Ground to ground.** A voltage is always measured between two points. "3.3 V on the RX pin" means 3.3 V above *that board's* ground. Without a shared ground, the receiver has no reference for the sender's signal and the link works by accident or not at all.`,
+- **TX of A to RX of B**, and **TX of B to RX of A**. The names describe each board's own point of view: TX is where that board transmits. If you connect TX to TX you join two outputs. Nothing is received, and whenever the two outputs disagree they fight each other through the pin drivers.
+- **Ground to ground.** A voltage is always measured between two points. "3.3 V on the RX pin" means 3.3 V above *that board's* ground. Without a shared ground, the receiver has no reference for the sender's signal, and the link works by accident or not at all.`,
     {
       t: 'callout',
       kind: 'mistake',
       title: 'The missing ground that works on your desk',
-      md: `Two boards plugged into the same PC already share a ground through the USB cables, so the link works with only two wires. Move one board to a battery or a separate charger and it produces garbage. Always fit the ground wire; do not rely on a path through someone's computer.`,
+      md: `Two boards plugged into the same PC already share a ground through their USB cables, so the link works with only two wires. Then you move one board to a battery or a separate charger, and it produces garbage.
+
+Always fit the ground wire. Do not rely on a path through someone's computer.`,
     },
     `### Are the logic levels compatible?
 
-Two ESP32 boards are both 3.3 V, so they connect directly. Before connecting any two different parts, check three things in both datasheets:
+Two ESP32 boards are both 3.3 V parts, so you can connect them directly. That won't always be true. Before you connect any two different parts, check three things in both datasheets:
 
-1. **Will the receiver see a valid high?** The sender's minimum output-high voltage (VOH) must exceed the receiver's minimum input-high voltage (VIH).
-2. **Will the receiver see a valid low?** The sender's maximum VOL must be below the receiver's maximum VIL.
+1. **Will the receiver see a valid high?** The sender's minimum output-high voltage (VOH) must be above the receiver's minimum input-high voltage (VIH).
+2. **Will the receiver see a valid low?** The sender's maximum output-low voltage (VOL) must be below the receiver's maximum input-low voltage (VIL).
 3. **Will the receiver survive?** The sender's high level must not exceed the receiver's absolute maximum input voltage.
 
-For a 5 V microcontroller talking to an ESP32:
+Let's run those checks for a 5 V microcontroller talking to an ESP32. Each direction is a separate question.
 
-- **5 V TX into ESP32 RX fails check 3.** The ESP32 datasheet has no 5 V-tolerance statement; the only input limit it gives is VIH max = VDD + 0.3 V, that is 3.6 V on a 3.3 V supply (datasheet v5.3, Table 5-3). Reduce the voltage with a divider (1 kΩ on top, 2 kΩ to ground gives 5 V × 2/3 ≈ 3.3 V) or a level shifter.
-- **ESP32 TX into 5 V RX is check 1.** The ESP32 drives close to 3.3 V (VOH min is 0.8 × VDD, 2.64 V, in the same table). A 5 V CMOS input often requires 0.6 or 0.7 × VCC, that is 3.0 V or 3.5 V. At 3.0 V it works with little margin; at 3.5 V it does not, and you need a level shifter. Read the VIH line of that part's DC characteristics; do not guess from the family name.`,
+- **5 V TX into ESP32 RX fails check 3.** The ESP32 datasheet has no statement of 5 V tolerance. The only input limit it gives is VIH max = VDD + 0.3 V, which is 3.6 V on a 3.3 V supply (datasheet v5.3, Table 5-3). So you have to bring the voltage down, with a divider (1 kΩ on top and 2 kΩ to ground gives 5 V × 2/3 ≈ 3.3 V) or with a level shifter.
+- **ESP32 TX into 5 V RX is a question for check 1.** The ESP32 drives close to 3.3 V (VOH min is 0.8 × VDD, which is 2.64 V, in the same table). A 5 V CMOS input often requires 0.6 or 0.7 × VCC, which is 3.0 V or 3.5 V. At 3.0 V it works with little margin. At 3.5 V it doesn't, and you need a level shifter. Read the VIH line of that part's DC characteristics. Do not guess from the family name.`,
     {
       t: 'widget',
       name: 'voltage-divider',
       props: { challenge: 'level-shift-5v-3v3' },
       caption:
-        'Design the divider for a 5 V TX driving a 3.3 V RX, then consider what its resistance does to edge speed at high baud rates.',
+        'Design the divider for a 5 V TX driving a 3.3 V RX. Then think about what its resistance does to edge speed at high baud rates.',
     },
     `### Why bytes are not messages
 
-Suppose board A sends a 2-byte temperature every second and board B starts listening in the middle. B takes the second byte of one reading and the first byte of the next as a pair, and is wrong forever after. A protocol needs:
+Suppose board A sends a 2-byte temperature every second, and board B starts listening in the middle of one. B takes the second byte of one reading and the first byte of the next as a pair. It's now one byte out of step, and nothing in the stream will ever put it right.
+
+The rules that divide a byte stream into messages are called **framing**. A protocol needs:
 
 - a way to **find the start** of a message (a start-of-frame marker, SOF),
 - a way to know **how long** it is (a length field),
@@ -1186,28 +1198,32 @@ Suppose board A sends a 2-byte temperature every second and board B starts liste
     {
       t: 'figure',
       svg: p7Frame,
-      caption: 'The frame used in this project. Every field exists to answer one of the questions above.',
+      caption: "The frame you'll use in this project. Each field is there to meet one of the needs listed above.",
     },
     {
       t: 'callout',
       kind: 'decision',
       title: 'Why a CRC and not a simple sum, and why length is checked first',
-      md: `An additive checksum misses swapped bytes and many double-bit errors, because the sum is unchanged. A CRC treats the message as a polynomial and keeps the remainder of a division; a 16-bit CRC detects every single-bit and double-bit error in frames this short, every odd number of bit errors for this polynomial family, and every burst of up to 16 bits. It costs a few lines of code.
+      md: `The simplest check is an additive checksum: add up the bytes and send the total. It misses swapped bytes and many double-bit errors, because those leave the sum unchanged.
 
-The length byte arrives **before** the CRC can vouch for it. A receiver that trusts it blindly and copies that many bytes into a fixed buffer has a buffer overflow that anyone with access to the wire can trigger. So the length is range-checked the moment it arrives, and the CRC is checked before the payload is used. A CRC protects against accidents, not attackers: anyone can compute a valid CRC for a malicious frame. Authenticity needs a keyed MAC, which is a topic of the security section.`,
+A **CRC** (cyclic redundancy check) does better. It treats the message as a polynomial and keeps the remainder of a division. A 16-bit CRC detects every single-bit and double-bit error in frames this short, every odd number of bit errors for this polynomial family, and every burst of up to 16 bits. It costs a few lines of code.
+
+Now the length. The length byte arrives **before** the CRC can vouch for it. A receiver that trusts it blindly and copies that many bytes into a fixed buffer has a buffer overflow that anyone with access to the wire can trigger. So the length is range-checked the moment it arrives, and the CRC is checked before the payload is used.
+
+One limit to keep in mind: a CRC protects against accidents, not attackers. It uses no secret, so anyone can compute a valid CRC for a malicious frame. Authenticity needs a keyed MAC, which is a topic of the security section.`,
     },
     {
       t: 'widget',
       name: 'packet-explorer',
       props: { challenge: 'fix-crc' },
       caption:
-        'Flip a bit and watch the checksum and the CRC react. Find a corruption that the simple checksum misses.',
+        'Flip a bit and watch how the checksum and the CRC react. Then look for a corruption that the simple checksum misses.',
     },
   ],
   diagram: [
     {
       t: 'ascii',
-      caption: 'Pin-by-pin wiring. UART0 (the USB port) is untouched on both boards.',
+      caption: 'The wiring, pin by pin. You leave UART0 (the USB port) alone on both boards.',
       text: `
 Board A (NODE_ID 1)      Board B (NODE_ID 2)      Purpose
 -------------------      -------------------      -----------------------------------
@@ -1227,20 +1243,26 @@ GND                      either board's GND
       t: 'figure',
       svg: p7Figure,
       caption:
-        "Two boards, three wires. The crossover is the whole trick: each transmitter drives the other board's receiver.",
+        "Two boards joined by three wires. The part to get right is the crossover: each transmitter drives the other board's receiver.",
     },
     {
       t: 'callout',
       kind: 'note',
       title: 'Why UART1 on GPIO25 and GPIO26, and adapting to other chips',
-      md: `UART0 carries the boot log, \`ESP_LOG\` output and flashing, so the link needs another port. UART1's default pins on the original ESP32 are in the range used by the module's flash, so they must be remapped with \`uart_set_pin\`; GPIO25 and GPIO26 are free, are not strapping pins and can be outputs. \`UART_NUM_1\` also exists on the **ESP32-C3** (which has only two UARTs) and the **ESP32-S3**; choose two free GPIOs there, avoiding strapping pins and the USB pins (GPIO18/19 on the C3, GPIO19/20 on the S3).`,
+      md: `UART0 already has a job: it carries the boot log, the \`ESP_LOG\` output and flashing. So the link needs another port.
+
+On the original ESP32, UART1's default pins fall in the range used by the module's flash, so you have to remap them with \`uart_set_pin\`. GPIO25 and GPIO26 are free, aren't strapping pins and can be outputs.
+
+\`UART_NUM_1\` also exists on the **ESP32-C3** (which has only two UARTs) and the **ESP32-S3**. On those chips choose two free GPIOs, and avoid the strapping pins and the USB pins (GPIO18/19 on the C3, GPIO19/20 on the S3).`,
     },
   ],
   steps: [
     {
       title: 'Test the protocol code on your PC first',
       blocks: [
-        `The frame codec has no ESP-IDF calls in it, on purpose. It compiles with any C compiler, so you can run hundreds of test cases in a second, including ones that are tedious to produce on a wire: every possible single-bit error, a truncated frame, a hostile length.
+        `The code that builds and parses frames (the **codec**) has no ESP-IDF calls in it, and that's deliberate. It compiles with any C compiler, so you can run hundreds of test cases in a second on your PC.
+
+That includes cases that are tedious to produce on a real wire: every possible single-bit error, a truncated frame, a hostile length.
 
 Create \`frame.h\`, \`frame.c\` and \`frame_test.c\` in a folder on your PC.`,
         {
@@ -1302,19 +1324,19 @@ fp_result_t frame_parser_feed(frame_parser_t *p, uint8_t byte);
             {
               t: 'Store it as payload like any other byte',
               ok: true,
-              why: 'Inside a frame, position decides meaning: the length field already said how many payload bytes follow. 0xA5 is only a start marker when the parser is waiting for one. A corrupted frame is caught by the CRC, not by guessing.',
+              why: "Inside a frame, a byte's position decides what it means. The length field has already said how many payload bytes follow, and this is one of them. 0xA5 only counts as a start marker while the parser is waiting for one. If the frame is corrupted, the CRC catches it, so the parser has no need to guess.",
             },
             {
               t: 'Restart the frame, because SOF always marks a start',
-              why: 'Then no payload could ever contain 0xA5 — a counter passing through 165 would break the link. Protocols that want that property must escape the marker inside payloads (byte stuffing), which this one does not.',
+              why: "Then no payload could ever contain 0xA5, and a counter passing through 165 would break the link. A protocol that wants SOF to always mean a start has to escape the marker inside payloads (byte stuffing), and this one doesn't.",
             },
             {
               t: 'Report an error and discard the frame',
-              why: 'The byte is legal data. Rejecting it would make the protocol unable to carry one of the 256 byte values.',
+              why: "The byte is legal data. If the parser rejected it, the protocol couldn't carry one of the 256 possible byte values.",
             },
           ],
           reveal:
-            'The cost of this choice: after a corrupted length the parser may be out of step until it happens to find a real SOF. The inter-byte timeout and the CRC bound how long that lasts. Step 5 lets you watch it.',
+            'This choice has a cost. After a corrupted length, the parser may be out of step until it happens to find a real SOF. The inter-byte timeout and the CRC put a bound on how long that lasts, and step 5 lets you watch it happen.',
         },
         {
           t: 'code',
@@ -1429,31 +1451,31 @@ fp_result_t frame_parser_feed(frame_parser_t *p, uint8_t byte)
           explain: [
             {
               lines: '9-21',
-              md: 'Bitwise CRC: XOR the byte into the top of the 16-bit register, then for each of its 8 bits shift left and, if a 1 fell out of the top, XOR in the polynomial 0x1021. It is long division in base 2 where subtraction is XOR. Slow but tiny; a table-driven version trades 512 bytes of flash for speed.',
+              md: "This is a bitwise CRC. You XOR the byte into the top of the 16-bit register. Then, for each of its 8 bits, you shift left, and if a 1 fell out of the top you XOR in the polynomial 0x1021. It's long division in base 2, where subtraction is XOR. This version is slow but tiny. A table-driven version trades 512 bytes of flash for speed.",
             },
             {
               lines: '24-39',
-              md: 'The encoder refuses anything that does not fit rather than truncating. The CRC is computed over the bytes already placed in the output buffer, so what is checked is exactly what is sent.',
+              md: "If something doesn't fit, the encoder refuses it. It never truncates. The CRC is computed over the bytes already placed in the output buffer, so what gets checked is exactly what gets sent.",
             },
             {
               lines: '49-55',
-              md: 'The escape hatch. If the line goes quiet in the middle of a frame, the rest is not coming; abandon it so the next SOF is recognised.',
+              md: "This is the way out of a stuck frame. If the line goes quiet in the middle of a frame, the rest isn't coming, so the parser abandons it and the next SOF is recognised.",
             },
             {
               lines: '64-74',
-              md: 'The security-relevant lines. The length is compared with the buffer size *before* it is stored or used. Every later write to `payload` is safe because of this check.',
+              md: 'These are the lines that matter for security. The length is compared with the buffer size *before* it is stored or used. Every later write to `payload` is safe because of this check.',
             },
             {
               lines: '82-86',
-              md: '`idx` can never reach `FRAME_MAX_PAYLOAD` because `len` was bounded above and the state changes when `idx == len`.',
+              md: '`idx` can never reach `FRAME_MAX_PAYLOAD`, for two reasons: `len` was bounded earlier, and the state changes when `idx == len`.',
             },
             {
               lines: '93-101',
-              md: 'Only now, with the CRC matching, is the frame reported to the caller. A bad frame is counted, not silently dropped: counters are how you find a flaky link.',
+              md: "Only now, with the CRC matching, does the parser report the frame to the caller. A bad frame gets counted. It isn't silently dropped, because counters are how you find a flaky link.",
             },
             {
               lines: '103-104',
-              md: 'An unreachable default path for a valid enum, but RAM can be corrupted. Falling back to a known state costs two lines.',
+              md: 'With a valid enum this default path is unreachable. But RAM can be corrupted, and falling back to a known state costs two lines.',
             },
           ],
         },
@@ -1461,7 +1483,8 @@ fp_result_t frame_parser_feed(frame_parser_t *p, uint8_t byte)
           t: 'code',
           lang: 'c',
           status: 'host-tested',
-          caption: 'frame_test.c — gcc -Wall -Wextra -std=c11 frame.c frame_test.c -o frame_test && ./frame_test',
+          caption:
+            'frame_test.c. Build and run it with: gcc -Wall -Wextra -std=c11 frame.c frame_test.c -o frame_test && ./frame_test',
           code: String.raw`/* frame_test.c - PC test for frame.c.
  * Build: gcc -Wall -Wextra -std=c11 frame.c frame_test.c -o frame_test */
 #include "frame.h"
@@ -1558,13 +1581,15 @@ int main(void)
     return 0;
 }`,
         },
-        `You should see a line \`PING frame: A5 02 01 00 2A DB B0\` and then \`frame: all checks passed\`. If an assertion fails, the program stops and prints the file and line. Test 5 is worth reading closely: it flips each of the 56 bits of a frame in turn and confirms that not one of the damaged frames is accepted.`,
+        `You should see a line \`PING frame: A5 02 01 00 2A DB B0\` and then \`frame: all checks passed\`. If an assertion fails, the program stops and prints the file and line.
+
+Test 5 is worth reading closely. It flips each of the 56 bits of a frame in turn and confirms that not one of the damaged frames is accepted.`,
         {
           t: 'widget',
           name: 'state-machine',
           props: { machine: 'uart-parser' },
           caption:
-            'Step a frame parser one byte at a time and watch the state change. Feed it a bad length and a truncated frame.',
+            'Step a frame parser one byte at a time and watch the state change. Then feed it a bad length and a truncated frame and see what it does.',
         },
       ],
     },
@@ -1572,9 +1597,9 @@ int main(void)
       title: "Loopback: prove one board's UART and pins",
       blocks: [
         CMAKE_NOTE({ srcs: '"main.c" "frame.c"', req: 'esp_driver_uart' }),
-        `Copy \`frame.h\` and \`frame.c\` into the project's \`main\` folder. Start from the full program in step 4, but for now replace the body of the \`while (1)\` loop in \`app_main\` with the raw test below and do not create \`rx_task\` yet.
+        `Copy \`frame.h\` and \`frame.c\` into the project's \`main\` folder. Start from the full program in step 4, but don't use all of it yet. For now, replace the body of the \`while (1)\` loop in \`app_main\` with the raw test below, and don't create \`rx_task\`.
 
-On **one** board, connect a single jumper from GPIO25 to GPIO26: its own TX to its own RX.`,
+On **one** board, connect a single jumper from GPIO25 to GPIO26. That joins the board's own TX to its own RX, so it hears what it sends. This is called a **loopback test**.`,
         {
           t: 'code',
           lang: 'c',
@@ -1595,13 +1620,15 @@ if (n > 0) {
 }
 vTaskDelay(pdMS_TO_TICKS(1000));`,
         },
-        `You should see \`received 6 byte(s)\` and a hex dump of \`68 65 6c 6c 6f 0a\` every second. Pull the jumper out: you should see \`nothing received\`. A loopback proves the UART configuration, both pin assignments and your monitor, with only one board involved. If two boards later fail to talk, you already know each one works alone.`,
+        `You should see \`received 6 byte(s)\` and a hex dump of \`68 65 6c 6c 6f 0a\` every second. Now pull the jumper out, and you should see \`nothing received\`.
+
+Why bother with this before connecting the second board? A loopback proves the UART configuration, both pin assignments and your monitor, with only one board involved. If the two boards later fail to talk, you already know each one works alone.`,
       ],
     },
     {
       title: 'Connect two boards and exchange raw bytes',
       blocks: [
-        `Flash the same raw test to the second board. Unplug both boards, wire the three connections from the table (TX to RX twice, ground to ground), and plug both in. Open a monitor on each.`,
+        `Flash the same raw test to the second board. Then unplug both boards and wire the three connections from the table: TX to RX twice, and ground to ground. Plug both boards back in and open a monitor on each.`,
         {
           t: 'predict',
           q: 'Both boards send "hello\\n" once a second and neither knows when the other started. Will each read always return exactly the 6 bytes of one message?',
@@ -1609,31 +1636,31 @@ vTaskDelay(pdMS_TO_TICKS(1000));`,
             {
               t: 'No: a read returns whatever has arrived, which may be part of a message or several',
               ok: true,
-              why: "`uart_read_bytes` knows nothing about your messages. It returns after the timeout with what is in the driver's buffer. Depending on the phase between the two boards' loops you will see 6 bytes, sometimes fewer, sometimes 12. That is the problem framing solves.",
+              why: "`uart_read_bytes` knows nothing about your messages. When the timeout ends, it returns whatever is in the driver's buffer. Depending on how the two boards' loops happen to line up, you'll see 6 bytes, sometimes fewer and sometimes 12. That is the problem framing solves.",
             },
             {
               t: 'Yes: the driver delivers the bytes of each `uart_write_bytes` call as one unit',
-              why: 'A UART has no concept of a write. On the wire the bytes of one call and the next are just consecutive characters with idle time between them.',
+              why: 'A UART has no concept of a write call. On the wire, the bytes of one call and the bytes of the next are consecutive characters with some idle time between them, and nothing marks where a call ended.',
             },
             {
               t: 'Yes, as long as the baud rates match, since the idle gap separates the messages',
-              why: 'Matching baud rates make each *byte* arrive intact. They say nothing about how bytes are grouped by the reader, and a read that times out mid-message or spans two messages ignores any gap.',
+              why: "Matching baud rates make each *byte* arrive intact. They don't say anything about how the reader groups the bytes. A read that times out in the middle of a message, or that spans two messages, takes no notice of any gap.",
             },
           ],
           reveal:
-            'Leave it running for a minute and look for a read that does not return 6 bytes. Now capture CH0 and CH1 with the UART decoder at 115200 8N1: you should see the idle level high, each byte 10 bits long, and one bit lasting about 8.7 µs. Sample at 1 MS/s or more so each bit gets at least 8 samples.',
+            "Leave it running for a minute and look for a read that doesn't return 6 bytes. Then capture CH0 and CH1 with the UART decoder set to 115200 8N1. You should see the line idling high, each byte 10 bits long, and one bit lasting about 8.7 µs. Sample at 1 MS/s or more, so that each bit gets at least 8 samples.",
         },
       ],
     },
     {
       title: 'Run the framed protocol',
       blocks: [
-        `Replace the test with the full program. Flash it to both boards, with \`NODE_ID\` set to 1 on one and 2 on the other.`,
+        `You've seen that raw reads don't line up with messages. Now replace the test with the full program, which adds the framing. Flash it to both boards, with \`NODE_ID\` set to 1 on one board and 2 on the other.`,
         {
           t: 'code',
           lang: 'c',
           status: 'idf-built',
-          caption: 'main/main.c — same file on both boards except NODE_ID',
+          caption: 'main/main.c. The file is the same on both boards except for NODE_ID.',
           code: String.raw`/* Project 7: framed UART link between two ESP32 boards. Flash the same
  * program to both; set NODE_ID to 1 on one board and 2 on the other. */
 #include <stdint.h>
@@ -1731,24 +1758,30 @@ void app_main(void)
     }
 }`,
         },
-        `You should see, on each board, \`tx PING seq=N\` at its own interval, \`rx type=0x01 len=3\` with the other board's node number and sequence, and \`rx type=0x02 len=3\` echoing its own PING back. The two intervals differ (1.0 s and 1.7 s) so the boards drift relative to each other and sometimes transmit at the same moment; a UART link is full duplex, so that must work.
+        `On each board you should see three kinds of line:
 
-On the analyser, the first PING from node 1 should decode as \`A5 03 01 01 00 00 BE 5A\`, lasting 8 × 86.8 µs ≈ 0.69 ms, and the reply on the other channel as \`A5 03 02 01 00 00 25 86\`.`,
+- \`tx PING seq=N\` at that board's own interval,
+- \`rx type=0x01 len=3\` with the other board's node number and sequence,
+- \`rx type=0x02 len=3\` echoing its own PING back.
+
+The two intervals differ on purpose (1.0 s and 1.7 s). That makes the boards drift relative to each other, so sometimes they transmit at the same moment. A UART link is full duplex, so that has to work.
+
+On the analyser, the first PING from node 1 should decode as \`A5 03 01 01 00 00 BE 5A\`. It's 8 bytes, so it lasts 8 × 86.8 µs ≈ 0.69 ms. The reply on the other channel should decode as \`A5 03 02 01 00 00 25 86\`.`,
       ],
     },
     {
       title: 'Attack your own link',
       blocks: [
-        `A receiver is only proven when it has been fed bad input. With both boards running and both monitors visible:
+        `So far the receiver has only seen good frames, and that proves very little. A receiver is only proven once it has been fed bad input. With both boards running and both monitors visible, try these three things:
 
-1. **Pull the A-to-B data wire out for a second and push it back.** You should see board B log nothing or a \`bad CRC\` for the interrupted frame, then resume with correct sequence numbers. It must not print a frame with wrong contents.
-2. **Touch the loose end of that wire to GND and 3V3 a few times** before reconnecting it, which injects edges the UART interprets as bytes. You should see \`bad CRC\` or \`bad length\` counts rise and normal reception continue afterwards.
-3. **Reset board A in the middle of traffic.** While it boots, its TX pin is not driven by the UART. You should see board B's counters possibly increase and then clean frames again.`,
+1. **Pull the A-to-B data wire out for a second and push it back.** You should see board B log either nothing or a \`bad CRC\` for the interrupted frame, and then resume with correct sequence numbers. It must not print a frame with wrong contents.
+2. **Touch the loose end of that wire to GND and 3V3 a few times** before you reconnect it. That injects edges, and the UART interprets them as bytes. You should see the \`bad CRC\` or \`bad length\` counts rise, and normal reception continue afterwards.
+3. **Reset board A in the middle of traffic.** While it boots, the UART isn't driving its TX pin. You should see board B's counters possibly increase, and then clean frames again.`,
         {
           t: 'predict',
           q: 'In `rx_task`, what would happen if you deleted the call to `frame_parser_timeout()` and a frame was cut off after its LEN byte announced 32 bytes?',
           reveal:
-            "The parser would sit in the payload state waiting for the rest. When the next good frame arrived, its bytes — including its SOF — would be consumed as the old frame's payload, and its CRC check would fail. One truncated frame costs you the next one or more good frames. The timeout bounds the damage to the frame that was actually broken. Try it: remove the call, repeat test 1 several times, and compare the `bad CRC` count.",
+            "The parser would sit in the payload state, waiting for the rest. When the next good frame arrived, its bytes (including its SOF) would be consumed as the old frame's payload, and its CRC check would fail. So one truncated frame costs you the next good frame, or more than one. The timeout limits the damage to the frame that was actually broken. Try it: remove the call, repeat test 1 several times, and compare the `bad CRC` count.",
         },
       ],
     },
@@ -1759,29 +1792,41 @@ On the analyser, the first PING from node 1 should decode as \`A5 03 01 01 00 00
           t: 'exercise',
           prompt: `**Exercise A.** Two boards are wired GPIO25 to GPIO25, GPIO26 to GPIO26, and ground to ground. Each board passes the loopback test alone. Together, neither receives anything. With a multimeter, both data wires read about 3.3 V when idle. Name the fault and say why measuring idle voltage could not find it.`,
           hints: [
-            'What does a UART TX pin rest at? What does a floating RX pin with nothing driving it read?',
-            'Which pins are outputs, and what are they connected to?',
+            'What level does a UART TX pin rest at? And what does an RX pin read when nothing is driving it?',
+            'Work out which pins are outputs. What is each of them connected to?',
           ],
           answer: {
             type: 'text',
             accept: ['tx.*tx', 'cross', 'swap', 'rx.*rx'],
             nudge: 'Look at which signal on one board meets which signal on the other.',
           },
-          solution: `TX is wired to TX and RX to RX. Both TX outputs rest high, so the TX–TX wire reads 3.3 V whether it is right or wrong; the RX–RX wire is driven by nobody and reads whatever the inputs float or are pulled to. Idle voltage looks plausible in both cases. Worse, when one board sends a start bit (low) while the other's TX is high, the two push-pull outputs are shorted against each other for a bit time. The fix is the crossover. The way to find it is a capture on each board's RX pin: no activity ever appears there.`,
+          solution: `TX is wired to TX, and RX to RX.
+
+Here's why the multimeter couldn't find it. Both TX outputs rest high, so the TX-to-TX wire reads 3.3 V whether the wiring is right or wrong. The RX-to-RX wire is driven by nobody, and reads whatever the inputs float to or are pulled to. The idle voltage looks plausible in both cases.
+
+There's a worse effect too. When one board sends a start bit (low) while the other's TX is high, the two push-pull outputs are shorted against each other for a bit time.
+
+The fix is the crossover. The way to find the fault is a capture on each board's RX pin: no activity ever appears there.`,
         },
         {
           t: 'exercise',
           prompt: `**Exercise B.** A sensor node on a battery pack sends frames to a base board on USB. Two wires connect them: node TX to base RX, and base TX to node RX. The base logs about one \`bad CRC\` in three frames, and the rate changes when someone touches the battery pack. When the node is powered from the same PC by USB for debugging, the error rate is zero. What is missing, and why does USB hide it?`,
           hints: [
-            "What is the voltage on the node's TX pin measured relative to?",
-            'Trace every conductor between the two boards in each of the two power arrangements.',
+            "The voltage on the node's TX pin is measured relative to something. What?",
+            'For each of the two power arrangements, trace every conductor that runs between the two boards.',
           ],
           answer: {
             type: 'text',
             accept: ['ground', 'gnd', 'reference', 'common'],
             nudge: 'Count the conductors that join the two boards in each arrangement.',
           },
-          solution: `There is no common ground. With both boards on the same PC, their grounds are joined through the USB cables and the PC, so the two signal wires have a reference. On the battery, the node's ground floats relative to the base; the only return paths are stray capacitance and whatever leaks through the data pins' protection structures, so the level the base sees wanders with every disturbance, including a hand near the battery. Add the ground wire. Then confirm with the analyser, grounded at the base: the node's TX should swing cleanly between 0 V and 3.3 V.`,
+          solution: `There's no common ground.
+
+With both boards on the same PC, their grounds are joined through the USB cables and the PC, so the two signal wires have a reference. That's how USB hides the fault.
+
+On the battery, the node's ground floats relative to the base. The only return paths are stray capacitance and whatever leaks through the data pins' protection structures. So the level the base sees wanders with every disturbance, including a hand near the battery.
+
+Add the ground wire. Then confirm with the analyser, grounded at the base: the node's TX should swing cleanly between 0 V and 3.3 V.`,
         },
         {
           t: 'exercise',
@@ -1802,29 +1847,35 @@ void feed(uint8_t byte)
     }
 }`,
           hints: [
-            'Which value from the wire is acted on before the CRC has had a chance to vouch for it?',
-            'What is the largest value `len` can take, and how big is `payload`?',
-            'Follow a noise byte of 0xA5 followed by 0xF0 through the states and count the writes.',
+            'One value from the wire gets acted on before the CRC has had a chance to vouch for it. Which one?',
+            'What is the largest value `len` can hold? And how big is `payload`?',
+            'Follow a noise byte of 0xA5, then a byte of 0xF0, through the states. Count how many writes happen.',
           ],
           answer: {
             type: 'text',
             accept: ['len', 'length', 'bound', 'overflow', 'range', '32'],
             nudge: 'Follow one byte of noise into the LEN state.',
           },
-          solution: `\`len\` is taken from the wire and never compared with the buffer size. One noise byte interpreted as SOF, followed by any byte above 32, makes the parser write up to 255 bytes into a 32-byte array, overwriting whatever the linker placed after it. The CRC check comes too late: the damage is done while the payload is being stored. On a link an attacker can reach, this is a remotely triggerable memory corruption. The fix is the check in \`frame.c\`: reject \`byte > FRAME_MAX_PAYLOAD\` in the LEN state, before the value is stored or used.`,
+          solution: `\`len\` is taken from the wire and never compared with the buffer size.
+
+Follow the noise through. One noise byte gets interpreted as SOF. If the next byte is anything above 32, the parser writes up to 255 bytes into a 32-byte array, and overwrites whatever the linker placed after it.
+
+The CRC check comes too late to help, because the damage is done while the payload is being stored. On a link an attacker can reach, this is a remotely triggerable memory corruption.
+
+The fix is the check in \`frame.c\`: reject \`byte > FRAME_MAX_PAYLOAD\` in the LEN state, before the value is stored or used.`,
         },
         {
           t: 'widget',
           name: 'packet-explorer',
           props: { challenge: 'find-length-bug' },
-          caption: 'The same class of bug in a simulated frame parser.',
+          caption: 'Here is the same class of bug in a simulated frame parser. See if you can find it.',
         },
         {
           t: 'widget',
           name: 'protocol-debug',
           props: { scenario: 'no-common-ground' },
           caption:
-            'Diagnose a simulated link from its capture. Also try the tx-rx-swapped and level-mismatch scenarios in the Workbench.',
+            'Diagnose a simulated link from its capture. The tx-rx-swapped and level-mismatch scenarios in the Workbench are worth trying as well.',
         },
       ],
     },
@@ -1832,25 +1883,41 @@ void feed(uint8_t byte)
   walkthrough: [
     `### The UART driver and the hardware under it
 
-**\`uart_driver_install(LINK_UART, 1024, 0, 0, NULL, 0)\`** allocates a 1024-byte software ring buffer for received data and installs the UART interrupt handler. The hardware UART has a small receive FIFO (its depth is in the chip's reference manual). When the FIFO passes a threshold, or when bytes are waiting and the line has been idle for a few character times, the UART raises an interrupt and the driver's handler moves the bytes from the FIFO to the ring buffer. Your task never touches the FIFO. With a TX buffer size of 0, \`uart_write_bytes\` blocks until all bytes have been handed to the transmit FIFO.
+Three calls set the UART up. Here's what each one does.
 
-**\`uart_param_config\`** writes the frame format and programs the baud-rate divider: the UART clock divided by an integer-plus-fraction value gives the bit clock. \`UART_SCLK_DEFAULT\` selects the default clock source for the chip.
+**\`uart_driver_install(LINK_UART, 1024, 0, 0, NULL, 0)\`** allocates a 1024-byte software ring buffer for received data and installs the UART interrupt handler.
 
-**\`uart_set_pin\`** routes UART1's TX and RX signals through the GPIO matrix to GPIO25 and GPIO26 and sets pad directions. RTS and CTS are left unconnected because hardware flow control is off.
+The reason for that buffer is that the hardware UART only has a small receive FIFO (its depth is in the chip's reference manual). When the FIFO passes a threshold, or when bytes are waiting and the line has been idle for a few character times, the UART raises an interrupt. The driver's handler then moves the bytes from the FIFO to the ring buffer. Your task never touches the FIFO.
+
+The TX buffer size here is 0. With that setting, \`uart_write_bytes\` blocks until all the bytes have been handed to the transmit FIFO.
+
+**\`uart_param_config\`** writes the frame format and programs the baud-rate divider. The UART clock, divided by a value with an integer part and a fraction, gives the bit clock. \`UART_SCLK_DEFAULT\` selects the default clock source for the chip.
+
+**\`uart_set_pin\`** routes UART1's TX and RX signals through the GPIO matrix to GPIO25 and GPIO26, and sets the pad directions. RTS and CTS are left unconnected because hardware flow control is off.
 
 ### Receiving: who waits for what
 
-\`uart_read_bytes(..., pdMS_TO_TICKS(50))\` blocks \`rx_task\` until the requested number of bytes are available or 50 ms pass, and returns what it has. While blocked the task uses no CPU. A return of 0 therefore means "50 ms of silence", which this design uses as the inter-frame timeout: a whole 37-byte maximum frame takes about 3.2 ms at 115200 baud, so 50 ms of nothing in the middle of a frame means the rest is not coming.
+\`uart_read_bytes(..., pdMS_TO_TICKS(50))\` blocks \`rx_task\` until the requested number of bytes are available or 50 ms pass, and then returns what it has. While it's blocked, the task uses no CPU.
 
-Each byte then goes through \`frame_parser_feed\`. The parser never blocks and never allocates; it is a pure function of its state and one input byte. That separation — a driver task that waits, and protocol logic that does not — is what made the logic testable on a PC.
+So a return of 0 means "50 ms of silence", and this design uses that as the inter-frame timeout. Is 50 ms long enough to be sure? A whole maximum-length frame of 37 bytes takes about 3.2 ms at 115200 baud. So 50 ms of nothing in the middle of a frame means the rest isn't coming.
+
+Each byte then goes through \`frame_parser_feed\`. The parser never blocks and never allocates. It's a pure function of its state and one input byte.
+
+Notice the separation: a driver task that waits, and protocol logic that doesn't. That separation is what made the logic testable on a PC.
 
 ### Sending
 
-\`link_send\` builds the complete frame in a local buffer and makes **one** \`uart_write_bytes\` call. If the frame were written field by field from two tasks, their bytes could interleave on the wire. Here both the main task and \`rx_task\` call \`link_send\`; each call's bytes go out as a block because the driver serialises writers. If you move to a design with a TX ring buffer or longer frames, give the link one owner task with a queue in front of it.
+\`link_send\` builds the complete frame in a local buffer and makes **one** \`uart_write_bytes\` call. Why one call? If the frame were written field by field from two tasks, their bytes could interleave on the wire.
+
+Here both the main task and \`rx_task\` call \`link_send\`. Each call's bytes go out as a block, because the driver serialises writers. If you move to a design with a TX ring buffer or longer frames, give the link one owner task with a queue in front of it.
 
 ### What the CRC line does to the bits
 
-For each input byte, \`crc ^= byte << 8\` lines the byte up with the top of the 16-bit remainder. The inner loop then performs eight steps of binary long division: shift left one bit; if the bit shifted out was 1, subtract the divisor, which in this arithmetic is XOR with 0x1021. What remains after the last byte is the CRC. The receiver runs the same division over the same bytes and compares. Sending the high byte first is a convention of this protocol; both ends only need to agree.`,
+For each input byte, \`crc ^= byte << 8\` lines the byte up with the top of the 16-bit remainder. The inner loop then performs eight steps of binary long division. Each step shifts left one bit. If the bit shifted out was 1, it subtracts the divisor, and in this arithmetic subtracting is XOR with 0x1021.
+
+What remains after the last byte is the CRC. The receiver runs the same division over the same bytes and compares the results.
+
+Sending the high byte first is a convention of this protocol. All that matters is that both ends agree.`,
   ],
   testing: [
     `| Test | How | You should see |

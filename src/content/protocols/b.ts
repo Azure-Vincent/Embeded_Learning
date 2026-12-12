@@ -322,15 +322,15 @@ The risk is the clock's idle level changing between transactions, since mode 0 i
           {
             t: 'That CS reaches the device and goes low, and that the device is powered',
             ok: true,
-            why: 'A constant 0xFF means nothing is driving MISO. An unselected or unpowered device leaves the line to its pull-up, whatever the mode.',
+            why: "A constant 0xFF means nothing is driving MISO. A device that isn't selected or isn't powered leaves the line to its pull-up, whatever mode you choose.",
           },
           {
             t: 'The bit order setting, since MSB-first and LSB-first devices read each other as 0xFF',
-            why: 'Reversing the bit order of 0xFF still gives 0xFF. The line never changes, so no setting that reinterprets the bits can matter.',
+            why: "If you reverse the bit order of 0xFF you still get 0xFF. The line never changes, so a setting that only reinterprets the bits can't make a difference.",
           },
           {
             t: 'Whether the clock is too slow for the device to recognise the command',
-            why: 'SPI peripherals are static logic clocked by SCLK. Most have no minimum clock frequency, and a slow clock does not stop MISO being driven.',
+            why: "SPI peripherals are static logic clocked by SCLK. Most have no minimum clock frequency, and a slow clock doesn't stop MISO being driven.",
           },
         ],
       },
@@ -341,15 +341,15 @@ The risk is the clock's idle level changing between transactions, since mode 0 i
           {
             t: 'CS rising ended the transaction, so the device treated what followed as a new command',
             ok: true,
-            why: 'CS frames the transaction. Most devices clear their bit counter and command decoder when it goes high.',
+            why: 'CS frames the transaction. Most devices clear their bit counter and their command decoder when it goes high, so the reply to the first command is never sent.',
           },
           {
             t: 'CS must be toggled between every byte, and the firmware toggled it too few times',
-            why: 'A few parts want that, but the usual rule is the opposite: CS stays low across command, address and data.',
+            why: 'A few parts do want that, but the usual rule is the opposite: CS stays low across the command, the address and the data.',
           },
           {
             t: 'Raising CS switches the device to the other clock mode until the next power cycle',
-            why: 'CS has no effect on polarity or phase. Its role is selection and framing.',
+            why: 'CS has no effect on polarity or phase. Its job is to select the device and frame the transaction.',
           },
         ],
       },
@@ -360,15 +360,15 @@ The risk is the clock's idle level changing between transactions, since mode 0 i
           {
             t: 'The one furthest from the controller',
             ok: true,
-            why: 'The chain is one 24-bit shift register. The first byte in is pushed along by the later ones and ends at the far end.',
+            why: 'The chain behaves as one 24-bit shift register. The first byte in gets pushed along by the bytes that follow it, and ends up at the far end.',
           },
           {
             t: 'The one nearest the controller, because it receives the first byte',
-            why: 'The nearest device holds whatever was shifted in last. Earlier bits have moved on down the chain.',
+            why: 'The nearest device does receive the first byte, but it then passes it on. It ends up holding whatever was shifted in last, because the earlier bits have moved on down the chain.',
           },
           {
             t: 'All three, since they share MOSI and latch the same data',
-            why: "In a daisy chain only the first device is connected to MOSI. The others take their input from the previous device's output.",
+            why: "In a daisy chain, only the first device is connected to MOSI. Each of the others takes its input from the previous device's output.",
           },
         ],
       },
@@ -379,15 +379,15 @@ The risk is the clock's idle level changing between transactions, since mode 0 i
           {
             t: 'Wire delay, ringing and output delay no longer fit in half a clock period',
             ok: true,
-            why: "At 20 MHz half a period is 25 ns. Long jumpers and the device's output delay can use that up, so MISO is sampled before it is valid.",
+            why: "At 20 MHz, half a clock period is 25 ns. Long jumpers and the device's output delay can use all of that up, so MISO gets sampled before it's valid.",
           },
           {
             t: 'The peripheral switches to a different clock mode above a certain speed',
-            why: "A device's mode is fixed by its design. Higher speed shrinks timing margins; it does not alter polarity or phase.",
+            why: "A device's mode is fixed by its design. Running faster shrinks the timing margins, but it doesn't change polarity or phase.",
           },
           {
             t: 'The pull-up resistors are too large for the edges to rise in time at 20 MHz',
-            why: 'SPI lines are driven push-pull in both directions, so edge speed is not set by pull-ups.',
+            why: "SPI lines are driven push-pull in both directions, so pull-ups don't set how fast the edges are.",
           },
         ],
       },
@@ -400,30 +400,43 @@ The risk is the clock's idle level changing between transactions, since mode 0 i
     title: 'CAN bus: many nodes, no controller',
     minutes: 45,
     summary:
-      'Differential dominant and recessive bits, arbitration by identifier, the frame fields, and the error handling that makes CAN dependable.',
+      "You'll learn how CAN sends dominant and recessive bits on a differential pair, how identifiers settle who transmits, what the frame fields are for, and how the error handling makes CAN dependable.",
     skills: ['proto-can-arb'],
     blocks: [
       `## What CAN is for
-**CAN** (controller area network) is a bus for many nodes on metres of cable in electrical noise, with no node in charge. Bosch designed it for vehicles and it is standardised as ISO 11898.
+Start with the problem CAN was built to solve. A vehicle has dozens of control units spread over several metres of wiring, right next to ignition coils and motors. The network that joins them has four requirements:
 
-A vehicle has dozens of control units spread over several metres of wiring, next to ignition coils and motors, and its network has four requirements. Any unit may need to report something at any moment. An urgent message, such as a brake message, must not wait behind a seat-heater message. No single unit may be a point of failure. A unit that malfunctions must not take the network down.
+- Any unit may need to report something at any moment.
+- An urgent message, such as a brake message, must not wait behind a seat-heater message.
+- No single unit may be a point of failure.
+- A unit that malfunctions must not take the network down.
 
-The other buses in this section do not meet these requirements. UART has no way to share a wire. I2C and SPI need one device in charge and reach a few tens of centimetres.
+The other buses in this section don't meet these requirements. UART has no way to share a wire. I2C and SPI need one device in charge, and they reach a few tens of centimetres.
+
+**CAN** (controller area network) is the bus that does meet them: many nodes, on metres of cable, in electrical noise, with no node in charge. Bosch designed it for vehicles, and it's standardised as ISO 11898. The rest of this lesson shows how it meets each requirement, starting with the wires.
 
 ## The physical layer
-CAN uses one twisted pair: **CAN_H** and **CAN_L**. A bit is the *difference* between them.
+CAN uses one twisted pair of wires, called **CAN_H** and **CAN_L**. A bit is the *difference* in voltage between them, and it has one of two states:
 
-- **Recessive** (logic 1): no node drives the bus. Both wires sit near 2.5 V; the difference is about 0 V.
-- **Dominant** (logic 0): a node drives CAN_H up towards 3.5 V and CAN_L down towards 1.5 V; the difference is about 2 V.
+- **Recessive** (logic 1): no node drives the bus. Both wires sit near 2.5 V, so the difference is about 0 V.
+- **Dominant** (logic 0): a node drives CAN_H up towards 3.5 V and CAN_L down towards 1.5 V, so the difference is about 2 V.
 
-If any node sends dominant, the bus is dominant, whatever the others do. That is the same **wired-AND** idea as an open-drain line, built with a differential pair so that noise picked up along the cable, which hits both wires equally, cancels at the receiver.
+The names tell you what happens when nodes disagree. If any node sends dominant, the bus is dominant, whatever the others do. That's the same **wired-AND** idea you met with open-drain lines, where any one device can pull the line low.
 
-Each end of the cable has a **120 Ω** resistor between CAN_H and CAN_L. The resistors match the cable's characteristic impedance, which stops edges reflecting from the ends, and they are what pulls the pair back together for a recessive bit. A quick check on an unpowered bus: a multimeter between CAN_H and CAN_L should read about **60 Ω** (two 120 Ω resistors in parallel). 120 Ω means one terminator is missing; 40 Ω means there is one too many.
+Here it's built with a differential pair, and there's a reason for that. Noise picked up along the cable hits both wires equally, so when the receiver takes the difference, the noise cancels.
 
-A microcontroller cannot drive this itself. Its CAN **controller** (the logic) has two ordinary logic pins, TX and RX, and you add a CAN **transceiver** chip that converts them to and from the differential pair. On Espressif chips the controller peripheral is called **TWAI** (two-wire automotive interface). On the original ESP32, the ESP32-S3, C3 and C6 it speaks classical CAN only; it too needs an external transceiver.`,
+### Termination
+Each end of the cable has a **120 Ω** resistor between CAN_H and CAN_L. These resistors do two things. They match the cable's characteristic impedance, which stops edges reflecting from the ends. They are also what pulls the pair back together for a recessive bit.
+
+That gives you a quick check on an unpowered bus. Put a multimeter between CAN_H and CAN_L, and it should read about **60 Ω**, because the two 120 Ω resistors are in parallel. If it reads 120 Ω, one terminator is missing. If it reads 40 Ω, there is one too many.
+
+### Controller and transceiver
+A microcontroller can't drive this pair itself. Its CAN **controller** (the logic that implements the protocol) has two ordinary logic pins, TX and RX. You add a CAN **transceiver** chip that converts those pins to and from the differential pair.
+
+On Espressif chips the controller peripheral is called **TWAI** (two-wire automotive interface). On the original ESP32, the ESP32-S3, C3 and C6 it speaks classical CAN only, and like any other controller it needs an external transceiver.`,
       {
         t: 'ascii',
-        caption: 'A CAN bus: a line with a terminator at each end and short stubs to each node',
+        caption: 'A CAN bus is one line with a terminator at each end and a short stub out to each node.',
         text: `        120 Ω                                                   120 Ω
    +----/\\/\\/----+                                         +----/\\/\\/----+
    |             |                                         |             |
@@ -436,18 +449,22 @@ A microcontroller cannot drive this itself. Its CAN **controller** (the logic) h
              controller     controller     controller`,
       },
       `## Messages have identifiers, not addresses
-A CAN frame is not sent *to* anyone. It carries an **identifier** that says what the message *is* ("engine speed", "door status"), and every node receives every frame and keeps the ones it cares about. The identifier is 11 bits in the base format and 29 bits in the extended format.
+On I2C you send a message to an address. CAN works differently: a CAN frame isn't sent *to* anyone. It carries an **identifier** that says what the message *is* ("engine speed", "door status"). Every node receives every frame and keeps the ones it cares about.
 
-The identifier is also the message's **priority**.
+The identifier is 11 bits in the base format and 29 bits in the extended format.
+
+The identifier has a second job: it's also the message's **priority**. To see how a number becomes a priority, we need to look at what happens when two nodes transmit at once.
 
 ## Arbitration
-Any node may start transmitting when the bus is idle. If two start in the same bit time, both transmit their identifier, most significant bit first, and **each reads the bus back while sending**.
+Any node may start transmitting when the bus is idle. So what happens if two start in the same bit time? Both transmit their identifier, most significant bit first, and **each reads the bus back while sending**. Deciding who gets the bus this way is called **arbitration**. For each bit, a node is in one of three situations:
 
-- A node that sends recessive (1) and reads recessive carries on.
-- A node that sends recessive (1) and reads **dominant (0)** knows someone else is sending a 0 there. It has lost: it stops transmitting at once and becomes a receiver.
-- A node that sends dominant always reads dominant, and carries on.
+- It sends recessive (1) and reads recessive. It carries on.
+- It sends recessive (1) and reads **dominant (0)**. Now it knows someone else is sending a 0 in that position. It has lost, so it stops transmitting at once and becomes a receiver.
+- It sends dominant. A node that sends dominant always reads dominant, so it carries on.
 
-At the first bit where the identifiers differ, the node with the 0 wins. So the **numerically lowest identifier wins**, and the winning frame is not damaged. No time is lost and nothing is retransmitted. The loser tries again when the bus is next idle.`,
+At the first bit where the identifiers differ, the node with the 0 wins, because dominant overrides recessive. So the **numerically lowest identifier wins**.
+
+Notice that the winning frame isn't damaged. The winner never saw anything on the bus other than what it sent. No time is lost and nothing is retransmitted. The loser tries again when the bus is next idle.`,
       {
         t: 'predict',
         q: 'Three nodes start transmitting at the same instant with identifiers 0x65A, 0x659 and 0x6D0. Which one wins arbitration, and at which point do the others drop out?',
@@ -455,70 +472,87 @@ At the first bit where the identifiers differ, the node with the 0 wins. So the 
           {
             t: '0x659 wins. 0x6D0 drops out first, then 0x65A at the second-to-last bit',
             ok: true,
-            why: '0x65A = 110 0101 1010, 0x659 = 110 0101 1001, 0x6D0 = 110 1101 0000. Reading from the left, 0x6D0 is first to send a 1 where the others send 0; 0x65A and 0x659 then differ at bit 1.',
+            why: "Write the identifiers in binary: 0x65A = 110 0101 1010, 0x659 = 110 0101 1001, 0x6D0 = 110 1101 0000. Reading from the left, 0x6D0 is the first to send a 1 where the others send 0, so it drops out. After that, 0x65A and 0x659 stay the same until bit 1, where they differ.",
           },
           {
             t: '0x6D0 wins, because its identifier contains the most dominant (0) bits',
-            why: 'The count of zeros is irrelevant. What decides it is who has a 0 at the first bit position, reading from the most significant end, where the identifiers differ.',
+            why: "How many zeros an identifier has doesn't matter. Read from the most significant end and find the first bit position where the identifiers differ. Whoever has a 0 there decides it.",
           },
           {
             t: '0x65A wins, because its transmitter was the first to reach the bus',
-            why: 'All three started in the same bit time, and nothing favours a sender except the bits of its identifier.',
+            why: 'All three started in the same bit time, and the only thing that favours one sender over another is the bits of its identifier.',
           },
           {
             t: 'Nobody wins; all three frames are corrupted and are retried after a random delay',
-            why: 'That is how collision-detecting networks without bitwise arbitration behave. On a wired-AND bus the lowest identifier passes through undamaged.',
+            why: "That's how collision-detecting networks without bitwise arbitration behave. On a wired-AND bus, one of the frames passes through undamaged.",
           },
         ],
         reveal:
-          'Lowest identifier wins: 0x659. Design consequence: assign low identifiers to urgent messages. Two nodes must never transmit the **same** identifier with different data, because then arbitration cannot separate them and the frames collide in the data field.',
+          "The lowest identifier wins, and here that's 0x659. This has a design consequence: you assign low identifiers to urgent messages. It also gives you a rule. Two nodes must never transmit the **same** identifier with different data, because then arbitration can't separate them and the frames collide in the data field.",
       },
       {
         t: 'widget',
         name: 'can-arbitration',
         caption:
-          'Give the nodes identifiers and step through bit by bit. At each bit, say which nodes are still transmitting before you advance.',
+          'Give the nodes identifiers and step through the arbitration bit by bit. At each bit, say which nodes are still transmitting before you advance.',
       },
-      `## The frame`,
+      `## The frame
+The identifier is only the start of a CAN frame. Here is the whole thing, field by field.`,
       {
         t: 'ascii',
-        caption: 'Classical CAN data frame, base format (11-bit identifier). Field widths in bits.',
+        caption:
+          'This is a classical CAN data frame in the base format (11-bit identifier). The second row gives each field width in bits.',
         text: `| SOF | Identifier | RTR | IDE | r0 | DLC |    Data     |   CRC   | CRC del | ACK | ACK del |  EOF  |
 |  1  |     11     |  1  |  1  | 1  |  4  | 0..64 (0-8B)|   15    |    1    |  1  |    1    |   7   |
 |<---- arbitration ----->|<--- control --->|             |<-- CRC field -->|<- ACK field ->|
 |<---------------- bit stuffing applies from SOF to the end of the CRC ---->|`,
       },
-      `- **SOF**: one dominant bit. Its falling edge synchronises every node.
-- **Identifier** and **RTR**: the arbitration field. RTR is dominant for a data frame, recessive for a remote request, so data beats a request for the same identifier.
-- **IDE**: distinguishes base from extended format. **DLC**: data length code, 0 to 8 bytes.
+      `- **SOF** (start of frame): one dominant bit. Its falling edge synchronises every node.
+- **Identifier** and **RTR**: together these are the arbitration field. RTR is dominant for a data frame and recessive for a remote request (a frame that asks for data). Since dominant wins, data beats a request for the same identifier.
+- **IDE**: tells base format from extended format. **DLC**: the data length code, 0 to 8 bytes.
 - **Data**: up to 8 bytes.
-- **CRC**: a 15-bit CRC over everything before it. Every receiver computes it too.
-- **ACK slot**: the transmitter sends recessive. **Every node that received the frame with a correct CRC drives this bit dominant.** The transmitter therefore learns that at least one node heard it. A node alone on a bus gets no ACK, counts an error, and retransmits for ever, which is a common symptom on a first bench set-up.
-- **EOF**: seven recessive bits.
+- **CRC**: a 15-bit CRC over everything before it. Every receiver computes it too, and compares.
+- **ACK slot**: the transmitter sends recessive here. **Every node that received the frame with a correct CRC drives this bit dominant.** So the transmitter learns that at least one node heard it. A node alone on a bus gets no ACK, counts an error, and retransmits for ever. That's a common symptom on a first bench set-up, and we'll come back to it.
+- **EOF** (end of frame): seven recessive bits.
 
 ### Bit stuffing
-There is no clock wire, so receivers stay aligned using the edges in the data. A long run of identical bits has no edges. CAN therefore requires the transmitter to insert a bit of the **opposite** level after every five identical bits; receivers remove it. The data 0x00 0x00 goes onto the wire as groups of five 0s each followed by a 1. This is why a CAN frame's length on the wire depends on its content, and why a run of six identical bits is illegal, which gives CAN its error signal.
+There is no clock wire, so how do receivers know where each bit starts? They stay aligned by using the edges in the data. The trouble is that a long run of identical bits has no edges.
+
+CAN's answer is **bit stuffing**. After every five identical bits, the transmitter must insert one bit of the **opposite** level, and receivers remove it again. For example, the data 0x00 0x00 goes onto the wire as groups of five 0s, each followed by a 1.
+
+Two things follow. A CAN frame's length on the wire depends on its content. And a run of six identical bits is illegal, which gives CAN its error signal.
 
 ### Errors
-Every node checks every frame for stuffing violations, CRC mismatch, wrong fixed-format bits, a missing ACK, and (when transmitting) a bit read back different from the one sent. A node that detects an error immediately sends an **error frame**: six dominant bits, a deliberate stuffing violation that destroys the frame for everyone. All nodes discard it and the transmitter sends it again automatically. Either everybody accepts a frame or nobody does.
+Every node checks every frame, looking for five kinds of error: a stuffing violation, a CRC mismatch, wrong fixed-format bits, a missing ACK, and (when it's the one transmitting) a bit read back different from the one it sent.
 
-To stop a faulty node from destroying every frame for ever, each controller keeps a **transmit error counter** and a **receive error counter**. Errors add to them, successful frames subtract. Above 127 a node becomes **error passive** and may no longer send dominant error flags; if its transmit counter exceeds 255 it goes **bus-off** and stops transmitting entirely until it is restarted. A broken node removes itself.
+A node that detects an error immediately sends an **error frame**: six dominant bits. That's a deliberate stuffing violation, and it destroys the frame for everyone. All nodes discard the frame, and the transmitter sends it again automatically. The result is that either everybody accepts a frame or nobody does.
+
+But this creates a new risk. What stops a faulty node from destroying every frame for ever? Each controller keeps a **transmit error counter** and a **receive error counter**. Errors add to them, and successful frames subtract.
+
+Above 127, a node becomes **error passive** and may no longer send dominant error flags. If its transmit counter exceeds 255, it goes **bus-off** and stops transmitting entirely until it is restarted. So a broken node removes itself from the bus, which is how CAN meets the fourth requirement from the start of the lesson.
 
 ### Bit timing, in outline
-Each bit is divided into time quanta. You configure how many quanta lie before and after the **sample point**, typically placed around 75 to 87 % of the way through the bit so that the signal has had time to travel the length of the cable and settle. All nodes must be configured for the same bit rate, and the sample points should be similar. Because arbitration needs a bit to travel to the far end and back within one bit time, bus length limits the bit rate: 1 Mbit/s is usable to a few tens of metres, 125 kbit/s to several hundred.
+Each bit is divided into small equal steps called time quanta. You configure how many quanta lie before and after the **sample point**, the moment within the bit where the node reads the bus. It's typically placed around 75 to 87 % of the way through the bit, so that the signal has had time to travel the length of the cable and settle.
 
-**CAN FD** (flexible data rate) keeps the arbitration scheme and adds two things: up to 64 data bytes per frame, and a switch to a higher bit rate for the data portion, after arbitration is over and only one node is transmitting. Classical-only controllers do not tolerate FD frames (they see the FD-specific bits as errors and destroy the frame), so check what each node supports. In ESP-IDF v6.1 only a few newer chips declare an FD-capable TWAI controller (\`SOC_TWAI_FD_SUPPORTED\` is set for the ESP32-C5 and ESP32-H4, not for the ESP32, S3, C3 or C6).`,
+All nodes must be configured for the same bit rate, and their sample points should be similar.
+
+Bus length limits the bit rate, and arbitration is the reason. For a node to read back what the others are sending, a bit has to travel to the far end and back within one bit time. In practice, 1 Mbit/s is usable to a few tens of metres, and 125 kbit/s to several hundred.
+
+### CAN FD
+**CAN FD** (flexible data rate) keeps the arbitration scheme and adds two things. A frame can carry up to 64 data bytes. And the bit rate can switch to a higher value for the data portion, after arbitration is over and only one node is transmitting.
+
+Classical-only controllers don't tolerate FD frames. They see the FD-specific bits as errors and destroy the frame, so check what each node supports. In ESP-IDF v6.1 only a few newer chips declare an FD-capable TWAI controller (\`SOC_TWAI_FD_SUPPORTED\` is set for the ESP32-C5 and ESP32-H4, not for the ESP32, S3, C3 or C6).`,
       {
         t: 'exercise',
         prompt:
           'A classical CAN data frame with 8 data bytes has 111 bits including the 3-bit gap that must follow it, before any stuff bits. At 500 kbit/s, how many microseconds does it occupy the bus (ignoring stuff bits)?',
         hints: [
-          'How long does one bit last at this bit rate?',
-          'One bit at 500 kbit/s lasts 1 / 500 000 s = 2 µs.',
-          '111 bits × 2 µs.',
+          'Start with one bit. How long does it last at this bit rate?',
+          'At 500 kbit/s, one bit lasts 1 / 500 000 s = 2 µs.',
+          'The frame is 111 bits, so multiply: 111 bits × 2 µs.',
         ],
         solution:
-          '111 × 2 µs = **222 µs**. Stuff bits can add up to roughly 20 % in the worst case. So a 500 kbit/s bus carries at most about 4000 full frames per second, and a low-priority message waits behind every higher-priority one: worst-case latency is a system design calculation, not a property of one node.',
+          "One bit lasts 2 µs, so the frame takes 111 × 2 µs = **222 µs**. Stuff bits can add up to roughly 20 % in the worst case. Turn that around and you get the capacity of the bus: at 500 kbit/s it carries at most about 4000 full frames per second. A low-priority message also has to wait behind every higher-priority one. So worst-case latency is something you calculate for the whole system. You can't read it off one node.",
         answer: { type: 'number', value: 222, tol: 2, unit: 'µs' },
       },
       {
@@ -529,12 +563,12 @@ Each bit is divided into time quanta. You configure how many quanta lie before a
 
 The first bit is SOF. What is the 11-bit identifier? Answer in hex (for example 0x123).`,
         hints: [
-          'Receivers do not see the identifier directly: the transmitter has inserted extra bits according to one rule. Where in this sequence does that rule fire?',
-          'After five identical bits in a row the next bit is a stuff bit of the opposite level and carries no data. Bits 3 to 7 here are five 1s, so the 0 after them must be removed. (SOF counts towards a run too, but here the run it starts is only two bits long.)',
-          'Drop SOF and the stuff bit. The remaining bits, most significant first, are 0 1 1 1 1 1 0 0 1 0 1. Group them 011 1110 0101.',
+          "Receivers don't see the identifier directly, because the transmitter has inserted extra bits according to one rule. Where in this sequence does that rule fire?",
+          'After five identical bits in a row, the next bit is a stuff bit of the opposite level, and it carries no data. Bits 3 to 7 here are five 1s, so the 0 after them has to be removed. (SOF counts towards a run too, but here the run it starts is only two bits long.)',
+          'Drop SOF and the stuff bit. The bits that remain, most significant first, are 0 1 1 1 1 1 0 0 1 0 1. Group them as 011 1110 0101 and convert to hex.',
         ],
         solution:
-          'Remove SOF: `0 1 1 1 1 1 0 0 0 1 0 1`. The five consecutive 1s are followed by a stuff bit (the first 0 after them); delete it: `0 1 1 1 1 1 0 0 1 0 1`. Read most significant bit first: 011 1110 0101 = **0x3E5**. Reading the first eleven bits after SOF without de-stuffing gives 0x3E2, a different message, which is why you cannot decode CAN by counting bit positions, and why a decoder needs the exact bit rate to know how many bits a long run contains.',
+          "First remove SOF, which leaves `0 1 1 1 1 1 0 0 0 1 0 1`. The five consecutive 1s are followed by a stuff bit (the first 0 after them), so delete it: `0 1 1 1 1 1 0 0 1 0 1`. Now read most significant bit first: 011 1110 0101 = **0x3E5**.\n\nIf you read the first eleven bits after SOF without de-stuffing, you get 0x3E2, which is a different message. That's why you can't decode CAN by counting bit positions. It's also why a decoder needs the exact bit rate: without it, it can't tell how many bits a long run contains.",
         answer: {
           type: 'text',
           accept: ['^\\s*(0x)?3e5\\s*$'],
@@ -547,7 +581,7 @@ The first bit is SOF. What is the 11-bit identifier? Answer in hex (for example 
         lang: 'c',
         status: 'idf-checked',
         caption:
-          "Sending one classical CAN frame with ESP-IDF's TWAI node driver (every call, type and field checked against the ESP-IDF v6.1 headers esp_twai.h and esp_twai_onchip.h; not compiled as a whole and not run on a board)",
+          "Sending one classical CAN frame with ESP-IDF's TWAI node driver. Every call, type and field was checked against the ESP-IDF v6.1 headers esp_twai.h and esp_twai_onchip.h, but the code was not compiled as a whole and not run on a board.",
         code: String.raw`#include "esp_twai.h"
 #include "esp_twai_onchip.h"
 
@@ -582,27 +616,27 @@ esp_err_t can_send_speed(uint16_t rpm)
         explain: [
           {
             lines: '9',
-            md: "TX and RX are the logic-level pins that go to the **transceiver**, not to the bus. The pin numbers are examples; choose them from your board's pin table.",
+            md: "TX and RX are the logic-level pins. They go to the **transceiver**, and the transceiver connects to the bus. The pin numbers here are examples, so choose yours from your board's pin table.",
           },
           {
             lines: '10',
-            md: 'Bit rate and sample point (800 per mille = 80 % of the bit). The driver works out the time quanta. Every node on the bus must use the same bit rate.',
+            md: 'This sets the bit rate and the sample point (800 per mille = 80 % of the way through the bit). The driver works out the time quanta for you. Every node on the bus must use the same bit rate.',
           },
           {
             lines: '11',
-            md: 'With -1 the controller retries a frame for ever, as the CAN standard describes. This is the setting that produces the "one node on the bench" symptom below; `.flags.enable_self_test = 1` makes the controller not require an ACK, for a single-node first test.',
+            md: 'With -1 the controller retries a frame for ever, as the CAN standard describes. This is the setting that produces the "one node on the bench" symptom below. For a first test with a single node, `.flags.enable_self_test = 1` makes the controller not require an ACK.',
           },
           {
             lines: '22',
-            md: 'A base-format (11-bit) data frame: `ide` and `rtr` are left at 0. The identifier 0x123 is also the priority of this message in arbitration.',
+            md: 'This is a base-format (11-bit) data frame, so `ide` and `rtr` are left at 0. Remember that the identifier 0x123 is also the priority of this message in arbitration.',
           },
           {
             lines: '20-21, 28',
-            md: 'The driver does not copy the frame. It keeps the pointers and sends from an interrupt, so the frame and its data buffer must stay valid until the transmission has finished. That is why both are `static` here; a frame on the stack of a function that returns early would be read after it has gone.',
+            md: "The driver doesn't copy the frame. It keeps the pointers and sends from an interrupt, so the frame and its data buffer must stay valid until the transmission has finished. That's why both are `static` here. If the frame lived on the stack of a function that returned early, the driver would read it after it had gone.",
           },
           {
             lines: '30',
-            md: 'Blocks until the queue is empty, which means the frame was acknowledged by another node (or the time ran out). `ESP_ERR_TIMEOUT` here on a bench with a single node is the missing ACK, not a software bug.',
+            md: "This call blocks until the queue is empty, which means the frame was acknowledged by another node (or the time ran out). If you get `ESP_ERR_TIMEOUT` here on a bench with a single node, that's the missing ACK. Your software is fine.",
           },
         ],
       },
@@ -610,25 +644,31 @@ esp_err_t can_send_speed(uint16_t rpm)
         t: 'callout',
         kind: 'mistake',
         title: 'One node on the bench',
-        md: "A single CAN node, correctly wired and terminated, appears broken: it transmits the same frame over and over and its error counter climbs. Nothing is wrong. Nobody is there to fill the ACK slot. Add a second node (a USB-CAN adapter in normal, not listen-only, mode counts), or use the controller's self-test or no-ACK mode for a first check. The opposite mistake is leaving an analyser in normal mode on someone else's bus, where it acknowledges frames that would otherwise have gone unacknowledged; use listen-only mode to observe.",
+        md: "A single CAN node, correctly wired and terminated, looks broken. It transmits the same frame over and over, and its error counter climbs. Nothing is wrong with it. Nobody is there to fill the ACK slot.\n\nTo fix that, add a second node. A USB-CAN adapter counts, as long as it's in normal mode and not listen-only mode. Or use the controller's self-test or no-ACK mode for a first check.\n\nThe opposite mistake is leaving an analyser in normal mode on someone else's bus. There it acknowledges frames that would otherwise have gone unacknowledged. When you only want to observe, use listen-only mode.",
       },
       {
         t: 'callout',
         kind: 'security',
         title: 'CAN has no notion of who sent a frame',
-        md: 'Any node can transmit any identifier, and receivers have no way to tell. The CRC detects accidental corruption only. A node that is compromised, or a device plugged into the bus, can impersonate any message, and can also force another node bus-off by corrupting its frames. Authenticity has to be added above CAN with a message authentication code and a freshness counter; the security section covers how. Experiment only on a bench network you own.',
+        md: "Any node can transmit any identifier, and receivers have no way to tell who did. The CRC detects accidental corruption only.\n\nSo a node that is compromised, or a device plugged into the bus, can impersonate any message. It can also force another node bus-off by corrupting its frames.\n\nAuthenticity has to be added above CAN, with a message authentication code and a freshness counter. The security section covers how. Experiment only on a bench network you own.",
       },
-      `## A harder case
-Example: a three-node bus works on the bench with 30 cm of wire and no termination at all. Installed in a machine with 25 m of cable, it produces bursts of error frames at 500 kbit/s but runs at 125 kbit/s.
+      `## A harder case: it works on the bench but not in the machine
+Here's a fault that uses most of this lesson. A three-node bus works on the bench with 30 cm of wire and no termination at all. Installed in a machine with 25 m of cable, it produces bursts of error frames at 500 kbit/s, but it runs at 125 kbit/s. Why?
 
-On 30 cm the reflections from the unterminated ends die away within a fraction of a bit, and the transceivers' internal biasing is enough to return the bus to recessive. Over 25 m an edge takes on the order of 125 ns each way, reflections arrive well into the bit, and without the terminators the recessive level recovers slowly. At 125 kbit/s (8 µs bits) the sample point is still after the mess; at 500 kbit/s (2 µs) it is not. The fix is two 120 Ω terminators at the two physical ends, verified with the 60 Ω measurement, and not a lower bit rate.`,
+Start with the bench. On 30 cm, the reflections from the unterminated ends die away within a fraction of a bit, and the transceivers' internal biasing is enough to return the bus to recessive.
+
+Now the machine. Over 25 m, an edge takes on the order of 125 ns each way. Reflections arrive well into the bit, and without the terminators the recessive level recovers slowly.
+
+Whether that matters depends on the bit time. At 125 kbit/s a bit lasts 8 µs, and the sample point still comes after the mess has settled. At 500 kbit/s a bit lasts 2 µs, and it doesn't.
+
+Running slower hides the fault, but it isn't the fix. The fix is two 120 Ω terminators at the two physical ends of the cable, verified with the 60 Ω measurement.`,
       {
         t: 'refs',
         items: [
           {
             title: 'ESP-IDF: TWAI driver (docs source)',
             url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/twai.rst',
-            note: "Espressif's CAN-compatible controller; transceiver wiring, bit timing, error states.",
+            note: "Covers Espressif's CAN-compatible controller: transceiver wiring, bit timing and error states.",
           },
         ],
       },
@@ -641,15 +681,15 @@ On 30 cm the reflections from the unterminated ends die away within a fraction o
           {
             t: '0x0F0 wins at the first differing bit; 0x120 retries later; no frame is damaged',
             ok: true,
-            why: '0x0F0 has a 0 in the bit worth 0x100 where 0x120 has a 1. Dominant overrides recessive, and the node that sent recessive withdraws.',
+            why: 'Look at the bit worth 0x100: 0x0F0 has a 0 there and 0x120 has a 1. Dominant overrides recessive, so the node that sent recessive sees a 0 on the bus and withdraws.',
           },
           {
             t: '0x120 wins, because higher identifiers carry higher priority on the bus',
-            why: 'Priority follows the electrical rule that a dominant 0 overrides a recessive 1, so smaller numbers win.',
+            why: 'Priority comes from the electrical rule that a dominant 0 overrides a recessive 1. That rule favours smaller numbers, and 0x120 is the larger one.',
           },
           {
             t: 'Both frames are destroyed in the collision and both nodes retransmit after a delay',
-            why: 'Destruction is what happens on buses without bitwise arbitration. Here the losing node stops before it has disturbed any bit of the winner.',
+            why: "That's what happens on buses without bitwise arbitration. Here the losing node stops before it has disturbed any bit of the winner.",
           },
         ],
       },
@@ -660,15 +700,15 @@ On 30 cm the reflections from the unterminated ends die away within a fraction o
           {
             t: 'Only one termination resistor is present',
             ok: true,
-            why: 'Two 120 Ω terminators in parallel read 60 Ω. A reading of 120 Ω means one of them is missing.',
+            why: 'Two 120 Ω terminators in parallel read 60 Ω. If the meter reads 120 Ω, one of them is missing.',
           },
           {
             t: 'The bus is correctly terminated with the standard 120 Ω',
-            why: 'Correct termination is two resistors, one at each end, and they are in parallel as seen by the meter.',
+            why: 'Correct termination is two resistors, one at each end, and the meter sees them in parallel. Work out what two 120 Ω resistors in parallel would read.',
           },
           {
             t: 'There is a short between the two wires somewhere along the cable',
-            why: 'A short would read close to 0 Ω, not the value of a single terminator.',
+            why: 'A short would read close to 0 Ω. This reading is exactly the value of a terminator.',
           },
         ],
       },
@@ -679,15 +719,15 @@ On 30 cm the reflections from the unterminated ends die away within a fraction o
           {
             t: 'To guarantee enough edges for receivers to stay synchronised',
             ok: true,
-            why: 'Receivers re-align on transitions. Without stuffing, a long run of equal bits would let their timing drift.',
+            why: 'Receivers re-align their timing on transitions. Without stuffing, a long run of equal bits would give them no transitions, and their timing would drift.',
           },
           {
             t: 'To pad every frame to the same length so that timing is predictable',
-            why: 'Stuffing makes frame length depend on content. It does the opposite of equalising lengths.',
+            why: 'Stuffing makes the length of a frame depend on its content, which is the opposite of making every frame the same length.',
           },
           {
             t: 'To add redundancy from which a receiver can correct a damaged bit',
-            why: 'Stuff bits carry no information about the data. Detection comes from the CRC and from stuffing-rule violations; nothing in CAN corrects errors.',
+            why: 'Stuff bits carry no information about the data. CAN detects errors using the CRC and violations of the stuffing rule, and nothing in CAN corrects them.',
           },
         ],
       },
@@ -698,15 +738,15 @@ On 30 cm the reflections from the unterminated ends die away within a fraction o
           {
             t: 'It retransmits the frame continuously: nobody fills the ACK slot',
             ok: true,
-            why: 'The transmitter needs at least one receiver to drive the ACK bit dominant. Without it the frame counts as failed and is sent again.',
+            why: 'The transmitter needs at least one receiver to drive the ACK bit dominant. Without that, the frame counts as failed and is sent again.',
           },
           {
             t: 'It sends the frame once and reports success, since nothing collided with it',
-            why: 'Success requires an acknowledgement from another node. A lone transmitter never gets one.',
+            why: 'For a frame to succeed, another node has to acknowledge it. A transmitter on its own never gets that acknowledgement.',
           },
           {
             t: 'It goes bus-off after the first frame because the error counter overflows',
-            why: "Missing acknowledgements make the node error passive, but by the standard's rules that particular error then stops increasing the counter, so it keeps retrying instead.",
+            why: "Missing acknowledgements do make the node error passive. But by the standard's rules, that particular error then stops increasing the counter, so the node never reaches bus-off this way.",
           },
         ],
       },
@@ -717,15 +757,15 @@ On 30 cm the reflections from the unterminated ends die away within a fraction o
           {
             t: 'Its TX and RX are logic-level pins; a transceiver makes the differential levels',
             ok: true,
-            why: "The controller implements the protocol. Driving and sensing the differential pair, with its fault tolerance, is the transceiver's job.",
+            why: "The controller implements the protocol. Driving and sensing the differential pair, with the fault tolerance that needs, is the transceiver's job.",
           },
           {
             t: 'The controller cannot generate the CRC and stuff bits without a transceiver',
-            why: 'CRC, stuffing, arbitration and error handling are all done by the controller logic. The transceiver is purely electrical.',
+            why: 'The CRC, stuffing, arbitration and error handling are all done by the controller logic. The transceiver is purely electrical.',
           },
           {
             t: 'It can be, using two open-drain GPIOs with pull-ups as CAN_H and CAN_L',
-            why: 'Open-drain pins give a single-ended wired-AND, not a differential pair with the voltage levels and common-mode range other CAN nodes expect.',
+            why: "Open-drain pins give you a single-ended wired-AND. Other CAN nodes expect a differential pair with particular voltage levels and common-mode range, and two GPIOs don't provide that.",
           },
         ],
       },
@@ -736,15 +776,15 @@ On 30 cm the reflections from the unterminated ends die away within a fraction o
           {
             t: 'Its transmit error counter rises until the controller goes bus-off',
             ok: true,
-            why: 'Fault confinement is built into every controller: persistent errors take the node itself off the bus.',
+            why: 'This is called fault confinement, and it is built into every controller: if the errors persist, the node takes itself off the bus.',
           },
           {
             t: 'The other nodes detect the faulty node and vote to disconnect it from the bus',
-            why: 'No node has authority over another and there is no such message. Each controller judges only itself, using its own counters.',
+            why: 'No node has authority over another, and CAN has no message for this. Each controller judges only itself, using its own counters.',
           },
           {
             t: 'The termination resistors absorb the energy of the faulty frames',
-            why: 'Terminators are passive parts that prevent reflections. They have no effect on which frames are sent.',
+            why: 'Terminators are passive parts whose job is to prevent reflections. They have no effect on which frames are sent.',
           },
         ],
       },
@@ -757,21 +797,25 @@ On 30 cm the reflections from the unterminated ends die away within a fraction o
     title: 'USB fundamentals',
     minutes: 40,
     summary:
-      'Enough USB to understand what happens when you plug a board in, and why it shows up as the device node it does.',
+      "This lesson gives you enough USB to understand what happens when you plug a board in, and why it shows up under the device name it does.",
     skills: ['proto-usb-enum'],
     blocks: [
       `## What USB is, at overview depth
-USB connects a host computer to devices that describe themselves to it, and the host's operating system chooses a driver from that description. It is far more complex than the other buses here, and it is rarely implemented from scratch. This lesson gives the model at overview depth: enough to read \`lsusb\` output, pick a device class, and debug a board that does not appear.
+You've plugged a development board into a PC many times by now. Here's a puzzle from that everyday act. On Linux, an ESP32 board appears as \`/dev/ttyUSB0\`. An ESP32-S3 board appears as \`/dev/ttyACM0\`. A third board doesn't appear at all until you install a driver. All three are "USB serial", so why do they look different to the host?
 
-Devices with the same function can appear to the host in different ways. For example, on Linux an ESP32 board appears as \`/dev/ttyUSB0\`, an ESP32-S3 board appears as \`/dev/ttyACM0\`, and a third board does not appear at all until a driver is installed, although all three are "USB serial". The descriptors each device returns explain the difference and identify what a device is.
+The answer is in how USB works. USB connects a host computer to devices that describe themselves to it, and the host's operating system chooses a driver from that description. The descriptions are called **descriptors**. The descriptors each device returns explain the difference between those three boards, and they identify what a device is.
+
+USB is far more complex than the other buses in this section, and it's rarely implemented from scratch. So this lesson gives you the model at overview depth: enough to read \`lsusb\` output, pick a device class, and debug a board that doesn't appear.
 
 ## One host, many devices
-USB is strictly **host-driven**. The host (your PC) starts every transfer; a device speaks only when asked. There is no arbitration because there is never anyone to arbitrate with: the host polls. Hubs fan the bus out into a tree with the host at the root. A device cannot talk to another device.
+USB is strictly **host-driven**. The host (your PC) starts every transfer, and a device speaks only when asked. Compare that with CAN, where nodes compete for the bus. USB has no arbitration, because there is never anyone to arbitrate with: the host polls each device in turn.
+
+Hubs fan the bus out into a tree with the host at the root. A device can't talk to another device.
 
 (USB On-The-Go and USB-C role swapping let one port play either role, but at any moment one end is the host.)
 
 ## The wires
-A USB 2.0 cable has four conductors: **VBUS** (5 V from the host), **GND**, and a twisted pair **D+** and **D−** carrying half-duplex differential data.
+A USB 2.0 cable has four conductors: **VBUS** (5 V from the host), **GND**, and a twisted pair called **D+** and **D−**. The pair carries differential data, and it's half duplex: one end sends at a time. USB 2.0 defines three speeds:
 
 | Speed name | Bit rate | Typical use |
 |---|---|---|
@@ -779,13 +823,18 @@ A USB 2.0 cable has four conductors: **VBUS** (5 V from the host), **GND**, and 
 | Full speed | 12 Mbit/s | serial adapters, most microcontrollers |
 | High speed | 480 Mbit/s | storage, cameras, logic analysers |
 
-USB 3.x adds further pairs for much higher rates and falls back to these on the original pair.
+USB 3.x adds further pairs for much higher rates, and falls back to these speeds on the original pair.
 
-A device announces itself with a 1.5 kΩ **pull-up**: on D+ for full speed, on D− for low speed. With nothing attached, the host's pull-down resistors hold both lines low. The host sees one line rise and knows that a device is present and what speed it is. If your custom board is invisible to the PC, that pull-up (often inside the MCU and enabled by software) is the first suspect, followed by D+ and D− being swapped.
+### How the host notices a device
+If the host starts everything, how does it find out that you plugged something in? With nothing attached, the host's pull-down resistors hold both data lines low. A device announces itself with a 1.5 kΩ **pull-up**: on D+ for full speed, on D− for low speed. The host sees one line rise, and from that it knows a device is present and what speed it is.
 
-There is no clock wire. Like CAN, USB recovers timing from the data and uses bit stuffing (after six 1s) to guarantee transitions.
+This matters when you debug. If your custom board is invisible to the PC, that pull-up is the first suspect, because it's often inside the MCU and enabled by software. The second suspect is D+ and D− being swapped.
+
+There is no clock wire. Like CAN, USB recovers timing from the data, and it uses bit stuffing (after six 1s) to guarantee transitions.
 
 ## Enumeration: what happens when you plug in
+Once the host has seen the pull-up, it goes through a fixed sequence to find out what the device is and get it ready. This sequence is called **enumeration**:
+
 1. The host detects the pull-up and **resets** the port. The device now answers at **address 0**.
 2. The host asks address 0 for the first part of the **device descriptor**.
 3. The host assigns a unique **address** (1 to 127) with a Set Address request.
@@ -793,18 +842,22 @@ There is no clock wire. Like CAN, USB recovers timing from the data and uses bit
 5. The operating system uses those descriptors to choose a driver.
 6. The host selects a configuration (Set Configuration). The device is now usable.
 
-If any step fails, Linux logs something like "device descriptor read error" in \`dmesg\`. That message means the electrical link or the device's firmware failed in step 2, before any driver was involved.
+If any step fails, Linux logs something like "device descriptor read error" in \`dmesg\`. That particular message means the electrical link or the device's firmware failed in step 2, before any driver was involved. Knowing the steps tells you where to look.
 
 ## Descriptors
-Descriptors are small data structures the device returns to describe itself:
+Descriptors are small data structures that the device returns to describe itself. They nest, from the whole device down to a single data pipe:
 
-- **Device descriptor**: USB version, **vendor ID (VID)** and **product ID (PID)**, device class, number of configurations. \`lsusb\` prints the VID:PID pair.
-- **Configuration descriptor**: power requirement, number of interfaces.
+- **Device descriptor**: the USB version, the **vendor ID (VID)** and **product ID (PID)**, the device class and the number of configurations. \`lsusb\` prints the VID:PID pair.
+- **Configuration descriptor**: the power requirement and the number of interfaces.
 - **Interface descriptor**: one *function* of the device, with a **class**, subclass and protocol code. A device with several interfaces is a **composite device**: one cable, several functions.
-- **Endpoint descriptor**: one data pipe: its number, direction, transfer type and maximum packet size.
+- **Endpoint descriptor**: one data pipe, with its number, direction, transfer type and maximum packet size.
 
 ## Endpoints and transfer types
-An **endpoint** is a numbered buffer in the device. Directions are named from the host's point of view: **IN** is device-to-host, **OUT** is host-to-device. Endpoint 0 always exists and carries control requests.
+The last descriptor in that list needs explaining. An **endpoint** is a numbered buffer in the device, and all data moves through endpoints.
+
+Directions are named from the host's point of view: **IN** is device-to-host, and **OUT** is host-to-device. That holds even when you're writing device firmware, where "IN" means the data you send. Endpoint 0 always exists and carries control requests.
+
+Each endpoint uses one of four transfer types, and they differ in what they guarantee:
 
 | Transfer type | Guarantees | Used for |
 |---|---|---|
@@ -813,28 +866,39 @@ An **endpoint** is a numbered buffer in the device. Directions are named from th
 | **Interrupt** | reliable, polled at a guaranteed maximum interval | keyboards, mice, status notifications |
 | **Isochronous** | guaranteed bandwidth, **no retry** on error | audio, video |
 
-"Interrupt" is a misnomer: the device cannot interrupt anyone. The host promises to ask often enough.
+The name "interrupt" is misleading if you're thinking of the interrupts from earlier in the course. The device can't interrupt anyone. What the host does is promise to ask often enough.
 
 ## Device classes
-A **class** is a standard protocol on top of USB, so that one generic driver in the operating system works for every conforming device:
+If every USB device needed its own driver, plugging things in would be much more painful than it is. A **class** is a standard protocol on top of USB, so that one generic driver in the operating system works for every device that conforms to it. These are the classes you'll meet most:
 
 - **CDC-ACM** (communications device class, abstract control model): a virtual serial port. Linux binds its \`cdc_acm\` driver and creates \`/dev/ttyACM0\`.
-- **HID** (human interface device): keyboards, mice, game controllers, and any device that exchanges small reports. No driver install on any OS, which also makes it popular for custom devices.
+- **HID** (human interface device): keyboards, mice, game controllers, and any device that exchanges small reports. It needs no driver install on any OS, which also makes it popular for custom devices.
 - **MSC** (mass storage class): the device looks like a disk.
 - **DFU** (device firmware upgrade): a standard way to download firmware over USB, used by many bootloaders.
-- **Vendor-specific** (class 0xFF): no standard; needs the vendor's driver.
+- **Vendor-specific** (class 0xFF): there's no standard, so it needs the vendor's driver.
 
 ## Why one board is ttyUSB0 and another is ttyACM0
-Many development boards do not connect the MCU to USB at all. They carry a separate **USB-to-UART bridge** chip (families such as CP210x, CH340 and FT232). The bridge uses a **vendor-specific** protocol; Linux has a driver for each family under its "USB serial" framework, and those drivers create **\`/dev/ttyUSB*\`**. Behind the bridge is a real UART with a real baud rate, wired to the MCU's UART0, and usually two of the bridge's modem-control outputs (DTR and RTS) are wired to the reset and boot-mode pins so the flashing tool can put the chip into its bootloader.
+We now have what we need to answer the puzzle from the start of the lesson.
 
-Other chips have a USB device controller inside and present a **CDC-ACM** interface themselves, so they appear as **\`/dev/ttyACM*\`**. The ESP32-S3, C3 and C6 contain a fixed-function **USB Serial/JTAG controller** that provides a CDC-ACM console, flashing and JTAG debugging over one cable (on the ESP32-S3 its D+ and D− are GPIO20 and GPIO19). There is no UART in that path at all: the "baud rate" you select is ignored, because bytes travel in USB packets. The original ESP32 has no USB hardware, which is why its boards always carry a bridge. The ESP32-S3 additionally has a USB OTG controller on which your firmware can implement its own device classes.
+### Boards with a bridge chip
+Many development boards don't connect the MCU to USB at all. They carry a separate **USB-to-UART bridge** chip (families such as CP210x, CH340 and FT232). The bridge uses a **vendor-specific** protocol. Linux has a driver for each family under its "USB serial" framework, and those drivers create **\`/dev/ttyUSB*\`**.
 
-The device name identifies the driver, and the driver identifies the hardware. These commands show both:`,
+Behind the bridge is a real UART with a real baud rate, wired to the MCU's UART0. Usually two of the bridge's modem-control outputs (DTR and RTS) are also wired to the reset and boot-mode pins, so that the flashing tool can put the chip into its bootloader.
+
+### Chips with USB built in
+Other chips have a USB device controller inside and present a **CDC-ACM** interface themselves, so they appear as **\`/dev/ttyACM*\`**.
+
+The ESP32-S3, C3 and C6 contain a fixed-function **USB Serial/JTAG controller**. It provides a CDC-ACM console, flashing and JTAG debugging over one cable (on the ESP32-S3 its D+ and D− are GPIO20 and GPIO19). There is no UART anywhere in that path. The "baud rate" you select is ignored, because the bytes travel in USB packets.
+
+The original ESP32 has no USB hardware, which is why its boards always carry a bridge. The ESP32-S3 additionally has a USB OTG controller, on which your firmware can implement its own device classes.
+
+So the device name identifies the driver, and the driver identifies the hardware. These commands show you both:`,
       {
         t: 'code',
         lang: 'bash',
         status: 'reviewed',
-        caption: 'Identifying a USB serial device on Linux (standard tools; output depends on your hardware)',
+        caption:
+          'Identifying a USB serial device on Linux. These are standard tools, and the output you get depends on your hardware.',
         code: String.raw`lsusb                          # one line per device: bus, address, VID:PID, name
 sudo dmesg --follow            # leave running, then plug the board in
 lsusb -v -d 303a:              # full descriptors for devices with this vendor ID

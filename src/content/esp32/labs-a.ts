@@ -816,66 +816,70 @@ You'd have found this out in the pin table in the datasheet, or in the ESP-IDF G
 | Read-back | Monitor output, final program | written and read values equal |
 | Low level | DC volts on GPIO18 while the LED is off (lengthen the delay to 5 s to catch it) | under 0.1 V |
 
-**With a logic analyser** (any 8-channel USB analyser with PulseView): channel 0 on GPIO18, ground clip on GND, sample at 1 MHz for 5 s. You should see a square wave with 500 ms high and 500 ms low. Measure the period with the cursors. It will be a whole number of 10 ms ticks plus the time the log line takes; note how far it is from exactly 1.000 s and explain the difference.`,
+**If you have a logic analyser** (any 8-channel USB analyser with PulseView will do): put channel 0 on GPIO18 and the ground clip on GND, and sample at 1 MHz for 5 s. You should see a square wave with 500 ms high and 500 ms low.
+
+Measure the period with the cursors. It will be a whole number of 10 ms ticks plus the time the log line takes. Note how far it is from exactly 1.000 s, and explain the difference.`,
     {
       t: 'callout',
       kind: 'hw',
-      md: `A multimeter on DC volts shows the *average* of a fast-changing signal. For this 1 Hz blink it will swing visibly between two values. Remember this in project 3, where the same average becomes useful.`,
+      md: `A multimeter on DC volts shows the *average* of a fast-changing signal. This blink is only 1 Hz, so the reading will swing visibly between two values. Keep that in mind for project 3, where the same averaging becomes useful.`,
     },
   ],
   troubleshooting: [
     {
       symptom: '`idf.py flash` ends with "Failed to connect" or keeps printing `Connecting.....`',
       cause:
-        'The chip did not enter the ROM serial bootloader, the cable is charge-only, or the wrong port was chosen.',
-      fix: 'Hold BOOT while it connects; try another cable; list ports before and after plugging in to find the right one. On Linux, check that your user is in the group that owns the serial device.',
+        "The chip didn't enter the ROM serial bootloader, or the cable is a charge-only one with no data wires, or you chose the wrong port.",
+      fix: 'Hold BOOT while it connects. Try another cable. To find the right port, list the ports before and after you plug the board in and see which one appears. On Linux, check that your user is in the group that owns the serial device.',
     },
     {
-      symptom: 'Monitor shows unreadable characters',
-      cause: 'Baud rate mismatch between the monitor and the console UART, or a board with a non-default crystal.',
-      fix: 'Use `idf.py monitor` (it reads the baud rate from the project configuration). If only the very first ROM lines are garbled, the crystal frequency setting in menuconfig does not match the board.',
-    },
-    {
-      symptom: 'LED never lights, log looks right',
-      cause: 'LED reversed, wrong breadboard row, or the jumper is on a different DevKit pin than GPIO18.',
-      fix: 'Repeat the step 3 test with the lead on 3V3. Then measure GPIO18 to GND: if it toggles 0/3.3 V the fault is after the pin; if not, you are on the wrong pin.',
-    },
-    {
-      symptom: 'LED is on but very dim',
+      symptom: 'The monitor shows unreadable characters',
       cause:
-        'Resistor is 33 kΩ or 330 kΩ instead of 330 Ω (colour bands misread), or the LED is a high-V_f colour (blue, white) with little headroom from 3.3 V.',
-      fix: 'Measure the resistor with the multimeter out of circuit. For blue/white LEDs, recalculate with V_f ≈ 3 V: very little voltage is left for the resistor.',
+        "The monitor and the console UART aren't using the same baud rate, or the board has a non-default crystal.",
+      fix: "Use `idf.py monitor`, which reads the baud rate from the project configuration. If only the very first ROM lines are garbled, the crystal frequency setting in menuconfig doesn't match the board.",
+    },
+    {
+      symptom: 'The LED never lights, but the log looks right',
+      cause:
+        'The LED is in backwards, a lead is in the wrong breadboard row, or the jumper is on a different DevKit pin than GPIO18.',
+      fix: "Repeat the step 3 test with the lead on 3V3. Then measure GPIO18 to GND. If it toggles between 0 and 3.3 V, the fault is after the pin. If it doesn't, you're on the wrong pin.",
+    },
+    {
+      symptom: 'The LED is on but very dim',
+      cause:
+        'The resistor is 33 kΩ or 330 kΩ and not 330 Ω (the colour bands are easy to misread), or the LED is a high-V_f colour (blue, white) that has little headroom from 3.3 V.',
+      fix: 'Take the resistor out of the circuit and measure it with the multimeter. For blue or white LEDs, redo the calculation with V_f ≈ 3 V. You will find that very little voltage is left for the resistor.',
     },
     {
       symptom:
-        'Board reboots in a loop; log shows `gpio: GPIO can only be used as input mode` or `gpio: GPIO_PIN mask error` and then `abort()`',
+        'The board reboots in a loop, and the log shows `gpio: GPIO can only be used as input mode` or `gpio: GPIO_PIN mask error` and then `abort()`',
       cause:
-        '`gpio_config` rejected the request: an input-only pin used as an output, or a mask bit for a pin that does not exist on this chip.',
-      fix: 'Read the error line; pick a valid output pin for your chip and check that the mask is `1ULL << pin`.',
+        "`gpio_config` rejected the request. Either you used an input-only pin as an output, or the mask has a bit set for a pin that doesn't exist on this chip.",
+      fix: 'Read the error line, because it says which of the two it is. Pick a valid output pin for your chip and check that the mask is `1ULL << pin`.',
     },
     {
       symptom: '`task_wdt: Task watchdog got triggered` every few seconds',
-      cause: 'A loop in your task never blocks, so the idle task is starved.',
-      fix: 'Use `vTaskDelay` (or block on a queue) inside every infinite loop.',
+      cause: 'A loop in your task never blocks, so the idle task never gets to run.',
+      fix: 'Call `vTaskDelay` (or block on a queue) inside every infinite loop.',
     },
     {
-      symptom: 'Board will not boot or flash once the LED is connected',
+      symptom: "The board won't boot or flash once the LED is connected",
       cause:
-        'The LED is on a strapping pin (GPIO0, 2, 5, 12 or 15 on the original ESP32) and its load changes the level sampled at reset.',
-      fix: 'Move the LED to a non-strapping pin such as GPIO18.',
+        'The LED is on a strapping pin (GPIO0, 2, 5, 12 or 15 on the original ESP32), and its load changes the level the chip samples at reset.',
+      fix: 'Move the LED to a pin that is not a strapping pin, such as GPIO18.',
     },
     {
-      symptom: 'Read-back is always 0',
-      cause: 'Pin configured `GPIO_MODE_OUTPUT`, so its input buffer is off.',
+      symptom: 'The read-back is always 0',
+      cause: 'The pin is configured as `GPIO_MODE_OUTPUT`, so its input buffer is off.',
       fix: 'Use `GPIO_MODE_INPUT_OUTPUT` if you need to read the pin.',
     },
   ],
-  challenge: `**Morse beacon with a measured power budget.** No solution is given.
+  challenge: `**Morse beacon with a measured power budget.** This one is yours to work out, and no solution is given.
 
-1. Make the LED send a short text of your choice in Morse code, using a table-driven design: the timing unit and the text are constants, and no \`if\` chain per letter.
-2. All timing must come from \`vTaskDelay\`; the task watchdog must stay quiet.
-3. Add a second LED of a different colour on another safe pin, lit during the gap between words. Calculate its resistor for the same current as the red LED, using that LED's forward voltage, which you measure yourself.
-4. In your notebook: the measured current of each LED, the average current of the red LED over one full message (from your duty cycle), and one paragraph on which part of your code is ESP32-specific and which would survive a move to a different microcontroller.`,
+1. Make the LED send a short text of your choice in Morse code. Use a table-driven design: the timing unit and the text are constants, and there's no \`if\` chain per letter.
+2. All timing must come from \`vTaskDelay\`, and the task watchdog must stay quiet.
+3. Add a second LED of a different colour on another safe pin, lit during the gap between words. Calculate its resistor so that it carries the same current as the red LED. For that you need this LED's forward voltage, which you measure yourself.
+4. Write in your notebook: the measured current of each LED, the average current of the red LED over one full message (work it out from your duty cycle), and one paragraph on which part of your code is ESP32-specific and which part would survive a move to a different microcontroller.`,
   quiz: [
     {
       kind: 'circuit',
@@ -884,15 +888,15 @@ You'd have found this out in the pin table in the datasheet, or in the ESP-IDF G
         {
           t: 'It lights only dimly, because the 0.3 V left across the resistor drives under 1 mA',
           ok: true,
-          why: '(3.3 − 3.0) / 330 ≈ 0.9 mA, and the real value moves a lot with small changes in V_f or pin voltage. Driving high-V_f LEDs from 3.3 V leaves almost no headroom to control the current.',
+          why: "Only 0.3 V is left for the resistor, so (3.3 − 3.0) / 330 ≈ 0.9 mA. The real value also moves a lot with small changes in V_f or pin voltage. When you drive a high-V_f LED from 3.3 V, there's almost no headroom left to control the current.",
         },
         {
           t: 'It is brighter than the red one, because blue LEDs turn current into light more efficiently',
-          why: 'Brightness follows current. Work out the voltage left across the resistor once the LED has taken its forward voltage.',
+          why: 'Brightness follows current, so start there. Work out the voltage left across the resistor once the LED has taken its forward voltage.',
         },
         {
           t: 'It burns out, because a 3.0 V drop puts the LED close to the full supply voltage',
-          why: 'A high forward voltage reduces the current; it does not raise it. Damage comes from too much current, and here there is very little.',
+          why: "A high forward voltage makes the current smaller. It doesn't raise it. Damage comes from too much current, and here there's very little.",
         },
       ],
     },
@@ -905,15 +909,15 @@ gpio_config(&c);`,
         {
           t: 'It makes GPIO1 and GPIO4 outputs, because 18 is read as a bit mask',
           ok: true,
-          why: 'The field is a mask with one bit per pin. The value 18 is binary 10010, which has bits 1 and 4 set. GPIO1 is the console TX pin on most DevKits, so the log output may also break.',
+          why: 'The field is a mask with one bit per pin. The value 18 is binary 10010, which has bits 1 and 4 set, so those are the pins you get. GPIO1 is the console TX pin on most DevKits, so the log output may break as well.',
         },
         {
           t: 'It makes GPIO18 an output, because the driver accepts either a pin number or a mask',
-          why: 'The driver cannot tell the two apart: 18 is a perfectly valid mask. It does what the bits say.',
+          why: "The driver has no way to tell the two apart, because 18 is a perfectly valid mask. It does what the bits say.",
         },
         {
           t: 'It fails to compile, because the types differ',
-          why: 'An enum value converts silently to a 64-bit integer in C. The compiler has no objection, which is what makes this bug common.',
+          why: "In C an enum value converts silently to a 64-bit integer, so the compiler has no objection. That's what makes this bug so common.",
         },
       ],
     },
@@ -924,15 +928,15 @@ gpio_config(&c);`,
         {
           t: 'The latch bit changed, but the output driver that connects it to the pad was never enabled',
           ok: true,
-          why: 'The latch, the output enable and the routing are separate, and only the latch was written. The pin is therefore high-impedance, and the LED and resistor pull it to ground.',
+          why: 'The latch, the output enable and the routing are three separate things, and you only wrote the latch. So the pin is high-impedance, and the LED and resistor pull it to ground.',
         },
         {
           t: 'Register writes from application code are ignored until a driver claims the peripheral',
-          why: 'The write clearly happened: the read-back shows it. Ask what else lies between that latch bit and the physical pad.',
+          why: 'The write clearly happened, because the read-back shows it. Ask what else lies between that latch bit and the physical pad.',
         },
         {
           t: 'The LED load has dragged the pin low, because 4 mA is more than the pad can source',
-          why: 'A few mA through a properly enabled output moves the level by a fraction of a volt at most. Here the output stage is not on at all.',
+          why: "A few mA through a properly enabled output moves the level by a fraction of a volt at most. A reading near 0 V means something bigger is missing.",
         },
       ],
     },
@@ -943,7 +947,7 @@ gpio_config(&c);`,
         {
           t: 'The delay becomes 0 ticks, so the loop never blocks and the watchdog eventually fires',
           ok: true,
-          why: 'One tick is 10 ms. 5 ms rounds down to 0 ticks, and a delay of 0 does not block. Delays shorter than a tick need a hardware timer or a higher tick rate.',
+          why: "At 100 Hz one tick is 10 ms. The conversion rounds 5 ms down to 0 ticks, and a delay of 0 doesn't block. For delays shorter than a tick you need a hardware timer or a higher tick rate.",
         },
         {
           t: 'The LED blinks with a 10 ms half-period, because a delay is rounded up to one whole tick',
@@ -951,7 +955,7 @@ gpio_config(&c);`,
         },
         {
           t: 'The build fails, because the macro rejects a delay shorter than the configured tick period',
-          why: 'The macro is plain arithmetic on constants. Nothing checks it against the tick rate at build time.',
+          why: 'The macro is plain arithmetic on constants. Nothing compares it with the tick rate at build time.',
         },
       ],
     },
@@ -962,12 +966,15 @@ gpio_config(&c);`,
         {
           t: 'About 4.0 mA',
           ok: true,
-          why: '(3.25 − 1.93) V / 330 Ω = 1.32 / 330 = 4.0 mA. Two voltage readings and a known resistor give a current without breaking the circuit.',
+          why: 'The resistor has the difference of the two readings across it: (3.25 − 1.93) V / 330 Ω = 1.32 / 330 = 4.0 mA. Two voltage readings and a known resistor give you a current without breaking the circuit to insert a meter.',
         },
-        { t: 'About 9.8 mA', why: 'That is 3.25 V / 330 Ω, which ignores the voltage the LED keeps for itself.' },
+        {
+          t: 'About 9.8 mA',
+          why: "That's 3.25 V / 330 Ω, which ignores the voltage the LED keeps for itself.",
+        },
         {
           t: 'About 5.8 mA',
-          why: 'That is 1.93 V / 330 Ω. The resistor does not have 1.93 V across it; that is the LED voltage.',
+          why: "That's 1.93 V / 330 Ω. But 1.93 V is the voltage across the LED. The resistor has a different voltage across it.",
         },
       ],
     },
@@ -978,15 +985,15 @@ gpio_config(&c);`,
         {
           t: 'Task A can write back a stale copy of the whole latch and switch pin 18 on again',
           ok: true,
-          why: "A does read-modify-write on the whole latch. If B's single clear write lands between A's read and write, A restores the stale bit. Using the W1TS register in A removes the race.",
+          why: "Task A does a read-modify-write on the whole latch. If B's single clear write lands between A's read and A's write, A writes the old value back and the stale bit returns. If A used the W1TS register, the race would be gone.",
         },
         {
           t: 'Nothing can go wrong, because each task changes only its own bit',
-          why: 'They intend to touch different bits, but one of them writes all 32 bits of the latch.',
+          why: 'They mean to touch different bits, but one of them writes all 32 bits of the latch.',
         },
         {
           t: 'The bus faults, because two cores may not access one register at once',
-          why: 'Both cores can access the same peripheral registers; the bus serialises the accesses. The danger is in the order of those accesses.',
+          why: 'Both cores can access the same peripheral registers, and the bus puts the accesses one after another. The danger lies in the order they end up in.',
         },
       ],
     },
@@ -1260,14 +1267,14 @@ const p2: Lab = {
   kind: 'Project',
   minutes: 150,
   summary:
-    'Read a push-button three ways: raw, polled with a debounce filter, and by interrupt with a queue. Count the contact bounces yourself before you remove them.',
+    "You'll read a push-button three ways: raw, polled with a debounce filter, and by interrupt with a queue. Before you remove the contact bounces, you'll count them yourself.",
   skills: ['esp-pa-debounce', 'esp-pa-isr-queue'],
   objectives: [
-    'Explain why an unconnected input reads random values and how a pull-up resistor defines the level.',
-    'Observe and count contact bounce on your own button.',
-    'Implement a polling debounce filter and state its response time.',
-    'Implement an interrupt-driven design in which the ISR only queues an event and a task does the work.',
-    'List what may and may not be done inside an interrupt handler, and why.',
+    'Explain why an unconnected input reads random values, and how a pull-up resistor gives it a defined level.',
+    'See contact bounce on your own button and count it.',
+    'Write a polling debounce filter and say how long it takes to respond.',
+    'Write an interrupt-driven design in which the ISR only queues an event and a task does the work.',
+    "List what you may and may not do inside an interrupt handler, and say why.",
     'Decide between polling and interrupts for a given requirement.',
   ],
   hardware: [
@@ -1281,37 +1288,51 @@ const p2: Lab = {
     'ESP-IDF v6.1 and the project skeleton from project 1 (copy the directory, rename the project to `p2_button`).',
   ],
   background: [
-    `## A switch is not a logic signal
+    `## Why a switch on its own isn't a logic signal
 
-A push-button is two pieces of metal. Pressed, it connects two wires; released, it connects nothing. "Nothing" is the problem: a CMOS input draws almost no current, so an unconnected pin sits at whatever voltage stray charge and nearby signals leave on it. It may read 0, 1, or follow your hand as you wave it past the board.
+A push-button is two pieces of metal. When it's pressed, it connects two wires. When it's released, it connects nothing, and "nothing" is the problem.
 
-A **pull-up resistor** fixes the released level: it connects the pin weakly to 3.3 V. The button connects the pin strongly to ground. Released, the pin reads 1. Pressed, it reads 0 and a small current flows through the resistor. This is "active-low" wiring, and it is the usual choice because the ESP32 has an internal pull-up on most pins that you can enable in software (typically 45 kΩ according to Table 5-3 of the ESP32 datasheet, with a wide tolerance: weak, but enough for a short wire).
+A CMOS input draws almost no current. So a pin with nothing connected to it sits at whatever voltage stray charge and nearby signals happen to leave on it. It may read 0, it may read 1, or it may follow your hand as you wave it past the board. We call that a **floating** input.
 
-## Contacts bounce
+A **pull-up resistor** fixes the released level by connecting the pin weakly to 3.3 V. The button, when pressed, connects the pin strongly to ground, and the strong connection wins. So released, the pin reads 1. Pressed, it reads 0, and a small current flows through the resistor.
 
-When the metal contacts meet, they hit, rebound and hit again several times before resting. Electrically that is a burst of edges lasting somewhere between a fraction of a millisecond and several milliseconds, sometimes longer on worn or large switches. A microcontroller that can react in microseconds sees every one of them. Code that counts "presses" by counting falling edges will count one physical press as several.
+This is "active-low" wiring, the same idea you met with the LED in project 1. It's the usual choice because the ESP32 has an internal pull-up on most pins that you can enable in software. According to Table 5-3 of the ESP32 datasheet it's typically 45 kΩ, with a wide tolerance. That's weak, but it's enough for a short wire.
 
-Debouncing means deciding the button's state only when the input has stopped changing. There are two families:
+## Why one press looks like several: contacts bounce
 
-- **Sample slowly and require agreement** (polling). Read the pin every 5–10 ms; accept a new state after N equal readings.
-- **React to an edge, then wait for quiet** (interrupt). The first edge wakes you; you ignore further edges until none has arrived for a set time, then read the level.
+When the metal contacts meet, they hit, rebound and hit again several times before they come to rest. Electrically, that's a burst of edges. It lasts somewhere between a fraction of a millisecond and several milliseconds, and sometimes longer on worn or large switches.
 
-Either can also be helped by an RC filter in hardware.`,
+A microcontroller can react in microseconds, so it sees every one of those edges. Code that counts "presses" by counting falling edges will count one physical press as several.
+
+**Debouncing** means deciding the button's state only once the input has stopped changing. There are two families of method:
+
+- **Sample slowly and require agreement** (polling). You read the pin every 5 to 10 ms, and accept a new state after N equal readings.
+- **React to an edge, then wait for quiet** (interrupt). The first edge wakes you. You ignore further edges until none has arrived for a set time, and then you read the level.
+
+Either one can also be helped by an RC filter in hardware. You'll build all three in this project.`,
     {
       t: 'callout',
       kind: 'decision',
-      md: `**Polling or interrupts?** Polling is simple, bounded and easy to reason about, and a 10 ms poll is far faster than a finger. It costs a wake-up every 10 ms forever, which matters on a battery. An interrupt costs nothing while the button is idle and can wake the chip from sleep, but it brings concurrency: code that runs between any two instructions of your program. Use polling unless you need low idle power, wake-from-sleep, or a timestamp more precise than the poll period.`,
-    },
-    `## Rules inside an interrupt handler
+      md: `**Polling or interrupts?** Polling is simple and bounded, and it's the easier one to reason about. A 10 ms poll is also far faster than a finger. Its cost is a wake-up every 10 ms forever, which matters on a battery.
 
-An ISR runs with the interrupted task frozen mid-instruction. It must be short and must not block. In ESP-IDF that means: no \`ESP_LOGx\`/\`printf\`, no \`vTaskDelay\`, no mutexes, no FreeRTOS call whose name does not end in \`FromISR\`. The standard pattern is: record the minimum (a timestamp, a pin number), hand it to a task through a queue, return.
+An interrupt costs nothing while the button is idle, and it can wake the chip from sleep. What it brings with it is concurrency: code that can run between any two instructions of your program.
+
+My recommendation: use polling unless you need low idle power, wake-from-sleep, or a timestamp more precise than the poll period.`,
+    },
+    `## What you can't do inside an interrupt handler
+
+An **ISR** (interrupt service routine, the handler function) runs while the task it interrupted is frozen mid-instruction. So it has to be short, and it must not block.
+
+In ESP-IDF that rules out quite a lot: no \`ESP_LOGx\`/\`printf\`, no \`vTaskDelay\`, no mutexes, and no FreeRTOS call whose name doesn't end in \`FromISR\`.
+
+The standard pattern follows from those limits. The ISR records the minimum (a timestamp, a pin number), hands it to a task through a queue, and returns. The task does the slow work.
 
 ${PORTING}`,
   ],
   diagram: [
     {
       t: 'ascii',
-      caption: 'Wiring. The LED from project 1 stays on GPIO18.',
+      caption: 'The wiring for the button. The LED from project 1 stays where it was, on GPIO18.',
       text: String.raw`
 From                         To                      Why
 ---------------------------  ----------------------  ---------------------------------------
@@ -1331,25 +1352,27 @@ Optional (step 6):  C1 100 nF from GPIO19 to GND, and R2 1 kohm between SW1 side
       t: 'figure',
       svg: P2_FIG,
       caption:
-        'Released: the internal pull-up holds GPIO19 at 3.3 V. Pressed: SW1 pulls it to ground. C1 and R2 (dashed) are the optional hardware filter of step 6; without R2, SW1 goes straight to GND.',
+        'When the button is released, the internal pull-up holds GPIO19 at 3.3 V. When it is pressed, SW1 pulls the pin to ground. C1 and R2 (dashed) are the optional hardware filter from step 6. Without R2, SW1 goes straight to GND.',
     },
     {
       t: 'widget',
       name: 'breadboard',
       props: { challenge: 'button-pullup' },
-      caption: 'Build the button and pull-up in simulation first (here with an external resistor, so you can see it).',
+      caption:
+        'Build the button and pull-up in simulation first. Here the pull-up is an external resistor, so that you can see it.',
     },
     {
       t: 'widget',
       name: 'gpio-electrical',
-      caption: 'Set the pin to input and switch between floating, pull-up and pull-down to see what defines the level.',
+      caption:
+        'Set the pin to input, then switch between floating, pull-up and pull-down to see what gives the pin a defined level.',
     },
   ],
   steps: [
     {
       title: 'Check the switch with a meter, then wire it',
       blocks: [
-        `Before the switch goes near the board, put the multimeter on continuity and find which pin pairs are joined permanently and which pair closes when pressed. Wire it per the table.`,
+        `A tactile switch has four pins, and it's not obvious which ones the button connects. So before the switch goes near the board, put the multimeter on continuity and find out: which pin pairs are joined permanently, and which pair closes when you press? Then wire it as the table says.`,
         {
           t: 'predict',
           q: 'With the internal pull-up enabled and the button wired from GPIO19 to GND, what does `gpio_get_level(19)` return while you are **not** touching the button?',
@@ -1357,19 +1380,19 @@ Optional (step 6):  C1 100 nF from GPIO19 to GND, and R2 1 kohm between SW1 side
             {
               t: '1',
               ok: true,
-              why: 'Released, the only connection to the pin is the pull-up to 3.3 V, so it reads high. Pressed reads 0. The logic is inverted relative to "pressed = true", and your code must say so in one clear place.',
+              why: 'While the button is released, the only thing connected to the pin is the pull-up to 3.3 V, so it reads high. Pressed reads 0. That is inverted relative to "pressed = true", and your code must say so in one clear place.',
             },
             {
               t: '0',
-              why: 'The pin would be low only if something connected it to ground. Released, the switch is an open circuit.',
+              why: 'The pin would be low only if something connected it to ground. While the button is released, the switch is an open circuit.',
             },
             {
               t: 'It varies from one read to the next',
-              why: 'It would vary with no pull resistor at all. Here the pull-up provides a defined path to 3.3 V.',
+              why: 'It would vary if there were no pull resistor at all. Here the pull-up gives the pin a defined path to 3.3 V.',
             },
           ],
           reveal:
-            'Active-low inputs are normal. Name variables for meaning (`pressed`) rather than for voltage (`level`) as soon as you leave the driver layer.',
+            "Active-low inputs are normal, so get used to them. A habit that helps: as soon as you leave the driver layer, name variables for what they mean (`pressed`) and not for the voltage (`level`).",
         },
       ],
     },
@@ -1383,11 +1406,13 @@ Optional (step 6):  C1 100 nF from GPIO19 to GND, and R2 1 kohm between SW1 side
           code: P2_RAW,
           caption: 'main/main.c, version 1: log every change seen at a 10 ms poll',
         },
-        `Flash and monitor. **You should see** \`level 1\` at start, \`level 0\` when you press, \`level 1\` when you release. Press 20 times and check for 40 lines. Most buttons give exactly 40 here, because a 10 ms poll rarely lands inside a bounce burst. Do not conclude that the button is clean; the next step looks properly.
+        `Flash and monitor. **You should see** \`level 1\` at start, \`level 0\` when you press and \`level 1\` when you release.
 
-**Measure.** DC volts from GPIO19 to GND: about 3.3 V released, about 0 V pressed.
+Press 20 times and check that you get 40 lines. Most buttons give exactly 40 here, because a 10 ms poll rarely lands inside a bounce burst. Don't conclude from that that the button is clean. The poll is too slow to see the bounce, and the next step looks properly.
 
-Now change \`GPIO_PULLUP_ENABLE\` to \`GPIO_PULLUP_DISABLE\`, flash, and release the button. Touch the GPIO19 jumper's insulation, or bring your hand near it. **You should see** the level change with nothing pressed. That is a floating input. Put the pull-up back.`,
+**Measure.** Set the meter to DC volts and measure from GPIO19 to GND. You should see about 3.3 V released and about 0 V pressed.
+
+Now let's see the floating input from the background section for real. Change \`GPIO_PULLUP_ENABLE\` to \`GPIO_PULLUP_DISABLE\`, flash, and release the button. Touch the insulation of the GPIO19 jumper, or bring your hand near it. **You should see** the level change with nothing pressed. Put the pull-up back before you go on.`,
         {
           t: 'exercise',
           prompt: `**Debugging exercise A.** This version never detects the button reliably. The wiring is correct (continuity checked), but with the button released the multimeter shows a small, drifting voltage on GPIO19 instead of 3.3 V. Why?`,
@@ -1398,55 +1423,67 @@ Now change \`GPIO_PULLUP_ENABLE\` to \`GPIO_PULLUP_DISABLE\`, flash, and release
 };
 ESP_ERROR_CHECK(gpio_config(&btn_cfg));`,
           hints: [
-            'A drifting voltage on a released pin means nothing is pulling it up. Was the pull-up really applied to GPIO19?',
-            'Write 19 in binary. Which bits are set?',
+            'A drifting voltage on a released pin means nothing is pulling it up. Was the pull-up really applied to GPIO19, or to some other pin?',
+            'You saw this bug in the project 1 walkthrough. Write 19 in binary. Which bits are set?',
           ],
           answer: {
             type: 'text',
             accept: ['mask', '1ULL', '<<', 'shift', 'bit ?mask'],
             nudge: 'Look at what kind of value pin_bit_mask expects.',
           },
-          solution: `\`pin_bit_mask\` is a mask, and 19 is binary 10011: this configures GPIO0, GPIO1 and GPIO4 as inputs with pull-ups, and leaves GPIO19 untouched: no pull-up, so it floats when the button is released and reads whatever stray charge leaves on it. The fix is \`1ULL << BTN_GPIO\`.
+          solution: `\`pin_bit_mask\` is a mask, and 19 is binary 10011. So this code configures GPIO0, GPIO1 and GPIO4 as inputs with pull-ups, and leaves GPIO19 untouched.
 
-Note the side effects: GPIO0 is a strapping pin and GPIO1 is the console's TX pin. Reconfiguring TX as an input can silence the log, which makes this bug look like a crash.`,
+GPIO19 therefore has no pull-up. When the button is released it floats, and it reads whatever stray charge leaves on it. That's the small drifting voltage on the meter. The fix is \`1ULL << BTN_GPIO\`.
+
+Look at the side effects too. GPIO0 is a strapping pin, and GPIO1 is the console's TX pin. Reconfiguring TX as an input can silence the log, which makes this bug look like a crash.`,
         },
       ],
     },
     {
       title: 'Count the bounces',
       blocks: [
-        `To see bounce you need something faster than a 10 ms poll. Let the hardware watch the pin: enable an interrupt on **any edge** and count how many times it fires.`,
+        `To see bounce, you need something faster than a 10 ms poll. So let the hardware watch the pin for you: enable an interrupt on **any edge**, and count how many times it fires.`,
         {
           t: 'predict',
           q: 'You press and release the button once, firmly. An ideal switch produces exactly 2 edges. What do you expect the counter to show for a real one?',
-          reveal: `Typically more than 2, and a different number each time: 2, 4, 7, 3… Some presses are clean. Small tactile switches often bounce for well under a millisecond, larger or older switches for longer. The number also depends on how you press. Record ten presses in your notebook; that record is your evidence for choosing a debounce time.`,
+          reveal: `Typically you'll get more than 2, and a different number each time: 2, 4, 7, 3… Some presses are clean.
+
+How long the bounce lasts depends on the switch. Small tactile switches often bounce for well under a millisecond, and larger or older switches bounce for longer. The number also depends on how you press.
+
+Record ten presses in your notebook. That record is your evidence when you choose a debounce time later.`,
         },
         {
           t: 'code',
           lang: 'c',
           status: 'idf-built',
           code: P2_COUNT,
-          caption: 'main/main.c, version 2: count edges in an ISR',
+          caption: 'main/main.c, version 2: count the edges in an ISR',
         },
-        `**You should see**, every half second in which something happened, a line such as \`+5 edges (total 23)\`. Press slowly, quickly, and at an angle. If you never see more than 2 per press-and-release, your switch is unusually clean or the edges are faster than the pin can follow; try a different switch, or tap two bare jumper wires together as a very bouncy "switch".`,
+        `**You should see** a line such as \`+5 edges (total 23)\` for every half second in which something happened. Try pressing slowly, quickly, and at an angle.
+
+What if you never see more than 2 per press-and-release? Then either your switch is unusually clean, or the edges are faster than the pin can follow. Try a different switch, or tap two bare jumper wires together as a very bouncy "switch".`,
         {
           t: 'callout',
           kind: 'note',
-          md: `\`s_edges++\` in the ISR and the read in the task are safe here only because the task never writes the variable and a 32-bit read is a single instruction on this CPU. The moment both sides modify a variable you need a critical section or a queue. \`volatile\` tells the compiler the value can change behind its back; it does **not** make an operation atomic.`,
+          md: `The ISR does \`s_edges++\` and the task reads the same variable. That's safe here for two reasons only: the task never writes the variable, and a 32-bit read is a single instruction on this CPU. The moment both sides modify a variable, you need a critical section or a queue.
+
+Notice the \`volatile\` keyword too. It tells the compiler that the value can change behind its back. It does **not** make an operation atomic.`,
         },
       ],
     },
     {
       title: 'Debounce by polling',
       blocks: [
-        `Now build the first real solution. Sample every 10 ms and accept a new state only after three equal samples. Keep the LED: each debounced press toggles it, so a double-count is visible as "press did nothing".
+        `You've seen the bounce. Now build the first real solution to it: sample every 10 ms, and accept a new state only after three equal samples.
+
+Keep the LED in the circuit. Each debounced press toggles it, so a double-count shows up as "the press did nothing" (two toggles put the LED back where it was).
 
 Try to write the filter yourself first. You need three variables: the accepted state, the candidate state and a counter.`,
         {
           t: 'widget',
           name: 'state-machine',
           props: { machine: 'debounce' },
-          caption: 'Step a debounce state machine by hand before reading the C.',
+          caption: 'Step through a debounce state machine by hand before you read the C version.',
         },
         {
           t: 'code',
@@ -1455,30 +1492,38 @@ Try to write the filter yourself first. You need three variables: the accepted s
           code: P2_POLL,
           caption: 'main/main.c, version 3: polling with a counting filter',
         },
-        `**You should see** exactly one \`press N\` line and one LED toggle per press, for 50 presses in a row. If you get that, compute the response time: a press is accepted between 30 and 40 ms after contact. Nobody can feel that.`,
+        `**You should see** exactly one \`press N\` line and one LED toggle per press, for 50 presses in a row.
+
+If you get that, work out the response time. A press is accepted between 30 and 40 ms after contact, and nobody can feel a delay that short.`,
         {
           t: 'exercise',
           prompt:
             'With `POLL_MS = 10` and `STABLE_POLLS = 3`, a noise spike pulls the line low for 12 ms. Can it be accepted as a press? Answer yes or no and explain.',
           hints: [
-            'What exactly must the filter see before it accepts a new state?',
-            'How many consecutive polls can fall inside a 12 ms window?',
+            'What exactly does the filter have to see before it accepts a new state?',
+            'The polls are 10 ms apart. How many of them in a row can fall inside a 12 ms window?',
           ],
           answer: {
             type: 'text',
             accept: ['^\\s*no'],
             nudge: 'Count the polls that can land inside 12 ms and compare with what the filter needs.',
           },
-          solution: `**No.** At most two polls (10 ms apart) can fall inside a 12 ms low pulse. The first low sample changes the candidate and sets the count to 0; the second raises it to 1; the next sample is high again and resets the candidate. The count never reaches 3. A pulse must be low at four consecutive sampling instants, that is for more than 30 ms, to be accepted.`,
+          solution: `**No.** The polls are 10 ms apart, so at most two of them can fall inside a 12 ms low pulse.
+
+Follow the filter through those samples. The first low sample changes the candidate and sets the count to 0. The second raises the count to 1. The next sample is high again, which resets the candidate. The count never reaches 3.
+
+To be accepted, a pulse must be low at four consecutive sampling instants, which means it has to last more than 30 ms.`,
         },
       ],
     },
     {
       title: 'Debounce with an interrupt and a queue',
       blocks: [
-        `The polling task wakes 100 times a second for a button pressed a few times an hour. The interrupt design sleeps until an edge arrives.
+        `The polling version works, but look at what it costs: the task wakes 100 times a second for a button that's pressed a few times an hour. The interrupt design sleeps until an edge arrives.
 
-The plan: the ISR puts a timestamp in a queue. A task blocks on the queue with no timeout. When the first edge arrives it keeps receiving with a 30 ms timeout; each bounce edge restarts that wait. When the receive finally times out, the line has been quiet for 30 ms, and the task reads the settled level.`,
+Here's the plan. The ISR puts a timestamp in a queue. A task blocks on that queue with no timeout, so it uses no CPU while it waits.
+
+When the first edge arrives, the task keeps receiving, now with a 30 ms timeout. Each bounce edge that arrives restarts that wait. When a receive finally times out, the line has been quiet for 30 ms, and the task reads the settled level.`,
         {
           t: 'predict',
           q: 'The ISR sends to a queue of 32 entries. Suppose a faulty switch produces 100 edges in 2 ms. What happens to edges 33 to 100?',
@@ -1486,19 +1531,19 @@ The plan: the ISR puts a timestamp in a queue. A task blocks on the queue with n
             {
               t: 'The send fails at once and those timestamps are dropped; the design tolerates it',
               ok: true,
-              why: 'A full queue cannot block an ISR, so the call fails immediately. The task drains the queue, waits for quiet and reads the level, which is the only thing that decides the state.',
+              why: "A full queue can't make an ISR wait, so the call fails immediately. That's fine here. The task drains the queue, waits for quiet and then reads the level, and the level is the only thing that decides the state.",
             },
             {
               t: 'The ISR waits inside `xQueueSendFromISR` until the task has made room in the queue',
-              why: 'An ISR cannot block: there is no task context to suspend. That is why the FromISR variants exist and return at once.',
+              why: "An ISR can't block, because there's no task context to suspend. That's why the FromISR variants exist, and why they return at once.",
             },
             {
               t: 'The queue grows to hold them, because FreeRTOS allocates extra storage on demand',
-              why: 'A FreeRTOS queue has the fixed length given at creation. Its storage is allocated once.',
+              why: 'A FreeRTOS queue has the fixed length you gave it at creation. Its storage is allocated once.',
             },
           ],
           reveal:
-            'Design ISR-to-task paths so that losing an event under overload degrades gracefully. Here the level read after the quiet period is the source of truth and the queue is only a wake-up signal.',
+            'When you design a path from an ISR to a task, make sure that losing an event under overload degrades gracefully. Here the level read after the quiet period is the source of truth, and the queue is only a wake-up signal.',
         },
         {
           t: 'code',
@@ -1507,9 +1552,9 @@ The plan: the ISR puts a timestamp in a queue. A task blocks on the queue with n
           code: P2_FINAL,
           caption: 'main/main.c, version 4: interrupt, queue and wait-for-quiet debounce',
         },
-        `**You should see** lines such as \`pressed: 4 edge(s) over 380 us, presses=7\` and \`released: 2 edge(s) over 95 us, presses=7\`. The edge count and duration are your switch's bounce, now measured rather than assumed. One LED toggle per press, 50 presses in a row.
+        `**You should see** lines such as \`pressed: 4 edge(s) over 380 us, presses=7\` and \`released: 2 edge(s) over 95 us, presses=7\`. The edge count and the duration are your switch's bounce, and now you've measured it where before you could only assume it. You should also get one LED toggle per press, for 50 presses in a row.
 
-Compare with the polling version: between presses this task uses no CPU time at all.`,
+Compare this with the polling version: between presses, this task uses no CPU time at all.`,
         {
           t: 'exercise',
           prompt: `**Debugging exercise B.** To "see what the ISR is doing", someone adds a log line to it. On the first press the board prints a backtrace and reboots. Why?`,
@@ -1520,12 +1565,18 @@ Compare with the polling version: between presses this task uses no CPU time at 
     xQueueSendFromISR(s_edge_q, &t_us, NULL);
 }`,
           hints: [
-            'What does a log call need to do if another task is in the middle of printing?',
-            'What can an ISR not do when a lock is held by someone else?',
+            'Suppose another task is in the middle of printing. What does a log call have to do before it can print?',
+            "If a lock is held by someone else, a task waits for it. What is it that an ISR can't do?",
           ],
-          solution: `\`ESP_LOGI\` formats text and writes it to the console through the C library's stdio, which protects the output stream with a lock. Taking a lock may need to block, and an ISR cannot block: there is no task to suspend. ESP-IDF's C-library lock code (\`components/esp_libc/src/locks.c\` in v6.1) calls \`abort()\` when that lock is requested from interrupt context. Formatting also takes far too long and too much stack for interrupt context.
+          solution: `\`ESP_LOGI\` formats text and writes it to the console through the C library's stdio, and stdio protects the output stream with a lock. Taking a lock may mean blocking until it's free, and an ISR can't block: there's no task to suspend.
 
-Debug an ISR by recording into a variable or queue and printing from a task (as the final program does with the timestamps), by toggling a spare GPIO and watching it on a logic analyser, or with \`ESP_EARLY_LOGI\`/\`ESP_DRAM_LOGE\`, which exist for this purpose (read their documentation for the restrictions).`,
+ESP-IDF doesn't let that go quietly. Its C-library lock code (\`components/esp_libc/src/locks.c\` in v6.1) calls \`abort()\` when that lock is requested from interrupt context. That's the backtrace and reboot. Formatting also takes far too long, and far too much stack, for interrupt context.
+
+So how do you debug an ISR? You have three options:
+
+- Record into a variable or a queue and print from a task, as the final program does with the timestamps.
+- Toggle a spare GPIO and watch it on a logic analyser.
+- Use \`ESP_EARLY_LOGI\`/\`ESP_DRAM_LOGE\`, which exist for this purpose. Read their documentation for the restrictions.`,
         },
       ],
     },
@@ -1537,17 +1588,25 @@ Debug an ISR by recording into a variable or queue and printing from a task (as 
           name: 'rc-circuit',
           props: { r: 47000, c: 1e-7, mode: 'debounce' },
           caption:
-            'A bouncing switch through an RC filter. Change R and C and watch when the filtered line crosses the logic threshold.',
+            'This shows a bouncing switch passed through an RC filter. Change R and C, and watch when the filtered line crosses the logic threshold.',
         },
-        `Add C1 (100 nF) from GPIO19 to GND. On release the capacitor charges through the pull-up: with the typical 45 kΩ pull-up the time constant is τ = R·C = 45 kΩ × 100 nF = 4.5 ms, so short bounces no longer reach the logic threshold.
+        `You can also take the bounce out before it reaches the pin. Add C1 (100 nF) from GPIO19 to GND.
 
-On press, the switch shorts the charged capacitor directly. That works, but the discharge current is limited only by the contact resistance. Adding R2 (1 kΩ) in series with the switch limits it to 3.3 mA and gives a controlled fall with τ = 1 kΩ × 100 nF = 0.1 ms. Check that the pressed level is still a solid low: R2 and the pull-up form a divider, 3.3 V × 1 / (45 + 1) ≈ 72 mV, far below the 0.25 × VDD (0.8 V) that the datasheet guarantees to read as 0.
+Start with the release. The capacitor has to charge through the pull-up, and that takes time. With the typical 45 kΩ pull-up, the time constant is τ = R·C = 45 kΩ × 100 nF = 4.5 ms. A bounce much shorter than that can't move the voltage far, so short bounces no longer reach the logic threshold.
+
+Now the press. The switch shorts the charged capacitor directly. That works, but the discharge current is limited only by the contact resistance. Adding R2 (1 kΩ) in series with the switch limits it to 3.3 mA, and gives a controlled fall with τ = 1 kΩ × 100 nF = 0.1 ms.
+
+R2 has a side effect that we need to check. With the button pressed, R2 and the pull-up form a voltage divider, so the pin doesn't go all the way to 0 V. It goes to 3.3 V × 1 / (45 + 1) ≈ 72 mV. That's far below the 0.25 × VDD (0.8 V) that the datasheet guarantees to read as 0, so the pressed level is still a solid low.
 
 Re-flash **version 2** (the edge counter). **You should see** the edge counts per press drop, typically to exactly 2.`,
         {
           t: 'callout',
           kind: 'warn',
-          md: `An RC filter turns fast edges into slow ramps. A digital input that spends a long time near its threshold can produce several transitions of its own unless it has hysteresis (a Schmitt trigger). Check whether your chip's pins have hysteresis and whether it must be enabled (datasheet, DC characteristics and the IO_MUX chapter). This is why hardware filtering is normally used **together with** software debounce, not instead of it.`,
+          md: `An RC filter turns fast edges into slow ramps, and a slow ramp brings a problem of its own. A digital input that spends a long time near its threshold can produce several transitions by itself, unless it has **hysteresis** (a Schmitt trigger, which uses a higher threshold for rising than for falling).
+
+Check whether your chip's pins have hysteresis, and whether it has to be enabled. Look in the datasheet's DC characteristics and the IO_MUX chapter.
+
+This is why hardware filtering is normally used **together with** software debounce, and doesn't replace it.`,
         },
       ],
     },
@@ -1560,21 +1619,33 @@ Re-flash **version 2** (the edge counter). **You should see** the edge counts pe
           code: String.raw`#define POLL_MS       2
 #define STABLE_POLLS  3`,
           hints: [
-            'What is the tick period in a default ESP-IDF configuration?',
-            '`pdMS_TO_TICKS(2)` is integer arithmetic.',
+            'How long is one tick in a default ESP-IDF configuration?',
+            '`pdMS_TO_TICKS(2)` is integer arithmetic. What does 2 ms come to in whole ticks?',
           ],
-          solution: `The default tick rate is 100 Hz, so one tick is 10 ms and \`pdMS_TO_TICKS(2)\` is **0**. \`vTaskDelay(0)\` does not block, so the loop spins at full speed: the idle task starves (watchdog), and three "consecutive polls" now span a few microseconds, far shorter than a bounce, so the filter passes every bounce.
+          solution: `The default tick rate is 100 Hz, so one tick is 10 ms, and \`pdMS_TO_TICKS(2)\` works out to **0**. \`vTaskDelay(0)\` doesn't block, so the loop spins at full speed. Both symptoms come from that.
 
-Fixes: keep the poll at one tick or more; or express the stable time in milliseconds using \`esp_timer_get_time()\` instead of counting polls; or raise the tick rate in menuconfig, accepting more scheduler overhead. A guard such as \`_Static_assert(pdMS_TO_TICKS(POLL_MS) > 0, "poll shorter than a tick")\` turns the mistake into a build error.`,
+The watchdog fires because the idle task is starved, the same way as in project 1.
+
+The debounce stops working because three "consecutive polls" now span a few microseconds. That's far shorter than a bounce, so the filter passes every bounce.
+
+You have three ways to fix it:
+
+- Keep the poll at one tick or more.
+- Express the stable time in milliseconds using \`esp_timer_get_time()\`, and stop counting polls.
+- Raise the tick rate in menuconfig, and accept more scheduler overhead.
+
+You can also make the compiler catch it. A guard such as \`_Static_assert(pdMS_TO_TICKS(POLL_MS) > 0, "poll shorter than a tick")\` turns the mistake into a build error.`,
         },
         {
           t: 'exercise',
           prompt: `**Debugging exercise D.** In version 4, someone moves the two ISR-installation lines to the top of \`app_main\`, before \`xQueueCreate\`. The board usually works, but occasionally crashes at power-up when the button happens to be held. Why?`,
           hints: [
-            'What is the value of `s_edge_q` before `xQueueCreate` returns?',
-            'When can the first interrupt fire?',
+            'What value does `s_edge_q` hold before `xQueueCreate` returns?',
+            'How soon after the handler is added can the first interrupt fire?',
           ],
-          solution: `An interrupt can fire the instant the handler is added. If an edge arrives before \`xQueueCreate\` has run, the ISR calls \`xQueueSendFromISR\` with a NULL handle; FreeRTOS asserts on it (or, with assertions disabled, dereferences it) and the chip aborts. The rule is general: **create everything an ISR uses before enabling the interrupt**. The final program creates the queue first, then the task, and installs the handler last.`,
+          solution: `An interrupt can fire the instant the handler is added. Suppose an edge arrives before \`xQueueCreate\` has run. The ISR then calls \`xQueueSendFromISR\` with a NULL handle. FreeRTOS asserts on it (or, with assertions disabled, dereferences it), and the chip aborts. A held button at power-up is exactly the case that produces an early edge.
+
+The rule is general: **create everything an ISR uses before you enable the interrupt**. The final program follows it. It creates the queue first, then the task, and installs the handler last.`,
         },
       ],
     },
@@ -1585,39 +1656,39 @@ Fixes: keep the poll at one tick or more; or express the stable time in millisec
       lang: 'c',
       status: 'idf-built',
       code: P2_FINAL,
-      caption: 'Version 4, annotated',
+      caption: 'Version 4 again, with a note on each part',
       explain: [
         {
           lines: at(P2_FINAL, 'static void btn_isr', /^}$/),
-          md: "The handler runs in interrupt context, called by the GPIO driver's shared ISR. That shared ISR reads the GPIO interrupt status register, finds which pins are pending, clears their status bits through the write-1-to-clear register and calls each registered handler.",
+          md: "This handler runs in interrupt context. It isn't called by the hardware directly: the GPIO driver's shared ISR calls it. That shared ISR reads the GPIO interrupt status register, finds which pins are pending, clears their status bits through the write-1-to-clear register, and then calls each registered handler.",
         },
         {
           lines: at(P2_FINAL, 'esp_timer_get_time'),
-          md: '`esp_timer_get_time()` returns microseconds since boot from a 64-bit hardware timer. It is safe to call from an ISR.',
+          md: '`esp_timer_get_time()` returns the number of microseconds since boot, taken from a 64-bit hardware timer. It is safe to call from an ISR.',
         },
         {
           lines: at(P2_FINAL, 'xQueueSendFromISR'),
-          md: "Copies 8 bytes into the queue's storage. If that makes a higher-priority task ready, `woken` is set.",
+          md: "This copies the 8-byte timestamp into the queue's storage. If doing so makes a higher-priority task ready to run, `woken` is set.",
         },
         {
           lines: at(P2_FINAL, 'if (woken', /^ {4}}$/),
-          md: 'Requests a context switch on the way out of the interrupt, so `button_task` runs immediately instead of at the next tick. Without it, the response is delayed by up to one tick (10 ms).',
+          md: 'This asks for a context switch on the way out of the interrupt, so `button_task` runs immediately and does not wait for the next tick. Without it, the response is delayed by up to one tick (10 ms).',
         },
         {
           lines: at(P2_FINAL, 'portMAX_DELAY'),
-          md: "`portMAX_DELAY` blocks indefinitely. The task is on the queue's wait list and consumes no CPU time.",
+          md: "`portMAX_DELAY` means block indefinitely. While it waits, the task sits on the queue's wait list and uses no CPU time.",
         },
         {
           lines: at(P2_FINAL, 'pdMS_TO_TICKS(DEBOUNCE_MS)', /^ {8}}$/),
-          md: 'Each received edge restarts the 30 ms wait. `pdMS_TO_TICKS(30)` is 3 ticks, so the actual quiet period is between 20 and 30 ms depending on where in a tick the last edge fell.',
+          md: 'This is the wait-for-quiet loop. Each edge it receives restarts the 30 ms wait. `pdMS_TO_TICKS(30)` is 3 ticks, so the actual quiet period is between 20 and 30 ms, depending on where in a tick the last edge fell.',
         },
         {
           lines: at(P2_FINAL, 'int level = gpio_get_level'),
-          md: 'Reads `GPIO_IN_REG` bit 19 (pins 32 and above are in a second register). This is the debounced value: the line has not moved for at least 20 ms.',
+          md: "This reads bit 19 of `GPIO_IN_REG` (pins 32 and above are in a second register). It is the debounced value, because the line hasn't moved for at least 20 ms.",
         },
         {
           lines: at(P2_FINAL, 'GPIO_INTR_ANYEDGE'),
-          md: "`GPIO_INTR_ANYEDGE` sets the interrupt-type field of GPIO19's pin register so that both rising and falling edges set its bit in the interrupt status register.",
+          md: "`GPIO_INTR_ANYEDGE` sets the interrupt-type field of GPIO19's pin register so that both rising and falling edges set the pin's bit in the interrupt status register.",
         },
         {
           lines: at(P2_FINAL, 'xTaskCreate'),
@@ -1625,18 +1696,22 @@ Fixes: keep the poll at one tick or more; or express the stable time in millisec
         },
         {
           lines: at(P2_FINAL, 'gpio_install_isr_service'),
-          md: "Allocates one CPU interrupt for the whole GPIO peripheral and attaches the driver's dispatcher to it. The argument is a set of interrupt allocation flags; 0 is the default.",
+          md: "This allocates one CPU interrupt for the whole GPIO peripheral and attaches the driver's dispatcher to it. The argument is a set of interrupt allocation flags, and 0 is the default.",
         },
         {
           lines: at(P2_FINAL, 'gpio_isr_handler_add'),
-          md: "Registers the handler in the dispatcher's table and enables the interrupt for this pin.",
+          md: "This registers the handler in the dispatcher's table and enables the interrupt for this pin. It comes last on purpose, as debugging exercise D showed.",
         },
       ],
     },
-    `**About \`IRAM_ATTR\`.** You will see ISRs in other code marked \`IRAM_ATTR\`. It places the function in internal RAM so that it can run while the flash cache is disabled (during flash writes). It is required when the interrupt is allocated with the \`ESP_INTR_FLAG_IRAM\` flag, and then everything the handler calls and reads must also be in RAM. With the default flags used here, the interrupt is simply postponed during flash operations, and the handler may live in flash.`,
+    `**About \`IRAM_ATTR\`.** In other people's code you'll see ISRs marked \`IRAM_ATTR\`, so it's worth knowing what it does. It places the function in internal RAM, so that it can run while the flash cache is disabled (which happens during flash writes).
+
+It's required when the interrupt is allocated with the \`ESP_INTR_FLAG_IRAM\` flag, and then everything the handler calls and reads must be in RAM too. With the default flags used here, the interrupt is postponed during flash operations, and the handler may live in flash.`,
   ],
   testing: [
-    `| Check | How | You should see |
+    `Work through these checks in order. Each one says how to make the observation and what you should see.
+
+| Check | How | You should see |
 |---|---|---|
 | Idle level | DC volts GPIO19 to GND, released | about 3.3 V |
 | Pressed level | Same, button held | close to 0 V (about 70 mV with R2 fitted) |
@@ -1647,57 +1722,71 @@ Fixes: keep the poll at one tick or more; or express the stable time in millisec
 | Held button | Hold for 5 s | exactly one press event, one release event |
 | Fast double tap | Two taps as fast as you can | two presses (if not, your debounce time is too long for your fingers; measure the gap from the log) |
 
-**With a logic analyser:** channel 0 on GPIO19, channel 1 on GPIO18 (LED). Trigger on a falling edge of channel 0, sample at 1 MHz or more. You should see the bounce burst on channel 0 and, 20–30 ms after its last edge, a single transition on channel 1. Measure that delay with the cursors and compare it with \`DEBOUNCE_MS\` and the tick period.`,
+**If you have a logic analyser:** put channel 0 on GPIO19 and channel 1 on GPIO18 (the LED). Trigger on a falling edge of channel 0, and sample at 1 MHz or more.
+
+You should see the bounce burst on channel 0 and then, 20 to 30 ms after its last edge, a single transition on channel 1. Measure that delay with the cursors and compare it with \`DEBOUNCE_MS\` and the tick period.`,
   ],
   troubleshooting: [
     {
-      symptom: 'Level changes when nothing is pressed, or when you move your hand',
-      cause: 'Floating input: pull-up not enabled, or the configuration was applied to a different pin (mask bug).',
-      fix: 'Check `pull_up_en` and that `pin_bit_mask` is `1ULL << pin`. Measure the released pin: it must be near 3.3 V.',
+      symptom: 'The level changes when nothing is pressed, or when you move your hand',
+      cause:
+        "The input is floating. Either the pull-up isn't enabled, or the configuration was applied to a different pin (the mask bug).",
+      fix: 'Check `pull_up_en`, and check that `pin_bit_mask` is `1ULL << pin`. Then measure the released pin. It must be near 3.3 V.',
     },
     {
-      symptom: 'Always reads 0',
-      cause: 'Switch inserted rotated by 90°, so the permanently joined pins bridge GPIO19 to GND.',
-      fix: 'Continuity-test the switch out of circuit; use one pin from each side of the breadboard gap.',
+      symptom: 'The pin always reads 0',
+      cause:
+        'The switch is in the breadboard rotated by 90°, so the permanently joined pins bridge GPIO19 to GND.',
+      fix: 'Take the switch out and test it for continuity. When you put it back, use one pin from each side of the breadboard gap.',
     },
     {
-      symptom: 'Always reads 1; meter shows 3.3 V even when pressed',
-      cause: 'Switch wired to two pins that are the same contact, or the ground jumper is in the wrong row.',
-      fix: 'Continuity from GPIO19 to GND while holding the button must beep.',
+      symptom: 'The pin always reads 1, and the meter shows 3.3 V even when the button is pressed',
+      cause:
+        'The switch is wired to two pins that are the same contact, or the ground jumper is in the wrong row.',
+      fix: 'Hold the button down and test for continuity from GPIO19 to GND. The meter must beep.',
     },
     {
-      symptom: 'One press toggles the LED twice or not at all',
-      cause: 'Bounce is getting through: debounce time shorter than the bounce, or the delay evaluates to 0 ticks.',
-      fix: 'Print the edge durations from version 4 and set the debounce time above the longest one. Check `pdMS_TO_TICKS()` is not 0.',
+      symptom: 'One press toggles the LED twice, or not at all',
+      cause:
+        'Bounce is getting through. Either the debounce time is shorter than the bounce, or the delay works out to 0 ticks.',
+      fix: "Print the edge durations from version 4 and set the debounce time above the longest one. Check that `pdMS_TO_TICKS()` doesn't come to 0.",
     },
     {
-      symptom: 'Crash with a backtrace on the first press',
-      cause: 'Blocking or logging call inside the ISR, or the queue is still NULL when the ISR runs.',
-      fix: 'Keep only `...FromISR` calls in the handler; create the queue before adding the handler.',
+      symptom: 'The board crashes with a backtrace on the first press',
+      cause:
+        'There is a blocking or logging call inside the ISR, or the queue is still NULL when the ISR runs.',
+      fix: 'Keep only `...FromISR` calls in the handler, and create the queue before you add the handler.',
     },
     {
       symptom: '`gpio_install_isr_service` returns an error about an invalid state',
-      cause: 'The service was installed twice (for example by another component).',
-      fix: 'Install it once at start-up; treat the "already installed" result as acceptable if a library you use installs it too.',
+      cause: 'The service was installed twice (for example, another component installed it too).',
+      fix: 'Install it once at start-up. If a library you use installs it as well, treat the "already installed" result as acceptable.',
     },
     {
-      symptom: 'Interrupt never fires on a pin in GPIO34–39',
-      cause: 'Those pins on the original ESP32 have no internal pull resistors, so the pin floats or stays low.',
+      symptom: 'The interrupt never fires on a pin in GPIO34 to 39',
+      cause:
+        'On the original ESP32 those pins have no internal pull resistors, so the pin floats or stays low.',
       fix: 'Add an external 10 kΩ pull-up to 3.3 V, or use a pin that has internal pulls.',
     },
     {
-      symptom: 'Presses are detected up to 10 ms late in the interrupt version',
-      cause: 'The ISR does not request a context switch, so the task runs at the next tick.',
-      fix: 'Pass a `BaseType_t` to `xQueueSendFromISR` and call `portYIELD_FROM_ISR()` when it is set.',
+      symptom: 'In the interrupt version, presses are detected up to 10 ms late',
+      cause: "The ISR doesn't ask for a context switch, so the task only runs at the next tick.",
+      fix: "Pass a `BaseType_t` to `xQueueSendFromISR`, and call `portYIELD_FROM_ISR()` when it's set.",
     },
   ],
-  challenge: `**Short press, long press, double press.** No solution is given.
+  challenge: `**Short press, long press, double press.** This one is yours to work out, and no solution is given.
 
-Extend version 4 so that the button produces three distinct events: a short press (under 400 ms), a long press (held 1 s or more, reported *while still held*, at the 1 s mark), and a double press (two short presses with under 300 ms between them). Show each on the LED differently.
+Extend version 4 so that the button produces three distinct events:
 
-Requirements: the ISR stays as it is; all timing uses the timestamps and queue timeouts, with no polling loop; a long press must not also produce a short press on release; and a double press must not also produce two short presses.
+- a short press (under 400 ms),
+- a long press (held 1 s or more, reported *while still held*, at the 1 s mark),
+- a double press (two short presses with under 300 ms between them).
 
-Before coding, draw the state machine on paper with every state, event and timeout. In your notebook, state the cost of supporting double presses: how long after a single short press must the system wait before it can report it, and why is that unavoidable?`,
+Show each one differently on the LED.
+
+There are four requirements. The ISR stays as it is. All timing uses the timestamps and queue timeouts, with no polling loop. A long press must not also produce a short press on release. A double press must not also produce two short presses.
+
+Before you write any code, draw the state machine on paper with every state, event and timeout. Then, in your notebook, state what supporting double presses costs you: how long after a single short press must the system wait before it can report it, and why can't that wait be avoided?`,
   quiz: [
     {
       kind: 'circuit',

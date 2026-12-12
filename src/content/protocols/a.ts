@@ -51,39 +51,51 @@ const lessons: Lesson[] = [
     skills: ['proto-line-states'],
     blocks: [
       `## What a serial link has to define
-Serial communication moves data between chips and boards one bit at a time over a small number of wires. The alternative is a parallel link: for an 8-bit value, eight wires, one per bit, plus a ninth that marks the value as valid. That works on a breadboard for a sensor board 30 cm away, but it does not scale. With four such sensors the cable becomes a 40-way ribbon, and at higher speeds the bits stop arriving at the same instant.
+Suppose you want to move an 8-bit value from one board to another. The most direct way is to give each bit its own wire: eight wires, plus a ninth that marks the value as valid. That's a **parallel** link.
 
-Every protocol in this section is an answer to the same four questions:
+It works on a breadboard for a sensor board 30 cm away, but it doesn't scale. With four such sensors the cable becomes a 40-way ribbon, and at higher speeds the bits stop arriving at the same instant.
+
+**Serial communication** is the other way to do it: you move the data between chips and boards one bit at a time over a small number of wires. Every bus in this section is serial.
+
+Each protocol you'll meet here is an answer to the same four questions:
 
 1. **How many wires carry the data?** (parallel or serial)
 2. **How does the receiver know *when* to look at the wire?** (a shared clock, or an agreement about timing)
 3. **Who is allowed to drive a wire, and when?** (direction, duplex, output type)
 4. **What does the wire do when nobody is talking?** (the idle state)
 
-If you can answer those four for a bus you have never seen, you can read its waveform.
+If you can answer those four for a bus you've never seen, you can read its waveform. The rest of this lesson takes them one at a time.
 
-## Parallel and serial
+## Why links between boards went serial
 A **parallel** link sends several bits at the same time on several wires. A **serial** link sends them one after another on one wire.
 
-Parallel sounds faster, and inside a chip it is. Between boards it has three costs. It uses pins, and pins are the scarcest thing on a small microcontroller. It uses copper and connector positions. And the bits do not travel identically: each wire has a slightly different length and capacitance, so the bits arrive at slightly different times ([[Skew]]). The receiver has to wait until the slowest bit has settled, and that wait limits the speed.
+Parallel sounds faster, and inside a chip it is. Between boards it has three costs:
 
-A serial link has one data signal, so there is nothing to be skewed against. That is why almost every link that leaves a chip today (USB, Ethernet, SATA, CAN, and everything in this section) is serial, even the very fast ones.
+- It uses pins, and pins are the scarcest thing on a small microcontroller.
+- It uses copper and connector positions.
+- The bits don't travel identically. Each wire has a slightly different length and capacitance, so the bits arrive at slightly different times. That difference in arrival time is called [[Skew]].
+
+The third cost is the one that limits speed. The receiver has to wait until the slowest bit has settled before it can read the value, and the faster you go, the larger that wait is compared with the time you have per value.
+
+A serial link has one data signal, so there's nothing for it to be skewed against. That's why almost every link that leaves a chip today (USB, Ethernet, SATA, CAN, and everything in this section) is serial, even the very fast ones.
 
 ## How the receiver knows when to sample
-A wire carries a voltage that changes over time. To turn that into bits the receiver must sample it at the right instants. There are two ways to agree on those instants.
+A wire carries a voltage that changes over time. To turn that voltage into bits, the receiver has to read it at the right instants, which is called **sampling**. So how do the two ends agree on those instants? There are two ways.
 
-**Synchronous**: the sender provides a second wire, the **clock**. Each clock edge says "sample now". SPI and I2C work like this. The two ends do not need accurate oscillators, because the receiver never measures time; it just follows the edges. The sender can even pause mid-byte.
+**Synchronous** means the sender provides a second wire, the **clock**. Each clock edge says "sample now". SPI and I2C work like this. The two ends don't need accurate oscillators, because the receiver never measures time. It follows the edges, however far apart they are, so the sender can even pause in the middle of a byte.
 
-**Asynchronous**: there is no clock wire. Both ends agree in advance on how long a bit lasts (the [[Baud rate]]), and the receiver uses its own oscillator to time the samples, re-aligning at the start of every byte. UART works like this. It saves a wire, but both oscillators must be accurate, and nothing on the wire tells you the speed.
+**Asynchronous** means there's no clock wire. Both ends agree in advance on how long a bit lasts (the [[Baud rate]]). The receiver then uses its own oscillator to time the samples, and re-aligns at the start of every byte. UART works like this. You save a wire, but now both oscillators must be accurate, and nothing on the wire tells you the speed.
 
-Some buses hide the clock inside the data (CAN, USB): the receiver recovers timing from the data edges themselves, and the protocol guarantees that edges happen often enough. You will meet that in the CAN lesson as [[Bit stuffing]].
+There's also a middle path. Some buses hide the clock inside the data (CAN, USB): the receiver recovers the timing from the data edges themselves, and the protocol guarantees that edges happen often enough. You'll meet that guarantee in the CAN lesson as [[Bit stuffing]].
 
-## Direction: simplex, half duplex, full duplex
-- **Simplex**: data flows one way only, ever. A sensor that only streams readings.
-- **Half duplex**: both directions, but one at a time, usually sharing the same wire. I2C, CAN, RS-485 on two wires. Somebody has to decide whose turn it is.
-- **Full duplex**: both directions at the same time, on separate wires. UART (TX and RX), SPI (MOSI and MISO).
+## Which way the data flows: simplex, half duplex, full duplex
+The third question is about direction, and there are three possibilities:
 
-Half duplex saves wires and costs you a rule about turns. Much of what makes a bus protocol complicated is that rule.`,
+- **Simplex**: data flows one way only, ever. An example is a sensor that only streams readings.
+- **Half duplex**: both directions, but one at a time, usually sharing the same wire. I2C, CAN and RS-485 on two wires work this way. Somebody has to decide whose turn it is.
+- **Full duplex**: both directions at the same time, on separate wires. UART (TX and RX) and SPI (MOSI and MISO) work this way.
+
+Half duplex saves wires, and what you pay for it is a rule about turns. Much of what makes a bus protocol complicated is that rule.`,
       {
         t: 'ascii',
         caption: 'The four questions, answered for the buses in this section',
@@ -96,15 +108,19 @@ CAN      CAN_H / CAN_L     in the data     half duplex     "dominant 0"   recess
 USB FS   D+ / D-           in the data     half duplex     differential   J state (D+ high)`,
       },
       `## Who drives the line: push-pull and open-drain
-A **push-pull** output has two transistors: one connects the pin to the supply (drives high), the other connects it to ground (drives low). It produces sharp edges in both directions and is what a GPIO does by default.
+The table's "outputs" column needs explaining, because it decides whether several devices can share one wire.
 
-If two push-pull outputs share a wire and one drives high while the other drives low, there is a low-resistance path from 3.3 V through two transistors to ground. The line sits at some undefined voltage in between, a large current flows, and something gets hot. This is **bus contention**. Push-pull is safe only when the protocol guarantees a single driver per wire.
+A **push-pull** output has two transistors. One connects the pin to the supply (it drives the line high), and the other connects it to ground (it drives the line low). It produces sharp edges in both directions, and it's what a GPIO does by default.
 
-An **open-drain** output has only the low-side transistor. It can pull the line to ground or let go; it can never drive high. A resistor to the supply, the [[Pull-up resistor]], makes the line high when everybody lets go. Any number of open-drain outputs can share a wire safely: if anyone pulls low, the line is low. The wire computes a logical AND of everyone's intent, which is why this arrangement is called **wired-AND**.
+Now put two push-pull outputs on the same wire. If one drives high while the other drives low, there's a low-resistance path from 3.3 V through two transistors to ground. The line sits at some undefined voltage in between, a large current flows, and something gets hot. This is **bus contention**. Push-pull is safe only when the protocol guarantees a single driver per wire.
 
-Open-drain buys you a shared wire with no risk of contention and a free way to detect that someone else is talking (you let go, but the line stays low). It costs you speed: the rising edge is not driven by a transistor, it is the pull-up resistor charging the wire's capacitance, an RC curve. I2C's speed limits come directly from that curve.
+An **open-drain** output has only the low-side transistor. It can pull the line to ground or let go, and it can never drive high. So where does the high level come from? From a resistor to the supply, the [[Pull-up resistor]], which makes the line high when everybody lets go.
 
-On an ESP32 you choose the output type per pin (in ESP-IDF, \`GPIO_MODE_OUTPUT\` or \`GPIO_MODE_OUTPUT_OD\`). The chip has internal pull-ups, but they are weak (45 kΩ typical on the original ESP32: datasheet v5.3, Table 5-3), and for a bus you normally fit external resistors.`,
+Any number of open-drain outputs can share a wire safely: if anyone pulls low, the line is low. The line is high only when the first device and the second and every other one has released it. In other words the wire computes a logical AND of everyone's intent, which is why this arrangement is called **wired-AND**.
+
+Open-drain buys you two things: a shared wire with no risk of contention, and a free way to detect that someone else is talking (you let go, but the line stays low). What it costs you is speed. The rising edge isn't driven by a transistor. It's the pull-up resistor charging the wire's capacitance, which gives an RC curve. I2C's speed limits come directly from that curve.
+
+On an ESP32 you choose the output type per pin (in ESP-IDF, \`GPIO_MODE_OUTPUT\` or \`GPIO_MODE_OUTPUT_OD\`). The chip has internal pull-ups, but they're weak (45 kΩ typical on the original ESP32: datasheet v5.3, Table 5-3), and for a bus you normally fit external resistors.`,
       {
         t: 'predict',
         q: 'Two push-pull GPIOs on different boards are wired together by mistake. Board A drives the wire high (3.3 V); board B drives it low. What does a voltmeter on the wire show?',
@@ -112,52 +128,54 @@ On an ESP32 you choose the output type per pin (in ESP-IDF, \`GPIO_MODE_OUTPUT\`
           {
             t: 'A voltage between 0 V and 3.3 V, with a large current through both pins',
             ok: true,
-            why: 'Each output is a transistor with some on-resistance. The two form a voltage divider straight across the supply. The reading depends on which transistor is stronger and it can damage either pin.',
+            why: 'Each output is a transistor with some on-resistance, so the two of them form a voltage divider straight across the supply. Where the reading lands depends on which transistor is stronger, and the current can damage either pin.',
           },
           {
             t: '3.3 V, because a driven high level overrides a driven low one',
-            why: 'Nothing gives a high level priority. Each side is a low-resistance switch to its own rail and neither can overpower the other cleanly.',
+            why: "Nothing gives a high level priority. Each side is a low-resistance switch to its own rail, and neither can cleanly overpower the other.",
           },
           {
             t: '0 V, because low always wins when two outputs share a wire',
-            why: 'Low wins on an open-drain bus, where nobody actively drives high. Here one output is actively sourcing current from the 3.3 V rail.',
+            why: 'Low wins on an open-drain bus, where nobody actively drives high. Here one output is actively sourcing current from the 3.3 V rail, so the low side has something to fight.',
           },
           {
             t: 'It alternates between 0 V and 3.3 V as the two outputs take turns winning',
-            why: 'Both outputs are static, so there is nothing to make the line switch. The result is a steady, invalid level.',
+            why: "Both outputs are static, so there's nothing to make the line switch back and forth. What you get is one steady level, and it's an invalid one.",
           },
         ],
         reveal:
-          "The line settles at an in-between voltage set by the two transistors' on-resistances, and the current is limited only by them. A logic input looking at that wire may read 0 or 1. This is why UART is strictly point-to-point (one TX per wire) and why shared wires such as I2C use open-drain.",
+          "The line settles at an in-between voltage set by the two transistors' on-resistances, and those resistances are the only thing limiting the current. A logic input looking at that wire may read 0 or 1. This is why UART is strictly point-to-point (one TX per wire), and why shared wires such as I2C use open-drain.",
       },
       {
         t: 'widget',
         name: 'gpio-electrical',
         caption:
-          'Switch the pin between push-pull and open-drain. In open-drain mode, remove the pull-up and watch what "high" becomes.',
+          'Try it yourself: switch the pin between push-pull and open-drain. Then, in open-drain mode, remove the pull-up and watch what "high" becomes.',
       },
-      `## Idle states
-Every bus defines what its wires do when no data is being sent. The idle state is how a receiver recognises that a transmission has *started*, and it is the first thing to check with a multimeter when a link is dead.
+      `## What a quiet line looks like: idle states
+The fourth question was what the wire does when nobody is talking. Every bus defines this, and the answer is called its **idle state**.
 
-Idle is nearly always **high**, for two practical reasons. A wire that has fallen off, or a device that has lost power, usually reads low, so idle-high makes "broken" look different from "quiet". And on open-drain buses high is the only state that costs no current.
+It matters for two reasons. The idle state is how a receiver recognises that a transmission has *started*: the line leaves idle. It's also the first thing to check with a multimeter when a link is dead.
 
-Before connecting a logic analyser, measure each line with a multimeter while the bus is quiet. UART TX at 0 V, or SDA at 1.2 V, shows a wiring or power fault before a single bit has been decoded.`,
+Idle is nearly always **high**, for two practical reasons. A wire that has fallen off, or a device that has lost power, usually reads low, so idle-high makes "broken" look different from "quiet". And on open-drain buses, high is the only state that costs no current.
+
+So before you connect a logic analyser, measure each line with a multimeter while the bus is quiet. UART TX at 0 V, or SDA at 1.2 V, shows you a wiring or power fault before a single bit has been decoded.`,
       {
         t: 'callout',
         kind: 'mistake',
         title: 'The signal wire is only half of the circuit',
-        md: 'A voltage is a difference between two points. A receiver measures its input pin **against its own ground**. If two boards share a signal wire but not a ground wire, the receiver is comparing against a reference the sender does not share, and it reads noise. Every single-ended link in this section needs a ground connection between the two boards, in addition to the signal wires. Two boards powered from the same laptop sometimes work by accident through the USB shields; do not rely on it.',
+        md: "A voltage is a difference between two points, so a receiver has to measure its input pin against something. That something is **its own ground**.\n\nIf two boards share a signal wire but not a ground wire, the receiver is comparing against a reference the sender doesn't share, and it reads noise. Every single-ended link in this section needs a ground connection between the two boards, in addition to the signal wires.\n\nTwo boards powered from the same laptop sometimes work by accident through the USB shields. Do not rely on it.",
       },
-      `## Bit-banging: being the peripheral yourself
-A hardware UART, I2C or SPI peripheral is a shift register plus a small state machine that moves bits on and off the pins for you. You can do the same job in software, toggling GPIOs from your own code. That is **bit-banging**.
+      `## Bit-banging: doing the peripheral's job in software
+A hardware UART, I2C or SPI peripheral is a shift register plus a small state machine that moves bits on and off the pins for you. Nothing stops you doing the same job in software, toggling GPIOs from your own code. That's called **bit-banging**.
 
-Here is a transmitter for a made-up synchronous link with one data wire and one clock wire, most significant bit first:`,
+Here's a transmitter for a made-up synchronous link with one data wire and one clock wire, sending the most significant bit first:`,
       {
         t: 'code',
         lang: 'c',
         status: 'pseudo',
         caption:
-          "Bit-banged synchronous transmit (illustrative: gpio_write and delay_us stand for your platform's calls)",
+          "Bit-banged synchronous transmit (illustrative: gpio_write and delay_us stand for whatever calls your platform provides)",
         code: String.raw`void shift_out(uint8_t value)
 {
     for (int i = 7; i >= 0; i--) {          /* MSB first */
@@ -171,51 +189,63 @@ Here is a transmitter for a made-up synchronous link with one data wire and one 
         explain: [
           {
             lines: '3',
-            md: 'The loop index selects which bit goes out. Counting down from 7 sends the most significant bit first; counting up from 0 would send the least significant first. Both ends must agree.',
+            md: 'The loop index picks which bit goes out. Counting down from 7 sends the most significant bit first. Counting up from 0 would send the least significant bit first. Either order works as long as both ends agree on it.',
           },
           {
             lines: '4-5',
-            md: "The data pin is set **before** the clock edge and held still for a moment. The receiver's input needs the level to be stable for a minimum time before it samples (its set-up time).",
+            md: "The data pin is set **before** the clock edge and then held still for a moment. That's because the receiver's input needs the level to be stable for a minimum time before it samples. That minimum is called its **set-up time**.",
           },
           {
             lines: '6-8',
-            md: 'One full clock period. With two 2 µs delays the clock cannot be faster than 250 kHz, and in practice it is slower because the GPIO writes and the loop take time too.',
+            md: "These three lines are one full clock period. With two 2 µs delays the period is at least 4 µs, so the clock can't be faster than 250 kHz. In practice it's slower, because the GPIO writes and the loop take time too.",
           },
         ],
       },
-      `Bit-banging a **synchronous** protocol as the clock owner is robust. If an interrupt delays your loop by 50 µs, one clock period is stretched and nothing is lost, because the receiver only acts on edges.
+      `How well does this work in practice? It depends on whether the protocol has a clock, which takes us back to the second of the four questions.
 
-Bit-banging an **asynchronous** protocol is fragile. A UART bit at 115200 baud lasts 8.68 µs, and the receiver judges it against a stopwatch. One interrupt in the middle of a byte moves every later edge, and the byte is corrupted. It also costs CPU time: the processor does nothing else while it counts microseconds. Hardware peripherals exist for this reason: they keep exact timing while the CPU does other work.
+Bit-banging a **synchronous** protocol as the clock owner is robust. If an interrupt delays your loop by 50 µs, one clock period is stretched and nothing is lost, because the receiver only acts on edges.
 
-Use bit-banging when the protocol is slow or you own the clock, when you have run out of hardware peripherals, or when you need a strange protocol no peripheral speaks. Use the hardware peripheral for everything else.`,
+Bit-banging an **asynchronous** protocol is fragile. A UART bit at 115200 baud lasts 8.68 µs, and the receiver judges it against a stopwatch. One interrupt in the middle of a byte moves every later edge, and the byte is corrupted.
+
+It also costs CPU time: the processor does nothing else while it counts microseconds. This is the reason hardware peripherals exist. They keep exact timing while the CPU does other work.
+
+So use bit-banging when the protocol is slow or you own the clock, when you've run out of hardware peripherals, or when you need a strange protocol no peripheral speaks. Use the hardware peripheral for everything else.`,
       {
         t: 'exercise',
         prompt:
           'The `shift_out` loop above takes about 5 µs per bit in total once the GPIO calls are included. Ignoring any gaps between bytes, how many milliseconds does it take to send 1024 bytes?',
         hints: [
-          'How many bits is 1024 bytes on a link with no start or stop bits?',
-          '1024 × 8 = 8192 bits. Each one takes 5 µs.',
-          '8192 × 5 µs = 40 960 µs. Convert to milliseconds.',
+          'Start by counting bits. How many bits is 1024 bytes on a link that has no start or stop bits?',
+          "That's 1024 × 8 = 8192 bits, and each one takes 5 µs.",
+          '8192 × 5 µs = 40 960 µs. All that is left is to convert that to milliseconds.',
         ],
         solution:
-          '1024 bytes × 8 bits = 8192 bits. 8192 × 5 µs = 40 960 µs ≈ **41 ms**, during which the CPU can do nothing else. A hardware SPI peripheral at 10 MHz moves the same data in 0.82 ms without occupying the CPU.',
+          "First count the bits: 1024 bytes × 8 bits = 8192 bits. Each takes 5 µs, so 8192 × 5 µs = 40 960 µs ≈ **41 ms**. For all of that time the CPU can do nothing else. For comparison, a hardware SPI peripheral at 10 MHz moves the same data in 0.82 ms without occupying the CPU.",
         answer: { type: 'number', value: 40.96, tol: 0.5, unit: 'ms' },
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Choosing a link type',
-        md: `- **Two devices, both directions, long-ish cable, simple wiring** → asynchronous (UART). No clock wire to radiate or skew; costs you accurate oscillators.
+        md: `Here's how the four questions turn into a choice of bus:
+
+- **Two devices, both directions, long-ish cable, simple wiring** → asynchronous (UART). There's no clock wire to radiate or skew. What it costs you is accurate oscillators.
 - **Many slow chips on one board, few pins** → a shared open-drain bus with addresses (I2C).
-- **One fast chip, short traces** → a clocked push-pull bus (SPI). Fastest, most pins.
-- **Many nodes over metres of cable in electrical noise** → differential signalling with built-in arbitration (CAN) or a differential physical layer under a UART (RS-485).
+- **One fast chip, short traces** → a clocked push-pull bus (SPI). It's the fastest and uses the most pins.
+- **Many nodes over metres of cable in electrical noise** → differential signalling with built-in arbitration (CAN), or a differential physical layer under a UART (RS-485).
 
 The rest of this section is those four choices in detail.`,
       },
-      `## A harder case
-Example: a main board and a display board are joined by a 6-wire, 50 cm cable. Two wires are power and ground. The display needs about 20 kB/s of data from the main board and must send back touch coordinates at about 200 B/s.
+      `## A harder case: choosing a link for a display cable
+Let's apply all of this to one decision. A main board and a display board are joined by a 6-wire, 50 cm cable. Two wires are power and ground. The display needs about 20 kB/s of data from the main board, and it must send back touch coordinates at about 200 B/s.
 
-Before reading on, decide which wires to allocate, and to what kind of link. There is more than one defensible answer. A UART pair uses two wires, is full duplex, and tolerates 50 cm easily at 250 kbaud (25 kB/s). An SPI link would be far faster than needed, uses all four remaining wires, and its fast clock edges are harder to keep clean over a cable. I2C at 400 kHz carries about 40 kB/s, uses two wires, but 50 cm of cable adds capacitance that slows its rising edges. The engineering answer is the UART, with two wires spare.`,
+Before reading on, decide which wires you'd allocate, and to what kind of link. There's more than one defensible answer, so let's weigh the three candidates:
+
+- **A UART pair** uses two wires, is full duplex, and tolerates 50 cm easily at 250 kbaud (25 kB/s).
+- **An SPI link** would be far faster than needed. It uses all four remaining wires, and its fast clock edges are harder to keep clean over a cable.
+- **I2C at 400 kHz** carries about 40 kB/s and uses two wires, but 50 cm of cable adds capacitance, and that slows its rising edges.
+
+The engineering answer is the UART, with two wires spare.`,
     ],
     quiz: [
       {
@@ -225,15 +255,15 @@ Before reading on, decide which wires to allocate, and to what kind of link. The
           {
             t: "The receiver samples on the clock wire's edges and never measures time itself",
             ok: true,
-            why: 'The clock signal carries the timing. The receiver reacts to edges, however far apart they are.',
+            why: "The clock signal carries the timing, so the receiver doesn't need a sense of time of its own. It reacts to edges, however far apart they are.",
           },
           {
             t: 'Synchronous links run slowly enough that small timing errors between the two ends do not matter',
-            why: 'Synchronous buses are usually the faster ones. Their tolerance comes from how sampling instants are communicated, not from low speed.',
+            why: "Synchronous buses are usually the faster ones, so low speed can't be the reason. Their tolerance comes from how the sampling instants are communicated.",
           },
           {
             t: 'Both devices lock their oscillators together at the start of each transfer and stay matched',
-            why: 'No locking takes place. One device simply supplies the timing as a signal and the other follows it.',
+            why: 'No locking takes place. One device supplies the timing as a signal and the other follows it, so the two oscillators never need to match.',
           },
         ],
       },
@@ -244,19 +274,19 @@ Before reading on, decide which wires to allocate, and to what kind of link. The
           {
             t: 'Low; only the current through the pull-up resistor flows, into A',
             ok: true,
-            why: "Released outputs are high impedance. The only path is supply → pull-up → A's transistor → ground, limited by the resistor.",
+            why: "A released output is high impedance, so B and C take no part. The only path for current is supply → pull-up → A's transistor → ground, and the resistor limits it.",
           },
           {
             t: 'Undefined; two devices want high and one wants low, so the line settles in between',
-            why: 'Releasing the line is not the same as driving it high. B and C contribute nothing, so there is no conflict to resolve.',
+            why: "Releasing the line isn't the same as driving it high. B and C contribute nothing, so there's no conflict for the line to settle.",
           },
           {
             t: 'Low; a damaging short-circuit current flows between A and the two others',
-            why: 'A short needs someone actively driving high through a transistor. Here the only source of "high" is a resistor, which limits the current.',
+            why: 'For a short you need someone actively driving high through a transistor. Here the only source of "high" is a resistor, and a resistor limits the current.',
           },
           {
             t: 'High; two of the three devices agree, and the majority level wins',
-            why: 'A wired bus does not count votes. Any single device pulling low gives a low level.',
+            why: "A wired bus doesn't count votes. One device pulling low is enough to make the line low, whatever the others do.",
           },
         ],
       },
@@ -267,15 +297,15 @@ Before reading on, decide which wires to allocate, and to what kind of link. The
           {
             t: 'Add a ground wire between the boards',
             ok: true,
-            why: 'With separate supplies and no ground connection the receiver has no shared reference for the signal voltage.',
+            why: 'The receiver measures the signal against its own ground. With separate supplies and no ground connection, it has no reference in common with the sender for the signal voltage.',
           },
           {
             t: 'Lower the baud rate until the text is readable',
-            why: 'A lower rate helps with marginal timing or slow edges. It cannot fix a signal whose voltage reference is missing.',
+            why: "A lower rate helps when the timing is marginal or the edges are slow. It can't fix a signal whose voltage reference is missing.",
           },
           {
             t: 'Add pull-up resistors on TX and RX at both boards',
-            why: 'UART outputs are push-pull and already drive both levels. Pull-ups would not supply the missing return path.',
+            why: "UART outputs are push-pull, so they already drive both levels. Pull-ups wouldn't supply the return path that's missing.",
           },
         ],
       },
@@ -286,15 +316,15 @@ Before reading on, decide which wires to allocate, and to what kind of link. The
           {
             t: 'An interrupt mid-byte corrupts a bit-banged UART byte but not a link you clock yourself',
             ok: true,
-            why: 'A stretched clock period just delays the edge. An asynchronous receiver is timing bits against its own oscillator and will sample the wrong ones.',
+            why: 'When you own the clock, a stretched period only delays the edge, and the receiver waits for it. An asynchronous receiver is timing bits against its own oscillator, so after the delay it samples the wrong ones.',
           },
           {
             t: 'It is always slower than a hardware peripheral but otherwise behaves identically on the wire',
-            why: 'Speed is one difference. The more important ones are timing jitter from interrupts and the CPU time spent doing nothing but waiting.',
+            why: 'Speed is one difference, but the wire behaviour differs too. The more important differences are timing jitter from interrupts and the CPU time spent doing nothing but waiting.',
           },
           {
             t: 'It cannot be used for open-drain buses, because a GPIO always drives both levels',
-            why: 'An open-drain GPIO mode, or switching a pin between output-low and input, bit-bangs I2C perfectly well.',
+            why: "A GPIO doesn't have to drive both levels. An open-drain GPIO mode, or switching a pin between output-low and input, bit-bangs I2C perfectly well.",
           },
         ],
       },
@@ -305,15 +335,15 @@ Before reading on, decide which wires to allocate, and to what kind of link. The
           {
             t: 'SCL is held low or has no pull-up: the bus is not idle',
             ok: true,
-            why: 'Both I2C lines idle high. A steady low means a missing pull-up, a short to ground, or a device holding the line.',
+            why: 'Both I2C lines idle high. A steady low on one of them means a missing pull-up, a short to ground, or a device holding the line.',
           },
           {
             t: 'The bus is idle and healthy: only the data line has to rest high',
-            why: 'An idle open-drain bus has every line pulled up. One line at ground is a fault you can find before using any other tool.',
+            why: 'On an idle open-drain bus every line is pulled up, the clock included. One line at ground is a fault, and you can find it before you use any other tool.',
           },
           {
             t: 'A transfer is in progress and the meter caught the clock low',
-            why: 'During a transfer the clock toggles, so a multimeter would show an average somewhere between the rails, not a solid 0 V.',
+            why: "During a transfer the clock toggles, and a multimeter is far too slow to catch one phase of it. You'd see an average somewhere between the rails, not a solid 0 V.",
           },
         ],
       },
@@ -324,15 +354,15 @@ Before reading on, decide which wires to allocate, and to what kind of link. The
           {
             t: 'Bits on separate wires arrive at slightly different times, which limits the rate',
             ok: true,
-            why: 'Skew between wires grows in importance as bit times shrink. One data signal has nothing to be skewed against.',
+            why: 'The shorter the bit time, the more the skew between wires matters. A single data signal has nothing to be skewed against.',
           },
           {
             t: 'A serial link carries more bits per clock edge than a parallel one of the same speed',
-            why: 'A serial link carries one bit per edge, fewer than a parallel bus. It wins by allowing much shorter bit times.',
+            why: 'A serial link carries one bit per edge, which is fewer than a parallel bus carries. Its advantage is that it allows much shorter bit times.',
           },
           {
             t: 'Parallel links cannot be made bidirectional, and modern buses need both directions',
-            why: 'Bidirectional parallel buses exist, for example memory data buses. Direction was not the limitation.',
+            why: "Bidirectional parallel buses exist, for example memory data buses. Direction wasn't the limitation.",
           },
         ],
       },
@@ -345,41 +375,45 @@ Before reading on, decide which wires to allocate, and to what kind of link. The
     title: 'UART in depth',
     minutes: 50,
     summary:
-      'The frame on the wire bit by bit, how the receiver finds the middle of each bit, and the three electrical standards that carry it.',
+      'We go through the UART frame on the wire bit by bit, see how the receiver finds the middle of each bit, and compare the three electrical standards that carry it.',
     skills: ['proto-uart-decode', 'proto-uart-wire'],
     blocks: [
       `## What a UART is
-A **UART** (universal asynchronous receiver/transmitter) sends and receives bytes on one wire per direction, with no clock wire and no "data valid" wire. It is a shift register, a baud-rate timer and a small state machine. "Serial port" in everyday speech means a UART.
+In the last lesson, the asynchronous link was the one with no clock wire, where both ends agree on the bit duration in advance. The hardware that does this is the **UART** (universal asynchronous receiver/transmitter). When people say "serial port" in everyday speech, they mean a UART.
 
-Because there is no clock, the frame format has to tell the receiver where a byte starts, where each bit is, and where the byte ends. For example, a GPS module wired to an ESP32 with two wires sends text once a second, and between bytes its line sits at 3.3 V; the ESP32 has only that one signal to work from.
+A UART sends and receives bytes on one wire per direction, with no clock wire and no "data valid" wire. Inside, it's a shift register, a baud-rate timer and a small state machine.
 
-## The frame
-A UART sends one byte at a time, wrapped in a **frame**:`,
+Think about what the missing clock means for the receiver. Take a GPS module wired to an ESP32 with two wires. It sends text once a second, and between bytes its line sits at 3.3 V. The ESP32 has only that one signal to work from. So the format of the signal itself has to tell the receiver where a byte starts, where each bit is, and where the byte ends.
+
+## How one byte is wrapped: the frame
+A UART sends one byte at a time, and wraps each one in a **frame**: the byte plus the extra bits that mark its start and end. Here's what one looks like on the wire.`,
       {
         t: 'figure',
         svg: uartFrameSvg,
         caption:
-          'The byte 0x41 (ASCII "A") in 8N1 format. Binary 0100 0001, sent least significant bit first, so the data bits appear on the wire as 1 0 0 0 0 0 1 0.',
+          'The byte 0x41 (ASCII "A") in 8N1 format. In binary that\'s 0100 0001. It\'s sent least significant bit first, so the data bits appear on the wire as 1 0 0 0 0 0 1 0.',
       },
-      `1. **Idle**: the line is high. It can stay there for any length of time.
-2. **Start bit**: one bit time low. The falling edge is the only synchronisation event in the whole frame: it tells the receiver "a byte begins now".
-3. **Data bits**: normally 8, **least significant bit first**. This is the opposite of how you write binary, and it is the most common mistake when decoding a capture by eye.
+      `Reading the figure from left to right, the frame has these parts:
+
+1. **Idle**: the line is high. It can stay there for any length of time.
+2. **Start bit**: the line goes low for one bit time. The falling edge is the only synchronisation event in the whole frame. It tells the receiver "a byte begins now".
+3. **Data bits**: normally 8 of them, **least significant bit first**. That's the opposite of how you write binary, and it's the most common mistake when decoding a capture by eye.
 4. **Parity bit** (optional): one bit chosen so that the number of 1s in data plus parity is even (even parity) or odd (odd parity). It detects any single flipped bit and misses any two.
-5. **Stop bit(s)**: one or two bit times high. The stop bit guarantees the line returns to idle, so that the next start bit produces a falling edge even if the last data bit was 0.
+5. **Stop bit(s)**: the line is high for one or two bit times. The stop bit guarantees the line returns to idle. Without it, if the last data bit was 0 the line would already be low, and the next start bit would produce no falling edge.
 
-The format is written as data bits, parity, stop bits: **8N1** means 8 data bits, no parity, 1 stop bit. It is the default almost everywhere. 8E1 (even parity) appears in industrial equipment such as Modbus RTU; 7E1 in old text terminals.
+The format is written in shorthand as data bits, parity, stop bits. **8N1** means 8 data bits, no parity, 1 stop bit, and it's the default almost everywhere. 8E1 (even parity) appears in industrial equipment such as Modbus RTU, and 7E1 in old text terminals.
 
-In 8N1, ten bits on the wire carry eight bits of data: two extra bits for every eight (25 % on top of the data, or 20 % of the line time). That is the price of having no clock wire.
+Count the bits in 8N1: ten bits on the wire carry eight bits of data. That's two extra bits for every eight, which is 25 % on top of the data, or 20 % of the line time. It's the price of having no clock wire.
 
 ## How the receiver finds each bit
-The receiver does not know when a byte will arrive, so its hardware samples the RX pin much faster than the bit rate, typically **16 times per bit** (×16 oversampling).
+The receiver doesn't know when a byte will arrive. So its hardware samples the RX pin much faster than the bit rate, typically **16 times per bit**. This is called ×16 **oversampling**, and it works like this:
 
-- While idle it watches for a low sample: a possible start bit.
-- It then counts 8 sample ticks, which lands it in the **middle** of the start bit, and checks that the line is still low. If not, it was a noise glitch and it goes back to waiting.
-- From there it counts 16 ticks at a time, landing in the middle of each data bit, and shifts the sampled level into its register. Many UARTs take three samples around the centre and use the majority, which rejects short spikes.
-- At the stop bit position it expects high. If it finds low, it raises a **framing error**: the frame did not end where it should have.
+- While the line is idle, the receiver watches for a low sample, which might be a start bit.
+- It then counts 8 sample ticks. That's half a bit, so it lands in the **middle** of the start bit, where it checks that the line is still low. If it isn't, the low sample was a noise glitch and the receiver goes back to waiting.
+- From there it counts 16 ticks at a time, which lands it in the middle of each data bit, and shifts the sampled level into its register. Many UARTs take three samples around the centre and use the majority, which rejects short spikes.
+- At the stop bit position it expects high. If it finds low, it raises a **framing error**: the frame didn't end where it should have.
 
-Sampling in the middle matters because that is the point furthest from both edges, where the level has settled and a small timing error does no harm. The next lesson turns "small" into a number.`,
+Why aim for the middle? Because that's the point furthest from both edges, where the level has settled and a small timing error does no harm. The next lesson turns "small" into a number.`,
       {
         t: 'predict',
         q: 'A UART configured as 8N1 transmits the byte 0x53 (ASCII "S", binary 0101 0011). Reading the wire left to right in time, starting with the start bit, what sequence of ten levels do you see?',
@@ -387,38 +421,38 @@ Sampling in the middle matters because that is the point furthest from both edge
           {
             t: '0 · 1 1 0 0 1 0 1 0 · 1',
             ok: true,
-            why: 'Start bit 0, then the data from bit 0 upward: 1,1,0,0,1,0,1,0, then the stop bit 1.',
+            why: 'The start bit is 0. Then the data goes out from bit 0 upward: 1,1,0,0,1,0,1,0. Last comes the stop bit, 1.',
           },
           {
             t: '0 · 0 1 0 1 0 0 1 1 · 1',
-            why: 'That writes the data bits in the order you would write the binary number, most significant first. The UART shifts out from the other end.',
+            why: "That writes the data bits in the order you'd write the binary number, most significant first. The UART shifts them out from the other end.",
           },
           {
             t: '1 · 1 1 0 0 1 0 1 0 · 0',
-            why: 'The data order is right, but the start bit must differ from the idle level so that it produces an edge, and the stop bit must return the line to idle.',
+            why: 'The data order is right here. The trouble is at the two ends: the start bit must differ from the idle level so that it produces an edge, and the stop bit must return the line to idle.',
           },
         ],
         reveal:
-          'Bit 0 leaves first. 0x53 = 0101 0011, so bits 0…7 are 1,1,0,0,1,0,1,0. With the start bit in front and the stop bit behind: 0 1 1 0 0 1 0 1 0 1. When you decode a capture by hand, write the bits down as they arrive and then **reverse** them before converting to hex.',
+          "Bit 0 leaves first. 0x53 = 0101 0011, so bits 0…7 are 1,1,0,0,1,0,1,0. Put the start bit in front and the stop bit behind, and you get 0 1 1 0 0 1 0 1 0 1. When you decode a capture by hand, do it the same way round: write the bits down as they arrive, and then **reverse** them before you convert to hex.",
       },
       {
         t: 'widget',
         name: 'uart-terminal',
         props: { baud: 115200, format: '8N1', peer: 'echo' },
         caption:
-          'Type a character and read its frame. Then change the format to 8E1 on your side only and see which characters still get through, and why.',
+          'Type a character and read its frame. Then change the format to 8E1 on your side only. See which characters still get through, and work out why.',
       },
       {
         t: 'exercise',
         prompt:
           'A logic capture of one 8N1 frame shows these levels, one per bit time, starting at the falling edge: `0 0 1 0 1 1 0 1 0 1`. What byte was sent? Answer in hex (for example 0x41).',
         hints: [
-          'Strip the first level (start bit) and the last (stop bit). Eight levels remain.',
-          'The remaining levels are 0 1 0 1 1 0 1 0, in the order bit 0, bit 1, … bit 7.',
-          'Reverse them to write the byte the usual way: 0101 1010.',
+          'Start by stripping the first level (the start bit) and the last (the stop bit). Eight levels remain.',
+          'The levels that remain are 0 1 0 1 1 0 1 0, and they arrived in the order bit 0, bit 1, … bit 7.',
+          'Reverse them to write the byte the usual way round: 0101 1010.',
         ],
         solution:
-          'Data bits in arrival order: 0,1,0,1,1,0,1,0 = bit0…bit7. Written most significant first: 0101 1010 = **0x5A** (ASCII "Z").',
+          'Take off the start and stop bits. The data bits in arrival order are 0,1,0,1,1,0,1,0, which is bit0…bit7. Written most significant first, that\'s 0101 1010 = **0x5A** (ASCII "Z").',
         answer: {
           type: 'text',
           accept: ['^\\s*(0x)?5a\\s*$', '^\\s*90\\s*$', '^\\s*[zZ]\\s*$'],
@@ -430,10 +464,10 @@ Sampling in the middle matters because that is the point furthest from both edge
         name: 'logic-analyzer',
         props: { capture: 'uart-9600-hello' },
         caption:
-          'A captured UART line at 9600 baud. Place cursors on the first falling edge, measure one bit time, and decode the first two bytes by hand before turning on the decoder.',
+          'This is a captured UART line at 9600 baud. Place cursors on the first falling edge and measure one bit time. Then decode the first two bytes by hand before you turn on the decoder.',
       },
       `## Wiring: TX goes to RX
-Each UART has a transmit output (TX) and a receive input (RX). The link is two independent one-way channels, so the wires **cross over**: your TX goes to their RX, their TX goes to your RX. Plus ground.`,
+Each UART has a transmit output (TX) and a receive input (RX). A link is two independent one-way channels, and each channel runs from an output to an input. So the wires **cross over**: your TX goes to their RX, and their TX goes to your RX. You also need ground, for the reason the last lesson gave.`,
       {
         t: 'ascii',
         caption: 'A minimal UART link: three wires',
@@ -451,23 +485,26 @@ Each UART has a transmit output (TX) and a receive input (RX). The link is two i
         t: 'callout',
         kind: 'mistake',
         title: 'TX to TX',
-        md: "Connecting TX to TX and RX to RX is the most common UART wiring error, helped along by boards that label the header from the *other* device's point of view. With TX-to-TX both outputs idle high, so nothing is damaged while the line is quiet, but nothing is received either, and when one side transmits its output fights the other. If a link is completely silent in both directions, swap the two wires first. The idle level tells you which pin is an output: with nothing else connected, a TX pin measures a solid 3.3 V; an RX pin floats or sits at whatever its pull-up gives it.",
+        md: "Connecting TX to TX and RX to RX is the most common UART wiring error. Boards that label the header from the *other* device's point of view help it along.\n\nWith TX wired to TX, both outputs idle high, so nothing is damaged while the line is quiet. But nothing is received either, and when one side transmits, its output fights the other. If a link is completely silent in both directions, swap the two wires first.\n\nIf you're not sure which pin is which, the idle level tells you which one is an output. With nothing else connected, a TX pin measures a solid 3.3 V. An RX pin floats, or sits at whatever its pull-up gives it.",
       },
       {
         t: 'widget',
         name: 'protocol-debug',
         props: { scenario: 'tx-rx-swapped' },
-        caption: 'A link that worked on the bench is silent after re-wiring. Use the probes to work out why.',
+        caption:
+          'Here is a link that worked on the bench and is silent after re-wiring. Use the probes to work out why.',
       },
-      `## Flow control
-A UART transmitter sends whenever it likes. If the receiver's software is busy and its buffer fills, later bytes are lost; the hardware reports an **overrun error** and that is all. Flow control lets the receiver say "stop".
+      `## Flow control: letting the receiver say "stop"
+A UART transmitter sends whenever it likes. What if the receiver's software is busy? Its buffer fills and later bytes are lost. The hardware reports an **overrun error**, and that's all it does about it.
 
-- **Hardware (RTS/CTS)**: two extra wires. A device drives its **RTS** output to the active level when it has buffer space; the other side's transmitter only sends while its **CTS** input is active. The UART hardware can do this automatically. This is the reliable choice for fast or binary links.
-- **Software (XON/XOFF)**: the receiver sends the byte 0x13 to pause and 0x11 to resume. No extra wires, but it steals two byte values, so it cannot be used for raw binary data without escaping, and it reacts slowly.
-- **None**: fine when the receiver is certain to keep up, or when a higher-level protocol acknowledges and retries (you will build one in Lab B).
+**Flow control** is the fix: a way for the receiver to tell the sender to pause. You have three options.
+
+- **Hardware (RTS/CTS)**: two extra wires. A device drives its **RTS** output to the active level when it has buffer space, and the other side's transmitter only sends while its **CTS** input is active. The UART hardware can do this automatically. This is the reliable choice for fast or binary links.
+- **Software (XON/XOFF)**: the receiver sends the byte 0x13 to pause and 0x11 to resume. It needs no extra wires, but it steals two byte values, so you can't use it for raw binary data without escaping. It also reacts slowly.
+- **None**: fine when the receiver is certain to keep up, or when a higher-level protocol acknowledges and retries (you'll build one in Lab B).
 
 ## Three electrical standards, one frame format
-A UART defines the **logical** frame. Several electrical standards carry it. They are not compatible with each other.
+Everything so far describes the **logical** frame: which bits, in which order. A UART doesn't say what voltages represent them. Several electrical standards carry the same frame, and they aren't compatible with each other.
 
 | | Logic-level ("TTL") UART | RS-232 | RS-485 |
 |---|---|---|---|
@@ -477,30 +514,36 @@ A UART defines the **logical** frame. Several electrical standards carry it. The
 | Devices | 2 | 2 | many on one pair |
 | Typical reach | tens of centimetres | several metres | hundreds of metres at low speed |
 
-**RS-232** is the standard behind the 9-pin PC serial port. It is inverted and it swings both ways around ground. A microcontroller pin sees an RS-232 "idle" as a negative voltage well beyond its absolute maximum rating.`,
+The first column is what you've been looking at so far: the levels that come straight out of a microcontroller pin.
+
+**RS-232** is the standard behind the 9-pin PC serial port. Compared with logic levels it's inverted, and it swings both ways around ground. A microcontroller pin sees an RS-232 "idle" as a negative voltage well beyond its absolute maximum rating.`,
       {
         t: 'callout',
         kind: 'warn',
         title: 'Never connect RS-232 levels to a microcontroller pin',
-        md: 'An RS-232 output may swing to ±12 V or more. A 3.3 V GPIO is typically rated for a few tenths of a volt outside its supply rails (see "absolute maximum ratings" in the datasheet). Connecting the two directly can destroy the pin or the chip. Between them you need a level translator such as a MAX3232-type transceiver, which also performs the inversion. The same care applies between 5 V and 3.3 V logic: check whether the 3.3 V part\'s inputs are 5 V tolerant before connecting a 5 V TX to them, and if they are not, use a divider or a level shifter. (The ESP32\'s are not specified as tolerant: its datasheet v5.3, Table 5-3, gives an input maximum of VDD + 0.3 V and has no 5 V-tolerance statement.) A "USB-to-serial" adapter may be 3.3 V logic, 5 V logic or true RS-232: read its label before plugging it into a board.',
+        md: 'An RS-232 output may swing to ±12 V or more. A 3.3 V GPIO is typically rated for a few tenths of a volt outside its supply rails (see "absolute maximum ratings" in the datasheet). Connecting the two directly can destroy the pin or the chip. Between them you need a level translator such as a MAX3232-type transceiver, which also performs the inversion.\n\nThe same care applies between 5 V and 3.3 V logic. Before you connect a 5 V TX to a 3.3 V part, check whether that part\'s inputs are 5 V tolerant. If they are not, use a divider or a level shifter. (The ESP32\'s are not specified as tolerant: its datasheet v5.3, Table 5-3, gives an input maximum of VDD + 0.3 V and has no 5 V-tolerance statement.)\n\nA "USB-to-serial" adapter may be 3.3 V logic, 5 V logic or true RS-232. Read its label before plugging it into a board.',
       },
       {
         t: 'widget',
         name: 'protocol-debug',
         props: { scenario: 'level-mismatch' },
         caption:
-          'Two devices with the same frame format and baud rate that still cannot talk. Measure the idle levels.',
+          'These two devices have the same frame format and baud rate, and they still cannot talk. Measure the idle levels.',
       },
-      `**RS-485** sends each bit as the *difference* between two wires, A and B, driven in opposite directions. Noise that couples into the cable lands on both wires equally and cancels at the receiver, which only looks at the difference. That is what lets it run over long cables in factories. Many transceivers can share one pair, so it is a bus: every node's driver must be switched off (via the transceiver's driver-enable pin) except while that node is transmitting, and the cable is terminated with a resistor matching its impedance (typically 120 Ω) at each end. Who gets to transmit is decided by the protocol on top, not by the wire; the arbitration lesson returns to this.
+      `**RS-485** sends each bit as the *difference* between two wires, A and B, which are driven in opposite directions. Noise that couples into the cable lands on both wires equally. The receiver only looks at the difference, so the noise cancels. That's what lets RS-485 run over long cables in factories.
 
-## On an ESP32
-ESP-IDF's UART driver configures the format, installs interrupt-driven ring buffers and routes the signals to pins of your choice:`,
+Many transceivers can share one pair, which makes RS-485 a bus, and a bus brings two requirements. First, every node's driver must be switched off (through the transceiver's driver-enable pin) except while that node is transmitting. Second, the cable is terminated at each end with a resistor matching its impedance (typically 120 Ω).
+
+Notice what RS-485 doesn't decide: who gets to transmit. The wire has no rule for that, so the protocol on top has to supply one. The arbitration lesson returns to this.
+
+## Setting up a UART on an ESP32
+On an ESP32 you don't program the UART's registers directly. ESP-IDF's UART driver configures the format, installs interrupt-driven ring buffers, and routes the signals to pins of your choice:`,
       {
         t: 'code',
         lang: 'c',
         status: 'idf-checked',
         caption:
-          'A second UART on an ESP32 with ESP-IDF (every call, type and constant checked against the ESP-IDF v6.1 headers; not compiled as a whole and not run on a board)',
+          'Setting up a second UART on an ESP32 with ESP-IDF (every call, type and constant checked against the ESP-IDF v6.1 headers; not compiled as a whole and not run on a board)',
         code: String.raw`#include "freertos/FreeRTOS.h"
 #include "driver/uart.h"
 
@@ -534,15 +577,15 @@ void link_demo(void)
         explain: [
           {
             lines: '10-17',
-            md: 'This struct is 8N1 at 115200 spelled out. The driver turns the baud rate into a clock divider for the UART peripheral; `source_clk` selects which clock is divided.',
+            md: "This struct is 8N1 at 115200, spelled out field by field. The driver turns the baud rate into a clock divider for the UART peripheral, and `source_clk` selects which clock gets divided. The next lesson is about that divider.",
           },
           {
             lines: '18',
-            md: 'Allocates receive and transmit ring buffers of 1024 bytes each and installs the interrupt handler that moves bytes between them and the hardware FIFO. Without the driver the hardware FIFO would overflow as soon as your task was busy.',
+            md: "This call allocates receive and transmit ring buffers of 1024 bytes each. It also installs the interrupt handler that moves bytes between those buffers and the hardware FIFO. Without the driver, the hardware FIFO would overflow as soon as your task was busy.",
           },
           {
             lines: '20',
-            md: "The ESP32 can route a UART signal to almost any GPIO through its GPIO matrix. RTS and CTS are left unconnected here. Check `docs/FACTS.md` and your module's pin table before choosing pins: some are strapping pins or wired to the flash chip.",
+            md: "The ESP32 can route a UART signal to almost any GPIO through its GPIO matrix, which is why you get to pick the pins. RTS and CTS are left unconnected here. Before you choose pins, check `docs/FACTS.md` and your module's pin table: some pins are strapping pins or are wired to the flash chip.",
           },
           {
             lines: '1',
@@ -550,14 +593,16 @@ void link_demo(void)
           },
           {
             lines: '27',
-            md: '`uart_read_bytes` blocks the calling task for up to the timeout. A timeout here is information, not just a failure: silence for longer than expected is how higher-level protocols detect the end of a message or a dead peer.',
+            md: "`uart_read_bytes` blocks the calling task for up to the timeout. Don't treat a timeout here only as a failure, because it also tells you something. Silence for longer than expected is how higher-level protocols detect the end of a message or a dead peer.",
           },
         ],
       },
-      `UART0 is normally the console and the port the ROM bootloader uses for flashing, which is why this example uses UART1.
+      `Why UART1 and not UART0? UART0 is normally the console, and it's the port the ROM bootloader uses for flashing, so this example leaves it alone.
 
 ## Under the driver: polling a status register
-Underneath the driver, a UART transmitter is two registers: a data register that takes the byte, and a status flag that says whether the transmitter can take another. The Bench-MCU simulator has exactly that. Writing while the transmitter is busy loses the byte, on real parts as well as in the simulator.`,
+The driver hides a lot. Underneath it, a UART transmitter comes down to two registers: a data register that takes the byte, and a status flag that says whether the transmitter can take another.
+
+The Bench-MCU simulator has exactly that pair. The rule that goes with it is to check the flag before every write. If you write while the transmitter is busy, the byte is lost, on real parts as well as in the simulator.`,
       {
         t: 'widget',
         name: 'c-lab',
@@ -637,19 +682,23 @@ int main(void)
         name: 'uart-terminal',
         props: { baud: 115200, format: '8N1', peer: 'console' },
         caption:
-          'A device with a small command shell, the kind you find on debug headers. Type help. Then set your side to 7E1 and compare what comes back with the case below.',
+          'This device has a small command shell, the kind you find on debug headers. Type help. Then set your side to 7E1 and compare what comes back with the case below.',
       },
-      `## A harder case
-Example: a device sends 7E1 frames and the receiving terminal is set to 8N1 at the same baud rate. Both frames are ten bits long (start + 7 data + parity + stop, against start + 8 data + stop), so there are no framing errors.
+      `## A harder case: when the two ends disagree on the format
+Suppose a device sends 7E1 frames and the receiving terminal is set to 8N1 at the same baud rate. What does the terminal show?
 
-The receiver takes the sender's parity bit as data bit 7. Characters with an even number of 1s arrive unchanged (parity bit 0); the others arrive with the top bit set, as values above 0x7F. The text is recognisable but sprinkled with odd symbols. When output is *almost* right like that, suspect the frame format rather than the baud rate; a baud mismatch scrambles everything.`,
+Start by counting bits. A 7E1 frame is start + 7 data + parity + stop. An 8N1 frame is start + 8 data + stop. Both are ten bits long, so the stop bit lands where the receiver expects it and there are no framing errors.
+
+The difference is in the ninth position. The receiver takes the sender's parity bit as data bit 7. Characters with an even number of 1s have a parity bit of 0, so they arrive unchanged. The others arrive with the top bit set, as values above 0x7F.
+
+The result is text you can recognise, sprinkled with odd symbols. When output is *almost* right like that, suspect the frame format before the baud rate, because a baud mismatch scrambles everything.`,
       {
         t: 'refs',
         items: [
           {
             title: 'ESP-IDF: UART driver (docs source)',
             url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/peripherals/uart.rst',
-            note: 'Configuration, pin routing, flow control, RS-485 mode.',
+            note: 'Covers configuration, pin routing, flow control and RS-485 mode.',
           },
         ],
       },
@@ -662,15 +711,15 @@ The receiver takes the sender's parity bit as data bit 7. Characters with an eve
           {
             t: '0x31',
             ok: true,
-            why: 'Data bits in arrival order are 1,0,0,0,1,1,0,0 = bit0…bit7, so the byte is 0011 0001 = 0x31.',
+            why: 'Drop the start and stop bits. The data bits in arrival order are 1,0,0,0,1,1,0,0, which is bit0…bit7, so the byte is 0011 0001 = 0x31.',
           },
           {
             t: '0x8C',
-            why: 'That reads the eight data levels in arrival order as if the first were the most significant bit. The UART sends the other end first.',
+            why: 'That reads the eight data levels in arrival order as if the first one were the most significant bit. The UART sends the other end of the byte first.',
           },
           {
             t: '0x46',
-            why: 'That includes the start bit as a data bit. The first low level only marks the beginning of the frame.',
+            why: "That counts the start bit as a data bit. The first low level only marks the beginning of the frame, and it isn't part of the byte.",
           },
         ],
       },
@@ -681,7 +730,7 @@ The receiver takes the sender's parity bit as data bit 7. Characters with an eve
           {
             t: 'It returns the line to idle so the next start bit is always a falling edge',
             ok: true,
-            why: 'Without a guaranteed high period, a frame ending in 0 followed immediately by a start bit would show no edge to synchronise on.',
+            why: "Picture a frame that ends in a 0 with the next start bit straight after it. Without a guaranteed high period in between, the line would stay low and there'd be no edge to synchronise on.",
           },
           {
             t: 'It tells the receiver how many data bits were in the frame that just ended',
@@ -689,7 +738,7 @@ The receiver takes the sender's parity bit as data bit 7. Characters with an eve
           },
           {
             t: 'It carries an error-detection code computed over the data bits before it',
-            why: 'Error detection, when used, is the parity bit. The stop bit has a fixed level regardless of the data.',
+            why: "Error detection, when it's used, is the job of the parity bit. The stop bit has the same fixed level whatever the data was.",
           },
         ],
       },
@@ -700,15 +749,15 @@ The receiver takes the sender's parity bit as data bit 7. Characters with an eve
           {
             t: 'The centre is furthest from both edges, so the level has settled',
             ok: true,
-            why: 'Edges are where the signal is changing and where clock mismatch shows first. The middle gives the largest margin on both sides.',
+            why: 'The edges are where the signal is changing, and where a mismatch between the two clocks shows up first. The middle gives the largest margin on both sides.',
           },
           {
             t: 'The transmitter only guarantees the level during the middle part of each bit time',
-            why: 'The transmitter holds the level for the whole bit time. The receiver chooses the centre for margin.',
+            why: 'The transmitter holds the level for the whole bit time. Where to sample is the receiver\'s choice, and it makes that choice for margin.',
           },
           {
             t: 'Sampling at the edge would need a faster oversampling clock than sampling mid-bit',
-            why: 'The same ×16 clock could sample anywhere in the bit. The position is chosen for robustness, not because of clock speed.',
+            why: "The same ×16 clock could sample anywhere in the bit, so clock speed doesn't decide it. The position is chosen for robustness.",
           },
         ],
       },

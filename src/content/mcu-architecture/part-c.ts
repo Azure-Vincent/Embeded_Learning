@@ -193,7 +193,7 @@ Something has to tell the converter when to start, and something has to define w
           },
         ],
         reveal:
-          "Start with the resistance the ADC sees. From the pin, the two divider resistors are in parallel, so the source resistance is 500 kΩ. The sampling capacitance is a few picofarads plus pin capacitance, which makes τ several microseconds, and the capacitor needs nine of those to settle. The shortest sample time is nowhere near that. A 100 nF capacitor from the pin to ground acts as a charge reservoir and solves the problem. The cost is that the reading follows changes on the rail more slowly.",
+          'Start with the resistance the ADC sees. From the pin, the two divider resistors are in parallel, so the source resistance is 500 kΩ. The sampling capacitance is a few picofarads plus pin capacitance, which makes τ several microseconds, and the capacitor needs nine of those to settle. The shortest sample time is nowhere near that. A 100 nF capacitor from the pin to ground acts as a charge reservoir and solves the problem. The cost is that the reading follows changes on the rail more slowly.',
       },
 
       {
@@ -769,7 +769,7 @@ The idea is to follow the boot chain in order and see how far it gets:
     title: 'Memory maps and linker scripts',
     minutes: 55,
     summary:
-      "How the build decides which address every function and variable gets, why initialised variables exist twice, and how to read the map file that records all of it.",
+      'How the build decides which address every function and variable gets, why initialised variables exist twice, and how to read the map file that records all of it.',
     skills: ['mcu-sk-linker'],
     blocks: [
       `## What the linker script decides
@@ -981,8 +981,7 @@ That's the job of the reset handler. It bridges the gap using the symbols the li
         t: 'code',
         lang: 'c',
         status: 'reviewed',
-        caption:
-          'The essential work of a reset handler. Vendor startup files do the same thing, often in assembly.',
+        caption: 'The essential work of a reset handler. Vendor startup files do the same thing, often in assembly.',
         code: R`#include <stdint.h>
 
 extern uint32_t _data_load, _data, _edata, _bss, _ebss;
@@ -1086,8 +1085,7 @@ The map lists every output section with its address and size, and what every inp
 
       {
         t: 'ascii',
-        caption:
-          'An excerpt of a GNU ld map file. The values are illustrative, for an image linked at 0x1000E000.',
+        caption: 'An excerpt of a GNU ld map file. The values are illustrative, for an image linked at 0x1000E000.',
         text: R`.text           0x1000e000     0x5a34
  *(.isr_vector)
  .isr_vector    0x1000e000      0x1b0 build/startup_max78000.o
@@ -1136,7 +1134,7 @@ The map lists every output section with its address and size, and what every inp
           },
         ],
         reveal:
-          "An array with even one non-zero initialiser goes entirely into .data, so lut costs 16 KB of flash and 16 KB of RAM. You have two ways to do better. If the table never changes, make it `const`. It then lives in .rodata, where it costs 16 KB of flash and no RAM. If it does change but starts as mostly zero, leave it uninitialised and fill in the three entries in code.",
+          'An array with even one non-zero initialiser goes entirely into .data, so lut costs 16 KB of flash and 16 KB of RAM. You have two ways to do better. If the table never changes, make it `const`. It then lives in .rodata, where it costs 16 KB of flash and no RAM. If it does change but starts as mostly zero, leave it uninitialised and fill in the three entries in code.',
       },
 
       {
@@ -1288,7 +1286,7 @@ silently at run time?`,
           },
           {
             t: 'It runs normally, because the chip relocates RAM references to its own base at load time',
-            why: "Nothing remaps addresses automatically. The addresses in the image are used exactly as they were linked.",
+            why: 'Nothing remaps addresses automatically. The addresses in the image are used exactly as they were linked.',
           },
           {
             t: 'It runs until the program has used the first 32 KB of its RAM',

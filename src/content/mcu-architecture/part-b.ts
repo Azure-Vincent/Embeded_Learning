@@ -715,69 +715,79 @@ must be told.`,
           },
           {
             t: 'The timer does not run at all, because its configuration is incomplete',
-            why: 'The start command came after the gate was opened, so it does take effect; it is the earlier write that vanished.',
+            why: 'The start command came after the gate was opened, so it does take effect. The write that vanished was the earlier one.',
           },
         ],
         reveal:
-          'Order matters: clock (and power), then reset release if the chip has one, then configuration, then enable. A driver that "sometimes works" depending on what ran before it usually has this ordering wrong and is being rescued by another driver that shares the same gate.',
+          'Order matters. Clock (and power) comes first, then reset release if the chip has one, then configuration, then enable. If a driver "sometimes works" depending on what ran before it, it usually has this ordering wrong and is being rescued by another driver that shares the same gate.',
       },
 
       `## Worked example: is the internal oscillator good enough?
 
-Link: 115,200 baud between an MCU on its internal RC oscillator and a PC adapter with a crystal.
+Let's use the ±2 % budget on a real decision. The link is 115,200 baud between an MCU on its internal RC oscillator
+and a PC adapter with a crystal. Add up the errors one at a time:
 
-- PC side: crystal, about ±0.01 %. Ignore.
-- MCU divisor error: 32 MHz / 115200 = 277.78; with a fractional divider this can be made well under 0.1 %.
-- MCU oscillator: suppose the datasheet gives ±1.2 % over the full temperature and voltage range (an assumed figure;
-  use yours).
-- Total ≈ 1.3 %. Under the ±2 % budget on this side, with the far side contributing nearly nothing: acceptable.
+1. **PC side.** It has a crystal, about ±0.01 %. We can ignore it.
+2. **MCU divisor error.** 32 MHz / 115200 = 277.78. With a fractional divider this can be made well under 0.1 %.
+3. **MCU oscillator.** Suppose the datasheet gives ±1.2 % over the full temperature and voltage range (an assumed
+   figure; use yours).
+4. **Total** ≈ 1.3 %. That's under the ±2 % budget on this side, and the far side contributes nearly nothing. So
+   this link is acceptable.
 
-Now connect two such MCUs to each other: worst case one is +1.3 %, the other −1.3 %, total 2.6 % of a roughly 5 %
-ceiling, before any cable effects. Marginal, and it will fail first when the two boards are at different
-temperatures. Fit a crystal, lower the baud rate tolerance requirement with a protocol that resynchronises more
-often, or calibrate the RC oscillator against a known reference.`,
+Now change one thing: connect two such MCUs to each other. In the worst case one is +1.3 % and the other is −1.3 %.
+That's a total of 2.6 % out of a roughly 5 % ceiling, before any cable effects.
+
+That is marginal, and it will fail first when the two boards are at different temperatures. You have three ways
+out: fit a crystal, lower the baud rate tolerance requirement with a protocol that resynchronises more often, or
+calibrate the RC oscillator against a known reference.`,
 
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Changing the system clock and forgetting everything derived from it',
-        md: 'Baud divisors, timer prescalers, ADC sample times, flash wait states and the SysTick reload were all computed for the old frequency. Switching the clock source without recomputing them breaks every one at once. Keep one function that owns the clock configuration, and derive the rest from a single `system_clock_hz` value.',
+        md: "Baud divisors, timer prescalers, ADC sample times, flash wait states and the SysTick reload were all computed for the old frequency. If you switch the clock source without recomputing them, every one of them breaks at once. Keep one function that owns the clock configuration, and derive everything else from a single `system_clock_hz` value.",
       },
 
       {
         t: 'callout',
         kind: 'decision',
         title: 'RC or crystal?',
-        md: `Choose the internal RC when cost, board area, start-up time and sleep current dominate and the only timing-sensitive interface is a UART to a crystal-clocked partner. Choose a crystal when the chip has a radio, USB or CAN, when two RC-clocked devices must talk at high baud rates, or when you keep wall-clock time. Many designs use both: RC for a fast wake, crystal once it has stabilised.`,
+        md: `Choose the internal RC when cost, board area, start-up time and sleep current matter most, and the only timing-sensitive interface is a UART to a crystal-clocked partner.
+
+Choose a crystal when the chip has a radio, USB or CAN, when two RC-clocked devices must talk at high baud rates, or when you keep wall-clock time.
+
+Many designs use both: the RC for a fast wake, then the crystal once it has stabilised.`,
       },
 
       {
         t: 'callout',
         kind: 'security',
         title: 'The clock is an attack surface',
-        md: "An attacker who controls an external clock input can insert one short cycle (a clock glitch) so that an instruction is fetched or executed incorrectly, for instance skipping the branch after a signature check. Internal oscillators are harder to glitch than an external clock pin. The fault-injection material in the security section builds on this lesson's clock tree.",
+        md: "An attacker who controls an external clock input can insert one short cycle, called a **clock glitch**. The aim is to make an instruction be fetched or executed incorrectly, for instance to skip the branch after a signature check. Internal oscillators are harder to glitch than an external clock pin. The fault-injection material in the security section builds on this lesson's clock tree.",
       },
 
       {
         t: 'exercise',
         prompt: `A UART divides its clock by an integer divisor: baud = f_clk / divisor. With f_clk = 8,000,000 Hz and a target of 115,200 baud, choose the nearest integer divisor and give the resulting baud-rate error in percent (sign not required, one decimal place).`,
         hints: [
-          'What divisor would give exactly 115,200 baud? It will not be a whole number; the register only holds whole numbers.',
-          'The ideal divisor is 8,000,000 / 115,200 = 69.44. Round it, then work out what baud rate that rounded divisor really produces.',
-          'Actual baud = 8,000,000 / 69. Error = (actual − target) / target, as a percentage.',
+          "What divisor would give exactly 115,200 baud? It won't be a whole number, and the register only holds whole numbers.",
+          'The ideal divisor is 8,000,000 / 115,200 = 69.44. Round it, then work out what baud rate the rounded divisor really produces.',
+          'Actual baud = 8,000,000 / 69. Then error = (actual − target) / target, as a percentage.',
         ],
         answer: { type: 'number', value: 0.6, tol: 0.1, unit: '%' },
-        solution: `Divisor 69 → 8,000,000 / 69 = 115,942 baud. Error = (115,942 − 115,200) / 115,200 = **+0.64 %**. That leaves about 1.3 % of the ±2 % budget for the oscillator itself.`,
+        solution: `The ideal divisor is 69.44, so the nearest integer is 69. That divisor gives 8,000,000 / 69 = 115,942 baud. The error is (115,942 − 115,200) / 115,200 = **+0.64 %**. That leaves about 1.3 % of the ±2 % budget for the oscillator itself.`,
       },
 
-      `## Harder application
+      `## Going further: clock drift over a day
 
 A sensor node sleeps with only a 32.768 kHz crystal running and wakes once an hour to transmit. Its crystal is
 specified at ±20 ppm. A receiver opens a listening window around the expected time. After 24 hours without
 resynchronising, how wide must the window be to guarantee it catches the transmission, if the receiver's clock is
-equally inaccurate? (Each clock can drift 20 ppm × 86,400 s ≈ 1.7 s; the two may drift in opposite directions, so
-the window must cover about ±3.5 s. Radio protocols resynchronise on every exchange precisely to keep this window,
-and the energy spent listening, small.)`,
+equally inaccurate?
+
+Answer: each clock can drift 20 ppm × 86,400 s ≈ 1.7 s. The two may drift in opposite directions, so the window
+must cover about ±3.5 s. Radio protocols resynchronise on every exchange for this reason: it keeps the window, and
+the energy spent listening, small.`,
     ],
     quiz: [
       {
@@ -787,15 +797,15 @@ and the energy spent listening, small.)`,
           {
             t: "The peripheral's clock gate or power enable is off",
             ok: true,
-            why: 'Without a clock the register flip-flops cannot capture the written value.',
+            why: "Without a clock, the register's flip-flops can't capture the value you wrote.",
           },
           {
             t: 'The register is volatile, so the value written was not retained',
-            why: 'That is a C type qualifier affecting the compiler, not a hardware property that discards writes.',
+            why: "`volatile` is a C type qualifier that affects the compiler. It isn't a hardware property, and it doesn't discard writes.",
           },
           {
             t: 'The CPU is running too fast for the peripheral to capture the write',
-            why: 'The bus protocol handles speed differences with wait states; writes are not silently dropped for being fast.',
+            why: "The bus protocol handles speed differences with wait states. A write isn't silently dropped for being fast.",
           },
         ],
       },
@@ -806,15 +816,15 @@ and the energy spent listening, small.)`,
           {
             t: 'An RC oscillator drifts with temperature, so the bit times stop matching',
             ok: true,
-            why: 'The configured divisor is the same, but the clock it divides has changed.',
+            why: 'The configured divisor is still the same, but the clock it divides has changed, and the baud rate is one divided by the other.',
           },
           {
             t: 'Heat raises the resistance of the wire enough to attenuate the signal',
-            why: 'Copper resistance changes by a fraction of an ohm over this range, far too little to affect logic levels.',
+            why: 'Copper resistance changes by a fraction of an ohm over this range. That is far too little to affect logic levels.',
           },
           {
             t: 'The divisor register loses its value at high temperature',
-            why: 'Registers hold their contents across the whole operating range; it is the analogue oscillator that moves.',
+            why: 'Registers hold their contents across the whole operating range. The part that moves with temperature is the analogue oscillator.',
           },
         ],
       },
@@ -825,15 +835,15 @@ and the energy spent listening, small.)`,
           {
             t: 'It preserves it: the output has the same fractional error',
             ok: true,
-            why: 'The loop locks output to a ratio of the reference, so ppm error carries through unchanged.',
+            why: 'The loop locks the output to a fixed ratio of the reference, so an error in ppm carries through unchanged.',
           },
           {
             t: 'It improves it, because the loop filter removes the error',
-            why: 'The loop filters short-term jitter, but a reference that is 1 % fast produces an output that is 1 % fast.',
+            why: 'The loop does filter short-term jitter. But a reference that is 1 % fast still produces an output that is 1 % fast.',
           },
           {
             t: 'It multiplies the fractional error by the multiplication factor',
-            why: 'The absolute error in hertz scales, but the fractional error, which is what baud rates care about, does not.',
+            why: "The absolute error in hertz does scale up. The fractional error, which is what baud rates care about, doesn't.",
           },
         ],
       },
@@ -844,15 +854,15 @@ and the energy spent listening, small.)`,
           {
             t: 'It is 2^15 Hz, so a 15-stage binary divider yields exactly 1 Hz',
             ok: true,
-            why: 'A power-of-two frequency needs only a ripple counter to produce seconds.',
+            why: 'Because the frequency is a power of two, a plain ripple counter is all it takes to produce seconds.',
           },
           {
             t: 'It is the lowest frequency at which a quartz crystal can be made to oscillate',
-            why: 'Lower-frequency resonators exist; this value was chosen for the divider arithmetic and low power.',
+            why: 'Lower-frequency resonators exist, so this is not a physical floor. The value was chosen for the divider arithmetic and for low power.',
           },
           {
             t: 'It divides exactly into the common UART baud rates',
-            why: 'Standard baud rates are multiples of 300, which do not divide evenly from this frequency.',
+            why: "Standard baud rates are multiples of 300, and those don't divide evenly from this frequency.",
           },
         ],
       },
@@ -863,15 +873,15 @@ and the energy spent listening, small.)`,
           {
             t: 'The baud divisor was computed for the old clock and not recalculated',
             ok: true,
-            why: 'Baud rate is clock divided by divisor; a quarter of the clock with the same divisor gives a quarter of the baud rate.',
+            why: 'The baud rate is the clock divided by the divisor. A quarter of the clock with the same divisor gives a quarter of the baud rate.',
           },
           {
             t: 'UARTs cannot run from a clock below 80 MHz',
-            why: 'A UART needs only a clock comfortably above the baud rate; 20 MHz is ample for 115,200.',
+            why: 'A UART only needs a clock comfortably above the baud rate, and 20 MHz is ample for 115,200.',
           },
           {
             t: 'The transmit pin loses its function select when the clock changes',
-            why: 'Pin multiplexing is independent of clock frequency.',
+            why: "Pin multiplexing doesn't depend on the clock frequency, so the pin keeps its function.",
           },
         ],
       },
@@ -882,15 +892,15 @@ and the energy spent listening, small.)`,
           {
             t: 'The watchdog',
             ok: true,
-            why: 'It must keep running if the main clock fails or the system clock is misconfigured, and in sleep modes.',
+            why: 'It has to keep running in the cases where the main clock lets you down: if that clock fails, if the system clock is misconfigured, and in sleep modes.',
           },
           {
             t: 'The USB interface',
-            why: 'USB requires timing accuracy of a small fraction of a percent, far beyond a low-power RC.',
+            why: 'USB requires timing accurate to a small fraction of a percent. A low-power RC is nowhere near that.',
           },
           {
             t: 'The CPU core',
-            why: 'Running the CPU at tens of kilohertz is possible but is a deliberate low-power mode, not the normal arrangement.',
+            why: "Running the CPU at tens of kilohertz is possible, but it's a deliberate low-power mode and not the normal arrangement.",
           },
         ],
       },
@@ -903,26 +913,43 @@ and the energy spent listening, small.)`,
     title: 'Interrupts and interrupt service routines',
     minutes: 50,
     summary:
-      'How hardware forces the CPU to stop what it is doing, what it saves for you, what it does not, and the rules that keep handlers from breaking the rest of the program.',
+      "How hardware forces the CPU to stop what it's doing, what it saves for you, what it doesn't, and the rules that keep handlers from breaking the rest of the program.",
     skills: ['mcu-sk-irq'],
     blocks: [
       `## Why polling is not enough
 
-An interrupt lets a peripheral make the CPU stop what it is doing, run a handler and then resume, without the main
-loop taking part. It is needed whenever events arrive faster than the main loop comes round to check for them. For
-example, a UART at 115,200 baud delivers a byte every 87 µs. If the main loop takes 4 ms per pass because it updates
-a display, and the loop is the only thing that reads the UART, 46 bytes arrive per pass and the receive register
-holds one. Polling faster is not an option, so the hardware needs a way to signal the event and the CPU a way to
-respond to it without the main loop knowing.`,
+So far your programs have found out about events by checking for them: each time round the main loop, you look at a
+status bit and ask "has a byte arrived yet?". That's called **polling**, and it works as long as the loop comes
+round often enough.
 
-      `## Theory
+Let's see when it stops working. A UART at 115,200 baud delivers a byte every 87 µs. Suppose your main loop takes
+4 ms per pass because it also updates a display. In those 4 ms, 46 bytes arrive, and the UART's receive register
+only holds one. If the loop is the only thing reading the UART, you keep one byte and lose the rest.
 
-An **interrupt** is a hardware-initiated function call. A peripheral raises a request line; if the request is
-enabled and has sufficient priority, the CPU finishes the current instruction, saves enough state to resume later,
-and jumps to a handler whose address it looks up in a table. When the handler returns, the saved state is restored
-and the interrupted code continues, unaware.
+You can't fix that by polling faster, because the display update is what takes the time. What you need is for the
+hardware to signal the event, and for the CPU to respond to it without the main loop knowing. That mechanism is an
+**interrupt**: the peripheral makes the CPU stop what it's doing, run a short function called a **handler**, and
+then carry on where it left off. You need it whenever events arrive faster than the main loop comes round to check
+for them.`,
+
+      `## How an interrupt works
+
+Think of an **interrupt** as a function call that hardware starts instead of your code. Here is the sequence:
+
+1. A peripheral raises a request line.
+2. If the request is enabled and has sufficient priority, the CPU finishes the current instruction.
+3. The CPU saves enough state to resume later.
+4. It jumps to a handler, whose address it looks up in a table.
+5. When the handler returns, the saved state is restored and the interrupted code continues, unaware that anything
+   happened.
+
+Each of those steps has details that matter, so we'll take them in order: what "enabled" means, where the table is,
+and what "enough state" is.
 
 ### Three bits per source, in three places
+
+"Enabled" is not one switch. A request passes through a chain of them, held in three different places: the
+peripheral, the interrupt controller and the CPU.
 
 | State | Where it lives | Meaning |
 |---|---|---|
@@ -932,35 +959,41 @@ and the interrupted code continues, unaware.
 | **Pending** | Interrupt controller | A request has arrived and is waiting for its turn |
 | **Global mask** | CPU (PRIMASK on Cortex-M, \`mstatus.MIE\` on RISC-V) | All maskable interrupts held off |
 
-An interrupt fires only when the whole chain is open. When a handler "never runs", walk the chain with a debugger:
-is the flag set, is the local enable set, is it pending in the controller, is it enabled there, is the global mask
-clear, is something of equal or higher priority already running?
+An interrupt fires only when the whole chain is open. That gives you a method for the day a handler "never runs":
+walk the chain with a debugger, one link at a time. Is the flag set? Is the local enable set? Is it pending in the
+controller? Is it enabled there? Is the global mask clear? Is something of equal or higher priority already running?
 
 ### The vector table
 
-The **vector table** is an array of handler addresses at a known location. Entry *n* belongs to exception *n*. The
-CPU does not search or call a dispatcher: on Cortex-M it reads the entry and loads it into PC. On Cortex-M the table
-also holds the initial stack pointer and the reset handler, so it doubles as the boot record (see the boot lesson).
+Once a request gets through, the CPU needs to know which function to run. The **vector table** answers that. It's
+an array of handler addresses at a known location, and entry *n* belongs to exception *n*.
+
+The CPU doesn't search, and it doesn't call a dispatcher. On Cortex-M it reads the entry and loads it into PC. On
+Cortex-M the table also holds the initial stack pointer and the reset handler, so it doubles as the boot record (see
+the boot lesson).
 
 ### What the hardware saves
 
-The interrupted code has live values in registers. Something must preserve them.
+The interrupted code has live values in registers, and it will need them back when it resumes. Something must
+preserve them. The two architectures in this course divide that work very differently.
 
-- **Arm Cortex-M**: the hardware pushes eight words onto the current stack (r0–r3, r12, LR, PC and the status
-  register) and loads LR with a special marker value. Those are exactly the registers the C calling convention lets
-  a function overwrite, so **a handler is an ordinary C function**. Returning to the marker value triggers the
-  unstacking.
+- **Arm Cortex-M**: the hardware pushes eight words onto the current stack (r0 to r3, r12, LR, PC and the status
+  register) and loads LR with a special marker value. Those eight are the registers the C calling convention lets a
+  function overwrite. Since they are already saved, **a handler is an ordinary C function**. Returning to the
+  marker value triggers the unstacking.
 - **RISC-V**: the hardware saves almost nothing on the stack. It copies PC to the \`mepc\` register, records the
-  cause in \`mcause\`, disables interrupts, and jumps to the address in \`mtvec\`. **Software** must save and restore
-  every register it uses; the compiler does it for functions marked \`__attribute__((interrupt))\`, or an assembly
-  stub does it.
+  cause in \`mcause\`, disables interrupts, and jumps to the address in \`mtvec\`. **Software** must save and
+  restore every register it uses. The compiler does that for functions marked \`__attribute__((interrupt))\`, or an
+  assembly stub does it.
 
 ### One interrupt, step by step
 
-A Cortex-M0+ is running main code from the 2026 eCTF layout (vector table at \`0x0000_6000\`, so VTOR =
-\`0x0000_6000\`). It has just finished the 2-byte instruction at \`0x0000_61A4\`; SP (the main stack pointer) is
-\`0x2020_7FE0\`. Peripheral interrupt number 2 becomes pending, is enabled, and nothing of equal or higher priority
-is running. The addresses are invented for the example; the sequence is what the architecture defines.
+Let's put real numbers on that. A Cortex-M0+ is running main code from the 2026 eCTF layout (vector table at
+\`0x0000_6000\`, so VTOR = \`0x0000_6000\`). It has just finished the 2-byte instruction at \`0x0000_61A4\`, and SP
+(the main stack pointer) is \`0x2020_7FE0\`.
+
+Now peripheral interrupt number 2 becomes pending. It is enabled, and nothing of equal or higher priority is
+running. The addresses are invented for the example. The sequence is what the architecture defines.
 
 \`\`\`
  1  Stack 8 words below SP (hardware, no instructions executed):
@@ -980,10 +1013,12 @@ is running. The addresses are invented for the example; the sequence is what the
     pops the 8 words, SP is 0x2020_7FE0 again, PC = 0x0000_61A6. Main code continues.
 \`\`\`
 
-Thirty-two bytes of stack were used before the first handler instruction, and r4–r11 were not saved: if the handler
-uses them, its compiled prologue pushes them, like any function.
+Two things to notice. Thirty-two bytes of stack (eight words of four bytes) were used before the first handler
+instruction ran. And r4 to r11 were not saved: if the handler uses them, its compiled prologue pushes them, as any
+function's would.
 
-The same event on a RISC-V core in machine mode, interrupted at \`pc = 0x4200_1A3C\` by the machine timer:
+Now the same event on a RISC-V core in machine mode, interrupted at \`pc = 0x4200_1A3C\` by the machine timer.
+Compare how little the hardware does:
 
 \`\`\`
  1  mepc    <- 0x4200_1A3C         the instruction to resume at
@@ -995,7 +1030,7 @@ The same event on a RISC-V core in machine mode, interrupted at \`pc = 0x4200_1A
  6  mret:   pc <- mepc, MIE <- MPIE
 \`\`\`
 
-Both architectures get the same detail in their own lessons at the end of this section.`,
+Both architectures get this same treatment, in more detail, in their own lessons at the end of this section.`,
 
       {
         t: 'widget',
@@ -1003,51 +1038,59 @@ Both architectures get the same detail in their own lessons at the end of this s
         props: { arch: 'cortex-m' },
         title: 'Interrupt on a Cortex-M',
         caption:
-          'Step from the pending request to the first handler instruction. Count the memory writes that happen before any of your code runs.',
+          'Step from the pending request to the first handler instruction. As you go, count the memory writes that happen before any of your code runs.',
       },
       {
         t: 'widget',
         name: 'interrupt-flow',
         props: { arch: 'riscv' },
         title: 'The same event on RISC-V',
-        caption: 'Compare: which registers did hardware save this time, and where?',
+        caption: 'Compare this with the Cortex-M run. Which registers did hardware save this time, and where?',
       },
 
-      `### Latency
+      `### Latency: how long until the handler starts
 
-**Interrupt latency** is the time from the request to the first instruction of the handler. Its parts:
+The whole point of an interrupt is a fast response, so how fast is it? **Interrupt latency** is the time from the
+request to the first instruction of the handler. Four things add up to it:
 
 1. Finishing or abandoning the current instruction.
-2. Hardware entry (stacking and vector fetch): of the order of a dozen or so clock cycles on Cortex-M parts; the
-   exact figure is in the core's documentation and assumes zero-wait-state memory.
-3. Any time interrupts are **masked** by software. This is usually the largest term and it is entirely under your
+2. Hardware entry (stacking and vector fetch). This is of the order of a dozen or so clock cycles on Cortex-M
+   parts. The exact figure is in the core's documentation and assumes zero-wait-state memory.
+3. Any time interrupts are **masked** by software. This is usually the largest term, and it is entirely under your
    control: the longest critical section in the whole program is your worst-case latency.
-4. Any higher- or equal-priority handler already running.
+4. Any higher- or equal-priority handler that is already running.
 
 ### Priority and nesting
 
-Each interrupt has a priority. A request of **higher** priority than the running handler preempts it (nesting); one
-of equal or lower priority waits, pending. Equal priority never preempts: two interrupts at the same level simply
-take turns. On Cortex-M a *lower number* is a *higher* priority. Cortex-M0+ parts
-such as the MSPM0L2228 have 2 priority bits (4 levels); Cortex-M4 parts have between 3 and 8 bits, chosen by the
-chip maker.
+Item 4 raises a question: what happens when a second request arrives while a handler is running? Each interrupt has
+a **priority**, and the priority decides.
+
+A request of **higher** priority than the running handler preempts it. That's called **nesting**. A request of
+equal or lower priority waits, pending. Equal priority never preempts: two interrupts at the same level take turns.
+
+One thing trips people up. On Cortex-M a *lower number* is a *higher* priority. Cortex-M0+ parts such as the
+MSPM0L2228 have 2 priority bits (4 levels). Cortex-M4 parts have between 3 and 8 bits, chosen by the chip maker.
 
 ### Rules for handlers
+
+Everything above leads to four rules. Each one comes from something you've now seen.
 
 1. **Clear the cause.** If the flag that requested the interrupt is still set on return, the handler is entered
    again immediately, forever. Main code never runs.
 2. **Be short.** While a handler runs, everything of equal or lower priority waits. Copy the data, set a flag or
-   push to a queue, and leave. Parsing, printing, and anything with a loop of unknown length belong in main code or a task.
+   push to a queue, and leave. Parsing, printing, and anything with a loop of unknown length belong in main code or
+   a task.
 3. **Never block.** No delays, no waiting for another interrupt, no mutexes.
-4. **Treat shared data as dangerous.** Any variable written in a handler and read in main code (or the reverse)
-   can change between two instructions of the main code. Declare it \`volatile\` so the compiler re-reads it; that
-   alone does not make multi-step updates safe.`,
+4. **Treat shared data as dangerous.** Any variable written in a handler and read in main code (or the reverse) can
+   change between two instructions of the main code. Declare it \`volatile\` so the compiler re-reads it. That alone
+   doesn't make multi-step updates safe.`,
 
       {
         t: 'code',
         lang: 'c',
         status: 'reviewed',
-        caption: 'The standard shape: the handler captures, the main loop processes',
+        caption:
+          'The standard shape that follows from those rules: the handler captures the data, and the main loop processes it',
         code: R`#include <stdint.h>
 #include <stdbool.h>
 
@@ -1080,19 +1123,19 @@ bool uart_get(uint8_t *out)
         explain: [
           {
             lines: '6-8',
-            md: 'A ring buffer with one writer per index. The ISR only writes `rx_head`; main only writes `rx_tail`. Each index is a single aligned 32-bit word, which a 32-bit CPU loads or stores in one instruction, so neither side ever sees a half-updated index.',
+            md: "This is a ring buffer with one writer per index. The ISR only writes `rx_head`, and main only writes `rx_tail`. That split is what makes it safe without a lock. Each index is a single aligned 32-bit word, which a 32-bit CPU loads or stores in one instruction, so neither side ever sees a half-updated index.",
           },
           {
             lines: '12',
-            md: 'Reading the data register pops the byte and, on most UARTs, removes the interrupt request. Do it first.',
+            md: 'Reading the data register pops the byte and, on most UARTs, removes the interrupt request. That is rule 1 (clear the cause), so do it first.',
           },
           {
             lines: '15-18',
-            md: 'The data byte is stored *before* the index is advanced. Main code cannot see the new slot until it is filled.',
+            md: "The order here matters. The data byte is stored *before* the index is advanced, so main code can't see the new slot until it has been filled.",
           },
           {
             lines: '23-28',
-            md: 'Main reads `rx_head` once. If the ISR runs right after, main simply sees the extra byte on its next call.',
+            md: 'Main reads `rx_head` once. If the ISR runs right after that read, nothing breaks: main sees the extra byte on its next call.',
           },
         ],
       },
@@ -1103,56 +1146,63 @@ bool uart_get(uint8_t *out)
         choices: [
           {
             t: 'The handler runs once per second as intended; flags clear on exit',
-            why: 'What clears a flag in a peripheral register? Check the access type the register table gives it.',
+            why: 'Ask what clears a flag in a peripheral register. Check the access type the register table gives it: does leaving a handler count as a write?',
           },
           {
             t: 'The handler is re-entered immediately on every return; main code stalls',
             ok: true,
-            why: 'The request line stays asserted, so the interrupt is pending again the moment the handler returns.',
+            why: 'The flag is still set, so the request line stays asserted. The interrupt is pending again the moment the handler returns.',
           },
           {
             t: 'The handler runs once and never again',
-            why: 'For it to never run again the request would have to go away; here it never goes away.',
+            why: 'For the handler never to run again, the request would have to go away. Here nothing makes it go away.',
           },
         ],
         reveal:
-          'This is the most common first-interrupt bug. The symptom looks like a hang: the debugger always halts inside the handler. A stuck handler also starves the watchdog feed in main code, so the next thing you see may be a watchdog reset loop.',
+          "This is the most common first-interrupt bug. The symptom looks like a hang: whenever you halt the debugger, it's inside the handler. A stuck handler also starves the watchdog feed in main code, so the next thing you see may be a watchdog reset loop.",
       },
 
       {
         t: 'callout',
         kind: 'mistake',
         title: 'printf in a handler',
-        md: 'Formatted output can take milliseconds, may take a lock that the interrupted code already holds, and usually depends on another interrupt (UART TX) that cannot run while your handler does. It works on the bench and deadlocks in the field. Set a flag and print from main code.',
+        md: "Formatted output breaks three of the rules at once. It can take milliseconds. It may take a lock that the interrupted code already holds. And it usually depends on another interrupt (UART TX) that can't run while your handler does. The result works on the bench and deadlocks in the field. Set a flag in the handler and print from main code.",
       },
 
       {
         t: 'callout',
         kind: 'decision',
         title: 'Interrupt or polling?',
-        md: 'Use an interrupt when the event is rare relative to the main loop or must be answered faster than the loop period. Poll when the event rate is high and regular (a tight sampling loop) or when the code must be simple enough to verify by inspection, as in a small bootloader: no interrupts means no concurrency bugs.',
+        md: 'Use an interrupt when the event is rare relative to the main loop, or when it must be answered faster than the loop period. Poll when the event rate is high and regular (a tight sampling loop), or when the code must be simple enough to verify by inspection, as in a small bootloader. With no interrupts there are no concurrency bugs.',
       },
 
       {
         t: 'exercise',
         prompt: `A system has three interrupt sources. Their handlers take: A (highest priority) 20 µs, B 150 µs, C (lowest) 400 µs. Main code masks all interrupts for at most 50 µs. Hardware entry time is negligible. What is the worst-case delay, in µs, from B's request to the *start* of B's handler? Assume A can occur at most once in that interval, and that a lower-priority handler is preempted by a higher-priority request.`,
         hints: [
-          'For each of the four items (A, C, the masked section, B itself) ask: can it be running, and unstoppable by B, at the moment B is requested?',
-          'C has lower priority than B, so a running C handler is preempted and adds no delay. What about A, and what about code that has masked all interrupts?',
+          'Take the four items one at a time (A, C, the masked section, B itself). For each, ask: can it be running, and unstoppable by B, at the moment B is requested?',
+          'C has lower priority than B, so a running C handler is preempted and adds no delay. What about A? And what about code that has masked all interrupts?',
           'Two things can delay B: the longest masked section, and the higher-priority handler A running first. In the worst case both happen, one after the other.',
         ],
         answer: { type: 'number', value: 70, tol: 0, unit: 'µs' },
-        solution: `B waits for the masked section (up to 50 µs) and for A if A becomes pending in the same window (20 µs). C does not delay B because B preempts it. Worst case **70 µs**. If priorities were all equal, B could also wait for all of C: 470 µs.`,
+        solution: `Go through what can hold B off. B waits for the masked section (up to 50 µs), and for A if A becomes pending in the same window (20 µs). C doesn't delay B, because B preempts it. So the worst case is 50 + 20 = **70 µs**.
+
+Priority is what keeps C out of that sum. If the priorities were all equal, B could also wait for all of C: 470 µs.`,
       },
 
-      `## Harder application
+      `## Going further: reading a 64-bit counter on a 32-bit CPU
 
 A 32-bit CPU keeps a 64-bit millisecond counter that a tick interrupt increments. Main code reads it with
-\`uint64_t now = ticks;\`. Explain how \`now\` can come out wrong by about 49.7 days, and give two fixes. (The read is
-two 32-bit loads. If the tick increments from \`0x00000000_FFFFFFFF\` to \`0x00000001_00000000\` between them, main
-combines the old low word with the new high word, or the reverse, and is off by 2³² ms. Fixes: mask the interrupt
-around the read, or read high, low, high again and retry if the high words differ. This is the "shared data hazard"
-in its smallest form; the RTOS section generalises it.)`,
+\`uint64_t now = ticks;\`. Explain how \`now\` can come out wrong by about 49.7 days, and give two fixes.
+
+Answer: the read is two 32-bit loads. Suppose the tick increments the counter from \`0x00000000_FFFFFFFF\` to
+\`0x00000001_00000000\` between them. Main then combines the old low word with the new high word, or the reverse,
+and is off by 2³² ms.
+
+There are two fixes. Mask the interrupt around the read. Or read high, low, then high again, and retry if the two
+high words differ.
+
+This is the "shared data hazard" in its smallest form. The RTOS section generalises it.`,
     ],
     quiz: [
       {
@@ -1162,19 +1212,19 @@ in its smallest form; the RTOS section generalises it.)`,
           {
             t: 'Peripheral to controller: the code enabled a different interrupt number',
             ok: true,
-            why: 'Flag and local enable together assert the request line. If the controller does not see it pending on the line you are watching, you are watching (and have enabled) the wrong line.',
+            why: "Walk the chain. The flag and the local enable together assert the request line. If the controller doesn't show it pending on the line you're watching, then you're watching (and have enabled) the wrong line.",
           },
           {
             t: 'At the CPU: a higher-priority handler must be running and holding this one off',
-            why: 'A request held off by priority still shows as pending in the controller while it waits. Here it is not pending at all.',
+            why: "A request held off by priority still shows as pending in the controller while it waits. Here it isn't pending at all.",
           },
           {
             t: 'In the handler: it does not clear the flag, so the controller ignores new requests',
-            why: 'A handler that fails to clear its flag runs continuously. This one has not been entered even once.',
+            why: "If the handler didn't clear its flag, it would run over and over. This one hasn't run even once, so the flag isn't the problem.",
           },
           {
             t: 'In the vector table: the entry points at the wrong function',
-            why: 'A wrong vector means the wrong code runs when the interrupt is taken. Here nothing is taken, because nothing is pending.',
+            why: 'A wrong vector would mean the wrong code runs when the interrupt is taken. Here no interrupt is taken, because nothing is pending.',
           },
         ],
       },
@@ -1185,15 +1235,15 @@ in its smallest form; the RTOS section generalises it.)`,
           {
             t: 'Hardware stacks exactly the registers a C function may overwrite',
             ok: true,
-            why: 'r0–r3, r12, LR, PC and the status word are saved on entry and restored on return, matching the caller-saved set.',
+            why: 'r0 to r3, r12, LR, PC and the status word are saved on entry and restored on return. That matches the caller-saved set, so the handler needs nothing special.',
           },
           {
             t: 'The compiler detects handlers by name and adds save code',
-            why: 'Names are only a link-time convention for filling the vector table; no extra code is generated for them.',
+            why: 'Handler names are only a link-time convention for filling the vector table. The compiler generates no extra code for them.',
           },
           {
             t: 'Handlers run on a separate CPU core',
-            why: 'The same core runs them; it borrows the current context and puts it back afterwards.',
+            why: 'The same core runs them. It borrows the current context and puts it back afterwards.',
           },
         ],
       },
@@ -1204,15 +1254,15 @@ in its smallest form; the RTOS section generalises it.)`,
           {
             t: 'Save and restore, in software, the registers it uses',
             ok: true,
-            why: 'RISC-V hardware records only PC and cause in CSRs; the integer registers are untouched.',
+            why: 'RISC-V hardware records only the PC and the cause, in CSRs. It leaves the integer registers untouched, so the handler has to look after them.',
           },
           {
             t: 'Look up its own address in the vector table before it can start',
-            why: 'By the time the handler is running, the jump to it has already happened.',
+            why: 'By the time the handler is running, the jump to it has already happened. There is nothing left to look up.',
           },
           {
             t: 'Re-enable the peripheral clock, which trap entry switches off',
-            why: 'Clock gating is unaffected by taking an interrupt on either architecture.',
+            why: "Taking an interrupt doesn't affect clock gating on either architecture.",
           },
         ],
       },
@@ -1223,15 +1273,15 @@ in its smallest form; the RTOS section generalises it.)`,
           {
             t: 'Handler copies the byte to a ring buffer; main code parses messages',
             ok: true,
-            why: 'The handler stays short and bounded, and parsing can take as long as it needs without blocking other interrupts.',
+            why: 'The handler stays short and bounded. Parsing can then take as long as it needs in main code without blocking other interrupts.',
           },
           {
             t: 'Handler parses the complete message and calls the command function',
-            why: 'Command execution time is unbounded and would hold off every equal- or lower-priority interrupt.',
+            why: 'How long a command takes to execute is unbounded, and for all that time it would hold off every equal- or lower-priority interrupt.',
           },
           {
             t: 'Handler disables the UART until main code has time to read the byte',
-            why: 'Bytes that arrive while the UART is disabled are lost, which is the problem the interrupt was meant to solve.',
+            why: 'Bytes that arrive while the UART is disabled are lost, and losing bytes is the problem the interrupt was meant to solve.',
           },
         ],
       },
@@ -1242,15 +1292,15 @@ in its smallest form; the RTOS section generalises it.)`,
           {
             t: 'An event arriving between the test and the clear is lost',
             ok: true,
-            why: 'The clear overwrites a flag that was set again in the gap; one event is lost. A counter or queue avoids it.',
+            why: 'If the handler sets the flag again in the gap, the clear overwrites it and one event is lost. A counter or a queue avoids this.',
           },
           {
             t: 'Nothing: `volatile` makes the test and the clear one atomic step',
-            why: 'The qualifier forces real loads and stores; it does not join them into one indivisible step.',
+            why: "The qualifier forces real loads and stores. It doesn't join them into one indivisible step.",
           },
           {
             t: 'The compiler removes the test because the flag is never set in main code',
-            why: 'That is the failure when the qualifier is missing; here it is present, so the load is kept.',
+            why: "That's the failure you get when the qualifier is missing. Here it is present, so the load is kept.",
           },
         ],
       },
@@ -1261,12 +1311,15 @@ in its smallest form; the RTOS section generalises it.)`,
           {
             t: 'The longest stretch of code that runs with interrupts masked',
             ok: true,
-            why: 'Hardware entry is a fixed handful of cycles; software masking can be arbitrarily long.',
+            why: 'Hardware entry is a fixed handful of cycles. Software masking can be as long as the code makes it.',
           },
-          { t: 'The time to fetch the vector from flash', why: 'That is one memory read, a tiny fixed cost.' },
+          {
+            t: 'The time to fetch the vector from flash',
+            why: "That's one memory read, which is a tiny fixed cost.",
+          },
           {
             t: 'The size of the vector table, which the core must search',
-            why: 'The table is indexed directly; its size has no effect on lookup time.',
+            why: "The core indexes the table directly and doesn't search it, so the table's size has no effect on lookup time.",
           },
         ],
       },
@@ -1279,57 +1332,69 @@ in its smallest form; the RTOS section generalises it.)`,
     title: 'Timers, counters and watchdogs',
     minutes: 50,
     summary:
-      'A timer is a counter with a clock. From that one idea come delays, PWM, input measurement, the system tick, and the supervisor that resets a hung system.',
+      'A timer is a counter with a clock. From that one idea we get delays, PWM, input measurement, the system tick, and the supervisor that resets a hung system.',
     skills: ['mcu-sk-timer', 'mcu-sk-wdt'],
     blocks: [
       `## What a timer peripheral is for
 
-A timer is a counter driven by a clock, with hardware around it that reloads, compares and captures the count. It
-produces periodic interrupts, PWM outputs and pulse measurements with an accuracy a software delay loop cannot reach,
-and as a watchdog it resets firmware that has hung. For example, a motor controller may need a 1 kHz control loop, a
-20 kHz PWM for the motor, a measurement of a pulse width that varies from 1 to 2 ms, and a guarantee that the motor
-is switched off within 100 ms if the firmware ever hangs. A delay loop can do none of these accurately. The timer
-peripheral type does all four.`,
+Picture what a motor controller has to do with time. It may need a 1 kHz control loop, a 20 kHz PWM for the motor, a
+measurement of a pulse width that varies from 1 to 2 ms, and a guarantee that the motor is switched off within
+100 ms if the firmware ever hangs.
 
-      `## Theory: the timer
+A software delay loop can do none of these accurately. One type of peripheral, the timer, does all four.
 
-A **timer** is a register that increments (or decrements) once per clock edge. Everything else is decoration around
-that counter:
+A **timer** is a counter driven by a clock, with hardware around it that reloads, compares and captures the count.
+It produces periodic interrupts, PWM outputs and pulse measurements with an accuracy a software delay loop can't
+reach. And as a watchdog, it resets firmware that has hung.`,
 
-- **Prescaler**: divides the input clock before the counter. With a prescaler setting of P the counter clock is
-  f_clk / (P + 1) on most chips (the +1 because a register value of 0 means "divide by 1"; check your part).
-- **Auto-reload (period) register**: when the counter reaches it, the counter restarts and an *update* (overflow)
-  event is raised. Counting 0…ARR takes ARR + 1 ticks.
-- **Update period**: T = (PSC + 1) × (ARR + 1) / f_clk.
-- **Compare channel**: a register continuously compared with the counter. On match it can set a flag, raise an
-  interrupt, or change an output pin in hardware.
-- **Capture channel**: on an edge at an input pin, the current counter value is copied into the capture register in
-  hardware. The timestamp is exact to one counter tick no matter how late the software reads it.
+      `## How a timer is built
+
+At its centre, a **timer** is a register that increments (or decrements) once per clock edge. Everything else is
+built around that counter. There are five pieces, and each one adds one capability:
+
+- **Prescaler**: divides the input clock before it reaches the counter, so the counter ticks more slowly. With a
+  prescaler setting of P, the counter clock is f_clk / (P + 1) on most chips. (The +1 is there because a register
+  value of 0 means "divide by 1". Check your part.)
+- **Auto-reload (period) register**: when the counter reaches this value, the counter restarts and an *update*
+  (overflow) event is raised. Counting 0…ARR takes ARR + 1 ticks, because 0 is one of the counts.
+- **Update period**: put the two together and you get T = (PSC + 1) × (ARR + 1) / f_clk.
+- **Compare channel**: a register that is continuously compared with the counter. On a match it can set a flag,
+  raise an interrupt, or change an output pin in hardware.
+- **Capture channel**: this works the other way round. On an edge at an input pin, the current counter value is
+  copied into the capture register in hardware. The timestamp is exact to one counter tick, no matter how late the
+  software reads it.
 
 ### PWM from a compare channel
 
-Let the counter run 0…ARR repeatedly. Drive the pin high at reload and low on compare match:
+Here's how the motor's 20 kHz PWM comes out of those pieces. Let the counter run 0…ARR over and over. Drive the pin
+high at reload and low on compare match. The pin is then high for CCR counts (CCR is the compare register's value)
+out of every ARR + 1:
 
 - frequency = f_cnt / (ARR + 1)
 - duty = CCR / (ARR + 1)
 - resolution = ARR + 1 steps
 
-Frequency and resolution trade against each other: with an 80 MHz counter clock and a 20 kHz PWM, ARR + 1 = 4000
-steps (just under 12 bits). At 200 kHz it is 400 steps. This is the same trade-off the ESP32 LEDC peripheral
-exposes as "duty resolution versus frequency".
+Notice that ARR + 1 appears in both the frequency and the resolution, so the two trade against each other. With an
+80 MHz counter clock and a 20 kHz PWM, ARR + 1 = 4000 steps (just under 12 bits). At 200 kHz it is 400 steps. The
+ESP32 LEDC peripheral exposes the same trade-off as "duty resolution versus frequency".
 
 ### Measuring with capture
 
-Timestamp the rising edge, then the falling edge; the difference × the counter tick is the pulse width. Subtract as
-unsigned numbers of the counter's width and a single wrap between the two edges cancels out.
+The pulse-width measurement uses the capture channel. Timestamp the rising edge, then the falling edge. The
+difference × the counter tick is the pulse width.
+
+What if the counter wraps round between the two edges? Subtract the two values as unsigned numbers of the counter's
+width, and a single wrap between the edges cancels out.
 
 ### The system tick
 
-An RTOS or a \`millis()\` function needs a periodic interrupt. Cortex-M cores include a dedicated 24-bit down-counter
-for this, **SysTick**, so the same OS code works on any vendor's chip. RISC-V defines \`mtime\` and \`mtimecmp\` for the
-same purpose. On the original ESP32, ESP-IDF's default FreeRTOS tick source is one of the Xtensa core's own cycle-count
-timers; on the S3, C3 and C6 it is a peripheral called SYSTIMER (see the tick-timer options in the FreeRTOS component's
-Kconfig).`,
+An RTOS or a \`millis()\` function needs a periodic interrupt, and that is one more job for a timer. Cortex-M cores
+include a dedicated 24-bit down-counter for it, called **SysTick**, so the same OS code works on any vendor's chip.
+RISC-V defines \`mtime\` and \`mtimecmp\` for the same purpose.
+
+The ESP32 family does it differently. On the original ESP32, ESP-IDF's default FreeRTOS tick source is one of the
+Xtensa core's own cycle-count timers. On the S3, C3 and C6 it is a peripheral called SYSTIMER (see the tick-timer
+options in the FreeRTOS component's Kconfig).`,
 
       {
         t: 'widget',
@@ -1337,20 +1402,25 @@ Kconfig).`,
         props: { mode: 'timer' },
         title: 'Clock, prescaler, counter, compare',
         caption:
-          'Set up a 1 ms update period from the given clock. Then find a second prescaler/reload pair that gives the same period and say which you would prefer, and why.',
+          "Set up a 1 ms update period from the given clock. Then find a second prescaler/reload pair that gives the same period, and say which you'd prefer and why.",
       },
 
-      `## Worked example
+      `## Worked example: choosing the prescaler and reload values
 
-Clock 32 MHz (the CPU clock used by the 2026 eCTF reference design), 16-bit timer, wanted: 1 kHz update interrupt.
+Let's work out the 1 kHz control loop. The clock is 32 MHz (the CPU clock used by the 2026 eCTF reference design),
+the timer is 16 bits wide, and we want a 1 kHz update interrupt.
 
-- Total division needed: 32,000,000 / 1,000 = 32,000.
-- Option A: PSC = 0, ARR = 31,999. Fits in 16 bits. Finest possible compare resolution (31.25 ns per count).
-- Option B: PSC = 31, ARR = 999. The counter now ticks in exact microseconds, which makes compare values readable.
-- For a 2 Hz blink: division 16,000,000 does not fit in 16 bits without a prescaler. PSC = 499 gives a 64 kHz counter;
-  ARR = 31,999 gives 0.5 s.
+1. **Find the total division.** 32,000,000 / 1,000 = 32,000. The prescaler and the reload between them have to
+   divide by that much, and there's more than one way to split it.
+2. **Option A: PSC = 0, ARR = 31,999.** That fits in 16 bits, and it gives the finest possible compare resolution
+   (31.25 ns per count).
+3. **Option B: PSC = 31, ARR = 999.** The counter now ticks in exact microseconds, which makes compare values
+   readable.
 
-Always check the +1s and the register widths against the reference manual; they are the usual source of periods that
+Now a slower case, a 2 Hz blink. The division needed is 16,000,000, and that doesn't fit in 16 bits without a
+prescaler. PSC = 499 gives a 64 kHz counter, and ARR = 31,999 then gives 0.5 s.
+
+Always check the +1s and the register widths against the reference manual. They're the usual source of periods that
 are off by one count or one factor of two.`,
 
       {
@@ -1461,21 +1531,25 @@ int main(void)
 
       `## The watchdog
 
-Firmware hangs: a loop waits for a flag that never comes, a pointer is corrupted, a peripheral locks up after an
-ESD strike. A **watchdog timer (WDT)** is a counter that resets the chip when it expires. Healthy firmware restarts
-("feeds", "kicks") it periodically. If the firmware stops doing so, the reset happens without any software cooperating.
+That leaves the fourth requirement: switching the motor off if the firmware hangs. And firmware does hang. A loop
+waits for a flag that never comes, a pointer is corrupted, a peripheral locks up after an ESD strike.
 
-Properties of a good watchdog:
+The difficulty is that hung firmware can't rescue itself, so the rescue has to come from hardware. A **watchdog
+timer (WDT)** is a counter that resets the chip when it expires. Healthy firmware restarts it periodically, which is
+called "feeding" or "kicking" the watchdog. If the firmware stops doing that, the reset happens without any software
+cooperating.
+
+A good watchdog has four properties:
 
 - **Independent clock**, so it survives failure of the main oscillator.
 - **Hard to disable** once started. Some can be locked until the next reset.
-- **Windowed** operation: a feed that comes *too early* also causes a reset. This catches firmware that is stuck in a
-  tight loop which happens to include the feed.
-- **Reset cause** recorded in a status register so that the next boot can log "this was a watchdog reset".
+- **Windowed** operation: a feed that comes *too early* also causes a reset. This catches firmware that is stuck in
+  a tight loop which happens to include the feed.
+- **Reset cause** recorded in a status register, so that the next boot can log "this was a watchdog reset".
 
-The MAX78000 has two watchdog instances; the MSPM0L2228 has a windowed watchdog (WWDT0). ESP-IDF runs both an
-interrupt watchdog and a task watchdog on top of hardware timers. Timeout ranges and lock behaviour differ per chip:
-read the watchdog chapter of the reference manual before relying on it.`,
+On the course platforms: the MAX78000 has two watchdog instances, and the MSPM0L2228 has a windowed watchdog
+(WWDT0). ESP-IDF runs both an interrupt watchdog and a task watchdog on top of hardware timers. Timeout ranges and
+lock behaviour differ per chip, so read the watchdog chapter of the reference manual before you rely on one.`,
 
       {
         t: 'widget',
@@ -1483,7 +1557,7 @@ read the watchdog chapter of the reference manual before relying on it.`,
         props: { mode: 'watchdog' },
         title: 'Watchdog timeline',
         caption:
-          'Make the system hang at different points and see when the reset comes. Then try feeding too early with the window enabled.',
+          'Make the system hang at different points and watch when the reset comes. Then enable the window and try feeding too early.',
       },
 
       {

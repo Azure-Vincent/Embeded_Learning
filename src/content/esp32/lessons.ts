@@ -1029,18 +1029,20 @@ void app_main(void)
         {
           t: 'The LED blinks forever',
           ok: true,
-          why: 'Returning from app_main only deletes the main task. The scheduler and blink_task carry on.',
+          why: `Returning from app_main only deletes the main task. The scheduler and blink_task carry on.`,
         },
         {
           t: 'The chip resets, because main returned',
-          why: 'On a hosted C program returning from main ends the process. Here app_main is one task among several and the system keeps running without it.',
+          why: `In a hosted C program, returning from main ends the process. Here app_main is one task among several, and the system keeps running without it.`,
         },
         {
           t: 'The LED stays off, because the task is deleted with its creator',
-          why: 'FreeRTOS tasks are independent once created. Deleting the task that called xTaskCreate does not affect the new task.',
+          why: `FreeRTOS tasks are independent once they're created. Deleting the task that called xTaskCreate doesn't affect the new task.`,
         },
       ],
-      reveal: `\`app_main\` is the main task's function. When it returns, ESP-IDF deletes that task and frees its stack. \`blink_task\` was created as its own task with its own 2048-byte stack and continues to be scheduled. This is the normal structure of an ESP-IDF application: \`app_main\` initialises things, creates tasks and leaves.`,
+      reveal: `\`app_main\` is the main task's function. When it returns, ESP-IDF deletes that task and frees its stack. \`blink_task\` is a different task: it was created with its own 2048-byte stack, and the scheduler keeps running it.
+
+This is the normal structure of an ESP-IDF application. \`app_main\` initialises things, creates tasks and leaves.`,
     },
 
     {
@@ -1053,9 +1055,9 @@ void app_main(void)
     return value;
 }`,
       hints: [
-        `The function now has two things to report: a value and a status. Which one should be the return value in ESP-IDF style, and how does the other get out?`,
-        `Return \`esp_err_t\` and write the value through a pointer parameter, as \`nvs_get_u32\` does.`,
-        `A \`for\` loop with three iterations; return \`ESP_OK\` from inside as soon as a read succeeds; \`vTaskDelay(pdMS_TO_TICKS(50))\` between attempts.`,
+        `The function now has two things to report: a value and a status. In ESP-IDF style, which one should be the return value, and how does the other get out?`,
+        `Return \`esp_err_t\` and write the value through a pointer parameter, the way \`nvs_get_u32\` does.`,
+        `Use a \`for\` loop with three iterations. Return \`ESP_OK\` from inside it as soon as a read succeeds, and call \`vTaskDelay(pdMS_TO_TICKS(50))\` between attempts.`,
       ],
       solution: `\`\`\`c
 static const char *TAG = "sensor";
@@ -1075,12 +1077,16 @@ esp_err_t read_sensor(int *out)
 }
 \`\`\`
 
-The caller now decides what a dead sensor means: show a fault, use the last good value, or go to a safe state. That decision belongs to the application, not to a driver wrapper, and certainly not to \`abort()\`.`,
+With this version, the caller decides what a dead sensor means: show a fault, use the last good value, or go to a safe state. That decision belongs to the application. It doesn't belong to a driver wrapper, and it certainly doesn't belong to \`abort()\`.`,
     },
 
-    `## Harder: reading an Arduino sketch as IDF
+    `## A harder task: reading an Arduino sketch as IDF
 
-Find an Arduino sketch for a sensor you own (or any I2C sensor library example). For each Arduino call in \`setup()\` and \`loop()\`, write down which ESP-IDF driver it must be using and one configuration decision the library made for you that you could not see: the I2C clock speed, the pull-up setting, the ADC attenuation, the task stack size of \`loop()\`. When a sketch works on the bench and fails in a product, the cause is often one of those invisible defaults.`,
+Find an Arduino sketch for a sensor you own (or any I2C sensor library example). Go through each Arduino call in \`setup()\` and \`loop()\` and write down two things.
+
+First, which ESP-IDF driver the call must be using. Second, one configuration decision the library made for you that you couldn't see: the I2C clock speed, the pull-up setting, the ADC attenuation, the task stack size of \`loop()\`.
+
+The reason to practise this: when a sketch works on the bench and fails in a product, the cause is often one of those invisible defaults.`,
 
     {
       t: 'refs',
@@ -1113,15 +1119,15 @@ Find an Arduino sketch for a sensor you own (or any I2C sensor library example).
         {
           t: 'Blocking the calling FreeRTOS task for about a second; other tasks can run',
           ok: true,
-          why: 'The Arduino core implements delay with vTaskDelay, so the loop task sleeps and the scheduler runs whatever else is ready.',
+          why: `The Arduino core implements delay with vTaskDelay. The loop task sleeps, and the scheduler runs whatever else is ready.`,
         },
         {
           t: 'Spinning in a calibrated counting loop with interrupts disabled',
-          why: 'That is how delay works on some small 8-bit boards. On the ESP32 the core sits on FreeRTOS, and a busy loop of that length would trip a watchdog.',
+          why: `That's how delay works on some small 8-bit boards. On the ESP32 the core sits on FreeRTOS, and a busy loop of that length would trip a watchdog.`,
         },
         {
           t: 'Putting the whole chip into deep sleep and waking it on a timer',
-          why: 'Deep sleep powers down the CPU and loses RAM contents; it must be requested explicitly and the program restarts afterwards.',
+          why: `Deep sleep powers down the CPU and loses the RAM contents. You have to request it explicitly, and the program restarts afterwards.`,
         },
       ],
     },
@@ -1132,15 +1138,15 @@ Find an Arduino sketch for a sensor you own (or any I2C sensor library example).
         {
           t: 'The C++ compiler mangled the name; it needs `extern "C"`',
           ok: true,
-          why: 'Startup code calls the unmangled C symbol app_main. Declaring the function extern "C" makes the C++ compiler emit that exact symbol.',
+          why: `The startup code calls the unmangled C symbol app_main. Declaring the function extern "C" makes the C++ compiler emit exactly that symbol.`,
         },
         {
           t: 'C++ projects must define `main()` instead, and the startup code calls that',
-          why: 'The entry point ESP-IDF calls is always app_main, in either language. The problem is the symbol name the compiler produced for it.',
+          why: `ESP-IDF always calls app_main as the entry point, in either language. Think about the symbol name the compiler produced for it.`,
         },
         {
           t: 'ESP-IDF does not compile C++ source files unless a menuconfig option is set',
-          why: 'C++ is supported and widely used. The file compiled; it is the link step that failed to match a symbol.',
+          why: `C++ is supported and widely used. The file did compile. It's the link step that failed to match a symbol.`,
         },
       ],
     },
@@ -1151,15 +1157,15 @@ Find an Arduino sketch for a sensor you own (or any I2C sensor library example).
         {
           t: 'Debug is above the compile-time maximum log level, so the call was compiled out',
           ok: true,
-          why: 'The default maximum level is Info. More verbose calls are removed at compile time unless the maximum is raised in menuconfig.',
+          why: `The default maximum level is Info. More verbose calls are removed at compile time unless you raise the maximum in menuconfig.`,
         },
         {
           t: 'The tag string is too long for the debug level, which truncates tags',
-          why: 'Tags are ordinary strings with no practical length limit of that kind, and the Info lines use the same tag successfully.',
+          why: `Tags are ordinary strings with no practical length limit of that kind, and the Info lines use the same tag without trouble.`,
         },
         {
           t: '`%d` is not supported by the debug and verbose macros, which take strings only',
-          why: 'ESP_LOGx uses the normal printf formatting from the C library, and %d is supported.',
+          why: `ESP_LOGx uses the normal printf formatting from the C library, so %d is supported at every level.`,
         },
       ],
     },
@@ -1170,15 +1176,15 @@ Find an Arduino sketch for a sensor you own (or any I2C sensor library example).
         {
           t: 'The device reboots each time a read fails',
           ok: true,
-          why: 'ESP_ERROR_CHECK calls abort() on any non-OK result, and abort resets the chip.',
+          why: `ESP_ERROR_CHECK calls abort() on any result other than OK, and abort resets the chip.`,
         },
         {
           t: 'The read silently returns zero',
-          why: 'Silent failure is what happens when the return value is ignored. This macro does the opposite: it treats any error as fatal.',
+          why: `Silent failure is what you get when the return value is ignored. This macro does the opposite and treats any error as fatal.`,
         },
         {
           t: 'The driver retries until the sensor answers',
-          why: 'No retry is built into the macro or implied by it. Retrying is something your code must do explicitly.',
+          why: `The macro has no retry built in and doesn't imply one. If you want retries, your code has to do them explicitly.`,
         },
       ],
     },
@@ -1189,15 +1195,15 @@ Find an Arduino sketch for a sensor you own (or any I2C sensor library example).
         {
           t: 'You need control of sdkconfig, the partition table and secure boot',
           ok: true,
-          why: 'Those are configured through the IDF build and menuconfig, which the plain Arduino flow fixes in advance.',
+          why: `You configure those through the IDF build and menuconfig. The plain Arduino flow fixes them in advance.`,
         },
         {
           t: 'ESP-IDF programs run the CPU at a higher clock frequency than Arduino sketches can',
-          why: 'Both frameworks run on the same chip at the same clock; Arduino is a layer on top of the same SDK.',
+          why: `Both frameworks run on the same chip at the same clock. Arduino is a layer on top of the same SDK.`,
         },
         {
           t: 'The Arduino core has no Wi-Fi support, so networking needs ESP-IDF',
-          why: 'The Arduino core exposes Wi-Fi through its own library, implemented with the same esp_wifi driver.',
+          why: `The Arduino core does expose Wi-Fi through its own library, which is implemented with the same esp_wifi driver.`,
         },
       ],
     },
@@ -1209,23 +1215,29 @@ lessons.push({
   id: 'esp-l-gpio',
   title: 'GPIO: digital outputs and inputs',
   minutes: 45,
-  summary: 'gpio_config_t field by field, what the registers underneath do, and why a floating input lies.',
+  summary: `We'll go through gpio_config_t field by field, see what the registers underneath do, and find out why a floating input gives you readings you can't trust.`,
   skills: ['esp-gpio-config', 'esp-pin-plan'],
   blocks: [
     `## Why an input needs a defined level
 
-A GPIO pad can drive a level, read a level, or both, and it has optional weak pull resistors. Configuring a GPIO is deciding what the pad does electrically, and that is four separate decisions. An input that nothing drives has no defined level: a CMOS input with nothing driving it settles wherever stray charge and nearby fields push it.
+A GPIO pad can drive a level, read a level, or both, and it has optional weak pull resistors. When you configure a GPIO you're deciding what the pad does electrically, and that's four separate decisions.
 
-For example, take a push button wired between a GPIO and ground, with the pin configured as an input and its level printed every 100 ms. With the button pressed the output is a steady 0. With the button released, nothing connects the pin to any voltage, and the output is a mixture of 0s and 1s that changes when a hand moves near the wire. The code reads the pin correctly, but the pin has nothing to read.`,
+One of those decisions catches almost everyone once. An input that nothing drives has no defined level. A CMOS input with nothing driving it settles wherever stray charge and nearby fields push it.
+
+Let's see what that looks like. Take a push button wired between a GPIO and ground, with the pin configured as an input and its level printed every 100 ms. With the button pressed, the output is a steady 0. With the button released, nothing connects the pin to any voltage, and the output is a mixture of 0s and 1s that changes when a hand moves near the wire.
+
+The code is reading the pin correctly. The pin has nothing to read.`,
 
     `## What a pad can do
 
-Each GPIO pad has an output driver that can be enabled or not, an input buffer, a weak pull-up resistor to 3.3 V and a weak pull-down to ground, each with its own switch. On the ESP32 the digital signals reach the pad through one of two routes:
+Each GPIO pad has four parts: an output driver that can be enabled or not, an input buffer, a weak pull-up resistor to 3.3 V and a weak pull-down to ground. Each has its own switch.
+
+On the ESP32, digital signals reach the pad through one of two routes:
 
 - **IO MUX**: a direct, fast connection from a few fixed peripheral signals to particular pads.
-- **GPIO matrix**: a large switch that can route almost any peripheral signal to almost any pad, at the cost of a little delay. This is why UART, I2C and PWM pins are your choice on an ESP32.
+- **GPIO matrix**: a large switch that can route almost any peripheral signal to almost any pad, at the cost of a little delay. This is why you get to choose the UART, I2C and PWM pins on an ESP32.
 
-Plain GPIO uses these registers (names from the ESP32 Technical Reference Manual, "IO MUX and GPIO Matrix" chapter):
+Plain GPIO uses these registers (the names are from the ESP32 Technical Reference Manual, "IO MUX and GPIO Matrix" chapter):
 
 | Register | Effect of writing a 1 to bit n |
 |---|---|
@@ -1234,13 +1246,17 @@ Plain GPIO uses these registers (names from the ESP32 Technical Reference Manual
 | \`GPIO_OUT_W1TC\` | Drive GPIO n low |
 | \`GPIO_IN\` (read) | Bit n is the level currently seen at the pad |
 
-W1TS means "write 1 to set", W1TC "write 1 to clear". Bits written as 0 are left alone. That makes setting one pin a single write with no read-modify-write sequence, so an interrupt arriving in the middle cannot corrupt another pin's state. GPIO32 and above live in a second set of registers (\`GPIO_OUT1\` and so on), which is why the driver takes a 64-bit pin mask.`,
+W1TS means "write 1 to set" and W1TC means "write 1 to clear". Any bit you write as 0 is left alone.
+
+Why build the registers that way? Because it makes setting one pin a single write, with no read-modify-write sequence. An interrupt that arrives in the middle can't corrupt another pin's state, because there is no middle.
+
+GPIO32 and above live in a second set of registers (\`GPIO_OUT1\` and so on). That's why the driver takes a 64-bit pin mask.`,
 
     {
       t: 'widget',
       name: 'register-bits',
       props: { challenge: 'set-bit' },
-      caption: 'Practise the bit expression the GPIO driver builds for you.',
+      caption: `Practise the bit expression that the GPIO driver builds for you.`,
     },
 
     `## gpio_config_t, field by field`,
@@ -1249,7 +1265,7 @@ W1TS means "write 1 to set", W1TC "write 1 to clear". Bits written as 0 are left
       t: 'code',
       lang: 'c',
       status: 'idf-built',
-      caption: 'LED output and button input',
+      caption: `An LED output and a button input, each configured with its own gpio_config_t`,
       code: R`#include <stdio.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -1287,34 +1303,37 @@ void app_main(void)
       explain: [
         {
           lines: '12',
-          md: '`pin_bit_mask` is a 64-bit mask, one bit per GPIO, so one call can configure several pins. `1ULL` matters: `1 << 34` with a 32-bit `int` is undefined behaviour and silently configures the wrong pin or none.',
+          md: '`pin_bit_mask` is a 64-bit mask with one bit per GPIO, so one call can configure several pins. The `1ULL` matters: `1 << 34` with a 32-bit `int` is undefined behaviour, and it silently configures the wrong pin or none.',
         },
         {
           lines: '13',
-          md: '`mode` controls the output driver and input buffer. `GPIO_MODE_OUTPUT` enables the driver only; reading the pin back then returns 0. Use `GPIO_MODE_INPUT_OUTPUT` if you need to read what you drive, and `GPIO_MODE_OUTPUT_OD` for open-drain.',
+          md: '`mode` controls the output driver and the input buffer. `GPIO_MODE_OUTPUT` enables the driver only, so if you read the pin back you get 0. Use `GPIO_MODE_INPUT_OUTPUT` if you need to read what you drive, and `GPIO_MODE_OUTPUT_OD` for open-drain.',
         },
         {
           lines: '14-15',
-          md: 'The pull resistors. Both off for a push-pull output, which always drives the pin itself.',
+          md: 'These two fields are the pull resistors. Both are off here, because a push-pull output always drives the pin itself and has no use for them.',
         },
-        { lines: '16', md: 'No interrupt. The next lesson uses this field.' },
+        { lines: '16', md: 'No interrupt for now. The next lesson uses this field.' },
         {
           lines: '18',
-          md: "What `gpio_config` does to the hardware, for each pin in the mask: it selects the plain-GPIO function in that pad's IO MUX register and sets or clears the input-enable, pull-up and pull-down bits there; it sets or clears the pin's bit in the output-enable register (`GPIO_ENABLE`); and it writes the interrupt type into the pin's `GPIO_PINn` register. Nothing is installed: no task, no interrupt handler.",
+          md: "Here's what `gpio_config` does to the hardware, for each pin in the mask. It selects the plain-GPIO function in that pad's IO MUX register, and sets or clears the input-enable, pull-up and pull-down bits there. It sets or clears the pin's bit in the output-enable register (`GPIO_ENABLE`). And it writes the interrupt type into the pin's `GPIO_PINn` register. Nothing is installed: no task, no interrupt handler.",
         },
         {
           lines: '23',
-          md: 'Internal pull-up on: with the button open the pad is pulled to 3.3 V and reads 1. Pressing connects it to ground, which easily overpowers the weak pull-up, and it reads 0.',
+          md: 'The internal pull-up is on. With the button open, the pad is pulled to 3.3 V and reads 1. Pressing the button connects the pad to ground, which easily overpowers the weak pull-up, and it reads 0.',
         },
         {
           lines: '30',
-          md: 'The button is **active low**: pressed is 0. Converting to a named boolean here keeps the inversion in one place.',
+          md: 'The button is **active low**, meaning pressed reads as 0. Converting it to a named boolean here keeps the inversion in one place.',
         },
         {
           lines: '31',
           md: "`gpio_set_level` writes the pin's bit to `GPIO_OUT_W1TS` or `GPIO_OUT_W1TC`. `gpio_get_level` on the line above reads the pin's bit from `GPIO_IN`.",
         },
-        { lines: '32', md: 'Polling every 10 ms is fast enough for a human and lets other tasks run.' },
+        {
+          lines: '32',
+          md: 'Polling every 10 ms is fast enough for a human pressing a button, and the sleep lets other tasks run.',
+        },
       ],
     },
 
@@ -1322,27 +1341,31 @@ void app_main(void)
       t: 'widget',
       name: 'gpio-electrical',
       caption:
-        'Switch one pin between push-pull, open-drain, floating input and pulled input, and watch the voltage against the logic thresholds.',
+        'Switch one pin between push-pull, open-drain, floating input and pulled input, and watch where the voltage sits against the logic thresholds.',
     },
 
-    `## Electrical limits
+    `## How much current and voltage a pin can take
 
-A GPIO is a small transistor pair, not a power supply. The ESP32 datasheet's DC characteristics table gives the output current at maximum drive strength as typically 40 mA sourcing and 28 mA sinking, and its absolute-maximum table limits the total over all pins. Those figures say what a pad can deliver, not what you should ask of it: the output voltage sags as the current rises, and the datasheet gives no "recommended" per-pin current. Keeping each pin to a few milliamps is conservative practice, and plenty for an LED with a series resistor of a few hundred ohms. A motor, relay or LED strip needs a transistor.
+A GPIO is a small transistor pair, not a power supply. The ESP32 datasheet's DC characteristics table gives the output current at maximum drive strength as typically 40 mA sourcing and 28 mA sinking, and its absolute-maximum table limits the total over all pins.
 
-The pins are **3.3 V logic**. An input is guaranteed to read 1 above 0.75 × VDD and 0 below 0.25 × VDD (about 2.5 V and 0.8 V on a 3.3 V supply); in between, the result is undefined. The highest input voltage the datasheet allows is VDD + 0.3 V, and it makes no 5 V-tolerance statement, so treat every pin as **not 5 V tolerant**: a 5 V signal must go through a divider or level shifter.
+Those figures say what a pad can deliver, not what you should ask of it. The output voltage sags as the current rises, and the datasheet gives no "recommended" per-pin current. Keeping each pin to a few milliamps is conservative practice, and that's plenty for an LED with a series resistor of a few hundred ohms. A motor, relay or LED strip needs a transistor.
 
-The internal pull resistors are weak (typically 45 kΩ according to the datasheet). They are adequate for a button on a short wire. For long wires, noisy environments or I2C, fit external resistors.`,
+Now the voltage side. The pins are **3.3 V logic**. An input is guaranteed to read 1 above 0.75 × VDD and 0 below 0.25 × VDD (about 2.5 V and 0.8 V on a 3.3 V supply). In between, the result is undefined.
+
+The highest input voltage the datasheet allows is VDD + 0.3 V, and it makes no 5 V-tolerance statement. So treat every pin as **not 5 V tolerant**: a 5 V signal must go through a divider or level shifter.
+
+Finally, the internal pull resistors are weak (typically 45 kΩ according to the datasheet). They're adequate for a button on a short wire. For long wires, noisy environments or I2C, fit external resistors.`,
 
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**Enabling the pull-up on GPIO34–39.** \`gpio_config\` on an input-only ESP32 pin with \`GPIO_PULLUP_ENABLE\` does not give you a pull-up, because the pad has none. In ESP-IDF v6.1 the call still returns \`ESP_OK\`: the only sign is one error line in the log from \`gpio_pullup_en\` ("input-only pad has no internal PU"), and the input floats exactly as in the example at the start of this lesson. On those pins, add an external resistor.`,
+      md: `**Enabling the pull-up on GPIO34 to 39.** If you call \`gpio_config\` on an input-only ESP32 pin with \`GPIO_PULLUP_ENABLE\`, you don't get a pull-up, because the pad has none. In ESP-IDF v6.1 the call still returns \`ESP_OK\`. The only sign is one error line in the log from \`gpio_pullup_en\` ("input-only pad has no internal PU"), and the input floats exactly as in the example at the start of this lesson. On those pins, add an external resistor.`,
     },
 
     {
       t: 'callout',
       kind: 'note',
-      md: `**Old tutorials.** You will see \`gpio_pad_select_gpio(pin)\` followed by \`gpio_set_direction\`. The first function was removed from the public API in ESP-IDF v5; \`gpio_reset_pin\` or \`gpio_config\` replaces it. The \`gpio_config_t\` structure itself is unchanged since v4.`,
+      md: `**Reading old tutorials.** You'll see \`gpio_pad_select_gpio(pin)\` followed by \`gpio_set_direction\`. The first function was removed from the public API in ESP-IDF v5, and \`gpio_reset_pin\` or \`gpio_config\` replaces it. The \`gpio_config_t\` structure itself is unchanged since v4.`,
     },
 
     {
@@ -1361,28 +1384,30 @@ while (1) {
       choices: [
         {
           t: 'A steady 1, because the pull-up was requested',
-          why: 'That would need something pulling the pin to 3.3 V. On this particular pin the requested pull-up does not exist in the silicon.',
+          why: `For that, something would have to pull the pin to 3.3 V. On this particular pin, the pull-up the code asks for doesn't exist in the silicon.`,
         },
         {
           t: 'A steady 0, because the button goes to ground',
-          why: 'Nothing connects the pin to ground while the button is open, so there is no reason for it to sit at 0.',
+          why: `While the button is open, nothing connects the pin to ground, so it has no reason to sit at 0.`,
         },
         {
           t: 'An unpredictable mix of 0 and 1',
           ok: true,
-          why: 'GPIO34 has no internal pull resistors, so the request is ineffective and the open input floats.',
+          why: `GPIO34 has no internal pull resistors, so the request does nothing and the open input floats.`,
         },
       ],
-      reveal: `GPIO34–39 have no pull-up or pull-down. Checking the return value would not have helped here: in v6.1 \`gpio_config\` returns \`ESP_OK\` and the only complaint is one error line in the log saying that an input-only pad has no internal pull-up. Read the log when a pin misbehaves. Two fixes: move the button to a pin with pull resistors, or add an external 10 kΩ from GPIO34 to 3.3 V.`,
+      reveal: `GPIO34 to 39 have no pull-up or pull-down. Checking the return value wouldn't have helped here. In v6.1 \`gpio_config\` returns \`ESP_OK\`, and the only complaint is one error line in the log saying that an input-only pad has no internal pull-up. So when a pin misbehaves, read the log.
+
+You have two fixes. Move the button to a pin that has pull resistors, or add an external 10 kΩ from GPIO34 to 3.3 V.`,
     },
 
     {
       t: 'exercise',
       prompt: `Modify the worked example so that each **press** of the button toggles the LED (press once: on; press again: off), instead of the LED following the button. Keep polling every 10 ms; do not use interrupts yet.`,
       hints: [
-        `The LED must change on an event, not on a level. What is the event, in terms of two successive samples?`,
-        `Keep the previous sample in a variable. A press is "previous was released and current is pressed".`,
-        `Because you sample only every 10 ms, most contact bounce (a few milliseconds) falls between samples. That is a crude but effective debounce.`,
+        `The LED must change on an event, not on a level. What is the event, in terms of two samples taken one after the other?`,
+        `Keep the previous sample in a variable. A press is "the previous sample was released and the current one is pressed".`,
+        `Because you sample only every 10 ms, most contact bounce (a few milliseconds) falls between samples. That's a crude but effective debounce, so you don't need to add one.`,
       ],
       solution: `\`\`\`c
 bool led_on = false;
@@ -1399,14 +1424,18 @@ while (1) {
 }
 \`\`\`
 
-Add \`#include <stdbool.h>\`. The program keeps its own copy of the LED state instead of reading the pin back, because the pin is configured as output only and \`gpio_get_level\` would return 0.`,
+You'll need to add \`#include <stdbool.h>\`.
+
+Notice that the program keeps its own copy of the LED state instead of reading the pin back. It has to, because the pin is configured as output only and \`gpio_get_level\` would return 0.`,
     },
 
-    `## Harder: sharing a line
+    `## A harder case: two boards sharing one line
 
-Two boards must both be able to pull one "fault" line low, and either may do so at any time. If both use push-pull outputs, one driving high while the other drives low is a short circuit from 3.3 V to ground through two transistors. Design the pin configuration and external parts so that no combination of states can cause that.
+Two boards must both be able to pull one "fault" line low, and either may do so at any time. Suppose both use push-pull outputs. When one drives high while the other drives low, you have a short circuit from 3.3 V to ground through two transistors. Design the pin configuration and external parts so that no combination of states can cause that.
 
-The answer is open-drain (\`GPIO_MODE_INPUT_OUTPUT_OD\`) on both boards with a single pull-up resistor: each board can only pull low or let go, the resistor supplies the high level, and each reads the line back to learn whether anyone is asserting it. This wired-AND arrangement is exactly how I2C's SDA and SCL work, which you will meet again in that lesson.`,
+The answer is **open-drain** (\`GPIO_MODE_INPUT_OUTPUT_OD\`) on both boards, with a single pull-up resistor. An open-drain output can only pull the line low or let go of it. The resistor supplies the high level, and each board reads the line back to learn whether anyone is asserting it.
+
+This arrangement is called wired-AND, and it's exactly how I2C's SDA and SCL work. You'll meet it again in that lesson.`,
 
     {
       t: 'refs',
@@ -1436,15 +1465,15 @@ The answer is open-drain (\`GPIO_MODE_INPUT_OUTPUT_OD\`) on both boards with a s
         {
           t: 'One write changes one pin, so no update to another pin can be lost in between',
           ok: true,
-          why: 'Read-modify-write takes several instructions. If an interrupt or another core changes a different bit in between, the write-back undoes it. W1TS/W1TC avoid the read entirely.',
+          why: `Read-modify-write takes several instructions. If an interrupt or another core changes a different bit in between, the write-back undoes that change. W1TS/W1TC avoid the read entirely.`,
         },
         {
           t: '`GPIO_OUT` is write-only, so there is nothing to read back and OR',
-          why: 'It can be read. The issue is what may happen between the read and the write, not whether the read is possible.',
+          why: 'You can read `GPIO_OUT`. Whether the read is possible is not the issue. Think about what may happen between the read and the write.',
         },
         {
           t: 'Writing through W1TS makes the pad switch faster and drive harder',
-          why: 'Which register is used has no effect on the electrical output level; both end up setting the same output latch.',
+          why: `The choice of register has no effect on the electrical output level. Both routes end up setting the same output latch.`,
         },
       ],
     },
@@ -1455,15 +1484,15 @@ The answer is open-drain (\`GPIO_MODE_INPUT_OUTPUT_OD\`) on both boards with a s
         {
           t: 'The input buffer is not enabled in output-only mode',
           ok: true,
-          why: 'Reading needs the input path. GPIO_MODE_INPUT_OUTPUT enables both the driver and the input buffer.',
+          why: `Reading needs the input path. GPIO_MODE_INPUT_OUTPUT enables both the driver and the input buffer.`,
         },
         {
           t: 'The LED is pulling the pin below the logic threshold',
-          why: 'A correctly sized LED and resistor load a push-pull output very little. And the function would return 0 even with nothing connected.',
+          why: `A correctly sized LED and resistor load a push-pull output very little. And the function would return 0 even with nothing connected.`,
         },
         {
           t: '`gpio_get_level` only works after an interrupt is configured',
-          why: 'Reading a level is independent of interrupts; it simply samples the input register.',
+          why: `Reading a level has nothing to do with interrupts. The function samples the input register and returns what it finds.`,
         },
       ],
     },
@@ -1474,15 +1503,15 @@ The answer is open-drain (\`GPIO_MODE_INPUT_OUTPUT_OD\`) on both boards with a s
         {
           t: '`1` is a 32-bit int, so the shift is undefined and does not select GPIO33',
           ok: true,
-          why: 'The shift must be done in a 64-bit type: 1ULL << 33.',
+          why: `The shift has to be done in a 64-bit type: 1ULL << 33.`,
         },
         {
           t: 'GPIO33 is input-only, so `gpio_config` rejects it',
-          why: 'GPIO33 is an ordinary pin. The trouble is in how the C expression is evaluated before the driver ever sees it.',
+          why: `GPIO33 is an ordinary pin. The trouble is in how the C expression is evaluated, before the driver ever sees it.`,
         },
         {
           t: 'Pin masks start at bit 1 for GPIO0, so GPIO33 needs `1 << 34`',
-          why: 'Bit n of the mask corresponds to GPIO n. The numbering is not the problem.',
+          why: `Bit n of the mask corresponds to GPIO n, so the numbering isn't the problem.`,
         },
       ],
     },
@@ -1493,15 +1522,15 @@ The answer is open-drain (\`GPIO_MODE_INPUT_OUTPUT_OD\`) on both boards with a s
         {
           t: "It exceeds the pin's rated input voltage and needs a divider or level shifter",
           ok: true,
-          why: "The datasheet limits a pin's input to VDD + 0.3 V and makes no 5 V-tolerance statement. Overstress may damage the pad gradually rather than at once.",
+          why: `The datasheet limits a pin's input to VDD + 0.3 V and makes no 5 V-tolerance statement. Overstress may damage the pad gradually instead of all at once, which is why it can seem to work.`,
         },
         {
           t: 'It is fine, because enabling the internal pull-down limits the voltage at the pad',
-          why: 'A weak pull resistor cannot hold down a low-impedance 5 V driver, and it is not a protection device.',
+          why: `A weak pull resistor can't hold down a low-impedance 5 V driver, and it isn't a protection device.`,
         },
         {
           t: 'It is fine as long as the pin stays configured as an input and never drives',
-          why: 'The voltage limit applies to the pad whatever its mode. Configuration does not change what the silicon can withstand.',
+          why: `The voltage limit applies to the pad whatever its mode. Configuration doesn't change what the silicon can withstand.`,
         },
       ],
     },
@@ -1512,15 +1541,15 @@ The answer is open-drain (\`GPIO_MODE_INPUT_OUTPUT_OD\`) on both boards with a s
         {
           t: 'Input with pull-down enabled; pressed reads 1',
           ok: true,
-          why: 'The pull-down holds the open pin at 0, and the button overrides it to 1.',
+          why: `The pull-down holds the open pin at 0, and pressing the button overrides it to 1.`,
         },
         {
           t: 'Input with pull-up enabled; pressed reads 0',
-          why: 'With the button going to 3.3 V, a pull-up means the pin is high both open and closed, so the press is invisible.',
+          why: `The button goes to 3.3 V, so with a pull-up the pin is high whether the button is open or closed. You couldn't see the press.`,
         },
         {
           t: 'Input with both pulls disabled, since the button supplies the level',
-          why: 'Then nothing defines the level when the button is open, and the input floats.',
+          why: `The button only supplies a level while it's closed. When it's open, nothing defines the level and the input floats.`,
         },
       ],
     },
@@ -1532,50 +1561,64 @@ lessons.push({
   id: 'esp-l-interrupts',
   title: 'Interrupt handling',
   minutes: 50,
-  summary: 'GPIO interrupts, what an ISR may not do, IRAM_ATTR, and handing work to a task.',
+  summary: `You'll set up GPIO interrupts, learn what an ISR may not do and what IRAM_ATTR is for, and hand the real work to a task.`,
   skills: ['esp-gpio-isr'],
   blocks: [
     `## Why interrupt handlers have their own rules
 
-A GPIO interrupt makes the CPU run a handler when an edge occurs on a pin, so the firmware does not have to poll for it. Polling can miss short pulses, which makes an interrupt the right tool for counting them. The handler, called an interrupt service routine (ISR), runs under restrictions on what it may do and where its code may live, and on the ESP32 there is one restriction that other microcontrollers do not have. A handler that breaks these rules fails rarely and at times that depend on what else the firmware is doing.
+In the last lesson you found out about a button by polling it every 10 ms. That's fine for a finger, but polling can miss short pulses. A **GPIO interrupt** solves that: it makes the CPU run a function when an edge occurs on a pin, so your firmware doesn't have to keep checking. That makes it the right tool for counting pulses.
 
-For example, a device counts pulses from a flow meter in a GPIO interrupt and logs each pulse with \`ESP_LOGI\`. On the bench it works for hours. In the field, where it also saves readings to flash, it resets every few days with a panic, and it survives longer when the pulses are slower. The faults are in what the handler does and where its code lives.`,
+The function that runs is called a handler, or an **interrupt service routine (ISR)**. It runs under restrictions on what it may do and where its code may live, and on the ESP32 there's one restriction that other microcontrollers don't have. A handler that breaks these rules fails rarely, and at times that depend on what else the firmware is doing. That's what makes the rules worth learning properly.
+
+Here's an example of that kind of failure. A device counts pulses from a flow meter in a GPIO interrupt and logs each pulse with \`ESP_LOGI\`. On the bench it works for hours. In the field, where it also saves readings to flash, it resets every few days with a panic, and it survives longer when the pulses are slower.
+
+The faults are in what the handler does and where its code lives. We'll take those two in turn.`,
 
     `## What happens on an interrupt
 
-When the enabled edge occurs, the GPIO peripheral sets a status bit and raises a CPU interrupt. The CPU finishes the current instruction, saves the interrupted context and jumps to the handler. Whatever was running, including a task in the middle of \`printf\` or holding a mutex, is frozen until the handler returns.
+When the enabled edge occurs, the GPIO peripheral sets a status bit and raises a CPU interrupt. The CPU finishes the current instruction, saves the interrupted context and jumps to the handler.
 
-From that follow the rules for any ISR on ESP-IDF:
+Think about what that means for whatever was running. It might be a task in the middle of \`printf\`, or a task holding a mutex. Either way, it's frozen until the handler returns.
 
-- **Never block.** No \`vTaskDelay\`, no waiting on a queue or mutex. There is no task to put to sleep.
+The rules for any ISR on ESP-IDF follow from that:
+
+- **Never block.** No \`vTaskDelay\`, no waiting on a queue or mutex. There's no task to put to sleep.
 - **Use only the \`FromISR\` FreeRTOS functions**: \`xQueueSendFromISR\`, \`xSemaphoreGiveFromISR\`, \`xTaskNotifyFromISR\`.
-- **No \`printf\`, no \`ESP_LOGx\`, no \`malloc\`.** They take locks. If the interrupted task holds the same lock, the handler waits for a task that cannot run.
-- **Be short.** While the handler runs, same or lower priority interrupts wait.
+- **No \`printf\`, no \`ESP_LOGx\`, no \`malloc\`.** They take locks. If the interrupted task holds the same lock, the handler waits for a task that can't run.
+- **Be short.** While the handler runs, interrupts of the same or lower priority wait.
 
-The pattern that satisfies all four is **deferral**: the ISR records the minimum (which pin, a timestamp), passes it to a task through a queue, and returns. The task does the slow work in normal context.`,
+One pattern satisfies all four, and it's called **deferral**. The ISR records the minimum (which pin, a timestamp), passes it to a task through a queue, and returns. The task then does the slow work in normal context.`,
 
     {
       t: 'widget',
       name: 'rtos-scheduler',
       props: { scenario: 'isr-defer' },
-      caption: 'An ISR hands an event to a task. Watch when the handler task actually runs.',
+      caption: `An ISR hands an event to a task. Watch for the moment the handler task actually runs.`,
     },
 
     `## The ESP32-specific rule: the flash cache
 
-Your application code executes from external flash through a cache. Whenever anything **writes or erases flash** (NVS, OTA, a file system), the cache is disabled for the duration, because the flash chip cannot serve code fetches while it is being programmed. During that window, code and constant data located in flash are unreachable.
+Remember from the architecture lesson that your application code executes from external flash through a cache. That has a consequence here.
 
-ESP-IDF handles this as follows. An interrupt registered normally is simply **postponed** until the cache is back; it is safe, but its latency can be tens of milliseconds during an erase. An interrupt registered with the flag \`ESP_INTR_FLAG_IRAM\` stays enabled during flash operations, and in exchange **everything it touches must be in internal RAM**: the handler itself, every function it calls and every constant it reads.
+Whenever anything **writes or erases flash** (NVS, OTA, a file system), the cache is disabled for the duration, because the flash chip can't serve code fetches while it's being programmed. During that window, code and constant data located in flash are unreachable.
+
+So what happens to an interrupt that arrives in that window? ESP-IDF gives you two behaviours, depending on how the interrupt was registered.
+
+An interrupt registered normally is **postponed** until the cache is back. That's safe, but its latency can be tens of milliseconds during an erase.
+
+An interrupt registered with the flag \`ESP_INTR_FLAG_IRAM\` stays enabled during flash operations. In exchange, **everything it touches must be in internal RAM**: the handler itself, every function it calls and every constant it reads. Two attributes put things there:
 
 - \`IRAM_ATTR\` on a function places its code in IRAM (the \`0x4008xxxx\` range).
 - \`DRAM_ATTR\` on a constant places it in data RAM instead of flash.
 
-If an IRAM-registered handler reaches code in flash while the cache is off, the result is a panic reporting that the cache is disabled but a cached memory region was accessed. It happens only when an interrupt coincides with a flash write, which is why the flow-meter device in the opening example fails only every few days.`,
+If an IRAM-registered handler reaches code in flash while the cache is off, you get a panic reporting that the cache is disabled but a cached memory region was accessed. It happens only when an interrupt coincides with a flash write. That's why the flow-meter device in the opening example fails only every few days.`,
 
     {
       t: 'callout',
       kind: 'decision',
-      md: `**Mark ISRs \`IRAM_ATTR\` as a habit, and keep them trivial.** With the default GPIO ISR service (flag 0) a handler in flash works, merely delayed during flash writes. Marking it \`IRAM_ATTR\` costs a few bytes of RAM, removes the cache-miss delay on entry, and means the handler is already correct if someone later installs the service with \`ESP_INTR_FLAG_IRAM\` for lower latency. The alternative, a large handler that calls library functions, cannot be made IRAM-safe at all.`,
+      md: `**Mark ISRs \`IRAM_ATTR\` as a habit, and keep them trivial.** With the default GPIO ISR service (flag 0), a handler in flash works. It's only delayed during flash writes.
+
+Marking it \`IRAM_ATTR\` costs a few bytes of RAM and removes the cache-miss delay on entry. It also means the handler is already correct if someone later installs the service with \`ESP_INTR_FLAG_IRAM\` for lower latency. The alternative, a large handler that calls library functions, can't be made IRAM-safe at all.`,
     },
 
     `## Worked example: a button interrupt with a queue`,
@@ -1584,7 +1627,7 @@ If an IRAM-registered handler reaches code in flash while the cache is off, the 
       t: 'code',
       lang: 'c',
       status: 'idf-built',
-      caption: 'GPIO interrupt deferred to a task',
+      caption: `A GPIO interrupt that hands its work to a task through a queue`,
       code: R`#include <stdio.h>
 #include <inttypes.h>
 #include "freertos/FreeRTOS.h"
@@ -1642,66 +1685,75 @@ void app_main(void)
       explain: [
         {
           lines: '15',
-          md: '`IRAM_ATTR` places the handler in internal RAM. It calls only `xQueueSendFromISR`, which ESP-IDF also keeps in IRAM.',
+          md: '`IRAM_ATTR` places the handler in internal RAM. The only thing the handler calls is `xQueueSendFromISR`, which ESP-IDF also keeps in IRAM.',
         },
         {
           lines: '17',
-          md: 'The argument registered with the handler comes back here. Passing the pin number lets one handler serve several pins.',
+          md: 'The argument you registered with the handler comes back here. Passing the pin number lets one handler serve several pins.',
         },
         {
           lines: '18-19',
-          md: 'Copies four bytes into the queue without blocking. If the queue is full the call fails immediately and the event is dropped. `woken` is set if this unblocked a task of higher priority than the one interrupted.',
+          md: 'This copies four bytes into the queue without blocking. If the queue is full, the call fails immediately and the event is dropped. `woken` is set if the send unblocked a task of higher priority than the one that was interrupted.',
         },
         {
           lines: '20-22',
-          md: 'Requests a context switch on exit, so the waiting task runs immediately instead of at the next tick. Without it the response can be up to one tick (10 ms by default) late.',
+          md: 'This asks for a context switch on exit, so the waiting task runs immediately instead of at the next tick. Without it, the response can be up to one tick (10 ms by default) late.',
         },
         { lines: '30', md: 'The task sleeps here, using no CPU, until the ISR posts an event.' },
         {
           lines: '31-35',
-          md: 'Debounce in the task: ignore events closer than 50 ms to the last accepted one. Logging is safe here because this is task context.',
+          md: 'This is the debounce, done in the task: ignore any event closer than 50 ms to the last accepted one. Logging is safe here because we are in task context.',
         },
         {
           lines: '42-43',
-          md: 'Create the queue and the task **before** enabling the interrupt. An interrupt that fires first would post to a NULL queue.',
+          md: 'Create the queue and the task **before** you enable the interrupt. If the interrupt fired first, it would post to a NULL queue.',
         },
-        { lines: '49', md: 'Falling edge: the pin is pulled up and the button pulls it low.' },
+        {
+          lines: '49',
+          md: 'We want the falling edge, because the pin is pulled up and the button pulls it low.',
+        },
         {
           lines: '51',
           md: "`gpio_config` writes the edge type into the pin's `GPIO_PINn` register. From now on a falling edge sets the pin's bit in `GPIO_STATUS`, but no CPU interrupt is connected to it yet.",
         },
         {
           lines: '52',
-          md: "`gpio_install_isr_service` allocates one CPU interrupt (with `esp_intr_alloc`, on the core that calls it) for the GPIO peripheral's interrupt source and attaches the driver's own dispatcher to it. On each interrupt the dispatcher reads `GPIO_STATUS`, clears the bits it is handling through `GPIO_STATUS_W1TC`, and calls the handler registered for each pin. The argument is the interrupt flags; 0 is the default. Call it once in the whole program.",
+          md: "`gpio_install_isr_service` allocates one CPU interrupt (with `esp_intr_alloc`, on the core that calls it) for the GPIO peripheral's interrupt source, and attaches the driver's own dispatcher to it. On each interrupt the dispatcher reads `GPIO_STATUS`, clears the bits it is handling through `GPIO_STATUS_W1TC`, and calls the handler registered for each pin. The argument is the interrupt flags, and 0 is the default. Call this once in the whole program.",
         },
         {
           lines: '53',
-          md: "Stores the handler and its argument in the dispatcher's table and sets this pin's interrupt-enable bits in `GPIO_PINn`, so its status bit now reaches the CPU.",
+          md: "This stores the handler and its argument in the dispatcher's table and sets this pin's interrupt-enable bits in `GPIO_PINn`. Now the pin's status bit reaches the CPU.",
         },
       ],
     },
 
-    `## Debounce
+    `## Why one press gives several interrupts: debounce
 
-A mechanical switch does not close once. The contacts bounce for a few milliseconds and produce a burst of edges, each of which is a real interrupt. The example filters them by time in the task. Alternatives are an RC filter on the pin, or disabling the pin's interrupt in the ISR (\`gpio_intr_disable\`) and re-enabling it from the task after a delay. Pick one; a product that counts button presses without any debounce counts wrongly.`,
+A mechanical switch doesn't close once. The contacts bounce for a few milliseconds and produce a burst of edges, and each of those edges is a real interrupt.
+
+Removing the extra edges is called **debouncing**. The example does it by time, in the task. There are alternatives: an RC filter on the pin, or disabling the pin's interrupt in the ISR (\`gpio_intr_disable\`) and re-enabling it from the task after a delay.
+
+Pick one of them. A product that counts button presses without any debounce counts wrongly.`,
 
     {
       t: 'widget',
       name: 'state-machine',
       props: { machine: 'debounce' },
-      caption: 'A debounce state machine stepped by raw edges.',
+      caption: `Step a debounce state machine with raw edges and see which ones it accepts.`,
     },
 
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**Logging from an ISR "just to see if it fires".** \`ESP_LOGI\` in a handler may appear to work, then deadlock or panic when it interrupts a task that is itself logging. To observe an ISR, toggle a spare GPIO and watch it with a logic analyser, increment a counter that a task prints, or use \`ESP_DRAM_LOGI\`/\`ESP_EARLY_LOGI\`, which are designed for restricted contexts and for debugging only.`,
+      md: `**Logging from an ISR "just to see if it fires".** \`ESP_LOGI\` in a handler may appear to work, and then deadlock or panic when it interrupts a task that is itself logging.
+
+There are safer ways to observe an ISR. Toggle a spare GPIO and watch it with a logic analyser, or increment a counter that a task prints. You can also use \`ESP_DRAM_LOGI\`/\`ESP_EARLY_LOGI\`, which are designed for restricted contexts and are for debugging only.`,
     },
 
     {
       t: 'callout',
       kind: 'note',
-      md: `**Old tutorials.** Many call \`gpio_isr_register\` to install one global handler and then read the GPIO status registers by hand. The per-pin service shown here (\`gpio_install_isr_service\` + \`gpio_isr_handler_add\`) is simpler and has been stable since v4. The two approaches cannot be mixed.`,
+      md: `**Reading old tutorials.** Many of them call \`gpio_isr_register\` to install one global handler and then read the GPIO status registers by hand. The per-pin service shown here (\`gpio_install_isr_service\` + \`gpio_isr_handler_add\`) is simpler and has been stable since v4. You can't mix the two approaches.`,
     },
 
     {
@@ -1717,28 +1769,34 @@ A mechanical switch does not close once. The contacts bounce for a few milliseco
       choices: [
         {
           t: 'It prints 100 lines per second, because each call waits one tick',
-          why: 'That would require the logging lock and the scheduler to be usable from interrupt context, which they are not.',
+          why: `For that to work, the logging lock and the scheduler would both have to be usable from interrupt context, and neither is.`,
         },
         {
           t: 'It crashes or hangs: an ISR must not block or take locks',
           ok: true,
-          why: 'vTaskDelay needs a task to suspend and there is none in interrupt context; ESP_LOGI takes a lock that the interrupted task may hold.',
+          why: `vTaskDelay needs a task to suspend, and interrupt context has none. ESP_LOGI takes a lock that the interrupted task may be holding.`,
         },
         {
           t: 'It works but counts only every second pulse',
-          why: 'There is no mechanism here that would skip alternate edges. The failure is more fundamental than a missed count.',
+          why: `Nothing in this code would skip alternate edges. The failure is more fundamental than a missed count.`,
         },
       ],
-      reveal: `Two violations. \`vTaskDelay\` from an ISR is invalid: FreeRTOS has no task context to block, and the usual outcome is an assertion failure or panic. \`ESP_LOGI\` formats text and takes a lock; at 1 kHz it would also keep the CPU in interrupt context most of the time, which trips the interrupt watchdog. The handler should increment the counter and return, and a task should print the count once a second.`,
+      reveal: `The handler breaks two rules.
+
+First, \`vTaskDelay\` from an ISR is invalid. FreeRTOS has no task context to block, and the usual outcome is an assertion failure or panic.
+
+Second, \`ESP_LOGI\` formats text and takes a lock. At 1 kHz it would also keep the CPU in interrupt context most of the time, which trips the interrupt watchdog.
+
+The handler should increment the counter and return. A task should print the count once a second.`,
     },
 
     {
       t: 'exercise',
       prompt: `Change the worked example into a pulse counter for the flow meter: the ISR must count every falling edge with no debounce and no queue traffic per pulse, and a task must log the number of pulses seen in each one-second interval. Describe or write the changed ISR and task.`,
       hints: [
-        `Sending one queue item per pulse at kilohertz rates wastes CPU. What is the least the ISR can do per pulse?`,
-        `Increment a counter. The task reads it once a second. Which qualifier does a variable shared with an ISR need, and is a 32-bit increment safe here?`,
-        `Declare it \`static volatile uint32_t\`. To get pulses-per-interval, keep the previous reading in the task and subtract. A single aligned 32-bit read is one instruction on these CPUs, so the task sees either the old or the new value, never a mixture.`,
+        `Sending one queue item per pulse at kilohertz rates wastes CPU. What's the least the ISR can do per pulse?`,
+        `Increment a counter, and have the task read it once a second. Which qualifier does a variable shared with an ISR need, and is a 32-bit increment safe here?`,
+        `Declare it \`static volatile uint32_t\`. To get pulses per interval, keep the previous reading in the task and subtract. A single aligned 32-bit read is one instruction on these CPUs, so the task sees either the old value or the new one, never a mixture.`,
       ],
       solution: `\`\`\`c
 static volatile uint32_t s_pulses;
@@ -1760,12 +1818,20 @@ static void report_task(void *arg)
 }
 \`\`\`
 
-Only the ISR writes \`s_pulses\`, and the task reads it in one access, so no lock is needed. Unsigned subtraction gives the right difference even when the counter wraps. If the task also had to **reset** the counter, that would be a read-modify-write shared with the ISR and would need a critical section (\`portENTER_CRITICAL\`), a topic the RTOS section treats in depth. For serious pulse counting the ESP32 also has a hardware pulse counter peripheral (PCNT) that needs no interrupt per pulse.`,
+Why is there no lock? Only the ISR writes \`s_pulses\`, and the task reads it in one access, so nothing can be caught half-done. Unsigned subtraction gives the right difference even when the counter wraps.
+
+That changes if the task also has to **reset** the counter. A reset would be a read-modify-write shared with the ISR, and it would need a critical section (\`portENTER_CRITICAL\`), a topic the RTOS section treats in depth.
+
+For serious pulse counting, the ESP32 also has a hardware pulse counter peripheral (PCNT) that needs no interrupt per pulse.`,
     },
 
-    `## Harder: latency budget
+    `## A harder case: working out a latency budget
 
-A rotary encoder produces edges 200 µs apart at full speed. Your design saves a setting to NVS whenever the user stops turning. Explain, using the flash-cache rule, what can go wrong for an encoder ISR registered with default flags, and list two different ways to make the design robust. (Consider: when the save happens relative to movement; the IRAM flag and what it demands of the handler; and whether a hardware peripheral could do the counting.)`,
+A rotary encoder produces edges 200 µs apart at full speed. Your design saves a setting to NVS whenever the user stops turning.
+
+Using the flash-cache rule, explain what can go wrong for an encoder ISR registered with default flags. Then list two different ways to make the design robust.
+
+Three things to consider: when the save happens relative to movement, the IRAM flag and what it demands of the handler, and whether a hardware peripheral could do the counting.`,
 
     {
       t: 'refs',
@@ -1794,15 +1860,15 @@ A rotary encoder produces edges 200 µs apart at full speed. Your design saves a
         {
           t: 'The flash cache is off during the write, so code stored in flash is unreachable',
           ok: true,
-          why: 'The flash chip cannot serve reads while programming or erasing, so ESP-IDF turns the cache off for that period.',
+          why: `The flash chip can't serve reads while it's programming or erasing, so ESP-IDF turns the cache off for that period.`,
         },
         {
           t: 'NVS disables all interrupts globally until the write completes',
-          why: 'Interrupts whose handlers are IRAM-safe remain enabled. The limitation is about where code is stored, not a blanket interrupt mask.',
+          why: `Interrupts whose handlers are IRAM-safe stay enabled, so this isn't a blanket interrupt mask. The limitation has to do with where code is stored.`,
         },
         {
           t: 'The CPU clock is lowered during flash writes, stalling code in flash',
-          why: 'No clock change is involved. The issue is access to instructions that live in the chip being written.',
+          why: `No clock change is involved. Think about where the instructions live and what is happening to that chip during the write.`,
         },
       ],
     },
@@ -1813,15 +1879,15 @@ A rotary encoder produces edges 200 µs apart at full speed. Your design saves a
         {
           t: 'Only when the interrupt fires during a flash write or erase',
           ok: true,
-          why: 'The helper lives in flash. It is reachable most of the time and unreachable exactly while the cache is disabled.',
+          why: `The helper lives in flash. It's reachable most of the time, and unreachable exactly while the cache is disabled.`,
         },
         {
           t: 'Every time the interrupt fires',
-          why: 'While the cache is enabled, calling a function in flash from an ISR works normally. The failure needs a coincidence with a flash operation.',
+          why: `While the cache is enabled, calling a function in flash from an ISR works normally. The failure needs something else to be going on at the same moment.`,
         },
         {
           t: 'Never; the linker moves called functions to IRAM automatically',
-          why: 'Placement is per function and explicit. The linker does not follow call graphs to relocate callees.',
+          why: `Placement is explicit and set per function. The linker doesn't follow call graphs to relocate the functions a handler calls.`,
         },
       ],
     },

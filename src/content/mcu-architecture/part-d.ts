@@ -367,7 +367,7 @@ Here's the answer, step by step:
           },
           {
             t: 'The CPU raises a stack-overflow exception as soon as SP leaves the stack region',
-            why: "To detect that, the hardware would need a boundary it knows about, such as a protection region or a stack-limit register. None is configured here.",
+            why: 'To detect that, the hardware would need a boundary it knows about, such as a protection region or a stack-limit register. None is configured here.',
           },
           {
             t: 'The linker reports an error',
@@ -479,7 +479,7 @@ Here's the answer, step by step:
     title: 'Arm Cortex-M architecture',
     minutes: 60,
     summary:
-      "A tour of the Cortex-M core: its registers, modes and stacks, how it takes exceptions, faults and the MPU, and what differs between the Cortex-M4F in the MAX78000 and the Cortex-M0+ in the MSPM0L2228.",
+      'A tour of the Cortex-M core: its registers, modes and stacks, how it takes exceptions, faults and the MPU, and what differs between the Cortex-M4F in the MAX78000 and the Cortex-M0+ in the MSPM0L2228.',
     skills: ['mcu-sk-cortexm', 'mcu-sk-irq'],
     blocks: [
       `## Why the exception model matters
@@ -653,8 +653,7 @@ Two details matter when you decode a frame by hand:
         name: 'interrupt-flow',
         props: { arch: 'cortex-m' },
         title: 'Entry, nesting and return',
-        caption:
-          'Run the nested-priority case. At each level, note the EXC_RETURN value in LR and say what it means.',
+        caption: 'Run the nested-priority case. At each level, note the EXC_RETURN value in LR and say what it means.',
       },
 
       `## Worked example: where did it fault?
@@ -914,7 +913,7 @@ useful. Four questions will shape your design. Each comes with the direction the
           {
             t: 'It is not: division is a library call, which defines what zero does',
             ok: true,
-            why: "ARMv6-M has no sdiv/udiv instructions and no UsageFault to report them, so the hardware plays no part in the division at all.",
+            why: 'ARMv6-M has no sdiv/udiv instructions and no UsageFault to report them, so the hardware plays no part in the division at all.',
           },
           {
             t: 'As a UsageFault with the DIVBYZERO bit set, exactly as on the Cortex-M4',
@@ -1246,7 +1245,7 @@ Devices' documents could not be read when the facts were checked). Look it up be
         t: 'callout',
         kind: 'decision',
         title: 'Does the architecture matter for your application?',
-        md: "For C application code, rarely, because the compiler and the vendor SDK hide it. It does matter for start-up code, interrupt entry, context switches, fault diagnosis, reading disassembly during reverse engineering, and anything timing-critical. So choose a chip for its peripherals, memory, power, tools and security features first. Then learn the architecture it happens to bring.",
+        md: 'For C application code, rarely, because the compiler and the vendor SDK hide it. It does matter for start-up code, interrupt entry, context switches, fault diagnosis, reading disassembly during reverse engineering, and anything timing-critical. So choose a chip for its peripherals, memory, power, tools and security features first. Then learn the architecture it happens to bring.',
       },
 
       `## Worked example: decoding a trap
@@ -1430,9 +1429,12 @@ set when calling a C interrupt handler.`,
           },
           {
             t: '`0x0001_0007`',
-            why: 'Each vector slot holds a 4-byte jump instruction, so the slots are 4 bytes apart, not 1.',
+            why: 'Each vector slot holds a 4-byte jump instruction, so the slots are 4 bytes apart, not 1 byte apart.',
           },
-          { t: '`0x0001_0001`', why: 'The low two bits of mtvec are the mode field, not part of the address.' },
+          {
+            t: '`0x0001_0001`',
+            why: 'The low two bits of mtvec are the mode field. They are not part of the address the core jumps to.',
+          },
         ],
       },
       {
@@ -1442,15 +1444,15 @@ set when calling a C interrupt handler.`,
           {
             t: 'It does not run until the Arm core sets it up and starts it',
             ok: true,
-            why: 'The Cortex-M4 is the boot core; the second core is started by firmware.',
+            why: 'The Cortex-M4 is the boot core. The second core only starts when firmware on the Arm side starts it.',
           },
           {
             t: 'It boots first and then releases the Arm core from reset',
-            why: 'The order is the reverse; the vendor documentation describes the Arm core as the one that starts the other.',
+            why: 'The order is the reverse of that. The vendor documentation describes the Arm core as the one that starts the other.',
           },
           {
             t: 'It runs the same binary as the Arm core in parallel',
-            why: 'The two cores have different instruction sets and cannot execute the same machine code.',
+            why: "The two cores have different instruction sets, so they can't execute the same machine code.",
           },
         ],
       },

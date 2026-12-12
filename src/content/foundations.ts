@@ -11,17 +11,18 @@ const section: Section = {
   track: 'foundations',
   requires: [],
   tagline:
-    'How to learn like an engineer, what to put on your bench, and a verified toolchain from editor to running chip.',
-  intro: `This section gets you ready to work. It covers how the course measures what you can do, what equipment answers which
-questions, the Linux and build-tool knowledge every later section assumes, and the habit that separates debugging
-from guessing: predict, then measure.
+    "How to learn the way engineers do, what to put on your bench, and a toolchain you've verified all the way from your editor to a running chip.",
+  intro: `This section gets you ready to work. You'll see how the course measures what you can do, and which piece of
+equipment answers which question. You'll pick up the Linux and build-tool knowledge that every later section
+assumes. And you'll practise the habit that separates debugging from guessing: predict first, then measure.
 
-It ends with a lab in which you install the toolchain, build a first firmware image and, if you have a board, flash
-it and read its output. You can complete the section without hardware; the app records which kind of evidence you
-have.
+The section ends with a lab. In it you install the toolchain, build your first firmware image and, if you have a
+board, flash it and read its output. You can complete the whole section without hardware, and the app records which
+kind of evidence you have.
 
-Nothing in this course was run on physical hardware by its authors. Commands and expected outputs come from vendor
-documentation and from tests on a PC where that was possible, and each code block says which.`,
+One thing to know from the start: nothing in this course was run on physical hardware by its authors. The commands
+and expected outputs come from vendor documentation, and from tests on a PC where that was possible. Each code
+block says which.`,
   skills: [
     {
       id: 'fnd-learn-loop',
@@ -85,67 +86,67 @@ documentation and from tests on a PC where that was possible, and each code bloc
   glossary: [
     {
       term: 'Absolute maximum ratings',
-      def: 'The datasheet table of stress limits (voltage, current, temperature) beyond which a part may be permanently damaged. Operation *at* these limits is not guaranteed; they are not design targets.',
+      def: "The datasheet table of stress limits (voltage, current, temperature). Go beyond them and the part may be permanently damaged. The part isn't guaranteed to operate *at* these limits either, so never treat them as design targets.",
     },
     {
       term: 'Recommended operating conditions',
-      def: "The datasheet table giving the range of supply voltage, temperature and so on within which the part's other specifications are guaranteed. Design inside this range.",
+      def: "The datasheet table that gives the range of supply voltage, temperature and so on within which the part's other specifications are guaranteed. This is the range you design inside.",
     },
     {
       term: 'Datasheet',
-      def: "The manufacturer's specification for a part: pinout, electrical limits, guaranteed behaviour and timing. The primary source for any number you design with.",
+      def: "The manufacturer's specification for a part: its pinout, electrical limits, guaranteed behaviour and timing. It's the primary source for any number you design with.",
     },
     {
       term: 'Lab notebook',
-      def: 'A running record of goal, setup, prediction, observation and conclusion for each experiment, written as you work so that results can be reproduced.',
+      def: 'A running record of the goal, setup, prediction, observation and conclusion for each experiment. You write it as you work, so that you or someone else can reproduce the results.',
     },
     {
       term: 'Breadboard',
-      def: 'A solderless prototyping board. Holes in each short row are connected together internally; the long rails along the edges carry power and are sometimes split halfway along.',
+      def: 'A prototyping board that lets you build circuits without soldering. The holes in each short row are connected together inside the board. The long rails along the edges carry power, and they are sometimes split halfway along.',
     },
     {
       term: 'Multimeter',
-      def: 'A handheld instrument that measures voltage (across two points), resistance and continuity (unpowered) and current (in series). It reports one averaged value, so it cannot show fast changes.',
+      def: "A handheld instrument that measures voltage (across two points), resistance and continuity (with the circuit unpowered) and current (in series). It reports one averaged value, so it can't show you fast changes.",
     },
     {
       term: 'Continuity',
-      def: "Whether two points are electrically joined by a very low resistance. A multimeter's continuity mode beeps when they are. Test with the circuit unpowered.",
+      def: "Whether two points are electrically joined by a very low resistance. A multimeter's continuity mode beeps when they are. Test it with the circuit unpowered.",
     },
     {
       term: 'Logic analyser',
-      def: "An instrument that records several digital signals over time as 0 or 1 samples and decodes protocols such as UART, I2C and SPI. Its sample rate must be several times the signal's bit rate.",
+      def: "An instrument that records several digital signals over time as samples of 0 or 1, and decodes protocols such as UART, I2C and SPI. Its sample rate must be several times the signal's bit rate.",
     },
     {
       term: 'Oscilloscope',
-      def: 'An instrument that records voltage against time, showing edge shape, noise, ringing and supply dips that a logic analyser or multimeter cannot.',
+      def: "An instrument that records voltage against time. It shows you edge shape, noise, ringing and supply dips, which a logic analyser or multimeter can't.",
     },
     {
       term: 'Sample rate',
-      def: 'How many measurements per second an instrument takes. Too low a rate for the signal gives misleading captures.',
+      def: 'How many measurements per second an instrument takes. If the rate is too low for the signal, the capture misleads you.',
     },
     {
       term: 'ESD',
-      def: 'Electrostatic discharge: a sudden transfer of static charge, for example from your body to a pin. It can damage or weaken semiconductor parts without any visible sign.',
+      def: 'Electrostatic discharge: a sudden transfer of static charge, for example from your body to a pin. It can damage or weaken semiconductor parts without leaving any visible sign.',
     },
     {
       term: 'Short circuit',
-      def: 'An unintended low-resistance connection, typically between a supply rail and ground, that lets a large current flow.',
+      def: "A low-resistance connection you didn't intend, typically between a supply rail and ground, that lets a large current flow.",
     },
     {
       term: 'Charge-only cable',
-      def: 'A USB cable with power conductors but no data conductors. A board powers up through it but never appears to the computer.',
+      def: 'A USB cable that has power conductors but no data conductors. A board powers up through it, but the computer never sees the board.',
     },
     {
       term: 'Enumeration',
-      def: 'The exchange in which a newly connected USB device identifies itself to the host (vendor ID, product ID, descriptors) so that a driver can be attached.',
+      def: 'The exchange in which a newly connected USB device tells the host what it is (vendor ID, product ID, descriptors), so that the host can attach a driver.',
     },
     {
       term: 'Device node',
-      def: 'A special file under `/dev` through which programs talk to a device driver, for example `/dev/ttyUSB0` for a USB serial bridge.',
+      def: 'A special file under `/dev` that programs use to talk to a device driver. For example, `/dev/ttyUSB0` is the node for a USB serial bridge.',
     },
     {
       term: 'USB-to-UART bridge',
-      def: 'A chip that converts between USB and the two-wire asynchronous serial (UART) signals of a microcontroller. Common families: CP210x, CH340, FTDI.',
+      def: 'A chip that converts between USB and the two-wire asynchronous serial (UART) signals of a microcontroller. The common families are CP210x, CH340 and FTDI.',
     },
     {
       term: 'CDC-ACM',
@@ -153,79 +154,79 @@ documentation and from tests on a PC where that was possible, and each code bloc
     },
     {
       term: 'dialout',
-      def: 'The Unix group that owns serial device nodes on Ubuntu and Debian. A user must be a member, and have logged in since being added, to open a serial port without root.',
+      def: 'The Unix group that owns serial device nodes on Ubuntu and Debian. To open a serial port without root, you must be a member and you must have logged in since you were added.',
     },
     {
       term: 'udev',
-      def: 'The Linux service that creates device nodes and applies rules for their names, ownership and permissions when hardware appears.',
+      def: 'The Linux service that creates device nodes when hardware appears, and applies rules for their names, ownership and permissions.',
     },
     {
       term: 'Baud rate',
-      def: 'The signalling rate of a serial link in symbols per second; for a UART, bits per second. Both ends must use the same rate.',
+      def: 'The signalling rate of a serial link, in symbols per second. For a UART that means bits per second. Both ends must use the same rate.',
     },
     {
       term: 'Toolchain',
-      def: 'The set of programs that turn source code into a binary for a target: compiler, assembler, linker and utilities such as objcopy, objdump and a debugger.',
+      def: 'The set of programs that turn source code into a binary for a target: the compiler, assembler and linker, plus utilities such as objcopy, objdump and a debugger.',
     },
     {
       term: 'Cross-compiler',
-      def: 'A compiler that runs on one kind of machine (the host) and generates code for another (the target), for example `arm-none-eabi-gcc` on a PC producing Cortex-M code.',
+      def: 'A compiler that runs on one kind of machine (the host) and generates code for another (the target). For example, `arm-none-eabi-gcc` runs on a PC and produces Cortex-M code.',
     },
     {
       term: 'Linker script',
-      def: 'A file that tells the linker which memory regions the target has and where to place code and data in them.',
+      def: 'A file that tells the linker which memory regions the target has, and where to place code and data in them.',
     },
     {
       term: 'ELF',
-      def: "Executable and Linkable Format: the linker's output file. It holds the program's code and data plus symbols, section tables and debug information used by debuggers and analysis tools.",
+      def: "Executable and Linkable Format: the file the linker produces. It holds the program's code and data, plus the symbols, section tables and debug information that debuggers and analysis tools use.",
     },
     {
       term: 'Make',
-      def: 'A build tool that reruns only the commands whose inputs are newer than their outputs, following rules written in a Makefile.',
+      def: 'A build tool that follows rules written in a Makefile and reruns only the commands whose inputs are newer than their outputs.',
     },
     {
       term: 'CMake',
-      def: 'A build-system generator: from a description of targets and sources in `CMakeLists.txt` it produces build files for Ninja or Make.',
+      def: 'A build-system generator. You describe the targets and sources in `CMakeLists.txt`, and it produces build files for Ninja or Make.',
     },
     {
       term: 'ESP-IDF',
-      def: "Espressif's IoT Development Framework: the official SDK for ESP32-family chips, comprising toolchains, CMake-based build system, FreeRTOS, drivers and flashing tools.",
+      def: "Espressif's IoT Development Framework: the official SDK for ESP32-family chips. It contains the toolchains, a CMake-based build system, FreeRTOS, drivers and flashing tools.",
     },
     {
       term: 'PlatformIO',
-      def: 'A cross-vendor build and package manager that wraps SDKs such as ESP-IDF behind one command-line tool and one configuration file.',
+      def: 'A cross-vendor build and package manager. It wraps SDKs such as ESP-IDF behind one command-line tool and one configuration file.',
     },
     {
       term: 'Bootloader',
-      def: 'Code that runs before the application to initialise the chip, optionally check or update firmware, and start the application. Many chips also have an unchangeable boot ROM that runs first.',
+      def: "Code that runs before the application. It initialises the chip, optionally checks or updates the firmware, and starts the application. Many chips also have a boot ROM that runs first and can't be changed.",
     },
     {
       term: 'Strapping pin',
-      def: 'A pin whose level is sampled at reset to select a boot option, such as entering the serial bootloader. Circuits attached to it can stop a board from booting or flashing.',
+      def: 'A pin whose level the chip samples at reset to select a boot option, such as entering the serial bootloader. A circuit attached to it can stop a board from booting or flashing.',
     },
     {
       term: 'Flashing',
-      def: "Writing a firmware image into a microcontroller's non-volatile flash memory, over a serial bootloader or a debug probe.",
+      def: "Writing a firmware image into a microcontroller's non-volatile flash memory, either over a serial bootloader or through a debug probe.",
     },
     {
       term: 'Virtual environment',
-      def: "A private directory of Python packages for one project, created with `python3 -m venv`, so that project dependencies do not interfere with the system's Python.",
+      def: "A private directory of Python packages for one project, created with `python3 -m venv`. It keeps the project's dependencies from interfering with the system's Python.",
     },
     {
       term: 'Container',
-      def: 'An isolated process with its own file system image, here used so that every machine builds firmware with identical tool versions. Docker is the common implementation.',
+      def: 'An isolated process with its own file system image. In this course you use one so that every machine builds firmware with identical tool versions. Docker is the common implementation.',
     },
     {
       term: 'Commit',
-      def: "A recorded snapshot of a Git repository's tracked files, identified by a hash. Tagging the commit you flashed ties a device to its exact source.",
+      def: "A recorded snapshot of a Git repository's tracked files, identified by a hash. When you tag the commit you flashed, you tie a device to its exact source.",
     },
     {
       term: 'JTAG and SWD',
-      def: "Debug interfaces built into microcontrollers. Through a debug probe they allow halting the CPU, reading and writing memory and registers, and programming flash. SWD is Arm's two-wire alternative to JTAG.",
+      def: "Debug interfaces built into microcontrollers. Through a debug probe, they let you halt the CPU, read and write memory and registers, and program flash. SWD is Arm's two-wire alternative to JTAG.",
     },
     {
       term: 'Debug probe',
-      def: "An adapter between a computer's USB port and a chip's JTAG or SWD pins. Many development boards have one built in.",
+      def: "An adapter that sits between a computer's USB port and a chip's JTAG or SWD pins. Many development boards have one built in.",
     },
   ],
   troubleshooting: [

@@ -564,19 +564,19 @@ typed intermediate variable. Don't let the promotion rules decide for you.`,
         {
           t: 'No object file in the link defines `adc_read`',
           ok: true,
-          why: 'The compiler was satisfied by the declaration. The linker found no object file that *defines* the symbol.',
+          why: 'The declaration in the header was enough to satisfy the compiler. The linker then went looking for an object file that *defines* the symbol and found none.',
         },
         {
           t: 'The header `adc.h` is missing its include guard',
-          why: 'A missing guard causes duplicate declarations or redefinition errors at compile time. It cannot make a definition disappear at link time.',
+          why: "A missing guard gives you duplicate declarations or redefinition errors at compile time. It can't make a definition disappear at link time.",
         },
         {
           t: 'The function was called before it was declared',
-          why: 'That is diagnosed by the compiler as an implicit declaration, one step earlier than the linker.',
+          why: "The compiler would catch that as an implicit declaration, one step before the linker runs. This message came from the linker.",
         },
         {
           t: 'The return type in the header does not match the definition',
-          why: 'A mismatched declaration is a compile-time conflict (if the definition is visible) or silent misbehaviour. The symbol name would still resolve.',
+          why: "A mismatched declaration gives you a compile-time conflict (if the definition is visible) or silent misbehaviour. The symbol name would still resolve, so the linker wouldn't complain.",
         },
       ],
     },

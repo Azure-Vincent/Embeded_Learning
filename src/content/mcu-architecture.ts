@@ -121,15 +121,15 @@ measured on physical hardware.`,
   glossary: [
     {
       term: 'Microcontroller (MCU)',
-      def: 'A CPU, program memory, RAM, clock sources and peripherals on one die, able to run with almost no external parts.',
+      def: 'A whole small computer on one die: a CPU, program memory, RAM, clock sources and peripherals. Because everything is already inside, it can run with almost no external parts.',
     },
     {
       term: 'Microprocessor (MPU)',
-      def: 'A CPU that relies on external RAM and storage, usually with an MMU, typically running a full operating system. Not to be confused with the memory protection unit, which shares the abbreviation.',
+      def: "A CPU that relies on external RAM and storage. It usually has an MMU and typically runs a full operating system. Don't confuse it with the memory protection unit, which shares the abbreviation.",
     },
     {
       term: 'System on chip (SoC)',
-      def: 'A die that integrates a CPU with most of a system, often including a radio or accelerator. May still need external flash, as the original ESP32 does.',
+      def: 'A die that puts a CPU together with most of the rest of a system, often including a radio or an accelerator. It may still need external flash, as the original ESP32 does.',
     },
     {
       term: 'Module',

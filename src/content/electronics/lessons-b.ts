@@ -413,16 +413,20 @@ export default [
     blocks: [
       `## What decides whether two chips can be connected
 
-      Connecting parts that run from different supply voltages, such as a 5 V ultrasonic sensor and a 3.3 V
-      microcontroller, raises two separate questions: will the signals be *understood* in each direction, and will
-      anything be *damaged*? Both answers are in the datasheets. A direct connection that appears to work, on one bench or
-      in a forum post that says "just connect it", answers neither question, because it may work only for those parts and
-      only for a while.`,
+      Sooner or later you'll want to connect two parts that run from different supply voltages, such as a 5 V ultrasonic
+      sensor and a 3.3 V microcontroller. That raises two separate questions. Will the signals be *understood* in each
+      direction? And will anything be *damaged*?
 
-      `## Four thresholds
+      Both answers are in the datasheets. A direct connection that appears to work, on one bench or in a forum post that
+      says "just connect it", answers neither question, because it may work only for those parts and only for a while.
+      This lesson shows you which datasheet numbers to read and how to use them.`,
 
-      A digital output does not produce exactly 0 V and exactly the supply voltage, and a digital input does not switch at a
-      single voltage. Datasheets specify four numbers:
+      `## The four thresholds that define a logic level
+
+      It's tempting to picture a logic 0 as 0 V and a logic 1 as the supply voltage, with a single switching point in
+      between. Real parts are looser than that. A digital output doesn't produce exactly 0 V and exactly the supply
+      voltage, and a digital input doesn't switch at a single voltage. So datasheets specify four numbers, two for
+      outputs and two for inputs:
 
       | Symbol | Meaning |
       |---|---|

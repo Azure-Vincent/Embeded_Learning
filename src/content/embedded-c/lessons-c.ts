@@ -9,7 +9,7 @@ const isrSafe: Lesson = {
   title: 'Interrupt-safe programming',
   minutes: 65,
   summary:
-    'What can go wrong when an interrupt handler and the main program touch the same data, and the small set of patterns that make sharing safe.',
+    'What goes wrong when an interrupt handler and your main program touch the same data, and the handful of patterns that make sharing it safe.',
   skills: ['ec-isr-shared-data', 'ec-ring-buffer'],
   blocks: [
     `## Why data shared with an interrupt needs protection

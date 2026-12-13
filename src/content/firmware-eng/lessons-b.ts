@@ -279,19 +279,19 @@ void hal_gpio_write(hal_pin_t pin, bool level)
         {
           t: 'A function that sets the fake clock to any value',
           ok: true,
-          why: 'With `fake_set_ms(0xFFFFF000)` the test starts just before the wrap, unlocks, advances past it and checks that the relock still happens at the right time.',
+          why: 'With `fake_set_ms(0xFFFFF000)` the test starts just before the wrap. It unlocks, advances past the wrap and checks that the relock still happens at the right time.',
         },
         {
           t: 'A loop that advances the fake clock one millisecond at a time, 4 billion times',
-          why: 'Advancing one millisecond per iteration would work in principle and take minutes per test; the fake can simply be told what time it is.',
+          why: "Advancing one millisecond per iteration would work in principle, but it would take minutes per test. The question asks for microseconds, and a fake's clock doesn't have to be walked forward.",
         },
         {
           t: 'It cannot be tested on a host, because host integers are 64-bit',
-          why: 'The code uses `uint32_t`, which is exactly 32 bits on every platform, so the wrap happens identically on the host.',
+          why: 'The code uses `uint32_t`, which is exactly 32 bits on every platform. So the wrap happens on the host in exactly the same way.',
         },
       ],
       reveal:
-        '`tests/test_lock.c` contains exactly this test (`test_timeout_across_counter_wrap`). It starts at `0xFFFFF000`, crosses the wrap, and passes because `lock.c` compares times with a wrapped subtraction.',
+        '`tests/test_lock.c` contains exactly this test (`test_timeout_across_counter_wrap`). It starts at `0xFFFFF000` and crosses the wrap. It passes because `lock.c` compares times with a wrapped subtraction.',
     },
 
     { t: 'widget', name: 'c-lab', props: clFakeHal },
@@ -299,12 +299,18 @@ void hal_gpio_write(hal_pin_t pin, bool level)
       t: 'callout',
       kind: 'mistake',
       title: 'A fake that is kinder than the hardware',
-      md: `If the fake UART never reports "no data", never drops a byte and transmits instantly, the application is only tested against a device that does not exist. A fake must honour the **contract** of the interface, including the awkward parts: "read may return false", "write may take time", "time wraps". The best fakes also let a test *inject* faults: make the next write fail, deliver bytes one at a time, jump the clock.`,
+      md: `Suppose the fake UART never reports "no data", never drops a byte and transmits instantly. Then the application is only being tested against a device that doesn't exist.
+
+A fake must honour the **contract** of the interface, including the awkward parts: "read may return false", "write may take time", "time wraps".
+
+The best fakes go further and let a test *inject* faults: make the next write fail, deliver bytes one at a time, jump the clock.`,
     },
     {
       t: 'callout',
       kind: 'security',
-      md: `A HAL is also a security boundary you can review. If the only way to drive the latch is \`hal_gpio_write(HAL_PIN_LATCH, …)\`, then a search for that one call shows every place the door can open (in the example: exactly one line in \`app.c\`). When any file can write any GPIO register, that question has no short answer.`,
+      md: `A HAL is also a security boundary that you can review. If the only way to drive the latch is \`hal_gpio_write(HAL_PIN_LATCH, …)\`, then a search for that one call shows you every place the door can open. In the example that's exactly one line in \`app.c\`.
+
+When any file can write any GPIO register, the question "where can the door open?" has no short answer.`,
     },
 
     {
@@ -319,26 +325,38 @@ Three interfaces have been proposed for the measurement:
 
 Choose one, and choose link-time substitution or a function-pointer table to implement it. Justify both choices by saying what breaks, and when, with the options you rejected.`,
       hints: [
-        'What does the *application* need to know: a voltage, or how wet the soil is? Which of the three keeps working unchanged when the probe changes?',
-        'Think about failure. An I2C probe can be unplugged or not acknowledge. Which signatures can report that, and what would the others return instead?',
-        'For the implementation: does one firmware image ever contain both probes at once? If not, what does a table of function pointers buy, and what does it cost in RAM, speed and attack surface?',
+        'What does the *application* need to know: a voltage, or how wet the soil is? Which of the three interfaces keeps working unchanged when the probe changes?',
+        'Now think about failure. An I2C probe can be unplugged, or it can fail to acknowledge. Which signatures can report that, and what would the others return instead?',
+        'For the implementation: does one firmware image ever contain both probes at once? If it does not, what does a table of function pointers buy you, and what does it cost in RAM, speed and attack surface?',
       ],
       solution: `**Interface B, by link-time substitution.**
 
-- **A** exports the mechanism. The calibration from ADC counts to moisture belongs to one particular probe, so it ends up in the application; version 2 has no ADC channel to read, and the application has to be rewritten exactly where it should have been stable. It also cannot say "no reading": a missing probe returns some number that looks like dry soil.
-- **C** works on the day it is written. But each build compiles only one branch, so the other rots unnoticed; a third probe touches every \`#ifdef\`; and the host test has to pick one branch, so the other is never tested.
-- **B** states the need in the application's units and can fail. Each port (analogue, I2C, and the fake for tests) hides its own conversion. The fake can return any value, or false, on demand, which is how the "probe unplugged" path gets tested.
+Take the three interfaces in turn.
 
-**Link-time substitution** because one image contains exactly one probe: calls are direct, a missing implementation is a link error, and there is no pointer table in memory to corrupt. A **function-pointer table** would be the right answer only if a single image had to support both probes at once and pick one at run time (for example by detecting which is fitted at boot); you would then pay an indirect call and a NULL check per use.
+- **A** exports the mechanism. The calibration from ADC counts to moisture belongs to one particular probe, so it ends up in the application. Version 2 has no ADC channel to read, so the application has to be rewritten in exactly the place where it should have been stable. A also can't say "no reading": a missing probe returns some number that looks like dry soil.
+- **C** works on the day it's written. But each build compiles only one branch, so the other rots unnoticed. A third probe touches every \`#ifdef\`. And the host test has to pick one branch, so the other is never tested.
+- **B** states the need in the application's units, and it can fail. Each port (analogue, I2C, and the fake for tests) hides its own conversion. The fake can return any value, or false, on demand, and that's how the "probe unplugged" path gets tested.
 
-What decides it is the question "what changes independently of what?" The probe changes; the meaning of "moisture" does not. The boundary goes between them.`,
+Now the implementation. **Link-time substitution** fits because one image contains exactly one probe. The calls are direct, a missing implementation is a link error, and there's no pointer table in memory to corrupt.
+
+A **function-pointer table** would only be the right answer if a single image had to support both probes at once and pick one at run time, for example by detecting at boot which one is fitted. You'd then pay an indirect call and a NULL check per use.
+
+The question that decides all of this is "what changes independently of what?" The probe changes. The meaning of "moisture" doesn't. The boundary goes between them.`,
     },
 
-    `## Harder application
+    `## A harder case: adding a keypad and non-volatile storage to the HAL
 
-The lock gains a keypad read over I2C and must store the bad-attempt counter in non-volatile memory so that power-cycling does not reset the lockout. Design the additions to \`hal.h\`: write the function declarations and, for each, one comment line stating its contract (blocking? units? what can fail?). Then decide what the fake needs so that a test can (a) simulate a power cycle and (b) simulate a write to non-volatile memory that fails.
+The lock gains a keypad that's read over I2C. It must also store the bad-attempt counter in non-volatile memory, so that power-cycling doesn't reset the lockout.
 
-Things to check in your answer: Did "I2C" appear in the application-facing interface, or did you abstract the *keypad* ("is a key waiting, and which")? Does your storage function return a status? Can the fake keep its storage across \`app_init()\` so that a "reboot" is just a second call to it?`,
+Design the additions to \`hal.h\`. Write the function declarations and, for each one, a comment line stating its contract: does it block, what are the units, what can fail?
+
+Then decide what the fake needs so that a test can (a) simulate a power cycle and (b) simulate a write to non-volatile memory that fails.
+
+Check your answer against these questions:
+
+- Did "I2C" appear in the application-facing interface, or did you abstract the *keypad* ("is a key waiting, and which")?
+- Does your storage function return a status?
+- Can the fake keep its storage across \`app_init()\`, so that a "reboot" is a second call to that function and nothing more?`,
     {
       t: 'refs',
       items: [
@@ -362,19 +380,19 @@ Things to check in your answer: Did "I2C" appear in the application-facing inter
         {
           t: '`int32_t hal_temperature_millic(void);`',
           ok: true,
-          why: 'It states what the application needs (a temperature, with units) and leaves the sensor type, bus and conversion to the port.',
+          why: 'It states what the application needs (a temperature, with units). The sensor type, the bus and the conversion are left to the port.',
         },
         {
           t: '`void hal_i2c1_write_reg(uint8_t addr, uint8_t reg, uint8_t val);`',
-          why: 'It names a specific bus instance and a register-level operation. A target with an analogue sensor on an ADC could not implement it.',
+          why: "It names a specific bus instance and a register-level operation. A target with an analogue sensor on an ADC couldn't implement it.",
         },
         {
           t: '`void hal_set_gpio_alternate_function(int port, int pin, int af);`',
-          why: "Pin multiplexing is one-time, chip-specific configuration. It belongs inside the port's init, not in what the logic can call.",
+          why: "Pin multiplexing is one-time, chip-specific configuration. It belongs inside the port's init, where the application logic can't call it.",
         },
         {
           t: '`uint32_t hal_read_register(uint32_t address);`',
-          why: "This exports the hardware wholesale instead of abstracting it; application code using it is tied to one chip's register map.",
+          why: "This exports the hardware wholesale and abstracts nothing. Application code that uses it is tied to one chip's register map.",
         },
       ],
     },
@@ -385,15 +403,15 @@ Things to check in your answer: Did "I2C" appear in the application-facing inter
         {
           t: 'The build stops at the link with "undefined reference to `hal_millis`"',
           ok: true,
-          why: "The application's object file contains an unresolved symbol and no linked object defines it. The error appears at build time, which is the safest possible moment.",
+          why: "The application's object file contains an unresolved symbol, and no linked object defines it. You get the error at build time, which is the safest possible moment.",
         },
         {
           t: 'The program crashes at run time when the function is called',
-          why: 'That is the failure mode of a function-pointer table with a NULL entry. A missing plain function cannot get past the linker.',
+          why: "That's how a function-pointer table with a NULL entry fails. A plain function that's missing never gets as far as running.",
         },
         {
           t: 'The compiler substitutes a default returning 0',
-          why: 'C has no default implementations; a declared but undefined function is an error at link time (weak symbols are an explicit opt-in).',
+          why: "C has no default implementations. A function that's declared but never defined doesn't get filled in for you (weak symbols exist, but they are an explicit opt-in).",
         },
       ],
     },
@@ -404,15 +422,15 @@ Things to check in your answer: Did "I2C" appear in the application-facing inter
         {
           t: 'Tests can set time to any value instantly and repeatably, even across the counter wrap',
           ok: true,
-          why: 'Determinism and speed: a 30-second lockout or a 49-day wrap is one assignment, and the outcome does not depend on scheduling or bench conditions.',
+          why: "You get determinism and speed. A 30-second lockout or a 49-day wrap is one assignment, and the outcome doesn't depend on scheduling or on bench conditions.",
         },
         {
           t: 'The PC clock that drives the fake is far more accurate than an MCU crystal',
-          why: "Accuracy is irrelevant; the fake does not use the PC clock at all. Its value is that time is under the test's control.",
+          why: "Accuracy doesn't come into it, because the fake doesn't use the PC clock at all. Think about who decides what time it is in a test.",
         },
         {
           t: 'A real board cannot run a timeout of more than a few seconds without its watchdog resetting it',
-          why: 'Boards run long timeouts fine; what is impractical is waiting for them in every test run.',
+          why: "Boards run long timeouts without trouble. What's impractical is waiting for them in every test run.",
         },
       ],
     },
@@ -423,15 +441,15 @@ Things to check in your answer: Did "I2C" appear in the application-facing inter
         {
           t: 'Pass the driver a bus object containing function pointers',
           ok: true,
-          why: 'Two implementations must coexist in one image and be selected per device instance, which is what a run-time table provides.',
+          why: 'Two implementations have to coexist in one image and be selected per device instance. A run-time table is the technique that provides that.',
         },
         {
           t: 'Link-time substitution: build the driver once and link both bus files',
-          why: 'The linker can bind each function name to only one definition per image, so both buses could not be present together.',
+          why: "The linker can bind each function name to only one definition per image, so both buses couldn't be present together.",
         },
         {
           t: '`#ifdef` around each bus call in the driver, selecting the bus per build',
-          why: 'A compile-time switch also selects one implementation for the whole build, and it scatters target knowledge through the driver.',
+          why: 'A compile-time switch selects one implementation for the whole build, and this firmware needs two at once. It also scatters target knowledge through the driver.',
         },
       ],
     },
@@ -442,15 +460,15 @@ Things to check in your answer: Did "I2C" appear in the application-facing inter
         {
           t: 'No build compiles every branch, so the untested ones rot unnoticed',
           ok: true,
-          why: 'Conditional compilation multiplies the code variants while each build only checks one of them. A HAL confines the differences to one file per target.',
+          why: 'Conditional compilation multiplies the variants of the code, and each build only checks one of them. A HAL confines the differences to one file per target.',
         },
         {
           t: 'Each `#ifdef` is evaluated at run time, so eleven of them slow the firmware down',
-          why: 'Conditional compilation is resolved before the compiler proper runs and has no run-time cost. The cost is in human maintenance and untested code.',
+          why: 'Conditional compilation is resolved before the compiler proper runs, so it has no run-time cost. Its cost falls on the people maintaining the code.',
         },
         {
           t: '`#ifdef` on a `CONFIG_` symbol is not valid C11 and only works with GCC',
-          why: 'It is standard C. The objection is to where it is used, not to its legality.',
+          why: "It's standard C. The objection is to where it's being used. Nobody disputes that it is legal.",
         },
       ],
     },
@@ -461,15 +479,15 @@ Things to check in your answer: Did "I2C" appear in the application-facing inter
         {
           t: 'The application cannot name a pin it has no business driving, and each board maps roles to pins',
           ok: true,
-          why: 'A role enum narrows what the logic can do to what it should do, and moves board knowledge into the port.',
+          why: 'A role enum narrows what the logic can do down to what it should do, and it moves the knowledge of the board into the port.',
         },
         {
           t: 'An enum is passed in a register, so it is faster than an integer pin number',
-          why: 'They compile to the same integer operations. The benefit is in what the interface permits, not in speed.',
+          why: 'Both compile to the same integer operations, so speed is no different. Look at what each type lets the application write.',
         },
         {
           t: 'GPIO numbers above 31 do not fit in an `int`, so chips with more pins need a different type',
-          why: 'They fit easily. The design reason is restricting and decoupling, not range.',
+          why: 'They fit with plenty of room. Range has nothing to do with the choice of type here.',
         },
       ],
     },
@@ -482,24 +500,26 @@ const drivers: Lesson = {
   title: 'Device drivers',
   minutes: 65,
   summary:
-    'The anatomy of a driver, how blocking, interrupt-driven and DMA designs differ, and the habits that make one trustworthy: status codes, timeouts on every wait, and a stated reentrancy rule.',
+    'The parts every driver has, how blocking, interrupt-driven and DMA designs differ, and the habits that make a driver trustworthy: status codes, a timeout on every wait, and a stated reentrancy rule.',
   skills: ['fw-driver-write'],
   blocks: [
     `## What a driver is responsible for
 
-A **driver** is the code that owns a peripheral or an external device. It has two jobs: to make the hardware work when everything is fine, and to give the rest of the firmware an honest answer when it is not.
+A **driver** is the code that owns a peripheral or an external device. It has two jobs. The first is to make the hardware work when everything is fine. The second is to give the rest of the firmware an honest answer when it isn't.
 
-A driver that handles only the first job can stop the whole product. For example, a temperature logger that hangs about once a week turns out, in the debugger, to have its program counter inside this loop:
+A driver that handles only the first job can stop the whole product. Here's how that looks. A temperature logger hangs about once a week. In the debugger, its program counter turns out to be inside this loop:
 
 \`\`\`c
 while (!(I2C_STATUS & I2C_DONE)) { }      /* wait for the transfer to finish */
 \`\`\`
 
-The sensor's cable was bumped, a clock edge was lost, and the I2C peripheral is waiting for an acknowledgement that will never come. The loop has no other exit, so one flaky connector turns a missing reading into a dead product.`,
+What happened? The sensor's cable was bumped, a clock edge was lost, and the I2C peripheral is now waiting for an acknowledgement that will never come.
+
+The loop has no other exit. So one flaky connector turns a missing reading into a dead product.`,
 
     `## Anatomy of a driver
 
-Almost every driver has the same parts:
+Before we fix that loop, it helps to see the whole shape of a driver. Almost every one has the same parts:
 
 | Part | Purpose | Typical signature |
 |---|---|---|
@@ -510,20 +530,26 @@ Almost every driver has the same parts:
 | **interrupt handler** | Service the hardware promptly; private | \`void dev_irq_handler(void)\` |
 | **private state** | Buffers, flags, counters: \`static\` in the \`.c\` file | not in the header |
 
-Two kinds of driver appear in every project:
+You'll meet two kinds of driver in every project:
 
 - A **peripheral driver** talks to registers of the MCU itself (UART, ADC, timer).
-- A **device driver** (bus-device driver) talks to an external chip *through* a peripheral driver (a temperature sensor over I2C, a flash chip over SPI). It knows the device's registers and protocol; it must not know which pins or which bus instance carry them.`,
+- A **device driver** (or bus-device driver) talks to an external chip *through* a peripheral driver, for example a temperature sensor over I2C or a flash chip over SPI. It knows the device's registers and protocol. It must not know which pins or which bus instance carry them.`,
 
     `## Worked example: a register-level ADC driver for Bench-MCU
 
-Bench-MCU's ADC has three registers (see \`docs/BENCH_MCU.md\`): \`ADC_CTRL\` (bit 0 \`START\`, bits 4 to 7 channel), \`ADC_STATUS\` (bit 0 \`DONE\`) and \`ADC_DATA\` (12-bit result). A complete driver:`,
+Let's write a peripheral driver from the registers up. Bench-MCU's ADC has three of them (see \`docs/BENCH_MCU.md\`):
+
+- \`ADC_CTRL\`: bit 0 is \`START\`, and bits 4 to 7 select the channel.
+- \`ADC_STATUS\`: bit 0 is \`DONE\`.
+- \`ADC_DATA\`: the 12-bit result.
+
+Here's a complete driver for it. It has a public interface, private definitions, and a small \`main\` that exercises both the working path and the error paths:`,
     {
       t: 'code',
       lang: 'c',
       status: 'interp',
       caption:
-        'A polling ADC driver for Bench-MCU. Run in the course interpreter with two queued samples (2048, 100); it printed status 0 with those values, then −1 for each bad argument.',
+        'A polling ADC driver for Bench-MCU. This was run in the course interpreter with two queued samples (2048, 100). It printed status 0 with those values, then −1 for each bad argument.',
       code: C`#include <stdint.h>
 #include <stdio.h>
 
@@ -595,39 +621,42 @@ int main(void)
       explain: [
         {
           lines: '5',
-          md: 'One status type for the whole driver. Zero is success; each failure has its own negative value so the caller can tell "you called me wrongly" from "the hardware did not answer".',
+          md: 'There\'s one status type for the whole driver. Zero is success. Each failure has its own negative value, so the caller can tell "you called me wrongly" apart from "the hardware didn\'t answer".',
         },
         {
           lines: '11-16',
-          md: 'Bit positions and limits are named once. `ADC_CH_MASK` documents the field even though this function builds the whole register value.',
+          md: 'Bit positions and limits are each named once. `ADC_CH_MASK` documents the field, even though this function builds the whole register value and never uses the mask.',
         },
-        { lines: '18', md: 'Private state is `static`: invisible outside this file. Nothing else can set `s_busy`.' },
+        {
+          lines: '18',
+          md: "Private state is `static`, which makes it invisible outside this file. Nothing else can set `s_busy`.",
+        },
         {
           lines: '32',
-          md: 'Arguments are validated before any register is touched. A channel of 16 shifted into the register would spill into bit 8.',
+          md: 'The arguments are validated before any register is touched. To see why, consider a channel of 16: shifted into the register, it would spill into bit 8.',
         },
         {
           lines: '33-34',
-          md: 'The reentrancy guard. If an interrupt handler calls `adc_read` while the main loop is in the middle of a conversion, it gets `ADC_ERR_BUSY` instead of restarting the converter under the first caller. (On a real target the test-and-set of `s_busy` would itself need to be atomic: do it with interrupts masked.)',
+          md: 'This is the reentrancy guard. Suppose an interrupt handler calls `adc_read` while the main loop is in the middle of a conversion. It gets `ADC_ERR_BUSY`, and the converter is not restarted under the first caller. (On a real target the test-and-set of `s_busy` would itself need to be atomic: do it with interrupts masked.)',
         },
         {
           lines: '36',
-          md: 'One write selects the channel and sets START. Writing the whole register is deliberate: there are no other bits to preserve, and a single store cannot be interrupted halfway.',
+          md: "One write selects the channel and sets START. Writing the whole register is deliberate. There are no other bits to preserve, and a single store can't be interrupted halfway.",
         },
         {
           lines: '38-45',
-          md: 'The wait has a budget. On timeout the driver counts the event, releases the guard and reports. Every exit path clears `s_busy`: forgetting that on an error path locks the driver for ever.',
+          md: "The wait has a budget. On timeout the driver counts the event, releases the guard and reports. Notice that every exit path clears `s_busy`. If you forget that on an error path, the driver is locked for ever.",
         },
         {
           lines: '47',
-          md: 'Mask to 12 bits. If reserved upper bits ever read non-zero, they do not leak into the result.',
+          md: "The result is masked to 12 bits. If the reserved upper bits ever read non-zero, they don't leak into the result.",
         },
       ],
     },
 
-    `### Blocking, interrupt-driven, DMA
+    `### Three driver styles: blocking, interrupt-driven and DMA
 
-The same peripheral can be driven three ways. The difference is who waits.
+The ADC driver above waits in a loop for the hardware. That's one of three ways to drive the same peripheral. What separates them is who does the waiting.
 
 | Style | How it works | CPU while waiting | Use when |
 |---|---|---|---|
@@ -635,12 +664,15 @@ The same peripheral can be driven three ways. The difference is who waits.
 | **Interrupt-driven** | Start it and return; the peripheral's interrupt delivers each byte or the completion | Free | Anything that takes longer than you can afford to stall: UART at any speed, I2C, slow ADCs |
 | **DMA** | Hardware copies data between peripheral and RAM by itself; one interrupt at the end (or half-way) | Free, and not interrupted per byte | High data rates: audio, fast SPI, UART above a few hundred kbaud |
 
-Interrupt-driven and DMA drivers are **asynchronous**: the call returns before the work is done. The driver then needs a way to report completion: a callback, a flag the main loop polls, or an RTOS semaphore or queue. That is state, so an asynchronous driver is a small state machine (idle → busy → done / error).`,
+Interrupt-driven and DMA drivers are **asynchronous**, which means the call returns before the work is done. The driver then needs a way to tell you it has finished: a callback, a flag that the main loop polls, or an RTOS semaphore or queue.
+
+Remembering "a transfer is in progress" is state. So an asynchronous driver is a small state machine of the kind you built in the last lesson (idle → busy → done / error).`,
     {
       t: 'code',
       lang: 'c',
       status: 'pseudo',
-      caption: "Shape of an interrupt-driven UART receive path: the ISR is the ring buffer's producer.",
+      caption:
+        "The shape of an interrupt-driven UART receive path. The ISR is the ring buffer's producer and the main loop is its consumer.",
       code: C`/* Called by hardware when a byte has arrived. Keep it short. */
 void uart0_rx_isr(void)
 {

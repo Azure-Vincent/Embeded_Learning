@@ -265,15 +265,23 @@ Only the chip's own lock setting closes the port. And only a connection attempt 
       t: 'callout',
       kind: 'decision',
       title: 'Disable debug permanently, or keep an authenticated way back in?',
-      md: `Permanent disable is the strongest setting and the simplest to reason about; it also means a returned unit cannot be examined, and a mistake on the production line cannot be undone. A password- or key-authenticated debug unlock (where the chip offers one) keeps failure analysis possible, but the credential must be per device, or the first leak opens the fleet, and the unlock logic becomes one more thing to protect against the fault attacks of lesson 7. For products holding secrets that matter after the sale, such as payment keys or content keys, disable permanently and design diagnostics into the application. For products where field repair matters more, use the authenticated option and erase secrets as part of the unlock.`,
+      md: `Both options cost you something, so let's weigh them.
+
+Permanent disable is the strongest setting and the simplest to reason about. It also means you can't examine a returned unit, and you can't undo a mistake made on the production line.
+
+A password- or key-authenticated debug unlock (where the chip offers one) keeps failure analysis possible. It comes with two conditions. The credential must be per device, or the first leak opens the whole fleet. And the unlock logic becomes one more thing you have to protect against the fault attacks of lesson 7.
+
+How do you choose? For products holding secrets that matter after the sale, such as payment keys or content keys, disable permanently and design diagnostics into the application. For products where field repair matters more, use the authenticated option and erase secrets as part of the unlock.`,
     },
     `## Verifying the defences
 
-- A test matrix run on every release candidate: {valid, modified body, modified header, unsigned, development-signed, truncated, oversized length} × {current, older, newer version}, with the expected result for each cell written down beforehand.
-- Power-fail tests during update: remove power at random points and confirm the unit boots either the old or the new image, never neither and never an unverified mixture.
+A defence you haven't tested is only a claim. These are the tests that turn the checklist above into evidence:
+
+- A test matrix run on every release candidate: {valid, modified body, modified header, unsigned, development-signed, truncated, oversized length} × {current, older, newer version}. Write down the expected result for each cell before you run it.
+- Power-fail tests during update. Remove power at random points and confirm the unit boots either the old image or the new one, never neither and never an unverified mixture.
 - An end-of-line check on each manufactured unit that reads back the lock configuration, plus a periodic sample audit with a debug probe.
 - A CI job that scans the release image for development keys, credentials and factory strings.
-- After a field update that raises the minimum version: offer the previous release and expect a rollback rejection.`,
+- After a field update that raises the minimum version, offer the previous release and expect a rollback rejection.`,
     {
       t: 'exercise',
       prompt: `Review this bootloader fragment. It runs at every reset. List the defects and say what each allows; then write the corrected order of operations in words or pseudocode.`,
@@ -297,29 +305,41 @@ void boot(void)
     serial_loader();
 }`,
       hints: [
-        'Who can cause each call to `serial_loader()`, and what does that function check before writing flash?',
-        'Where is the "verified" flag stored? Who can write that location?',
-        'What does this code know about the version of the image?',
+        'Find each call to `serial_loader()`. Who can cause it to happen, and what does that function check before it writes flash?',
+        'Where is the "verified" flag stored? Who is able to write that location?',
+        'What does this code know about the version of the image it is about to run?',
       ],
-      solution: `1. **Unauthenticated serial loader reachable by anyone with the UART** — a break condition on the line, or a corrupted magic, enters a mode that flashes whatever is sent. Unless \`serial_loader\` itself verifies images before committing them, this is unauthenticated code installation; even if it does, the entry should be a deliberate production decision.
-2. **"Verified" flag stored in the image header** — the flag lives in the same flash the adversary can write (through the loader or a programmer). Setting one bit skips verification completely. Verification results must not be cached in attacker-writable storage; verify at every boot.
-3. **Is the header covered by the signature?** If \`flags\` is under the signature, the updater cannot set it afterwards; if it is not, it is unauthenticated. Either way the design is inconsistent.
-4. **No rollback check.**
-5. **Fail-open structure** — every failure path ends in a mode that accepts new code, and success is reached by several independent \`if\`s, each a single branch (lesson 7 returns to this).
+      solution: `There are six defects. Let's go through them in the order the code runs.
+
+1. **An unauthenticated serial loader that anyone with the UART can reach.** A break condition on the line, or a corrupted magic, puts the device into a mode that flashes whatever is sent. Unless \`serial_loader\` itself verifies images before committing them, this is unauthenticated code installation. Even if it does verify them, entering the loader this way should be a deliberate production decision.
+2. **A "verified" flag stored in the image header.** The flag lives in the same flash the adversary can write, through the loader or with a programmer. Setting one bit skips verification completely. You must not cache verification results in attacker-writable storage. Verify at every boot.
+3. **Is the header covered by the signature?** If \`flags\` is under the signature, the updater can't set it afterwards. If it isn't, it's unauthenticated. Either way the design is inconsistent.
+4. **No rollback check.** Nothing here looks at the version.
+5. **A fail-open structure.** Every failure path ends in a mode that accepts new code. And success is reached by several independent \`if\`s, each of them a single branch (lesson 7 returns to this).
 6. \`sig_of(hdr)\` and \`body_of(hdr)\` use \`hdr->length\` before it has been bounded.
 
-**Corrected order:** bound the header fields against the slot → verify the signature over header and body with the anchored key → compare the signed version with the protected minimum → jump. On any failure: stay in a state that accepts only an authenticated update, signalled by a status LED or message, and never a state that accepts arbitrary code. Enter the loader on request only if the loader applies the same checks before committing an image.
+**Corrected order:** bound the header fields against the slot → verify the signature over header and body with the anchored key → compare the signed version with the protected minimum → jump.
+
+On any failure, stay in a state that accepts only an authenticated update, signalled by a status LED or message, and never a state that accepts arbitrary code. Enter the loader on request only if the loader applies the same checks before it commits an image.
 
 **Corrected version** (compiled with \`-Wall -Wextra -Wconversion\` and tested on the host under ASan/UBSan with stubs: bad magic, zero and oversized length, bad signature, older, equal and newer version, and a \`jump_to\` stub that returns):
 
 \`\`\`c
 ${BOOT_FIXED}\`\`\`
 
-The jump is inside the success branch and every other path ends in recovery, so the structure fails closed; lesson 7 hardens the decision itself. **Tests on the product:** the image matrix from "Verifying the defences" above, plus a UART break held during reset, which must no longer open a loader that flashes unverified code.`,
-    },
-    `## Harder application
+Look at the shape of this version. The jump is inside the success branch and every other path ends in recovery, so the structure fails closed. Lesson 7 hardens the decision itself.
 
-For the 2026 eCTF reference design, the linker script places a MITRE bootloader in the first 0x6000 bytes of flash and the team's firmware after it, and notes that the file allocation table address is fixed because the bootloader must know it. Using only that, list the questions you would need answered about that bootloader before you could say what your firmware may assume at start-up (what was verified, what state the debug port is in, what the bootloader leaves in RAM). Where would you look for each answer? Do not guess: the competition's own documentation is the source. The 2026 rules describe the bootloaders' outside behaviour (an insecure bootloader that you flash yourself with UniFlash on development boards; a keyed secure bootloader on attack boards that loads encrypted \`.prot\` images and "functions as a CSC and issues INITDONE"). What the secure bootloader verifies internally is not published, so some of your questions will stay open, and your design must not depend on the answers.`,
+**Tests on the product:** run the image matrix from "Verifying the defences" above. Then hold a UART break during reset, which must no longer open a loader that flashes unverified code.`,
+    },
+    `## Harder application: what may your firmware assume about a bootloader you didn't write?
+
+Take the 2026 eCTF reference design. Its linker script places a MITRE bootloader in the first 0x6000 bytes of flash and the team's firmware after it. It also notes that the file allocation table address is fixed, because the bootloader must know it.
+
+Using only that, list the questions you'd need answered about that bootloader before you could say what your firmware may assume at start-up: what was verified, what state the debug port is in, what the bootloader leaves in RAM. Where would you look for each answer?
+
+Don't guess. The competition's own documentation is the source. The 2026 rules describe the bootloaders' outside behaviour: an insecure bootloader that you flash yourself with UniFlash on development boards, and a keyed secure bootloader on attack boards that loads encrypted \`.prot\` images and "functions as a CSC and issues INITDONE".
+
+What the secure bootloader verifies internally is not published. So some of your questions will stay open, and your design must not depend on the answers.`,
     {
       t: 'refs',
       items: [
@@ -364,19 +384,19 @@ For the 2026 eCTF reference design, the linker script places a MITRE bootloader 
         {
           t: 'The header can be altered so that the verified and the executed regions differ',
           ok: true,
-          why: 'Changing the entry offset is one way. Fields outside the signature are attacker-controlled. If they influence what is hashed or where execution starts, the signature no longer protects what runs.',
+          why: "Changing the entry offset is one way to do it. Any field outside the signature is under the attacker's control. If those fields influence what gets hashed or where execution starts, the signature no longer protects what runs.",
         },
         {
           t: 'Nothing: the code itself is signed, and the header contains no code',
-          why: 'The header decides which bytes count as "the code" and where execution begins, so it is as security-relevant as the code.',
+          why: 'The header decides which bytes count as "the code" and where execution begins. That makes it as security-relevant as the code itself.',
         },
         {
           t: 'The signature becomes invalid whenever the header changes',
-          why: 'That would be the desired behaviour, and it only happens if the header is part of the signed data.',
+          why: "That's the behaviour you'd want, and you only get it if the header is part of the signed data. Here it isn't.",
         },
         {
           t: 'ECDSA cannot sign data whose length is in a separate header',
-          why: 'The algorithm signs a hash and has no knowledge of file formats. Coverage is a design decision.',
+          why: 'The algorithm signs a hash and knows nothing about file formats. Which bytes the signature covers is a design decision.',
         },
       ],
     },
@@ -387,19 +407,19 @@ For the 2026 eCTF reference design, the linker script places a MITRE bootloader 
         {
           t: 'In fuses or protected flash that an update image cannot rewrite',
           ok: true,
-          why: 'Only the verified boot stage may write it. An update image must not be able to contain or rewrite it. The value must survive any update and any reflash of the application area, and must only ever increase.',
+          why: "Only the verified boot stage may write it. An update image must not be able to contain it or rewrite it. The value has to survive any update and any reflash of the application area, and it must only ever increase.",
         },
         {
           t: 'In the signed header of the currently installed image, next to its version',
-          why: 'That header is replaced by the image being installed, so the incoming image would be supplying the limit it is checked against.',
+          why: "That header is replaced by the image being installed. So the incoming image would be supplying the very limit it's checked against.",
         },
         {
           t: 'In a RAM variable initialised by the application',
-          why: 'RAM is lost at every reset, which is exactly when the bootloader needs the value.',
+          why: 'RAM is lost at every reset, and a reset is exactly when the bootloader needs the value.',
         },
         {
           t: 'On the update server only, which then never offers old images',
-          why: 'The server can refuse to offer old images, but the device must also refuse images that arrive by another route.',
+          why: 'The server can refuse to offer old images. The device still has to refuse images that arrive by another route, and it can only do that with a value it holds itself.',
         },
       ],
     },
@@ -410,19 +430,19 @@ For the 2026 eCTF reference design, the linker script places a MITRE bootloader 
         {
           t: 'As an open debug interface: the pads still give access to flash and RAM',
           ok: true,
-          why: 'Anyone who opens the case can attach to them and halt the core. Access control is a property of the chip setting. A missing connector is a matter of a few minutes with a soldering iron or spring probes.',
+          why: 'Anyone who opens the case can attach to the pads and halt the core. Access control is a property of the chip setting. A missing connector costs someone a few minutes with a soldering iron or spring probes.',
         },
         {
           t: 'As closed, because no connector is fitted',
-          why: 'The electrical interface is the pads and the silicon behind them. A connector is only a convenience.',
+          why: 'The electrical interface is the pads and the silicon behind them. A connector is only a convenience for whoever plugs in.',
         },
         {
           t: "As low risk, because SWD requires the vendor's proprietary software",
-          why: 'SWD is a documented Arm interface supported by open-source tools and inexpensive probes.',
+          why: "SWD is a documented Arm interface. Open-source tools and inexpensive probes support it, so no vendor software is needed.",
         },
         {
           t: 'As acceptable if the firmware disables the SWD pins after start-up',
-          why: 'Firmware-applied settings take effect only after the firmware runs, and a debugger can attach under reset before then.',
+          why: 'A setting applied by firmware takes effect only after the firmware runs. A debugger can attach under reset, which is before then.',
         },
       ],
     },
@@ -433,19 +453,19 @@ For the 2026 eCTF reference design, the linker script places a MITRE bootloader 
         {
           t: 'Anyone with the image can undo the XOR; the key must not be in the image at all',
           ok: true,
-          why: 'It belongs in protected storage as a per-device secret. The image also contains the constant and the code that applies it. Obscuring a value inside the same image that reveals how to recover it raises the effort slightly and changes nothing about who can do it.',
+          why: 'The key belongs in protected storage as a per-device secret. The image contains the XOR constant and the code that applies it, as well as the obscured key. When you obscure a value inside the same image that shows how to recover it, you raise the effort slightly and change nothing about who can do it.',
         },
         {
           t: 'It is sufficient, because the key no longer appears as readable text',
-          why: 'Readable text is only the easiest way to find a constant. The decoding routine in the same image leads straight to it.',
+          why: 'Readable text is only the easiest way to find a constant. The decoding routine sits in the same image and leads straight to it.',
         },
         {
           t: 'It is sufficient if the XOR constant is 32 bits or longer',
-          why: 'The length of the constant does not matter when the constant is stored next to the data it protects.',
+          why: "The length of the constant doesn't matter when the constant is stored next to the data it protects.",
         },
         {
           t: 'It would be sufficient with AES instead of XOR, with the AES key also in the firmware',
-          why: 'A stronger cipher with its key in the same image has the same flaw: everything needed to decrypt is in one place.',
+          why: 'A stronger cipher with its key in the same image has the same flaw. Everything needed to decrypt is still in one place.',
         },
       ],
     },
@@ -456,19 +476,19 @@ For the 2026 eCTF reference design, the linker script places a MITRE bootloader 
         {
           t: 'After a real update raises the minimum, offer the previous signed release',
           ok: true,
-          why: 'Let the new release boot and confirm first, and expect the old one to be rejected. It exercises the full mechanism: the minimum is raised by a real update, and a genuinely signed older image is then refused.',
+          why: 'Let the new release boot and confirm itself first, then expect the old one to be rejected. This exercises the whole mechanism: a real update raises the minimum, and a genuinely signed older image is then refused.',
         },
         {
           t: 'Offer an unsigned copy of an older release and expect rejection',
-          why: 'That tests signature verification. A rollback image carries a valid signature.',
+          why: 'That tests signature verification. A rollback image carries a valid signature, so this test never reaches the version check.',
         },
         {
           t: 'Offer the current version again and expect rejection',
-          why: 'Reinstalling the same version is normally permitted and reveals nothing about older ones.',
+          why: 'Reinstalling the same version is normally permitted, and it tells you nothing about how older versions are handled.',
         },
         {
           t: 'Offer a newer signed image and expect it to be accepted',
-          why: 'That is the normal update path and passes with or without rollback protection.',
+          why: "That's the normal update path. It passes whether or not rollback protection exists.",
         },
       ],
     },
@@ -479,19 +499,19 @@ For the 2026 eCTF reference design, the linker script places a MITRE bootloader 
         {
           t: 'Anything that can write flash can set the word or swap the image afterwards',
           ok: true,
-          why: 'The image then runs unverified. That includes the update path, a programmer on the flash chip, and a fault during the check. A cached verdict is only as trustworthy as the storage it is in, and it says nothing about changes made after it was written.',
+          why: "The image then runs unverified. \"Anything that can write flash\" includes the update path, a programmer on the flash chip, and a fault during the check. A cached verdict is only as trustworthy as the storage it sits in, and it says nothing about changes made after it was written.",
         },
         {
           t: 'Flash words can only be written once, so the flag cannot be cleared for the next update',
-          why: 'Flash can be erased and rewritten; the problem is the opposite, that the flag is too easy to set.',
+          why: 'Flash can be erased and rewritten. The trouble with this flag runs the other way: it is too easy to set.',
         },
         {
           t: 'There is none: the image was verified when it was installed',
-          why: 'Verification at install time speaks for the bytes as they were then. Boot-time verification speaks for the bytes about to be executed.',
+          why: 'Verification at install time speaks for the bytes as they were then. Verification at boot speaks for the bytes about to be executed, and those are the ones that matter.',
         },
         {
           t: 'Skipping verification makes the boot time vary, which is a timing side channel',
-          why: 'Boot duration here reveals only the flag, which is not a secret. The issue is that verification can be switched off.',
+          why: "Here the boot duration reveals only the flag, and the flag isn't a secret. The issue is that verification can be switched off.",
         },
       ],
     },

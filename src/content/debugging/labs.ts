@@ -453,90 +453,100 @@ strings -n 6 /tmp/fw.stripped | head`,
       },
     ],
     walkthrough: [
-      `**Why the vector table gives the load address.** The processor reads the reset vector as an absolute address. The linker computed it as *load address + offset of the reset handler*. The handler's offset in the file is visible (it follows the table), so subtracting gives the base. Everything else absolute in the image, including every pointer to a string, was computed with the same base, which is why a correct base makes literal-pool values land exactly on string starts.
+      `Here's the reasoning behind the main conclusions of the lab, one at a time.
 
-**Why a string in the image is a finding.** The comparison function receives a pointer to the reference value. On the processor that pointer is loaded from a literal pool, and the bytes it points at are in \`.rodata\`, which is stored in flash exactly as written in the source. No tool is needed to "extract" it beyond printing printable bytes. Any value the device compares against in plain form is readable by whoever reads the flash.
+**Why the vector table gives the load address.** The processor reads the reset vector as an absolute address. The linker computed that address as *load address + offset of the reset handler*. You can see the handler's offset in the file (it follows the table), so subtracting it from the vector gives you the base.
 
-**Why the fix is not "hide the string".** Splitting it, XOR-ing it with a constant, or computing it at run time all leave a program that reconstructs the value, and that program is in the same image. The real fixes change the design: remove the maintenance credential entirely; or store only a salted hash of a per-device code; or replace a shared secret with a challenge signed by a service key that never leaves the manufacturer. Then lock the readout paths so that obtaining the image is itself hard, and assume it will still happen to one unit.
+Everything else absolute in the image was computed with the same base, including every pointer to a string. That's why a correct base makes literal-pool values land exactly on the starts of strings, and it's the test you can use to check your answer.
 
-**Why the early exit matters.** In the compare loop, the branch that leaves on the first mismatch makes the loop count equal to the length of the matching prefix. On hardware that is a measurable time difference at the UART. A constant-time comparison removes it; rate-limiting and lock-out after failed attempts limit what any guessing strategy can achieve. The image increments a failure counter, and you should ask what, if anything, it does with it.
+**Why a string in the image is a finding.** The comparison function receives a pointer to the reference value. On the processor, that pointer is loaded from a literal pool, and the bytes it points at are in \`.rodata\`, which is stored in flash exactly as written in the source. Nobody needs a tool to "extract" it beyond one that prints printable bytes. So any value the device compares against in plain form can be read by whoever reads the flash.
 
-**What the updater shows.** A public key, a hash table and a signature-check message indicate the intended design: hash the image, verify an ECDSA signature. That is the right shape. The image cannot show whether the bootloader itself is protected from replacement, whether the signature covers the header, or whether old versions are refused. Those go under open questions, with the test that would answer each.`,
+**Why the fix is not "hide the string".** You could split it, XOR it with a constant, or compute it at run time. All of those leave a program that reconstructs the value, and that program is in the same image.
+
+The real fixes change the design. Remove the maintenance credential entirely. Or store only a salted hash of a per-device code. Or replace the shared secret with a challenge signed by a service key that never leaves the manufacturer. Then lock the readout paths so that obtaining the image is itself hard, and assume it will still happen to one unit.
+
+**Why the early exit matters.** In the compare loop, there's a branch that leaves on the first mismatch. That makes the loop count equal to the length of the matching prefix, so a guess with more correct leading characters takes longer to reject. On hardware that's a measurable time difference at the UART.
+
+A constant-time comparison removes the difference. Rate-limiting and lock-out after failed attempts limit what any guessing strategy can achieve. The image increments a failure counter, and you should ask what, if anything, it does with it.
+
+**What the updater shows.** A public key, a hash table and a signature-check message indicate the intended design: hash the image, then verify an ECDSA signature. That's the right shape.
+
+What the image can't show is whether the bootloader itself is protected from replacement, whether the signature covers the header, or whether old versions are refused. Those go under open questions, each with the test that would answer it.`,
     ],
     testing: [
-      `Check your work against the tools:
+      `First check your work against the tools:
 
-- The inspector marks each task when your answer is right. All tasks for \`demo\`, \`lockbox\` and \`updater\` should be complete.
-- Your load address for \`lockbox.bin\` should make the credential's memory address equal to file offset plus base, and the inspector accepts that address.
-- For each disassembly function you should have written what it does *before* revealing the C source, and your description should match.
-- In step 1, your four answers should agree with the tool output: the largest RAM object is \`rx_buffer\` at 0x100 bytes; the key-like string is at file offset 0x2030, address 0x403030; 307 bytes are content and the rest is gap fill between page-aligned sections; after \`strip\` the strings and sizes remain and the symbol names do not.
+- The inspector marks each task when your answer is right. All the tasks for \`demo\`, \`lockbox\` and \`updater\` should be complete.
+- Your load address for \`lockbox.bin\` should make the credential's memory address equal to file offset plus base, and the inspector should accept that address.
+- For each disassembly function, you should have written what it does *before* revealing the C source, and your description should match.
+- In step 1, your four answers should agree with the tool output. The largest RAM object is \`rx_buffer\` at 0x100 bytes. The key-like string is at file offset 0x2030, address 0x403030. 307 bytes are content, and the rest is gap fill between page-aligned sections. After \`strip\`, the strings and sizes remain and the symbol names don't.
 
-Then test the report itself. Give it to someone else, or reread it after a day, and ask of each finding: could an engineer act on this without asking a question? Is there a concrete check that would show the fix worked?`,
+Then test the report itself. Give it to someone else, or reread it after a day, and ask two questions of each finding. Could an engineer act on this without asking a question? Is there a concrete check that would show the fix worked?`,
     ],
     troubleshooting: [
       {
         symptom: 'The load address you computed makes string addresses land in the middle of strings',
-        cause: 'The reset handler does not immediately follow the vector table, or the table length was misjudged.',
-        fix: 'Use more than one clue: several handler addresses, and literal-pool pointers that should point at string starts. Adjust the base until they agree.',
+        cause: `The reset handler doesn't immediately follow the vector table, or you misjudged the length of the table.`,
+        fix: `Use more than one clue: several handler addresses, and literal-pool pointers that should point at the starts of strings. Adjust the base until they all agree.`,
       },
       {
         symptom: 'The strings view shows many short meaningless strings',
-        cause: 'Code bytes that happen to be printable.',
-        fix: 'Raise the minimum length to 6 or 8. Real text is longer and clusters in one region.',
+        cause: `Those are code bytes that happen to be printable.`,
+        fix: `Raise the minimum length to 6 or 8. Real text is longer than that, and it clusters in one region.`,
       },
       {
         symptom: 'You cannot tell where code ends and data begins',
-        cause: 'Looking at bytes alone without landmarks.',
-        fix: 'Use the vector table for the start of code, the first long string for the start of constants, and the entropy view for compressed regions.',
+        cause: `You're looking at bytes alone, without landmarks to orient you.`,
+        fix: `Use the vector table to find the start of code, the first long string to find the start of constants, and the entropy view to find compressed regions.`,
       },
       {
         symptom: 'The report lists the embedded public key as a leaked secret',
-        cause: 'Treating all keys alike.',
-        fix: 'A public key is meant to be known. The question to ask is whether it can be replaced, not whether it can be read.',
+        cause: `The report treats all keys alike.`,
+        fix: `A public key is meant to be known, so reading it isn't a weakness. The question to ask is whether it can be replaced.`,
       },
       {
         symptom: 'A finding says only "encrypt the firmware"',
-        cause: 'Naming a mechanism without saying where the key lives or what it protects.',
-        fix: 'State what is encrypted, with what key, where that key is stored, who can read it, and how you would confirm a dump is ciphertext.',
+        cause: `It names a mechanism without saying where the key lives or what the encryption protects.`,
+        fix: `State what is encrypted, with what key, where that key is stored and who can read it. Then say how you'd confirm that a dump is ciphertext.`,
       },
     ],
     challenge: [
-      `Repeat the analysis on firmware of your own. Take a project you built for one of the course platforms, read it back from your board with the vendor tool (or use the build's \`.bin\`), and run the same triage with \`strings\`, a hex viewer and, if you have it, Ghidra with the correct language and base address.
+      `Repeat the analysis on firmware of your own. Take a project you built for one of the course platforms, and read it back from your board with the vendor tool (or use the build's \`.bin\`). Then run the same triage with \`strings\`, a hex viewer and, if you have it, Ghidra with the correct language and base address.
 
-Write the same report about your own work. Most people find at least one of: a debug message that reveals too much, a test credential left in, a Wi-Fi password in plain text, or an unlocked debug port. Then fix one finding and show the verification.`,
+Write the same report about your own work. Most people find at least one of these: a debug message that reveals too much, a test credential left in, a Wi-Fi password in plain text, or an unlocked debug port.
+
+Then fix one finding and show the verification.`,
     ],
     rubric: [
       {
         criterion: 'Facts established from evidence',
         points: 20,
-        evidence:
-          'Load address, SP, reset handler and boot arrangement each quoted with the bytes or arithmetic that support them',
+        evidence: `You quote the load address, SP, reset handler and boot arrangement, each with the bytes or arithmetic that support it`,
       },
       {
         criterion: 'Behaviour described correctly',
         points: 15,
-        evidence: 'A plain-language description of what the device does that matches the strings and code shape',
+        evidence: `You give a plain-language description of what the device does, and it matches the strings and the shape of the code`,
       },
       {
         criterion: 'Disassembly read correctly',
         points: 15,
-        evidence: 'Arguments, compare, loop exit and return value identified for the comparison in both architectures',
+        evidence: `You identify the arguments, the compare, the loop exit and the return value of the comparison, in both architectures`,
       },
       {
         criterion: 'Findings are complete',
         points: 25,
-        evidence:
-          'Each has evidence, impact, a specific fix and a verification step; public values are not reported as secrets',
+        evidence: `Each finding has evidence, impact, a specific fix and a verification step, and you don't report public values as secrets`,
       },
       {
         criterion: 'Extraction paths and locks',
         points: 15,
-        evidence: 'Per-platform table filled from cited vendor documents, with uncertainty marked instead of guessed',
+        evidence: `You fill in the per-platform table from cited vendor documents, and you mark uncertainty instead of guessing`,
       },
       {
         criterion: 'Open questions',
         points: 10,
-        evidence: 'States what the image cannot show and the test that would settle each',
+        evidence: `You state what the image can't show, and the test that would settle each question`,
       },
     ],
     quiz: [
@@ -547,15 +557,15 @@ Write the same report about your own work. Most people find at least one of: a d
           {
             t: 'It is 0x08004000, so something else owns the first 16 kB of flash',
             ok: true,
-            why: '0x08004040 minus 0x40 gives the base, and a base above the start of flash means another image owns the beginning.',
+            why: `Clear bit 0 of the vector to get the handler at 0x08004040, then subtract the 0x40 of table in front of it to get the base. A base above the start of flash means another image owns the beginning.`,
           },
           {
             t: 'It is 0x08000000, since Cortex-M images always start at the beginning of flash',
-            why: 'The base must be consistent with the vector. An image linked at the start of flash would have a reset vector just above 0x08000000.',
+            why: `The base has to be consistent with the vector. An image linked at the start of flash would have a reset vector just above 0x08000000, and this one doesn't.`,
           },
           {
             t: 'Nothing can be concluded without symbols',
-            why: 'The vector table is defined by the architecture, so its entries can be interpreted in any image regardless of symbols.',
+            why: `The architecture defines the vector table, so you can interpret its entries in any image, with or without symbols.`,
           },
         ],
       },
@@ -566,19 +576,19 @@ Write the same report about your own work. Most people find at least one of: a d
           {
             t: 'Remove the shared credential, or verify without any stored shared secret',
             ok: true,
-            why: 'Any value the device can compare against in plain form can be read by whoever reads the flash. Only changing what is stored removes the problem.',
+            why: `Any value the device can compare against in plain form can be read by whoever reads the flash. The problem only goes away when you change what is stored.`,
           },
           {
             t: 'Store the code XOR-ed with a constant that only the firmware knows',
-            why: 'The constant and the code that undoes the XOR are in the same image. The secret is recovered by reading a few more instructions.',
+            why: `The constant and the code that undoes the XOR are in the same image. Someone recovers the secret by reading a few more instructions.`,
           },
           {
             t: 'Strip the ELF before producing the binary, so the string has no name',
-            why: 'Stripping removes symbol names. The credential is program data and is unaffected.',
+            why: `Stripping removes symbol names. The credential is program data, so stripping leaves it untouched.`,
           },
           {
             t: 'Move the code to a different address, away from the other strings',
-            why: 'A string search finds it wherever it is placed.',
+            why: `A string search finds it wherever you put it.`,
           },
         ],
       },
@@ -589,15 +599,15 @@ Write the same report about your own work. Most people find at least one of: a d
           {
             t: 'It is public by design; what matters is whether it can be replaced',
             ok: true,
-            why: 'Knowing a public key does not let anyone forge signatures. The risk to assess is modification of the key or of the code that uses it.',
+            why: `Knowing a public key doesn't let anyone forge signatures. The risk to assess is someone modifying the key, or the code that uses it.`,
           },
           {
             t: 'Because it is encrypted, so reading it reveals nothing useful',
-            why: 'It is stored in the clear, recognisable by its format. It simply does not need to be confidential.',
+            why: `It's stored in the clear, and you can recognise it by its format. Encryption isn't the reason it's harmless.`,
           },
           {
             t: 'Because P-256 public keys cannot be located in or extracted from a flash dump',
-            why: 'It was found by format in a few minutes. Extractability is not what makes it harmless.',
+            why: `You found it by its format in a few minutes. Being hard to extract isn't what makes it harmless.`,
           },
         ],
       },
@@ -608,15 +618,15 @@ Write the same report about your own work. Most people find at least one of: a d
           {
             t: '"OpenOCD on a locked production unit must fail to read address X; logs are attached"',
             ok: true,
-            why: 'It names the action, the expected result and the evidence, so anyone can repeat it and see pass or fail.',
+            why: `It names the action, the expected result and the evidence. Anyone can repeat it and see whether it passes or fails.`,
           },
           {
             t: '"The device should be made more secure against readout by all known tools"',
-            why: 'There is no action or observable outcome, so nobody can tell whether it has been done.',
+            why: `It gives no action and no outcome you could observe, so nobody can tell whether it's been done.`,
           },
           {
             t: '"Readout protection is believed to be enabled on all units shipped since March"',
-            why: 'A belief is not a test. The statement gives no way to confirm or refute it.',
+            why: `A belief isn't a test. The statement gives you no way to confirm it or refute it.`,
           },
         ],
       },
@@ -627,15 +637,15 @@ Write the same report about your own work. Most people find at least one of: a d
           {
             t: 'A constant-time comparison, and a lock-out driven by the counter',
             ok: true,
-            why: 'The first removes the timing signal that makes guessing efficient, and the second bounds the number of guesses whatever the strategy.',
+            why: `The first removes the timing signal that makes guessing efficient. The second puts a bound on the number of guesses, whatever strategy the attacker uses.`,
           },
           {
             t: 'A faster processor clock and a longer prompt string, to blur the timing',
-            why: 'Neither changes what an attacker can measure or how many attempts they get. A faster clock only shrinks the timing differences without removing them.',
+            why: `Neither one changes what an attacker can measure or how many attempts they get. A faster clock shrinks the timing differences, but it doesn't remove them.`,
           },
           {
             t: 'Printing "ACCESS DENIED" before doing the comparison, to hide its duration',
-            why: 'The message order does not change the time taken by the comparison, which can still be measured around it.',
+            why: `Changing the order of the message doesn't change how long the comparison takes. An attacker can still measure that time around it.`,
           },
         ],
       },
@@ -647,8 +657,8 @@ const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'Every debug attempt fails after enabling a security setting',
     area: 'Locks',
-    causes: 'The setting disabled the debug port or bootloader, possibly irreversibly.',
-    fix: "Check the vendor's recovery options (mass erase, factory reset, password) before enabling locks; practise on a spare board and record each setting.",
+    causes: `The setting disabled the debug port or the bootloader, and it may have done so irreversibly.`,
+    fix: `Check the vendor's recovery options (mass erase, factory reset, password) before you enable any lock. Practise on a spare board, and record each setting as you make it.`,
   },
 ];
 

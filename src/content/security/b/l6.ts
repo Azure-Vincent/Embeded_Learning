@@ -63,16 +63,20 @@ export default {
   title: 'Side-channel leakage',
   minutes: 50,
   summary:
-    'Correct outputs can still leak secrets through time, supply current and electromagnetic emission. What leaks, why, and how to write and test code that does not.',
+    "A function can return the right answer and still leak a secret through how long it takes, how much current it draws and what it radiates. We look at what leaks, why it leaks, and how you write and test code that doesn't.",
   skills: ['sec-b-side-channel', 'sec-b-constant-time'],
   blocks: [
-    `## What the weakness is
+    `## What the weakness is: a correct answer that still gives something away
 
-A [[Side channel]] is information about secret data that escapes through the *physical behaviour* of a computation, not through its defined outputs. The function returns the right answer; how long it took, how much current it drew and what it radiated while computing depend on the values it handled.
+Up to now, every weakness in this half of the section has been a wrong result: a buffer written past its end, a check that passed when it shouldn't. This lesson is about code whose results are all correct.
 
-For example, a device verifies a 16-byte MAC on each command and answers "rejected" to every forgery. The MAC algorithm is sound and the key never leaves the chip. If the comparison stops at the first wrong byte, the delay between the last byte of a command and the first byte of the reply, measured on the UART lines with an oscilloscope, falls into seventeen distinct groups. Each group corresponds to a number of leading tag bytes that matched, so the reply time reveals part of a tag the device was supposed to keep to itself.
+Here's the problem. A function has its defined outputs, such as a return value or a reply on the wire. It also has physical behaviour while it runs: how long it took, how much current it drew, what it radiated. That behaviour depends on the values the function handled. A [[Side channel]] is information about secret data that escapes through the *physical behaviour* of a computation, and not through its defined outputs.
 
-The three channels that matter for microcontrollers:
+Let's make that concrete. A device verifies a 16-byte MAC on each command and answers "rejected" to every forgery. The MAC algorithm is sound and the key never leaves the chip. So what could an observer learn?
+
+Suppose the comparison stops at the first wrong byte. Now measure the delay between the last byte of a command and the first byte of the reply, on the UART lines, with an oscilloscope. The delays fall into seventeen distinct groups. Each group corresponds to a number of leading tag bytes that matched. So the reply time reveals part of a tag the device was supposed to keep to itself, even though every reply said "rejected".
+
+Three channels matter for microcontrollers:
 
 | Channel | What is observed | What it depends on |
 |---|---|---|

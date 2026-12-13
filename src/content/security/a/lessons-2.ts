@@ -192,30 +192,32 @@ If your storage layer doesn't authenticate records, add it yourself for the valu
       t: 'callout',
       kind: 'decision',
       title: 'Design decision: whole-flash encryption, record-level AEAD, or both',
-      md: '**Whole-flash encryption** protects everything including code, costs no flash space, and is transparent to the application, but gives no integrity and its key and configuration are one-way OTP decisions. **Record-level AEAD** gives integrity and confidentiality for the records you choose, costs a nonce and tag per record and some code, and works on chips with no flash-encryption hardware. **Both** is the usual answer for a product that stores credentials on external flash: flash encryption so a dump reveals nothing and clones do not work, secure boot so code is authentic, and authenticated records with a version for the handful of values where rollback or corruption would matter. If your MCU has only internal flash and a locked debug port, record-level AEAD alone may satisfy the threat model.',
+      md: `You have three options here, so let's weigh them. **Whole-flash encryption** protects everything including code, costs no flash space, and is transparent to the application. Against that, it gives no integrity, and its key and configuration are one-way OTP decisions. **Record-level AEAD** gives integrity and confidentiality for the records you choose. It costs a nonce and tag per record and some code, and it works on chips with no flash-encryption hardware. **Both** is the usual answer for a product that stores credentials on external flash: flash encryption so a dump reveals nothing and clones don't work, secure boot so code is authentic, and authenticated records with a version for the handful of values where rollback or corruption would matter. If your MCU has only internal flash and a locked debug port, record-level AEAD alone may satisfy the threat model.`,
     },
 
-    `## How you detect that it is missing or misconfigured
+    `## How you detect that it's missing or misconfigured
 
-On units you own:
+How would you know whether a unit is really protected? You check, on units you own, in these ways:
 
-- **Read the lifecycle bits.** The counter eFuse and the mode tell you whether encryption is on and whether the development paths are closed. On Espressif chips \`idf.py efuse-summary\` (read-only) shows them: an odd number of bits set in \`FLASH_CRYPT_CNT\` / \`SPI_BOOT_CRYPT_CNT\` means encrypted, and in release mode that field is write-protected and the download-mode encrypt bit (\`DISABLE_DL_ENCRYPT\` or \`DIS_DOWNLOAD_MANUAL_ENCRYPT\`) is set.
+- **Read the lifecycle bits.** The counter eFuse and the mode tell you whether encryption is on and whether the development paths are closed. On Espressif chips \`idf.py efuse-summary\` (read-only) shows them. An odd number of bits set in \`FLASH_CRYPT_CNT\` / \`SPI_BOOT_CRYPT_CNT\` means encrypted. In release mode that field is write-protected and the download-mode encrypt bit (\`DISABLE_DL_ENCRYPT\` or \`DIS_DOWNLOAD_MANUAL_ENCRYPT\`) is set.
 - **Dump the flash and look.** Run a strings search and an entropy estimate over the dump of a test unit. Readable strings (your log messages, an SSID you provisioned) mean that region is plaintext. Encrypted regions look uniformly random. The \`firmware-inspector\` tool in this app lets you practise that on synthetic images.
-- **Check partition by partition.** It is common for the application to be encrypted while a data partition is not, because a flag was missed in the partition table.
+- **Check partition by partition.** It's common for the application to be encrypted while a data partition isn't, because a flag was missed in the partition table.
 - **Write a known marker** through the application, dump the flash, and search for it.
 - **Look for plaintext paths:** an open debug port, a console command that dumps memory, a download mode that still reads flash.`,
 
     `## How to implement it properly
 
+Here's the order I'd work in. Each step depends on the ones before it.
+
 1. From the threat model, list each stored item and the guarantee it needs: confidentiality, integrity, freshness.
-2. Choose mechanisms per item. Do not rely on one mechanism for a guarantee it does not give.
+2. Choose mechanisms per item. Don't rely on one mechanism for a guarantee it doesn't give.
 3. Let the device generate its own flash-encryption key from its TRNG where the platform supports that, so the key never exists outside the chip.
 4. Enable flash encryption **together with** secure boot, and follow the vendor's documented order for enabling the pair.
 5. Rehearse in development mode on boards you can lose. Then script the release-mode flow.
 6. Mark every partition that holds sensitive data as encrypted, and review the partition table as a security artefact.
 7. For values that need integrity or freshness, use authenticated records and a monotonic counter.
 8. Close the plaintext paths (lesson 7).
-9. Plan the consequences: after release mode, the serial flashing path is restricted, so your update mechanism must already work.`,
+9. Plan the consequences. After release mode the serial flashing path is restricted, so your update mechanism must already work.`,
 
     {
       t: 'exercise',
@@ -227,27 +229,31 @@ On units you own:
 4. The count of consecutive failed PIN attempts.
 5. The access log.`,
       hints: [
-        'For each item ask separately: does it hurt if this is read? Changed? Rolled back to an old value?',
-        'Card IDs are public in this product. What would an adversary want to do to the list?',
-        'Item 4 was the subject of the prediction above.',
-        'For the log, think about who relies on it afterwards and what they need to trust.',
+        'Take the items one at a time and ask three separate questions. Does it hurt if this is read? If it is changed? If it is rolled back to an old value?',
+        'Card IDs are public in this product, so hiding them gains nothing. What would an adversary want to do to the list?',
+        'Item 4 is the case you worked through in the prediction above.',
+        'For the log, think about who relies on it afterwards and what they need to be able to trust.',
       ],
-      solution: `1. **Firmware:** integrity and authenticity (secure boot); confidentiality only if the code itself is worth hiding, or to slow down analysis by someone holding a unit (flash encryption); freshness (anti-rollback).
-2. **Card list:** integrity and freshness, not confidentiality. An adversary wants to *add* an ID or restore a list from before a card was revoked. Authenticated record with a version bound to a monotonic counter.
-3. **PIN verifier:** confidentiality and integrity. Store a salted, slow hash rather than the PIN, inside an AEAD record, with flash encryption underneath. Confidentiality matters because a 4- to 6-digit PIN can be searched offline from its hash.
-4. **Failed-attempt count:** freshness above all. Keep it in monotonic storage, or increment it *before* checking the PIN in a way that cannot be rewound, so a restored flash image does not reset it.
-5. **Access log:** integrity (so entries cannot be silently altered or removed) and probably confidentiality (it records people's movements). Authenticated, chained records; flash encryption or record encryption for privacy. Note that an adversary who can destroy the flash can always destroy the log: state that as an accepted limit or export the log elsewhere.`,
+      solution: `1. **Firmware:** it needs integrity and authenticity, which secure boot provides. It needs confidentiality only if the code itself is worth hiding, or to slow down analysis by someone holding a unit (flash encryption). It also needs freshness (anti-rollback).
+2. **Card list:** integrity and freshness, not confidentiality. The IDs are printed on the cards, so reading the list gains nothing. What an adversary wants is to *add* an ID, or to restore a list from before a card was revoked. Use an authenticated record with a version bound to a monotonic counter.
+3. **PIN verifier:** confidentiality and integrity. Store a salted, slow hash rather than the PIN, inside an AEAD record, with flash encryption underneath. Confidentiality matters here because a 4- to 6-digit PIN can be searched offline from its hash.
+4. **Failed-attempt count:** freshness above all. Keep it in monotonic storage, or increment it *before* checking the PIN in a way that can't be rewound, so that a restored flash image doesn't reset it.
+5. **Access log:** integrity (so entries can't be silently altered or removed) and probably confidentiality (it records people's movements). Use authenticated, chained records, with flash encryption or record encryption for privacy. Note that an adversary who can destroy the flash can always destroy the log. State that as an accepted limit, or export the log elsewhere.`,
     },
 
     `## Harder application: internal flash and no encryption hardware
 
-Carry the reasoning to a part that executes from **internal** flash, such as the MSPM0L2228 used in the 2026 eCTF or the MAX78000 used in 2024 and 2025. There is no separate flash chip to clip onto, so the readout path is the debug port and the factory bootloader instead. Which of this lesson's mechanisms still apply? Whole-flash transparent encryption may not exist on the part; the confidentiality job shifts to debug and bootloader lockdown plus read protection (next lesson). The integrity and freshness jobs do not change at all: stored records that matter still need authentication and a version. Both of these chips have an AES engine you can use through the vendor SDK. On the MSPM0L2228 the engine supports GCM and CCM directly, with 128- or 256-bit keys (datasheet SLASF94A, Features and section 8.20), so record-level AEAD is available in hardware. For the MAX78000 the MSDK driver shows 128-, 192- and 256-bit keys; check its user guide for the supported modes, which this course has not verified.`,
+Now carry the reasoning to a part that executes from **internal** flash, such as the MSPM0L2228 used in the 2026 eCTF or the MAX78000 used in 2024 and 2025. There's no separate flash chip to clip onto, so the readout path is the debug port and the factory bootloader instead.
+
+Which of this lesson's mechanisms still apply? Whole-flash transparent encryption may not exist on the part. The confidentiality job shifts to debug and bootloader lockdown plus read protection, which is the next lesson. The integrity and freshness jobs don't change at all: stored records that matter still need authentication and a version.
+
+Both of these chips have an AES engine you can use through the vendor SDK. On the MSPM0L2228 the engine supports GCM and CCM directly, with 128- or 256-bit keys (datasheet SLASF94A, Features and section 8.20), so record-level AEAD is available in hardware. For the MAX78000 the MSDK driver shows 128-, 192- and 256-bit keys. Check its user guide for the supported modes, which this course has not verified.`,
 
     {
       t: 'callout',
       kind: 'security',
       title: 'Verification for data at rest',
-      md: "1. Dump the flash of a production-configured test unit: no provisioned secret, SSID or log string is findable; entropy is uniform over encrypted partitions. 2. Copy the flash image of unit A onto unit B: B does not boot or does not yield A's data. 3. Flip one bit in a stored authenticated record: the firmware rejects the record and takes the documented safe action. 4. Restore an older copy of a versioned record: rejected as stale. 5. Lifecycle read-back shows release mode on every unit (on ESP32: the counter eFuse write-protected, the download-mode bits set, and the firmware's own start-up check above returning true). 6. On a release-mode test unit, try to flash a plaintext image over serial: the tool must fail or the unit must not boot it.",
+      md: "These are the tests that show the protection is really there, each with what you should see. 1. Dump the flash of a production-configured test unit: you can't find any provisioned secret, SSID or log string, and entropy is uniform over encrypted partitions. 2. Copy the flash image of unit A onto unit B: B does not boot or does not yield A's data. 3. Flip one bit in a stored authenticated record: the firmware rejects the record and takes the documented safe action. 4. Restore an older copy of a versioned record: it is rejected as stale. 5. Lifecycle read-back shows release mode on every unit (on ESP32: the counter eFuse write-protected, the download-mode bits set, and the firmware's own start-up check above returning true). 6. On a release-mode test unit, try to flash a plaintext image over serial: the tool must fail or the unit must not boot it.",
     },
   ],
   quiz: [
@@ -258,15 +264,15 @@ Carry the reasoning to a part that executes from **internal** flash, such as the
         {
           t: 'Ciphertext, useless without the key held inside the microcontroller',
           ok: true,
-          why: 'The key never leaves the SoC, so the bytes on the separate flash part are not useful on their own.',
+          why: `The key never leaves the SoC. The bytes on the separate flash part are ciphertext, and they're no use on their own.`,
         },
         {
           t: 'Plaintext, because the flash chip stores the key in its own status register',
-          why: "The flash part is an ordinary memory with no knowledge of the encryption. The key is in the microcontroller's OTP.",
+          why: "The flash part is an ordinary memory chip. It knows nothing about the encryption and holds no key. The key is in the microcontroller's OTP.",
         },
         {
           t: 'Nothing: the chip refuses to be read once encryption is enabled',
-          why: 'The flash part still answers read commands normally. What changes is the meaning of the bytes it returns.',
+          why: 'The flash part still answers read commands exactly as before. What changes is what the bytes it returns mean.',
         },
       ],
     },
@@ -277,15 +283,15 @@ Carry the reasoning to a part that executes from **internal** flash, such as the
         {
           t: 'The ESP32 uses AES-256 with an offset-derived key tweak, not XTS; the C3 uses XTS-AES',
           ok: true,
-          why: 'These are the two schemes the guide describes. Their eFuse names differ too: FLASH_CRYPT_CNT versus SPI_BOOT_CRYPT_CNT.',
+          why: 'Those are the two schemes the guide describes. The eFuse names differ between them as well: FLASH_CRYPT_CNT on the original chip, SPI_BOOT_CRYPT_CNT on the newer ones.',
         },
         {
           t: 'Both use XTS-AES as defined in IEEE 1619; only the key length differs between the two chips',
-          why: "The guide is explicit that the original chip's scheme predates and differs from the XTS one.",
+          why: "The guide says explicitly that the original chip's scheme came before the XTS one and is a different design, so key length isn't the only difference.",
         },
         {
           t: 'The original ESP32 has no flash encryption',
-          why: 'It has flash encryption, with its key in an eFuse block; the scheme is simply an older design.',
+          why: 'It does have flash encryption, with its key in an eFuse block. The scheme is an older design, and it is still there.',
         },
       ],
     },
@@ -296,15 +302,15 @@ Carry the reasoning to a part that executes from **internal** flash, such as the
         {
           t: 'Ciphertext is the same size as plaintext, leaving no room for per-block tags',
           ok: true,
-          why: 'Authentication needs extra stored bits. Length-preserving storage encryption has none, by design.',
+          why: 'A tag is extra data, so authentication needs extra stored bits. Storage encryption that keeps the length the same has none to spare, and that is by design.',
         },
         {
           t: 'AES is unable to produce authentication tags',
-          why: 'AES is used inside authenticated modes such as GCM and CMAC. The limitation here comes from the storage layout, not the cipher.',
+          why: `AES is used inside authenticated modes such as GCM and CMAC, so the cipher isn't what's missing. The limit here comes from the storage layout.`,
         },
         {
           t: 'It does authenticate: decryption of a modified block fails and the chip raises a flash read error',
-          why: 'Decryption of a modified block still produces output, just different output. Nothing signals an error.',
+          why: 'Decrypting a modified block still produces output. It is different output, and nothing signals an error.',
         },
       ],
     },
@@ -315,15 +321,15 @@ Carry the reasoning to a part that executes from **internal** flash, such as the
         {
           t: 'No. The old record is genuine and correctly tagged; freshness needs a version check',
           ok: true,
-          why: 'Authenticity says who made the data, not when. Freshness is a separate requirement.',
+          why: 'Authenticity tells you who made the data. It says nothing about when. Freshness is a separate requirement, and it needs its own check.',
         },
         {
           t: 'Yes, because the nonce has been used before and GCM rejects a nonce it has already seen',
-          why: 'The verifier does not remember which nonces it has seen unless you build that. A stored record legitimately keeps its nonce.',
+          why: `The verifier doesn't remember which nonces it has seen unless you build that yourself. And a stored record is supposed to keep its nonce, because you need it every time you read the record back.`,
         },
         {
           t: 'Yes, because GCM tags expire',
-          why: 'A tag is a pure function of key, nonce, data and associated data. It has no notion of time.',
+          why: 'A tag is computed from the key, nonce, data and associated data and nothing else. Time is not one of the inputs, so a tag cannot expire.',
         },
       ],
     },
@@ -334,15 +340,15 @@ Carry the reasoning to a part that executes from **internal** flash, such as the
         {
           t: 'Flash their own plaintext program over serial; the chip encrypts it, runs it, and it reads the flash decrypted',
           ok: true,
-          why: 'Development mode keeps the encrypt-on-download path so that boards can be re-flashed on the bench. The ESP-IDF guide notes that this indirectly allows the plaintext of the flash to be read out.',
+          why: 'Development mode keeps the encrypt-on-download path so that you can re-flash boards on the bench. The ESP-IDF guide notes that this indirectly allows the plaintext of the flash to be read out.',
         },
         {
           t: 'Nothing useful: the flash holds ciphertext in either mode, and the serial loader cannot decrypt it for them',
-          why: 'The stored bytes are ciphertext in both modes. What differs is whether the chip will still encrypt and run an image handed to it over the serial port.',
+          why: `It's true that the stored bytes are ciphertext in both modes. The difference is whether the chip will still encrypt and run an image handed to it over the serial port.`,
         },
         {
           t: 'Read the encryption key out of eFuse over the serial port, since development mode leaves it readable',
-          why: 'The key block is read-protected in both modes, so no tool returns it. The route that development mode leaves open does not need the key at all.',
+          why: `The key block is read-protected in both modes, so no tool returns it. The route that development mode leaves open doesn't need the key at all.`,
         },
       ],
     },
@@ -353,13 +359,16 @@ Carry the reasoning to a part that executes from **internal** flash, such as the
         {
           t: 'A count of failed PIN attempts',
           ok: true,
-          why: 'Its value is not secret. The harm comes from returning it to an earlier state.',
+          why: `Its value isn't secret. The harm comes from putting it back to an earlier state.`,
         },
         {
           t: 'A Wi-Fi password',
-          why: 'Reading it is the harm. Restoring an older password mostly just breaks connectivity.',
+          why: 'Here the harm is someone reading it. Restoring an older password mostly breaks connectivity and little else.',
         },
-        { t: "A device's private identity key", why: 'Disclosure is the primary harm for a private key.' },
+        {
+          t: "A device's private identity key",
+          why: 'For a private key the main harm is disclosure, so what it needs first is to stay secret.',
+        },
       ],
     },
   ],
@@ -370,18 +379,23 @@ const secureUpdate: Lesson = {
   title: 'Secure firmware updates and anti-rollback',
   minutes: 60,
   summary:
-    'An update mechanism that accepts only authentic, current firmware and survives losing power at any instant.',
+    'How to build an update mechanism that accepts only authentic, current firmware and survives losing power at any instant.',
   skills: ['sec-a-update', 'sec-a-secure-c'],
   blocks: [
     `## Why the update path needs its own protection
 
-The update mechanism is the most privileged feature a device has, because it replaces everything else. It needs its own threat model. A signature check on the image is necessary, and it leaves two failures open.
+Which feature of a device has the most power over it? The update mechanism, because it replaces everything else. That makes it the most privileged feature the device has, and it needs its own threat model.
 
-The first is rollback. A signature shows that an image is authentic, which is not the same as current. For example, version 1.2 of the lock firmware has a flaw in its pairing code and version 1.3 fixes it. Someone with one lock and a copy of the 1.2 update file, which carries a valid vendor signature, can install 1.2 over 1.3 and use the old flaw. The signature check passes, as it should.
+You already know the first defence: a signature check on the image. That check is necessary, but it leaves two failures open.
 
-The second involves no adversary at all. If the battery dies halfway through writing 1.3 and the design has no recovery path, the lock never starts again.`,
+The first is **rollback**, which means installing an older version over a newer one. A signature shows that an image is authentic, and authentic isn't the same as current. Take the lock from earlier lessons. Version 1.2 of its firmware has a flaw in its pairing code and version 1.3 fixes it. Someone with one lock and a copy of the 1.2 update file, which carries a valid vendor signature, can install 1.2 over 1.3 and use the old flaw. The signature check passes, as it should.
+
+The second failure involves no adversary at all. If the battery dies halfway through writing 1.3 and the design has no recovery path, the lock never starts again.`,
 
     `## Threat model for the update path
+
+Here's the whole set of threats laid out as a table, with the mitigation this lesson gives for each.
+
 
 | Threat | Asset | Mitigation in this lesson |
 |---|---|---|
@@ -394,11 +408,11 @@ The second involves no adversary at all. If the battery dies halfway through wri
 | Block updates so a flaw stays in the field | Fixes not yet shipped | Cannot be prevented by the device; detect in the back end |
 | Read the image in transit | Code confidentiality | Encrypt the image for transport if the threat model asks for it |
 
-The transport does not appear in the mitigation column. TLS to the update server is worth having, but the device must make its decision from the image itself, because the image may arrive through a different path one day: a phone, a USB stick, a factory fixture.`,
+Notice that the transport doesn't appear in the mitigation column. TLS to the update server is worth having, but the device must make its decision from the image itself. The reason is that the image may arrive through a different path one day: a phone, a USB stick, a factory fixture.`,
 
     `## Signed images: what is signed and when it is checked
 
-A sound image format puts everything the loader acts on inside the signed range.
+The loader is the code that reads an image and acts on it. A sound image format puts everything the loader acts on inside the signed range. If a field sits outside that range, anyone can edit it without breaking the signature.
 
 | Field | Why it is signed |
 |---|---|

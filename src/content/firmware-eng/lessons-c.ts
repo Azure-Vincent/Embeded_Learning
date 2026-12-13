@@ -1499,19 +1499,29 @@ When your project outgrows a header of macros, **Unity** and **CppUTest** are sm
       t: 'callout',
       kind: 'note',
       title: 'What a host test cannot tell you',
-      md: `The host is a 64-bit little-endian machine with a different compiler back end. Host tests do not prove: timing; behaviour that depends on \`int\` being 32 bits versus pointer size (use fixed-width types and this mostly disappears); alignment faults (x86 tolerates unaligned access, Cortex-M0+ does not); anything in the HAL port itself; stack depth on the target. Compile the host tests with \`-m32\` where available to get closer to the target's type sizes, and run a smaller set of tests on the target as well.`,
+      md: `Your host is a 64-bit little-endian machine with a different compiler back end, so a passing host test leaves some things unproven:
+
+- timing;
+- behaviour that depends on \`int\` being 32 bits versus pointer size (use fixed-width types and this mostly disappears);
+- alignment faults (x86 tolerates unaligned access, Cortex-M0+ does not);
+- anything in the HAL port itself;
+- stack depth on the target.
+
+To get closer to the target's type sizes, compile the host tests with \`-m32\` where available. And run a smaller set of tests on the target as well.`,
     },
 
     `## Deriving tests from requirements
 
-Good tests are derived from the requirements. Write the requirements as numbered, checkable sentences, then for each one produce test cases by four techniques.
+You now know how to write a test. The harder question is which tests to write. Good tests come from the requirements: you write the requirements as numbered, checkable sentences, and then for each one you produce test cases using four techniques.
 
-Requirements for the door lock:
+Here are the requirements for the door lock:
 
 - **R1** A correct PIN in state LOCKED opens the latch.
 - **R2** The latch closes 5000 ms after opening, or at once on a LOCK command.
 - **R3** Three consecutive wrong PINs cause a 30 000 ms lockout during which every PIN is refused.
 - **R4** A command line longer than 24 characters is ignored and does not affect the next line.
+
+And here are the four techniques, each applied to the lock:
 
 | Technique | Idea | Cases for the lock |
 |---|---|---|
@@ -1520,7 +1530,7 @@ Requirements for the door lock:
 | **State coverage** | Every state × every event, including "should be ignored" | correct PIN in LOCKOUT; LOCK in LOCKED; wrong PIN in UNLOCKED |
 | **Error and abuse cases** | What a hostile or broken sender does | all 256 byte values; a flood larger than the FIFO; a command split across polls; PIN with a correct prefix |
 
-Each row of the right-hand column is a test in \`tests/test_lock.c\`, \`tests/test_line_rx.c\` or \`tests/test_app.c\`. Trace it: \`test_latch_closes_after_timeout\` checks R2 at \`LOCK_UNLOCK_MS - 1\` (still open) and one millisecond later (closed).`,
+Each row of the right-hand column is a test in \`tests/test_lock.c\`, \`tests/test_line_rx.c\` or \`tests/test_app.c\`. You can trace one to see the link: \`test_latch_closes_after_timeout\` checks R2 at \`LOCK_UNLOCK_MS - 1\` (still open) and one millisecond later (closed). That is the boundary-value row for R2, 4999 ms against 5000 ms.`,
     {
       t: 'predict',
       q: 'Requirement R3 says "three consecutive wrong PINs". A developer tests: three wrong PINs → lockout. Passes. Which additional test is most likely to find a real bug?',
@@ -1528,35 +1538,35 @@ Each row of the right-hand column is a test in \`tests/test_lock.c\`, \`tests/te
         {
           t: 'Two wrong, one correct, LOCK, two wrong: must NOT lock out',
           ok: true,
-          why: 'This probes the word "consecutive". An implementation that never resets the counter on success passes the simple test and fails this one, locking out a legitimate user who mistyped twice last week.',
+          why: 'This test probes the word "consecutive". Suppose the implementation never resets the counter on success. It passes the simple test and fails this one, and in use it would lock out a legitimate user who mistyped twice last week.',
         },
         {
           t: 'Four wrong PINs in a row',
-          why: 'Useful, but after three the device is already in lockout; the fourth mostly re-tests that lockout ignores input.',
+          why: 'This is useful, but after three the device is already in lockout. The fourth mostly re-tests that lockout ignores input.',
         },
         {
           t: 'The same three wrong PINs again, to make sure the result is repeatable',
-          why: 'Repeating a passing deterministic test adds no information about untested behaviour.',
+          why: 'The test is deterministic and it already passed. Running it again tells you nothing about behaviour you have not tested yet.',
         },
         {
           t: 'One wrong PIN',
-          why: 'It checks that one failure does not lock out, which the three-PIN test already implies on its way there.',
+          why: 'This checks that one failure does not lock out. The three-PIN test already implies that on its way to three.',
         },
       ],
       reveal:
-        'It exists as `test_good_pin_resets_bad_count` in `tests/test_lock.c`. The habit: for each requirement, ask which *word* an implementation could plausibly get wrong, and test that word.',
+        'That test exists as `test_good_pin_resets_bad_count` in `tests/test_lock.c`. The habit to take from it: for each requirement, ask which *word* an implementation could plausibly get wrong, and then test that word.',
     },
     { t: 'widget', name: 'c-lab', props: clParseTests },
 
     `## A regression test for every bug
 
-When a bug is found, in the field, on the bench or by a sanitizer:
+Requirements give you the tests you can plan in advance. Bugs give you the rest. Whenever a bug is found, whether in the field, on the bench or by a sanitizer, follow the same three steps:
 
 1. **Reproduce it in a test first.** Write the smallest test that fails because of the bug. Run it and watch it fail. (A test you have never seen fail may be testing nothing.)
-2. **Fix the code.** The test passes.
+2. **Fix the code.** The test now passes.
 3. **Keep the test for ever.** It is now a *regression test*: if anyone reintroduces the bug, the build breaks that day.
 
-An example from the development of this section's code: the first version of the flood test in \`tests/test_app.c\` did this:
+Here's an example from the development of this section's code, and it has a twist. The first version of the flood test in \`tests/test_app.c\` did this:
 
 \`\`\`c
 for (int i = 0; i < 100; i++) app_on_rx_byte('x');   /* flood: FIFO holds 63 */
@@ -1572,17 +1582,25 @@ and \`make test\` reported:
 "
 \`\`\`
 
-The application was right and the test's assumption was wrong: the FIFO was still full when the \`'\\n'\` arrived, so the newline itself was dropped, the parser stayed in its discard state, and the following \`STATUS\` line was swallowed as the tail of the garbage. That is correct behaviour for drop-newest overflow, and it is exactly what a real device does when flooded. The fixed test drains the FIFO first, and the comment in the file records why.`,
+Here the application was right and the test's assumption was wrong. Let's follow what happened:
+
+1. The FIFO was still full when the \`'\\n'\` arrived, so the newline itself was dropped.
+2. With no newline, the parser stayed in its discard state.
+3. The following \`STATUS\` line was swallowed as the tail of the garbage.
+
+That is correct behaviour for drop-newest overflow, and it's exactly what a real device does when flooded. The fixed test drains the FIFO first, and the comment in the file records why.`,
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Tests that cannot fail',
-      md: `A test with no checks, a check on a value the test itself just set, or \`CHECK(result == result)\`. It adds a green line and no information. For every new test, break the code on purpose once (change \`>=\` to \`>\`) and confirm the test goes red. Techniques that do this systematically are called *mutation testing*.`,
+      md: `Some tests can't fail whatever the code does: a test with no checks, a check on a value the test itself just set, or \`CHECK(result == result)\`. A test like that adds a green line and no information.
+
+To guard against it, break the code on purpose once for every new test (change \`>=\` to \`>\`) and confirm the test goes red. Techniques that do this systematically are called *mutation testing*.`,
     },
 
     `## Hardware-in-the-loop, as an idea
 
-A HIL rig makes the *board* testable by a script. A host program (usually Python) flashes the firmware, drives the board's inputs, and checks its outputs:
+Everything so far has run on the host. For the lower levels of the pyramid you need the real board, and a **hardware-in-the-loop (HIL)** rig is what makes the *board* testable by a script. A host program (usually Python) flashes the firmware, drives the board's inputs, and checks its outputs:
 
 \`\`\`
   test script (PC) ── USB-serial ──► UART RX of device under test
@@ -1592,25 +1610,33 @@ A HIL rig makes the *board* testable by a script. A host program (usually Python
         └── logic analyser / ADC ◄────── latch pin, LED pin
 \`\`\`
 
-The test cases are the same ones as on the fake HAL ("send three wrong PINs, expect LOCKOUT, expect the LED pin high"), which is no coincidence: the fake-HAL tests are a model of the HIL tests with the physics removed. HIL then adds what only hardware has: real timing (is the latch pulse 5.00 s?), real electrical behaviour, and the HAL port itself.
+The test cases are the same ones you ran on the fake HAL ("send three wrong PINs, expect LOCKOUT, expect the LED pin high"). That's because the fake-HAL tests are a model of the HIL tests with the physics removed. HIL then adds what only hardware has: real timing (is the latch pulse 5.00 s?), real electrical behaviour, and the HAL port itself.
 
-Design the firmware to be HIL-friendly: a \`VERSION\` command so the rig knows what it is testing, deterministic responses, and no test-only back doors left in a release build. The security section shows what happens to debug commands that ship.`,
+You can design the firmware so a rig can test it well: give it a \`VERSION\` command so the rig knows what it is testing, make its responses deterministic, and leave no test-only back doors in a release build. The security section shows what happens to debug commands that ship.`,
     {
       t: 'callout',
       kind: 'decision',
       title: 'How much testing is enough?',
-      md: `There is no number. A workable policy: every requirement has at least one test; every boundary in the requirements has tests on both sides; every state/event pair that matters for safety or security has a test; every bug ever found has a regression test; and the whole suite runs under sanitizers on every commit in under a minute, so that nobody is tempted to skip it. Coverage tools (\`gcc --coverage\` with \`gcov\`) show which lines the tests never executed: untested lines are a fact worth knowing, while 100 % line coverage proves much less than it sounds.`,
+      md: `There is no number that answers this. Here is a policy you can work with:
+
+- every requirement has at least one test;
+- every boundary in the requirements has tests on both sides;
+- every state/event pair that matters for safety or security has a test;
+- every bug ever found has a regression test;
+- the whole suite runs under sanitizers on every commit in under a minute, so that nobody is tempted to skip it.
+
+Coverage tools (\`gcc --coverage\` with \`gcov\`) show which lines the tests never executed. Untested lines are a fact worth knowing. In the other direction, 100 % line coverage proves much less than it sounds.`,
     },
 
-    `## Harder application
+    `## Putting it together: add a feature test-first
 
-Add a feature test-first. New requirement **R5**: *a \`PIN\` command is refused with \`BUSY\` if it arrives less than 500 ms after the previous \`PIN\` command, whether that one was right or wrong; the refused attempt does not count as a wrong PIN.*
+Add a feature by writing its tests before its code. The new requirement is **R5**: *a \`PIN\` command is refused with \`BUSY\` if it arrives less than 500 ms after the previous \`PIN\` command, whether that one was right or wrong; the refused attempt does not count as a wrong PIN.*
 
-1. Before touching \`src/\`, add tests to \`examples/firmware-eng/tests/test_app.c\`. Derive them with the table above: at 499 ms, at 500 ms, the first PIN after boot, a refused attempt followed by a correct one, the counter wrap. Run \`make test\` and confirm they fail for the right reason.
+1. Before you touch \`src/\`, add tests to \`examples/firmware-eng/tests/test_app.c\`. Derive them with the table above: at 499 ms, at 500 ms, the first PIN after boot, a refused attempt followed by a correct one, the counter wrap. Run \`make test\` and confirm they fail for the right reason.
 2. Implement R5 in \`src/app.c\`. Where does the "time of last attempt" live, and how do you represent "there has been no attempt yet" without a magic timestamp that breaks at wrap?
 3. Run \`make test\` until everything passes, including all the old tests.
 
-On step 2's question: at boot \`hal_millis()\` is 0 and the "last attempt" variable is 0, so a naive implementation refuses the first PIN for the first 500 ms. A separate \`bool\` for "an attempt has been made" is cleaner than a special time value. Your test "the first PIN after boot is accepted" catches it.`,
+Here's the reasoning behind the question in step 2. At boot \`hal_millis()\` is 0 and the "last attempt" variable is 0, so a naive implementation refuses the first PIN for the first 500 ms. A separate \`bool\` for "an attempt has been made" is cleaner than a special time value. Your test "the first PIN after boot is accepted" catches this.`,
     {
       t: 'refs',
       items: [
@@ -1635,15 +1661,15 @@ On step 2's question: at boot \`hal_millis()\` is 0 and the "last attempt" varia
         {
           t: 'To prove the test detects the bug: one that passes before and after checks nothing',
           ok: true,
-          why: 'Only a red-then-green sequence demonstrates that the test is sensitive to the defect it was written for.',
+          why: 'You need to see the test go red and then green. That sequence is the only evidence that the test reacts to the defect it was written for.',
         },
         {
           t: 'Because test frameworks need to see one failing run before they will record a baseline',
-          why: 'Frameworks have no such rule. The reason is about evidence, not tooling.',
+          why: 'Frameworks have no such rule. The reason has to do with evidence about the test, and the tooling plays no part in it.',
         },
         {
           t: 'To measure, from red to green, how long the bug takes to fix',
-          why: 'Timing the fix is unrelated; the point is validating the test itself.',
+          why: 'How long the fix takes has nothing to do with it. The failing run is there to tell you something about the test itself.',
         },
       ],
     },
@@ -1654,19 +1680,19 @@ On step 2's question: at boot \`hal_millis()\` is 0 and the "last attempt" varia
         {
           t: '0, 1, 64, 65, and one mid-range value',
           ok: true,
-          why: 'Both boundaries are tested on both sides, plus one representative of the valid class. Off-by-one errors show up exactly at 0/1 and 64/65.',
+          why: 'This set tests both boundaries on both sides and adds one representative of the valid class. Off-by-one errors show up exactly at 0/1 and 64/65.',
         },
         {
           t: '10, 20, 30, 40, 50',
-          why: 'All five are from the middle of the same equivalence class and behave alike; neither edge is exercised.',
+          why: 'All five come from the middle of the same equivalence class, so they behave alike. Neither edge gets exercised.',
         },
         {
           t: 'Every value from 1 to 64, so that nothing in the range is missed',
-          why: 'Thorough inside the valid range but never tries an invalid length, which is where missing checks hide.',
+          why: 'This is thorough inside the valid range, but it never tries an invalid length, and that is where missing checks hide.',
         },
         {
           t: 'A random value each run',
-          why: 'Random inputs rarely hit the exact boundaries and make failures hard to reproduce.',
+          why: 'Random inputs rarely land on the exact boundaries, and when one does fail you will have trouble reproducing it.',
         },
       ],
     },
@@ -1677,19 +1703,19 @@ On step 2's question: at boot \`hal_millis()\` is 0 and the "last attempt" varia
         {
           t: 'The real UART driver configures the wrong baud-rate divisor',
           ok: true,
-          why: 'The fake replaces the driver entirely, so nothing in the port is executed. Only a test with the real hardware, or a faithful simulator, runs that code.',
+          why: 'The fake replaces the driver entirely, so none of the code in the port runs. Only a test on the real hardware, or on a faithful simulator, executes that code.',
         },
         {
           t: 'The lock opens for a correct PIN during lockout',
-          why: 'That is pure logic above the HAL and is exactly what fake-HAL tests exercise.',
+          why: 'That is pure logic above the HAL, which is exactly what fake-HAL tests exercise.',
         },
         {
           t: 'A 25-character line overflows the line buffer',
-          why: 'A parser overflow reproduces on the host, where a sanitizer reports it immediately.',
+          why: 'A parser overflow reproduces on the host, and a sanitizer there reports it immediately.',
         },
         {
           t: 'The relock timeout fails when the millisecond counter wraps',
-          why: "The fake's controllable clock makes this easy to test on the host.",
+          why: 'The fake has a clock that the test controls, so this is easy to test on the host.',
         },
       ],
     },
@@ -1700,15 +1726,15 @@ On step 2's question: at boot \`hal_millis()\` is 0 and the "last attempt" varia
         {
           t: 'To turn silent memory and undefined-behaviour errors into immediate, located failures',
           ok: true,
-          why: 'Many such errors produce correct-looking output. Instrumentation checks every access and operation and reports the exact line.',
+          why: 'Many of these errors produce output that looks correct. The instrumentation checks every access and operation, and it reports the exact line.',
         },
         {
           t: 'To make the tests run faster, since instrumented code skips redundant checks',
-          why: 'Sanitizers slow execution and use more memory; they are used for the checking, not speed.',
+          why: 'Sanitizers slow the program down and use more memory. You accept that cost for the checking they do.',
         },
         {
           t: 'To measure which lines of the code the tests execute',
-          why: 'Coverage is a different instrument (`--coverage`/gcov). Sanitizers detect errors, not which lines ran.',
+          why: 'Measuring which lines ran is the job of a different tool (`--coverage`/gcov). Sanitizers do not record that.',
         },
       ],
     },
@@ -1719,15 +1745,15 @@ On step 2's question: at boot \`hal_millis()\` is 0 and the "last attempt" varia
         {
           t: '"The latch output stays high for 5 s ± 1 % after a valid command"',
           ok: true,
-          why: 'Real timing and pin behaviour exist only on hardware. A fake HAL can check the logic of the timeout but not what the pin physically does.',
+          why: 'Real timing and pin behaviour only exist on hardware. A fake HAL can check the logic of the timeout, but it cannot tell you what the pin physically does.',
         },
         {
           t: '"A PIN of the wrong length is rejected and counted as a wrong attempt"',
-          why: 'Pure input validation is checked faster and more precisely by a host unit test.',
+          why: 'This is pure input validation, and a host unit test checks it faster and more precisely.',
         },
         {
           t: '"The checksum function returns 0x26 for the bytes a, b, c"',
-          why: 'A deterministic computation needs no board at all.',
+          why: 'This is a deterministic computation, so you do not need a board at all to check it.',
         },
       ],
     },
@@ -1738,15 +1764,15 @@ On step 2's question: at boot \`hal_millis()\` is 0 and the "last attempt" varia
         {
           t: 'Every line ran at least once; not that the results were checked or that all inputs were tried',
           ok: true,
-          why: 'Coverage measures execution, not verification. A line can run in a test that asserts nothing, and a line can be correct for the tested inputs and wrong for others.',
+          why: 'Coverage tells you a line was executed. It does not tell you anyone verified the result. A line can run in a test that asserts nothing, and a line can be correct for the tested inputs and wrong for others.',
         },
         {
           t: 'The code has no remaining bugs on any path the tests can reach',
-          why: 'Executing a line with one input says nothing about its behaviour with others, such as boundary values.',
+          why: 'Running a line with one input tells you nothing about how it behaves with other inputs, such as boundary values.',
         },
         {
           t: 'Every requirement has been implemented and has at least one test that exercises it',
-          why: 'Coverage is measured against code, not requirements. A requirement that was never implemented has no lines to cover.',
+          why: 'Coverage is measured against the code that exists. A requirement that was never implemented has no lines to cover, so coverage cannot see that it is missing.',
         },
       ],
     },

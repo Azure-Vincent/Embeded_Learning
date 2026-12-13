@@ -208,7 +208,7 @@ Read the exact wording at [rules.ectf.mitre.org/2026/specs/security_reqs.html](h
       t: 'callout',
       kind: 'security',
       title: 'How you detect a missing or stale threat model',
-      md: 'Ask three questions in a design review. Can anyone point to the document? Does it mention every connector, header and radio on the current board revision? Does each mitigation have a named test that exists in the test plan? A "no" to any of them is the finding. The verification of a threat model is the test list it generates: if a row has no test, you do not know whether its mitigation works.',
+      md: `In a design review, ask three questions. Can anyone point to the document? Does it mention every connector, header and radio on the current board revision? Does each mitigation have a named test that exists in the test plan? If the answer to any of them is "no", that is your finding. You verify a threat model through the test list it generates: if a row has no test, you don't know whether its mitigation works.`,
     },
   ],
   quiz: [
@@ -219,15 +219,15 @@ Read the exact wording at [rules.ectf.mitre.org/2026/specs/security_reqs.html](h
         {
           t: 'It names a mechanism, not what must be protected or from whom',
           ok: true,
-          why: 'A requirement must state an outcome ("X must not be readable by an adversary with Y access"). Only then can you judge whether a cipher, and which use of it, achieves it.',
+          why: `A requirement has to state an outcome ("X must not be readable by an adversary with Y access"). Only once you have that can you judge whether a cipher, and which use of it, achieves the outcome.`,
         },
         {
           t: 'AES-256 is too slow for a battery-powered microcontroller, so the requirement cannot be met in practice',
-          why: 'Many microcontrollers have AES hardware and software AES is practical on small cores. Speed is not what makes the statement a poor requirement.',
+          why: `Many microcontrollers have AES hardware, and software AES is practical on small cores. Speed isn't what makes this statement a poor requirement.`,
         },
         {
           t: 'It should say AES-128, the standard choice for embedded devices',
-          why: 'Changing the key size leaves the same gap: nothing says what is encrypted, where the key lives or what threat is addressed.',
+          why: `If you change the key size, the same gap is still there: nothing says what is encrypted, where the key lives or which threat is being addressed.`,
         },
       ],
     },
@@ -238,19 +238,19 @@ Read the exact wording at [rules.ectf.mitre.org/2026/specs/security_reqs.html](h
         {
           t: 'A single pairing secret shared by all units is stored in the firmware image, readable from any one unit',
           ok: true,
-          why: 'One extraction on the purchased unit compromises the whole fleet. Scale of impact dominates.',
+          why: `The adversary extracts it once, from the unit they bought, and the whole fleet is compromised. When you rank findings, scale of impact dominates.`,
         },
         {
           t: 'The device can be reset by removing the battery',
-          why: 'Power cycling is expected behaviour. It only becomes a threat if some security state is lost on reset, which has not been shown.',
+          why: `Power cycling is expected behaviour. It only becomes a threat if some security state is lost on reset, and nothing here shows that it is.`,
         },
         {
           t: "A per-device key can be read out of that unit's RAM with a debug probe in a few minutes",
-          why: 'That is a real finding, but its impact stops at the unit the adversary already owns. It ranks below anything that transfers to other units.',
+          why: `That's a real finding, but its impact stops at the unit the adversary already owns. It ranks below anything that transfers to other units.`,
         },
         {
           t: 'The enclosure has no tamper-evident seal',
-          why: 'A seal tells the owner a unit was opened. The adversary here opens their own unit, where evidence of opening changes nothing.',
+          why: `A seal tells the owner that a unit was opened. This adversary opens their own unit, where evidence of opening changes nothing.`,
         },
       ],
     },
@@ -261,15 +261,15 @@ Read the exact wording at [rules.ectf.mitre.org/2026/specs/security_reqs.html](h
         {
           t: 'Disturbing them can make the CPU misexecute an instruction that a security decision rests on',
           ok: true,
-          why: 'They are a channel of physical influence. Listing them forces the question "what happens if this one check misbehaves?" during design.',
+          why: `They are a channel of physical influence. Putting them on the list forces you to ask "what happens if this one check misbehaves?" while you're still designing.`,
         },
         {
           t: 'Firmware updates are often delivered over the power line',
-          why: 'Power-line communication exists in some products, but that would make it a data interface listed under the update channel. The reason these inputs are listed applies to every MCU.',
+          why: `Power-line communication does exist in some products, but that would make it a data interface, and you'd list it under the update channel. The reason these inputs are on the list applies to every MCU.`,
         },
         {
           t: 'They are listed so that brown-out resets are handled gracefully and no state is corrupted when the battery sags',
-          why: 'Brown-out handling is a reliability concern. The inventory is about what an adversary can influence deliberately.',
+          why: `Brown-out handling is a reliability concern. The inventory is about what an adversary can influence on purpose.`,
         },
       ],
     },
@@ -280,15 +280,15 @@ Read the exact wording at [rules.ectf.mitre.org/2026/specs/security_reqs.html](h
         {
           t: 'You do not know that the mitigation works, or that it is switched on',
           ok: true,
-          why: 'An untested mitigation is an assumption. Many field failures are mechanisms that existed in the SDK but were never switched on in the shipped configuration.',
+          why: `A mitigation you haven't tested is an assumption. Many field failures are mechanisms that existed in the SDK but were never switched on in the shipped configuration.`,
         },
         {
           t: 'Nothing: a mitigation that is a standard, vendor-tested SDK feature needs no test of your own',
-          why: 'Standard features are exactly the ones that get left in their default, often disabled, state. A feature being available is different from it being active on the shipped unit.',
+          why: `Standard features are exactly the ones that get left in their default state, and the default is often disabled. A feature being available is different from it being active on the unit you ship.`,
         },
         {
           t: 'The threat should be deleted from the table',
-          why: 'The threat still exists whether or not you have a test for it. Removing the row hides the gap instead of closing it.',
+          why: `The threat still exists whether or not you have a test for it. If you remove the row, you hide the gap instead of closing it.`,
         },
       ],
     },
@@ -299,15 +299,15 @@ Read the exact wording at [rules.ectf.mitre.org/2026/specs/security_reqs.html](h
         {
           t: 'Write down assets and adversaries; if modified firmware harms no asset, record that secure boot is not required',
           ok: true,
-          why: 'A threat model can conclude that a mechanism is unnecessary. Recording the reasoning is what makes the decision reviewable later when the product gains a radio.',
+          why: `A threat model is allowed to conclude that a mechanism is unnecessary. Because you recorded the reasoning, someone can review the decision later, when the product gains a radio.`,
         },
         {
           t: 'Add both anyway: they cost nothing extra in the SDK, and more security is always better',
-          why: 'Each mechanism adds cost, factory steps and ways to brick units. Without an asset it protects, that cost buys nothing.',
+          why: `Each mechanism adds cost, factory steps and ways to brick units. If there's no asset for it to protect, that cost buys nothing.`,
         },
         {
           t: 'Refuse without discussion: toys are never attacked, so the review time is better spent elsewhere',
-          why: 'Product category does not decide it; assets do. A toy with a microphone and Wi-Fi would have a very different answer.',
+          why: `The product category doesn't decide this. The assets do. A toy with a microphone and Wi-Fi would get a very different answer.`,
         },
       ],
     },
@@ -318,15 +318,15 @@ Read the exact wording at [rules.ectf.mitre.org/2026/specs/security_reqs.html](h
         {
           t: 'A bus between two chips on one board is a boundary if the adversary has physical access',
           ok: true,
-          why: "With physical access, on-board traces can be probed and driven. Whether two chips trust each other's traffic must then be a deliberate decision.",
+          why: `With physical access, the adversary can probe and drive the traces on the board. Whether two chips trust each other's traffic then has to be a decision you make deliberately.`,
         },
         {
           t: 'Trust boundaries exist only where the device connects to a network or radio, because that is where outside data arrives',
-          why: 'This software-centric view misses debug ports, removable storage and on-board buses, which are the first things examined on a unit an adversary owns.',
+          why: `That's the software-centric view. It misses debug ports, removable storage and on-board buses, which are the first things examined on a unit an adversary owns.`,
         },
         {
           t: 'Everything inside the enclosure is on the trusted side',
-          why: "An enclosure delays access; it does not prevent it for anyone who owns the unit. The boundary follows the adversary's stated capability.",
+          why: `An enclosure delays access. It doesn't prevent access for anyone who owns the unit. The boundary follows the capability you stated for the adversary.`,
         },
       ],
     },
@@ -337,19 +337,22 @@ const cryptoBlocks: Lesson = {
   id: 'sec-a-crypto-blocks',
   title: 'Cryptographic building blocks for firmware engineers',
   minutes: 60,
-  summary:
-    'Hashes, MACs, signatures and authenticated encryption: what each one guarantees, what it does not, and the conditions under which the guarantee holds.',
+  summary: `Hashes, MACs, signatures and authenticated encryption: what each one guarantees, what it doesn't, and the conditions that have to hold for the guarantee to be real.`,
   skills: ['sec-a-crypto-choose', 'sec-a-secure-c'],
   blocks: [
     `## Why the choice of primitive matters
 
-A cryptographic primitive is a building block such as a hash, a MAC, a signature or a cipher. Each one gives a specific guarantee under specific conditions, and none gives every guarantee. Almost every cryptographic failure in embedded products has the same shape: a primitive is used for a guarantee it does not give.
+Picture a bootloader that accepts firmware images over UART. It refuses any image whose trailing CRC-32 doesn't match. Is that bootloader protected against tampering?
 
-For example, a bootloader that accepts firmware images over UART and refuses any image whose trailing CRC-32 does not match is not protected against tampering. Anyone who changes the image can recompute the CRC, because computing it needs no secret. The check detects a flipped bit on a noisy cable and cannot detect a deliberate change.
+It isn't. Anyone who changes the image can recompute the CRC, because computing a CRC needs no secret. The check detects a bit flipped by a noisy cable, and it cannot detect a deliberate change.
 
-This lesson is a map of which primitive gives which guarantee. You will not implement any of them. You will learn to choose and to state the conditions each one needs.`,
+That mistake has a general shape. A **cryptographic primitive** is a building block such as a hash, a MAC, a signature or a cipher. Each one gives a specific guarantee under specific conditions, and none of them gives every guarantee. Almost every cryptographic failure in embedded products comes down to a primitive being used for a guarantee it doesn't give.
 
-    `## Four guarantees
+So this lesson is a map of which primitive gives which guarantee. You won't implement any of them. You'll learn to choose between them and to state the conditions each one needs.`,
+
+    `## The four guarantees you can ask for
+
+Before we look at any primitive, we need names for what you might want from one. There are four.
 
 | Guarantee | Meaning | Example requirement |
 |---|---|---|
@@ -358,72 +361,95 @@ This lesson is a map of which primitive gives which guarantee. You will not impl
 | **Authenticity** | The data was produced by a holder of a specific key | Only the vendor can produce firmware the device will run |
 | **Freshness** | The data is not an old valid message sent again | A recorded "unlock" must not work twice |
 
-No single primitive gives all four. Freshness is never given by a primitive at all; it comes from protocol design (counters, nonces, timestamps) and is covered with replay defences in the other half of this section.`,
+No single primitive gives you all four. Freshness is never given by a primitive at all. It comes from how you design the protocol (counters, nonces, timestamps), and we cover it with replay defences in the other half of this section.
 
-    `## Hash functions
+With those four names in hand, let's go through the primitives one at a time and ask of each: what does it give, what does it not give, and under what conditions?`,
 
-A cryptographic hash such as SHA-256 (specified in FIPS 180-4) takes any number of bytes and returns a fixed-size digest, 32 bytes for SHA-256. Three properties matter: you cannot find an input for a given digest (*preimage resistance*), you cannot find a second input matching a given input's digest (*second-preimage resistance*), and you cannot find any two inputs that collide (*collision resistance*). Collisions are the cheapest of the three to look for: by the birthday effect a collision in an n-bit digest takes about 2^(n/2) attempts, so SHA-256 gives about 128 bits of collision resistance, not 256.
+    `## Hash functions: a fingerprint with no key
 
-**How it works at the level you need:** the message is padded and cut into 64-byte blocks. A 256-bit internal state is mixed with each block through 64 rounds of additions, rotations and bitwise functions. Changing one input bit changes about half the output bits. Microcontrollers with a SHA accelerator do the rounds in hardware; you feed blocks into a register interface or call the vendor driver.
+A **cryptographic hash** takes any number of bytes and returns a fixed-size value called a **digest**. SHA-256, which is specified in FIPS 180-4, returns 32 bytes.
 
-**What it gives:** a compact fingerprint. If you already hold a trusted digest, you can check that data matches it.
+Three properties make a hash useful, and each has a name:
 
-**What it does not give:** authenticity. There is no key. If the adversary can replace the data and the digest together, a hash proves nothing. A hash is the first step inside signatures and MACs, not a substitute for them.`,
+- **Preimage resistance:** given a digest, you can't find an input that produces it.
+- **Second-preimage resistance:** given one input, you can't find a second input with the same digest.
+- **Collision resistance:** you can't find any two inputs that collide, meaning they share a digest.
+
+Collisions are the cheapest of the three to look for. The reason is the birthday effect: in an n-bit digest, a collision takes about 2^(n/2) attempts to find. So SHA-256 gives about 128 bits of collision resistance, not 256.
+
+**How it works, at the level you need.** The message is padded and cut into 64-byte blocks. A 256-bit internal state is mixed with each block in turn, through 64 rounds of additions, rotations and bitwise functions. The mixing is thorough enough that changing one input bit changes about half the output bits. On a microcontroller with a SHA accelerator, the rounds are done in hardware, and you feed blocks into a register interface or call the vendor driver.
+
+**What it gives you.** A compact fingerprint. If you already hold a digest you trust, you can check that some data matches it.
+
+**What it doesn't give you.** Authenticity. There is no key anywhere in a hash. If the adversary can replace the data and the digest together, the hash proves nothing. You'll find a hash as the first step inside signatures and MACs, but it can't stand in for either of them.`,
 
     {
       t: 'widget',
       name: 'crypto-lab',
       props: { tab: 'hash' },
       title: 'SHA-256: change one character',
-      caption:
-        'Change a single character of the input and count how many output bits change. Then ask yourself: could an adversary who edits the input also produce the new digest?',
+      caption: `Change a single character of the input and count how many output bits change. Then ask yourself this: could an adversary who edits the input also produce the new digest?`,
     },
 
     `## Symmetric and asymmetric keys
 
-**Symmetric** algorithms (AES, HMAC) use one secret key shared by both parties. They are fast and small. The cost is in the trust model: every party that can *check* can also *create*. If a device holds the key that verifies firmware MACs, a key extracted from one device can produce firmware for all of them.
+A hash has no key, which is why it can't tell you who produced something. The remaining primitives all use keys, and keys come in two kinds. The difference between them decides most of the design choices that follow.
 
-**Asymmetric** algorithms (RSA, ECDSA, defined in FIPS 186-5) use a key pair. The private key signs; the public key verifies. A device that holds only the public key can check a signature but cannot make one, so extracting everything from a device gives the adversary nothing that signs firmware. The cost is size and time: verification of an RSA-3072 or ECDSA P-256 signature takes much longer than a MAC on a small core, which is acceptable once per boot or per update and not per packet.
+**Symmetric** algorithms (AES, HMAC) use one secret key that both parties share. They're fast and small. What you pay for that is in the trust model: every party that can *check* can also *create*. Think about what that means for firmware. If a device holds the key that verifies firmware MACs, then a key extracted from one device can produce firmware for all of them.
 
-The usual division of labour follows from this: asymmetric signatures for things one party produces and many verify (firmware, certificates); symmetric MACs and AEAD for traffic between parties that already share a key; asymmetric key agreement (ECDH) to establish that shared key in the first place.`,
+**Asymmetric** algorithms (RSA and ECDSA, defined in FIPS 186-5) use a key pair. The private key signs, and the public key verifies. A device that holds only the public key can check a signature but can't make one. So an adversary who extracts everything from a device gets nothing that signs firmware.
 
-    `## MACs
+The price of asymmetric algorithms is size and time. Verifying an RSA-3072 or ECDSA P-256 signature takes much longer than a MAC on a small core. That's acceptable once per boot or once per update. It isn't acceptable per packet.
 
-A message authentication code is a tag computed from a message and a secret key. HMAC-SHA-256 is the standard construction from a hash; AES-CMAC is the standard one from a block cipher.
+The usual division of labour follows from all this:
 
-**What it gives:** integrity and authenticity between holders of the key.
+- Asymmetric signatures for things that one party produces and many verify (firmware, certificates).
+- Symmetric MACs and AEAD for traffic between parties that already share a key.
+- Asymmetric key agreement (ECDH) to establish that shared key in the first place.`,
 
-**What it does not give:** confidentiality (the message is in the clear), freshness (an old message with its old tag verifies again), or non-repudiation (either key holder could have made the tag).
+    `## MACs: authenticity between two key holders
 
-**Conditions:** the key is secret and random; the tag is compared in constant time; the tag is not truncated below what the design analysed; the same key is not reused for a different purpose.
+A **message authentication code**, or MAC, is a tag computed from a message and a secret key. The receiver recomputes the tag with the same key and checks that it matches. HMAC-SHA-256 is the standard way to build a MAC from a hash, and AES-CMAC is the standard way to build one from a block cipher.
 
-A common wrong construction is \`hash(key || message)\`. With SHA-256 this allows *length extension*: given the digest, an adversary can compute a valid digest for the message with extra bytes appended, without knowing the key. HMAC exists to avoid that. Use HMAC from a library; do not build your own keyed hash.`,
+**What it gives you.** Integrity and authenticity between the holders of the key.
+
+**What it doesn't give you.** Three things:
+
+- Confidentiality, because the message is in the clear.
+- Freshness, because an old message with its old tag verifies again.
+- Non-repudiation, because either key holder could have made the tag.
+
+**The conditions.** The key is secret and random. The tag is compared in constant time (we'll write that comparison later in this lesson). The tag isn't truncated below the length the design analysed. And the same key isn't reused for a different purpose.
+
+There's a common wrong way to build a keyed hash: \`hash(key || message)\`. With SHA-256 this allows an attack called *length extension*. Given the digest, an adversary can compute a valid digest for the message with extra bytes appended, without knowing the key. HMAC exists to avoid that. Use HMAC from a library, and don't build your own keyed hash.`,
 
     {
       t: 'widget',
       name: 'crypto-lab',
       props: { tab: 'hmac' },
       title: 'HMAC: verify, then tamper',
-      caption: 'Compute a tag, change the message, verify again. Then change the key by one character.',
+      caption: `Compute a tag, change the message, and verify again. Then change the key by one character and see what happens to the tag.`,
     },
 
-    `## Digital signatures
+    `## Digital signatures: one signer, many verifiers
 
-A signature scheme has three operations: generate a key pair, sign with the private key, verify with the public key. In practice the signer hashes the message and signs the digest.
+A MAC works when both ends can be trusted with the key. Firmware is different, because the verifier is a device that can be bought and taken apart. That's the job for a **digital signature**.
 
-**What it gives:** integrity and authenticity, verifiable by anyone with the public key, with no ability for the verifier to forge.
+A signature scheme has three operations: generate a key pair, sign with the private key, and verify with the public key. In practice the signer hashes the message and signs the digest.
 
-**What it does not give:** confidentiality, freshness, or any statement that the signed thing is *good*. A signature on a vulnerable firmware version from last year is still valid. That gap is what anti-rollback closes later in this section.
+**What it gives you.** Integrity and authenticity that anyone with the public key can verify, and the verifier gets no ability to forge.
 
-**Conditions:**
+**What it doesn't give you.** Confidentiality, freshness, or any statement that the signed thing is *good*. A signature on a vulnerable firmware version from last year is still valid. That gap is what anti-rollback closes later in this section.
+
+**The conditions:**
 - The private key never leaves a controlled signing environment.
-- The device's copy of the public key (or its digest) cannot be replaced by the adversary. A verifier that reads its trusted key from writable flash is verifying against whatever the adversary wrote there.
-- ECDSA needs a fresh, unpredictable per-signature random value. If that value repeats or is predictable, the private key can be computed from the signatures. Use a library that derives it deterministically or from a proper [[DRBG]]. This matters for devices that sign; devices that only verify are not exposed to it.
-- The whole signed range is covered, including version fields and lengths in the header.
+- The adversary can't replace the device's copy of the public key (or its digest). A verifier that reads its trusted key from writable flash is verifying against whatever the adversary wrote there.
+- ECDSA needs a fresh, unpredictable random value for every signature. If that value repeats or can be predicted, the private key can be computed from the signatures. Use a library that derives the value deterministically or takes it from a proper [[DRBG]]. This matters for devices that sign. Devices that only verify aren't exposed to it.
+- The signature covers the whole signed range, including version fields and lengths in the header.
 
-### RSA-PSS or ECDSA
+### Choosing between RSA-PSS and ECDSA
 
-These are the two signature schemes you will meet in boot ROMs. At the sizes below they are rated at about the same strength (roughly 128 bits; see the size table later in this lesson), and they differ in everything else.
+These are the two signature schemes you'll meet in boot ROMs. At the sizes below they're rated at about the same strength (roughly 128 bits; see the size table later in this lesson). They differ in everything else.
 
 | | RSA-3072 with PSS padding | ECDSA on curve P-256 |
 |---|---|---|

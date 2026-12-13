@@ -171,8 +171,7 @@ Let's take \`fw.elf\` apart one tool at a time, starting from the outside and wo
         t: 'code',
         lang: 'text',
         status: 'host-tested',
-        caption:
-          'readelf -h fw.elf (trimmed). On firmware you would run arm-none-eabi-readelf -h firmware.elf.',
+        caption: 'readelf -h fw.elf (trimmed). On firmware you would run arm-none-eabi-readelf -h firmware.elf.',
         code: String.raw`  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00
   Class:                             ELF64
   Data:                              2's complement, little endian
@@ -507,7 +506,7 @@ For real work, don't decode this by hand. Use the tool that defines the format: 
         choices: [
           {
             t: 'Both grow by about 4096 bytes, because every variable needs storage in the image',
-            why: 'This assumes every variable needs bytes in the image. Storage that starts out as zeros doesn\'t: the file only records how big it is.',
+            why: "This assumes every variable needs bytes in the image. Storage that starts out as zeros doesn't: the file only records how big it is.",
           },
           {
             t: 'The .bin is essentially unchanged; RAM use grows by 4096 bytes',
@@ -516,7 +515,7 @@ For real work, don't decode this by hand. Use the tool that defines the format: 
           },
           {
             t: 'The .bin grows by 4096 bytes; RAM use is unchanged',
-            why: 'That\'s how a large `const` table would behave, because it lives in flash. This array is writable, so it has to live in RAM.',
+            why: "That's how a large `const` table would behave, because it lives in flash. This array is writable, so it has to live in RAM.",
           },
         ],
         reveal: `Now change it to \`static uint8_t log_buffer[4096] = {1};\` and think about what happens.
@@ -1976,15 +1975,15 @@ An analysis in this form has two uses. You can put it straight into a design doc
           {
             t: 'A monotonic version value that the attacker cannot rewind or erase',
             ok: true,
-            why: 'An old release is still validly signed. Only a record of the minimum acceptable version can reject it.',
+            why: `An old release still has a valid signature. The only thing that can reject it is a record of the minimum acceptable version.`,
           },
           {
             t: 'A longer signing key, so old signatures stop verifying',
-            why: 'Key length affects forgery resistance. An old genuine image needs no forgery.',
+            why: `Key length makes forgery harder. An old genuine image doesn't need forging.`,
           },
           {
             t: 'Encrypting the firmware, so old images cannot be replayed',
-            why: 'Encryption hides contents. An old encrypted, signed image would still be accepted.',
+            why: `Encryption hides what's in the image. An old image that is encrypted and signed would still be accepted.`,
           },
         ],
       },
@@ -1995,15 +1994,15 @@ An analysis in this form has two uses. You can put it straight into a design doc
           {
             t: 'A bootloader at address 0 runs first and hands over to your image',
             ok: true,
-            why: 'The core takes its reset vector from the start of flash, which the bootloader occupies. Your image is entered by that bootloader.',
+            why: `The core takes its reset vector from the start of flash, and the bootloader occupies that. So your image only runs when that bootloader enters it.`,
           },
           {
             t: 'The core reads its reset vector from 0x6000 on this chip instead of from 0',
-            why: 'A Cortex-M0+ takes its initial vectors from the start of the vector table at reset, which is address 0 here. The linker script places the bootloader there.',
+            why: `At reset a Cortex-M0+ takes its initial vectors from the start of the vector table, which is address 0 here. The linker script puts something other than your image there.`,
           },
           {
             t: 'Nothing: the offset is only a linker convention',
-            why: 'The offset reflects real flash contents. Code linked for 0x6000 that was placed at 0 would have every absolute address wrong.',
+            why: `The offset reflects what is really in flash. If code linked for 0x6000 were placed at 0, every absolute address in it would be wrong.`,
           },
         ],
       },
@@ -2014,110 +2013,119 @@ An analysis in this form has two uses. You can put it straight into a design doc
 const glossary: GlossaryTerm[] = [
   {
     term: 'ELF',
-    def: 'Executable and Linkable Format: the build output that holds code, data, load addresses, symbols and debug information.',
+    def: 'Executable and Linkable Format. It is the build output that holds everything about your program: code, data, load addresses, symbols and debug information.',
   },
   {
     term: 'Section',
-    def: 'A named region of an ELF (`.text`, `.rodata`, `.data`, `.bss`, debug sections) used by the linker and debugger.',
+    def: 'A named region of an ELF, such as `.text`, `.rodata`, `.data`, `.bss` or one of the debug sections. Sections are the view of the file that the linker and debugger use.',
   },
   {
     term: 'Segment (program header)',
-    def: "A loader's view of an ELF: bytes at a file offset to be placed at a memory address. A segment may contain several sections.",
+    def: "A loader's view of an ELF. Each segment says which bytes, at which file offset, are to be placed at which memory address. One segment may contain several sections.",
   },
   {
     term: '.bss',
-    def: 'The section for zero-initialised writable data. It has a size and a RAM address but no bytes in the image.',
+    def: 'The section for writable data that starts out as zero. It has a size and a RAM address but no bytes in the image, because the startup code clears that RAM instead.',
   },
   {
     term: 'LMA and VMA',
-    def: 'Load address and run (virtual) address of a section. For `.data` in firmware, the LMA is in flash and the VMA in RAM.',
+    def: 'The load address and the run (virtual) address of a section: where its bytes are stored, and where the code expects to find them. For `.data` in firmware, the LMA is in flash and the VMA is in RAM.',
   },
   {
     term: 'Symbol table',
-    def: 'The ELF table that maps names to addresses and sizes. Removed by `strip`; never present on the device.',
+    def: 'The ELF table that maps names to addresses and sizes. `strip` removes it, and it is never present on the device.',
   },
-  { term: 'DWARF', def: 'The debug-information format in ELF files: source lines, types and variable locations.' },
+  {
+    term: 'DWARF',
+    def: 'The debug-information format in ELF files. It records source lines, types and where variables are kept, which is what lets a debugger show you your own code.',
+  },
   {
     term: 'Raw binary (.bin)',
-    def: 'The bytes of an image in address order with no addresses or metadata. Must be flashed at the address it was linked for.',
+    def: 'The bytes of an image in address order, with no addresses or metadata. Because it carries no address, you must flash it at the address it was linked for.',
   },
   {
     term: 'Intel HEX',
-    def: 'A text format of records, each with a length, address, type, data and a checksum that makes the record sum to zero.',
+    def: 'A text format made of records. Each record has a length, an address, a type, some data, and a checksum chosen so that the bytes of the record sum to zero.',
   },
   {
     term: 'S-record',
-    def: "Motorola's text firmware format, similar in purpose to Intel HEX, with record types S0–S9.",
+    def: "Motorola's text firmware format. It does the same job as Intel HEX, with record types S0 to S9.",
   },
   {
     term: 'objcopy',
-    def: 'The binutils tool that converts between object formats, for example ELF to raw binary or Intel HEX.',
+    def: 'The binutils tool that converts between object formats. You use it, for example, to turn an ELF into a raw binary or an Intel HEX file.',
   },
   {
     term: 'ESP32 application image',
-    def: "Espressif's boot format: a header starting with 0xE9, load segments, a checksum and an optional SHA-256, produced from the ELF by esptool.",
+    def: "Espressif's boot format, which esptool produces from the ELF. It has a header starting with 0xE9, then load segments, a checksum and an optional SHA-256.",
   },
   {
     term: 'Partition table',
-    def: 'On ESP-IDF systems, a table (default offset 0x8000) listing the flash regions for applications and data.',
+    def: 'On ESP-IDF systems, a table (at default offset 0x8000) that lists the flash regions for applications and data.',
   },
-  { term: 'Date code', def: 'A marking on an IC package giving its manufacture date, commonly as YYWW.' },
-  { term: 'JEDEC ID', def: 'The manufacturer, type and capacity bytes an SPI flash returns to command 0x9F.' },
+  {
+    term: 'Date code',
+    def: 'A marking on an IC package that gives the date the chip was made, commonly written as YYWW (year and week).',
+  },
+  {
+    term: 'JEDEC ID',
+    def: 'The three bytes an SPI flash returns when you send it command 0x9F: manufacturer, type and capacity.',
+  },
   {
     term: 'Readout protection',
-    def: 'A chip configuration that prevents flash being read through the debug port or bootloader. Names and semantics differ per vendor.',
+    def: 'A chip configuration that stops flash being read through the debug port or bootloader. Its name and its exact meaning differ from vendor to vendor.',
   },
   {
     term: 'NONMAIN',
-    def: 'The MSPM0 configuration memory holding boot (BCR) and bootstrap-loader (BSL) settings, including debug access policy.',
+    def: 'The configuration memory of an MSPM0. It holds the boot (BCR) and bootstrap-loader (BSL) settings, including the debug access policy.',
   },
   {
     term: 'eFuse',
-    def: 'One-time-programmable bits in a chip. Espressif chips use them for keys and irreversible security settings.',
+    def: 'Bits in a chip that can be programmed once and never changed back. Espressif chips use them for keys and for irreversible security settings.',
   },
   {
     term: 'Flash encryption',
-    def: 'Transparent encryption of external flash contents with a key held in the processor, so a raw read yields ciphertext.',
+    def: 'Transparent encryption of the contents of external flash, with a key held in the processor. Because of it, a raw read of the flash chip yields ciphertext.',
   },
   {
     term: 'Vector table',
-    def: 'The table of exception handler addresses at the start of a Cortex-M image. Entry 0 is the initial stack pointer, entry 1 the reset handler.',
+    def: 'The table of exception handler addresses at the start of a Cortex-M image. Entry 0 is the initial stack pointer and entry 1 is the reset handler.',
   },
   {
     term: 'Thumb bit',
-    def: 'Bit 0 of a Cortex-M code address. It is set in every valid function pointer and vector and is not part of the address.',
+    def: 'Bit 0 of a Cortex-M code address. It is set in every valid function pointer and vector, and it is not part of the address, so you clear it to find where the code is.',
   },
   {
     term: 'Literal pool',
-    def: 'A block of constants placed after a Thumb function and loaded PC-relative. Data embedded in the code region.',
+    def: 'A block of constants that the compiler places after a Thumb function, and that the function loads PC-relative. It is data sitting inside the code region.',
   },
   {
     term: 'Entropy (of data)',
-    def: 'A measure of how random bytes look. Compressed and encrypted regions are near the maximum; code and text are lower.',
+    def: 'A measure of how random bytes look. Compressed and encrypted regions are near the maximum, and code and text are lower.',
   },
   {
     term: 'Cross-reference',
-    def: 'A record in a disassembler of which code refers to a given address. The main navigation tool in reverse engineering.',
+    def: 'A record, kept by a disassembler, of which code refers to a given address. It is the main way you move around in reverse engineering.',
   },
   {
     term: 'Ghidra',
-    def: 'An open-source reverse-engineering suite with disassembler and decompiler for many architectures.',
+    def: 'An open-source reverse-engineering suite. It has a disassembler and a decompiler for many architectures.',
   },
   {
     term: 'Decompiler',
-    def: 'A tool that reconstructs approximate C from machine code. Its output is a reading aid, not the original source.',
+    def: 'A tool that reconstructs approximate C from machine code. Treat its output as a reading aid, because it is not the original source.',
   },
   {
     term: 'Trust anchor',
-    def: 'The data a verification ultimately depends on, such as a key digest in ROM or eFuse. It must be unmodifiable by the attacker.',
+    def: 'The data that a verification ultimately depends on, such as a key digest in ROM or eFuse. The attacker must not be able to modify it.',
   },
   {
     term: 'Rollback protection',
-    def: 'Refusing validly signed but older firmware, using a version counter in protected storage.',
+    def: 'Refusing firmware that is validly signed but older than what is installed. It works by keeping a version counter in protected storage.',
   },
   {
     term: 'Chain of trust',
-    def: 'A boot sequence in which each stage verifies the next before running it, starting from an immutable first stage.',
+    def: 'A boot sequence in which each stage verifies the next before running it. It has to start from a first stage that cannot be changed.',
   },
 ];
 
@@ -2126,47 +2134,48 @@ const troubleshooting: TroubleshootingEntry[] = [
     symptom: 'Firmware crashes immediately after flashing a .bin',
     area: 'Firmware files',
     causes:
-      'The binary was written at an offset other than the address it was linked for, or it is an image format the boot ROM does not expect.',
-    fix: "Flash the ELF or HEX so the tool uses the embedded addresses, or check the linker script's flash origin against the flashing offset.",
+      'There are two likely causes. Either the binary was written at an offset other than the address it was linked for, or it is an image format the boot ROM does not expect.',
+    fix: "Flash the ELF or HEX instead, so the tool uses the addresses stored in the file. If you have to use the .bin, check the linker script's flash origin against the offset you flash at.",
   },
   {
     symptom: 'The .bin is megabytes or gigabytes larger than expected',
     area: 'Firmware files',
     causes:
-      'A loadable section has an address far from the rest (for example a RAM-addressed section marked as loadable), and objcopy filled the gap.',
-    fix: 'Inspect `readelf -l`; fix the linker script so RAM sections have flash load addresses, or exclude the section with `objcopy -R`.',
+      'A loadable section has an address far from the rest (for example, a section with a RAM address that is marked as loadable). A .bin has to cover everything in one piece, so objcopy filled the gap.',
+    fix: 'Look at the output of `readelf -l` to find the stray section. Then fix the linker script so that RAM sections have flash load addresses, or exclude the section with `objcopy -R`.',
   },
   {
     symptom: 'objdump prints "unknown architecture" or nonsense instructions',
     area: 'Firmware files',
     causes:
-      "The host's objdump does not know the target instruction set, or a raw binary is being disassembled with no architecture given.",
-    fix: 'Use the prefixed tool (`arm-none-eabi-objdump`) or `llvm-objdump`; for a raw file give the machine and base address explicitly.',
+      "Either the host's objdump does not know the target's instruction set, or you are disassembling a raw binary without telling it the architecture.",
+    fix: 'Use the prefixed tool (`arm-none-eabi-objdump`) or `llvm-objdump`. For a raw file, give the machine and the base address explicitly.',
   },
   {
     symptom: 'esptool cannot connect to the chip',
     area: 'Extraction',
     causes:
-      'The chip is not in download mode, the wrong port is selected, a terminal program holds the port, or download mode is disabled.',
-    fix: 'Hold the boot button (GPIO0 low on the original ESP32) while resetting, close other serial programs, check the port name.',
+      'There are four things to rule out: the chip is not in download mode, the wrong port is selected, a terminal program is holding the port, or download mode is disabled.',
+    fix: 'Hold the boot button (GPIO0 low on the original ESP32) while you reset the chip. Close any other serial programs, and check the port name.',
   },
   {
     symptom: 'A flash dump shows no strings and no recognisable headers',
     area: 'Extraction',
-    causes: 'Flash encryption is enabled, the wrong region or size was read, or the data is compressed.',
-    fix: "Check for 0xFF (erased) versus random-looking data, confirm offsets with the partition table, and check the device's security configuration.",
+    causes: 'Flash encryption is enabled, or you read the wrong region or the wrong size, or the data is compressed.',
+    fix: "First see whether the bytes are 0xFF (erased) or look random. Then confirm your offsets against the partition table, and check the device's security configuration.",
   },
   {
     symptom: 'Ghidra shows no cross-references to any string',
     area: 'Reverse engineering',
-    causes: 'Wrong base address, or the wrong language variant (Arm instead of Thumb).',
-    fix: 'Derive the base from the vector table, rebase the memory block, select the Cortex/Thumb variant and re-run auto-analysis.',
+    causes: 'Either the base address is wrong, or you chose the wrong language variant (Arm instead of Thumb).',
+    fix: 'Derive the base from the vector table and rebase the memory block. Select the Cortex/Thumb variant, then re-run auto-analysis.',
   },
   {
     symptom: 'Disassembly turns into garbage partway through a function',
     area: 'Reverse engineering',
-    causes: 'A literal pool or data table inside the code region is being decoded as instructions.',
-    fix: 'Mark the bytes as data (pointer or word). Use the PC-relative loads before it to find where the pool starts.',
+    causes:
+      'There is a literal pool or a data table inside the code region, and the disassembler is decoding it as instructions.',
+    fix: 'Mark those bytes as data (pointer or word). To find where the pool starts, look at the PC-relative loads in the code before it, because they point into it.',
   },
 ];
 
@@ -2196,14 +2205,14 @@ const refs: Reference[] = [
     org: 'MITRE',
     title: 'eCTF reference designs 2016–2025',
     url: 'https://github.com/mitre-cyber-academy',
-    note: 'Linker scripts show the bootloader and team flash regions per year.',
+    note: 'Look at the linker scripts: they show the bootloader and team flash regions for each year.',
   },
   { org: 'MITRE', title: 'eCTF 2026 insecure example', url: 'https://github.com/ectfmitre/2026-ectf-insecure-example' },
   {
     org: 'MITRE',
     title: 'eCTF 2026 rules: bootloader',
     url: 'https://rules.ectf.mitre.org/2026/system/bootloader.html',
-    note: 'Insecure and secure bootloaders, UniFlash, update mode.',
+    note: 'Covers the insecure and secure bootloaders, UniFlash and update mode.',
   },
   {
     org: 'MITRE',
@@ -2214,7 +2223,7 @@ const refs: Reference[] = [
     org: 'Texas Instruments',
     title: 'MSPM0 L-Series Technical Reference Manual (SLAU847)',
     url: 'https://www.ti.com/lit/pdf/slau847',
-    note: 'Section 1.4.2: boot configuration, SWD security levels, static write protection. Section 1.4.3: bootstrap loader.',
+    note: 'Section 1.4.2 covers boot configuration, SWD security levels and static write protection. Section 1.4.3 covers the bootstrap loader.',
   },
   {
     org: 'Texas Instruments',

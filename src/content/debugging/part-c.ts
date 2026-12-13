@@ -1919,15 +1919,15 @@ An analysis in this form has two uses. You can put it straight into a design doc
           {
             t: 'It only verifies; what matters is that it cannot be replaced',
             ok: true,
-            why: 'Its confidentiality is irrelevant. Its integrity is essential, because whoever controls the key controls what is accepted.',
+            why: `It doesn't matter who reads a public key. It matters a great deal who can change it, because whoever controls the key controls what is accepted.`,
           },
           {
             t: 'It is not acceptable: all keys must be encrypted in the image',
-            why: 'This applies the rule for secret keys to a key that is public by design. Encrypting it would add nothing.',
+            why: `This applies the rule for secret keys to a key that is public by design. Encrypting it would add nothing.`,
           },
           {
             t: 'Public keys are too long and random to be recognised in a dump',
-            why: 'They are easily recognised by format, as you did with the 0x04-prefixed 65-byte point. Obscurity is not the reason.',
+            why: `They're easy to recognise by their format. You did it yourself with the 65-byte point that starts with 0x04. Being hard to spot isn't the reason.`,
           },
         ],
       },
@@ -1938,15 +1938,15 @@ An analysis in this form has two uses. You can put it straight into a design doc
           {
             t: 'A digest of the public key held in eFuse, checked by the mask ROM',
             ok: true,
-            why: 'The ROM cannot be modified and eFuses cannot be rewritten, so the key that verifies the bootloader is fixed for the life of the chip.',
+            why: `The ROM can't be modified and eFuses can't be rewritten. So the key that verifies the bootloader is fixed for the life of the chip.`,
           },
           {
             t: 'The public key stored in the partition table, read by the ROM',
-            why: 'The partition table is ordinary flash content and is read by the second stage, after it has already been verified.',
+            why: `The partition table is ordinary flash content. It's read by the second stage, which by then has already been verified.`,
           },
           {
             t: 'A checksum in the image header, verified before the jump',
-            why: 'The header checksum is an integrity check against corruption and involves no key.',
+            why: `The header checksum is an integrity check against corruption. It involves no key.`,
           },
         ],
       },
@@ -1957,15 +1957,15 @@ An analysis in this form has two uses. You can put it straight into a design doc
           {
             t: 'Header fields can be altered without invalidating the signature',
             ok: true,
-            why: 'Unsigned fields that influence loading are attacker-controlled inputs to the bootloader.',
+            why: `The bootloader uses those fields to decide how to load the image. If they're unsigned, the attacker controls them, and they become attacker-controlled inputs to the bootloader.`,
           },
           {
             t: 'The signature will be too short to be secure against forgery',
-            why: 'Signature size is fixed by the algorithm and does not depend on how much data is covered.',
+            why: `The algorithm fixes the size of a signature. It doesn't depend on how much data is covered.`,
           },
           {
             t: 'Headers cannot be hashed, so the bootloader has to skip them entirely',
-            why: 'Any bytes can be hashed. Leaving them out is a design choice, and here a poor one.',
+            why: `Any bytes can be hashed. Leaving them out is a design choice, and here it's a poor one.`,
           },
         ],
       },

@@ -1474,15 +1474,15 @@ static void test_wraparound_many_times(void)
       explain: [
         {
           lines: '1-11',
-          md: 'A boundary test: fill to exactly the capacity (7), try one more, and check *three* things: the put was refused, the drop was counted, and the old data is intact.',
+          md: 'This is a boundary test. It fills the buffer to exactly its capacity (7), tries one more, and then checks *three* things: the put was refused, the drop was counted, and the old data is intact.',
         },
         {
           lines: '13-25',
-          md: 'A thousand rounds of put-put-get-get make the indices wrap 250 times. A wrap bug that needs the head at one particular index cannot hide.',
+          md: 'A thousand rounds of put-put-get-get make the indices wrap 250 times. If there is a wrap bug that needs the head at one particular index, it cannot hide from this.',
         },
       ],
     },
-    `\`make test\` builds each test program with \`-fsanitize=address,undefined\` and runs it:
+    `To run them, \`make test\` builds each test program with \`-fsanitize=address,undefined\` and runs it:
 
 \`\`\`
 test_ringbuf: 4043 checks, 0 failures
@@ -1492,7 +1492,9 @@ test_app: 28 checks, 0 failures
 ALL TESTS PASSED
 \`\`\`
 
-(The \`ran test_…\` lines are omitted.) When a project outgrows a header of macros, **Unity** and **CppUTest** are small frameworks widely used for embedded C, and ESP-IDF integrates Unity for both host and on-target tests.`,
+(The \`ran test_…\` lines are omitted.) Because the sanitizers from the build lesson are on, every memory access these tests make is checked as well.
+
+When your project outgrows a header of macros, **Unity** and **CppUTest** are small frameworks widely used for embedded C, and ESP-IDF integrates Unity for both host and on-target tests.`,
     {
       t: 'callout',
       kind: 'note',

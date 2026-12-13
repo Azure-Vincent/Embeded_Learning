@@ -257,7 +257,9 @@ Part A describes the mechanisms. Here they are as a review checklist. The order 
       t: 'callout',
       kind: 'mistake',
       title: 'Treating "we removed the header" as closing the debug port',
-      md: `Leaving connector J3 unpopulated, or removing the pull-up from a boot-select pin, changes how much soldering is needed, not whether the interface works. The pads are still on the board and the port is still enabled in silicon. Only the chip's own lock setting closes it, and only a connection attempt on a production unit proves that the setting was applied.`,
+      md: `Suppose you leave connector J3 unpopulated, or remove the pull-up from a boot-select pin. That changes how much soldering someone needs to do. It doesn't change whether the interface works: the pads are still on the board, and the port is still enabled in silicon.
+
+Only the chip's own lock setting closes the port. And only a connection attempt on a production unit proves that the setting was applied.`,
     },
     {
       t: 'callout',

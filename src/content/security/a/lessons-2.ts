@@ -166,7 +166,7 @@ If your storage layer doesn't authenticate records, add it yourself for the valu
     {
       t: 'ascii',
       caption:
-        'A self-protecting record. The associated data is authenticated but not secret; it binds the ciphertext to its purpose and version.',
+        `A record that protects itself. The associated data is authenticated but not secret. Its job is to bind the ciphertext to its purpose and version.`,
       text: `  +---------+-----------+---------------------+----------+
   | version | nonce(12) | ciphertext (n)      | tag (16) |
   +---------+-----------+---------------------+----------+
@@ -185,7 +185,7 @@ If your storage layer doesn't authenticate records, add it yourself for the valu
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: treating "encrypted" as "tamper-proof"',
-      md: 'A design note says "configuration is stored encrypted, so it cannot be modified". Encryption without authentication is malleable: the adversary cannot choose what the bytes become, but they can make them *different*, or make them *what they were last week*. If the firmware\'s response to a corrupt configuration block is "fall back to factory defaults" and the defaults include an open pairing mode, a random overwrite is a useful tool.',
+      md: `A design note says "configuration is stored encrypted, so it cannot be modified". That doesn't follow. Encryption without authentication is malleable, meaning the stored bytes can still be changed. The adversary can't choose what the bytes become, but they can make them *different*, or make them *what they were last week*. Now think about what the firmware does next. If its response to a corrupt configuration block is "fall back to factory defaults", and the defaults include an open pairing mode, then a random overwrite is a useful tool.`,
     },
 
     {

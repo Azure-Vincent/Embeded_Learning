@@ -37,26 +37,28 @@ const lab: Lab = {
     'Optional: Docker, to reproduce the reference build (eCTF 2025 and 2026 reference designs build in Docker).',
   ],
   background: [
-    `Lesson 6 ended with a twelve-item checklist. This laboratory makes you run the document-only part of it and hand in the result as a **platform brief**: two or three pages that a teammate could use to start work without asking you anything.
+    `Lesson 6 ended with a twelve-item checklist for your first day on a new platform. In this laboratory you work through the part of it that needs only documents, and you hand in the result as a **platform brief**. That's a document of two or three pages that a teammate could use to start work without asking you anything.
 
-The default target is the **MSPM0L2228 as used in eCTF 2026**, because it is the current platform and all four kinds of source — repository, vendor SDK, datasheet/TRM and rules — can be read for it. If you want a second pass, repeat it for the **MAX78000 as used in eCTF 2025** and compare the two briefs.
+The default target is the **MSPM0L2228 as used in eCTF 2026**. It's the current platform, and you can read all four kinds of source for it: the repository, the vendor SDK, the datasheet/TRM and the rules. If you want a second pass afterwards, repeat the lab for the **MAX78000 as used in eCTF 2025** and compare the two briefs.
 
-Rules of the laboratory:
+Three rules apply throughout the lab:
 
-1. **Every line has a citation.** A URL to a file in an official repository, or a document name with section number. "Lesson 4 says so" is not a citation; follow the lesson's source link and cite that.
-2. **Unknown is a valid answer.** If the primary source does not say, write "not established" and name the document that should. A confident guess is the only wrong answer.
-3. **Widgets are for exploring, documents are for citing.** The widgets show the same facts interactively and flag what is unverified. They are a simulation of a memory map, not the chip.`,
+1. **Every line has a citation.** That means a URL to a file in an official repository, or a document name with a section number. "Lesson 4 says so" is not a citation, so follow the lesson's source link and cite that instead.
+2. **Unknown is a valid answer.** If the primary source doesn't say, write "not established" and name the document that should say it. A confident guess is the only wrong answer.
+3. **Widgets are for exploring, documents are for citing.** The widgets show the same facts interactively and flag what is unverified. They are a simulation of a memory map, and they aren't the chip.`,
     {
       t: 'callout',
       kind: 'sim',
       title: 'Nothing here was run on real hardware',
-      md: `Neither this course's authors nor this laboratory ran anything on a physical MSPM0L2228, MAX78000 or ESP32. The commands shown are transcribed from the reference repositories. If you have a board, the optional steps tell you what you *should* see and how to check; treat a mismatch as information about your setup or about this text, and trust the vendor's document.`,
+      md: `Neither this course's authors nor this laboratory ran anything on a physical MSPM0L2228, MAX78000 or ESP32. The commands shown are transcribed from the reference repositories.
+
+If you have a board, the optional steps tell you what you *should* see and how to check it. If what you see doesn't match, treat that as information about your setup or about this text, and trust the vendor's document.`,
     },
     {
       t: 'callout',
       kind: 'note',
       title: 'This is a course exercise',
-      md: `The brief format, the rubric and the questions are this course's. They are not an eCTF deliverable and not official MITRE material. In a real competition, the required documents are defined by [that year's rules](${S.rules}).`,
+      md: `The brief format, the rubric and the questions belong to this course. They are not an eCTF deliverable, and they are not official MITRE material. In a real competition, [that year's rules](${S.rules}) define which documents you have to produce.`,
     },
   ],
   diagram: [
@@ -85,13 +87,14 @@ Rules of the laboratory:
                  │
                  ▼
         PLATFORM BRIEF  =  memory map · boot flow · build/flash/debug · security features · open questions`,
-      caption: 'Four kinds of source, each authoritative for different lines of the brief.',
+      caption:
+        'There are four kinds of source, and each one is the authority for different lines of the brief.',
     },
     {
       t: 'widget',
       name: 'mcu-block-diagram',
       props: { platform: 'mspm0l2228' },
-      caption: 'Orientation: the blocks you will be documenting.',
+      caption: 'Use this to get your bearings: these are the blocks you’ll be documenting.',
     },
   ],
   steps: [

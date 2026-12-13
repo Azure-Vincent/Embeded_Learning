@@ -215,7 +215,8 @@ const glossary: GlossaryTerm[] = [
 
 const troubleshooting: TroubleshootingEntry[] = [
   {
-    symptom: 'Your ESP32-C3 / S3 / C6 doesn’t boot after you flash it with offsets copied from an original-ESP32 project',
+    symptom:
+      'Your ESP32-C3 / S3 / C6 doesn’t boot after you flash it with offsets copied from an original-ESP32 project',
     area: 'ESP32 flashing',
     causes: `The ROM looks for the second-stage bootloader at a fixed offset, and that offset differs between chips: \`0x1000\` on the original ESP32, \`0x0\` on the S3, C3 and C6 ([ROM caps, ESP32](${S.idfRom32}), [ROM caps, C3](${S.idfRomC3})). Your image is intact. It isn't where the ROM looks.`,
     fix: 'Let the ESP-IDF build system supply the offsets for the target you selected instead of hard-coding them, or correct the bootloader offset for your chip. Then check the offsets the build prints against the target you set.',

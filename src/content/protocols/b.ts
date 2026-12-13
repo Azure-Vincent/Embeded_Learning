@@ -1164,7 +1164,7 @@ The third one deserves a note. Full-speed USB demands a far more accurate clock 
     skills: ['proto-roles'],
     blocks: [
       `## Why roles and names need sorting out
-You've now met five buses, and on every one of them the devices aren't equal. One generates the clock, or one is allowed to speak first, and the others follow. The part a device plays in a transfer is its **role**.
+On every bus you've met in this section, the devices aren't equal. One generates the clock, or one is allowed to speak first, and the others follow. The part a device plays in a transfer is its **role**.
 
 The trouble is the naming. The names for the roles and for the signals differ between vendors and between generations of documents, so one wire can have several names. For example, one datasheet labels a pin **SDO**, another labels the pin it connects to **MISO**, a third calls it **POCI**, and a 2012 application note for the same bus talks about the "slave". A schematic can have a net named \`SPI_MOSI\` running to a pin called \`DIN\`.
 
@@ -1220,7 +1220,7 @@ If you mix the two conventions, you can end up with MOSI wired to an output.
 
 **UART** has no controller, but TX and RX are pin-centred names too: TX connects to RX.
 
-**USB** uses host and device (or function). **CAN** has no roles to name, so it says node.
+**USB** uses host and device (or function). **CAN** calls every device a node and leaves it at that.
 
 This course writes controller/peripheral, uses target for I2C where the specification does, and keeps MOSI/MISO as signal names, because most current datasheets and tools still print them.`,
       {
@@ -1308,15 +1308,15 @@ So the choice of roles is an architectural decision as well as a wiring one.`,
           {
             t: 'Through a separate alert pin, or by being polled; it cannot start a transfer',
             ok: true,
-            why: 'A target only responds when addressed. Event signalling needs either polling or a wire outside the bus.',
+            why: 'A target only responds when it is addressed. To signal an event, it needs either to be polled or to have a wire outside the bus.',
           },
           {
             t: "By sending a START condition followed by the controller's own address",
-            why: 'Starting a transfer is the controller role. An ordinary sensor has no logic for it, and the MCU is usually not listening as a target.',
+            why: "Starting a transfer is the controller's role. An ordinary sensor has no logic for it, and the MCU usually isn't listening as a target anyway.",
           },
           {
             t: 'By holding SCL low until the controller notices and reads its status register',
-            why: 'Stretching is only legitimate inside a transfer addressed to that device. Holding the clock at other times blocks the bus for everyone.',
+            why: 'A device may only stretch the clock inside a transfer that is addressed to it. Holding the clock low at any other time blocks the bus for everyone.',
           },
         ],
       },
@@ -1327,15 +1327,15 @@ So the choice of roles is an architectural decision as well as a wiring one.`,
           {
             t: 'COPI → DIN and CIPO ← DOUT',
             ok: true,
-            why: "COPI is controller-out, so it feeds the peripheral's data input; the peripheral's data output feeds CIPO, controller-in.",
+            why: "COPI means controller-out, so it feeds the peripheral's data input. The peripheral's data output then feeds CIPO, which means controller-in.",
           },
           {
             t: 'COPI → DOUT and CIPO ← DIN',
-            why: "That joins the controller's output to the peripheral's output, and leaves two inputs facing each other with nothing driving them.",
+            why: "That joins the controller's output to the peripheral's output. It also leaves two inputs facing each other with nothing driving them.",
           },
           {
             t: 'It depends on the SPI mode',
-            why: 'The mode sets clock polarity and phase. Which pin is an output and which is an input is fixed by the hardware.',
+            why: 'The mode sets the clock polarity and phase. Which pin is an output and which is an input is fixed by the hardware, and no mode setting changes it.',
           },
         ],
       },
@@ -1346,15 +1346,15 @@ So the choice of roles is an architectural decision as well as a wiring one.`,
           {
             t: 'The controller generates SCL; the target may stretch the clock',
             ok: true,
-            why: 'UM10204 revision 7 renamed the roles controller and target. The behaviour described is unchanged.',
+            why: 'UM10204 revision 7 renamed the roles to controller and target. Only the words changed, and the behaviour described is the same.',
           },
           {
             t: 'The host generates SCL; the device may stretch the clock',
-            why: 'Host and device are the role names USB uses. The I2C specification chose different words.',
+            why: 'Host and device are the role names that USB uses. The I2C specification chose different words.',
           },
           {
             t: 'The transmitter generates SCL; the receiver may stretch the clock',
-            why: 'Transmitter and receiver describe the direction of the current byte, which changes within a transaction. The clock always comes from the same role.',
+            why: 'Transmitter and receiver describe which way the current byte is going, and that changes within a transaction. The clock always comes from the same role.',
           },
         ],
       },

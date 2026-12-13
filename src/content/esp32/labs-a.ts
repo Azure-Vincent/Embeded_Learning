@@ -2568,27 +2568,27 @@ The meter's DC reading of a PWM signal can be trusted only if the meter averages
       fix: 'Lower the resolution or the frequency until f × 2ⁿ ≤ f_clock.',
     },
     {
-      symptom: 'Duty changes in code have no effect',
-      cause: '`ledc_update_duty` not called, or the wrong speed mode or channel is passed.',
-      fix: 'Call set then update with the same mode and channel that were configured.',
+      symptom: 'Changing the duty in code has no effect',
+      cause: "`ledc_update_duty` isn't being called, or you're passing the wrong speed mode or channel.",
+      fix: 'Call set and then update, with the same mode and channel that you configured.',
     },
     {
-      symptom: 'Audible whine from the motor',
-      cause: 'PWM frequency in the audible range.',
-      fix: 'Use about 20 kHz or more and reduce the resolution to suit.',
+      symptom: 'You can hear a whine from the motor',
+      cause: 'The PWM frequency is in the audible range.',
+      fix: 'Use about 20 kHz or more, and reduce the resolution to suit.',
     },
     {
       symptom: 'Serial output or other circuits glitch while the motor runs',
-      cause: 'Brush noise radiated and conducted from the motor.',
-      fix: '100 nF ceramic directly across the motor terminals; twist the motor leads together; keep them away from signal wires.',
+      cause: 'Brush noise from the motor is being radiated and conducted into the rest of the circuit.',
+      fix: 'Fit a 100 nF ceramic capacitor directly across the motor terminals. Twist the motor leads together and keep them away from signal wires.',
     },
   ],
-  challenge: `**A speed control with a perceptually even dimmer.** No solution is given.
+  challenge: `**A speed control with a perceptually even dimmer.** This one is yours to work out, and no solution is given.
 
-1. Combine this project with project 2: each short press of the button steps the motor through off, 40 %, 70 % and 100 %. A change of speed must ramp over about half a second and never jump.
-2. If the motor is commanded from standstill to a speed below your measured starting threshold, give it a brief "kick" at a higher duty first. Decide the kick's duty and duration by experiment and justify them from your notes.
-3. Make the LED on GPIO18 show the speed, with brightness steps that *look* evenly spaced. Design the mapping yourself: a lookup table computed from a power law is the usual approach. Explain in your notebook why a 13-bit resolution matters at the dim end.
-4. Decide what the motor should do if the button task stops responding, and what in your design guarantees that. Which component keeps the motor off if the ESP32 itself resets?`,
+1. Combine this project with project 2. Each short press of the button steps the motor through off, 40 %, 70 % and 100 %. A change of speed must ramp over about half a second, and must never jump.
+2. If the motor is commanded from standstill to a speed below the starting threshold you measured, give it a brief "kick" at a higher duty first. Decide the kick's duty and duration by experiment, and justify them from your notes.
+3. Make the LED on GPIO18 show the speed, with brightness steps that *look* evenly spaced. Design the mapping yourself. The usual approach is a lookup table computed from a power law. Explain in your notebook why a 13-bit resolution matters at the dim end.
+4. Decide what the motor should do if the button task stops responding, and say what in your design guarantees that. Which component keeps the motor off if the ESP32 itself resets?`,
   quiz: [
     {
       kind: 'concept',
@@ -2597,12 +2597,12 @@ The meter's DC reading of a PWM signal can be trusted only if the meter averages
         {
           t: '10 bits',
           ok: true,
-          why: '80 000 000 / 40 000 = 2000 ticks per period. 2¹⁰ = 1024 fits and 2¹¹ = 2048 does not.',
+          why: "One period contains 80 000 000 / 40 000 = 2000 clock ticks. 2¹⁰ = 1024 fits into that, and 2¹¹ = 2048 doesn't.",
         },
         { t: '11 bits', why: '2¹¹ is 2048, and only 2000 clock ticks fit in one 25 µs period.' },
         {
           t: '13 bits, the same as at 5 kHz',
-          why: 'Resolution is not fixed. A faster PWM leaves fewer clock ticks per period, so fewer distinct duty values.',
+          why: "The resolution isn't fixed. A faster PWM leaves fewer clock ticks in each period, so there are fewer distinct duty values to choose from.",
         },
       ],
     },

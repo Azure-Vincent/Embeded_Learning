@@ -2427,13 +2427,13 @@ int main(void)
     return 0;
 }`,
         },
-        `You should see the JSON line \`{"uptime_s":75,"free_heap":201344,"rssi_dbm":-61}\` and \`net_util: all checks passed\`.`,
+        `You should see the JSON line \`{"uptime_s":75,"free_heap":201344,"rssi_dbm":-61}\`, followed by \`net_util: all checks passed\`.`,
       ],
     },
     {
       title: 'Declare the configuration and keep it out of the repository',
       blocks: [
-        `Create \`main/Kconfig.projbuild\` (the file name matters; the build system looks for it):`,
+        `Create \`main/Kconfig.projbuild\`. The file name matters, because the build system looks for exactly that name.`,
         {
           t: 'code',
           lang: 'text',
@@ -2461,9 +2461,11 @@ int main(void)
 
 endmenu`,
         },
-        `Add \`sdkconfig\` and \`sdkconfig.old\` to \`.gitignore\` **before** the next step. Then run \`idf.py menuconfig\`, open *Bench project 8*, and enter the SSID and passphrase of a network you control. Leave the report URL empty for now.
+        `Add \`sdkconfig\` and \`sdkconfig.old\` to \`.gitignore\` **before** the next step, so the secret can't be committed by accident once it exists.
 
-Check your work: \`grep BENCH sdkconfig\` should show your values, and \`git status\` should not list \`sdkconfig\`. Search the source tree for your passphrase; you should find it nowhere except \`sdkconfig\`.`,
+Then run \`idf.py menuconfig\`, open *Bench project 8*, and enter the SSID and passphrase of a network you control. Leave the report URL empty for now.
+
+Check your work in three ways. \`grep BENCH sdkconfig\` should show your values. \`git status\` should not list \`sdkconfig\`. And if you search the source tree for your passphrase, you should find it nowhere except \`sdkconfig\`.`,
         {
           t: 'predict',
           q: 'After building, is the passphrase present in the firmware binary in `build/`?',
@@ -2471,19 +2473,19 @@ Check your work: \`grep BENCH sdkconfig\` should show your values, and \`git sta
             {
               t: 'Yes, as a plain string',
               ok: true,
-              why: 'Kconfig values become C string literals in a generated header and are compiled into the image. Run `strings build/*.bin` and search for it after your first build. Keeping a secret out of git and keeping it out of the product are different problems.',
+              why: 'Kconfig values become C string literals in a generated header, and they are compiled into the image like any other string. After your first build, run `strings build/*.bin` and search for it. Keeping a secret out of git and keeping it out of the product are two different problems.',
             },
             {
               t: 'No, Kconfig values are stored separately from the firmware',
-              why: 'They are turned into `#define` lines in a generated header and compiled in like any other constant. Nothing stores them apart from the image.',
+              why: 'The build turns them into `#define` lines in a generated header and compiles them in like any other constant. Nothing stores them apart from the image.',
             },
             {
               t: 'Yes, but encrypted by the build system',
-              why: 'The build does not encrypt anything by default. Flash encryption is a separate feature that must be enabled deliberately and protects the flash contents as a whole.',
+              why: "By default the build doesn't encrypt anything. Flash encryption is a separate feature. You have to enable it deliberately, and it protects the flash contents as a whole.",
             },
           ],
           reveal:
-            'You will verify this with `strings` in the testing section. It is the reason the background says a build-time passphrase is acceptable for a bench exercise and not for a product.',
+            "You'll verify this with `strings` in the testing section. It's the reason the background says a build-time passphrase is acceptable for a bench exercise and not for a product.",
         },
       ],
     },
@@ -2494,7 +2496,7 @@ Check your work: \`grep BENCH sdkconfig\` should show your values, and \`git sta
           srcs: '"main.c" "net_util.c"',
           req: 'esp_wifi esp_netif esp_event nvs_flash esp_http_server esp_timer',
         }),
-        `This is the complete program for steps 3 to 5. Read \`on_event\` before flashing.`,
+        `This is the complete program for steps 3 to 5. Before you flash it, read \`on_event\`, because that one function carries the whole connection life cycle from the background section.`,
         {
           t: 'code',
           lang: 'c',

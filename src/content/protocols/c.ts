@@ -723,22 +723,28 @@ Each rule costs a few lines of code.`,
     title: 'Checksums and CRC',
     minutes: 50,
     summary:
-      'What a sum, an XOR and a CRC each catch, how to compute a CRC by hand, why "CRC-16" is not a specification, and what none of them protect against.',
+      'What a sum, an XOR and a CRC each catch, how you compute a CRC by hand, why the name "CRC-16" doesn\'t tell you enough to implement one, and what none of these checks protect against.',
     skills: ['proto-crc'],
     blocks: [
-      `## What an error check does
-A link can deliver a frame with bits flipped, and a receiver with no check acts on the damaged data. An error check is a few extra bytes that let the receiver detect a damaged frame. For example, a motor controller that receives the bytes \`7E 03 A1 B2 C3 …\` over a cable that runs past a relay will once in a while receive one bit flipped, and without a check it acts on a wrong speed. The design choice is which check to add.
+      `## What an error check is for
+The last lesson gave the receiver a way to find a frame. It still has no way to tell whether the bytes inside arrived as they were sent. A link can deliver a frame with bits flipped, and a receiver with no check acts on the damaged data.
 
-All such schemes work the same way. The sender computes a short value from the message and appends it. The receiver recomputes it and compares. A mismatch proves the frame is damaged. A match does **not** prove it is intact: with an n-bit check, roughly one random corruption in 2ⁿ slips through. The schemes differ in which errors are *guaranteed* to be caught.
+Take a motor controller that receives the bytes \`7E 03 A1 B2 C3 …\` over a cable that runs past a relay. Once in a while it will receive one bit flipped, and without a check it acts on a wrong speed.
 
-## The simple checks
-**Additive checksum**: add all bytes, keep the low 8 bits. Cheap. Catches any single-bit error. Misses: two errors that cancel (one byte +1, another −1), bytes arriving in the wrong **order** (addition does not care about order), and extra 0x00 bytes.
+An **error check** is a few extra bytes that let the receiver detect a damaged frame. The design choice is which check to add.
 
-**XOR (longitudinal redundancy check)**: XOR all bytes together. Catches any single-bit error and any odd number of errors in the same bit position. Misses: the same bit flipped in two different bytes, reordering, and inserted zeros.
+All such schemes work the same way. The sender computes a short value from the message and appends it. The receiver recomputes the value from what it received and compares the two.
 
-**Fletcher checksums** keep two running sums, the second a sum of the first, which makes the result depend on position, so reordering is detected. Better than a plain sum at nearly the same cost; you will see Fletcher-16 and its relative Adler-32 in some protocols.
+A mismatch proves the frame is damaged. A match does **not** prove it is intact: with an n-bit check, roughly one random corruption in 2ⁿ slips through. Where the schemes differ is in which errors they are *guaranteed* to catch.
 
-For the frame content \`03 A1 B2 C3\`: the sum is 0x03 + 0xA1 + 0xB2 + 0xC3 = 0x219, so the checksum is **0x19**.`,
+## The simple checks: sum, XOR and Fletcher
+**Additive checksum.** Add all the bytes and keep the low 8 bits. It's cheap, and it catches any single-bit error. It misses three things: two errors that cancel (one byte +1, another −1), bytes arriving in the wrong **order** (addition doesn't care about order), and extra 0x00 bytes.
+
+**XOR (longitudinal redundancy check).** XOR all the bytes together. It catches any single-bit error and any odd number of errors in the same bit position. It misses the same bit flipped in two different bytes, reordering, and inserted zeros.
+
+**Fletcher checksums.** These keep two running sums, where the second is a sum of the first. That makes the result depend on position, so reordering is detected. A Fletcher checksum is better than a plain sum at nearly the same cost. You'll see Fletcher-16 and its relative Adler-32 in some protocols.
+
+Let's work the additive checksum for the frame content \`03 A1 B2 C3\`. The sum is 0x03 + 0xA1 + 0xB2 + 0xC3 = 0x219. Keeping the low 8 bits drops the leading 2, so the checksum is **0x19**.`,
       {
         t: 'predict',
         q: 'A message protected by an 8-bit additive checksum arrives with two of its bytes swapped: `12 34 56` became `34 12 56`. Does the receiver notice?',
@@ -746,11 +752,11 @@ For the frame content \`03 A1 B2 C3\`: the sum is 0x03 + 0xA1 + 0xB2 + 0xC3 = 0x
           {
             t: 'No. The same bytes in a different order give the same sum',
             ok: true,
-            why: 'Addition is commutative. Any reordering of the bytes leaves the checksum unchanged.',
+            why: "Addition is commutative: the order you add things in doesn't change the total. So any reordering of the bytes leaves the checksum unchanged.",
           },
           {
             t: 'Yes. Any change to the message changes the checksum, including a reordering',
-            why: 'Many changes leave a simple sum untouched: reordering, or two changes of equal size and opposite sign.',
+            why: 'Plenty of changes leave a simple sum untouched. Reordering is one, and two changes of equal size and opposite sign is another.',
           },
           {
             t: 'Only if the two swapped bytes differ by more than 127',

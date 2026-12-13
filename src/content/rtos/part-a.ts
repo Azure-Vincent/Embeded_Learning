@@ -11,23 +11,33 @@ const lessons: Lesson[] = [
     title: 'Bare-metal structures: superloop, flags and time-triggered loops',
     minutes: 45,
     summary:
-      'What you can build with no operating system at all, how to reason about its timing, and the point where it stops being the right answer.',
+      "We look at what you can build with no operating system at all, how you reason about its timing, and the point where it stops being the right answer.",
     skills: ['rtos-sk-superloop'],
     blocks: [
       `## What bare-metal structures are and where they stop working
 
-A bare-metal program runs with no operating system: \`main()\` and the interrupt handlers are the whole program. This lesson covers its three common structures, which are the superloop, foreground/background (interrupts plus flags) and the time-triggered cooperative loop. They suit firmware with a few short jobs. Their limit is timing, and it follows from the central idea of this whole section: **in a system with one processor, every job's timing depends on every other job that can run instead of it.** An operating system does not remove that fact. It gives you tools to control it. The simplest structures come first, because very often the simplest structure is the correct engineering choice.
+A **bare-metal** program is one that runs with no operating system. \`main()\` and the interrupt handlers are the whole program, and nothing else decides what runs when.
 
-The examples in this lesson use a thermostat. It must read a temperature sensor every 100 ms, redraw a small display (the redraw takes about 40 ms because the display is on a slow bus), react to a button within 20 ms so that it feels instant, and answer a command on the serial port. Written as one loop that does each job in turn, it meets the button requirement until the display redraw is added. After that, button presses go missing although the button code has not changed. The timing analysis in the next section gives the reason.`,
+In this lesson we'll go through the three common ways to structure such a program: the superloop, foreground/background (interrupts plus flags), and the time-triggered cooperative loop. All three suit firmware that has a few short jobs to do.
 
-      `## The superloop
+Where they run out is timing, and the reason is the central idea of this whole section: **in a system with one processor, every job's timing depends on every other job that can run instead of it.** An operating system doesn't remove that fact. It gives you tools to control it.
 
-A [[Superloop]] is \`main()\` with an infinite loop that calls each job in a fixed order.`,
+We start with the simplest structures because, very often, the simplest structure is the correct engineering choice.
+
+### The example we'll use: a thermostat
+
+The examples in this lesson use a thermostat with four jobs. It must read a temperature sensor every 100 ms. It must redraw a small display, and the redraw takes about 40 ms because the display is on a slow bus. It must react to a button within 20 ms so that the button feels instant. And it must answer a command on the serial port.
+
+Suppose you write this as one loop that does each job in turn. It meets the button requirement until you add the display redraw. After that, button presses go missing, although you haven't changed the button code at all. The timing analysis in the next part shows why.`,
+
+      `## The superloop: one loop, jobs in a fixed order
+
+A [[Superloop]] is \`main()\` with an infinite loop that calls each job in a fixed order. Here is the thermostat written that way.`,
       {
         t: 'code',
         lang: 'c',
         status: 'pseudo',
-        caption: 'A superloop. No interrupts, no OS.',
+        caption: 'A superloop. It uses no interrupts and no OS.',
         code: C`int main(void)
 {
     hardware_init();

@@ -2817,28 +2817,30 @@ void app_main(void)
       choices: [
         {
           t: 'Every 5.2 ms: the work plus the requested delay',
-          why: 'That assumes the delay has millisecond resolution. Delays are counted in scheduler ticks, and a tick here is 10 ms.',
+          why: `That assumes the delay has millisecond resolution. Delays are counted in scheduler ticks, and a tick here is 10 ms.`,
         },
         {
           t: 'Every 10 ms: the delay rounds up to one tick',
-          why: 'That would be a delay of one tick. Work out what pdMS_TO_TICKS(5) evaluates to with integer division.',
+          why: `That would be a delay of one tick. Work out what pdMS_TO_TICKS(5) evaluates to with integer division.`,
         },
         {
           t: 'As fast as the loop can spin, with no real delay',
           ok: true,
-          why: 'pdMS_TO_TICKS(5) is 5 × 100 / 1000 = 0 in integer arithmetic, and a delay of 0 ticks only yields to equal-priority tasks.',
+          why: `In integer arithmetic, pdMS_TO_TICKS(5) is 5 × 100 / 1000 = 0. A delay of 0 ticks only yields to tasks of equal priority.`,
         },
       ],
-      reveal: `\`pdMS_TO_TICKS(5)\` with a 10 ms tick rounds down to **0**. \`vTaskDelay(0)\` does not sleep; the loop runs flat out, starves lower-priority tasks and eventually trips the task watchdog. Any delay shorter than one tick has this trap. Use a hardware timer for sub-tick periods, or accept one tick as the minimum.`,
+      reveal: `With a 10 ms tick, \`pdMS_TO_TICKS(5)\` rounds down to **0**, and \`vTaskDelay(0)\` doesn't sleep. The loop runs flat out, starves lower-priority tasks and eventually trips the task watchdog.
+
+Any delay shorter than one tick has this trap. For sub-tick periods use a hardware timer, or accept one tick as the minimum.`,
     },
 
     {
       t: 'exercise',
       prompt: `Rewrite the periodic part of the worked example using \`esp_timer\` instead of \`gptimer\`: a periodic timer with a 1 ms period whose callback takes the sample directly. State one thing you gain and one you lose.`,
       hints: [
-        `You need an \`esp_timer_create_args_t\` with at least \`.callback\` and \`.name\`, then \`esp_timer_create\` and a start function.`,
-        `The period is given in microseconds: \`esp_timer_start_periodic(handle, 1000)\`.`,
-        `The callback signature is \`void cb(void *arg)\`, and by default it runs in the esp_timer task, not in an ISR.`,
+        `You need an \`esp_timer_create_args_t\` with at least \`.callback\` and \`.name\`. After that come \`esp_timer_create\` and a start function.`,
+        `You give the period in microseconds: \`esp_timer_start_periodic(handle, 1000)\`.`,
+        `The callback signature is \`void cb(void *arg)\`. By default it runs in the esp_timer task, not in an ISR, which tells you what you gain and what you lose.`,
       ],
       solution: `\`\`\`c
 #include "esp_timer.h"

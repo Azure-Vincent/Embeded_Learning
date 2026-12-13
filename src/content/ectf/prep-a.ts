@@ -643,8 +643,7 @@ const blocks3: Lesson = {
   id: 'ectf-prep-building-blocks',
   title: 'Defensive building blocks and how to verify them',
   minutes: 75,
-  summary:
-    `Six building blocks: authentication, protected data, freshness, signed updates, access control and provisioning. For each one you'll see the design choice, the usual mistake, and the test that catches it.`,
+  summary: `Six building blocks: authentication, protected data, freshness, signed updates, access control and provisioning. For each one you'll see the design choice, the usual mistake, and the test that catches it.`,
   skills: ['ectf-prep-building-blocks', 'ectf-prep-negative-tests'],
   blocks: [
     `## Why each building block has to be matched to a requirement

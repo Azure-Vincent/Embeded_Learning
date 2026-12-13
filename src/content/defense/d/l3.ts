@@ -508,7 +508,7 @@ There is no single right answer. A good answer names who decides, records the de
         },
         {
           t: 'Nothing, because automated matches are false positives in most cases for firmware',
-          why: "Many matches do turn out not to affect the product. But each one still needs the analysis that shows it, and some of them are real.",
+          why: 'Many matches do turn out not to affect the product. But each one still needs the analysis that shows it, and some of them are real.',
         },
         {
           t: 'The supplier has confirmed your product is on its list of affected customers',

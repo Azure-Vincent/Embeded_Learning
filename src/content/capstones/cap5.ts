@@ -5,15 +5,15 @@ const lab: Lab = {
   kind: 'Capstone',
   minutes: 480,
   summary:
-    "Analyse the course's intentionally vulnerable firmware images, map the attack surface, and write an assessment with recommended fixes.",
+    "You analyse the course's intentionally vulnerable firmware images, map their attack surface, and write an assessment that recommends fixes.",
   skills: ['cap-method', 'cap-reverse', 'cap-verify-defence'],
   requires: ['debugging', 'security'],
   objectives: [
-    'Recover the structure of a raw firmware image: vector table, code, data, strings.',
-    'Infer what a device does from its image and its console behaviour.',
-    'Map the attack surface and rank the weaknesses you find.',
+    'Recover the structure of a raw firmware image: its vector table, code, data and strings.',
+    'Work out what a device does from its image and from how its console behaves.',
+    'Map the attack surface, and rank the weaknesses you find.',
     'Confirm each finding against the simulated device, and state what evidence supports it.',
-    'Write a short professional assessment whose main content is the fixes.',
+    'Write a short professional assessment in which the fixes are the main content.',
   ],
   hardware: [
     'None required: the targets are synthetic images and simulated devices bundled with this app',
@@ -25,25 +25,31 @@ const lab: Lab = {
     'Optional, for the extension on your own firmware: Ghidra, `arm-none-eabi-objdump` or `riscv32-esp-elf-objdump`, `strings`',
   ],
   background: [
-    `Defenders reverse engineer constantly: to audit a supplier's binary, to check what their own build really contains, to understand a field failure with no source at hand. The skill is reading a device from the outside and writing down, with evidence, what it does and where it is weak.
+    `**Reverse engineering** means working out what a device does from the outside, without its source code. You might think of it as an attacker's activity, but defenders do it constantly: to audit a supplier's binary, to check what their own build really contains, or to understand a field failure when no source is at hand.
 
-**Scope, stated once and meant.** The targets are this course's own synthetic firmware images and simulated devices, written to be vulnerable, plus — optionally — firmware you built for hardware you own. Analysing or attacking anyone else's device without written permission is outside this course and in most places illegal. The deliverable is an assessment and a list of fixes. A working attack on the simulation is evidence for a finding; it is not the product.`,
+The skill you're practising here is reading a device from the outside and writing down, with evidence, what it does and where it's weak.
+
+**Scope, stated once and meant.** The targets are this course's own synthetic firmware images and simulated devices, which were written to be vulnerable. Optionally, you can add firmware that you built for hardware you own. Analysing or attacking anyone else's device without written permission is outside this course, and in most places it is illegal.
+
+The deliverable is an assessment and a list of fixes. A working attack on the simulation counts as evidence for a finding. It is not the product.`,
     {
       t: 'callout',
       kind: 'sim',
-      md: 'The images are synthetic teaching material, not dumps of real products, and the consoles are simulations. Product names in them are invented. Report what you observe in the simulation as simulation results.',
+      md: `The images are synthetic teaching material. They are not dumps of real products, and the consoles are simulations. The product names in them are invented. When you report what you observe in the simulation, report it as simulation results.`,
     },
-    `### Method
+    `### The method, in five stages
 
-1. **Triage**: size, entropy by eye, strings, anything that looks like a header or vector table.
-2. **Structure**: where is the code loaded, where does execution start, which handlers exist.
-3. **Function**: follow from reset and from each input (console command, bus message) to what it reaches.
-4. **Attack surface**: list every input, every stored secret, every privileged function.
-5. **Findings**: hypothesis → test on the simulated device → evidence → severity → fix.`,
+You'll work from the outside in. Each stage narrows down what you look at in the next.
+
+1. **Triage**: take a first look without reading any code. Note the size, the entropy as judged by eye, the strings, and anything that looks like a header or a vector table.
+2. **Structure**: work out where the code is loaded, where execution starts, and which handlers exist.
+3. **Function**: follow the code from reset, and from each input (a console command, a bus message), to see what it reaches.
+4. **Attack surface**: list every input, every stored secret and every privileged function.
+5. **Findings**: each one goes hypothesis → test on the simulated device → evidence → severity → fix.`,
     {
       t: 'callout',
       kind: 'why',
-      md: 'On a Cortex-M image the first word is the initial stack pointer and the second is the reset handler address (with bit 0 set to indicate Thumb). Those two values usually give away the RAM range and the load address, which is what turns a bag of bytes into something you can disassemble.',
+      md: `Why start with the first two words of the image? On a Cortex-M image, the first word is the initial stack pointer and the second is the address of the reset handler (with bit 0 set to indicate Thumb). Those two values usually give away the RAM range and the load address. Once you have those, a bag of bytes becomes something you can disassemble.`,
     },
   ],
   diagram: [
@@ -62,7 +68,8 @@ const lab: Lab = {
         attack-surface map  ->  ranked findings  ->  recommended fixes
                          |
                  written assessment (the deliverable)`,
-      caption: 'Workflow. Static analysis proposes; the simulated device confirms.',
+      caption:
+        'The workflow. Static analysis gives you hypotheses, and the simulated device is where you confirm them.',
     },
     {
       t: 'ascii',
@@ -75,45 +82,62 @@ UART console          anyone with a cable  command parser @ ?         ?         
 hidden/debug command  ?                    ?                          ?                ?
 credential / key      image reader         offset ? in image          none?            ?
 update path           ?                    ?                          version? sig?    ?`,
-      caption: 'Fill this in before you rank anything.',
+      caption: 'Fill this table in before you rank anything.',
     },
   ],
   steps: [
     {
       title: 'Milestone 0: rules of engagement and notebook',
-      md: `Write three lines at the top of your notebook: what the targets are, that they are course simulations, and what the deliverable is. Then log every observation with what you did and what you saw. An assessment is only as good as its notes.`,
+      md: `Write three lines at the top of your notebook: what the targets are, that they are course simulations, and what the deliverable is.
+
+From then on, log every observation, with what you did and what you saw. Your assessment can only be as good as the notes it's written from.`,
     },
     {
       title: 'Milestone 1: triage the primary image',
-      md: `Open the \`lockbox\` image. Without disassembling anything, record: size, the vector table values and what they imply about load address and RAM, every string that suggests a command, a message, a version or a secret, and any region that looks like data rather than code. Write down three hypotheses about what the device does.`,
+      md: `Open the \`lockbox\` image. Don't disassemble anything yet. Record these four things first:
+
+- the size;
+- the vector table values, and what they imply about the load address and RAM;
+- every string that suggests a command, a message, a version or a secret;
+- any region that looks like data and not code.
+
+Then write down three hypotheses about what the device does. You'll test them in the milestones that follow.`,
       blocks: [
         {
           t: 'widget',
           name: 'firmware-inspector',
           props: { image: 'lockbox' },
-          caption: 'Synthetic image. Complete the built-in tasks, but keep your own notes — they feed the report.',
+          caption:
+            'This is a synthetic image. Complete the built-in tasks, but keep your own notes as well, because the report is written from them.',
         },
       ],
     },
     {
       title: 'Milestone 2: read the code that matters',
-      md: `You never read a whole image. Pick the functions that inputs reach: the comparison that decides access, the loop that copies input, the call that follows a successful check. For each, write one sentence of what it does and what input controls it.`,
+      md: `You never read a whole image. There's too much of it, and most of it doesn't matter to you. So which parts do you read?
+
+Pick the functions that inputs reach: the comparison that decides access, the loop that copies input, the call that follows a successful check. For each one, write one sentence saying what it does and which input controls it.`,
       blocks: [
         {
           t: 'widget',
           name: 'disasm-lab',
           props: { arch: 'thumb' },
-          caption: 'Practise recognising a compare, a copy loop and a call in annotated Thumb disassembly.',
+          caption:
+            'Use this to practise recognising a compare, a copy loop and a call in annotated Thumb disassembly.',
         },
       ],
     },
     {
       title: 'Milestone 3: map the attack surface',
-      md: `Fill in the attack-surface table for the image. Include what is *stored* (credentials, keys, debug strings) as well as what is *parsed*. Mark each row with the checks you could and could not find.`,
+      md: `Fill in the attack-surface table for the image. It's natural to list only the inputs the device *parses*, but include what is *stored* as well: credentials, keys, debug strings.
+
+Mark each row with the checks you could find and the checks you could not find.`,
     },
     {
       title: 'Milestone 4: confirm on simulated devices',
-      md: `Static findings are hypotheses. Confirm the classes of weakness on the simulated consoles. Work through at least three devices of different kinds — for example a hidden maintenance interface, an unbounded input and an update or replay weakness — and for each record the exact input, the response, and why that response demonstrates the weakness.`,
+      md: `What you found by reading the image is still a set of hypotheses. Now confirm the classes of weakness on the simulated consoles.
+
+Work through at least three devices of different kinds, for example a hidden maintenance interface, an unbounded input, and an update or replay weakness. For each one, record the exact input, the response, and why that response demonstrates the weakness.`,
       blocks: [
         { t: 'widget', name: 'vuln-device', props: { device: 'debug-backdoor' }, caption: 'Simulated device 1.' },
         { t: 'widget', name: 'vuln-device', props: { device: 'overflow-auth' }, caption: 'Simulated device 2.' },
@@ -121,7 +145,7 @@ update path           ?                    ?                          version? s
           t: 'widget',
           name: 'vuln-device',
           props: { device: 'rollback-updater' },
-          caption: 'Simulated device 3. Others are available in the Workbench.',
+          caption: 'Simulated device 3. You can find others in the Workbench.',
         },
       ],
     },

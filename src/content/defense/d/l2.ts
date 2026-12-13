@@ -310,7 +310,7 @@ Read the code before going on, and see how many defects you can find yourself.`,
         },
         {
           lines: '22-24',
-          md: "This check protects the *destination*: the copy can't overflow `out->payload`. It's tempting to read it as \"the length is validated\" and move on.",
+          md: 'This check protects the *destination*: the copy can\'t overflow `out->payload`. It\'s tempting to read it as "the length is validated" and move on.',
         },
         {
           lines: '25',
@@ -682,7 +682,7 @@ A good answer treats the emergency path as something designed in advance, with i
         },
         {
           t: 'Add `-Werror`, because the compiler warns about every out-of-bounds read',
-          why: "The length is a run-time value. Compiler warnings come from types and local patterns, so the compiler has nothing to flag here.",
+          why: 'The length is a run-time value. Compiler warnings come from types and local patterns, so the compiler has nothing to flag here.',
         },
         {
           t: 'Raise the optimisation level to `-O3`, because optimised code traps on invalid reads',

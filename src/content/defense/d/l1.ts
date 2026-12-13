@@ -166,7 +166,7 @@ The consequences range from early failure outside the temperature range to a sec
         },
         {
           t: 'A malicious maintainer, because HTTPS would reject a commit that was not reviewed',
-          why: "Transport security knows nothing about commits or reviews. If an authorised account pushes a hostile commit, it travels over the same protected connection as any other commit.",
+          why: 'Transport security knows nothing about commits or reviews. If an authorised account pushes a hostile commit, it travels over the same protected connection as any other commit.',
         },
         {
           t: 'Shipping a known-vulnerable version, because the build always gets the newest code',
@@ -387,7 +387,7 @@ With the row complete, the team can read the advisory, see that their version is
       hints: [
         "A branch name tells you where the build looked. It doesn't tell you what the build found there on the day of the release.",
         'Entries 2 and 7 are frozen in the repository, so you know the *bytes*. Do you know the upstream *version*? Could you match an advisory that says "versions before 4.2 are affected"?',
-        "An entry can be pinned and verified and still not be healthy. Look at the owner column of entry 5, then count the entries where the records name an exact upstream version.",
+        'An entry can be pinned and verified and still not be healthy. Look at the owner column of entry 5, then count the entries where the records name an exact upstream version.',
       ],
       answer: { type: 'number', value: 2, tol: 0 },
       solution: `**Two entries: 1 and 5.** Entry 1 is pinned by commit hash, which names exact content. Entry 5 has a vendor version and a digest that the build checks. For the other six, the records can't tell you which upstream version shipped.
@@ -494,7 +494,7 @@ Then state what you'd propose instead if the answers aren't available.`,
         {
           t: 'A full commit hash, because it is derived from the content it names',
           ok: true,
-          why: "The hash is derived from the content and history, so nobody can re-point it at different files the way they can with a name.",
+          why: 'The hash is derived from the content and history, so nobody can re-point it at different files the way they can with a name.',
         },
         {
           t: 'A release tag such as `v2.1.0`, because tags are permanent by design in git',
@@ -594,7 +594,7 @@ Then state what you'd propose instead if the answers aren't available.`,
         },
         {
           t: 'The lot is traceable, because working parts must have come from the original manufacturer',
-          why: "Traceability is a documented chain of custody. No electrical result can create that paper trail after the fact, however well the parts work.",
+          why: 'Traceability is a documented chain of custody. No electrical result can create that paper trail after the fact, however well the parts work.',
         },
         {
           t: 'Nothing whatsoever, because functional testing can never detect counterfeit parts',
@@ -613,7 +613,7 @@ Then state what you'd propose instead if the answers aren't available.`,
         },
         {
           t: 'The firmware, which can count how many sibling devices exist and refuse to boot above a limit',
-          why: "A device has no reliable way to see how many other units were made. And anything it stores can be reproduced on the extra units.",
+          why: 'A device has no reliable way to see how many other units were made. And anything it stores can be reproduced on the extra units.',
         },
         {
           t: 'The SBOM, because it lists every unit that was built from a given firmware release',

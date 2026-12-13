@@ -6,8 +6,7 @@ const builds: Lesson = {
   id: 'ectf-prep-builds',
   title: 'Reproducible builds, testing and security documentation',
   minutes: 50,
-  summary:
-    `You'll set up a build anyone can repeat, plan tests for both kinds of requirement, and write an argument for each security requirement.`,
+  summary: `You'll set up a build anyone can repeat, plan tests for both kinds of requirement, and write an argument for each security requirement.`,
   skills: ['ectf-prep-repro-build', 'ectf-prep-security-argument', 'ectf-prep-negative-tests'],
   blocks: [
     `## Why a build has to be repeatable
@@ -389,8 +388,7 @@ const review: Lesson = {
   id: 'ectf-prep-review',
   title: 'Reviewing a design for weaknesses',
   minutes: 90,
-  summary:
-    `You'll learn a structured method: list the interfaces, check each one against a catalogue of weakness classes, and record each finding with a defence and a test.`,
+  summary: `You'll learn a structured method: list the interfaces, check each one against a catalogue of weakness classes, and record each finding with a defence and a test.`,
   skills: ['ectf-prep-design-review', 'ectf-prep-negative-tests'],
   blocks: [
     `## Why a review needs a method
@@ -784,8 +782,7 @@ const readiness: Lesson = {
   id: 'ectf-prep-readiness',
   title: 'Readiness: a checklist and a plan for the design phase',
   minutes: 35,
-  summary:
-    `You'll check yourself against the skills this course tracks, then lay out the weeks of a design phase so that the security work isn't left to the end.`,
+  summary: `You'll check yourself against the skills this course tracks, then lay out the weeks of a design phase so that the security work isn't left to the end.`,
   skills: ['ectf-prep-plan'],
   blocks: [
     `## Why the security work has to be scheduled early
@@ -880,42 +877,50 @@ If there's an answer, it's a finding and it gets fixed. If there's none, the pro
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: one person holds the whole security design',
-      md: `If only one team member understands the key hierarchy and the protocol, nobody can review that person's work, and the design stops when they are unavailable. The architecture document and security arguments exist so that a second person can check each claim against the code.`,
+      md: `Suppose only one team member understands the key hierarchy and the protocol. Two things follow: nobody can review that person's work, and the design stops when they're unavailable.
+
+That's what the architecture document and the security arguments are for. They exist so that a second person can check each claim against the code.`,
     },
     {
       t: 'callout',
       kind: 'decision',
       title: 'Why review the reference design first',
-      md: `It is tempting to start building immediately. Spending two days reviewing the insecure reference design against the security requirements pays back in three ways: you learn the code base by asking pointed questions of it, you get a list of everything that must change (which is your work breakdown), and you practise the review method on code you did not write, which is easier than on your own.`,
+      md: `It's tempting to start building immediately. Spend two days first, reviewing the insecure reference design against the security requirements. That pays back in three ways:
+
+- You learn the code base by asking pointed questions of it.
+- You get a list of everything that must change, which is your work breakdown.
+- You practise the review method on code you didn't write, which is easier than practising on your own.`,
     },
     {
       t: 'exercise',
       prompt: `Your team has 4 people and 5 weeks. The system has two device types and a host tool. Draft the plan: for each week, one goal and the artefact that proves it; and name which role owns (a) the requirements list, (b) the build and CI, (c) the protocol and key design, (d) the self-review. One person may hold more than one role, but (c) and (d) must not be the same person. Say why.`,
       hints: [
-        'Compress the six-week template: which two periods can share a week without moving security decisions later?',
-        'CI with functional tests should exist before any security change is merged.',
-        'Think about what the reviewer of a protocol needs to be able to do that its author cannot.',
+        `You have to compress the six-week template into five. Which two periods can share a week without pushing the security decisions later?`,
+        `Check your first week against the three rules: CI with functional tests should exist before any security change is merged.`,
+        `For the last part, think about what the reviewer of a protocol needs to be able to do that its author can't.`,
       ],
-      solution: `One workable plan:
+      solution: `There's more than one plan that works. Here is one:
 
 - **Week 1**: reference design running; requirements list; threat model; review of the reference design. *Artefacts:* requirements table, findings list, CI running functional tests.
 - **Week 2**: architecture and security arguments; provisioning and message formats fixed. *Artefact:* design document reviewed by the whole team.
-- **Weeks 3–4 (first half)**: implementation with negative tests. *Artefact:* test report, every S requirement with at least one passing negative test.
+- **Weeks 3 and 4 (first half)**: implementation with negative tests. *Artefact:* test report, every S requirement with at least one passing negative test.
 - **Week 4 (second half)**: freeze and self-review. *Artefact:* review report in the lesson 5 form.
 - **Week 5**: fixes with tests, clean build, documentation. *Artefact:* reproducible image hash, final test report.
 
-Owners: (a) one person, who is also the contact for clarifications; (b) one person, from day one; (c) and (d) different people, because an author reads their own protocol as intended rather than as written, and a reviewer must be free to say the design is wrong.`,
+Now the owners. (a) is one person, who is also the contact for clarifications. (b) is one person, from day one.
+
+(c) and (d) are different people, for two reasons. An author reads their own protocol as they intended it, and misses what they actually wrote. And a reviewer must be free to say the design is wrong.`,
     },
-    `## Harder application: when the schedule slips
+    `## A harder case: when the schedule slips
 
-At the end of week 3 of the plan above, one of five security requirements has no working mechanism, and its design needs a persistent counter that the flash layout does not yet support. You cannot do everything. Decide in this order:
+Suppose you reach the end of week 3 of the plan above, and one of five security requirements has no working mechanism. Its design needs a persistent counter that the flash layout doesn't yet support. You can't do everything, so decide in this order:
 
-1. **Functional requirements first.** A design that does not work is usually worth nothing in any scheme; confirm this against the real rules.
-2. **Rank the security requirements** by how little capability defeats each in your current state. Fix those that fail to an adversary with only the normal interface before those that need the board opened.
+1. **Functional requirements first.** A design that doesn't work is usually worth nothing in any scheme. Confirm this against the real rules.
+2. **Rank the security requirements** by how little capability defeats each one in your current state. Fix those that fail to an adversary with only the normal interface before those that need the board opened.
 3. **Prefer a simple mechanism you can test over a strong one you cannot finish.**
-4. **Document what is not met**, in the residual-risk part of its security argument. A known, stated gap is an engineering result; an unknown one is a surprise.
+4. **Document what is not met**, in the residual-risk part of its security argument. A gap you know about and have stated is an engineering result. A gap you don't know about is a surprise.
 
-Then write down what the plan should have done differently, while you remember. That note is where the next plan starts.`,
+Then write down what the plan should have done differently, while you still remember. That note is where the next plan starts.`,
   ],
   quiz: [
     {
@@ -924,16 +929,16 @@ Then write down what the plan should have done differently, while you remember. 
       choices: [
         {
           t: 'After all functional features work, so that there is something concrete to secure.',
-          why: 'By then storage layout, message formats and host tools are settled, and security mechanisms that need changes to them no longer fit.',
+          why: `By then the storage layout, message formats and host tools are settled. A security mechanism that needs changes to them no longer fits.`,
         },
         {
           t: 'Early, while message formats, storage layout and provisioning can all still be changed.',
           ok: true,
-          why: 'Freshness, per-device keys and update protection all impose structure on formats and storage, so they are architectural decisions.',
+          why: `Freshness, per-device keys and update protection all impose structure on formats and storage. That's what makes them architectural decisions.`,
         },
         {
           t: 'During the final review, when weaknesses are known.',
-          why: 'A review finds defects in a design; it is too late a point to choose the design itself.',
+          why: `A review finds defects in a design that already exists. By that point it's too late to choose the design itself.`,
         },
       ],
     },
@@ -943,16 +948,16 @@ Then write down what the plan should have done differently, while you remember. 
       choices: [
         {
           t: 'To give the team a rest before the hand-over, when mistakes are most costly.',
-          why: 'The week is spent on review and fixes, which is work; the freeze has a technical purpose.',
+          why: `The final week is spent on review and fixes, which is work, so nobody is resting. The freeze has a technical purpose.`,
         },
         {
           t: 'So that everything delivered was reviewed and tested as delivered.',
           ok: true,
-          why: 'Code added after the review has, by definition, not been reviewed.',
+          why: `Any code you add after the review has, by definition, not been reviewed.`,
         },
         {
           t: 'Because a reproducible build cannot absorb changes made in the last week.',
-          why: 'A reproducible build handles any commit. The limit is on what humans can still verify.',
+          why: `A reproducible build handles any commit, whenever it's made. The limit is on what people can still verify in the time left.`,
         },
       ],
     },
@@ -962,16 +967,16 @@ Then write down what the plan should have done differently, while you remember. 
       choices: [
         {
           t: 'To spread the workload evenly, since design and review take similar effort.',
-          why: 'Workload could be balanced in many ways; this separation has a specific reason.',
+          why: `You could balance the workload in many ways. This particular separation has a specific reason behind it.`,
         },
         {
           t: 'An author reads the design as intended; a second reader, as written.',
           ok: true,
-          why: "The gaps are where the author's mental model differs from the code, which the author is least able to see.",
+          why: `The gaps are in the places where the author's mental model differs from the code. Those are the places the author is least able to see.`,
         },
         {
           t: 'Reviewing needs less technical skill than designing, so it suits a junior member.',
-          why: 'Reviewing a protocol requires at least as much understanding as designing one.',
+          why: `To review a protocol you need at least as much understanding as you need to design one.`,
         },
       ],
     },
@@ -981,16 +986,16 @@ Then write down what the plan should have done differently, while you remember. 
       choices: [
         {
           t: 'Assume it matches the previous year, since the platform changes rarely.',
-          why: 'The microcontroller, toolchain and build system have all changed between recent years.',
+          why: `That assumption has been wrong recently: the microcontroller, toolchain and build system have all changed between recent years.`,
         },
         {
           t: "Confirm it in this year's official documentation and the manufacturer's datasheet.",
           ok: true,
-          why: 'Primary sources for the current year are the only reliable basis for a design decision.',
+          why: `Primary sources for the current year are the only reliable basis for a design decision.`,
         },
         {
           t: 'Ask a search engine and rely on the first answer that names the year.',
-          why: 'Summaries may be out of date or describe another year; they are leads to a primary source, not a substitute.',
+          why: `A summary may be out of date, or describe another year. Treat it as a lead that points you to a primary source, and then go and read that source.`,
         },
       ],
     },
@@ -1000,16 +1005,16 @@ Then write down what the plan should have done differently, while you remember. 
       choices: [
         {
           t: 'Say nothing in the documentation, so that reviewers are not pointed at the gap.',
-          why: 'The gap exists whether or not it is documented, and the team loses the chance to reduce its impact deliberately.',
+          why: `The gap exists whether or not you document it. By hiding it, the team also loses the chance to reduce its impact deliberately.`,
         },
         {
           t: 'Build the simplest testable mitigation and state the remaining gap.',
           ok: true,
-          why: 'A tested partial defence with an honest statement of limits is a sound engineering outcome.',
+          why: `A partial defence that you've tested, with an honest statement of its limits, is a sound engineering outcome.`,
         },
         {
           t: 'Remove a functional feature so that the requirement no longer applies.',
-          why: 'Functional requirements are not optional, and removing one usually costs more than the unmet security requirement.',
+          why: `Functional requirements aren't optional. Removing one usually costs more than leaving the security requirement unmet.`,
         },
       ],
     },

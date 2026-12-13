@@ -941,16 +941,16 @@ Then estimate what your redesign costs in time per session on a small microcontr
       choices: [
         {
           t: 'A longer authentication tag, so that a repeated nonce cannot be exploited.',
-          why: 'Tag length affects forgery probability, not whether a nonce repeats under a key.',
+          why: `Tag length affects how likely a forgery is. It has no bearing on whether a nonce repeats under a key.`,
         },
         {
           t: 'A fresh session key at every start-up, from nonces of both sides.',
           ok: true,
-          why: 'The counter may restart, but the key it restarts under has never been used before, so no (key, nonce) pair repeats.',
+          why: `The counter may restart, but the key it restarts under has never been used before. So no (key, nonce) pair repeats.`,
         },
         {
           t: 'Starting the counter at a random 32-bit value after every reset of the node.',
-          why: 'A random 32-bit start can collide with a previously used range, and nothing detects it when it does.',
+          why: `A random 32-bit starting value can land in a range that was used before, and nothing detects it when that happens.`,
         },
       ],
     },
@@ -960,16 +960,16 @@ Then estimate what your redesign costs in time per session on a small microcontr
       choices: [
         {
           t: 'An equality comparison is faster to evaluate on a small core than an ordering.',
-          why: 'The two comparisons cost the same. The difference is in what inputs each accepts.',
+          why: `The two comparisons cost the same. Where they differ is in which inputs each one accepts.`,
         },
         {
           t: 'Trailing bytes would be received but never authenticated.',
           ok: true,
-          why: 'Accepting trailing bytes leaves data in the buffer that some later code might interpret. A frame has exactly one legal size for its declared length.',
+          why: `If the parser accepted trailing bytes, they'd sit in the buffer where some later code might interpret them. A frame has exactly one legal size for its declared length.`,
         },
         {
           t: 'The I2C bus cannot deliver more bytes than the frame header announces.',
-          why: 'A device on the bus can send any number of bytes; the receiver alone decides what it accepts.',
+          why: `A device on the bus can send any number of bytes. The receiver alone decides what it accepts.`,
         },
       ],
     },
@@ -979,16 +979,16 @@ Then estimate what your redesign costs in time per session on a small microcontr
       choices: [
         {
           t: 'It compresses the log, because index and sequence number need not be stored.',
-          why: 'Associated data is not stored inside the ciphertext and has no effect on size.',
+          why: `Associated data isn't stored inside the ciphertext, and it has no effect on size.`,
         },
         {
           t: 'A valid record that is moved or substituted fails verification.',
           ok: true,
-          why: 'The tag is computed over the location and order as well as the content, so records cannot be rearranged undetected.',
+          why: `The tag is computed over the record's location and order as well as its content. So nobody can rearrange records without it being detected.`,
         },
         {
           t: 'It hides from a reader of the flash how many records the log holds.',
-          why: 'The number of records remains visible from the storage layout.',
+          why: `The number of records is still visible from the storage layout, whatever goes into the associated data.`,
         },
       ],
     },
@@ -999,15 +999,15 @@ Then estimate what your redesign costs in time per session on a small microcontr
         {
           t: 'Anything attached to the bus can block it by holding the lines; the design does not address this.',
           ok: true,
-          why: 'It is a real limitation of any shared bus and outside the stated requirements, so it is recorded rather than ignored.',
+          why: `It's a real limitation of any shared bus, and it's outside the stated requirements. So you record it, where a reviewer can see it, and don't ignore it.`,
         },
         {
           t: 'AES may be broken at some point in the future by an attack that is not yet known.',
-          why: 'This is true of any design and gives a reviewer no information specific to this system.',
+          why: `This is true of any design, so it tells a reviewer nothing specific to this system.`,
         },
         {
           t: 'The tests might contain bugs that make a broken build look correct.',
-          why: 'Test quality is addressed by reviewing the tests, not by listing it as accepted design risk.',
+          why: `You deal with test quality by reviewing the tests. Listing it as an accepted design risk doesn't address it.`,
         },
       ],
     },
@@ -1019,15 +1019,14 @@ const keykeeper: Lab = {
   title: 'Scenario 5: Keykeeper, a small key-handling device',
   kind: 'Scenario',
   minutes: 420,
-  summary:
-    'A generic hardware-security-module-style device: keys go in or are generated, operations come out, and key material never does.',
+  summary: `A generic device in the style of a hardware security module. Keys go in or are generated inside it, the results of operations come out, and the key material itself never does.`,
   skills: ['ectf-sc-review-reference', 'ectf-sc-key-handling', 'ectf-sc-evidence'],
   requires: ['mcu-architecture', 'firmware-eng', 'security'],
   objectives: [
-    'Review a command interface for every path by which key material or information about it can leave the device.',
-    'Design and enforce a per-key usage policy with default deny.',
-    "Make nonce and random-number generation the device's responsibility, with fail-closed behaviour.",
-    'Design wrapped export to an authenticated peer device.',
+    `Review a command interface for every path by which key material, or information about it, can leave the device.`,
+    `Design a usage policy for each key, with default deny, and enforce it.`,
+    `Make the device responsible for generating nonces and random numbers, and make it fail closed when it can't.`,
+    `Design wrapped export of a key to an authenticated peer device.`,
   ],
   hardware: [
     'None required: the policy engine, command parser and tests run in the app and on a PC.',
@@ -1063,16 +1062,26 @@ const keykeeper: Lab = {
       t: 'callout',
       kind: 'note',
       title: 'Relationship to the 2026 eCTF theme',
-      md: `MITRE's 2026 system is a Hardware Security Module in the sense of a permissioned file store: a device that keeps **files** in slots, with read, write and receive permissions per group, a PIN, and a second UART for transfer to a neighbouring device. Its three security requirements, in this course's summary of the rules page, concern permission to act on a file, PIN protection without leaking the PIN, and accepting only files produced by a valid device with write permission. Keykeeper is a different, generic device written for this course: it stores **keys** and performs operations with them. It shares only the general idea of a small device that guards something behind a PIN and talks to a peer. It is not that system, does not reproduce its requirements, and solving it is not a solution to any competition task. For the real requirements read [the 2026 security requirements page](https://rules.ectf.mitre.org/2026/specs/security_reqs.html).`,
+      md: `Both this scenario and MITRE's 2026 system get called a "hardware security module", so it's worth being clear about how they differ.
+
+MITRE's 2026 system is a Hardware Security Module in the sense of a permissioned file store. It's a device that keeps **files** in slots, with read, write and receive permissions per group, a PIN, and a second UART for transfer to a neighbouring device. Its three security requirements, in this course's summary of the rules page, concern permission to act on a file, PIN protection without leaking the PIN, and accepting only files produced by a valid device with write permission.
+
+Keykeeper is a different, generic device written for this course. It stores **keys** and performs operations with them. It shares only the general idea of a small device that guards something behind a PIN and talks to a peer.
+
+Keykeeper is not that system. It does not reproduce its requirements, and solving it is not a solution to any competition task. For the real requirements, read [the 2026 security requirements page](https://rules.ectf.mitre.org/2026/specs/security_reqs.html).`,
     },
     `## The system
 
-A key-handling device exists so that keys can be *used* without being *seen*. The host asks for an operation; the device performs it inside and returns only the result. The adversary controls the host completely, so they can send any command sequence, knows the PIN in some tests and not in others (the threat model must cover both: a legitimate but curious user is an adversary for S1, S3 and S4), observes the transfer link, and owns a Keykeeper from another deployment.
+A key-handling device exists so that keys can be *used* without being *seen*. The host asks for an operation. The device performs it inside and returns only the result.
+
+The adversary controls the host completely, so they can send any command sequence. They also observe the transfer link, and they own a Keykeeper from another deployment.
+
+What about the PIN? The adversary knows it in some tests and not in others, and your threat model must cover both. That second case is the new idea in this scenario: a legitimate but curious user is an adversary for S1, S3 and S4.
 
 ${METHOD}`,
     `## Interface specification
 
-The control interface is line-based ASCII, one command per line, fields separated by single spaces. Binary values are lowercase hex, two digits per byte.
+The control interface is line-based ASCII. There's one command per line, and the fields are separated by single spaces. Binary values are written as lowercase hex, two digits per byte.
 
 | Command | Success response | Notes |
 |---|---|---|
@@ -1087,14 +1096,23 @@ The control interface is line-based ASCII, one command per line, fields separate
 | \`import <slot> <blob>\` | \`ok\` | \`<slot>\` must be empty. |
 | \`destroy <slot>\` | \`ok\` | Erases the key and its attributes. |
 
-**Every failure** (unknown command, wrong number of fields, bad hex, bad slot, no session, policy refusal, failed cryptographic check, random generator failure) is answered with the three characters \`err\` and nothing more, and changes no state.
+**Every failure** is answered with the three characters \`err\` and nothing more, and it changes no state. "Every failure" covers an unknown command, the wrong number of fields, bad hex, a bad slot, no session, a policy refusal, a failed cryptographic check, and a random generator failure.
 
-In the host build, \`kk_line(in, out, cap)\` takes one command line and writes the response; \`kk_reset()\` is a reset or power cycle; \`kk_factory()\` is a freshly provisioned device (PIN \`271828\` in the reference build); \`kk_test_key(slot)\` gives the tests the key bytes of a slot so that they can search the device's output for them.
+In the host build, the device is four functions:
 
-**Scope of the listing.** The step 2 reference design covers the symmetric commands (\`login\`, \`logout\`, \`generate … aes\`, \`list\`, \`encrypt\`, \`decrypt\`, \`export\`, \`destroy\`). So that it needs no library, its "cipher" is a labelled stand-in with none of the properties of encryption; that is one more finding, and your design replaces it with a library AEAD. \`sign\`, \`import\` and the transfer interface are specified here and left for you to build.`,
+- \`kk_line(in, out, cap)\` takes one command line and writes the response.
+- \`kk_reset()\` is a reset or power cycle.
+- \`kk_factory()\` is a freshly provisioned device (PIN \`271828\` in the reference build).
+- \`kk_test_key(slot)\` gives the tests the key bytes of a slot, so that they can search the device's output for them.
+
+**Scope of the listing.** The step 2 reference design covers the symmetric commands only (\`login\`, \`logout\`, \`generate … aes\`, \`list\`, \`encrypt\`, \`decrypt\`, \`export\`, \`destroy\`).
+
+So that it needs no library, its "cipher" is a labelled stand-in with none of the properties of encryption. That's one more finding, and your design replaces it with a library AEAD.
+
+\`sign\`, \`import\` and the transfer interface are specified here and left for you to build.`,
     `## The insecure reference design
 
-Rows marked † describe parts of the reference system that are not in the step 2 listing; review them from the description.
+Rows marked † describe parts of the reference system that aren't in the step 2 listing. You review those from the description.
 
 | Aspect of the reference design | Requirement it falls short of | Why, at design level |
 |---|---|---|
@@ -1110,19 +1128,34 @@ Rows marked † describe parts of the reference system that are not in the step 
 | † Peer devices are "recognised" by a constant handshake string | S4 | Any device that sends the string is accepted as a Keykeeper. |`,
     `## Design notes
 
-**Policy is data, enforcement is one function.** Every operation calls a single \`authorise(op, slot, …)\` before any key byte is touched. Its default result is refusal.
+These notes describe the structure of a design that can meet the requirements. The details are yours to settle.
 
-**No plaintext-export code exists.** S1 is easiest to argue when the firmware contains no function that writes key bytes to an output buffer. Wrapped export encrypts the key inside the device under a wrapping key, with the key's attributes as associated data so that an imported key keeps its policy.
+### Policy is data, and enforcement is one function
 
-**Usage separation.** A key that may both decrypt data and wrap keys can be used to unwrap an exported key by calling \`decrypt\` on the blob. That is why "wrap" is its own attribute and a wrapping key is not allowed to decrypt general data.
+Every operation calls a single \`authorise(op, slot, …)\` before any key byte is touched. Its default result is refusal.
 
-**Hardware.** The device headers of both recent eCTF microcontrollers list an AES engine and a true random number generator, and the MSPM0L2228's also lists a key-store controller (see the platform lessons). TI's datasheet describes that key store as holding up to four AES keys, loaded by early boot code so that the AES engine can use them without later code reading them; the MAX78000 datasheet could not be opened for this course. Do not claim a property for either chip in your argument without citing the datasheet section and the configuration that provides it. On a general-purpose board, be honest in S1's assumptions about flash read-out.`,
+### No plaintext-export code exists
+
+S1 is easiest to argue when the firmware contains no function that writes key bytes to an output buffer. You can't be tricked into running code that isn't there.
+
+Wrapped export still moves a key, but it encrypts the key inside the device under a wrapping key. The key's attributes go in as associated data, so that an imported key keeps its policy.
+
+### Usage separation
+
+Suppose one key may both decrypt data and wrap keys. Then a caller can export a key wrapped under it, call \`decrypt\` on the blob, and get the exported key back unwrapped. That's why "wrap" is its own attribute, and why a wrapping key is not allowed to decrypt general data.
+
+### Hardware
+
+The device headers of both recent eCTF microcontrollers list an AES engine and a true random number generator. The MSPM0L2228's also lists a key-store controller (see the platform lessons).
+
+TI's datasheet describes that key store as holding up to four AES keys, loaded by early boot code so that the AES engine can use them without later code reading them. The MAX78000 datasheet could not be opened for this course.
+
+Do not claim a property for either chip in your argument without citing the datasheet section and the configuration that provides it. On a general-purpose board, be honest in S1's assumptions about flash read-out.`,
   ],
   diagram: [
     {
       t: 'ascii',
-      caption:
-        'Keykeeper architecture. The policy check sits between the parser and the only code that can reach key bytes.',
+      caption: `The Keykeeper architecture. Notice where the policy check sits: between the parser and the only code that can reach key bytes.`,
       text: `  HOST (untrusted, may know the PIN)                    KEYKEEPER
  ┌───────────────────────────┐  control   ╔══════════════════════════════════════════════╗
  │ login / generate / list   │   UART     ║ bounded parser ─▶ session check ─▶ authorise ║
@@ -1140,8 +1173,7 @@ Rows marked † describe parts of the reference system that are not in the step 
     },
     {
       t: 'ascii',
-      caption:
-        "Optional wiring for device-to-device export between two ESP32 boards you own (3.3 V logic). Pick free UART pins from your board's pinout.",
+      caption: `Optional wiring for device-to-device export between two ESP32 boards you own (3.3 V logic). Pick UART pins that your board's pinout shows as free.`,
       text: `Keykeeper A                 Keykeeper B
   transfer TX ────────────▶ transfer RX
   transfer RX ◀──────────── transfer TX
@@ -1152,15 +1184,18 @@ Rows marked † describe parts of the reference system that are not in the step 
   steps: [
     {
       title: 'Requirements, assumptions and threat model',
-      md: `Tabulate the requirements. Then build the threat model. Two adversaries need separate rows: an outsider without the PIN, and a **logged-in user** who should be able to use keys but never obtain them. Most of the interesting requirements here (S1, S3, S4, S5) are about the second.`,
+      md: `Put the requirements in a table, and then build the threat model.
+
+This threat model needs separate rows for two adversaries. One is an outsider without the PIN. The other is a **logged-in user**, who should be able to use keys but must never obtain them.
+
+Most of the interesting requirements here (S1, S3, S4, S5) are about the second one.`,
       blocks: [
         {
           t: 'widget',
           name: 'threat-model',
           props: { template: 'hsm' },
           title: 'Threat model worksheet',
-          caption:
-            'A generic key-handling template. List every command as an entry point and, for each, what it returns on success and on each failure. Export to your notebook.',
+          caption: `This is a generic key-handling template. List every command as an entry point. For each one, write what it returns on success and on each failure. Then export the result to your notebook.`,
         },
       ],
     },
@@ -1168,53 +1203,66 @@ Rows marked † describe parts of the reference system that are not in the step 
       'keykeeper_ref',
       KEYKEEPER_REF,
       KEYKEEPER_REF_OUT,
-      `The reference device is 90 lines of C. Its storage is modelled as one array in which the device's own record (starting with the PIN) sits directly before key slot 0; keep that in mind when you read how the slot number is checked.`,
+      `The reference device is 90 lines of C. Its storage is modelled as one array, and in that array the device's own record (which starts with the PIN) sits directly before key slot 0. Keep that layout in mind when you read how the slot number is checked.`,
     ),
     {
       title: 'Review the reference design: what leaves the device',
-      md: `For S1 the review question is exhaustive: for **every** command and **every** error path, what bytes are returned, and can any of them depend on secret key material other than as the intended cryptographic result? Add timing as an output. The simulations show three classes from the reference design; write a finding for each.`,
+      md: `For S1, the review question has to be exhaustive, because one missed path is enough to lose a key. Ask it for **every** command and **every** error path:
+
+- What bytes are returned?
+- Can any of them depend on secret key material, other than as the intended cryptographic result?
+
+Count timing as an output too. The simulations show three weakness classes from the reference design. Write a finding for each.`,
       blocks: [
         {
           t: 'widget',
           name: 'vuln-device',
           props: { device: 'format-leak' },
           title: 'An error path that returns memory',
-          caption:
-            'Intentionally vulnerable simulation. Class, requirement, defence, and the test that would catch it.',
+          caption: `This simulation is vulnerable on purpose. Record the class, the requirement, the defence, and the test that would catch it.`,
         },
         {
           t: 'widget',
           name: 'vuln-device',
           props: { device: 'weak-prng' },
           title: 'Predictable "random" values',
-          caption: 'Simulated device. Relate it to key generation and nonces under S5.',
+          caption: `This is a simulated device. Relate what it does to key generation and to nonces under S5.`,
         },
         {
           t: 'widget',
           name: 'timing-attack',
           props: { defence: 'constant-time' },
           title: 'Timing as an output',
-          caption:
-            'Compare with the defence off and on. Which Keykeeper operations compare secret-dependent values, and so need this property?',
+          caption: `Compare the timing with the defence off and with it on. Which Keykeeper operations compare values that depend on a secret, and so need this property?`,
         },
       ],
     },
     {
       title: 'Review the reference design: nonces under host control',
-      md: `The reference \`encrypt\` takes its IV from the host. Use the AEAD tool to see concretely what a caller gains by choosing the same nonce twice. Then write the finding: the class is a cryptographic implementation flaw, and the defence is structural (the device owns the nonce), not a check on the host's value.`,
+      md: `The reference \`encrypt\` takes its IV from the host. Remember who the host is in this scenario: the party the device is protecting against.
+
+Use the AEAD tool to see concretely what a caller gains by choosing the same nonce twice.
+
+Then write the finding. The class is a cryptographic implementation flaw. The defence is structural: the device owns the nonce. You might be inclined to keep the host's nonce and add a check on its value, but that isn't the defence.`,
       blocks: [
         {
           t: 'widget',
           name: 'crypto-lab',
           props: { tab: 'aead' },
           title: 'Why the device, not the host, chooses the nonce',
-          caption: 'Real WebCrypto AES-GCM on data you type. Reuse a nonce and compare the two ciphertexts.',
+          caption: `This is real WebCrypto AES-GCM, run on data you type. Reuse a nonce and compare the two ciphertexts.`,
         },
       ],
     },
     {
       title: 'Design the policy and implement its enforcement',
-      md: `Define the attributes (encrypt, decrypt, sign, wrap, exportable), which combinations \`generate\` accepts (for example: wrap excludes decrypt), and the table of which operation needs which attribute. Then make the reference \`authorise()\` enforce it.`,
+      md: `A policy only means something once it's written down as data and something enforces it. Define three things:
+
+1. The attributes: encrypt, decrypt, sign, wrap, exportable.
+2. Which combinations \`generate\` accepts. For example, wrap excludes decrypt.
+3. The table that says which operation needs which attribute.
+
+Then make the reference \`authorise()\` enforce it.`,
       blocks: [
         {
           t: 'widget',
@@ -1246,14 +1294,17 @@ Do not change \`main\` or the slot table.`,
             solution: KEYPOL_SOL,
             tests: [{ name: 'usage policy, export rules and slot bounds enforced', stdout: '023303331111\n' }],
             hints: [
-              'Start with the index: `slot` is a signed `int`. Which values does `slot >= SLOTS` fail to catch?',
-              'Each operation needs one specific attribute bit. A `switch` on the operation with `default: return R_DENIED;` gives you default deny.',
-              'Wrapped export has three conditions: the key is exportable, the wrap slot is valid, and the wrap slot has the wrap attribute. Plaintext export has none that can be satisfied.',
+              'Start with the index. `slot` is a signed `int`, so think about which values `slot >= SLOTS` fails to catch.',
+              'Each operation needs one specific attribute bit. If you `switch` on the operation and end with `default: return R_DENIED;`, you get default deny.',
+              'Wrapped export has three conditions: the key is exportable, the wrap slot is valid, and the wrap slot has the wrap attribute. Plaintext export has no condition that can ever be satisfied.',
             ],
-            explain: `The function touches no key bytes; it decides. Its \`default\` branch refuses, so an operation code added later is denied until someone writes its rule. Plaintext export is not a special case that gets rejected: it simply has no branch. In the real device, also delete the code that could perform it. This program was also compiled and run with gcc on a host.`,
+            explain: `The function touches no key bytes. Its whole job is to decide.
+
+Its \`default\` branch refuses. So if someone adds an operation code later, it's denied until someone writes its rule.
+
+Plaintext export isn't handled as a special case that gets rejected. It has no branch at all, so it falls through to the refusal. In the real device, also delete the code that could perform it. This program was also compiled and run with gcc on a host.`,
           },
-          caption:
-            "Runs in the app's C interpreter. Only the decision logic is modelled; no cryptography is performed.",
+          caption: `This runs in the app's C interpreter. Only the decision logic is modelled, and no cryptography is performed.`,
         },
       ],
     },

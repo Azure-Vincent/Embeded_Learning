@@ -89,31 +89,31 @@ export const glossary: GlossaryTerm[] = [
   },
   {
     term: 'CVSS',
-    def: 'Common Vulnerability Scoring System, maintained by FIRST. It scores the severity of a vulnerability from 0.0 to 10.0 from metrics such as attack vector, complexity, privileges required and impact. A published base score is generic and does not know your configuration.',
+    def: 'Common Vulnerability Scoring System, maintained by FIRST. It scores the severity of a vulnerability from 0.0 to 10.0, using metrics such as attack vector, complexity, privileges required and impact. A published base score is generic. It was worked out without any knowledge of your configuration.',
   },
   {
     term: 'VEX',
-    def: 'Vulnerability Exploitability eXchange: a machine-readable statement, per product and vulnerability, of *not affected*, *affected*, *fixed* or *under investigation*, with a justification. It is the published result of triage.',
+    def: 'Vulnerability Exploitability eXchange. It is a machine-readable statement that says, for one product and one vulnerability, *not affected*, *affected*, *fixed* or *under investigation*, with a justification. Think of it as the published result of your triage.',
   },
   {
     term: 'Coordinated vulnerability disclosure',
-    def: 'The practice in which a finder reports a vulnerability privately to the vendor, the vendor investigates and prepares a fix, and both agree when details are published.',
+    def: 'The practice in which the person who finds a vulnerability reports it privately to the vendor, the vendor investigates and prepares a fix, and the two of them agree when the details are published.',
   },
   {
     term: 'Compensating control',
-    def: 'A measure that reduces the risk of a known weakness without removing it, such as a filter in front of a flawed parser or a network rule on a gateway. Often used to cover the time until a patch is deployed.',
+    def: "A measure that reduces the risk of a known weakness without removing the weakness itself, such as a filter in front of a flawed parser or a network rule on a gateway. It's often used to cover the time until a patch is deployed.",
   },
   {
     term: 'Patch gap',
-    def: 'The time during which a fix exists but a device is not running it. It splits into an integration gap (upstream fix to your release) and a deployment gap (your release to installation on the device).',
+    def: "The time during which a fix exists but a device isn't running it. It splits into two parts: an integration gap (from the upstream fix to your release) and a deployment gap (from your release to installation on the device).",
   },
   {
     term: 'Attack tree',
-    def: "A diagram that decomposes an attacker's objective into steps. Children of a node are joined by OR (any one suffices) or AND (all are needed); leaves are concrete actions annotated with the capability they need.",
+    def: "A diagram that breaks an attacker's objective down into steps. The children of a node are joined by OR (any one is enough) or AND (all are needed). The leaves are concrete actions, each annotated with the capability it needs.",
   },
   {
     term: 'Security control',
-    def: 'Anything that changes the outcome of an attack step. Preventive controls stop or raise the cost of the step, detective controls make it visible, and responsive controls limit damage and restore a good state.',
+    def: 'Anything that changes the outcome of an attack step. There are three types. Preventive controls stop the step or raise its cost, detective controls make it visible, and responsive controls limit the damage and restore a good state.',
   },
 ];
 
@@ -122,56 +122,57 @@ export const troubleshooting: TroubleshootingEntry[] = [
     symptom: 'A release branch from two years ago no longer builds',
     area: 'Supply chain',
     causes:
-      'An input was fetched at build time from a server that has since moved, deleted the version, or changed what a branch or tag points to. Or the toolchain on the build machine was upgraded in place.',
-    fix: 'Vendor or mirror every input needed for a release, pin each by commit hash or recorded digest, and pin the toolchain image by digest. Prove it with an offline rebuild of each release at the time it ships.',
+      'The build fetched one of its inputs from a server at build time, and that server has since moved, deleted the version, or changed what a branch or tag points to. The other common cause is that the toolchain on the build machine was upgraded in place.',
+    fix: 'Vendor or mirror every input you need for a release, and pin each one by commit hash or recorded digest. Pin the toolchain image by digest too. To prove it works, do an offline rebuild of each release at the time it ships.',
   },
   {
     symptom: 'The SBOM scanner reports no components for a C firmware project',
     area: 'Supply chain',
     causes:
-      'The scanner reads package-manager manifests, and the third-party code is plain directories of source, pasted files or prebuilt libraries with no manifest.',
-    fix: 'Drive the SBOM from the build system and a hand-maintained component table (name, upstream version, digest, owner). Cross-check against the linker map file: every linked object should belong to a listed component.',
+      'The scanner works by reading package-manager manifests. Your third-party code is plain directories of source, pasted files or prebuilt libraries, and none of those has a manifest for it to read.',
+    fix: 'Drive the SBOM from the build system and from a component table you maintain by hand (name, upstream version, digest, owner). Then cross-check it against the linker map file. Every linked object should belong to a listed component.',
   },
   {
     symptom: 'Hash check fails on a dependency that "has not changed"',
     area: 'Supply chain',
     causes:
-      'The upstream archive was regenerated (some hosting services build source archives on demand and their bytes can change), a tag was moved, a mirror served a different file, or the download was an error page saved under the archive name.',
-    fix: 'Do not update the recorded hash to make the build pass. Fetch again with HTTP errors treated as failures, compare the contents with the previous copy, and find out which of the causes applies. Prefer release assets or a vendored copy over generated archives.',
+      'There are four usual causes. The upstream archive was regenerated (some hosting services build source archives on demand, and their bytes can change). A tag was moved. A mirror served a different file. Or the download was an error page that got saved under the archive name.',
+    fix: 'Do not update the recorded hash to make the build pass. Fetch again with HTTP errors treated as failures, compare the contents with the previous copy, and find out which of the causes applies. In future, prefer release assets or a vendored copy over generated archives.',
   },
   {
     symptom: 'CI is green but a memory error is found in the field in code that has host tests',
     area: 'Release integrity',
     causes:
-      'The host tests ran without sanitizers, or with UBSan in its default mode where a report is printed and the process still exits 0, or the tests never exercised the failing input.',
-    fix: 'Build host tests with `-fsanitize=address,undefined -fno-sanitize-recover=all`. Add the failing input as a regression test and to the fuzz corpus. Remember that host results say nothing about target-only behaviour.',
+      'One of three things happened. The host tests ran without sanitizers. Or they ran with UBSan in its default mode, where a report is printed and the process still exits 0. Or the tests never exercised the failing input.',
+    fix: 'Build the host tests with `-fsanitize=address,undefined -fno-sanitize-recover=all`. Add the failing input as a regression test, and add it to the fuzz corpus. Keep in mind that host results tell you nothing about target-only behaviour.',
   },
   {
     symptom: 'Two builds of the same commit give different image digests',
     area: 'Release integrity',
     causes:
-      'Embedded timestamps or build paths, an unpinned toolchain or library, file lists taken in directory order, or (rarely) interference with one build machine.',
-    fix: 'Compare the two images section by section to find the differing bytes. Remove the non-deterministic input as described in the Firmware Engineering lesson on reproducible builds. Do not sign either image until the difference is explained.',
+      'Something in the build is not deterministic: embedded timestamps or build paths, an unpinned toolchain or library, or file lists taken in directory order. Rarely, the cause is interference with one build machine.',
+    fix: 'Compare the two images section by section until you find the differing bytes. Then remove the non-deterministic input, as described in the Firmware Engineering lesson on reproducible builds. Do not sign either image until the difference is explained.',
   },
   {
     symptom: 'A vulnerability scanner or a customer reports dozens of "critical" findings against the firmware',
     area: 'Vulnerability management',
     causes:
-      'The findings are name-and-version matches against the SBOM. Many refer to code that is configured out, not linked, or not reachable in this product.',
-    fix: 'Triage each: present in the binary (map file), reachable, exploitable, impact. Publish the results as "not affected / affected / fixed" statements with justification, and update the components at the next scheduled release.',
+      "The findings are name-and-version matches against the SBOM, and nothing more. Many of them refer to code that is configured out, isn't linked, or can't be reached in this product.",
+    fix: 'Triage each one with the four questions: is it present in the binary (check the map file), is it reachable, is it exploitable, and what is the impact? Publish the results as "not affected / affected / fixed" statements with a justification, and update the components at the next scheduled release.',
   },
   {
     symptom: 'A security report reached the company weeks before anyone on the engineering team saw it',
     area: 'Vulnerability management',
-    causes: 'No dedicated contact point; the report went to sales or support and was treated as spam or a complaint.',
-    fix: 'Publish a `security@` address and a security.txt file, staff it with more than one person, define an acknowledgement time, and test the path with a drill from an outside account.',
+    causes:
+      'The company has no dedicated contact point. The report went to sales or support, and was treated there as spam or a complaint.',
+    fix: 'Publish a `security@` address and a security.txt file, and have more than one person staff the address. Define an acknowledgement time. Then test the whole path with a drill from an outside account.',
   },
   {
     symptom: 'The threat model lists hundreds of threats and nobody can say what to fix first',
     area: 'Defensive analysis',
     causes:
-      "A public catalogue was copied row by row instead of starting from the product's assets, attackers and paths.",
-    fix: 'Write three to five attacker descriptions (capability and objective), draw an attack tree for each, map controls to leaves, and score the paths. Use the catalogue afterwards to look for missing leaves.',
+      "Someone copied a public catalogue row by row. The model should have started from the product's own assets, attackers and paths.",
+    fix: 'Write three to five attacker descriptions (capability and objective) and draw an attack tree for each. Map controls to the leaves, and score the paths. Use the catalogue afterwards, to look for leaves you missed.',
   },
 ];
 

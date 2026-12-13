@@ -306,15 +306,15 @@ For each attack, say what it would require of an attacker, and name the platform
         {
           t: `Extracting everything stored on one device gives an attacker nothing that can sign an update`,
           ok: true,
-          why: 'Correct: verification capability and signing capability are separated, so device compromise does not become update forgery.',
+          why: `Correct. The ability to verify and the ability to sign are kept apart, so compromising a device doesn't let the attacker forge updates.`,
         },
         {
           t: `Public-key verification is faster than a MAC on a small microcontroller, so updates install sooner`,
-          why: 'It is considerably slower; the reason is who can forge, not speed.',
+          why: `It's considerably slower, in fact. Speed isn't the reason. Think about who is able to forge an update in each scheme.`,
         },
         {
           t: `A public key cannot be read out of flash, whereas a shared secret can`,
-          why: 'They can be read like any other data; the point is that reading them does not help an attacker sign.',
+          why: `A public key can be read out of flash like any other data. What matters is what an attacker can do with it once it has been read.`,
         },
       ],
     },
@@ -325,15 +325,15 @@ For each attack, say what it would require of an attacker, and name the platform
         {
           t: `Attach a high version number to an old, validly signed image and so pass the rollback check`,
           ok: true,
-          why: 'Correct: any field outside the signed region is attacker-controlled, so the version check is meaningless.',
+          why: `Correct. Any field outside the signed region is under the attacker's control, so a version check that reads it means nothing.`,
         },
         {
           t: `Nothing: the image cannot be changed without breaking the signature, and the image is what runs`,
-          why: 'The image is intact, but the decision about whether to accept it uses the unsigned version field.',
+          why: `It's true that the image is intact. But look at what the device uses to decide whether to accept it: part of that decision reads a field the signature doesn't cover.`,
         },
         {
           t: `Recover the private key, because unsigned fields beside a signature leak information about it`,
-          why: 'Unsigned header fields do not leak key material; the weakness is in what the device trusts.',
+          why: `Unsigned header fields don't leak key material. The weakness is in what the device trusts.`,
         },
       ],
     },
@@ -345,15 +345,15 @@ For each attack, say what it would require of an attacker, and name the platform
         {
           t: `A failure code is non-zero and therefore true, so forgeries are activated`,
           ok: true,
-          why: 'Correct: the test is inverted; it must compare explicitly against the success value.',
+          why: `Correct. The test is the wrong way round. It has to compare explicitly against the success value.`,
         },
         {
           t: `The hash and the signature are passed in the wrong order, so the comparison is always against zero`,
-          why: 'Argument order is whatever the API defines; the fault is in how the result is interpreted.',
+          why: `The argument order is whatever the API defines, and nothing here says it's wrong. The fault is in how the result is interpreted.`,
         },
         {
           t: `A single call cannot be trusted; verification must be repeated and both results combined`,
-          why: 'Redundant checks can help against fault injection, but a single correct comparison is what is missing here.',
+          why: `Redundant checks can help against fault injection, but that isn't what's missing here. This code lacks one correct comparison.`,
         },
       ],
     },
@@ -364,15 +364,15 @@ For each attack, say what it would require of an attacker, and name the platform
         {
           t: `The test does not depend on the signature check; something else rejects the image`,
           ok: true,
-          why: 'Correct: a test that cannot fail when the defence is removed is not evidence for that defence.',
+          why: `Correct. If a test can't fail when the defence is removed, it isn't evidence for that defence.`,
         },
         {
           t: `The signature check is redundant, because another check already rejects tampered images`,
-          why: 'Another check rejecting this particular tamper does not mean it rejects all of them; the signature is the only check that covers every byte.',
+          why: `Another check rejected this particular tamper. That doesn't mean it rejects all of them. The signature is the only check that covers every byte.`,
         },
         {
           t: `The device has two independent layers of defence against tampered images`,
-          why: 'You have not shown that; you have only shown this test cannot tell the difference.',
+          why: `You haven't shown that. All you've shown is that this test can't tell the difference.`,
         },
       ],
     },
@@ -383,72 +383,76 @@ For each attack, say what it would require of an attacker, and name the platform
         {
           t: `Do not use it; enter the documented safe state with privileged features off, and report the fault`,
           ok: true,
-          why: 'Correct: failing closed means a corrupted or forged configuration cannot grant anything.',
+          why: `Correct. This is failing closed: a corrupted or forged configuration can't grant anything.`,
         },
         {
           t: `Use it, but log a warning and raise an alert so that an operator can investigate later`,
-          why: 'That makes the integrity check decorative: the forged values still take effect.',
+          why: `That turns the integrity check into decoration, because the forged values still take effect.`,
         },
         {
           t: `Recompute the tag over the current contents, so that the next boot is clean, and continue`,
-          why: 'Re-tagging blesses whatever is there, which is exactly what an attacker wants.',
+          why: `Re-tagging approves whatever happens to be there, and that's exactly what an attacker wants.`,
         },
       ],
     },
   ],
   requirements: {
     functional: [
-      'FR-1: the device accepts a correctly signed, newer firmware image over a documented transport and boots it.',
+      'FR-1: your device accepts a correctly signed, newer firmware image over a transport you have documented, and boots it.',
       'FR-2: a failed or interrupted update leaves the device running its previous firmware.',
-      'FR-3: the device reports its firmware version, last update result and rejection counters.',
-      'FR-4: configuration persists across resets and can be changed through an authorised path.',
+      'FR-3: the device reports its firmware version, the result of the last update, and its rejection counters.',
+      'FR-4: the configuration persists across resets and can be changed through an authorised path.',
     ],
     security: [
-      'SR-1: an attacker who can send arbitrary update packages cannot cause any image not signed by the lab signing key to be booted.',
-      'SR-2: an attacker who holds an older validly signed image cannot cause the device to boot it.',
+      'SR-1: an attacker who can send arbitrary update packages cannot cause the device to boot any image that was not signed by the lab signing key.',
+      'SR-2: an attacker who holds an older, validly signed image cannot cause the device to boot it.',
       "SR-3: an attacker who can modify header fields cannot change the device's accept/reject decision for a signed image.",
-      'SR-4: an attacker who can modify stored or transmitted data records cannot have a modified or replayed record accepted as genuine.',
-      'SR-5: an attacker who can modify the stored configuration cannot have the modified configuration used; the device enters its safe state.',
+      'SR-4: an attacker who can modify stored or transmitted data records cannot get a modified or replayed record accepted as genuine.',
+      'SR-5: an attacker who can modify the stored configuration cannot get the modified configuration used. The device enters its safe state instead.',
       'SR-6: the signing private key is never present on the device or in the firmware repository.',
-      'SR-7: malformed packages (truncated, oversize, bad lengths) cause rejection and never a crash, hang or out-of-bounds write.',
+      'SR-7: malformed packages (truncated, oversize, bad lengths) are rejected, and never cause a crash, a hang or an out-of-bounds write.',
     ],
   },
   rubric: [
     {
       criterion: 'Threat model and requirements',
       points: 15,
-      evidence: 'Completed worksheet; SRs in capability/outcome form; stated out-of-scope items.',
+      evidence:
+        'Your completed worksheet, your SRs written in capability/outcome form, and the items you have stated are out of scope.',
     },
     {
       criterion: 'Authenticated update',
       points: 20,
       evidence:
-        "Package format with signed region marked; source of the update path; logs of T1–T4 showing the bytes changed, the device's response and the version running after reboot; T11 search output.",
+        "Four things: the package format with the signed region marked; the source of the update path; logs of T1 to T4 showing the bytes you changed, the device's response and the version running after reboot; and the search output from T11.",
     },
     {
       criterion: 'Rollback protection',
       points: 10,
-      evidence: 'Where the minimum version is stored and when it is raised; T5 result.',
+      evidence: 'Where you store the minimum version and when you raise it, plus your T5 result.',
     },
     {
       criterion: 'Data and configuration protection',
       points: 15,
-      evidence: 'Tag construction; T8–T10 results; safe-state description.',
+      evidence: 'How you construct the tag, your results for T8 to T10, and a description of the safe state.',
     },
     {
       criterion: 'Robust parsing and fail-closed paths',
       points: 10,
-      evidence: 'Host unit tests for malformed packages; T6 and T7 results; list of error paths.',
+      evidence:
+        'Your host unit tests for malformed packages, your T6 and T7 results, and a list of the error paths.',
     },
     {
       criterion: 'Automated negative tests',
       points: 20,
-      evidence: 'Test scripts and logs; mutation check showing each test fails when its defence is disabled.',
+      evidence:
+        'Your test scripts and their logs, and a mutation check showing that each test fails when its defence is disabled.',
     },
     {
       criterion: 'Honest residual-risk statement',
       points: 10,
-      evidence: 'What is not defended, what it would take, and which platform feature addresses it.',
+      evidence:
+        'What your design does not defend against, what each of those attacks would take, and which platform feature addresses it.',
     },
   ],
 };
@@ -464,7 +468,7 @@ export default {
       org: 'Espressif',
       title: 'ESP-IDF Secure Boot V2 guide (source)',
       url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/security/secure-boot-v2.rst',
-      note: 'Read before considering eFuse-based protections; they are irreversible.',
+      note: 'Read this before you consider any eFuse-based protection. They are irreversible.',
     },
     {
       org: 'Espressif',

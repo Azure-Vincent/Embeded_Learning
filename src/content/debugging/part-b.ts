@@ -380,15 +380,15 @@ Whichever chip you use, always read the vendor's description of what a locked st
           {
             t: 'Little: a probe that connects under reset halts the core before it runs',
             ok: true,
-            why: 'The remap is done by firmware, and firmware has not executed yet when the chip comes out of reset under debugger control.',
+            why: "The remap is done by firmware, and when the chip comes out of reset under debugger control, that firmware hasn't executed yet.",
           },
           {
             t: 'Complete: once the pins are GPIO the debug port no longer exists',
-            why: 'The debug logic is still in the chip and the pins are in their default debug role at every reset.',
+            why: 'The debug logic is still in the chip, and the pins go back to their default debug role at every reset.',
           },
           {
             t: 'None, because pins configured as GPIO can still carry SWD packets',
-            why: 'While remapped, the pins really are disconnected from the debug port. The weakness is the window before the remap, not after it.',
+            why: 'While the pins are remapped, they really are disconnected from the debug port. The weakness is the window of time before the remap happens.',
           },
         ],
       },
@@ -399,19 +399,19 @@ Whichever chip you use, always read the vendor's description of what a locked st
           {
             t: 'Manufacturer field 0x612, part number 0x0005, version 0',
             ok: true,
-            why: 'The low 12 bits are 0xC25; bit 0 is the marker, and shifting right once gives 0x612, which OpenOCD names as Espressif Systems. Bits 27:12 are 0x0005 and bits 31:28 are 0.',
+            why: 'The low 12 bits are 0xC25. Bit 0 is the marker, and shifting right once gives 0x612, which OpenOCD names as Espressif Systems. Bits 27:12 are 0x0005 and bits 31:28 are 0.',
           },
           {
             t: 'Manufacturer field 0xC25, part number 0x0005, version 0',
-            why: 'This keeps the marker bit as part of the code. The manufacturer field is bits 11:1 only, so the 12-bit value has to be shifted right by one first.',
+            why: 'This answer keeps the marker bit as part of the code. The manufacturer field is bits 11:1 only, so the 12-bit value has to be shifted right by one first.',
           },
           {
             t: 'Manufacturer field 0x25, part number 0x005C, version 0',
-            why: 'The fields are not aligned to whole bytes. The manufacturer field is 11 bits wide and the part number starts at bit 12.',
+            why: "The fields don't line up with whole bytes. The manufacturer field is 11 bits wide and the part number starts at bit 12.",
           },
           {
             t: 'It is not an IDCODE: the upper half is zero, so this is a BYPASS register',
-            why: 'A BYPASS register captures a single 0 in bit 0. Here bit 0 is 1, which is exactly what marks a real IDCODE; a version of 0 and a small part number are perfectly legal.',
+            why: "A BYPASS register captures a single 0 in bit 0. Here bit 0 is 1, and that's the mark of a real IDCODE. A version of 0 and a small part number are perfectly legal.",
           },
         ],
       },

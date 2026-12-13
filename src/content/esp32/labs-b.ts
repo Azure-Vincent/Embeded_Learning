@@ -4171,11 +4171,17 @@ So this project is mostly method. The reference design is an **environmental mon
 
 ### Requirements that can be tested
 
-"The device shows the temperature" cannot be failed. "The display shows the last reading, in °C with one decimal, and is no more than 2 s old; if the sensor has failed it shows a fault indication and never a stale number" can. Write each requirement so that a specific test could prove it false. Include the unhappy paths: what must still work when Wi-Fi is down, when the sensor is unplugged, when the stored settings are garbage.
+Compare two requirements. The first is "The device shows the temperature". No test could ever fail that.
+
+The second is "The display shows the last reading, in °C with one decimal, and is no more than 2 s old; if the sensor has failed it shows a fault indication and never a stale number". A test can fail that one.
+
+Write each requirement so that a specific test could prove it false. Include the unhappy paths as well: what must still work when Wi-Fi is down, when the sensor is unplugged, when the stored settings are garbage.
 
 ### One owner per resource
 
-The rule that prevents most integration bugs: every peripheral, and every piece of state, has exactly one task that touches it. Everything else sends that task a message. If two tasks must share something — an I2C bus used by a sensor driver and a display driver, say — then either one task owns the whole bus and serves both, or a single mutex guards every transaction on it. Decide which, write it on the diagram, and never make an exception.`,
+One rule prevents most integration bugs: every peripheral, and every piece of state, has exactly one task that touches it. Everything else sends that task a message.
+
+What if two tasks really must share something, such as an I2C bus used by both a sensor driver and a display driver? Then you have two options. Either one task owns the whole bus and serves both, or a single mutex guards every transaction on it. Decide which, write it on the diagram, and never make an exception.`,
     {
       t: 'callout',
       kind: 'decision',

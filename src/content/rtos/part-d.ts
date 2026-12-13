@@ -455,11 +455,19 @@ static void load_task(void *arg)                   /* priority 5: between sample
       {
         title: 'Measure the inversion, then remove it',
         status: 'hw',
-        md: `Capture 10 s again. Look for places where CH1 (lock held) goes high, then CH2 (load) goes high **while CH1 is still high**, and CH0 (sampler) does not pulse for tens of milliseconds. You should see sampler periods of up to roughly 60–70 ms instead of 10 ms, followed by a burst of back-to-back catch-up activations, and \`dropped\` may start to rise. The sampler is being delayed by the load task, with which it shares nothing. Record the worst period.
+        md: `Capture 10 s again. Here's the pattern to look for: CH1 (lock held) goes high, then CH2 (load) goes high **while CH1 is still high**, and CH0 (sampler) doesn't pulse for tens of milliseconds.
 
-**Fix 1 — restore the mutex.** Change the creation back to \`xSemaphoreCreateMutex()\` (and delete the extra \`xSemaphoreGive\`). Capture again. You should see that when the sampler blocks on the lock, the process task finishes its 2 ms locked region immediately even if the load task is ready: CH1 stays high without CH2 intruding. The sampler's worst-case period should now be about 10 ms plus the 2 ms hold time. Record it.
+You should see sampler periods of up to roughly 60 to 70 ms where they used to be 10 ms, followed by a burst of back-to-back catch-up activations. \`dropped\` may start to rise too.
 
-**Fix 2 — remove the sharing.** The sampler does not need the lock at all if the process task publishes the average through a length-1 queue written with \`xQueueOverwrite\` and read by the sampler with \`xQueuePeek(q, &avg, 0)\`. Implement it, remove \`burn_ms(2)\`, and measure again. Compare all three jitter figures with your baseline.`,
+What you're looking at is the sampler being delayed by the load task, a task it shares nothing with. Record the worst period.
+
+**Fix 1: restore the mutex.** Change the creation back to \`xSemaphoreCreateMutex()\` (and delete the extra \`xSemaphoreGive\`). Capture again.
+
+This time, when the sampler blocks on the lock, you should see the process task finish its 2 ms locked region immediately, even if the load task is ready. On the capture, CH1 stays high without CH2 intruding. The sampler's worst-case period should now be about 10 ms plus the 2 ms hold time. Record it.
+
+**Fix 2: remove the sharing.** The sampler doesn't need the lock at all if the process task publishes the average through a length-1 queue. The process task writes it with \`xQueueOverwrite\`, and the sampler reads it with \`xQueuePeek(q, &avg, 0)\`.
+
+Implement that, remove \`burn_ms(2)\`, and measure again. Compare all three jitter figures with your baseline.`,
         blocks: [
           {
             t: 'widget',

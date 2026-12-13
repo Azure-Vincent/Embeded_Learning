@@ -4535,20 +4535,24 @@ E (10314) task_wdt: Tasks currently running:
 E (10314) task_wdt: CPU 0: crunch
 E (10314) task_wdt: CPU 1: IDLE1
 E (10314) task_wdt: Print CPU 0 (current core) backtrace`,
-      caption: 'Read it as: idle on CPU 0 was starved, and the task running there was "crunch".',
+      caption: `Here's how to read it: idle on CPU 0 was starved, and the task running there was "crunch".`,
     },
 
-    `The first list names the **victims** (who failed to check in). "Tasks currently running" names the **suspects**. An interrupt watchdog failure appears instead as a panic: \`Guru Meditation Error: Core 0 panic'ed (Interrupt wdt timeout on CPU0)\`.
+    `The report has two lists, and they answer different questions. The first list names the **victims**, the tasks that failed to check in. "Tasks currently running" names the **suspects**.
+
+An interrupt watchdog failure looks different. It appears as a panic: \`Guru Meditation Error: Core 0 panic'ed (Interrupt wdt timeout on CPU0)\`.
 
 After a watchdog reset, the ROM's first line and \`esp_reset_reason()\` report why the chip restarted (for example \`ESP_RST_TASK_WDT\`, \`ESP_RST_INT_WDT\`, \`ESP_RST_PANIC\`, \`ESP_RST_BROWNOUT\`, \`ESP_RST_POWERON\`). Log it at every boot.`,
 
-    `## Subscribing your own task`,
+    `## Subscribing your own task
+
+The idle tasks tell you that something hogged a core. To check that one particular task is doing its job, subscribe that task to the watchdog yourself.`,
 
     {
       t: 'code',
       lang: 'c',
       status: 'idf-built',
-      caption: 'A task that must complete a cycle every few seconds',
+      caption: `A task that must complete a cycle every few seconds, or the watchdog reports it`,
       code: R`#include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_task_wdt.h"

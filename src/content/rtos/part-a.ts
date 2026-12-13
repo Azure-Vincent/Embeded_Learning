@@ -1561,22 +1561,22 @@ static void consumer_task(void *arg)      /* priority 5, pinned to core 0 */
         props: { mode: 'watchdog' },
         title: 'What a watchdog timeline looks like',
         caption:
-          "A watchdog must be fed before it expires. ESP-IDF's task watchdog applies the same idea to the idle tasks: no feed within the timeout means something has hogged the core.",
+          "A watchdog must be fed before it expires. ESP-IDF's task watchdog applies the same idea to the idle tasks: if no feed arrives within the timeout, something has hogged the core.",
       },
 
-      `## A harder case
+      `## A harder case: what happens after an overrun
 
-A task must send a heartbeat packet every 500 ms. The send normally takes 20 ms but, when the radio is busy, occasionally takes 1.2 s. The task uses \`vTaskDelayUntil\` with a 500 ms period.`,
+A task must send a heartbeat packet every 500 ms. The send normally takes 20 ms, but when the radio is busy it occasionally takes 1.2 s. The task uses \`vTaskDelayUntil\` with a 500 ms period.`,
       {
         t: 'exercise',
         prompt:
           'Describe what the task does in the two cycles following a 1.2 s send. Is that what you want for a heartbeat? Propose a change.',
         hints: [
-          'After the long send, where is `last_wake + period` relative to the current tick count?',
+          'After the long send, where is `last_wake + period` compared with the current tick count?',
           'What does `vTaskDelayUntil` do when the target time has already passed?',
         ],
         solution:
-          'The long send finishes 1.2 s after the cycle started. The next two wake targets (at +0.5 s and +1.0 s) are already in the past, so `vTaskDelayUntil` returns immediately twice and the task sends **two heartbeats back to back** before settling on the grid again at +1.5 s. For a heartbeat, a burst of catch-up packets is useless and loads a radio that was already busy.\n\nBetter: detect the overrun and re-anchor. With `xTaskDelayUntil` check the return value (`pdFALSE` means "did not sleep: we are late") and on overrun set `last_wake = xTaskGetTickCount()` so the schedule restarts from now. In general, decide for every periodic task what should happen on overrun — catch up, skip, or raise an error — instead of inheriting the default.',
+          'The long send finishes 1.2 s after the cycle started. By then the next two wake targets (at +0.5 s and +1.0 s) are already in the past. So `vTaskDelayUntil` returns immediately twice, and the task sends **two heartbeats back to back** before it settles on the grid again at +1.5 s.\n\nFor a heartbeat that isn\'t what you want. A burst of catch-up packets is useless, and it loads a radio that was already busy.\n\nA better design detects the overrun and re-anchors. With `xTaskDelayUntil` you check the return value (`pdFALSE` means "did not sleep: we are late"), and on overrun you set `last_wake = xTaskGetTickCount()` so the schedule restarts from now.\n\nIn general, decide for every periodic task what should happen on overrun (catch up, skip, or raise an error) instead of inheriting the default.',
       },
 
       {

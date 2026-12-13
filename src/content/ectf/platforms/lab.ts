@@ -10,7 +10,7 @@ const lab: Lab = {
   kind: 'Laboratory',
   minutes: 180,
   summary:
-    'From primary documentation only, produce a cited platform brief for a board you have not used: memory map, boot flow, debug and flash procedure, toolchain setup, and security features with their documented limits.',
+    'Working from primary documentation only, you produce a cited platform brief for a board you haven’t used: its memory map, boot flow, debug and flash procedure, toolchain setup, and security features with their documented limits.',
   skills: [
     'ectf-plat-first-day',
     'ectf-plat-read-docs',
@@ -20,11 +20,11 @@ const lab: Lab = {
   ],
   requires: ['mcu-architecture', 'security'],
   objectives: [
-    'Derive a chip’s flash and RAM bases and sizes from the vendor’s linker file or device header, and overlay the competition’s layout from a reference linker script.',
-    'Describe the boot flow from reset to the first instruction of team firmware, marking which stage owns which memory and what is not yet known.',
-    'Write a build, flash and debug procedure that names every tool and version, each traced to a file in the reference repository or SDK.',
-    'List the hardware security features with, for each, its documented limits and whether you have confirmed it is permitted.',
-    'Attach a primary-source citation to every statement, and keep an explicit list of what could not be verified.',
+    'Work out a chip’s flash and RAM bases and sizes from the vendor’s linker file or device header, then lay the competition’s layout from a reference linker script over the top.',
+    'Describe the boot flow from reset to the first instruction of team firmware, marking which stage owns which memory and what you don’t know yet.',
+    'Write a build, flash and debug procedure that names every tool and version, and trace each one to a file in the reference repository or SDK.',
+    'List the hardware security features, giving for each one its documented limits and whether you have confirmed that it’s permitted.',
+    'Attach a primary-source citation to every statement, and keep an explicit list of what you couldn’t verify.',
   ],
   hardware: [
     'None required. This is a documentation laboratory: you work from the reference repository, the vendor SDK and the datasheet / reference manual.',

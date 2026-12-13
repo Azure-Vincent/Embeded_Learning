@@ -58,7 +58,7 @@ const introLesson: Lesson = {
   title: 'How to run an open-ended project',
   minutes: 40,
   summary:
-    'The five steps you\'ll use on every capstone (requirements, design, test plan, build, verify), worked through once on a miniature project before you apply them to a real one.',
+    "The five steps you'll use on every capstone (requirements, design, test plan, build, verify), worked through once on a miniature project before you apply them to a real one.",
   skills: ['cap-method'],
   blocks: [
     `## What an open-ended project requires

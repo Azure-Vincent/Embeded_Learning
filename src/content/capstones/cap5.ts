@@ -122,8 +122,7 @@ Pick the functions that inputs reach: the comparison that decides access, the lo
           t: 'widget',
           name: 'disasm-lab',
           props: { arch: 'thumb' },
-          caption:
-            'Use this to practise recognising a compare, a copy loop and a call in annotated Thumb disassembly.',
+          caption: 'Use this to practise recognising a compare, a copy loop and a call in annotated Thumb disassembly.',
         },
       ],
     },
@@ -383,19 +382,18 @@ No solution is given for this one, because your binary isn't like anyone else's.
     {
       criterion: 'Functional understanding',
       points: 15,
-      evidence:
-        'A description of what the device does, with each part tied to strings, code and console transcripts.',
+      evidence: 'A description of what the device does, with each part tied to strings, code and console transcripts.',
     },
     {
       criterion: 'Attack-surface map',
       points: 15,
-      evidence:
-        'Your completed table, in which each row is covered by a finding, cleared, or marked as not examined.',
+      evidence: 'Your completed table, in which each row is covered by a finding, cleared, or marked as not examined.',
     },
     {
       criterion: 'Findings',
       points: 20,
-      evidence: 'Five or more findings that can be reproduced, each with its evidence and a severity you have reasoned out.',
+      evidence:
+        'Five or more findings that can be reproduced, each with its evidence and a severity you have reasoned out.',
     },
     {
       criterion: 'Recommended fixes',

@@ -777,7 +777,7 @@ const compare: Lesson = {
   title: 'Cross-platform comparison laboratory: similar architecture is not equivalent hardware',
   minutes: 50,
   summary:
-    'Put the ESP32, MAX78000 and MSPM0L2228 side by side on ten axes and work out what has to be re-checked when the chip changes.',
+    'You put the ESP32, MAX78000 and MSPM0L2228 side by side on ten axes and work out what you have to re-check when the chip changes.',
   skills: ['ectf-plat-compare'],
   blocks: [
     `## Why similar chips still need a full comparison
@@ -1234,20 +1234,32 @@ Write the flow as a pipeline with inputs and outputs at every stage, because eve
         'Every box is a tool, every label on an arrow is an artefact. The last stage is from the 2026 rules’ bootloader page; the bootloader itself is MITRE’s, not yours.',
     },
 
-    `Questions this diagram makes you ask: Who can read \`global.secrets\`? Is it the same for every HSM in a deployment? What exactly ends up in the generated header, and is it in the binary in plain form? Is the PIN stored, or something derived from it? Does anything differ between two HSMs built from the same secrets other than PIN and permissions? You answer these by reading \`secrets_to_c_header.py\` and the generated header — then by looking for those bytes in \`hsm.bin\`.
+    `Once the flow is drawn like this, it starts asking you questions:
 
-Do the same exercise for the year you are working on. The 2024 and 2025 pipelines are in lesson 3.`,
+- Who can read \`global.secrets\`?
+- Is it the same for every HSM in a deployment?
+- What exactly ends up in the generated header, and is it in the binary in plain form?
+- Is the PIN stored, or something derived from it?
+- Does anything differ between two HSMs built from the same secrets, other than PIN and permissions?
+
+You answer these by reading \`secrets_to_c_header.py\` and the generated header. Then you check your answer by looking for those bytes in \`hsm.bin\`.
+
+Do the same exercise for the year you're working on. The 2024 and 2025 pipelines are in lesson 3.`,
 
     {
       t: 'callout',
       kind: 'security',
       title: 'The build is part of the attack surface',
-      md: `In the attack phase, other teams receive your design's artefacts under whatever terms the rules define. Anything the build bakes into every image, or derives predictably from public inputs, should be assumed known. Defence: list every secret in the pipeline, state for each which artefacts contain it and who receives those artefacts, and keep per-device secrets genuinely per-device. Verify by building two devices with different inputs and comparing the binaries: the differences should be exactly the ones you intended.`,
+      md: `In the attack phase, other teams receive your design's artefacts under whatever terms the rules define. So anything the build bakes into every image, or derives predictably from public inputs, should be assumed known.
+
+The defence starts with a list. Write down every secret in the pipeline, and for each one note which artefacts contain it and who receives those artefacts. Keep per-device secrets genuinely per-device.
+
+Then verify it. Build two devices with different inputs and compare the binaries: the differences should be exactly the ones you intended.`,
     },
 
     `## Extraction 5: the host-tool interface
 
-The host tools define the wire protocol, and you do not get to change them (the 2025 tools package is marked "DO NOT MODIFY"${src('2025 README', S.y2025readme)}). From the reference firmware and tools, extract:
+The host tools define the wire protocol, and you don't get to change them (the 2025 tools package is marked "DO NOT MODIFY"${src('2025 README', S.y2025readme)}). Your firmware has to speak whatever they speak, so pull these facts out of the reference firmware and tools:
 
 - **Framing.** 2026: header of magic byte \`%\`, one command byte and a \`uint16_t\` length${src('host_messaging.h', S.y2026msg)}.
 - **Opcodes** and the direction of each.
@@ -1255,50 +1267,73 @@ The host tools define the wire protocol, and you do not get to change them (the 
 - **Serial parameters.** 115200 baud in 2025 and 2026.
 - **Acknowledgement and error behaviour.** 2026 has ACK, DEBUG and ERROR message types.
 
-Every field in that list is attacker-controlled input. A 16-bit length field can claim 65 535 bytes for a buffer that holds 8192; what the reference firmware does with such a packet is one of the first things an attacker will try, and one of the first things you should read.`,
+Now look at that list from the other side. Every field in it is attacker-controlled input, because whoever is on the other end of the serial line chooses the bytes.
+
+Take the length field as an example. It's 16 bits wide, so it can claim 65 535 bytes, while the buffer it describes holds 8192. What the reference firmware does with such a packet is one of the first things an attacker will try, and so it's one of the first things you should read.`,
 
     {
       t: 'callout',
       kind: 'decision',
       title: 'Write the platform brief before writing firmware',
-      md: `It is tempting to start coding from the reference design on day one. The alternative chosen here is to spend the first day producing a short written brief — memory map, boot flow, flash/debug procedure, toolchain, security features with limits, requirement table — with a citation for every line. It feels slower. It is faster by the end of the first week, because every design discussion that follows refers to the same agreed facts, and every "I thought it was…" is settled by a link rather than by an argument.`,
+      md: `On day one the pull is to start coding from the reference design. What I'd recommend instead, and what this track does, is to spend the first day producing a short written brief with a citation for every line. It covers the memory map, boot flow, flash/debug procedure, toolchain, security features with their limits, and the requirement table.
+
+That feels slower, and on day one it is. By the end of the first week it's faster. Every design discussion that follows refers to the same agreed facts, and every "I thought it was…" gets settled by a link instead of an argument.`,
     },
 
     `## First day on a new platform: the checklist
 
-1. **Identify the authority.** Find this year's rules, the correct reference repository (check the organisation name), and the vendor's datasheet, reference manual and SDK. Record URLs and versions.
-2. **Pin the part.** MCU part number from the build flags; board name from the rules. If they do not obviously agree, ask.
-3. **Memory map.** Flash and RAM base and size from the vendor's linker file; then the competition layout from the reference linker script. Draw it.
-4. **Boot flow.** What runs before your code, who owns it, what it checks, how it hands over.
-5. **Build.** Reproduce the reference build in its container, unchanged. Record compiler and SDK versions.
+Here is everything from this lesson gathered into one list, in the order I'd work through it on the first day.
+
+1. **Identify the authority.** Find this year's rules, the correct reference repository (check the organisation name), and the vendor's datasheet, reference manual and SDK. Record the URLs and versions.
+2. **Pin the part.** Take the MCU part number from the build flags and the board name from the rules. If they don't obviously agree, ask.
+3. **Memory map.** Get flash and RAM base and size from the vendor's linker file, then the competition layout from the reference linker script. Draw it.
+4. **Boot flow.** What runs before your code, who owns it, what it checks, and how it hands over.
+5. **Build.** Reproduce the reference build in its container, unchanged. Record the compiler and SDK versions.
 6. **Flash.** Follow the official procedure exactly once with the unmodified reference image.
 7. **Talk to it.** Run every host tool against the reference image. Capture one exchange per command.
-8. **Debug access.** What probe, what software, what the rules allow in each phase.
+8. **Debug access.** Which probe, which software, and what the rules allow in each phase.
 9. **Requirements table.** One row per functional and security requirement: asset, attacker, reference-design weakness, test.
-10. **Security features inventory.** For each hardware feature: what it does, its documented limits, whether the rules permit it. "Not yet read" is an acceptable entry; a guess is not.
-11. **Constraints list.** RAM, stack, flash, page size, timing limits in the specification.
-12. **Open questions.** Everything you could not establish, with the document or person that can answer it.
+10. **Security features inventory.** For each hardware feature: what it does, its documented limits, and whether the rules permit it. "Not yet read" is an acceptable entry. A guess is not.
+11. **Constraints list.** RAM, stack, flash, page size, and the timing limits in the specification.
+12. **Open questions.** Everything you couldn't establish, with the document or person that can answer it.
 
-Steps 5–7 need the board. Steps 1–4 and 8–12 need only documents, and can be done before the kit arrives.`,
+Notice which steps need hardware. Steps 5 to 7 need the board. Steps 1 to 4 and 8 to 12 need only documents, so you can do them before the kit arrives.`,
 
     {
       t: 'exercise',
       prompt: `Using only facts quoted in this track from the 2025 reference repository, fill in this host-interface summary for the Decoder and identify one field an attacker fully controls that the firmware must validate: (a) physical link and speed; (b) the three commands; (c) the size of a frame; (d) the fields of a subscription. Then state which of these you would still need to confirm in the 2025 specification before treating it as a requirement.`,
       hints: [
-        `Lesson 3 gives the link (serial through the bootloader/flash tool at a stated baud rate) and the decoder's three commands.`,
-        `Frames are 64 bytes; subscriptions carry four fields. Which of those fields decides *whether a frame may be decoded*?`,
+        `Look back at lesson 3. It gives you the link (serial, through the bootloader/flash tool, at a stated baud rate) and the decoder's three commands.`,
+        `Frames are 64 bytes, and subscriptions carry four fields. Which of those fields decides *whether a frame may be decoded*?`,
         `For the last part, apply the rule from this lesson: a constant in reference code is a fact about the reference code until the specification confirms it.`,
       ],
-      solution: `(a) Serial (UART) between the host's TV process and the Decoder, 115200 baud. (b) List channels, update subscription, decode frame. (c) 64 bytes (\`FRAME_SIZE 64\`). (d) Device ID, start timestamp, end timestamp, channel.
+      solution: `Let's fill in the summary first.
 
-Attacker-controlled fields that must be validated: essentially all of them, but the instructive ones are the **channel number** in a decode request (the reference design has 8 channel slots and treats channel 0 specially — what happens for channel 9, or 0xFFFFFFFF?), the **timestamps** in both subscriptions and frames, and the **device ID** in a subscription (is this subscription really for *this* decoder?). An update-subscription message is the most valuable target because it changes what the decoder will agree to decode later.
+- (a) Serial (UART) between the host's TV process and the Decoder, at 115200 baud.
+- (b) List channels, update subscription, decode frame.
+- (c) 64 bytes (\`FRAME_SIZE 64\`).
+- (d) Device ID, start timestamp, end timestamp, channel.
 
-Which of these are requirements? The 2025 rules confirm two: channel 0 is an emergency channel that is always decoded and takes no subscription, and frames are 64 bytes (the throughput requirement is stated as 1,000 64-byte frames per second)${src('2025 functional requirements', S.r25func, '2025 detailed specifications', S.r25detail)}. The maximum channel count, the exact subscription format and the baud rate are true of the reference code and were not checked against the specification for this course — confirm them there before relying on them.`,
+**Which fields must be validated?** Essentially all of them, because the attacker controls all of them. The instructive ones are these:
+
+- The **channel number** in a decode request. The reference design has 8 channel slots and treats channel 0 specially, so ask what happens for channel 9, or 0xFFFFFFFF.
+- The **timestamps**, in both subscriptions and frames.
+- The **device ID** in a subscription. Is this subscription really for *this* decoder?
+
+An update-subscription message is the most valuable target, because it changes what the decoder will agree to decode later.
+
+**Which of these are requirements?** The 2025 rules confirm two. Channel 0 is an emergency channel that is always decoded and takes no subscription, and frames are 64 bytes (the throughput requirement is stated as 1,000 64-byte frames per second)${src('2025 functional requirements', S.r25func, '2025 detailed specifications', S.r25detail)}.
+
+The maximum channel count, the exact subscription format and the baud rate are true of the reference code. They were not checked against the specification for this course, so confirm them there before you rely on them.`,
     },
 
-    `## Harder application
+    `## Try it on a year you haven't studied
 
-Choose a reference repository from a year you have *not* studied in this track — 2023 (PARED: car and fob) is a good one, since its README and Makefile are short. Without reading any write-ups, produce checklist items 1–4 and 9 from the repository and the TM4C123GH6PM documentation: part and board, memory map, boot flow, and a requirements table in which the "security requirement" column is your own inference from the system's purpose, clearly marked as inference. Then find that year's actual rules, if you can reach them, and mark where your inference was wrong. The gap between the two columns is the measure of how much a reference design does not tell you.`,
+Choose a reference repository from a year you have *not* studied in this track. 2023 (PARED: car and fob) is a good one, because its README and Makefile are short.
+
+Without reading any write-ups, produce checklist items 1 to 4 and 9 from the repository and the TM4C123GH6PM documentation. That means the part and board, the memory map, the boot flow, and a requirements table. In that table the "security requirement" column is your own inference from the system's purpose, so mark it clearly as inference.
+
+Then find that year's actual rules, if you can reach them, and mark where your inference was wrong. The gap between the two columns measures how much a reference design doesn't tell you.`,
 
     {
       t: 'refs',
@@ -1326,19 +1361,19 @@ Choose a reference repository from a year you have *not* studied in this track �
         {
           t: 'Find the name-length statement in the 2026 detailed specification page',
           ok: true,
-          why: 'A reference implementation shows one compliant behaviour. Only the specification says which of its properties are mandatory — and for 2026 it does state a 32-byte maximum.',
+          why: 'A reference implementation shows you one compliant behaviour. Only the specification says which of its properties are mandatory, and for 2026 it does state a 32-byte maximum.',
         },
         {
           t: 'It is allowed, because the reference design is only an example and its constants are suggestions',
-          why: 'The reference design may well reflect a mandatory limit; "example" does not mean every constant is optional.',
+          why: 'The reference design may well reflect a mandatory limit. Calling it an "example" doesn’t make every constant in it optional.',
         },
         {
           t: 'It is forbidden, because every constant in the reference design is a requirement',
-          why: 'Reference code contains many incidental choices; treating all of them as requirements imports its insecure behaviour too.',
+          why: 'Reference code contains many incidental choices. If you treat all of them as requirements, you import its insecure behaviour too.',
         },
         {
           t: 'Test whether the host tools still work when your firmware uses 16',
-          why: 'Host tools passing on your inputs shows nothing about the cases the organisers’ tests will use.',
+          why: 'The host tools passing on your inputs tells you nothing about the cases the organisers’ tests will use.',
         },
       ],
     },
@@ -1349,19 +1384,19 @@ Choose a reference repository from a year you have *not* studied in this track �
         {
           t: 'Treat it as a likely entry point and examine what it reveals or changes',
           ok: true,
-          why: 'An operation with no guard is either covered by a requirement you overlooked or genuinely unprotected. Re-read the requirements, then look at what the command discloses or changes without authorisation.',
+          why: 'An operation with no guard is either covered by a requirement you overlooked, or it’s genuinely unprotected. Re-read the requirements, then look at what the command discloses or changes without authorisation.',
         },
         {
           t: 'Remove the command from your design to reduce the attack surface',
-          why: 'If the functional specification requires it, removing it fails functional tests; check before deleting.',
+          why: 'If the functional specification requires the command, removing it fails the functional tests. Check before you delete anything.',
         },
         {
           t: 'Ignore it, since an operation no requirement mentions is out of scope',
-          why: 'Attackers are not limited to operations the requirements mention; unguarded paths are where they start.',
+          why: 'Attackers aren’t limited to the operations the requirements mention. Unguarded paths are where they start.',
         },
         {
           t: 'Add a PIN check to it, since authentication can only make it safer',
-          why: 'A guard not called for by the specification may break required behaviour, such as an operation that must work without the PIN.',
+          why: 'A guard the specification doesn’t call for can break required behaviour, for example an operation that must work without the PIN.',
         },
       ],
     },
@@ -1372,19 +1407,19 @@ Choose a reference repository from a year you have *not* studied in this track �
         {
           t: 'The vendor’s memory-map table and linker file for that exact part',
           ok: true,
-          why: 'The vendor’s documents define the silicon’s map; the reference design’s linker script then shows the competition’s layout on top. Agreement between them is your confidence.',
+          why: 'The vendor’s documents define the silicon’s map, and the reference design’s linker script then shows the competition’s layout on top of it. When the two agree, you can be confident.',
         },
         {
           t: 'Last year’s notes, since eCTF usually keeps the same chip for a few years',
-          why: 'The history shows the platform changes often, and even a repeated chip is no guarantee the layout is unchanged.',
+          why: 'The history shows that the platform changes often. Even when a chip is repeated, that’s no guarantee the layout is unchanged.',
         },
         {
           t: 'A forum answer about another microcontroller with the same Cortex-M core',
-          why: 'The memory map belongs to the device, not the core; two parts with the same core can place memory differently.',
+          why: 'The memory map belongs to the device, and the core doesn’t decide it. Two parts with the same core can place memory differently.',
         },
         {
           t: 'Whatever address makes the reference build link without errors',
-          why: 'A link succeeding proves only that the script is self-consistent, not that memory exists at those addresses.',
+          why: 'A successful link only proves that the script is self-consistent. It says nothing about whether memory exists at those addresses.',
         },
       ],
     },
@@ -1395,19 +1430,19 @@ Choose a reference repository from a year you have *not* studied in this track �
         {
           t: 'Whatever is in that header is in the image, readable by whoever gets it',
           ok: true,
-          why: 'Compiling a value into firmware places it in flash. Its confidentiality then rests on who can obtain the binary and who can read the chip, unless the design protects it further.',
+          why: 'Compiling a value into firmware places it in flash. Unless the design protects it further, its confidentiality then rests on who can obtain the binary and who can read the chip.',
         },
         {
           t: 'Header files are not part of the binary, so the secrets never leave the build machine',
-          why: 'A header’s definitions are compiled into the objects that include it; they end up in the output image.',
+          why: 'A header’s definitions are compiled into the objects that include it, so they end up in the output image.',
         },
         {
           t: 'Docker encrypts build outputs automatically, so the secrets are protected at rest',
-          why: 'Containers isolate the build environment; they apply no protection to the files the build produces.',
+          why: 'Containers isolate the build environment. They apply no protection to the files the build produces.',
         },
         {
           t: 'The secrets are safe, because the script was written by MITRE for the reference design',
-          why: 'The reference design is intentionally insecure; its authorship is no evidence of protection.',
+          why: 'The reference design is insecure on purpose, so who wrote it is no evidence of protection.',
         },
       ],
     },
@@ -1418,19 +1453,19 @@ Choose a reference repository from a year you have *not* studied in this track �
         {
           t: 'Sources, part number, memory map, boot flow and the requirements table',
           ok: true,
-          why: 'All of these are done from documents and the repository. Only flashing and exercising the host tools against a real board need the kit.',
+          why: 'You do all of these from documents and the repository. Only flashing and exercising the host tools against a real board need the kit.',
         },
         {
           t: 'None of them, because nothing useful can be established without the board',
-          why: 'Most of the early work is reading and recording, which needs no hardware at all.',
+          why: 'Most of the early work is reading and recording, and that needs no hardware at all.',
         },
         {
           t: 'Only installing the toolchain and building the unmodified reference design',
-          why: 'Toolchain setup is one item, but the map, boot flow and requirements are equally document-based.',
+          why: 'Toolchain setup is one item, but the map, the boot flow and the requirements are just as document-based.',
         },
         {
           t: 'All twelve, by simulating the board’s responses to the host tools',
-          why: 'Flashing the real image and capturing real host-tool exchanges cannot be signed off from documents; saying otherwise would overstate what was done.',
+          why: 'Flashing the real image and capturing real host-tool exchanges can’t be signed off from documents. Claiming otherwise would overstate what you did.',
         },
       ],
     },
@@ -1441,19 +1476,19 @@ Choose a reference repository from a year you have *not* studied in this track �
         {
           t: 'Listen gets its own row: an unauthenticated entry point that faces another device',
           ok: true,
-          why: 'An operation that works without the user’s PIN, answering a peer that may be attacker-controlled, must be constrained by something other than the PIN — the permission and authenticity requirements.',
+          why: 'This operation works without the user’s PIN and answers a peer that may be attacker-controlled. So something other than the PIN has to constrain it: the permission and authenticity requirements.',
         },
         {
           t: 'Nothing: Listen only answers other HSMs, and other HSMs are trusted by definition',
-          why: 'In the attack phase the neighbour may be modified or simulated by the attacker; the specification does not make it trustworthy.',
+          why: 'In the attack phase the attacker may have modified or simulated the neighbour. The specification doesn’t make it trustworthy.',
         },
         {
           t: 'Listen should be given a PIN check in their design, to match their original inference',
-          why: 'The functional requirement says it takes no PIN. Adding one breaks required behaviour; the protection has to come from elsewhere.',
+          why: 'The functional requirement says Listen takes no PIN, so adding one breaks required behaviour. The protection has to come from somewhere else.',
         },
         {
           t: 'The inference stands, because reference headers outrank the functional requirements',
-          why: 'The order of authority is the reverse: the specification defines required behaviour, and the reference code is one implementation of it.',
+          why: 'The order of authority runs the other way. The specification defines the required behaviour, and the reference code is one implementation of it.',
         },
       ],
     },

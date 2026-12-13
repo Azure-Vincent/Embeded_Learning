@@ -80,7 +80,8 @@ Here are the three, in the order you'll build them.
  | magic | hdr ver | fw ver  | img len  | image bytes ... | signature |
  +-------+---------+---------+----------+-----------------+-----------+
   \______________ signed region (header AND image) ______/`,
-      caption: 'If a field sits outside the signed region, an attacker can change it freely and the signature still verifies.',
+      caption:
+        'If a field sits outside the signed region, an attacker can change it freely and the signature still verifies.',
     },
     {
       t: 'widget',
@@ -280,13 +281,14 @@ Then run the **mutation check**, which tests your tests. Temporarily disable eac
     },
     {
       symptom: `The device won't boot after an interrupted update`,
-      cause: 'The boot selection was changed before the image was complete and verified.',
-      fix: 'Switch the boot partition only as the final step, and add test T7 to the automated set.',
+      cause:
+        'The update path changed the boot selection before the image was complete and verified, so the device now points at a partial image.',
+      fix: 'Make switching the boot partition the final step of the update, and add test T7 to your automated set so this ordering stays checked.',
     },
     {
-      symptom:
-        'The rollback test passes once, but old images are accepted after a factory reset or a config wipe',
-      cause: 'The minimum version is stored inside the region that the wipe erases.',
+      symptom: 'The rollback test passes once, but old images are accepted after a factory reset or a config wipe',
+      cause:
+        'The minimum version is stored inside the region that the wipe erases, so the wipe removes the very value the rollback check depends on.',
       fix: 'Store it separately, and treat a missing value as "reject", not as zero.',
     },
     {
@@ -439,8 +441,7 @@ For each attack, say what it would require of an attacker, and name the platform
     {
       criterion: 'Robust parsing and fail-closed paths',
       points: 10,
-      evidence:
-        'Your host unit tests for malformed packages, your T6 and T7 results, and a list of the error paths.',
+      evidence: 'Your host unit tests for malformed packages, your T6 and T7 results, and a list of the error paths.',
     },
     {
       criterion: 'Automated negative tests',

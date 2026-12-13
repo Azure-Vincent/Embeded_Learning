@@ -181,7 +181,8 @@ Model each side as a state machine. In it, any unexpected or failed message take
           t: 'widget',
           name: 'replay-attack',
           props: { defence: 'nonce' },
-          caption: 'This is a simulation. Capture a message and replay it, first against a counter and then against a challenge-response.',
+          caption:
+            'This is a simulation. Capture a message and replay it, first against a counter and then against a challenge-response.',
         },
       ],
     },
@@ -197,7 +198,8 @@ Model each side as a state machine. In it, any unexpected or failed message take
           t: 'widget',
           name: 'timing-attack',
           props: { defence: 'constant-time' },
-          caption: 'This is a simulation. It shows what an early-exit comparison leaks, and what changes when you remove it.',
+          caption:
+            'This is a simulation. It shows what an early-exit comparison leaks, and what changes when you remove it.',
         },
       ],
     },

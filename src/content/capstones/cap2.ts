@@ -86,7 +86,7 @@ It doesn't tell the receiver where a message starts. It doesn't say whether a by
 Here is the brief: **one node (the controller) sends commands to at least one other node and receives responses and unsolicited events, reliably, over UART, I2C or SPI.** "Reliably" has a precise meaning here. Every command is executed exactly once or reported as failed, even when bytes are corrupted or dropped.`,
     `### The four problems and the standard tools
 
-Those gaps come down to four problems, and each has a standard tool. A **frame** is one complete message on the wire, with the extra fields that let the receiver find and check it. The tool is the easy part. The right-hand column is where your design work is.
+Those gaps come down to four problems, and each has a standard tool. A **frame** is one complete message on the wire, with the extra fields that let the receiver find and check it. Picking the tool takes little thought. The right-hand column is where your design work is.
 
 | Problem | Tool | What you must decide |
 |---|---|---|
@@ -266,13 +266,14 @@ These counters are what turn "it seems flaky" into a number you can put in a tes
     },
     {
       symptom: 'The CRC always fails between the two boards, but passes on each board alone',
-      cause: 'The two implementations differ in their CRC parameters, in which fields the CRC covers, or in byte order.',
+      cause:
+        'The two implementations differ in their CRC parameters, in which fields the CRC covers, or in byte order.',
       fix: 'Compare both implementations against the test vector in the specification. If the specification was ambiguous, fix it there too.',
     },
     {
       symptom: 'Commands occasionally execute twice',
       cause: `The receiver doesn't remember the last sequence number it executed, or it forgets it on some path, such as after a CRC error.`,
-      fix: 'Run the ACK-loss test on the host loopback and step through the duplicate case.',
+      fix: 'Run the ACK-loss test on the host loopback, and step through what the receiver does when the duplicate arrives.',
     },
     {
       symptom: 'The link locks up after a burst of noise',

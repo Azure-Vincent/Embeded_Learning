@@ -571,15 +571,15 @@ Now move the lead to GPIO18. The LED should be off, or flicker briefly at reset.
             {
               t: 'Off: the pin is now driven, and the output register bit is still 0',
               ok: true,
-              why: "Enabling the output driver connects the pin to whatever the output register says, and after reset that bit is 0. So the pin goes from floating to being actively driven low, and the LED stays off.",
+              why: 'Enabling the output driver connects the pin to whatever the output register says, and after reset that bit is 0. So the pin goes from floating to being actively driven low, and the LED stays off.',
             },
             {
               t: 'On: enabling an output driver makes the pin go high until told otherwise',
-              why: "Output enable only turns the pad driver on. The level it drives comes from a separate register bit, and nothing has written that bit yet.",
+              why: 'Output enable only turns the pad driver on. The level it drives comes from a separate register bit, and nothing has written that bit yet.',
             },
             {
               t: 'Undefined: the pin keeps floating until `gpio_set_level` is first called',
-              why: "The pin did float before gpio_config ran. But once the output is enabled, one of the two pin transistors is always on, so the level is defined from that moment.",
+              why: 'The pin did float before gpio_config ran. But once the output is enabled, one of the two pin transistors is always on, so the level is defined from that moment.',
             },
           ],
           reveal:
@@ -698,7 +698,7 @@ Here's how the set register behaves. Writing a 1 bit to W1TS sets that bit of th
             },
             {
               t: 'Because the output register itself is read-only and can be changed only through them',
-              why: "You can both read and write it. The trouble with writing it is what happens to the other 31 bits when two pieces of code do so at the same time.",
+              why: 'You can both read and write it. The trouble with writing it is what happens to the other 31 bits when two pieces of code do so at the same time.',
             },
             {
               t: 'Because one write is faster than three steps, and LEDs need precise edge timing',
@@ -706,7 +706,7 @@ Here's how the set register behaves. Writing a 1 bit to W1TS sets that bit of th
             },
           ],
           reveal:
-            "This is called a lost-update race, and you'll meet the same one with shared variables in the RTOS section. For GPIO, hardware designers remove it by making \"set\" and \"clear\" single write operations.",
+            'This is called a lost-update race, and you\'ll meet the same one with shared variables in the RTOS section. For GPIO, hardware designers remove it by making "set" and "clear" single write operations.',
         },
         {
           t: 'code',
@@ -714,7 +714,7 @@ Here's how the set register behaves. Writing a 1 bit to W1TS sets that bit of th
           status: 'idf-built',
           code: P1_REG,
           caption:
-            'main/main.c, register-level variant (ESP32, ESP32-S3 and ESP32-C3 all have these three registers for GPIO0–31)',
+            'main/main.c, the register-level variant. The ESP32, ESP32-S3 and ESP32-C3 all have these three registers for GPIO0 to 31.',
         },
         `**You should see** the same blink as before, and \`GPIO_OUT = 0x00040000\` alternating with \`0x00000000\`. Other bits may be set if other code drives pins. \`0x00040000\` is bit 18, which is our pin.
 
@@ -768,7 +768,7 @@ You'd have found this out in the pin table in the datasheet, or in the ESP-IDF G
       explain: [
         {
           lines: at(P1_FINAL, '.pin_bit_mask'),
-          md: "`pin_bit_mask` is a 64-bit mask with one bit per GPIO number, which is how one call can configure several pins. `1ULL << 18` is bit 18.\n\nA classic bug is to write `LED_GPIO` here in place of the shift. The value 18 is binary 10010, and as a mask that selects GPIO1 and GPIO4.",
+          md: '`pin_bit_mask` is a 64-bit mask with one bit per GPIO number, which is how one call can configure several pins. `1ULL << 18` is bit 18.\n\nA classic bug is to write `LED_GPIO` here in place of the shift. The value 18 is binary 10010, and as a mask that selects GPIO1 and GPIO4.',
         },
         {
           lines: at(P1_FINAL, '.mode'),
@@ -913,7 +913,7 @@ gpio_config(&c);`,
         },
         {
           t: 'It makes GPIO18 an output, because the driver accepts either a pin number or a mask',
-          why: "The driver has no way to tell the two apart, because 18 is a perfectly valid mask. It does what the bits say.",
+          why: 'The driver has no way to tell the two apart, because 18 is a perfectly valid mask. It does what the bits say.',
         },
         {
           t: 'It fails to compile, because the types differ',
@@ -936,7 +936,7 @@ gpio_config(&c);`,
         },
         {
           t: 'The LED load has dragged the pin low, because 4 mA is more than the pad can source',
-          why: "A few mA through a properly enabled output moves the level by a fraction of a volt at most. A reading near 0 V means something bigger is missing.",
+          why: 'A few mA through a properly enabled output moves the level by a fraction of a volt at most. A reading near 0 V means something bigger is missing.',
         },
       ],
     },
@@ -1274,7 +1274,7 @@ const p2: Lab = {
     'See contact bounce on your own button and count it.',
     'Write a polling debounce filter and say how long it takes to respond.',
     'Write an interrupt-driven design in which the ISR only queues an event and a task does the work.',
-    "List what you may and may not do inside an interrupt handler, and say why.",
+    'List what you may and may not do inside an interrupt handler, and say why.',
     'Decide between polling and interrupts for a given requirement.',
   ],
   hardware: [
@@ -1392,7 +1392,7 @@ Optional (step 6):  C1 100 nF from GPIO19 to GND, and R2 1 kohm between SW1 side
             },
           ],
           reveal:
-            "Active-low inputs are normal, so get used to them. A habit that helps: as soon as you leave the driver layer, name variables for what they mean (`pressed`) and not for the voltage (`level`).",
+            'Active-low inputs are normal, so get used to them. A habit that helps: as soon as you leave the driver layer, name variables for what they mean (`pressed`) and not for the voltage (`level`).',
         },
       ],
     },
@@ -1735,14 +1735,12 @@ You should see the bounce burst on channel 0 and then, 20 to 30 ms after its las
     },
     {
       symptom: 'The pin always reads 0',
-      cause:
-        'The switch is in the breadboard rotated by 90°, so the permanently joined pins bridge GPIO19 to GND.',
+      cause: 'The switch is in the breadboard rotated by 90°, so the permanently joined pins bridge GPIO19 to GND.',
       fix: 'Take the switch out and test it for continuity. When you put it back, use one pin from each side of the breadboard gap.',
     },
     {
       symptom: 'The pin always reads 1, and the meter shows 3.3 V even when the button is pressed',
-      cause:
-        'The switch is wired to two pins that are the same contact, or the ground jumper is in the wrong row.',
+      cause: 'The switch is wired to two pins that are the same contact, or the ground jumper is in the wrong row.',
       fix: 'Hold the button down and test for continuity from GPIO19 to GND. The meter must beep.',
     },
     {
@@ -1753,8 +1751,7 @@ You should see the bounce burst on channel 0 and then, 20 to 30 ms after its las
     },
     {
       symptom: 'The board crashes with a backtrace on the first press',
-      cause:
-        'There is a blocking or logging call inside the ISR, or the queue is still NULL when the ISR runs.',
+      cause: 'There is a blocking or logging call inside the ISR, or the queue is still NULL when the ISR runs.',
       fix: 'Keep only `...FromISR` calls in the handler, and create the queue before you add the handler.',
     },
     {
@@ -1764,8 +1761,7 @@ You should see the bounce burst on channel 0 and then, 20 to 30 ms after its las
     },
     {
       symptom: 'The interrupt never fires on a pin in GPIO34 to 39',
-      cause:
-        'On the original ESP32 those pins have no internal pull resistors, so the pin floats or stays low.',
+      cause: 'On the original ESP32 those pins have no internal pull resistors, so the pin floats or stays low.',
       fix: 'Add an external 10 kΩ pull-up to 3.3 V, or use a pin that has internal pulls.',
     },
     {
@@ -1833,7 +1829,7 @@ Before you write any code, draw the state machine on paper with every state, eve
         {
           t: 'Because deciding that the line has settled takes time, and an ISR must return at once',
           ok: true,
-          why: "The ISR fires on every bounce edge, and it can't wait around to see whether the line settles. The task can: it blocks on the queue with a timeout, and that is the \"wait for quiet\" operation.",
+          why: 'The ISR fires on every bounce edge, and it can\'t wait around to see whether the line settles. The task can: it blocks on the queue with a timeout, and that is the "wait for quiet" operation.',
         },
         {
           t: 'Because `gpio_set_level` is one of the calls that are forbidden inside an ISR',
@@ -2546,8 +2542,7 @@ The meter's DC reading of a PWM signal can be trusted only if the meter averages
     },
     {
       symptom: 'The motor runs at power-up, or while the ESP32 is in reset',
-      cause:
-        "The gate pull-down is missing, or it's on the wrong side of R1 and so isn't connected to the gate.",
+      cause: "The gate pull-down is missing, or it's on the wrong side of R1 and so isn't connected to the gate.",
       fix: 'Fit 10 to 100 kΩ from the gate itself to ground.',
     },
     {
@@ -2673,7 +2668,7 @@ ledc_update_duty(PWM_MODE, MOTOR_CHANNEL);`,
         {
           t: 'Resolution drops to 8 bits, and the MOSFET runs hotter because switching losses rise',
           ok: true,
-          why: "80 MHz / 300 kHz ≈ 266 ticks per period, so you get 8 bits at most. The heat comes from the gate. Charged through 220 Ω from a GPIO, it takes a fixed time to switch, and at 300 kHz that time is a significant part of the 3.3 µs period.",
+          why: '80 MHz / 300 kHz ≈ 266 ticks per period, so you get 8 bits at most. The heat comes from the gate. Charged through 220 Ω from a GPIO, it takes a fixed time to switch, and at 300 kHz that time is a significant part of the 3.3 µs period.',
         },
         {
           t: 'The motor spins proportionally faster, because it gets fifteen times as many pulses',
@@ -2955,8 +2950,7 @@ The ESP32's converter falls short of that ideal in three ways, and this project 
       t: 'widget',
       name: 'adc-lab',
       props: { bits: 12, vref: 3.3 },
-      caption:
-        'This shows quantisation in an ideal ADC: how a voltage becomes a code, and how big one step is.',
+      caption: 'This shows quantisation in an ideal ADC: how a voltage becomes a code, and how big one step is.',
     },
     `## Two kinds of analog temperature sensor
 
@@ -3237,8 +3231,7 @@ To turn that into a temperature error, look in the thermistor's datasheet for th
           lang: 'c',
           status: 'idf-checked',
           code: P4_NTC,
-          caption:
-            'The thermistor conversion. Add this function and call it with the result of read_millivolts().',
+          caption: 'The thermistor conversion. Add this function and call it with the result of read_millivolts().',
         },
         `Print the result with \`ESP_LOGI(TAG, "%d mV -> %.1f C", mv, ntc_celsius(mv));\`.
 
@@ -3497,7 +3490,7 @@ int mean = sum / 32;`,
         },
         {
           t: 'The ADC resolution is too low to resolve the last few degrees',
-          why: "One count is under a tenth of a degree. A 3 °C error is about 40 counts, which is far too big to be a resolution effect.",
+          why: 'One count is under a tenth of a degree. A 3 °C error is about 40 counts, which is far too big to be a resolution effect.',
         },
       ],
     },
@@ -3929,7 +3922,7 @@ The second check is the pull-ups at work. With nothing transmitting, both lines 
             {
               t: 'SCL has no working pull-up, so nothing is holding the line high',
               ok: true,
-              why: "An idle I2C line is held high only by its pull-up. A low, drifting voltage means nothing is pulling the line anywhere, so either the breakout has no pull-up or the external resistor is in the wrong row. Until both lines idle high, no communication is possible.",
+              why: 'An idle I2C line is held high only by its pull-up. A low, drifting voltage means nothing is pulling the line anywhere, so either the breakout has no pull-up or the external resistor is in the wrong row. Until both lines idle high, no communication is possible.',
             },
             {
               t: 'The sensor is stretching the clock, holding SCL low while it finishes a conversion',
@@ -4223,68 +4216,72 @@ Then look at the shape of a rising edge, at the highest sample rate you have. It
       lang: 'c',
       status: 'idf-built',
       code: P5_FINAL,
-      caption: 'Version 3, annotated',
+      caption: 'Version 3 again, with a note on each part',
       explain: [
         {
           lines: at(P5_FINAL, '#define BME280_ADDR', '#define MODE_FORCED'),
-          md: 'The register map as constants. Every number here comes from a named table in the datasheet; nothing in the rest of the file uses a bare register address.',
+          md: 'This is the register map written as constants. Every number here comes from a named table in the datasheet, and nothing in the rest of the file uses a bare register address.',
         },
         {
           lines: at(P5_FINAL, 'static esp_err_t reg_read', /^}$/),
-          md: "One call, two phases on the wire: START, address+W, the register number, REPEATED START, address+R, `len` bytes with ACK after each except the last (NACK), STOP. The driver loads these as commands into the I2C peripheral's command registers and its TX FIFO; the peripheral then clocks them out and raises an interrupt when done.",
+          md: "This is one call, but it makes two phases on the wire: START, address+W, the register number, REPEATED START, address+R, then `len` bytes with an ACK after each except the last (which gets a NACK), and STOP.\n\nUnderneath, the driver loads these as commands into the I2C peripheral's command registers and its TX FIFO. The peripheral then clocks them out and raises an interrupt when it has finished.",
         },
         {
           lines: at(P5_FINAL, 'static esp_err_t reg_write', /^}$/),
-          md: 'A register write is a single write transaction of two bytes: the register number, then the value.',
+          md: 'A register write is simpler. It is a single write transaction of two bytes: the register number, then the value.',
         },
         {
           lines: at(P5_FINAL, 'static esp_err_t wait_status_clear', /^}$/),
-          md: 'Polls a status bit instead of waiting a fixed time. It delays first, so the sensor has time to set the bit after the triggering write, and gives up after about 500 ms so that a dead sensor cannot hang the task.',
+          md: "This polls a status bit, which is better than waiting a fixed time. It delays first, so that the sensor has time to set the bit after the write that triggers it. And it gives up after about 500 ms, so that a dead sensor can't hang the task.",
         },
         {
           lines: at(P5_FINAL, 'static int32_t bme280_temp_centi', /^}$/),
-          md: 'The function proved on the PC in step 5, unchanged. `t_fine` is also an input to the pressure and humidity formulas, which is why temperature is always converted first.',
+          md: 'This is the function you proved on the PC in step 5, unchanged. `t_fine` is also an input to the pressure and humidity formulas, which is why temperature is always converted first.',
         },
         {
           lines: at(P5_FINAL, 'uint8_t id;', 'return ESP_ERR_NOT_FOUND'),
-          md: 'Refusing to continue on an unexpected ID prevents writing configuration meant for one chip into a different one.',
+          md: 'The driver refuses to continue if the ID is not the one it expects. That stops it from writing configuration meant for one chip into a different one.',
         },
         {
           lines: at(P5_FINAL, 'reg_write(BME280_REG_RESET', 'wait_status_clear(STATUS_IM_UPDATE)'),
-          md: 'A soft reset puts every register in its documented reset state, so the driver does not depend on what earlier firmware left behind. The sensor then copies its calibration from non-volatile memory, signalled by the `im_update` bit.',
+          md: "A soft reset puts every register into its documented reset state, so the driver doesn't depend on what earlier firmware left behind. After the reset, the sensor copies its calibration out of non-volatile memory, and the `im_update` bit signals that this is in progress.",
         },
         {
           lines: at(P5_FINAL, 'uint8_t c[6]', 's_cal.t3 ='),
-          md: 'Six bytes, three 16-bit words, least significant byte first. The casts set the signedness: `dig_T1` is unsigned, the other two are signed.',
+          md: 'These six bytes hold three 16-bit words, each with its least significant byte first. The casts set the signedness: `dig_T1` is unsigned, and the other two are signed. Debugging exercise D showed what happens if you get that wrong.',
         },
         {
           lines: at(P5_FINAL, 'reg_write(BME280_REG_CTRL_HUM'),
-          md: 'Sets humidity oversampling ×1. The sensor latches this register only when `ctrl_meas` is next written, which happens in every measurement.',
+          md: 'This sets humidity oversampling to ×1. The sensor latches this register only when `ctrl_meas` is next written, and that happens in every measurement.',
         },
         {
           lines: at(P5_FINAL, 'osrs_t = x1', 'reg_write(BME280_REG_CTRL_MEAS'),
-          md: "Writing mode = forced starts one conversion of temperature, pressure and humidity, after which the sensor returns to sleep by itself. That suits a slow sampling loop and keeps the sensor's self-heating low.",
+          md: "Writing mode = forced starts one conversion of temperature, pressure and humidity. When it finishes, the sensor goes back to sleep by itself. That suits a slow sampling loop, and it keeps the sensor's self-heating low.",
         },
         {
           lines: at(P5_FINAL, 'uint8_t d[8]', '*adc_h ='),
-          md: 'Temperature and pressure are 20-bit values spread over three registers, with the lowest four bits in the top half of the `xlsb` register; humidity is 16 bits. The casts to `int32_t` before shifting prevent the shift from happening in a narrower type.',
+          md: 'Temperature and pressure are 20-bit values spread over three registers, with the lowest four bits in the top half of the `xlsb` register. Humidity is 16 bits.\n\nNotice the casts to `int32_t` before each shift. They stop the shift from happening in a narrower type, where the top bits would be lost.',
         },
         {
           lines: at(P5_FINAL, 'const i2c_master_bus_config_t', 'i2c_new_master_bus'),
-          md: 'Creates the bus: assigns the pins through the GPIO matrix in open-drain mode, enables the weak internal pull-ups as a fallback, and sets up the peripheral. `glitch_ignore_cnt` sets the input filter that ignores pulses shorter than that many clock cycles.',
+          md: 'This creates the bus. It assigns the pins through the GPIO matrix in open-drain mode, enables the weak internal pull-ups as a fallback, and sets up the peripheral.\n\n`glitch_ignore_cnt` sets the input filter, which ignores pulses shorter than that many clock cycles.',
         },
         {
           lines: at(P5_FINAL, 'const i2c_device_config_t', 'i2c_master_bus_add_device'),
-          md: "A device handle stores the address and the SCL frequency. The frequency is applied by programming the peripheral's SCL high and low period registers before each transaction to that device.",
+          md: "A device handle stores the address and the SCL frequency. The driver applies the frequency by programming the peripheral's SCL high and low period registers before each transaction to that device.",
         },
       ],
     },
-    `**The internal pull-ups are not enough.** They are typically 45 kΩ (ESP32 datasheet Table 5-3), which with typical breadboard capacitance gives rise times of a microsecond or two: too slow for reliable 100 kHz operation and far too slow for 400 kHz (the worked example in the testing section has the numbers). They are enabled here only so that a bus with no resistors fails less confusingly. Real pull-ups are the 4.7 kΩ resistors on the breakout or on your breadboard.`,
+    `**The internal pull-ups aren't enough.** They're typically 45 kΩ (ESP32 datasheet Table 5-3). With typical breadboard capacitance, that gives rise times of a microsecond or two. That's too slow for reliable 100 kHz operation and far too slow for 400 kHz. The worked example in the testing section has the numbers.
+
+So why does the code enable them? Only so that a bus with no resistors fails less confusingly. The real pull-ups are the 4.7 kΩ resistors on the breakout or on your breadboard.`,
   ],
   testing: [
-    `| Check | How | You should see |
+    `Work through these checks in order. Each one says how to make the observation and what you should see.
+
+| Check | How | You should see |
 |---|---|---|
-| Idle levels | DC volts SDA–GND and SCL–GND, no traffic | both about 3.3 V |
+| Idle levels | DC volts from SDA to GND and from SCL to GND, no traffic | both about 3.3 V |
 | Pull-up value | Board unpowered: resistance SDA to VIN, SCL to VIN | a few kΩ (often 4.7 k or 10 k). Megohms means none fitted |
 | Presence | Version 1 | one device, at 0x76 or 0x77 |
 | Identity | Version 2 | \`chip id 0x60\` (0x58 = BMP280) |
@@ -4294,70 +4291,80 @@ Then look at the shape of a rising edge, at the highest sample rate you have. It
 | Fault handling | Pull the SDA jumper while running | \`measurement failed: …\` warnings, no crash; readings resume when it is replaced |
 | Timing | Logic analyser on SCL | 10 µs period (100 kHz) |
 
-To estimate bus rise time without an oscilloscope: with the board unpowered, measure the pull-up resistance, estimate capacitance at roughly 10–20 pF per device pin plus about 1 pF per centimetre of jumper, and use t_r ≈ 0.85 × R × C. Compare it with the maximum rise time for your bus speed in the I2C specification's timing table (UM10204, characteristics of the SDA and SCL bus lines: 1000 ns in standard mode and 300 ns in fast mode in the revision this course was written from; confirm in yours).
+**Estimating the rise time without an oscilloscope.** You can get a usable estimate from two numbers. With the board unpowered, measure the pull-up resistance. Then estimate the capacitance at roughly 10 to 20 pF per device pin, plus about 1 pF per centimetre of jumper. The rise time is t_r ≈ 0.85 × R × C.
 
-**Worked example.** Two device pins and 20 cm of jumper: C ≈ 2 × 15 pF + 20 pF = 50 pF. With 4.7 kΩ, t_r ≈ 0.85 × 4700 × 50 × 10⁻¹² ≈ 200 ns, inside both limits. With only the ESP32's internal pull-up (typically 45 kΩ), t_r ≈ 0.85 × 45 000 × 50 × 10⁻¹² ≈ 1.9 µs, which fails even the standard-mode limit.`,
+Compare the result with the maximum rise time for your bus speed in the I2C specification's timing table (UM10204, characteristics of the SDA and SCL bus lines). In the revision this course was written from, that's 1000 ns in standard mode and 300 ns in fast mode. Confirm the figures in yours.
+
+**Worked example: the rise time with and without real pull-ups.** Take two device pins and 20 cm of jumper. The capacitance is C ≈ 2 × 15 pF + 20 pF = 50 pF.
+
+With 4.7 kΩ pull-ups, t_r ≈ 0.85 × 4700 × 50 × 10⁻¹² ≈ 200 ns. That's inside both limits.
+
+With only the ESP32's internal pull-up (typically 45 kΩ), t_r ≈ 0.85 × 45 000 × 50 × 10⁻¹² ≈ 1.9 µs. That fails even the standard-mode limit.`,
     {
       t: 'callout',
       kind: 'hw',
-      md: `A logic analyser shows you 0s and 1s after its own threshold, so slow edges look clean on it. If the decoder shows the right bytes but the sensor NACKs intermittently, suspect rise time and view the lines on an oscilloscope, or simply lower the pull-up value or the bus speed and see whether the fault goes away.`,
+      md: `A logic analyser shows you 0s and 1s after applying its own threshold, so slow edges look clean on it. It can't show you a rise-time problem.
+
+So if the decoder shows the right bytes but the sensor NACKs intermittently, suspect the rise time. View the lines on an oscilloscope, or lower the pull-up value or the bus speed and see whether the fault goes away.`,
     },
   ],
   troubleshooting: [
     {
-      symptom: 'Scan finds nothing; driver logs timeouts',
-      cause: 'No pull-ups, sensor unpowered, SDA/SCL swapped, or no common ground.',
-      fix: 'Measure idle levels (both 3.3 V), VIN at the header, then swap SDA and SCL.',
+      symptom: 'The scan finds nothing, and the driver logs timeouts',
+      cause: 'There are no pull-ups, the sensor has no power, SDA and SCL are swapped, or there is no common ground.',
+      fix: 'Measure the idle levels (both should be 3.3 V), then VIN at the header. If those are right, swap SDA and SCL.',
     },
     {
-      symptom: 'Scan finds a device at every address, or every probe fails with a timeout or bus-busy error',
+      symptom: 'The scan finds a device at every address, or every probe fails with a timeout or bus-busy error',
       cause:
-        'SDA or SCL is stuck low (shorted to ground or held by a confused device). A simple bit-banged controller reads the low line as an ACK at every address; the ESP32 peripheral notices that the line does not follow what it sends and reports an error instead.',
-      fix: 'Measure SDA and SCL idle: both must be near 3.3 V. Power-cycle the sensor; check for solder bridges on the header.',
+        "SDA or SCL is stuck low, either shorted to ground or held by a confused device. A simple bit-banged controller reads the low line as an ACK at every address. The ESP32 peripheral notices that the line doesn't follow what it sends, and reports an error.",
+      fix: 'Measure SDA and SCL while the bus is idle. Both must be near 3.3 V. Power-cycle the sensor, and check for solder bridges on the header.',
     },
     {
-      symptom: 'Device found by the scan but every register access is NACKed',
-      cause: 'Address given in 8-bit form, or the device handle uses the other address (0x77 vs 0x76).',
-      fix: 'Use the 7-bit address the scan reported.',
+      symptom: 'The scan finds the device, but every register access is NACKed',
+      cause:
+        'The address was given in 8-bit form, or the device handle uses the other address (0x77 where it should be 0x76, or the reverse).',
+      fix: 'Use the 7-bit address that the scan reported.',
     },
     {
-      symptom: 'ID reads 0x58',
+      symptom: 'The ID reads 0x58',
       cause: 'The board carries a BMP280, not a BME280.',
-      fix: 'Temperature and pressure will work; humidity will not. Accept 0x58 in your ID check if that is acceptable, or return the board.',
+      fix: "Temperature and pressure will work, and humidity won't. If you can live with that, accept 0x58 in your ID check. Otherwise return the board.",
     },
     {
-      symptom: 'Raw values constant at 0x80000 / 0x8000',
-      cause: 'Sensor still in sleep mode, or that measurement is skipped (oversampling field 0).',
+      symptom: 'The raw values stay constant at 0x80000 / 0x8000',
+      cause: 'The sensor is still in sleep mode, or that measurement is being skipped (its oversampling field is 0).',
       fix: 'Write `ctrl_hum`, then `ctrl_meas` with non-zero oversampling and forced or normal mode.',
     },
     {
-      symptom: 'Temperature plausible at room temperature but wrong when heated or cooled',
-      cause: 'Signedness or byte order of the trimming parameters, or a shift error in the formula.',
-      fix: 'Run the host test; compare the printed dig_T values with what a known-good driver reports for the same board.',
+      symptom: 'The temperature is plausible at room temperature but wrong when the sensor is heated or cooled',
+      cause:
+        'The signedness or byte order of the trimming parameters is wrong, or there is a shift error in the formula.',
+      fix: 'Run the host test. Then compare the dig_T values your driver prints with what a known-good driver reports for the same board.',
     },
     {
-      symptom: 'Temperature reads 1–3 °C high',
-      cause: 'Self-heating of the board and heat from the ESP32 and regulator.',
-      fix: 'Use forced mode with a slow sample rate; move the sensor away on longer (but still short) wires.',
+      symptom: 'The temperature reads 1 to 3 °C high',
+      cause: 'The board is heating itself, and heat is also arriving from the ESP32 and the regulator.',
+      fix: 'Use forced mode with a slow sample rate, and move the sensor away on longer (but still short) wires.',
     },
     {
-      symptom: 'Works at 100 kHz, fails intermittently at 400 kHz',
-      cause: 'Rise time too long: pull-ups too weak for the bus capacitance.',
-      fix: 'Shorten wires or reduce the pull-ups (not below about 1 kΩ at 3.3 V).',
+      symptom: 'It works at 100 kHz and fails intermittently at 400 kHz',
+      cause: 'The rise time is too long, because the pull-ups are too weak for the bus capacitance.',
+      fix: "Shorten the wires or reduce the pull-ups (but don't go below about 1 kΩ at 3.3 V).",
     },
     {
-      symptom: 'Humidity setting has no effect',
-      cause: '`ctrl_hum` written after `ctrl_meas`, so it is never latched.',
-      fix: 'Write `ctrl_hum` first, then `ctrl_meas`.',
+      symptom: 'The humidity setting has no effect',
+      cause: "`ctrl_hum` is written after `ctrl_meas`, so it's never latched.",
+      fix: 'Write `ctrl_hum` first, and then `ctrl_meas`.',
     },
   ],
-  challenge: `**Finish the driver from the datasheet.** No solution is given.
+  challenge: `**Finish the driver from the datasheet.** This one is yours to work out, and no solution is given.
 
-1. Read the remaining trimming parameters. Their addresses, sizes and signedness are in the datasheet's trimming-parameter table. Note that the humidity parameters are not laid out as simple 16-bit words: two of them share a register. Document the layout in a comment before writing the code.
-2. Implement the pressure and humidity compensation from the *Compensation formulas* section. Decide between the integer and floating-point versions and justify the choice for this chip.
-3. **Before running on the board**, extend the host test with at least one test vector per quantity. If the datasheet gives none for a quantity, generate vectors by running Bosch's reference driver from its public repository on your PC, and say so in your notes.
-4. Add a sanity check that rejects readings outside the sensor's specified operating range, and make the driver recover from a bus error by resetting and re-initialising the sensor rather than aborting.
-5. In your notebook, list three things in your driver that you verified against the datasheet and how, and one thing you could not verify without equipment you do not have.`,
+1. Read the remaining trimming parameters. Their addresses, sizes and signedness are in the datasheet's trimming-parameter table. Watch out for the humidity parameters: they aren't laid out as plain 16-bit words, and two of them share a register. Document the layout in a comment before you write the code.
+2. Implement the pressure and humidity compensation from the *Compensation formulas* section. Decide between the integer and floating-point versions, and justify your choice for this chip.
+3. **Before you run it on the board**, extend the host test with at least one test vector per quantity. If the datasheet gives none for a quantity, generate vectors by running Bosch's reference driver from its public repository on your PC, and say in your notes that you did.
+4. Add a sanity check that rejects readings outside the sensor's specified operating range. Also make the driver recover from a bus error by resetting and re-initialising the sensor, where at the moment it would abort.
+5. In your notebook, list three things in your driver that you verified against the datasheet, and how you verified each. Then list one thing you couldn't verify without equipment you don't have.`,
   quiz: [
     {
       kind: 'concept',
@@ -4366,15 +4373,15 @@ To estimate bus rise time without an oscilloscope: with the board unpowered, mea
         {
           t: 'Because devices only pull the line low or release it; a resistor supplies the high level',
           ok: true,
-          why: 'With open-drain outputs the worst case is two devices both pulling low, which is harmless. A push-pull bus would short 3.3 V to ground when two devices disagreed.',
+          why: 'With open-drain outputs, the worst case is two devices both pulling low, and that is harmless. Compare a push-pull bus, which would short 3.3 V to ground whenever two devices disagreed.',
         },
         {
           t: 'Because the controller disables every other device on the bus before it transmits',
-          why: 'There is no enable signal in I2C. Devices are selected by address within the data stream, and all of them stay connected to the wire.',
+          why: 'I2C has no enable signal. Devices are selected by an address inside the data stream, and all of them stay connected to the wire the whole time.',
         },
         {
           t: 'Because each device has a series resistor that limits the current if two disagree',
-          why: 'Some designs add series resistors, but safety on a shared line comes from how the outputs are built, not from limiting a fault.',
+          why: 'Some designs do add series resistors. But on a shared line, safety comes from how the outputs are built, and limiting a fault current is a different thing.',
         },
       ],
     },
@@ -4388,15 +4395,15 @@ i2c_master_transmit_receive(dev, &reg, 1, d, 8, 100);`,
         {
           t: 'START, address+W, 0xF7, repeated START, address+R, eight bytes, STOP',
           ok: true,
-          why: 'The controller ACKs each data byte except the last, which it NACKs. The write phase sets the register pointer, the repeated start turns the bus around without releasing it, and the sensor auto-increments through 0xF7–0xFE.',
+          why: 'The write phase sets the register pointer. The repeated start turns the bus around without releasing it. The sensor then auto-increments through 0xF7 to 0xFE, and the controller ACKs each data byte except the last, which it NACKs.',
         },
         {
           t: 'Eight separate read transactions, one for each register',
-          why: 'One call is one transaction. The sensor advances its own register pointer after each byte; the controller does not re-address it.',
+          why: "One call is one transaction. The sensor advances its own register pointer after each byte, so the controller doesn't have to address it again.",
         },
         {
           t: 'START, address+R, 0xF7 sent by the controller, then eight bytes from the sensor, STOP',
-          why: 'After address+R the controller is receiving. The register number has to be sent in a write phase first.',
+          why: 'After address+R the controller is receiving, so it has no way to send the register number at that point.',
         },
       ],
     },
@@ -4407,15 +4414,15 @@ i2c_master_transmit_receive(dev, &reg, 1, d, 8, 100);`,
         {
           t: 'About 3.2 kΩ',
           ok: true,
-          why: 'They are in parallel: (10 × 4.7) / (10 + 4.7) ≈ 3.2 kΩ. That is still acceptable at 3.3 V (about 1 mA when low), but adding several modules each with its own pull-ups can bring the total too low.',
+          why: "The two are in parallel: (10 × 4.7) / (10 + 4.7) ≈ 3.2 kΩ. That's still acceptable at 3.3 V (about 1 mA when the line is low). But if you add several modules that each bring their own pull-ups, the total can end up too low.",
         },
         {
           t: '14.7 kΩ',
-          why: 'That would be the two in series. Both resistors connect the same line to the same rail, side by side.',
+          why: 'That would be the two in series. Here both resistors connect the same line to the same rail, side by side.',
         },
         {
           t: '4.7 kΩ, because the smaller one dominates',
-          why: 'The smaller one contributes more, but current flows through both, so the combination is lower than either.',
+          why: 'The smaller one does contribute more. But current flows through both, so the combination is lower than either one alone.',
         },
       ],
     },
@@ -4426,15 +4433,15 @@ i2c_master_transmit_receive(dev, &reg, 1, d, 8, 100);`,
         {
           t: 'Now and then the three bytes would come from two different conversions',
           ok: true,
-          why: 'If a new result is stored between your reads, you combine the high byte of one value with the low bytes of the next. Near a point where the high byte changes, the error is large. A burst read avoids it.',
+          why: 'If the sensor stores a new result between your reads, you combine the high byte of one value with the low bytes of the next. Near a point where the high byte changes, that error is large. A burst read avoids it.',
         },
         {
           t: 'Nothing, because the sensor freezes its data registers while they are being read',
-          why: 'The sensor protects a set of registers only within one burst read. Between separate transactions it is free to update them.',
+          why: "The sensor protects a set of registers only within one burst read. Between separate transactions it's free to update them.",
         },
         {
           t: 'The sensor would NACK the second and third reads until the next conversion ends',
-          why: 'Each is a valid transaction and is acknowledged. That is what makes the problem silent.',
+          why: "Each one is a valid transaction, and the sensor acknowledges it. That's what makes the problem silent.",
         },
       ],
     },
@@ -4447,15 +4454,15 @@ int32_t  x  = (int32_t)t3;`,
         {
           t: '64536 (0x0000FC18)',
           ok: true,
-          why: 'The bit pattern 0xFC18 is −1000 as a signed 16-bit value but 64536 unsigned. Widening an unsigned type fills the upper bits with zeros. Storing it as `int16_t` first makes the widening sign-extend.',
+          why: 'The bit pattern 0xFC18 is −1000 as a signed 16-bit value, but 64536 as an unsigned one. Widening an unsigned type fills the upper bits with zeros. If you store the value as `int16_t` first, the widening sign-extends and you get the number the datasheet means.',
         },
         {
           t: '−1000 (0xFFFFFC18)',
-          why: 'That would be the result if the 16-bit value were held in a signed type before being widened. Check the declared type of `t3`.',
+          why: "That's what you'd get if the 16-bit value were held in a signed type before it was widened. Check the declared type of `t3`.",
         },
         {
           t: '6396 (0x000018FC)',
-          why: 'That swaps the byte order. The code places `c[5]` in the high byte, giving 0xFC18.',
+          why: 'That has the byte order swapped. The code places `c[5]` in the high byte, which gives 0xFC18.',
         },
       ],
     },
@@ -4466,15 +4473,15 @@ int32_t  x  = (int32_t)t3;`,
         {
           t: 'Stop and identify the device before writing any configuration to it',
           ok: true,
-          why: 'An ACK only shows that something is at that address. Writing register values intended for one chip into another can put it into an unknown state or, for some devices, change non-volatile settings.',
+          why: 'An ACK only shows that something is at that address. If you write register values meant for one chip into another, you can put it into an unknown state or, for some devices, change non-volatile settings.',
         },
         {
           t: 'Carry on, because a chip that answers at the expected address must be compatible',
-          why: 'Addresses are 7 bits and widely reused. Different chips, and different revisions of one chip, share addresses.',
+          why: 'Addresses are only 7 bits, and they are widely reused. Different chips share addresses, and so do different revisions of one chip.',
         },
         {
           t: 'Remove the identity check, since it is only informational',
-          why: 'The check is the one piece of evidence about what you are talking to. Removing it hides the problem and keeps the consequences.',
+          why: "The check is the one piece of evidence you have about what you're talking to. Removing it hides the problem and keeps the consequences.",
         },
       ],
     },
@@ -4487,96 +4494,98 @@ const LABS = [p1, p2, p3, p4, p5];
 const glossary: GlossaryTerm[] = [
   {
     term: 'Push-pull output',
-    def: 'An output stage with one transistor to the supply and one to ground, so the pin is actively driven both high and low.',
+    def: 'An output stage with two transistors, one to the supply and one to ground. Because one of them is always on, the pin is actively driven both high and low.',
   },
   {
     term: 'Strapping pin',
-    def: 'A pin whose level is sampled at reset to choose a boot option (for example GPIO0 on the original ESP32 selects the serial bootloader). Loads on such pins can stop the board booting.',
+    def: 'A pin whose level the chip samples at reset to choose a boot option. For example, GPIO0 on the original ESP32 selects the serial bootloader. If you put a load on a pin like this, it can stop the board booting.',
   },
   {
     term: 'Contact bounce',
-    def: 'The burst of make-and-break transitions a mechanical switch produces for a short time when it is pressed or released.',
+    def: 'The burst of make-and-break transitions that a mechanical switch produces for a short time when you press or release it. The contacts hit, rebound and hit again before they settle.',
   },
   {
     term: 'Debounce',
-    def: 'Deciding a switch state only after its signal has stopped changing, in software (sampling or waiting for quiet), in hardware (RC filter), or both.',
+    def: "Deciding a switch's state only after its signal has stopped changing. You can do it in software (by sampling, or by waiting for quiet), in hardware (with an RC filter), or both.",
   },
   {
     term: 'Duty cycle',
-    def: 'The fraction of each PWM period for which the output is high, usually given as a percentage.',
+    def: 'The fraction of each PWM period for which the output is high. It is usually given as a percentage.',
   },
   {
     term: 'LEDC',
-    def: 'The ESP32 family\'s PWM peripheral ("LED control"): timers that set frequency and resolution, and channels that set duty and drive pins.',
+    def: 'The ESP32 family\'s PWM peripheral (the name is short for "LED control"). Its timers set the frequency and resolution, and its channels set the duty and drive the pins.',
   },
   {
     term: 'Low-side switch',
-    def: 'A transistor placed between the load and ground. For an N-channel MOSFET this keeps the source at ground so a logic-level signal can drive the gate.',
+    def: 'A transistor placed between the load and ground. With an N-channel MOSFET, this keeps the source at ground, so a logic-level signal can drive the gate.',
   },
   {
     term: 'Flyback diode',
-    def: 'A diode across an inductive load (motor, relay, solenoid) that carries the load current when the switch opens, preventing a destructive voltage spike.',
+    def: 'A diode across an inductive load (a motor, relay or solenoid). When the switch opens, the load current carries on through the diode, which prevents a destructive voltage spike.',
   },
   {
     term: 'Logic-level MOSFET',
-    def: 'A MOSFET that is fully on at a logic voltage. Check that its datasheet specifies R_DS(on) at a gate voltage at or below the one you will apply; the threshold voltage alone does not tell you.',
+    def: "A MOSFET that is fully on at a logic voltage. To check, make sure its datasheet specifies R_DS(on) at a gate voltage at or below the one you'll apply. The threshold voltage alone doesn't tell you.",
   },
   {
     term: 'ADC attenuation',
-    def: 'An input attenuator in the ESP32 ADC that extends the measurable voltage range. Higher attenuation gives a wider range and coarser steps.',
+    def: 'An input attenuator in the ESP32 ADC that extends the voltage range you can measure. Higher attenuation gives you a wider range and coarser steps.',
   },
   {
     term: 'Oversampling',
-    def: 'Taking several ADC samples and averaging them to reduce random noise, at the cost of time.',
+    def: 'Taking several ADC samples and averaging them to reduce random noise. The price is time, since every extra sample takes a conversion.',
   },
   {
     term: 'Register map',
-    def: 'The table in a device datasheet listing each register address, its bit fields, reset value and access type. It is the specification a driver is written from.',
+    def: "The table in a device's datasheet that lists each register address with its bit fields, reset value and access type. It is the specification you write a driver from.",
   },
   {
     term: 'Compensation',
-    def: "Converting a sensor's raw reading into a physical unit using per-device calibration constants stored in the sensor.",
+    def: "Converting a sensor's raw reading into a physical unit, using calibration constants that are specific to each device and stored in the sensor.",
   },
 ];
 
 const troubleshooting: TroubleshootingEntry[] = [
   {
-    symptom: 'Board will not flash or boot once a circuit is attached',
+    symptom: "The board won't flash or boot once a circuit is attached",
     area: 'GPIO',
     causes:
-      "The circuit loads a strapping pin (GPIO0, 2, 5, 12 or 15 on the original ESP32) or a pin wired to the module's flash (GPIO6–11).",
-    fix: 'Move the circuit to a free, non-strapping pin; consult the pin table for your chip.',
+      "The circuit is loading a strapping pin (GPIO0, 2, 5, 12 or 15 on the original ESP32) or a pin that is wired to the module's flash (GPIO6 to 11).",
+    fix: 'Move the circuit to a free pin that is not a strapping pin. The pin table for your chip tells you which those are.',
   },
   {
     symptom: '`task_wdt: Task watchdog got triggered` naming an idle task',
     area: 'FreeRTOS',
-    causes: 'A task loops without blocking; often a delay shorter than one tick, which `pdMS_TO_TICKS` rounds to 0.',
-    fix: 'Block in every loop (`vTaskDelay` of at least one tick, or a queue receive).',
+    causes:
+      'A task is looping without ever blocking, so the idle task never runs. Often the cause is a delay shorter than one tick, which `pdMS_TO_TICKS` rounds to 0.',
+    fix: 'Block in every loop, with a `vTaskDelay` of at least one tick or a queue receive.',
   },
   {
-    symptom: 'A configured pin does nothing while two unrelated pins misbehave',
+    symptom: 'A pin you configured does nothing, while two unrelated pins misbehave',
     area: 'GPIO',
-    causes: '`pin_bit_mask` was given a pin number instead of a bit mask.',
+    causes: '`pin_bit_mask` was given a pin number where it needs a bit mask.',
     fix: 'Write `1ULL << pin`.',
   },
   {
-    symptom: 'Brownout reset when a motor, relay or radio switches on',
+    symptom: 'A brownout reset when a motor, relay or radio switches on',
     area: 'Power',
-    causes: 'Load current drawn from the DevKit regulator or through a shared thin ground wire.',
-    fix: 'Separate supply for the load, bulk capacitor at the load, common ground joined at one point.',
+    causes:
+      'The load current is being drawn from the DevKit regulator, or it flows through a thin ground wire shared with the logic.',
+    fix: 'Give the load a separate supply, put a bulk capacitor at the load, and join the grounds at one point.',
   },
   {
-    symptom: 'ADC reading saturates below the real input voltage, or is non-linear near the ends',
+    symptom: 'The ADC reading saturates below the real input voltage, or is non-linear near the ends',
     area: 'ADC',
     causes:
-      'Input outside the range of the chosen attenuation; the ESP32 ADC is not accurate close to 0 V or to the top of its range.',
-    fix: 'Keep the signal within the range the ESP-IDF ADC documentation gives for that attenuation; use calibration; scale with a divider if necessary.',
+      "The input is outside the range of the attenuation you chose. The ESP32 ADC isn't accurate close to 0 V or close to the top of its range.",
+    fix: 'Keep the signal within the range that the ESP-IDF ADC documentation gives for that attenuation, and use calibration. If the signal is too large, scale it down with a divider.',
   },
   {
-    symptom: 'I2C scan finds no device',
+    symptom: 'An I2C scan finds no device',
     area: 'I2C',
-    causes: 'SDA and SCL swapped, no pull-ups, sensor not powered, or no common ground.',
-    fix: 'Measure both lines idle at 3.3 V; check power at the sensor pins; swap SDA/SCL; add 4.7 kΩ pull-ups.',
+    causes: 'SDA and SCL are swapped, there are no pull-ups, the sensor has no power, or there is no common ground.',
+    fix: 'Check that both lines idle at 3.3 V, and check the power at the sensor pins. Then try swapping SDA and SCL, and add 4.7 kΩ pull-ups if there are none.',
   },
 ];
 
@@ -4584,37 +4593,37 @@ const refs: Reference[] = [
   idfRef(
     'docs/en/api-reference/peripherals/gpio/esp32.inc',
     'ESP-IDF: GPIO summary for the original ESP32',
-    'Strapping pins, input-only pins, flash pins, ADC2 and Wi-Fi.',
+    'Read this for which pins are strapping pins, input-only pins or flash pins, and for how ADC2 and Wi-Fi interact.',
   ),
   idfRef('docs/en/api-reference/peripherals/gpio.rst', 'ESP-IDF: GPIO driver reference'),
   idfRef(
     'docs/en/api-reference/peripherals/ledc.rst',
     'ESP-IDF: LED control (LEDC) reference',
-    'Frequency and resolution ranges per chip, fade functions.',
+    'Gives the frequency and resolution ranges for each chip, and describes the fade functions.',
   ),
   idfRef('docs/en/api-reference/peripherals/adc/adc_oneshot.rst', 'ESP-IDF: ADC oneshot mode driver'),
   idfRef(
     'docs/en/api-reference/peripherals/adc/adc_calibration.rst',
     'ESP-IDF: ADC calibration driver',
-    'Calibration schemes per chip; design reference voltage of 1100 mV on the ESP32.',
+    'Lists the calibration schemes for each chip, and gives the design reference voltage of 1100 mV on the ESP32.',
   ),
   {
     title: 'ESP32 Series Datasheet (v5.3)',
     url: 'https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf',
-    note: 'Table 5-3 DC characteristics (input thresholds, typical drive capability, 45 kΩ pull resistors) and Table 4-4 ADC effective measurement ranges.',
+    note: 'The two tables these projects quote are Table 5-3, DC characteristics (input thresholds, typical drive capability, 45 kΩ pull resistors), and Table 4-4, ADC effective measurement ranges.',
   },
   idfRef('docs/en/api-reference/peripherals/i2c.rst', 'ESP-IDF: I2C driver (i2c_master.h)'),
   {
     org: 'Espressif',
     title: 'ESP-IDF peripheral examples (v6.1)',
     url: 'https://github.com/espressif/esp-idf/tree/v6.1/examples/peripherals',
-    note: 'Reference programs for gpio, ledc, adc and i2c to compare your code against.',
+    note: 'Reference programs for gpio, ledc, adc and i2c that you can compare your own code against.',
   },
   {
     org: 'Bosch Sensortec',
     title: 'BME280 sensor API (reference driver source)',
     url: 'https://github.com/boschsensortec/BME280_SensorAPI',
-    note: "The manufacturer's own driver. Use it to check your register addresses and compensation code; the datasheet is linked from its README.",
+    note: "This is the manufacturer's own driver. Use it to check your register addresses and your compensation code. Its README links to the datasheet.",
   },
   {
     org: 'NXP',
@@ -4626,7 +4635,7 @@ const refs: Reference[] = [
     org: 'Analog Devices',
     title: 'TMP35/TMP36/TMP37 datasheet (product page)',
     url: 'https://www.analog.com/en/products/tmp36.html',
-    note: 'URL not load-tested from this environment. Pinout, output scale, supply range and load limits.',
+    note: 'URL not load-tested from this environment. Look here for the pinout, output scale, supply range and load limits.',
   },
 ].map((r) => ({ org: 'Espressif', ...r }));
 

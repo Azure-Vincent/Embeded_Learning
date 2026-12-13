@@ -40,17 +40,25 @@ const lessons: Lesson[] = [
     title: 'Firmware files: ELF, bin, hex and what is inside them',
     minutes: 60,
     summary:
-      'What a build really produces, and the binutils commands that take it apart, demonstrated on an ELF you build yourself.',
+      'What your build really leaves behind, and the binutils commands you use to take it apart. We try each one on an ELF you build yourself.',
     skills: ['dbg-elf-inspect'],
     blocks: [
       `## What a build produces
 
-A firmware build produces several files that are different views of the same program. Knowing what each contains tells you which to hand to which tool, how much memory you are really using, and later, how to read a file whose source you do not have.
+When you build firmware, you don't get one file. You get several, and they're different views of the same program.
 
-For example, one build can leave \`firmware.elf\` (200 kB), \`firmware.bin\` (31 kB) and \`firmware.hex\` (88 kB). The flashing tool wants one of them and the debugger wants another. Whether the program fits a chip with 32 kB of flash cannot be read from those file sizes. The linker may also report a global variable "at 0x20000010", a RAM address, although its initial value must have come from somewhere in flash.`,
-      `## Theory
+Here's the kind of thing a single build can leave behind: \`firmware.elf\` (200 kB), \`firmware.bin\` (31 kB) and \`firmware.hex\` (88 kB). The flashing tool wants one of them and the debugger wants another. So which is which, and why are the sizes so different?
 
-### The formats
+Those sizes raise a second question. Does this program fit a chip with 32 kB of flash? You can't read the answer from any of the three file sizes.
+
+And a third. The linker may report a global variable "at 0x20000010", which is a RAM address. But RAM is empty at power-up, so the variable's initial value must have come from somewhere in flash. Where?
+
+Once you know what each file contains, all three questions have answers. You'll know which file to hand to which tool and how much memory you're really using. Later, the same knowledge lets you read a file whose source you don't have.`,
+      `## The file formats and what an ELF holds
+
+### The formats you'll meet
+
+Here are the formats side by side. Look at the "Addresses?" column first, because it explains most of the practical differences.
 
 | Format | Contains | Addresses? | Used for |
 |---|---|---|---|
@@ -60,16 +68,16 @@ For example, one build can leave \`firmware.elf\` (200 kB), \`firmware.bin\` (31
 | **Motorola S-record** (\`.srec\`, \`.s19\`) | As Intel HEX, in a different text syntax | Yes | Programmers, especially in automotive |
 | **Vendor containers** | A header understood by one boot ROM or bootloader, then segments, often a checksum or signature | Yes, in their own header | The ESP32 app image, signed update packages |
 
-A \`.bin\` carries no address. You must know where it belongs. Flash a correct \`.bin\` at the wrong offset and every absolute address inside it is wrong, so it crashes at once.
+The one to be careful with is the \`.bin\`. It carries no address, so you have to know where it belongs. The code inside it was built to run at one particular place in memory. If you flash a correct \`.bin\` at the wrong offset, every absolute address inside it is wrong, and it crashes at once.
 
 ### Inside an ELF: two tables for two audiences
 
-An ELF file has a small header and then two different indexes into its contents.
+The ELF is the file every other format is made from, so it's worth opening up. It has a small header and then two different indexes into its contents. Why two? Because two different kinds of tool read the file, and they ask different questions.
 
-- **Section headers** describe the file for the **linker and debugger**: \`.text\`, \`.rodata\`, \`.data\`, \`.bss\`, \`.symtab\`, \`.debug_info\` and so on, by name.
-- **Program headers** (segments) describe it for a **loader**: "copy this many bytes from this file offset to this memory address". A segment usually covers several sections. A flashing tool that accepts ELF uses these.
+- **Section headers** describe the file for the **linker and debugger**. They list the contents by name: \`.text\`, \`.rodata\`, \`.data\`, \`.bss\`, \`.symtab\`, \`.debug_info\` and so on.
+- **Program headers**, also called **segments**, describe it for a **loader**. Each one says "copy this many bytes from this file offset to this memory address". A segment usually covers several sections. A flashing tool that accepts ELF uses these.
 
-The sections you will meet in every firmware:
+A few sections turn up in every firmware. For each one, ask whether it takes up space in flash, in RAM, or both:
 
 | Section | Holds | In flash? | In RAM? |
 |---|---|---|---|
@@ -79,19 +87,27 @@ The sections you will meet in every firmware:
 | \`.bss\` | Zero-initialised writable variables | **No** | Yes |
 | \`.isr_vector\` or similar | The vector table | Yes, at the start | No |
 
-\`.data\` is the one with two homes. Each \`.data\` variable has a **run address** in RAM (its VMA, where the code expects it) and its initial value sits at a **load address** in flash (its LMA). The startup code copies one to the other before \`main\`. \`.bss\` has a size but no bytes in the file, because zeros need not be stored: the startup code clears that RAM.
+\`.data\` is the one with two homes, and it answers the question about the variable "at 0x20000010". A \`.data\` variable has to be writable, so it lives in RAM. It also starts with a value you chose, and that value has to survive power-off, so it's stored in flash.
 
-So:
+Each of those two places has a name. The **run address** is where the code expects the variable to be, in RAM. You'll also see it called the **VMA** (virtual memory address). The **load address**, or **LMA** (load memory address), is where the initial value sits in flash. The startup code copies one to the other before \`main\` runs.
+
+\`.bss\` is simpler. It has a size but no bytes in the file, because there's no point storing zeros. The startup code clears that RAM instead.
+
+That gives us two sums:
 
 - **flash used** = \`.text\` + \`.rodata\` + \`.data\` (+ vector table)
 - **RAM used** = \`.data\` + \`.bss\` (+ stack and heap, which the ELF does not size for you)
 
 ### Symbols and DWARF
 
-The **symbol table** (\`.symtab\`) maps names to addresses and sizes. **DWARF** debug sections (\`.debug_info\`, \`.debug_line\` and others) map addresses to source lines and describe types and variable locations. Neither is loaded onto the chip. They make the ELF large, and they are what makes debugging possible. They also make reverse engineering easy, which is why a release ELF should be kept private and why the image on the device has neither.`,
+The sections so far are the program itself. The rest of the ELF is information about the program, kept for you and your tools.
+
+The **symbol table** (\`.symtab\`) maps names to addresses and sizes. **DWARF** is the debug-information format: its sections (\`.debug_info\`, \`.debug_line\` and others) map addresses to source lines and describe types and where variables are kept.
+
+Neither is loaded onto the chip. They make the ELF large, and they're what makes debugging possible. They also make reverse engineering easy. That's why you should keep a release ELF private, and why the image on the device has neither.`,
       `## On real hardware: the toolchain prefixes
 
-The commands below are GNU binutils. Each cross-toolchain provides the same set with a prefix:
+The commands in this lesson are GNU binutils. Your microcontroller isn't the same kind of processor as your PC, so you build with a cross-toolchain, and each cross-toolchain provides the same set of commands under a prefix:
 
 | Target | Prefix | Example |
 |---|---|---|
@@ -100,21 +116,25 @@ The commands below are GNU binutils. Each cross-toolchain provides the same set 
 | ESP32-C3, C6 (RISC-V) | \`riscv32-esp-elf-\` | \`riscv32-esp-elf-nm\` |
 | LLVM-based toolchains | \`llvm-\` | \`llvm-objdump\`, \`llvm-readelf\`; TI Arm Clang ships \`tiarmobjcopy\` and relatives |
 
-\`readelf\` does not interpret machine code, so the host's plain \`readelf\` reads any ELF. \`objdump -d\` must understand the instruction set, so use the prefixed one (or \`llvm-objdump\`, which handles many architectures in one binary).
+Do you always need the prefixed tool? It depends on whether the tool has to understand machine code. \`readelf\` doesn't interpret machine code, so the host's plain \`readelf\` reads any ELF. \`objdump -d\` disassembles, so it must understand the instruction set. For that, use the prefixed one (or \`llvm-objdump\`, which handles many architectures in one binary).
 
-The 2026 eCTF reference design builds with TI Arm Clang, not arm-none-eabi-gcc, and the 2025 one with arm-none-eabi-gcc in a Docker image. The file formats and the ideas here are the same for both.`,
+The 2026 eCTF reference design builds with TI Arm Clang, not arm-none-eabi-gcc. The 2025 one builds with arm-none-eabi-gcc in a Docker image. The file formats and the ideas in this lesson are the same for both.`,
       {
         t: 'callout',
         kind: 'note',
         title: 'About the demonstration file',
-        md: `The transcripts in this lesson are **real output** from \`examples/debugging/elfdemo/fw.elf\`, built in this project's environment with the host \`gcc\`. It is an **x86-64 Linux executable**, not microcontroller firmware: it is freestanding (no C library, entry at \`_start\`) so that it is as small and as firmware-shaped as a host program can be. Its addresses (\`0x401000\`…) and page-sized gaps come from the host linker's defaults. Use it to learn the tools; then run the same commands, with the right prefix, on a real firmware ELF.`,
+        md: `The transcripts in this lesson are **real output** from \`examples/debugging/elfdemo/fw.elf\`, built in this project's environment with the host \`gcc\`.
+
+Be clear about what that file is. It's an **x86-64 Linux executable**, not microcontroller firmware. It's freestanding (no C library, entry at \`_start\`) so that it's as small and as firmware-shaped as a host program can be. Its addresses (\`0x401000\`…) and page-sized gaps come from the host linker's defaults.
+
+Use it to learn the tools. Then run the same commands, with the right prefix, on a real firmware ELF.`,
       },
       {
         t: 'code',
         lang: 'c',
         status: 'host-tested',
         caption:
-          'examples/debugging/elfdemo/fw.c: the data definitions. One object for each section. Built with gcc -std=c11 -Wall -Wextra -Og -g -ffreestanding -nostdlib -static (see the Makefile); running it prints the banner and exits with status 4.',
+          'examples/debugging/elfdemo/fw.c: the data definitions. There is one object for each section, so you can see where each kind of variable ends up. Built with gcc -std=c11 -Wall -Wextra -Og -g -ffreestanding -nostdlib -static (see the Makefile). When you run it, it prints the banner and exits with status 4.',
         code: String.raw`const char banner[] = FW_VERSION " (elf demo)\n";   /* .rodata */
 static const uint8_t crc_seed = 0x5A;                /* folded into an instruction: no storage */
 
@@ -126,27 +146,33 @@ static uint32_t ticks;                               /* .bss   */`,
         explain: [
           {
             lines: '1',
-            md: 'A `const` array with external linkage is placed in `.rodata`. On a microcontroller it stays in flash and costs no RAM.',
+            md: 'A `const` array with external linkage goes in `.rodata`. On a microcontroller it stays in flash and costs you no RAM.',
           },
           {
             lines: '2',
-            md: 'A `static const` scalar that is only read never gets an address. The compiler emits `mov $0x5a` where it is used, as the disassembly below shows.',
+            md: 'A `static const` scalar that is only ever read never gets an address. The compiler puts the value straight into the instruction that uses it, `mov $0x5a`. You can see that in the disassembly further down.',
           },
           {
             lines: '4-5',
-            md: 'Initialised and writable: `.data`. These 20 bytes of initial values must be stored in the image.',
+            md: 'These two are initialised and writable, so they go in `.data`. Their 20 bytes of initial values have to be stored in the image.',
           },
-          { lines: '7-8', md: 'No initialiser: `.bss`. 260 bytes of RAM, zero bytes in the file.' },
+          {
+            lines: '7-8',
+            md: 'These have no initialiser, so they go in `.bss`. Together they take 260 bytes of RAM and zero bytes in the file.',
+          },
         ],
       },
       `## Worked example: taking the ELF apart
 
-### The header`,
+Let's take \`fw.elf\` apart one tool at a time, starting from the outside and working in.
+
+### The header: what is this file for?`,
       {
         t: 'code',
         lang: 'text',
         status: 'host-tested',
-        caption: 'readelf -h fw.elf (trimmed). For firmware: arm-none-eabi-readelf -h firmware.elf.',
+        caption:
+          'readelf -h fw.elf (trimmed). On firmware you would run arm-none-eabi-readelf -h firmware.elf.',
         code: String.raw`  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00
   Class:                             ELF64
   Data:                              2's complement, little endian
@@ -158,19 +184,21 @@ static uint32_t ticks;                               /* .bss   */`,
         explain: [
           {
             lines: '1',
-            md: 'Every ELF starts with `7f 45 4c 46`, which is 0x7F followed by the letters E, L, F. The next bytes say 64-bit (`02`) and little-endian (`01`).',
+            md: 'Every ELF starts with `7f 45 4c 46`. That is 0x7F followed by the letters E, L, F. The next two bytes say 64-bit (`02`) and little-endian (`01`).',
           },
           {
             lines: '2-5',
-            md: 'A Cortex-M ELF shows `ELF32`, `little endian` and `Machine: ARM`. An ESP32 ELF shows `Tensilica Xtensa Processor`; an ESP32-C3 one shows `RISC-V`. This is the quickest way to learn what an unknown ELF is for.',
+            md: 'These lines tell you what the file is built for. A Cortex-M ELF shows `ELF32`, `little endian` and `Machine: ARM`. An ESP32 ELF shows `Tensilica Xtensa Processor`, and an ESP32-C3 one shows `RISC-V`. If you are handed an unknown ELF, this is the quickest way to find out what it is for.',
           },
           {
             lines: '6',
-            md: 'The entry point is the address of `_start`. In Cortex-M firmware it is the reset handler.',
+            md: 'The entry point is where execution starts. Here it is the address of `_start`. In Cortex-M firmware it is the reset handler.',
           },
         ],
       },
-      `### Sections and sizes`,
+      `### Sections and sizes: how much flash, how much RAM?
+
+Next we list the sections that end up in memory, and then ask \`size\` to add them up.`,
       {
         t: 'code',
         lang: 'text',
@@ -185,23 +213,31 @@ static uint32_t ticks;                               /* .bss   */`,
    text	   data	    bss	    dec	    hex	filename
     287	     20	    264	    571	    23b	fw.elf`,
         explain: [
-          { lines: '2', md: '`.text`: 0xF4 = 244 bytes of code. Flags `AX`: allocated in memory and executable.' },
-          { lines: '3', md: '`.rodata`: 0x2B = 43 bytes. Flag `A` only: read-only data.' },
+          {
+            lines: '2',
+            md: '`.text` is 0xF4 = 244 bytes of code. Its flags are `AX`: allocated in memory, and executable.',
+          },
+          {
+            lines: '3',
+            md: '`.rodata` is 0x2B = 43 bytes. It has the `A` flag only, which makes it read-only data.',
+          },
           {
             lines: '4',
-            md: '`.data`: 0x14 = 20 bytes (16 for the key string, 4 for `boot_count`). Flags `WA`: writable.',
+            md: '`.data` is 0x14 = 20 bytes: 16 for the key string and 4 for `boot_count`. Its flags are `WA`, and the `W` means writable.',
           },
           {
             lines: '5',
-            md: '`.bss` has type `NOBITS`. It has a size (0x108 = 264) and an address, but the next section starts at the same file offset: it occupies nothing in the file.',
+            md: '`.bss` has type `NOBITS`. It has a size (0x108 = 264) and an address. But the next section starts at the same file offset, so `.bss` occupies nothing in the file.',
           },
           {
             lines: '7-8',
-            md: '`size` adds them up the way a firmware engineer wants. Its `text` column is code plus read-only data (244 + 43 = 287). Flash needed = text + data = 307 bytes. RAM needed = data + bss = 284 bytes.',
+            md: '`size` adds the sections up the way a firmware engineer wants them. Its `text` column is code plus read-only data (244 + 43 = 287). So the flash you need is text + data = 307 bytes, and the RAM you need is data + bss = 284 bytes.',
           },
         ],
       },
-      `### Segments: what a loader sees`,
+      `### Segments: what a loader sees
+
+That was the linker's and debugger's view. Now the other table, the one a loader or flashing tool reads.`,
       {
         t: 'code',
         lang: 'text',
@@ -219,15 +255,17 @@ static uint32_t ticks;                               /* .bss   */`,
         explain: [
           {
             lines: '4',
-            md: 'The writable segment has `FileSiz` 0x14 but `MemSiz` 0x138. The loader copies 20 bytes from the file and zero-fills the rest: that difference is `.bss`.',
+            md: 'The writable segment has a `FileSiz` of 0x14 but a `MemSiz` of 0x138. The loader copies 20 bytes from the file and fills the rest with zeros. That difference is `.bss`.',
           },
           {
             lines: '1',
-            md: '`VirtAddr` is the run address (VMA) and `PhysAddr` the load address (LMA). Here they are equal because the host OS loads data straight to where it runs. In microcontroller firmware the `.data` segment shows a RAM `VirtAddr` and a flash `PhysAddr`: the bundled `demo` image in the inspector below has `.data` at VMA `0x20000000` and LMA in flash.',
+            md: '`VirtAddr` is the run address (VMA) and `PhysAddr` is the load address (LMA). Here the two are equal, because the host OS loads data straight to where it runs. Microcontroller firmware is different: its `.data` segment shows a RAM `VirtAddr` and a flash `PhysAddr`. You can see that in the bundled `demo` image in the inspector further down, which has `.data` at VMA `0x20000000` and its LMA in flash.',
           },
         ],
       },
-      `### Symbols`,
+      `### Symbols: what is at this address?
+
+Sections tell you about regions. To find out which function or variable sits at one particular address, you ask \`nm\`, which prints the symbol table.`,
       {
         t: 'code',
         lang: 'text',
@@ -250,21 +288,23 @@ static uint32_t ticks;                               /* .bss   */`,
         explain: [
           {
             lines: '1-11',
-            md: 'The letter is the section: `T` text, `R` read-only data, `D` data, `B` bss. Upper case is a global symbol, lower case a file-local (`static`) one. `crc_seed` is absent: it has no storage.',
+            md: 'The letter tells you the section: `T` is text, `R` is read-only data, `D` is data and `B` is bss. Upper case means a global symbol and lower case means a file-local (`static`) one. Notice that `crc_seed` is missing. It has no storage, so there is nothing to list.',
           },
           {
             lines: '13-14',
-            md: '`--size-sort` puts the biggest last. On a real project this is how you find what is eating flash or RAM. Here `rx_buffer` is 0x100 = 256 bytes of RAM.',
+            md: '`--size-sort` puts the biggest symbol last. On a real project this is how you find out what is using up your flash or RAM. Here `rx_buffer` is 0x100 = 256 bytes of RAM.',
           },
         ],
       },
-      `### Disassembly`,
+      `### Disassembly: the code itself
+
+Now that you know where \`checksum\` is, you can look at the instructions the compiler produced for it.`,
       {
         t: 'code',
         lang: 'text',
         status: 'host-tested',
         caption:
-          'objdump -d -S fw.elf, the checksum function. x86-64 instructions, since this is a host ELF; on firmware you would see Thumb, Xtensa or RISC-V.',
+          'objdump -d -S fw.elf, the checksum function. These are x86-64 instructions, because this is a host ELF. On firmware you would see Thumb, Xtensa or RISC-V.',
         code: String.raw`000000000040106d <checksum>:
     uint8_t c = crc_seed;
   40106d:	b8 5a 00 00 00       	mov    $0x5a,%eax
@@ -279,20 +319,23 @@ static uint32_t ticks;                               /* .bss   */`,
         explain: [
           {
             lines: '2-3',
-            md: '`-S` interleaves source, using the DWARF line table. The constant 0x5A appears inside the instruction: this is where `crc_seed` went.',
+            md: '`-S` mixes your source lines in with the instructions, using the DWARF line table to match them up. The constant 0x5A appears inside the instruction. This is where `crc_seed` went.',
           },
           {
             lines: '5-11',
-            md: "Three columns: address, the instruction's bytes, and its mnemonic. The loop is the backward `jne` at 401084 to 401074.",
+            md: "Each line has three columns: the address, the instruction's bytes, and its mnemonic (the readable name of the instruction). The loop is the `jne` at 401084, which jumps backward to 401074.",
           },
         ],
       },
-      `### Conversions and strings`,
+      `### Conversions and strings: making the other files
+
+The ELF is the source of every other format. \`objcopy\` is the tool that does the converting. Once we have a \`.bin\`, we can also see how much a plain \`strings\` command pulls out of it.`,
       {
         t: 'code',
         lang: 'text',
         status: 'host-tested',
-        caption: 'objcopy to the three flat formats, then what is in them. Real output; file sizes from ls -l.',
+        caption:
+          'objcopy converts the ELF to the three flat formats, and then we look at what is in them. This is real output, and the file sizes are from ls -l.',
         code: String.raw`$ objcopy -O binary fw.elf fw.bin      # 8260 bytes
 $ objcopy -O ihex   fw.elf fw.hex
 $ objcopy -O srec   fw.elf fw.srec
@@ -312,49 +355,62 @@ $ head -3 fw.hex ; grep 3040 fw.hex ; tail -2 fw.hex
         explain: [
           {
             lines: '1',
-            md: 'The image runs from the first loadable byte (0x401000) to the end of `.data` (0x403044): 0x2044 = 8260 bytes, although only 307 are real content. `objcopy -O binary` fills the gaps between sections, by default with zeros; `--gap-fill 0xff` makes them look like erased flash. A firmware linker script packs sections together, so a real `.bin` has little padding.',
+            md: 'Why is the `.bin` 8260 bytes when only 307 are real content? A `.bin` has no addresses, so it has to cover everything from the first loadable byte (0x401000) to the end of `.data` (0x403044) in one piece. That span is 0x2044 = 8260 bytes. `objcopy -O binary` fills the gaps between sections, with zeros by default. `--gap-fill 0xff` makes the gaps look like erased flash instead. A firmware linker script packs sections together, so a real `.bin` has little padding.',
           },
           {
             lines: '4',
-            md: 'Stripping removes symbols and debug sections. The program still runs. This is the state of anything you read off a device.',
+            md: 'Stripping removes the symbols and the debug sections. The program still runs. Anything you read off a device is in this state.',
           },
           {
             lines: '6-8',
-            md: '`strings` prints runs of printable bytes with their file offset. The demo "secret" is in plain view at offset 0x2030, which is address 0x401000 + 0x2030 = 0x403030, the address `nm` gave for `device_key`.',
+            md: '`strings` prints runs of printable bytes, each with its file offset. The demo "secret" is in plain view at offset 0x2030. Add the base and you get address 0x401000 + 0x2030 = 0x403030, which is the address `nm` gave for `device_key`.',
           },
           {
             lines: '11',
-            md: 'Intel HEX record type 04: upper 16 bits of the address are 0x0040. Bytes: length 02, address 0000, type 04, data 0040, checksum BA.',
+            md: 'This is an Intel HEX record of type 04. It says the upper 16 bits of the address are 0x0040 for the records that follow. Byte by byte: length 02, address 0000, type 04, data 0040, checksum BA.',
           },
           {
             lines: '12',
-            md: 'Type 00, data: 0x10 bytes at offset 0x1000, so address 0x00401000. The data begins 48 89 F8, the first bytes of `.text`.',
+            md: 'Type 00 is a data record. It holds 0x10 bytes at offset 0x1000, and with the upper bits from the line before, that is address 0x00401000. The data begins 48 89 F8, the first bytes of `.text`.',
           },
-          { lines: '14', md: 'Four bytes at 0x00403040: `03 00 00 00`. That is `boot_count = 3`, little-endian.' },
-          { lines: '15-16', md: 'Type 05 records the entry point 0x00401087. Type 01 ends the file.' },
+          {
+            lines: '14',
+            md: 'Four bytes at 0x00403040: `03 00 00 00`. That is `boot_count = 3`, stored little-endian.',
+          },
+          {
+            lines: '15-16',
+            md: 'The type 05 record holds the entry point, 0x00401087. The type 01 record ends the file.',
+          },
         ],
       },
       `### Checking a HEX record by hand
 
-Every Intel HEX record ends in a checksum chosen so that **all the bytes of the record sum to zero modulo 256**. For \`:020000040040BA\`:
+Every Intel HEX record ends in a checksum byte. It's chosen so that **all the bytes of the record sum to zero modulo 256**. That makes it something you can check with a pencil.
 
-\`0x02 + 0x00 + 0x00 + 0x04 + 0x00 + 0x40 = 0x46\`, and \`0x46 + 0xBA = 0x100\`, whose low byte is 0. The record is good.
+Let's try it on the first record, \`:020000040040BA\`. Add up every byte except the last:
 
-\`examples/debugging/ihex_check.c\` does this for every record. Run on the file above it prints:`,
+\`0x02 + 0x00 + 0x00 + 0x04 + 0x00 + 0x40 = 0x46\`
+
+Now add the checksum byte: \`0x46 + 0xBA = 0x100\`. The low byte of that is 0, so the record is good.
+
+\`examples/debugging/ihex_check.c\` does this for every record. Run on the file above, it prints:`,
       {
         t: 'code',
         lang: 'text',
         status: 'host-tested',
-        caption: 'Output of ./ihex_check elfdemo/fw.hex.',
+        caption:
+          'Output of ./ihex_check elfdemo/fw.hex. The three data runs are the three loadable sections you saw earlier.',
         code: String.raw`data 0x00401000..0x004010F3 (244 bytes)
 data 0x00402000..0x0040202A (43 bytes)
 entry point 0x00401087
 data 0x00403030..0x00403043 (20 bytes)
 307 data bytes, 0 bad record(s)`,
       },
-      `### The map file
+      `### The map file: the linker's own account
 
-The linker can write a fourth view, the **map file** (\`-Wl,-Map=fw.map\` with GCC; the demo's Makefile does this). It is the linker's own account of what it placed where, and it answers questions the ELF tools cannot: *which object file* contributed these bytes, where padding went, and what was thrown away. This excerpt is from the demo build (the object file's temporary name is shortened):
+The ELF tools tell you what ended up where. They can't tell you *which object file* contributed some bytes, where padding went, or what was thrown away. For that you ask the linker itself.
+
+The linker can write a fourth view of the program, the **map file**. With GCC you ask for it with \`-Wl,-Map=fw.map\`, and the demo's Makefile does this. It's the linker's own account of what it placed where. This excerpt is from the demo build (the object file's temporary name is shortened):
 
 \`\`\`
 .rodata         0x0000000000402000       0x2b
@@ -376,11 +432,23 @@ The linker can write a fourth view, the **map file** (\`-Wl,-Map=fw.map\` with G
  *fill*         0x0000000000403164        0x4
 \`\`\`
 
-Read it from the left margin inwards. A line starting in column 0 is an **output section** with its address and total size. Indented lines are the **input sections** that went into it, each with the object file it came from. Further-indented lines are **global symbols**. \`*fill*\` is alignment padding: ten bytes were spent so that \`banner\` could start on a 16-byte boundary. \`_edata\` and \`__bss_start\` are symbols the linker script itself defines; in firmware, the startup code uses exactly such symbols as the limits of its copy and zero loops. Static symbols such as \`ticks\` do not appear: for those use \`nm\`.
+Read it from the left margin inwards. The indentation tells you what kind of line you're looking at:
 
-On a firmware project the map also begins with a **memory configuration** table (the \`FLASH\` and \`RAM\` regions from the linker script) and a list of **discarded input sections**, which is where you look when a function you expected is missing or when you want proof that \`--gc-sections\` removed dead code.
+- A line starting in column 0 is an **output section**, with its address and total size.
+- Indented lines are the **input sections** that went into it, each with the object file it came from.
+- Lines indented further still are **global symbols**.
+
+\`*fill*\` is alignment padding. Here ten bytes were spent so that \`banner\` could start on a 16-byte boundary.
+
+\`_edata\` and \`__bss_start\` are symbols the linker script itself defines. In firmware, the startup code uses exactly such symbols as the limits of its copy loop and its zero loop. That's how it knows where \`.data\` ends and \`.bss\` begins.
+
+Static symbols such as \`ticks\` don't appear in the map. For those, use \`nm\`.
+
+On a firmware project the map has two more parts. It begins with a **memory configuration** table, which lists the \`FLASH\` and \`RAM\` regions from the linker script. It also has a list of **discarded input sections**. That list is where you look when a function you expected is missing, or when you want proof that \`--gc-sections\` removed dead code.
 
 ### The order of work on any ELF
+
+You've now seen every tool. When you sit down with an ELF, use them in this order, so that each step narrows down what the next one has to look at:
 
 1. \`readelf -h\`: what machine is it for, and what is the entry point?
 2. \`size\`: does it fit? Flash = text + data, RAM = data + bss + stack.
@@ -392,7 +460,7 @@ On a firmware project the map also begins with a **memory configuration** table 
 
 ### LMA and VMA, step by step
 
-This is the idea people most often get wrong, so here it is with numbers. The figures are illustrative, for a Cortex-M part with flash at \`0x1000_0000\`:
+This is the idea people most often get wrong, so let's go through it with numbers. The figures are illustrative, for a Cortex-M part with flash at \`0x1000_0000\`:
 
 \`\`\`
   Type  Offset   VirtAddr   PhysAddr   FileSiz MemSiz  Flg
@@ -400,16 +468,22 @@ This is the idea people most often get wrong, so here it is with numbers. The fi
   LOAD  0x020000 0x20000000 0x10004a30 0x00200 0x01400 RW
 \`\`\`
 
-- The second segment is \`.data\` plus \`.bss\`. Its **VirtAddr** \`0x20000000\` is in RAM: that is the address compiled code uses for these variables, and the address \`nm\` and the debugger show.
-- Its **PhysAddr** \`0x10004a30\` is in flash, directly after the code: that is where a flashing tool writes the \`0x200\` bytes of initial values.
-- A variable that \`nm\` puts at \`0x20000010\` is \`0x10\` bytes into the segment, so its initial value is stored at \`0x10004a30 + 0x10 = 0x10004a40\`, which is offset \`0x4a40\` in a \`.bin\` whose first byte is \`0x10000000\`.
-- \`MemSiz − FileSiz = 0x1200\` bytes have no stored value at all: that is \`.bss\`, zeroed at run time.
-- Nothing connects the two addresses except the startup code's copy loop. Halt at the reset vector and read \`0x20000010\`, and you see whatever was in RAM, not the initial value.
+The first segment is the code. It loads and runs at the same flash address, so there's nothing to explain. The second segment is the interesting one. Take it a step at a time:
 
-A HEX file stores only the 307 real bytes and says where each run goes. That is the practical difference from a \`.bin\`: no padding, addresses included, and a per-record integrity check. That check catches file corruption. It is not a security feature: anyone can recompute it.`,
+- The second segment is \`.data\` plus \`.bss\`. Its **VirtAddr**, \`0x20000000\`, is in RAM. That's the address compiled code uses for these variables, and it's the address \`nm\` and the debugger show you.
+- Its **PhysAddr**, \`0x10004a30\`, is in flash, directly after the code. That's where a flashing tool writes the \`0x200\` bytes of initial values.
+- Now pick one variable. Say \`nm\` puts it at \`0x20000010\`. That's \`0x10\` bytes into the segment, so its initial value is stored \`0x10\` bytes into the flash copy: \`0x10004a30 + 0x10 = 0x10004a40\`. In a \`.bin\` whose first byte is \`0x10000000\`, that's offset \`0x4a40\`.
+- \`MemSiz − FileSiz = 0x1200\` bytes have no stored value at all. That part is \`.bss\`, zeroed at run time.
+- Nothing connects the two addresses except the startup code's copy loop. If you halt at the reset vector and read \`0x20000010\`, you see whatever was in RAM, not the initial value, because the copy hasn't happened yet.
+
+One last comparison before we leave the demo files. A HEX file stores only the 307 real bytes and says where each run of them goes. That's the practical difference from a \`.bin\`: no padding, addresses included, and an integrity check on every record.
+
+That check catches file corruption. It is not a security feature, because anyone can recompute it.`,
       `### The ESP32 application image
 
-Espressif chips do not boot a raw binary. The build converts the ELF into an **image** the ROM and second-stage bootloader understand. ESP-IDF v6.1 defines it in \`esp_app_format.h\`:
+The table at the start of the lesson had a row for vendor containers. Here's the one you'll meet on this course's boards.
+
+Espressif chips don't boot a raw binary. The build converts the ELF into an **image** that the ROM and second-stage bootloader understand. ESP-IDF v6.1 defines its layout in \`esp_app_format.h\`:
 
 | File offset | Field | Meaning |
 |---|---|---|
@@ -417,61 +491,77 @@ Espressif chips do not boot a raw binary. The build converts the ELF into an **i
 | 1 | \`segment_count\` | Number of segments that follow (at most 16) |
 | 2 | \`spi_mode\` | Flash read mode |
 | 3 | \`spi_speed\` (low 4 bits), \`spi_size\` (high 4 bits) | Flash frequency and chip size codes |
-| 4–7 | \`entry_addr\` | Entry address, little-endian |
-| 8–23 | extended header | WP pin, pin drive settings, chip ID, chip revision limits, and \`hash_appended\` in the last byte |
+| 4 to 7 | \`entry_addr\` | Entry address, little-endian |
+| 8 to 23 | extended header | WP pin, pin drive settings, chip ID, chip revision limits, and \`hash_appended\` in the last byte |
 
-The header is 24 bytes. Each segment then has an 8-byte header (\`load_addr\`, \`data_len\`) followed by its data, so the first segment's data begins at file offset \`0x18 + 8\`. After the last segment comes a single checksum byte, placed so the image is padded to a 16-byte boundary, and, if \`hash_appended\` is 1, a 32-byte SHA-256 of everything before it. Both detect corruption only. With secure boot, a signature block follows.
+So the header is 24 bytes. What comes after it?
 
-For real work use the tool that defines the format: \`esptool --chip esp32 image-info build/app.bin\` prints the header fields and the segment table. That is the spelling of esptool v5, which ESP-IDF v6.1 documents; esptool v4 and earlier were invoked as \`esptool.py image_info\`. Check \`esptool --help\` on your installation.`,
+Each segment has an 8-byte header of its own (\`load_addr\`, \`data_len\`), followed by its data. That means the first segment's data begins at file offset \`0x18 + 8\`: 24 bytes of image header, then 8 bytes of segment header.
+
+After the last segment comes a single checksum byte, placed so that the image is padded to a 16-byte boundary. If \`hash_appended\` is 1, a 32-byte SHA-256 of everything before it follows. Both of these detect corruption only. With secure boot, a signature block follows as well.
+
+For real work, don't decode this by hand. Use the tool that defines the format: \`esptool --chip esp32 image-info build/app.bin\` prints the header fields and the segment table. That's the spelling of esptool v5, which ESP-IDF v6.1 documents. esptool v4 and earlier were invoked as \`esptool.py image_info\`. Check \`esptool --help\` on your installation.`,
       {
         t: 'predict',
         q: 'You add `static uint8_t log_buffer[4096];` (no initialiser) to a firmware project and rebuild. How do the sizes of `firmware.bin` and of RAM usage change?',
         choices: [
           {
             t: 'Both grow by about 4096 bytes, because every variable needs storage in the image',
-            why: 'This assumes every variable needs bytes in the image. Zero-initialised storage is described by a size only.',
+            why: 'This assumes every variable needs bytes in the image. Storage that starts out as zeros doesn\'t: the file only records how big it is.',
           },
           {
             t: 'The .bin is essentially unchanged; RAM use grows by 4096 bytes',
             ok: true,
-            why: 'The array goes to .bss, which has no file contents. The startup code zeroes that RAM at boot.',
+            why: 'With no initialiser, the array goes to .bss, and .bss has no contents in the file. The startup code zeroes that RAM at boot.',
           },
           {
             t: 'The .bin grows by 4096 bytes; RAM use is unchanged',
-            why: 'That would be the behaviour of a large `const` table, which lives in flash. A writable array lives in RAM.',
+            why: 'That\'s how a large `const` table would behave, because it lives in flash. This array is writable, so it has to live in RAM.',
           },
         ],
-        reveal: `Now change it to \`static uint8_t log_buffer[4096] = {1};\`. A single nonzero initialiser moves the whole array to \`.data\`, and the image grows by 4096 bytes of initial values that are copied to RAM at every boot. On a part with 32 kB of flash that is a costly typo. \`size\` before and after shows it immediately.`,
+        reveal: `Now change it to \`static uint8_t log_buffer[4096] = {1};\` and think about what happens.
+
+A single nonzero initialiser moves the whole array to \`.data\`. The image grows by 4096 bytes of initial values, and those bytes are copied to RAM at every boot. On a part with 32 kB of flash, that's a costly typo.
+
+Run \`size\` before and after and you'll see it immediately.`,
       },
       {
         t: 'callout',
         kind: 'mistake',
         title: "Reading flash usage from the ELF's file size",
-        md: `An ELF's size on disk is dominated by debug information and says nothing about what goes on the chip. The demo ELF is about 12.8 kB (the exact size varies by a few dozen bytes with the build directory, which the debug information records) and contains 307 bytes of loadable content. Use \`size\` (or \`size -A\` for a per-section list), and compare \`text + data\` with the flash region and \`data + bss\` plus stack with the RAM region in the linker script.`,
+        md: `Most of an ELF's size on disk is debug information, so the file size says nothing about what goes on the chip.
+
+The demo shows how far apart the two numbers can be. The demo ELF is about 12.8 kB, and it contains 307 bytes of loadable content. (The exact file size varies by a few dozen bytes with the build directory, because the debug information records that directory.)
+
+Use \`size\` instead, or \`size -A\` for a per-section list. Then make two comparisons against the linker script: \`text + data\` against the flash region, and \`data + bss\` plus stack against the RAM region.`,
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Which file do I give to which tool?',
-        md: `- **Debugger**: the ELF, always. It is the only file with symbols and line numbers.\n- **Flashing through a debug probe**: ELF or HEX, because they carry addresses and the tool cannot put them in the wrong place.\n- **A bootloader's update protocol**: whatever that bootloader defines, usually a \`.bin\` or a vendor image, at an address the protocol fixes. The eCTF flows for 2024–2026 produce a \`.bin\` for the competition bootloader.\n- **Release archive**: keep the ELF that matches every shipped binary. Without it you cannot decode a crash address from the field.`,
+        md: `This is the question from the start of the lesson, and now you can answer it.\n\n- **Debugger**: the ELF, always. It's the only file with symbols and line numbers.\n- **Flashing through a debug probe**: ELF or HEX. Both carry addresses, so the tool can't put the bytes in the wrong place.\n- **A bootloader's update protocol**: whatever that bootloader defines. Usually that's a \`.bin\` or a vendor image, at an address the protocol fixes. The eCTF flows for 2024 to 2026 produce a \`.bin\` for the competition bootloader.\n- **Release archive**: keep the ELF that matches every binary you ship. Without it you can't decode a crash address that comes back from the field.`,
       },
       {
         t: 'widget',
         name: 'firmware-inspector',
         props: { image: 'demo' },
         caption:
-          'A synthetic Cortex-M0+ firmware with its ELF available. Find where the initial value of a .data variable is stored in flash, and how many bytes of the .bin belong to .bss.',
+          'This is a synthetic Cortex-M0+ firmware with its ELF available. Use it to find where the initial value of a .data variable is stored in flash, and to work out how many bytes of the .bin belong to .bss.',
       },
       {
         t: 'exercise',
         prompt: `In a firmware ELF, \`size\` reports \`text 18432, data 512, bss 3072\`. The linker script reserves 1024 bytes for the stack and there is no heap. (a) How many bytes of flash does the image need? (b) How many bytes of RAM? Enter the **RAM** figure.`,
         hints: [
-          'Which of the three columns describe bytes that must exist in the image, and which describe memory that only needs to exist at run time?',
-          'One column is counted in both memories. Which one has an initial value that must be stored and a live copy that must be writable?',
-          'Method: flash = text + data. RAM = data + bss, plus anything the linker script reserves that `size` does not report.',
+          'Start by sorting the three columns. Which of them describe bytes that have to exist in the image, and which describe memory that only needs to exist while the program runs?',
+          'One column gets counted in both memories. Which one has an initial value that has to be stored somewhere and also a live copy that has to be writable?',
+          'Here is the method: flash = text + data. RAM = data + bss, plus anything the linker script reserves that `size` does not report.',
         ],
         answer: { type: 'number', value: 4608, tol: 0, unit: 'bytes' },
-        solution: `(a) Flash = text + data = 18432 + 512 = 18,944 bytes. (b) RAM = data + bss + stack = 512 + 3072 + 1024 = **4608 bytes**. \`.data\` is counted in both because it exists twice: initial values in flash, working copy in RAM.`,
+        solution: `(a) Flash holds the code, the constants and the initial values, so flash = text + data = 18432 + 512 = 18,944 bytes.
+
+(b) RAM holds the working copies of the variables, plus the stack that \`size\` doesn't report: RAM = data + bss + stack = 512 + 3072 + 1024 = **4608 bytes**.
+
+\`.data\` is counted in both sums because it exists twice: the initial values in flash and the working copy in RAM.`,
       },
       `## Harder application: what a stranger learns from each file
 

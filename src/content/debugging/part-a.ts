@@ -147,34 +147,34 @@ So a multimeter can prove a rail is **wrong**. It can't prove a rail is **always
         t: 'exercise',
         prompt: `You want to know how much current a board draws from a 3.30 V supply. You put a meter in series on its mA range. The meter's manual gives the **burden voltage** on that range as 1.0 mV per mA. The board draws 180 mA.\n\nWhat voltage does the board actually receive while you are measuring? Answer in volts.`,
         hints: [
-          'The shunt inside the meter is in series with the board, so it drops some of the supply voltage.',
-          'Burden voltage = current × (mV per mA). Here that is 180 mA × 1.0 mV/mA.',
-          'Subtract the burden voltage from 3.30 V.',
+          `The shunt inside the meter sits in series with the board. What does a resistor in series with a load do to the voltage the load receives?`,
+          `Burden voltage = current × (mV per mA). Here that's 180 mA × 1.0 mV/mA.`,
+          `Subtract the burden voltage you worked out from the 3.30 V supply.`,
         ],
         answer: { type: 'number', value: 3.12, tol: 0.011, unit: 'V' },
-        solution: `The shunt drops 180 mA × 1.0 mV/mA = 180 mV. The board sees 3.30 − 0.18 = **3.12 V**.\n\nThat is close to the brown-out threshold of some 3.3 V parts, so the act of measuring can make a marginal board fail. Use the highest current range that still gives enough resolution (its shunt is smaller), or measure the drop across a small resistor you place yourself.`,
+        solution: `The shunt drops 180 mA × 1.0 mV/mA = 180 mV. That comes out of what the supply provides, so the board sees 3.30 − 0.18 = **3.12 V**.\n\nThat's close to the brown-out threshold of some 3.3 V parts, so the act of measuring can make a marginal board fail. You have two ways round it. Use the highest current range that still gives you enough resolution, because its shunt is smaller. Or measure the drop across a small resistor you place yourself.`,
       },
-      `## Harder application: a plan for a dead board
+      `## Putting it together: a measurement plan for a dead board
 
-A custom board with a USB connector, a 3.3 V regulator and a microcontroller shows no sign of life. The USB port's current is limited, so nothing is hot. Write the first six measurements you would make, in order, with the reading you expect and what a wrong reading would mean.
+Now apply the method to a whole board. A custom board with a USB connector, a 3.3 V regulator and a microcontroller shows no sign of life. The USB port's current is limited, so nothing is hot.
 
-One reasonable plan:
+Write down the first six measurements you'd make, in order. For each one, give the reading you expect and what a wrong reading would mean. Then compare with the plan below, which is one reasonable answer:
 
 1. **Power off: resistance 3V3 to GND.** Expect well above 100 Ω, rising. Near zero means a short: inspect for bridges, reversed capacitors, a chip rotated by 180°.
-2. **Power off: resistance VBUS (5 V) to GND.** Same reasoning for the input side.
-3. **Power on: DC volts on VBUS at the regulator input.** Expect about 5 V. Missing means the connector, cable or a fuse.
-4. **DC volts on the regulator output.** Expect 3.3 V. Low means overload or a bad regulator. Zero with a good input means the enable pin or the part.
-5. **DC volts at the MCU supply pin and at its reset pin.** Expect 3.3 V on both for a part with an active-low reset. A low reset pin means the chip is being held in reset: look at the reset circuit and the debug connector.
-6. **Board current.** Compare with the datasheet's typical run-mode figure. Far too low suggests the core is not running (reset or clock). The clock itself needs a scope, and probing a crystal can stop it, which the next lesson explains.
+2. **Power off: resistance VBUS (5 V) to GND.** The same reasoning, applied to the input side.
+3. **Power on: DC volts on VBUS at the regulator input.** Expect about 5 V. If it's missing, suspect the connector, the cable or a fuse.
+4. **DC volts on the regulator output.** Expect 3.3 V. Low means overload or a bad regulator. Zero with a good input means the enable pin or the part itself.
+5. **DC volts at the MCU supply pin and at its reset pin.** Expect 3.3 V on both for a part with an active-low reset. A low reset pin means the chip is being held in reset, so look at the reset circuit and the debug connector.
+6. **Board current.** Compare it with the datasheet's typical run-mode figure. Far too low suggests the core isn't running, which points at reset or clock. The clock itself needs a scope, and probing a crystal can stop it, which the next lesson explains.
 
-Only after power, reset and clock check out is it worth suspecting the firmware.`,
+Notice that the plan follows power, reset, clock in that order. Only after all three check out is it worth suspecting the firmware.`,
       {
         t: 'refs',
         items: [
           {
             title: 'sigrok project (open-source test and measurement software)',
             url: 'https://github.com/sigrokproject/libsigrok',
-            note: 'Supports many multimeters with a data interface as well as logic analysers.',
+            note: `Works with many multimeters that have a data interface, as well as logic analysers.`,
           },
         ],
       },
@@ -187,15 +187,15 @@ Only after power, reset and clock check out is it worth suspecting the firmware.
           {
             t: 'Its average is 3.30 V, and nothing about short dips',
             ok: true,
-            why: 'The meter integrates over a large fraction of a second, so sub-millisecond droops barely move the reading.',
+            why: `The meter averages over a large fraction of a second, so a droop shorter than a millisecond barely moves the reading. The number tells you about the average and nothing about brief dips.`,
           },
           {
             t: 'The rail is good, so the resets must come from firmware',
-            why: 'This treats an average as if it were a record of every instant. A dip lasting microseconds can trip a brown-out detector and leave the average unchanged.',
+            why: `This treats an average as if it were a record of every instant. A dip that lasts microseconds can trip a brown-out detector and still leave the average unchanged.`,
           },
           {
             t: 'The meter is faulty, because a browning-out rail must read low',
-            why: 'A brown-out needs the rail to be low only briefly. A correct meter will still show the long-term average, which stays near nominal.',
+            why: `For a brown-out, the rail only has to be low briefly. A meter that's working correctly still shows the long-term average, and that stays near nominal.`,
           },
         ],
       },
@@ -206,15 +206,15 @@ Only after power, reset and clock check out is it worth suspecting the firmware.
           {
             t: 'The meter injects its own test current, and other sources in the circuit corrupt the result it computes',
             ok: true,
-            why: "Resistance is computed from the meter's known current and the voltage it sees. Any other source in the loop makes the calculation meaningless and may drive current into parts.",
+            why: `The meter works out resistance from its own known current and the voltage it sees. Any other source in the loop makes that calculation meaningless, and it may also drive current into parts.`,
           },
           {
             t: 'Resistors change value while current flows, so only an unpowered reading matches the marking',
-            why: 'Ordinary resistors are essentially constant over their working range. The issue is what the meter assumes about where the measured voltage came from.',
+            why: `Ordinary resistors stay essentially constant over their working range. The issue is what the meter assumes about where the voltage it measures came from.`,
           },
           {
             t: 'A powered circuit makes the continuity beep too quiet to hear, so a short is easy to miss',
-            why: 'The buzzer has nothing to do with the circuit under test. The limitation is in how the measurement itself is made.',
+            why: `The buzzer has nothing to do with the circuit you're testing. The limitation is in how the measurement itself is made.`,
           },
         ],
       },
@@ -225,15 +225,15 @@ Only after power, reset and clock check out is it worth suspecting the firmware.
           {
             t: 'Nothing is proven wrong: other paths are in parallel with it',
             ok: true,
-            why: 'In-circuit readings below the marked value are expected. Only a reading well above it, or near zero, points at a fault.',
+            why: `You should expect an in-circuit reading to come out below the marked value. Only a reading well above it, or near zero, points at a fault.`,
           },
           {
             t: 'The resistor is damaged and its value has drifted down to 4.1 kΩ',
-            why: 'Resistors that fail usually go open or far out of range, and a meter cannot isolate one part while other paths join the same two nets.',
+            why: `Resistors that fail usually go open or far out of range. And the meter can't isolate one part while other paths join the same two nets.`,
           },
           {
             t: 'A 4.7 kΩ resistor was fitted by mistake and reads slightly low',
-            why: 'That is possible, but the reading cannot show it, because a correct 10 kΩ part with parallel paths gives the same kind of number. Read the marking or lift a leg.',
+            why: `That's possible, but this reading can't show it, because a correct 10 kΩ part with parallel paths gives the same kind of number. To find out, read the marking or lift a leg.`,
           },
         ],
       },
@@ -244,15 +244,15 @@ Only after power, reset and clock check out is it worth suspecting the firmware.
           {
             t: 'The second pin is shorted to ground',
             ok: true,
-            why: 'A healthy pin shows a diode drop from its protection structure. Zero volts at the test current means a direct low-resistance path to ground.',
+            why: `A healthy pin shows a diode drop from its protection structure. If the meter's test current produces zero volts, there's a direct low-resistance path to ground.`,
           },
           {
             t: 'The second pin is the healthy one, since no voltage is lost',
-            why: "In this test a diode drop is the normal signature of an intact pin. A zero reading means the meter's current is not passing through a junction at all.",
+            why: `In this test, a diode drop is what an intact pin normally looks like. A zero reading means the meter's current isn't passing through a junction at all.`,
           },
           {
             t: 'The second pin is an output and the first an input',
-            why: 'With the chip unpowered its direction registers do not exist in any meaningful sense. The test sees only the passive structures on the pad.',
+            why: `With the chip unpowered, its direction registers don't exist in any meaningful sense. The test only sees the passive structures on the pad.`,
           },
         ],
       },
@@ -263,15 +263,15 @@ Only after power, reset and clock check out is it worth suspecting the firmware.
           {
             t: 'The reset pin: a processor held in reset executes nothing',
             ok: true,
-            why: 'Power, reset, clock, then code: each is a precondition for the next, and reset is a five-second DC measurement.',
+            why: `The order is power, reset, clock, then code, because each one has to be right before the next can matter. Reset is also a five-second DC measurement.`,
           },
           {
             t: 'Reflash the firmware, because that is the most common cause',
-            why: 'If the chip is in reset or has no clock, flashing may fail or change nothing, and you will have added an unknown without removing one.',
+            why: `If the chip is in reset or has no clock, flashing may fail or change nothing. Either way you'll have added an unknown without removing one.`,
           },
           {
             t: 'Replace the microcontroller, since correct rails are all a working chip needs',
-            why: 'This is the most expensive action and the least informative. Nothing measured so far points at the chip rather than at its reset or clock circuit.',
+            why: `This is the most expensive thing you could do and it tells you the least. Nothing you've measured so far points at the chip any more than at its reset or clock circuit.`,
           },
         ],
       },
@@ -282,15 +282,15 @@ Only after power, reset and clock check out is it worth suspecting the firmware.
           {
             t: 'The low range uses a larger shunt, which drops more of the supply voltage',
             ok: true,
-            why: 'Burden voltage is current times shunt resistance. Sensitive ranges use bigger shunts and can take a tenth of a volt or more from the rail.',
+            why: `Burden voltage is the current times the shunt resistance. The sensitive ranges use bigger shunts, and they can take a tenth of a volt or more from the rail.`,
           },
           {
             t: 'The meter injects switching noise into the rail on its low ranges',
-            why: 'A shunt is a passive resistor. The effect is a steady voltage drop that scales with the current.',
+            why: `A shunt is a passive resistor, so it has nothing to switch. What it does to the rail is a steady voltage drop that scales with the current.`,
           },
           {
             t: 'Low ranges measure more slowly, so the board times out waiting',
-            why: 'The reading rate does not affect the circuit. What affects it is the resistance the meter adds in series.',
+            why: `How fast the meter takes readings doesn't affect the circuit. What affects it is the resistance the meter adds in series.`,
           },
         ],
       },
@@ -302,161 +302,182 @@ Only after power, reset and clock check out is it worth suspecting the firmware.
     id: 'dbg-scope',
     title: 'The oscilloscope: seeing voltage against time',
     minutes: 45,
-    summary: 'Bandwidth, sample rate, probes, grounding and triggering, and which faults only a scope can show.',
+    summary: `How bandwidth, sample rate, probes, grounding and triggering shape what you see on a scope, and which faults only a scope can show you.`,
     skills: ['dbg-scope-setup'],
     blocks: [
       `## What an oscilloscope shows that other instruments cannot
 
-An oscilloscope plots voltage against time. It is the instrument for faults that live in the shape of an analog voltage over a few hundred microseconds, which a multimeter averages away and a logic analyser reduces to ones and zeros. For example, an ESP32 board that works on the bench can reset at random in the field, always near a Wi-Fi transmission, while a multimeter reads 3.30 V on its rail and a logic analyser on the UART shows a clean boot log followed by another boot log. Neither instrument shows the cause.
+The last lesson ended with a rail that read 3.30 V on a meter and still reset the chip. To catch a fault like that you need to see the voltage moment by moment, and that's what an **oscilloscope** does: it plots voltage against time.
+
+It's the instrument for faults that live in the shape of an analog voltage over a few hundred microseconds. A multimeter averages that shape away, and a logic analyser reduces it to ones and zeros.
+
+Here's an example. An ESP32 board that works on the bench can reset at random in the field, always near a Wi-Fi transmission. A multimeter reads 3.30 V on its rail. A logic analyser on the UART shows a clean boot log followed by another boot log. Neither instrument shows the cause.
 
 Three families of fault look like this, and all of them are invisible to a meter and to a logic analyser:
 
 - **Rail droop**: the supply sags briefly when the load steps up.
-- **Slow edges**: a signal takes too long to cross the logic threshold, typically an open-drain bus with too weak a pull-up.
+- **Slow edges**: a signal takes too long to cross the logic threshold. The typical case is an open-drain bus with too weak a pull-up.
 - **Ringing and overshoot**: a fast edge on a long wire bounces above the supply and below ground.
 
-Using an oscilloscope well is mostly a matter of knowing where it lies to you.`,
-      `## Theory
+A scope can show you all three, but it can also show you things that aren't there. Using one well is mostly a matter of knowing where it misleads you, so that's how the next part is organised.`,
+      `## How the scope works, and where it misleads you
 
-### Bandwidth
+### Bandwidth: how fast a signal the scope can follow
 
-The scope's input amplifier is a low-pass filter. **Bandwidth** is the frequency at which a sine wave is displayed at about 70 % of its true amplitude (−3 dB). It is not the highest frequency you can usefully view.
+The scope's input amplifier is a low-pass filter, meaning it passes slow signals and weakens fast ones. Its **bandwidth** is the frequency at which a sine wave is displayed at about 70 % of its true amplitude (−3 dB). It isn't the highest frequency you can usefully view, which is what many people take the number on the front panel to mean.
 
-A square wave is a fundamental plus odd harmonics, and the harmonics are what make the edges sharp. To see the shape of a digital signal you want bandwidth of at least **five times** its fundamental frequency. A 100 MHz scope therefore shows a 20 MHz clock with honest edges and a 100 MHz clock as a reduced sine wave.
+Why does that matter for digital signals? A square wave is made of a fundamental (a sine wave at the signal's own frequency) plus odd harmonics at multiples of it, and the harmonics are what make the edges sharp. If the scope filters out the harmonics, the edges go with them.
+
+So to see the shape of a digital signal, you want a bandwidth of at least **five times** its fundamental frequency. A 100 MHz scope therefore shows a 20 MHz clock with honest edges, and shows a 100 MHz clock as a reduced sine wave.
 
 For edges, the useful relation is
 
 \`rise time ≈ 0.35 / bandwidth\`
 
-A 100 MHz scope has its own rise time of about 3.5 ns. Rise times combine as the root of the sum of squares, so a real 2 ns edge is displayed as \`sqrt(2² + 3.5²) ≈ 4.0 ns\`. You are measuring the scope.
+Put 100 MHz into that and you find the scope has a rise time of its own, about 3.5 ns. That adds to whatever you measure. Rise times combine as the root of the sum of squares, so a real 2 ns edge is displayed as \`sqrt(2² + 3.5²) ≈ 4.0 ns\`. At that point most of what you're measuring is the scope.
 
 ### Sample rate and memory
 
-A digital scope samples the filtered signal. To reconstruct it, the sample rate should be several times the bandwidth, commonly 2.5× to 5× or more. Sampling too slowly causes **aliasing**: a fast signal appears as a slower one that is not there.
+A digital scope doesn't draw the signal continuously. It samples the filtered signal and rebuilds the picture from the samples. For that to work, the sample rate should be several times the bandwidth, commonly 2.5× to 5× or more.
 
-The catch is that the sample rate you get depends on the timebase:
+Sampling too slowly causes **aliasing**: a fast signal appears on screen as a slower one that isn't there.
+
+The catch is that the sample rate you get depends on the timebase, because the scope has a fixed amount of memory to spread across the time on screen:
 
 \`sample rate = memory depth / time on screen\`
 
-With 1,000,000 points of memory and 100 ms on screen you are sampling at 10 MS/s, whatever the front panel says the maximum is. Check the sample-rate readout every time you change the timebase.
+With 1,000,000 points of memory and 100 ms on screen, you're sampling at 10 MS/s, whatever the front panel says the maximum is. Check the sample-rate readout every time you change the timebase.
 
 ### Probes: ×1 and ×10
 
-A probe is part of the circuit you are measuring.
+A probe is part of the circuit you're measuring. When you touch it to a node, you add its resistance and its capacitance to that node, and the two probe settings add very different amounts.
 
 | | ×1 | ×10 |
 |---|---|---|
 | Resistance seen by the circuit | about 1 MΩ | about 10 MΩ |
-| Capacitance seen by the circuit | roughly 50–100 pF or more (the whole cable) | roughly 10–15 pF |
+| Capacitance seen by the circuit | roughly 50 to 100 pF or more (the whole cable) | roughly 10 to 15 pF |
 | Usable bandwidth | a few MHz | the probe's rated bandwidth |
 | Signal at the scope | full size | one tenth (the scope scales the display) |
 
-The ×1 setting hangs the cable's capacitance directly on your node. That is enough to slow an I2C edge visibly or to stop a crystal oscillator. The ×10 setting puts a 9 MΩ resistor with a small compensating capacitor in series, which reduces the loading tenfold at the cost of signal amplitude. **Use ×10 for nearly everything.** Use ×1 only for small, slow signals such as millivolts of ripple on a rail.
+The ×1 setting hangs the cable's capacitance directly on your node. That's enough to slow an I2C edge visibly, or to stop a crystal oscillator.
+
+The ×10 setting puts a 9 MΩ resistor, with a small compensating capacitor, in series with the signal. That reduces the loading tenfold, and the price is that the signal reaching the scope is a tenth of the size. **Use ×10 for nearly everything.** Use ×1 only for small, slow signals such as millivolts of ripple on a rail.
 
 Two settings have to agree: the switch on the probe and the attenuation setting of the scope channel. If they disagree, every voltage you read is wrong by a factor of ten.
 
-A ×10 probe must also be **compensated** to the scope's input. Clip it to the scope's calibration square-wave terminal and turn the trimmer in the probe until the tops are flat. Rounded corners mean under-compensated, peaked corners mean over-compensated.
+A ×10 probe must also be **compensated** to the scope's input, which means adjusting it so that it divides by ten equally at all frequencies. Clip it to the scope's calibration square-wave terminal and turn the trimmer in the probe until the tops of the square wave are flat. Rounded corners mean it's under-compensated, and peaked corners mean it's over-compensated.
 
 ### The ground lead
 
-The 15 cm ground lead with the crocodile clip is an inductor. With the probe's input capacitance it forms a resonant circuit, and a fast edge makes it ring at tens to hundreds of MHz. The ringing appears on screen and is **not on your board**.
+The 15 cm ground lead with the crocodile clip is an inductor. Together with the probe's input capacitance it forms a resonant circuit, and a fast edge makes it ring at tens to hundreds of MHz. That ringing appears on screen and is **not on your board**.
 
-For anything fast, remove the clip lead and use the short ground spring that fits over the probe tip, touching a ground point right next to the signal.`,
+For anything fast, take the clip lead off and use the short ground spring that fits over the probe tip, touching a ground point right next to the signal.`,
       {
         t: 'callout',
         kind: 'warn',
         title: 'The scope ground is mains earth',
-        md: `On a mains-powered bench scope, the probe ground clips are connected to each other and to the protective earth of the wall socket. Clipping one to any node that is not ground shorts that node to earth through the scope. On a USB-powered board this usually means shorting a rail through your computer's ground.\n\nClip ground only to the circuit's ground. To measure across a part that has neither end at ground, use two channels and the scope's subtract function, or a differential probe. Never work on mains-referenced circuits with ordinary probes.`,
+        md: `On a mains-powered bench scope, the probe ground clips are connected to each other and to the protective earth of the wall socket. So the clip isn't a free-floating reference. If you clip one to any node that isn't ground, you short that node to earth through the scope. On a USB-powered board this usually means shorting a rail through your computer's ground.\n\nClip ground only to the circuit's ground. To measure across a part that has neither end at ground, use two channels and the scope's subtract function, or a differential probe. Never work on mains-referenced circuits with ordinary probes.`,
       },
-      `### Triggering
+      `### Triggering: telling the scope when to capture
 
-Without a trigger the scope starts each sweep at a random moment and repeating signals smear across the screen. The **trigger** defines the event that pins time zero.
+Without a trigger, the scope starts each sweep at a random moment, and a repeating signal smears across the screen because every sweep catches it at a different point. The **trigger** fixes that. It defines the event that pins time zero, so every capture lines up on the same event.
 
-- **Edge trigger**: fires when a channel crosses a level in a chosen direction. This is the default and covers most work. Set the level in the middle of the signal's swing.
+- **Edge trigger** fires when a channel crosses a level in a chosen direction. It's the default and covers most work. Set the level in the middle of the signal's swing.
 - **Auto mode** sweeps even if no trigger arrives, so you always see something. **Normal mode** waits for the trigger and keeps the last capture on screen. **Single** captures once and stops.
 - **Pulse-width, runt and timeout triggers** fire on abnormal events: a pulse shorter than expected, an edge that never reaches the high level, a line that stays low too long.
 
-For a rare event the recipe is: Normal or Single mode, a trigger condition that only the fault satisfies, and the trigger point placed mid-screen so you see what happened **before** it.
+For a rare event, the recipe has three parts. Use Normal or Single mode. Choose a trigger condition that only the fault satisfies. And place the trigger point mid-screen, so you see what happened **before** the fault as well as after it.
 
-### AC coupling
+### AC coupling: zooming in on small variations
 
-To look at 50 mV of ripple riding on 3.3 V, switch the channel to **AC coupling**. A series capacitor removes the DC level so you can zoom in on the variation. Switch back to DC coupling afterwards, or every logic signal will appear centred on zero.`,
-      `## On real hardware
+Suppose you want to look at 50 mV of ripple riding on 3.3 V. At a scale that fits 3.3 V on screen, 50 mV is too small to see. Switch the channel to **AC coupling**: a series capacitor removes the DC level, so you can zoom in on the variation alone.
 
-**Rail droop.** Probe at the microcontroller's decoupling capacitor with the ground spring. DC coupling, trigger on a *falling* edge of the rail itself at a level slightly below nominal (say 3.1 V for a 3.3 V rail), Normal mode. If the scope triggers, you have caught a droop and can read its depth and duration. Compare the depth with the brown-out threshold in the chip's datasheet.
+Switch back to DC coupling afterwards, or every logic signal will appear centred on zero.`,
+      `## Three measurements you'll make on real hardware
 
-**Slow I2C edges.** An I2C line is pulled high only by a resistor, so its rising edge is an RC charge curve with \`τ = R × C\`, where C is the total bus capacitance. The I2C specification (NXP UM10204) measures rise time between 30 % and 70 % of the supply, which for an RC curve is \`0.847 × R × C\`, and limits it to 1000 ns in standard mode (100 kHz) and 300 ns in fast mode (400 kHz).
+**Rail droop.** Probe at the microcontroller's decoupling capacitor with the ground spring. Use DC coupling and Normal mode, and trigger on a *falling* edge of the rail itself at a level slightly below nominal (say 3.1 V for a 3.3 V rail). A healthy rail never crosses that level, so if the scope triggers, you've caught a droop and can read its depth and duration. Compare the depth with the brown-out threshold in the chip's datasheet.
 
-**Clock and reset.** A scope shows whether a crystal is oscillating, at what amplitude, and how long it takes to start. Probe the oscillator *output* pin with a ×10 probe; the probe's capacitance still shifts the frequency slightly and can stop a marginal oscillator.`,
+**Slow I2C edges.** An I2C line is pulled high only by a resistor, so its rising edge is an RC charge curve with \`τ = R × C\`, where C is the total bus capacitance. The I2C specification (NXP UM10204) measures rise time between 30 % and 70 % of the supply, which for an RC curve is \`0.847 × R × C\`. It limits that rise time to 1000 ns in standard mode (100 kHz) and 300 ns in fast mode (400 kHz).
+
+**Clock and reset.** A scope shows whether a crystal is oscillating, at what amplitude, and how long it takes to start. Probe the oscillator *output* pin with a ×10 probe. Even then, the probe's capacitance shifts the frequency slightly and can stop a marginal oscillator.`,
       `## Worked example: is this pull-up strong enough?
 
-A bus has 10 kΩ pull-ups and you estimate 200 pF of total capacitance (several devices and a 30 cm cable). The firmware runs I2C at 400 kHz.
+Let's use those I2C numbers on a real question. A bus has 10 kΩ pull-ups, and you estimate 200 pF of total capacitance (several devices and a 30 cm cable). The firmware runs I2C at 400 kHz. Will the edges be fast enough?
 
-- \`τ = 10 kΩ × 200 pF = 2.0 µs\`
-- Rise time 30 %→70 % = \`0.847 × 2.0 µs ≈ 1.7 µs\` = 1700 ns
-- Fast-mode limit: 300 ns. The edge is more than five times too slow.
+Work it out in three steps:
 
-At 400 kHz the whole clock period is 2.5 µs. The line barely reaches the high threshold before it is pulled low again. A logic analyser would show bits that are sometimes right and sometimes not, with no clue why. The scope shows shark-fin edges at a glance.
+- First the time constant: \`τ = 10 kΩ × 200 pF = 2.0 µs\`
+- Then the rise time from 30 %→70 %: \`0.847 × 2.0 µs ≈ 1.7 µs\` = 1700 ns
+- Compare with the fast-mode limit of 300 ns. The edge is more than five times too slow.
 
-To meet 300 ns you need \`R ≤ 300 ns / (0.847 × 200 pF) ≈ 1.77 kΩ\`. A 1.5 kΩ pull-up would do it on rise time, and then you check the other limit: the pull-up must not demand more sink current than the devices guarantee (3 mA for standard and fast mode in UM10204), which at 3.3 V gives a minimum of roughly \`(3.3 − 0.4) / 3 mA ≈ 970 Ω\`. So 1.5 kΩ sits inside the window.`,
+To see how bad that is, note that at 400 kHz the whole clock period is 2.5 µs. The line barely reaches the high threshold before it's pulled low again. A logic analyser would show bits that are sometimes right and sometimes not, with no clue why. The scope shows shark-fin edges at a glance.
+
+Now size a resistor that works. To meet 300 ns you need \`R ≤ 300 ns / (0.847 × 200 pF) ≈ 1.77 kΩ\`, so a 1.5 kΩ pull-up would do it on rise time.
+
+There's a limit in the other direction too. A smaller pull-up means more current when a device pulls the line low, and the pull-up must not demand more sink current than the devices guarantee (3 mA for standard and fast mode in UM10204). At 3.3 V that gives a minimum of roughly \`(3.3 − 0.4) / 3 mA ≈ 970 Ω\`. So 1.5 kΩ sits inside the window between the two limits.`,
       {
         t: 'predict',
         q: 'You probe a 3.3 V, 10 MHz clock with a ×10 probe and the long ground clip. The screen shows each edge overshooting to 4.4 V and ringing for 20 ns. You swap the clip for the short ground spring and probe the same point. What do you expect?',
         choices: [
           {
             t: 'The same picture, because the signal has not changed',
-            why: 'The signal on the board is the same, but the picture is the signal plus the response of the probe circuit, and you have just changed that circuit.',
+            why: `The signal on the board is the same, but the picture on screen is the signal plus the response of the probe circuit, and you've changed that circuit.`,
           },
           {
             t: 'Much less overshoot and ringing',
             ok: true,
-            why: "Most of the ringing came from the ground lead's inductance resonating with the probe capacitance. A shorter return path raises that resonance and reduces its amplitude.",
+            why: `Most of the ringing came from the ground lead's inductance resonating with the probe capacitance. A shorter return path raises that resonance in frequency and reduces its amplitude.`,
           },
           {
             t: 'More ringing, because the spring is a worse ground',
-            why: 'A shorter conductor has less inductance, not more. Less inductance in the return path means the probe follows the edge more faithfully.',
+            why: `A shorter conductor has less inductance, not more. With less inductance in the return path, the probe follows the edge more faithfully.`,
           },
         ],
-        reveal: `If the overshoot shrinks when you shorten the ground, it was a measurement artefact. If it stays, it is really on the board, and the usual fix is a small series resistor (tens of ohms) at the driver to damp the trace. Always make this check before "fixing" ringing you saw with a long ground lead.`,
+        reveal: `This swap is a test you can use any time you see ringing. If the overshoot shrinks when you shorten the ground, it was a measurement artefact. If it stays, it's really on the board, and the usual fix is a small series resistor (tens of ohms) at the driver to damp the trace.\n\nAlways make this check before "fixing" ringing you saw with a long ground lead.`,
       },
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Trusting the maximum sample rate on the label',
-        md: `A scope advertised at 1 GS/s only samples that fast at short timebases. Zoom out to capture a whole 200 ms boot sequence and the sample rate may fall to a few MS/s. A 2 µs glitch then gets two or three samples, or none. If you need both a long window and fine detail, capture the long window to find *when* the event happens, then trigger on the event itself at a fast timebase.`,
+        md: `A scope advertised at 1 GS/s only samples that fast at short timebases. Remember that sample rate is memory depth divided by time on screen. Zoom out to capture a whole 200 ms boot sequence and the sample rate may fall to a few MS/s. A 2 µs glitch then gets two or three samples, or none.\n\nIf you need both a long window and fine detail, do it in two passes. Capture the long window to find *when* the event happens, then trigger on the event itself at a fast timebase.`,
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Scope or logic analyser?',
-        md: `Ask what kind of question you have.\n\n- "Is the *voltage* right?" (levels, edges, noise, droop, ringing, an oscillator) → **scope**. A logic analyser reduces every sample to 0 or 1 and hides exactly these.\n- "Are the *bits* right?" (protocol content, ordering across many lines, long captures) → **logic analyser**. A two- or four-channel scope runs out of channels and memory.\n\nWhen a logic analyser shows data that is intermittently wrong with no pattern, look at one of those lines with a scope before blaming the firmware.`,
+        md: `Start from the kind of question you're asking.\n\n- "Is the *voltage* right?" (levels, edges, noise, droop, ringing, an oscillator) → **scope**. A logic analyser reduces every sample to 0 or 1, which hides exactly these.\n- "Are the *bits* right?" (protocol content, ordering across many lines, long captures) → **logic analyser**. A two- or four-channel scope runs out of channels and memory.\n\nThe two also work together. When a logic analyser shows data that's intermittently wrong with no pattern, look at one of those lines with a scope before you blame the firmware.`,
       },
       {
         t: 'exercise',
         prompt: `Your scope has 10,000,000 points of memory. You want to capture a complete 50 ms power-up sequence in one shot. What sample rate will the scope use? Answer in MS/s (million samples per second).`,
-        hints: ['Sample rate = memory depth / time captured.', '10,000,000 points spread over 0.050 s.'],
+        hints: [
+          `The scope spreads its memory across the time you capture: sample rate = memory depth / time captured.`,
+          `That's 10,000,000 points spread over 0.050 s.`,
+        ],
         answer: { type: 'number', value: 200, tol: 1, unit: 'MS/s' },
-        solution: `10,000,000 / 0.050 s = 200,000,000 samples per second = **200 MS/s**, one sample every 5 ns.\n\nThat is enough to resolve events down to a few tens of nanoseconds across the whole 50 ms. With only 10,000 points the same window would give 200 kS/s, one sample every 5 µs, and a 1 µs glitch would usually be missed.`,
+        solution: `10,000,000 / 0.050 s = 200,000,000 samples per second = **200 MS/s**, which is one sample every 5 ns.\n\nThat's enough to resolve events down to a few tens of nanoseconds across the whole 50 ms. Memory depth is what makes it possible. With only 10,000 points, the same window would give 200 kS/s, one sample every 5 µs, and a 1 µs glitch would usually be missed.`,
       },
-      `## Harder application: the random reset
+      `## Putting it together: catching the random reset
 
-The example from the start of the lesson, an ESP32 board that resets near Wi-Fi transmissions, needs a measurement designed to test one hypothesis.
+Go back to the example from the start of the lesson, the ESP32 board that resets near Wi-Fi transmissions. You now have everything you need to design a measurement for it. The point of the design is to test one hypothesis, so each setting below is chosen with that hypothesis in mind.
 
 1. **Hypothesis**: the 3V3 rail droops below the brown-out threshold when the radio's power amplifier turns on.
 2. **Probe**: ×10, ground spring, at the module's supply pin or nearest capacitor. Not at the regulator.
 3. **Coupling and scale**: DC coupling, 500 mV/div, so both 3.3 V and a dip toward 2.5 V are on screen.
 4. **Trigger**: falling edge on that channel at about 3.0 V, Normal mode, trigger point at mid-screen.
 5. **Timebase**: start at 200 µs/div.
-6. **Prediction**: if the hypothesis is right, the scope triggers when the board resets and shows a dip lasting tens to hundreds of microseconds. If it never triggers while the board keeps resetting, the hypothesis is wrong and you have saved yourself from adding capacitors that would not have helped.
+6. **Prediction**: if the hypothesis is right, the scope triggers when the board resets and shows a dip lasting tens to hundreds of microseconds. If it never triggers while the board keeps resetting, the hypothesis is wrong, and you've saved yourself from adding capacitors that wouldn't have helped.
 
-If the dip is there, the cure is a supply question: more bulk capacitance close to the module, a regulator that can respond to the load step, thicker or shorter supply traces. Espressif's hardware design guidelines for each module state the supply current capability to design for. After the change, repeat the same capture: the trigger should no longer fire.`,
+If the dip is there, the cure is a supply question: more bulk capacitance close to the module, a regulator that can respond to the load step, or thicker or shorter supply traces. Espressif's hardware design guidelines for each module state the supply current capability to design for.
+
+After the change, repeat the same capture. The trigger should no longer fire.`,
       {
         t: 'refs',
         items: [
           {
             title: 'NXP UM10204, I2C-bus specification and user manual',
             url: 'https://www.nxp.com/docs/en/user-guide/UM10204.pdf',
-            note: 'Rise-time limits and pull-up sizing. URL not load-tested from this project.',
+            note: `Where the rise-time limits and pull-up sizing come from. URL not load-tested from this project.`,
           },
         ],
       },
@@ -469,15 +490,15 @@ If the dip is there, the cure is a supply question: more bulk capacitance close 
           {
             t: 'Roughly a sine wave of reduced amplitude',
             ok: true,
-            why: 'The harmonics that make the edges square lie far above the bandwidth, and even the fundamental is attenuated to about 70 %.',
+            why: `The harmonics that make the edges square lie far above the bandwidth, so they're filtered out. Even the fundamental is attenuated to about 70 %.`,
           },
           {
             t: 'A clean square wave, because 50 MHz is within the rating',
-            why: 'The rating is the −3 dB point for a sine wave. A square wave needs several times its fundamental frequency to keep its shape.',
+            why: `The rating is the −3 dB point for a sine wave. To keep its shape, a square wave needs a bandwidth of several times its fundamental frequency.`,
           },
           {
             t: 'Nothing, because signals at the bandwidth limit are filtered out',
-            why: 'The roll-off is gradual. At the rated bandwidth the fundamental still gets through at roughly 70 % amplitude.',
+            why: `The filter rolls off gradually, with no sharp cut-off. At the rated bandwidth the fundamental still gets through at roughly 70 % amplitude.`,
           },
         ],
       },
@@ -488,15 +509,15 @@ If the dip is there, the cure is a supply question: more bulk capacitance close 
           {
             t: 'The ×10 probe loads the bus with much less capacitance',
             ok: true,
-            why: 'In ×1 the cable capacitance is added directly to the bus. In ×10 the circuit sees only around a tenth of it.',
+            why: `In ×1 the cable capacitance is added directly to the bus, which slows the edge you're looking at. In ×10 the circuit sees only around a tenth of it.`,
           },
           {
             t: 'The ×10 probe amplifies the signal tenfold, which steepens the edges',
-            why: 'It does the opposite: it divides the signal by ten, and the scope rescales the display. The benefit is in loading, not gain.',
+            why: `It does the opposite: it divides the signal by ten, and the scope rescales the display. Gain has nothing to do with the sharper edges.`,
           },
           {
             t: 'The scope applies digital sharpening in ×10 mode',
-            why: 'The scope setting only multiplies the numbers on the display. The change in edge shape is a physical change in what the probe does to the node.',
+            why: `The scope's setting only multiplies the numbers on the display. The edge shape changes because of a physical change in what the probe does to the node.`,
           },
         ],
       },
@@ -507,15 +528,15 @@ If the dip is there, the cure is a supply question: more bulk capacitance close 
           {
             t: 'Repeat with a short ground spring and see whether it changes',
             ok: true,
-            why: 'Ringing that depends on the ground-lead length is made by the probe loop. Ringing that persists belongs to the board.',
+            why: `If the ringing depends on the length of the ground lead, the probe loop is making it. If it persists with a short ground, it belongs to the board.`,
           },
           {
             t: 'Increase the vertical scale so the ringing is smaller on screen',
-            why: 'That changes how large it is drawn, not whether it exists or where it comes from.',
+            why: `That changes how large the ringing is drawn. It doesn't change whether it exists or tell you where it comes from.`,
           },
           {
             t: 'Switch the channel to AC coupling and see whether it goes away',
-            why: 'AC coupling removes the DC level. It does not affect high-frequency ringing or tell you its source.',
+            why: `AC coupling removes the DC level. It doesn't affect high-frequency ringing, and it doesn't tell you where the ringing comes from.`,
           },
         ],
       },
@@ -526,15 +547,15 @@ If the dip is there, the cure is a supply question: more bulk capacitance close 
           {
             t: 'Normal mode, a trigger only the fault meets, trigger point at mid-screen',
             ok: true,
-            why: 'Normal mode holds the capture, a specific trigger ignores the healthy traffic, and pre-trigger memory shows what led up to the event.',
+            why: `Each part does a job. Normal mode holds the capture on screen, a specific trigger ignores the healthy traffic, and the pre-trigger memory shows you what led up to the event.`,
           },
           {
             t: 'Auto mode at a slow timebase, watching the screen for the event',
-            why: 'Auto mode redraws continuously, so a 50 µs event at a slow timebase is one pixel shown for one sweep and then overwritten.',
+            why: `Auto mode redraws continuously. At a slow timebase a 50 µs event is one pixel, shown for one sweep and then overwritten.`,
           },
           {
             t: 'Trigger point at the left edge so the whole screen shows what follows',
-            why: 'The cause of a fault comes before it. With no pre-trigger time you capture only the consequences.',
+            why: `The cause of a fault comes before the fault. With no pre-trigger time on screen, you capture only the consequences.`,
           },
         ],
       },
@@ -545,15 +566,15 @@ If the dip is there, the cure is a supply question: more bulk capacitance close 
           {
             t: 'About 0.33 V',
             ok: true,
-            why: 'The probe divides by ten and the scope, told there is no division, does not multiply back.',
+            why: `The probe divides the signal by ten. The scope has been told there's no division, so it doesn't multiply back.`,
           },
           {
             t: 'About 33 V',
-            why: 'That would be the result of the opposite mismatch, a ×1 probe with the channel set to ×10.',
+            why: `You'd get that from the opposite mismatch, a ×1 probe with the channel set to ×10.`,
           },
           {
             t: '3.3 V, because modern probes report their setting',
-            why: 'Some probes have a sense pin, many do not, and a manual switch is not reported. The two settings must be checked by hand.',
+            why: `Some probes have a sense pin, but many don't, and a manual switch isn't reported to the scope. You have to check the two settings by hand.`,
           },
         ],
       },
@@ -564,11 +585,11 @@ If the dip is there, the cure is a supply question: more bulk capacitance close 
           {
             t: 'SPI data is corrupted only on boards with a longer sensor cable',
             ok: true,
-            why: 'Dependence on cable length points at edges, reflections or loading: analog properties that a 1-bit sampler cannot show.',
+            why: `When a fault depends on cable length, it points at edges, reflections or loading. Those are analog properties, and a 1-bit sampler can't show them.`,
           },
           {
             t: 'You need to see which of eight chip-select lines goes low first',
-            why: 'That is an ordering question across many digital lines, which is what a multi-channel logic analyser is for.',
+            why: `That's a question about ordering across many digital lines, which is what a multi-channel logic analyser is for.`,
           },
           {
             t: 'You want to read 4,000 bytes of UART log from a boot',

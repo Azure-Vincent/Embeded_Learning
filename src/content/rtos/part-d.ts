@@ -479,21 +479,30 @@ Implement that, remove \`burn_ms(2)\`, and measure again. Compare all three jitt
       },
       {
         title: 'Introduce a deadlock on purpose, diagnose it, remove it',
-        md: `Add a second mutex, \`s_cfg_mutex\`, guarding a small config struct (say a \`gain\` value). Then create opposite lock orders:
+        md: `The second deliberate break is a deadlock. Add a second mutex, \`s_cfg_mutex\`, that guards a small config struct (say a \`gain\` value). Then set up opposite lock orders:
 
-- the **process** task, while holding the stats mutex, takes the config mutex to read the gain;
-- the **button** task takes the config mutex first (to reset the gain), and while holding it takes the stats mutex to reset the stats.
+- The **process** task, while holding the stats mutex, takes the config mutex to read the gain.
+- The **button** task takes the config mutex first (to reset the gain), and while holding it takes the stats mutex to reset the stats.
 
-Use \`portMAX_DELAY\` on all four takes. To widen the window so that you can hit it by hand, put \`vTaskDelay(pdMS_TO_TICKS(20))\` between the two takes in the button task.
+Use \`portMAX_DELAY\` on all four takes. The window is narrow, so to widen it enough to hit by hand, put \`vTaskDelay(pdMS_TO_TICKS(20))\` between the two takes in the button task.
 
-Run it and press the button once or twice. You should see \`log: stats mutex timeout\` once a second and the stats line fall to \`n=0\` (the log task could not take its snapshot, so it prints the zeroed one), then \`dropped\` climbing — the 16-item queue fills in 160 ms once nobody empties it. The log task itself keeps printing and the task watchdog stays quiet: nothing is hogging the CPU. **Diagnose it as if you did not know the cause:** which tasks stopped? Are they consuming CPU (look at CH1 and the idle behaviour)? What is each waiting for? If you enable \`CONFIG_FREERTOS_USE_TRACE_FACILITY\` and the stats formatting functions in menuconfig, \`vTaskList()\` output will show both tasks in the Blocked state.
+Run it and press the button once or twice. Here's what you should see:
+
+- \`log: stats mutex timeout\` once a second.
+- The stats line falls to \`n=0\`. The log task couldn't take its snapshot, so it prints the zeroed one.
+- \`dropped\` starts climbing. Once nobody empties the 16-item queue, it fills in 160 ms.
+- The log task itself keeps printing, and the task watchdog stays quiet, because nothing is hogging the CPU.
+
+**Now diagnose it as if you didn't know the cause.** Which tasks stopped? Are they consuming CPU (look at CH1 and the idle behaviour)? What is each one waiting for?
+
+If you enable \`CONFIG_FREERTOS_USE_TRACE_FACILITY\` and the stats formatting functions in menuconfig, the output of \`vTaskList()\` will show both tasks in the Blocked state.
 
 Then fix it twice:
 
-1. **Lock order.** Declare "stats before config" in a comment at the declarations and change the button task to follow it.
-2. **No nesting.** Restructure so neither task holds both: the process task copies the gain under the config mutex, releases it, and only then takes the stats mutex; the button task resets each under its own lock in turn.
+1. **Lock order.** Declare "stats before config" in a comment at the declarations, and change the button task to follow it.
+2. **No nesting.** Restructure the code so that neither task holds both locks. The process task copies the gain under the config mutex, releases it, and only then takes the stats mutex. The button task resets each one under its own lock in turn.
 
-Finally replace every \`portMAX_DELAY\` on a mutex with a finite timeout and an error log, so that a future deadlock announces itself.`,
+Finally, replace every \`portMAX_DELAY\` on a mutex with a finite timeout and an error log, so that a future deadlock announces itself.`,
         lang: 'c',
         status: 'idf-checked',
         code: C`/* DELIBERATELY WRONG: opposite lock orders. Do not keep this. */
@@ -526,31 +535,45 @@ Finally replace every \`portMAX_DELAY\` on a mutex with a finite timeout and an 
       {
         title: 'Check stack high-water marks and trim',
         status: 'hw',
-        md: `With the repaired firmware, exercise the worst paths: press the button repeatedly, sweep the potentiometer, leave the load task running, and let it run for several minutes. Read the "stack free" line.
+        md: `With the repaired firmware, exercise the worst paths. Press the button repeatedly, sweep the potentiometer, leave the load task running, and let the whole thing run for several minutes. Then read the "stack free" line.
 
-For each task compute peak use = allocated − free. Set the new size to peak ÷ 0.7 (30 % of the stack left as margin), rounded up to a multiple of 256 bytes. Rebuild, repeat the worst-case run, and confirm that the free figures are now about 30 % of each stack and stable.
+For each task, compute peak use = allocated − free. Set the new size to peak ÷ 0.7 (which leaves 30 % of the stack as margin), rounded up to a multiple of 256 bytes. Rebuild, repeat the worst-case run, and confirm that the free figures are now about 30 % of each stack and stable.
 
-Then try the opposite: set the log task's stack to 1024 bytes. You should see either a stack-overflow report naming the task or a crash with a corrupted backtrace, depending on your overflow-check configuration. Note which, restore the size, and write down why "it boots" is not evidence that a stack is big enough.`,
+Then try the opposite. Set the log task's stack to 1024 bytes. You should see either a stack-overflow report that names the task or a crash with a corrupted backtrace, depending on your overflow-check configuration.
+
+Note which one you got and restore the size. Then write down why "it boots" isn't evidence that a stack is big enough.`,
       },
       {
         title: 'Unpin the tasks and observe two cores',
         status: 'hw',
-        md: `Change \`APP_CORE\` to \`tskNO_AFFINITY\` for the load and process tasks and repeat the measurement from step 6 with the load task running. You should see CH2 (load) high at the same time as CH0 or CH1 pulses: two tasks really executing at once. Re-run the inversion experiment with the binary-semaphore lock. Is the sampler still delayed? Explain what you see in terms of which core each task was on, and state why "it has no inversion on the dual-core board" is not a property you can rely on.`,
+        md: `Up to now everything has run on one core. Change \`APP_CORE\` to \`tskNO_AFFINITY\` for the load and process tasks, and repeat the measurement from step 6 with the load task running.
+
+You should see CH2 (load) high at the same time as CH0 or CH1 pulses. That's two tasks really executing at once.
+
+Now re-run the inversion experiment with the binary-semaphore lock. Is the sampler still delayed?
+
+Explain what you see in terms of which core each task was on. Then state why "it has no inversion on the dual-core board" isn't a property you can rely on.`,
       },
     ],
     walkthrough: [
-      `**The sampler** blocks in \`vTaskDelayUntil\`. On each tick interrupt the kernel compares the tick count with the wake time stored for the task; when they match it moves the TCB from the delayed list to the priority-6 ready list and, because 6 is higher than whatever is running on that core, requests a switch. The first thing the task does is one write to the GPIO output register — the rising edge you measure. The delay between the tick and that edge is the sampler's release jitter: interrupt latency plus the context switch plus anything of higher priority (the button task, ISRs, kernel critical sections).
+      `Here's what the kernel is doing underneath each part of the lab.
 
-**\`xQueueSend\` with timeout 0** copies eight bytes into the queue's storage inside a short kernel critical section. Because the process task is blocked on that queue, the kernel also moves it to its ready list; it does not run yet because priority 4 is below 6. When the sampler blocks again, the scheduler picks it.
+**The sampler** blocks in \`vTaskDelayUntil\`. On each tick interrupt, the kernel compares the tick count with the wake time stored for the task. When they match, it moves the TCB from the delayed list to the priority-6 ready list. Because 6 is higher than whatever is running on that core, it also requests a switch.
 
-**The mutex** records the holder's TCB. When the sampler (6) blocks on it while the process task (4) holds it, the kernel raises the holder's priority to 6 and moves it to the priority-6 ready list, so the load task (5) cannot preempt it. On the give, the kernel restores priority 4 and readies the sampler. A binary semaphore has no holder field, so none of that happens — that is the entire difference between your broken and fixed captures.
+The first thing the task does is one write to the GPIO output register, and that's the rising edge you measure. The delay between the tick and that edge is the sampler's release jitter. It's made of interrupt latency, plus the context switch, plus anything of higher priority (the button task, ISRs, kernel critical sections).
 
-**The button ISR** runs on the interrupt stack with the interrupted task's context saved. \`vTaskNotifyGiveFromISR\` increments a counter in the button task's TCB and moves it to the ready list. \`portYIELD_FROM_ISR(woken)\` makes the interrupt return through the scheduler, so the CPU resumes in the button task rather than in the task that was interrupted.
+**\`xQueueSend\` with timeout 0** copies eight bytes into the queue's storage inside a short kernel critical section. The process task is blocked on that queue, so the kernel also moves it to its ready list. It doesn't run yet, because priority 4 is below 6. When the sampler blocks again, the scheduler picks it.
 
-**The deadlock** is two TCBs each sitting on the other mutex's waiting list. Neither is on a ready list, so the scheduler never selects them. The idle task and the log task still run, which is why nothing "crashes".`,
+**The mutex** records the holder's TCB. When the sampler (6) blocks on it while the process task (4) holds it, the kernel raises the holder's priority to 6 and moves it to the priority-6 ready list, so the load task (5) can't preempt it. On the give, the kernel restores priority 4 and readies the sampler.
+
+A binary semaphore has no holder field, so none of that happens. That is the entire difference between your broken and fixed captures.
+
+**The button ISR** runs on the interrupt stack, with the interrupted task's context saved. \`vTaskNotifyGiveFromISR\` increments a counter in the button task's TCB and moves the task to the ready list. \`portYIELD_FROM_ISR(woken)\` makes the interrupt return through the scheduler. So the CPU resumes in the button task, where otherwise it would resume in the task that was interrupted.
+
+**The deadlock** is two TCBs, each sitting on the other mutex's waiting list. Neither is on a ready list, so the scheduler never selects them. The idle task and the log task still run, which is why nothing "crashes".`,
     ],
     testing: [
-      `Work through this list and keep the captures as evidence.
+      `Work through this list, and keep the captures as your evidence.
 
 | Check | You should see |
 |---|---|
@@ -565,62 +588,64 @@ Then try the opposite: set the log task's stack to 1024 bytes. You should see ei
 | After the lock-order fix | no freeze after 50 button presses |
 | Stack free after trimming | roughly 30 % of each stack, stable over minutes |
 
-For each row write the measured number next to the expectation. Where they differ, explain the difference or mark it as an open question — do not adjust the expectation to fit.`,
+For each row, write the number you measured next to the expectation. Where the two differ, explain the difference or mark it as an open question. Do not adjust the expectation to fit.`,
     ],
     troubleshooting: [
       {
-        symptom: 'Sampler period measures 20 ms or irregular, never 10 ms',
+        symptom: 'The sampler period measures 20 ms, or is irregular, and is never 10 ms',
         cause:
-          'The tick rate is not 100 Hz, or `pdMS_TO_TICKS(10)` is not a whole number of ticks; or the analyser sample rate is too low.',
+          "The tick rate isn't 100 Hz, or `pdMS_TO_TICKS(10)` doesn't come out as a whole number of ticks. It can also mean the analyser's sample rate is too low.",
         fix: 'Check `CONFIG_FREERTOS_HZ` in sdkconfig. Capture at 1 MHz or more.',
       },
       {
-        symptom: 'No priority inversion appears even with the binary semaphore and load task',
+        symptom: 'No priority inversion appears, even with the binary semaphore and the load task',
         cause:
-          "Tasks are not all pinned to the same core, so the load task runs on the other core; or the process task's locked region is too short to be caught.",
+          "The tasks aren't all pinned to the same core, so the load task runs on the other core. Or the process task's locked region is too short for you to catch.",
         fix: 'Pin every task to `APP_CORE`, keep `burn_ms(2)` inside the locked region, and capture for longer.',
       },
       {
         symptom: '`task_wdt: Task watchdog got triggered` naming IDLE1 during the inversion experiment',
         cause:
-          "The load task's busy period is long enough, together with the other tasks, that the idle task on core 1 does not run within the watchdog timeout.",
-        fix: 'Check that the load task really blocks for 140 ms in each cycle. Do not disable the watchdog; a 60 ms burn every 200 ms leaves idle plenty of time.',
+          "The load task's busy period, together with the other tasks, is long enough that the idle task on core 1 doesn't get to run within the watchdog timeout.",
+        fix: 'Check that the load task really blocks for 140 ms in each cycle. Do not disable the watchdog. A 60 ms burn every 200 ms leaves the idle task plenty of time.',
       },
       {
-        symptom: 'Board resets with `Guru Meditation Error` as soon as the button is pressed',
+        symptom: 'The board resets with `Guru Meditation Error` as soon as you press the button',
         cause:
-          'The ISR used `s_h_button` before the button task was created, or the handler calls a non-ISR-safe function.',
-        fix: 'Create tasks before `gpio_isr_handler_add`. Keep the ISR to the three lines shown.',
+          "The ISR used `s_h_button` before the button task was created, or the handler calls a function that isn't ISR-safe.",
+        fix: 'Create the tasks before you call `gpio_isr_handler_add`. Keep the ISR to the three lines shown.',
       },
       {
-        symptom: 'Several "stats reset" messages per press',
-        cause: 'Contact bounce generating separate falling edges more than 30 ms apart, or a floating input.',
-        fix: 'Confirm the pull-up is enabled and the button goes to GND. Look at CH3 on the analyser to see the bounce duration and lengthen the debounce delay to match.',
+        symptom: 'You get several "stats reset" messages per press',
+        cause:
+          'Contact bounce is generating separate falling edges more than 30 ms apart, or the input is floating.',
+        fix: 'Confirm that the pull-up is enabled and the button goes to GND. Look at CH3 on the analyser to see how long the bounce lasts, and lengthen the debounce delay to match.',
       },
       {
-        symptom: 'ADC reading does not change, or reads 0 / 4095',
-        cause: 'Potentiometer wiper not on GPIO 34, or the ends not on 3V3 and GND.',
-        fix: 'Measure the wiper with a multimeter; it should sweep 0–3.3 V. Never connect 5 V to an ESP32 pin.',
+        symptom: "The ADC reading doesn't change, or reads 0 / 4095",
+        cause: "The potentiometer wiper isn't on GPIO 34, or its ends aren't on 3V3 and GND.",
+        fix: 'Measure the wiper with a multimeter. It should sweep from 0 to 3.3 V. Never connect 5 V to an ESP32 pin.',
       },
       {
-        symptom: 'Logic analyser shows noise or nothing',
-        cause: 'No common ground between analyser and board, or the threshold voltage is set for 5 V logic.',
+        symptom: 'The logic analyser shows noise or nothing',
+        cause:
+          "The analyser and the board don't share a common ground, or the threshold voltage is set for 5 V logic.",
         fix: 'Connect GND first. Set the threshold for 3.3 V logic.',
       },
       {
-        symptom: 'Deadlock build never freezes',
+        symptom: 'The deadlock build never freezes',
         cause:
           'The window between the two takes is too small to hit by hand, or both tasks happen to use the same order.',
         fix: "Keep the 20 ms delay between the button task's two takes, and check the order in each task against the listing.",
       },
     ],
     challenge: [
-      `Extend the system without being given the answer:
+      `Now extend the system on your own. These four tasks come without the answers.
 
-1. **Supervise it.** Subscribe the sample and process tasks to the ESP-IDF task watchdog and make each check in only when it has completed a cycle. Re-introduce the deadlock and show that the watchdog now reports the stuck task by name. Decide, and justify, whether the system should reset.
-2. **Measure before you claim.** Enable Wi-Fi (station mode, connected and idle) and repeat the baseline jitter measurement. Report the change and identify, using extra debug pins or the task list, what is preempting the sampler.
-3. **Take the sampling off the tick.** Use a periodic \`esp_timer\` at 1 kHz whose callback reads the ADC and passes samples to the process task through a stream buffer. (With the default dispatch method an \`esp_timer\` callback runs in a high-priority task, where \`adc_oneshot_read\` is allowed. The ADC header says it must not be called from an ISR, so a GPTimer alarm callback could only notify a task that does the read.) Size the buffer from rates and the worst stall you measured, state your overflow policy, and show the measured jitter.
-4. **Write the timing argument.** With your measured C and T values, including the button task and the load task, do a response-time analysis for the sampler including the blocking term from the mutex. Compare the computed worst case with the worst case you captured.`,
+1. **Supervise it.** Subscribe the sample and process tasks to the ESP-IDF task watchdog, and make each one check in only when it has completed a cycle. Re-introduce the deadlock and show that the watchdog now reports the stuck task by name. Decide whether the system should reset, and justify your decision.
+2. **Measure before you claim.** Enable Wi-Fi (station mode, connected and idle) and repeat the baseline jitter measurement. Report the change. Then use extra debug pins or the task list to identify what is preempting the sampler.
+3. **Take the sampling off the tick.** Use a periodic \`esp_timer\` at 1 kHz whose callback reads the ADC and passes the samples to the process task through a stream buffer. (With the default dispatch method, an \`esp_timer\` callback runs in a high-priority task, where \`adc_oneshot_read\` is allowed. The ADC header says it must not be called from an ISR, so a GPTimer alarm callback could only notify a task that does the read.) Size the buffer from the rates and the worst stall you measured, state your overflow policy, and show the measured jitter.
+4. **Write the timing argument.** Take your measured C and T values, including the button task and the load task, and do a response-time analysis for the sampler that includes the blocking term from the mutex. Compare the worst case you computed with the worst case you captured.`,
     ],
     quiz: [
       {
@@ -630,15 +655,15 @@ For each row write the measured number next to the expectation. Where they diffe
           {
             t: 'On two cores the medium task can run on the other core instead of preempting the holder.',
             ok: true,
-            why: 'Inversion needs the medium task to take the CPU away from the low-priority holder. With a spare core it has no need to.',
+            why: 'For inversion to happen, the medium task has to take the CPU away from the low-priority holder. With a spare core available, it has no need to.',
           },
           {
             t: 'A FreeRTOS mutex only excludes tasks on the core that created it, so the lock would fail.',
-            why: 'They work across cores. Pinning is about making the scheduling scenario reproducible, not about the mutex functioning.',
+            why: 'FreeRTOS mutexes work across cores, so the lock would hold either way. The pinning is there for a scheduling reason.',
           },
           {
             t: 'The logic analyser can only observe pins driven from one core at a time.',
-            why: 'The analyser observes pins, and any task on either core can drive a pin.',
+            why: 'The analyser only observes pins, and any task on either core can drive a pin.',
           },
         ],
       },
@@ -649,15 +674,15 @@ For each row write the measured number next to the expectation. Where they diffe
           {
             t: 'It preempts the process task while that task holds the lock, and nothing boosts the holder.',
             ok: true,
-            why: 'The sampler is blocked behind the holder, and the holder is kept off the CPU by a task of intermediate priority. With no inheritance the holder cannot finish, so the sampler waits for the load task too.',
+            why: "The sampler is blocked behind the holder, and a task of intermediate priority keeps the holder off the CPU. With no inheritance the holder can't finish, so the sampler ends up waiting for the load task too.",
           },
           {
             t: 'The load task takes the same lock inside `burn_ms()`, so the sampler queues behind it.',
-            why: "`burn_ms()` only reads the clock. The load task touches no shared data at all, which is what makes this failure hard to spot in a code review of the lock's users.",
+            why: "`burn_ms()` only reads the clock. The load task touches no shared data at all, which is what makes this failure hard to spot when you review the code of the lock's users.",
           },
           {
             t: 'The load task has a higher priority than the sampler and simply preempts it for 60 ms.',
-            why: "It is priority 5 against the sampler's 6. It can only delay the sampler indirectly.",
+            why: "The load task is at priority 5 against the sampler's 6. It can only delay the sampler indirectly.",
           },
         ],
       },
@@ -668,7 +693,7 @@ For each row write the measured number next to the expectation. Where they diffe
           {
             t: 'Deadlocked tasks are Blocked and use no CPU, so the idle task still runs normally.',
             ok: true,
-            why: 'The default task watchdog detects a starved idle task, which is the opposite of what a deadlock produces.',
+            why: 'The default task watchdog detects a starved idle task, and a deadlock produces the opposite: an idle task with more time than usual.',
           },
           {
             t: 'The task watchdog is suspended for as long as any task holds a mutex.',
@@ -676,7 +701,7 @@ For each row write the measured number next to the expectation. Where they diffe
           },
           {
             t: 'The kernel detects deadlocks and suppresses the watchdog.',
-            why: 'FreeRTOS has no deadlock detection. That is why application-level supervision is needed.',
+            why: "FreeRTOS has no deadlock detection. That's why you need supervision at the application level.",
           },
         ],
       },
@@ -687,15 +712,15 @@ For each row write the measured number next to the expectation. Where they diffe
           {
             t: 'The tick period: without the yield, the switch waits for the next tick.',
             ok: true,
-            why: "The task is ready but no switch was requested, so it waits for the scheduler's next look: the next tick, or the next blocking call of the running task if that comes first.",
+            why: 'The task is ready, but nobody requested a switch. So it waits until the scheduler next looks: at the next tick, or at the next blocking call of the running task if that comes first.',
           },
           {
             t: 'The debounce delay, which the task now has to sit through before it is seen to run.',
-            why: 'The debounce delay is 30 ms and happens after the task has already started running.',
+            why: 'The debounce delay is 30 ms, and it happens after the task has already started running.',
           },
           {
             t: 'The GPIO interrupt latency, which is longer when no yield is requested.',
-            why: 'Interrupt entry takes microseconds and did not change. What changed is what happens on the way out of the ISR.',
+            why: "Interrupt entry takes microseconds, and it didn't change. What changed is what happens on the way out of the ISR.",
           },
         ],
       },
@@ -706,15 +731,15 @@ For each row write the measured number next to the expectation. Where they diffe
           {
             t: 'The worst-case code paths were actually executed before the high-water mark was read.',
             ok: true,
-            why: 'The mark records history only. An unexercised error path may need more than anything measured so far.',
+            why: "The mark only records history. An error path you haven't exercised may need more stack than anything measured so far.",
           },
           {
             t: 'The task was created with `xTaskCreate` rather than `xTaskCreatePinnedToCore`, so that it can migrate.',
-            why: 'Core affinity does not affect how stack use is measured.',
+            why: "Core affinity doesn't affect how stack use is measured.",
           },
           {
             t: 'The board was reset just before reading the value.',
-            why: 'A reset discards the history the mark is built from. The value is meaningful only after a long, demanding run.',
+            why: 'A reset throws away the history that the mark is built from. The value only means something after a long, demanding run.',
           },
         ],
       },
@@ -724,33 +749,37 @@ For each row write the measured number next to the expectation. Where they diffe
         criterion: 'Task diagram and timing table',
         points: 15,
         evidence:
-          'One page with priorities, periods, stack sizes, queue length and full-policy, peripheral ownership; utilisation computed with guessed and then measured values.',
+          'One page that shows priorities, periods, stack sizes, the queue length and its full-policy, and who owns each peripheral. The utilisation is computed first with your guessed values and then with the measured ones.',
       },
       {
         criterion: 'Prediction versus measurement',
         points: 15,
-        evidence: 'Paper schedule sketch next to a logic-analyser capture, with differences explained.',
+        evidence:
+          'Your paper sketch of the schedule next to a logic-analyser capture, with the differences between them explained.',
       },
       {
         criterion: 'Baseline jitter measurement',
         points: 15,
-        evidence: 'Mean, min and max period over at least 1000 cycles, with the capture file or screenshot.',
+        evidence:
+          'The mean, min and max period over at least 1000 cycles, together with the capture file or a screenshot.',
       },
       {
         criterion: 'Priority inversion demonstrated and removed',
         points: 20,
         evidence:
-          'Capture showing the delayed sampler with the load task running while the lock is held; worst-case period before and after each fix.',
+          'A capture that shows the delayed sampler with the load task running while the lock is held, plus the worst-case period before and after each fix.',
       },
       {
         criterion: 'Deadlock demonstrated, diagnosed and removed',
         points: 20,
-        evidence: 'Written diagnosis from symptoms; the lock order stated in the source; 50 presses without a freeze.',
+        evidence:
+          'A written diagnosis worked out from the symptoms, the lock order stated in the source, and 50 button presses without a freeze.',
       },
       {
         criterion: 'Stack sizing',
         points: 15,
-        evidence: 'Table of allocated, peak used and final size per task, measured after a stated worst-case exercise.',
+        evidence:
+          'A table of the allocated size, the peak use and the final size for each task, measured after a worst-case exercise that you describe.',
       },
     ],
   },

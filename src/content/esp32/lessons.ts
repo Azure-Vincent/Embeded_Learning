@@ -4589,45 +4589,51 @@ void app_main(void)
       explain: [
         {
           lines: '17',
-          md: 'Subscribes the calling task to the task watchdog: the driver adds it to its list of tasks that must check in. From now on this task must call `esp_task_wdt_reset()` within the timeout.',
+          md: 'This subscribes the calling task to the task watchdog: the driver adds it to its list of tasks that must check in. From now on this task must call `esp_task_wdt_reset()` within the timeout.',
         },
         {
           lines: '21',
-          md: 'Marks this task as having checked in. If all other subscribers (here: the idle tasks) have too, the driver restarts the hardware watchdog timer.',
+          md: 'This marks the task as having checked in. If all the other subscribers (here, the idle tasks) have checked in too, the driver restarts the hardware watchdog timer.',
         },
         {
           lines: '19-21',
-          md: 'The feed sits **after** the work that proves the system is functioning: a successful sensor read and a completed control cycle.',
+          md: 'Look at where the feed sits: **after** the work that proves the system is functioning, which is a successful sensor read and a completed control cycle.',
         },
         {
           lines: '22-24',
-          md: 'If the sensor fails repeatedly the task is still running, yet it stops feeding. After the timeout the watchdog reports it (and resets, if configured to panic). That is the intended behaviour: the device is alive but not doing its job.',
+          md: 'If the sensor fails repeatedly, the task is still running, yet it stops feeding. After the timeout the watchdog reports it (and resets, if configured to panic). That is the intended behaviour, because the device is alive but not doing its job.',
         },
         {
           lines: '31',
-          md: 'Records why the chip last reset. Compare the value with the `esp_reset_reason_t` enumeration. A field device should store or transmit this.',
+          md: 'This records why the chip last reset. Compare the value with the `esp_reset_reason_t` enumeration. A field device should store or transmit this.',
         },
       ],
     },
 
-    `The timeout and the reaction are set in menuconfig (the \`ESP_TASK_WDT\` options, including "Invoke panic handler on Task Watchdog timeout"), or at run time with \`esp_task_wdt_reconfigure()\`, which takes an \`esp_task_wdt_config_t\` holding \`timeout_ms\`, \`idle_core_mask\` and \`trigger_panic\`.`,
+    `Where do the timeout and the reaction come from? You set them in menuconfig (the \`ESP_TASK_WDT\` options, including "Invoke panic handler on Task Watchdog timeout"). You can also set them at run time with \`esp_task_wdt_reconfigure()\`, which takes an \`esp_task_wdt_config_t\` holding \`timeout_ms\`, \`idle_core_mask\` and \`trigger_panic\`.`,
 
     {
       t: 'callout',
       kind: 'note',
-      md: `**Old tutorials.** In ESP-IDF v4, \`esp_task_wdt_init(timeout_seconds, panic)\` took two plain arguments. From v5 it takes a pointer to \`esp_task_wdt_config_t\` with the timeout in milliseconds, and because the watchdog is normally already initialised at start-up, changing it at run time uses \`esp_task_wdt_reconfigure\`.`,
+      md: `**Reading old tutorials.** In ESP-IDF v4, \`esp_task_wdt_init(timeout_seconds, panic)\` took two plain arguments. From v5 it takes a pointer to \`esp_task_wdt_config_t\` with the timeout in milliseconds. And because the watchdog is normally already initialised at start-up, you change it at run time with \`esp_task_wdt_reconfigure\`.`,
     },
 
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**Feeding the watchdog to make the warning go away.** Sprinkling \`esp_task_wdt_reset()\` inside a long loop, or feeding from a timer callback, keeps the watchdog quiet whether or not the system works. A timer that feeds on its own will happily keep a deadlocked application "alive" for ever. Likewise, disabling the watchdog in menuconfig removes the symptom and keeps the bug. Feed from the task being watched, at a point that is reached only when its real work succeeded.`,
+      md: `**Feeding the watchdog to make the warning go away.** If you sprinkle \`esp_task_wdt_reset()\` inside a long loop, or feed from a timer callback, the watchdog stays quiet whether or not the system works. A timer that feeds on its own will keep a deadlocked application "alive" for ever.
+
+Disabling the watchdog in menuconfig is the same mistake: it removes the symptom and keeps the bug.
+
+Feed from the task being watched, at a point that's reached only when its real work succeeded.`,
     },
 
     {
       t: 'callout',
       kind: 'decision',
-      md: `**For a product, make the task watchdog reset the chip.** The default TWDT action is a warning only, which is right during development (you can read the report) and wrong in the field, where nobody is reading. Enable the panic option so a hung device restarts, and make sure the restart path is safe: outputs go to a defined state at boot, and the reset reason is recorded.`,
+      md: `**For a product, make the task watchdog reset the chip.** The default TWDT action is a warning only. That's right during development, when you can read the report, and wrong in the field, where nobody is reading.
+
+Enable the panic option so that a hung device restarts. Then make sure the restart path is safe: outputs go to a defined state at boot, and the reset reason is recorded.`,
     },
 
     {
@@ -4643,28 +4649,30 @@ void app_main(void)
       choices: [
         {
           t: 'Nothing; the task runs silently and the monitor stays quiet',
-          why: 'Something is watching for exactly this: a core whose idle task has not run for several seconds.',
+          why: `Something is watching for exactly this: a core whose idle task hasn't run for several seconds.`,
         },
         {
           t: 'An immediate Guru Meditation panic naming `crunch_task`',
-          why: 'The code does nothing illegal, so no CPU exception occurs. The symptom takes several seconds to appear and is a report, not a crash.',
+          why: `The code does nothing illegal, so no CPU exception occurs. The symptom takes several seconds to appear, and it's a report, not a crash.`,
         },
         {
           t: 'A task watchdog report about every five seconds, naming IDLE',
           ok: true,
-          why: 'The task never blocks, the idle task never runs, and the TWDT reports the starved idle task and the task that was running.',
+          why: `The task never blocks, so the idle task never runs. The TWDT reports the starved idle task and the task that was running.`,
         },
       ],
-      reveal: `The idle task is starved. By default the TWDT prints its report every timeout period and the program continues; with the panic option enabled the chip would reset instead. The repair is not to feed the watchdog inside the loop. It is to let other tasks run: do the computation in chunks with a \`vTaskDelay(1)\` between them, or lower the task's priority to 0 so it shares time with idle.`,
+      reveal: `The idle task is starved. By default the TWDT prints its report every timeout period and the program continues. With the panic option enabled, the chip would reset instead.
+
+Feeding the watchdog inside the loop would silence the report, but it isn't the repair. The repair is to let other tasks run. Do the computation in chunks with a \`vTaskDelay(1)\` between them, or lower the task's priority to 0 so that it shares time with idle.`,
     },
 
     {
       t: 'exercise',
       prompt: `A task downloads a firmware image in a loop that can legitimately take 40 seconds, calling a blocking \`receive_chunk()\` that returns within 2 seconds or fails. The task is subscribed to a TWDT with a 5 s timeout. Where should \`esp_task_wdt_reset()\` go, and what must be true for it to be called? What happens, and should happen, if the server stops sending?`,
       hints: [
-        `The watchdog timeout bounds the longest gap between proofs of progress, not the length of the whole job.`,
-        `One chunk takes at most 2 s. That is a natural unit of progress.`,
-        `Feed only after a chunk was actually received. Count consecutive failures yourself and abandon the download cleanly before the watchdog has to act.`,
+        `The watchdog timeout limits the longest gap between proofs of progress. It doesn't limit the length of the whole job.`,
+        `One chunk takes at most 2 s. That's a natural unit of progress.`,
+        `Feed only after a chunk was actually received. Count consecutive failures yourself, and abandon the download cleanly before the watchdog has to act.`,
       ],
       solution: `Feed once per **successfully received chunk**:
 
@@ -4682,12 +4690,20 @@ while (!done) {
 }
 \`\`\`
 
-Each iteration takes at most 2 s, so a healthy download feeds well inside 5 s for all 40 s. If the server stalls, the application notices after two failed chunks (4 s) and aborts in an orderly way. The watchdog remains as the backstop for the case the code did not foresee, such as \`receive_chunk\` itself hanging. A watchdog should be the last line of defence, not the error-handling strategy.`,
+Let's check the timing. Each iteration takes at most 2 s, so a healthy download feeds well inside 5 s for all 40 s.
+
+If the server stalls, the application notices after two failed chunks (4 s) and aborts in an orderly way. That's what should happen: the code handles the failure it can foresee.
+
+The watchdog stays as the backstop for the case the code didn't foresee, such as \`receive_chunk\` itself hanging. A watchdog should be the last line of defence, not the error-handling strategy.`,
     },
 
-    `## Harder: who watches the watcher?
+    `## A harder case: who watches the watcher?
 
-Three tasks cooperate: sensor, control and communications. Design a scheme in which a watchdog reset occurs if **any one** of them stops making progress, even though the other two are healthy. Compare two designs: subscribing all three to the TWDT directly, and a supervisor task to which each reports with a heartbeat counter, with only the supervisor feeding. Consider what each design does when the communications task is legitimately blocked for 30 s waiting for a network, and how you would test that the reset really occurs (inject the fault deliberately; a watchdog that has never been seen to fire is unverified).`,
+Three tasks cooperate: sensor, control and communications. Design a scheme in which a watchdog reset occurs if **any one** of them stops making progress, even though the other two are healthy.
+
+Compare two designs. In the first, all three tasks subscribe to the TWDT directly. In the second, each task reports to a supervisor task with a heartbeat counter, and only the supervisor feeds.
+
+Consider what each design does when the communications task is legitimately blocked for 30 s waiting for a network. Then decide how you'd test that the reset really occurs. Inject the fault deliberately: a watchdog that has never been seen to fire is unverified.`,
 
     {
       t: 'refs',
@@ -4711,15 +4727,15 @@ Three tasks cooperate: sensor, control and communications. Design a scheme in wh
         {
           t: 'A starved idle task shows that some task is running without ever blocking',
           ok: true,
-          why: 'It turns "is any task hogging a core?" into a simple check that needs no cooperation from application tasks.',
+          why: `It turns "is any task hogging a core?" into a check that needs no cooperation from the application's tasks.`,
         },
         {
           t: 'The idle task is the most likely to crash, since it runs at the lowest priority',
-          why: 'The idle task is tiny and robust. It is watched as an indicator of what other tasks are doing.',
+          why: `The idle task is tiny and robust. It's watched because of what it tells you about the other tasks.`,
         },
         {
           t: 'Idle tasks perform the Wi-Fi processing, which must never be starved',
-          why: "Wi-Fi has its own high-priority task. Idle does housekeeping such as freeing deleted tasks' memory.",
+          why: `Wi-Fi has its own high-priority task. Idle does housekeeping, such as freeing the memory of deleted tasks.`,
         },
       ],
     },
@@ -4730,15 +4746,15 @@ Three tasks cooperate: sensor, control and communications. Design a scheme in wh
         {
           t: 'In `net_task`, for a loop that does not block',
           ok: true,
-          why: 'The running task at the moment of the timeout is the prime suspect for having starved idle on that core.',
+          why: `The task that was running at the moment of the timeout is the prime suspect for having starved idle on that core.`,
         },
         {
           t: "In the idle task's source code",
-          why: 'Idle is the victim named in the first list. It could not run because something else held the core.',
+          why: `Idle is the victim named in the first list. It couldn't run because something else held the core.`,
         },
         {
           t: 'In the watchdog timeout setting, to increase it',
-          why: 'A longer timeout delays the report without changing the fact that a task is monopolising the CPU.',
+          why: `A longer timeout delays the report. A task would still be monopolising the CPU.`,
         },
       ],
     },
@@ -4749,15 +4765,15 @@ Three tasks cooperate: sensor, control and communications. Design a scheme in wh
         {
           t: 'The feed no longer depends on the control task, so a hang there goes undetected',
           ok: true,
-          why: 'A watchdog is only as meaningful as the condition under which it is fed. A feed that happens unconditionally proves nothing.',
+          why: `A watchdog only means as much as the condition under which it's fed. A feed that happens unconditionally proves nothing.`,
         },
         {
           t: 'Timer callbacks are dispatched too slowly and irregularly to feed a 5 s watchdog in time',
-          why: 'A periodic timer can easily meet a multi-second deadline. Timing is not the flaw.',
+          why: `A periodic timer can easily meet a multi-second deadline, so timing isn't the flaw.`,
         },
         {
           t: 'Nothing; feeding from a timer is the pattern the documentation recommends',
-          why: 'It defeats the purpose: the application could be deadlocked while the timer keeps reporting that all is well.',
+          why: `It defeats the purpose. The application could be deadlocked while the timer keeps reporting that all is well.`,
         },
       ],
     },
@@ -4768,15 +4784,15 @@ Three tasks cooperate: sensor, control and communications. Design a scheme in wh
         {
           t: 'A long critical section or an ISR that is slow to return',
           ok: true,
-          why: 'It detects interrupts being blocked or monopolised for hundreds of milliseconds, which the task watchdog cannot see.',
+          why: `It detects interrupts being blocked or monopolised for hundreds of milliseconds, which the task watchdog can't see.`,
         },
         {
           t: 'A task that loops for seconds without ever calling `vTaskDelay`',
-          why: 'A non-blocking task still allows interrupts to run, so the tick keeps firing. That case belongs to the task watchdog.',
+          why: `A task that never blocks still lets interrupts run, so the tick keeps firing. That case belongs to the task watchdog.`,
         },
         {
           t: 'A GPIO interrupt that is enabled but whose edge never occurs',
-          why: 'The absence of an interrupt is not a fault the system can detect. The watchdog concerns interrupts being prevented from running.',
+          why: `The system can't detect an interrupt that never happens. This watchdog is about interrupts being prevented from running.`,
         },
       ],
     },
@@ -4787,15 +4803,15 @@ Three tasks cooperate: sensor, control and communications. Design a scheme in wh
         {
           t: 'The value of `esp_reset_reason()` logged or stored at boot',
           ok: true,
-          why: 'It distinguishes power loss, brownout, panic and watchdog resets, which point to completely different causes.',
+          why: `It distinguishes power loss, brownout, panic and watchdog resets, and those point to completely different causes.`,
         },
         {
           t: 'The size of the application binary that was running then',
-          why: 'Image size does not change between restarts and says nothing about why one happened.',
+          why: `The image size doesn't change between restarts, and it says nothing about why one happened.`,
         },
         {
           t: 'The Wi-Fi signal strength just before the restart',
-          why: 'It may be relevant to connectivity, but it cannot tell a power problem from a software hang.',
+          why: `It may be relevant to connectivity, but it can't tell a power problem from a software hang.`,
         },
       ],
     },
@@ -4807,31 +4823,39 @@ lessons.push({
   id: 'esp-l-nvs',
   title: 'Flash storage and NVS',
   minutes: 40,
-  summary: 'How flash behaves, what a partition is, and storing settings as keys and values.',
+  summary: `You'll see how flash behaves and what a partition is, then store settings as keys and values.`,
   skills: ['esp-nvs', 'esp-flash-layout'],
   blocks: [
     `## Why flash storage needs a library
 
-Settings that must survive a power cut are stored in flash, and ESP-IDF's library for small stored values is NVS (non-volatile storage). Storing data in flash is not like assigning to a variable. Flash has physical rules, including wear, and the storage library exists to work within them.
+A variable in RAM is gone when the power goes. Settings that must survive a power cut go in flash, and ESP-IDF's library for small stored values is **NVS** (non-volatile storage).
 
-For example, a thermostat must remember its setpoint through a power cut. A design that writes the setpoint to flash every time the temperature is sampled, once a second, works on the bench, but it makes 86 400 writes a day. A naive scheme that erases the same sector for each write would reach a typical endurance figure in days.`,
+Storing data in flash isn't like assigning to a variable, though. Flash has physical rules, including wear, and the storage library exists to work within them.
+
+Here's why the rules matter. A thermostat must remember its setpoint through a power cut. Suppose the design writes the setpoint to flash every time the temperature is sampled, once a second. It works on the bench, but it makes 86 400 writes a day. A naive scheme that erases the same sector for each write would reach a typical endurance figure in days.`,
 
     `## How NOR flash behaves
 
+The flash chip in your module is NOR flash, and it follows four rules:
+
 - An **erased** flash bit reads 1. Programming can only change bits from 1 to 0.
-- Getting a 0 back to 1 requires an **erase**, which works only on a whole **sector** (4 kB on the usual SPI flash parts) and takes tens of milliseconds.
-- Each sector survives a limited number of erase cycles. The figure is in the flash chip's datasheet; 100 000 is a common order of magnitude.
-- While flash is being programmed or erased, the cache is disabled and code in flash cannot run (the rule from the interrupt lesson).
+- Getting a 0 back to 1 requires an **erase**. An erase works only on a whole **sector** (4 kB on the usual SPI flash parts) and takes tens of milliseconds.
+- Each sector survives a limited number of erase cycles. The figure is in the flash chip's datasheet, and 100 000 is a common order of magnitude.
+- While flash is being programmed or erased, the cache is disabled and code in flash can't run (the rule from the interrupt lesson).
 
-So you cannot overwrite a value in place. A storage system must append new versions, track which is current, and erase sectors only when they contain nothing but stale data. Spreading erases evenly over many sectors is **wear levelling**.
+Put the first two rules together and you can't overwrite a value in place. A storage system has to append new versions, track which one is current, and erase sectors only when they contain nothing but stale data. Spreading the erases evenly over many sectors is called **wear levelling**.
 
-Flash is divided by the **partition table** into regions with a type and a purpose. The default table gives NVS a 24 kB (\`0x6000\`) partition at \`0x9000\`.`,
+Where does the storage live? The **partition table** from the build lesson divides flash into regions, each with a type and a purpose. The default table gives NVS a 24 kB (\`0x6000\`) partition at \`0x9000\`.`,
 
     `## NVS: non-volatile storage
 
-NVS is ESP-IDF's key-value store for small items: settings, counters, calibration, credentials. It is a log: each write appends an entry to the current page, the newest entry for a key wins, and full pages of stale entries are erased and reused. That gives wear levelling across the partition for free.
+NVS is ESP-IDF's key-value store for small items: settings, counters, calibration, credentials.
 
-- A **namespace** groups keys so components do not collide (Wi-Fi uses its own). Namespace and key names are limited to 15 characters.
+Underneath, it's a log. Each write appends an entry to the current page, and the newest entry for a key wins. Full pages of stale entries are erased and reused. So you get wear levelling across the partition without doing anything.
+
+Four things to know before you use it:
+
+- A **namespace** groups keys so that components don't collide (Wi-Fi uses its own). Namespace and key names are limited to 15 characters.
 - Values are **typed**: integers of 8 to 64 bits, strings, and blobs (arbitrary bytes). Reading with the wrong type fails.
 - Changes are guaranteed to be on flash only after **\`nvs_commit\`**.
 - NVS is for small values. For files or large data, use a file-system partition (SPIFFS, LittleFS or FAT with wear levelling).`,
@@ -4840,7 +4864,7 @@ NVS is ESP-IDF's key-value store for small items: settings, counters, calibratio
       t: 'code',
       lang: 'c',
       status: 'idf-built',
-      caption: 'A boot counter in NVS',
+      caption: `A boot counter kept in NVS: read it, add one, write it back`,
       code: R`#include <inttypes.h>
 #include "nvs_flash.h"
 #include "nvs.h"
@@ -4876,42 +4900,54 @@ void app_main(void)
       explain: [
         {
           lines: '10',
-          md: 'Mounts the default NVS partition: scans its pages and builds an index in RAM. Must be called once before any other NVS use, and before starting Wi-Fi.',
+          md: 'This mounts the default NVS partition: it scans the pages and builds an index in RAM. You must call it once before any other NVS use, and before starting Wi-Fi.',
         },
         {
           lines: '11-14',
-          md: 'Two recoverable failures: the partition is full of an old layout, or was written by a newer NVS format. Erasing and retrying is the standard recovery. It **deletes all stored data**, so a product should consider whether that is acceptable.',
+          md: 'These are two recoverable failures: the partition is full of an old layout, or it was written by a newer NVS format. Erasing and retrying is the standard recovery. It **deletes all stored data**, so a product should consider whether that is acceptable.',
         },
         {
           lines: '18',
-          md: 'Opens (and, in read-write mode, creates) the namespace `app`. A read-only open of a namespace that does not exist yet fails with a not-found error.',
+          md: 'This opens the namespace `app` and, because the mode is read-write, creates it if needed. A read-only open of a namespace that does not exist yet fails with a not-found error.',
         },
         {
           lines: '20-24',
-          md: 'On the very first boot the key is absent. `ESP_ERR_NVS_NOT_FOUND` is expected, and `boots` keeps its initial 0. Any other error is real.',
+          md: 'On the very first boot the key is absent. So `ESP_ERR_NVS_NOT_FOUND` is expected, and `boots` keeps its initial 0. Any other error is a real one.',
         },
-        { lines: '27', md: 'Appends a new entry for the key. The old entry is marked stale; nothing is erased now.' },
-        { lines: '28', md: 'Ensures the change is written to flash. Without it, a power cut may lose the update.' },
-        { lines: '29', md: 'Releases the handle and its RAM.' },
+        {
+          lines: '27',
+          md: 'This appends a new entry for the key. The old entry is marked stale, and nothing is erased at this point.',
+        },
+        {
+          lines: '28',
+          md: 'This ensures the change is written to flash. Without it, a power cut may lose the update.',
+        },
+        { lines: '29', md: 'This releases the handle and the RAM it used.' },
       ],
     },
 
-    `## Wear and write frequency
+    `## How often you can afford to write
 
-Each \`nvs_set\` of a small value consumes one 32-byte entry; a 4 kB page holds 126 entries before it must be erased. So NVS divides your write rate by a large factor before it reaches erase cycles, and spreads the erases over all its pages. Still, the right design is to **write when the value changes, not periodically**, and for values that change constantly (an energy counter) to save on a schedule of minutes, or on a power-fail warning, not on every sample.
+Let's see how far the log structure stretches the erase budget. Each \`nvs_set\` of a small value consumes one 32-byte entry, and a 4 kB page holds 126 entries before it must be erased. So NVS divides your write rate by a large factor before it turns into erase cycles, and it spreads the erases over all its pages.
 
-To examine or reset stored data during development: \`idf.py erase-flash\` wipes everything including NVS; \`esptool read-flash\` can dump the partition.`,
+That doesn't make writes free. The right design is still to **write when the value changes, not periodically**. For values that change constantly (an energy counter), save on a schedule of minutes, or on a power-fail warning, and not on every sample.
+
+Two commands help during development when you want to examine or reset stored data. \`idf.py erase-flash\` wipes everything, including NVS. \`esptool read-flash\` can dump the partition.`,
 
     {
       t: 'callout',
       kind: 'security',
-      md: `**NVS is not secret by default.** Anyone with physical access can read the flash chip with esptool and see every value in plain bytes, including Wi-Fi credentials and API keys. ESP-IDF provides **NVS encryption**, normally used together with flash encryption. The security section covers how it works and how to verify it; for now, do not assume a value is private because it is "inside the chip".`,
+      md: `**NVS is not secret by default.** Anyone with physical access can read the flash chip with esptool and see every value in plain bytes, including Wi-Fi credentials and API keys.
+
+ESP-IDF provides **NVS encryption**, normally used together with flash encryption. The security section covers how it works and how to verify it. For now, don't assume a value is private because it's "inside the chip".`,
     },
 
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**Flashing new firmware and expecting old settings to be gone.** \`idf.py flash\` writes the bootloader, partition table and app. It does not touch the NVS partition, so stored values from a previous firmware version persist, including ones your new code interprets differently. When behaviour after an update looks haunted, erase the flash once and retest; in a product, store a schema version key and migrate deliberately.`,
+      md: `**Flashing new firmware and expecting old settings to be gone.** \`idf.py flash\` writes the bootloader, partition table and app. It doesn't touch the NVS partition. Stored values from a previous firmware version persist, including ones your new code interprets differently.
+
+When behaviour after an update makes no sense, erase the flash once and retest. In a product, store a schema version key and migrate deliberately.`,
     },
 
     {
@@ -4920,30 +4956,38 @@ To examine or reset stored data during development: \`idf.py erase-flash\` wipes
       choices: [
         {
           t: 'It works as before, since keys are arbitrary strings',
-          why: 'Count the characters in the new key and compare with the limit NVS places on key names.',
+          why: `Count the characters in the new key and compare that with the limit NVS places on key names.`,
         },
         {
           t: '`nvs_set_u32` returns an error because the key is too long',
           ok: true,
-          why: 'Keys are limited to 15 characters. This one has 21, so the call is rejected.',
+          why: `Keys are limited to 15 characters. This one has 21, so the call is rejected.`,
         },
         {
           t: 'The key is silently truncated to 15 characters and stored',
-          why: 'Silent truncation would let two long keys collide. The library rejects the name instead.',
+          why: `Silent truncation would let two long keys collide, so the library doesn't do it.`,
         },
       ],
-      reveal: `NVS keys and namespace names may be at most 15 characters. The call fails with a key-too-long error, and because the example wraps it in \`ESP_ERROR_CHECK\`, the device aborts and reboots, fails again, and so on: a boot loop caused by a string length. It shows both the limit and the hazard of aborting on storage errors.`,
+      reveal: `NVS keys and namespace names may be at most 15 characters, so the call fails with a key-too-long error.
+
+Now follow what the example does with that error. It wraps the call in \`ESP_ERROR_CHECK\`, so the device aborts and reboots, fails again, and so on. That's a boot loop caused by a string length.
+
+So this one change shows you two things: the limit, and the hazard of aborting on storage errors.`,
     },
 
     {
       t: 'exercise',
       prompt: `An NVS partition is written by a design that updates one small value every 10 seconds, all day. One page holds 126 such entries. Suppose the default 24 kB partition gives 5 usable pages (the sixth is kept in reserve) and, illustratively, that each page tolerates 100 000 erases. Roughly how many **years** until the erase budget is exhausted? Give a whole number.`,
       hints: [
-        `How many writes can be made per page erase, and how many page erases does the whole partition allow?`,
+        `How many writes can you make per page erase, and how many page erases does the whole partition allow?`,
         `Total writes ≈ 126 entries × 5 pages × 100 000 erases = 63 000 000.`,
-        `Writes per year at one every 10 s: 6 per minute × 60 × 24 × 365 = 3 153 600.`,
+        `Writes per year at one every 10 s: 6 per minute × 60 × 24 × 365 = 3 153 600. Divide the total by this.`,
       ],
-      solution: `63 000 000 / 3 153 600 ≈ **20 years**. The same write rate with a naive erase-per-write scheme on one sector would last 100 000 × 10 s ≈ 11.6 days. The log structure and wear levelling are worth a factor of several hundred here. The endurance figure is illustrative and the rest is simplified: strings and blobs take several entries each, and endurance depends on the flash part, so check both before promising a lifetime. A larger NVS partition extends life proportionally.`,
+      solution: `Divide the total number of writes the partition allows by the writes per year: 63 000 000 / 3 153 600 ≈ **20 years**.
+
+Compare that with the naive approach. The same write rate with an erase-per-write scheme on one sector would last 100 000 × 10 s ≈ 11.6 days. The log structure and wear levelling are worth a factor of several hundred here.
+
+Treat the result as a rough figure. The endurance number is illustrative, and the rest is simplified: strings and blobs take several entries each, and endurance depends on the flash part. Check both before you promise a lifetime. A larger NVS partition extends the life proportionally.`,
       answer: { type: 'number', value: 20, tol: 1, unit: 'years' },
     },
 
@@ -4959,14 +5003,16 @@ boots++;
 ESP_ERROR_CHECK(nvs_set_u32(h, "boots", boots));        /* 2 */
 nvs_close(h);`,
       hints: [
-        `What does a freshly erased NVS partition contain? What did the worked example say a read-only open does when the namespace is not there?`,
-        `Look at the second argument of \`nvs_open\` and then at what the code does with the handle.`,
-        `A handle opened read-only cannot be written. Once both are fixed there is still a third defect, which does not abort: compare the end of this fragment with the worked example.`,
+        `What does a freshly erased NVS partition contain? And what did the worked example say a read-only open does when the namespace isn't there?`,
+        `Look at the second argument of \`nvs_open\`, and then at what the code does with the handle.`,
+        `A handle opened read-only can't be written. Once both are fixed there's still a third defect, which doesn't abort: compare the end of this fragment with the worked example.`,
       ],
-      solution: `1. \`NVS_READONLY\` cannot create a namespace. On an erased chip \`app\` does not exist, \`nvs_open\` returns \`ESP_ERR_NVS_NOT_FOUND\`, and \`ESP_ERROR_CHECK\` aborts: a boot loop on every new device, and on none of the developer's boards, which already had the namespace.
+      solution: `1. \`NVS_READONLY\` can't create a namespace. On an erased chip \`app\` doesn't exist, so \`nvs_open\` returns \`ESP_ERR_NVS_NOT_FOUND\` and \`ESP_ERROR_CHECK\` aborts. That's a boot loop on every new device, and on none of the developer's boards, which already had the namespace.
 2. With the namespace present, \`nvs_set_u32\` on a read-only handle returns **\`ESP_ERR_NVS_READ_ONLY\`**.
 
-Open with \`NVS_READWRITE\`. Two more defects remain that abort nothing: there is no \`nvs_commit\`, so the new count is not guaranteed to be on flash before power is lost, and the result of \`nvs_get_u32\` is ignored, so a real read error is treated like "first boot". The worked example handles all four.`,
+The fix for both is to open with \`NVS_READWRITE\`.
+
+Two more defects remain, and neither aborts anything. There's no \`nvs_commit\`, so the new count isn't guaranteed to be on flash before power is lost. And the result of \`nvs_get_u32\` is ignored, so a real read error is treated like "first boot". The worked example handles all four.`,
       answer: {
         type: 'text',
         accept: ['.*read.?only.*'],
@@ -4974,9 +5020,13 @@ Open with \`NVS_READWRITE\`. Two more defects remain that abort nothing: there i
       },
     },
 
-    `## Harder: power fails mid-update
+    `## A harder case: power fails in the middle of an update
 
-A device stores a two-part setting: \`mode\` and \`limit\`, which must always be consistent with each other. The code writes \`mode\`, then \`limit\`, then commits. Power fails between the two writes. What might the device read at next boot, and does one commit at the end protect you? (The documentation promises that a single entry is either written or not; it does not make a group of keys atomic.) Redesign the storage so that the pair is always consistent: consider storing both in one blob, so the pair is a single entry, and adding a checksum and a version field so that a damaged or old-format blob is detected and replaced by safe defaults.`,
+A device stores a two-part setting, \`mode\` and \`limit\`, and the two must always be consistent with each other. The code writes \`mode\`, then \`limit\`, then commits. Power fails between the two writes.
+
+What might the device read at next boot, and does one commit at the end protect you? (The documentation promises that a single entry is either written or not. It doesn't make a group of keys atomic.)
+
+Redesign the storage so that the pair is always consistent. Consider storing both in one blob, so that the pair is a single entry. Consider also adding a checksum and a version field, so that a damaged or old-format blob is detected and replaced by safe defaults.`,
 
     {
       t: 'refs',
@@ -5004,15 +5054,15 @@ A device stores a two-part setting: \`mode\` and \`limit\`, which must always be
         {
           t: 'Programming only clears bits to 0; getting 1s back means erasing a whole sector',
           ok: true,
-          why: 'That asymmetry is why stores append new entries and reclaim space sector by sector.',
+          why: `That asymmetry is why stores append new entries and reclaim space sector by sector.`,
         },
         {
           t: 'Flash becomes read-only once the firmware has been installed and verified',
-          why: 'Flash can be written at run time. The restriction is on how bits can change, not on whether they can.',
+          why: `Flash can be written at run time. The restriction is on how its bits can change.`,
         },
         {
           t: 'The CPU cannot address flash for writing, only for reading through the cache',
-          why: 'Writes go through the SPI flash driver. Addressing is not the obstacle.',
+          why: `Writes go through the SPI flash driver, so addressing isn't the obstacle.`,
         },
       ],
     },
@@ -5023,15 +5073,15 @@ A device stores a two-part setting: \`mode\` and \`limit\`, which must always be
         {
           t: 'Nothing about the new value: only a commit guarantees it reached flash',
           ok: true,
-          why: 'The API contract is that changes are durable after nvs_commit. Code must not depend on what happens without it.',
+          why: `The API contract is that changes are durable after nvs_commit. Your code mustn't depend on what happens without it.`,
         },
         {
           t: 'The new value is certainly stored, as every set is written at once',
-          why: 'That assumes every set is flushed synchronously, which the API does not promise.',
+          why: `That assumes every set is flushed synchronously, and the API doesn't promise that.`,
         },
         {
           t: 'The whole namespace is erased, because the page was left half-written',
-          why: 'An interrupted write does not wipe existing data; the previous value of the key remains valid.',
+          why: `An interrupted write doesn't wipe existing data. The previous value of the key remains valid.`,
         },
       ],
     },
@@ -5042,15 +5092,15 @@ A device stores a two-part setting: \`mode\` and \`limit\`, which must always be
         {
           t: 'Flashing rewrites the app but leaves the NVS partition, which holds the credentials',
           ok: true,
-          why: 'Data partitions persist across firmware updates unless explicitly erased.',
+          why: `Data partitions persist across firmware updates unless you erase them explicitly.`,
         },
         {
           t: 'The credentials are compiled into the bootloader, which `idf.py flash` does not rewrite',
-          why: 'The bootloader has no Wi-Fi functionality and was itself rewritten by the flash operation.',
+          why: `The bootloader has no Wi-Fi functionality, and the flash operation rewrote it anyway.`,
         },
         {
           t: 'Wi-Fi credentials are stored in the router, which recognises the device by its MAC',
-          why: 'A station must present the passphrase itself. It had to come from somewhere on the device.',
+          why: `A station has to present the passphrase itself, so the passphrase must have come from somewhere on the device.`,
         },
       ],
     },
@@ -5061,15 +5111,15 @@ A device stores a two-part setting: \`mode\` and \`limit\`, which must always be
         {
           t: 'NVS values are typed; a key written as u8 must be read as u8',
           ok: true,
-          why: 'The stored entry records its type, and a read with a different type does not match.',
+          why: `The stored entry records its type, and a read with a different type doesn't match it.`,
         },
         {
           t: 'A value as small as 3 is treated as "unset" and not stored',
-          why: 'Small values are perfectly valid. The mismatch is between the type written and the type requested.',
+          why: `Small values are perfectly valid. Compare the two function names closely.`,
         },
         {
           t: 'The key was deleted when the earlier write was committed',
-          why: 'Committing makes entries durable. It never removes them.',
+          why: `Committing makes entries durable. It never removes them.`,
         },
       ],
     },
@@ -5080,15 +5130,15 @@ A device stores a two-part setting: \`mode\` and \`limit\`, which must always be
         {
           t: 'Nothing: the flash can be read out and the key found in plain bytes',
           ok: true,
-          why: 'Without flash and NVS encryption, the contents of external flash are readable with standard tools.',
+          why: `Without flash and NVS encryption, anyone can read the contents of external flash with standard tools.`,
         },
         {
           t: 'The NVS namespace name acts as a password for reading its keys',
-          why: 'A namespace is only a label for grouping keys. It is stored in the clear next to the data.',
+          why: `A namespace is only a label for grouping keys. It's stored in the clear next to the data.`,
         },
         {
           t: 'The partition table hides the NVS partition from external tools',
-          why: 'The partition table is itself readable and tells the attacker exactly where NVS is.',
+          why: `The partition table is itself readable, and it tells the attacker exactly where NVS is.`,
         },
       ],
     },
@@ -5100,16 +5150,20 @@ lessons.push({
   id: 'esp-l-wireless',
   title: 'Wi-Fi and Bluetooth',
   minutes: 55,
-  summary: 'Station mode as a set of events, reconnection, power, BLE GATT concepts, and the security basics.',
+  summary: `We'll treat station mode as a set of events, then cover reconnection, power, the BLE GATT concepts and the security basics.`,
   skills: ['esp-wifi-sta', 'esp-ble-gatt'],
   blocks: [
     `## Why a wireless connection is handled as events
 
-A wireless link is a state that changes without asking the firmware. The ESP-IDF Wi-Fi API is built around that. An application **reacts to events** for as long as it runs, and a connection made at start-up cannot be treated as a permanent fact.
+A wire stays connected until someone unplugs it. A wireless link is different: it's a state that changes without asking your firmware.
 
-For example, a sensor calls \`esp_wifi_connect()\` once, at start-up, and then publishes a reading every minute. On a desk it runs for days. Installed, it works until the access point restarts for a firmware update, and then it never reports again, though it is still powered and its LED still blinks.`,
+The ESP-IDF Wi-Fi API is built around that fact. An application **reacts to events** for as long as it runs, and it can't treat a connection made at start-up as a permanent fact.
 
-    `## The pieces
+Here's what happens when it does. A sensor calls \`esp_wifi_connect()\` once, at start-up, and then publishes a reading every minute. On a desk it runs for days. Once installed, it works until the access point restarts for a firmware update. After that it never reports again, though it's still powered and its LED still blinks.`,
+
+    `## The components involved
+
+Four ESP-IDF components work together to give you a network connection:
 
 | Component | Role |
 |---|---|
@@ -5118,19 +5172,19 @@ For example, a sensor calls \`esp_wifi_connect()\` once, at start-up, and then p
 | \`esp_event\` | The default **event loop**: a task that calls your handlers when something happens |
 | \`nvs_flash\` | Wi-Fi stores calibration and, by default, credentials in NVS, so NVS must be initialised first |
 
-In **station** (STA) mode the ESP32 joins an existing access point. (It can also be an access point itself, or both.) The sequence of events for a successful connection is:
+In **station** (STA) mode the ESP32 joins an existing access point. (It can also be an access point itself, or both.) A successful connection produces three events, in this order:
 
-1. \`WIFI_EVENT_STA_START\`: the driver is running. Now call \`esp_wifi_connect()\`.
-2. \`WIFI_EVENT_STA_CONNECTED\`: associated and authenticated with the access point. There is **no IP address yet**.
-3. \`IP_EVENT_STA_GOT_IP\`: DHCP finished. Only now can sockets work.
+1. \`WIFI_EVENT_STA_START\`: the driver is running. Now you call \`esp_wifi_connect()\`.
+2. \`WIFI_EVENT_STA_CONNECTED\`: the ESP32 is associated and authenticated with the access point. There is **no IP address yet**.
+3. \`IP_EVENT_STA_GOT_IP\`: DHCP has finished. Only now can sockets work.
 
-And at any later time: \`WIFI_EVENT_STA_DISCONNECTED\`, with a reason code. Your handler decides what happens next. If it does nothing, the device stays offline for ever, which is the failure in the example at the start of this lesson.`,
+A fourth event can arrive at any later time: \`WIFI_EVENT_STA_DISCONNECTED\`, with a reason code. Your handler decides what happens next. If it does nothing, the device stays offline for ever, and that's the failure in the example at the start of this lesson.`,
 
     {
       t: 'code',
       lang: 'c',
       status: 'idf-built',
-      caption: 'Station mode with reconnection',
+      caption: `Station mode with a handler that reconnects after every disconnect`,
       code: R`#include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"

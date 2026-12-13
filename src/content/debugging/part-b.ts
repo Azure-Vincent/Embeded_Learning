@@ -422,15 +422,15 @@ Whichever chip you use, always read the vendor's description of what a locked st
           {
             t: "It tells the probe the target's I/O voltage",
             ok: true,
-            why: 'It is a sense input on the probe side. A probe that sees no voltage there often refuses to drive its outputs.',
+            why: "It's a sense input on the probe side. A probe that sees no voltage there often refuses to drive its outputs.",
           },
           {
             t: "It powers the target from the probe's regulator",
-            why: 'Some probes have a separate, optional supply output, but VTref itself is an input that draws almost nothing.',
+            why: 'Some probes do have a separate, optional supply output. VTref itself is an input, and it draws almost nothing.',
           },
           {
             t: 'It is the reference clock for adaptive clocking',
-            why: 'Adaptive clocking uses a returned clock signal (RTCK). VTref is a DC level.',
+            why: 'Adaptive clocking uses a returned clock signal called RTCK. VTref is a steady DC level.',
           },
         ],
       },
@@ -442,23 +442,30 @@ Whichever chip you use, always read the vendor's description of what a locked st
     id: 'dbg-probes',
     title: 'Debug probes: what the box between USB and the chip does',
     minutes: 30,
-    summary: "CMSIS-DAP, J-Link, ST-Link, XDS110, DAPLink and Espressif's options, and how to choose and wire one.",
+    summary:
+      "What CMSIS-DAP, J-Link, ST-Link, XDS110, DAPLink and Espressif's options have in common, and how you choose and wire one.",
     skills: ['dbg-probe-choose'],
     blocks: [
       `## What a debug probe is for
 
-A debug probe sits between the computer's USB port and the chip's SWD or JTAG pins, which run at 1.8 V or 3.3 V with tight timing. Probes are sold under a dozen names: J-Link, ST-Link, CMSIS-DAP, DAPLink, XDS110, ESP-Prog, FT2232 boards. Many development kits also have one of these built in.
+In the last lesson the SWD and JTAG pins were on the chip, and the debugger was a program on your computer. Your computer has USB ports. The chip's debug pins run at 1.8 V or 3.3 V with tight timing. Something has to sit between the two, and that something is a debug probe.
 
-This lesson covers what the box does, which software can drive which box, and what the wiring must include.`,
-      `## Theory: a probe is a protocol converter
+Probes are sold under a dozen names: J-Link, ST-Link, CMSIS-DAP, DAPLink, XDS110, ESP-Prog, FT2232 boards. Many development kits also have one of these built in, which is why you may have used one without knowing it.
 
-A **debug probe** (or debug adapter) receives commands over USB and turns them into precisely timed SWD or JTAG waveforms at the target's voltage. It has no idea what your program is. The intelligence lives in the host software (OpenOCD, pyOCD, a vendor IDE), which knows the chip and decides which bits to shift.
+In this lesson we'll look at what the box does, which software can drive which box, and what the wiring between probe and target must include.`,
+      `## A probe is a protocol converter
 
-Probes differ in three ways:
+A **debug probe** (also called a debug adapter) receives commands over USB and turns them into precisely timed SWD or JTAG waveforms at the target's voltage. That's the whole job. It has no idea what your program is.
 
-1. **The USB protocol they speak**, which determines which host software can use them.
-2. **How much they do themselves.** A simple probe executes "shift these bits". A smart one executes "read 4 kB of memory" internally, which is much faster.
+The intelligence lives in the **host software**, the program on your computer that talks to the probe (OpenOCD, pyOCD, a vendor IDE). The host software knows the chip and decides which bits to shift. The probe carries them out.
+
+Once you see a probe that way, the long list of names gets easier to sort. Probes differ in three ways:
+
+1. **The USB protocol they speak.** This determines which host software can use them.
+2. **How much they do themselves.** A simple probe executes "shift these bits". A smart one executes "read 4 kB of memory" internally, which is much faster because the host isn't sending every bit over USB.
 3. **What else is on board**: a USB serial port wired to the target's UART, target power, level shifting, trace capture.
+
+Here are the ones you're most likely to meet:
 
 | Probe | What it is | Host software |
 |---|---|---|
@@ -469,15 +476,30 @@ Probes differ in three ways:
 | **TI XDS110** | Texas Instruments' probe; supports IEEE 1149.1 JTAG, 1149.7 cJTAG and SWD, with an auxiliary UART and EnergyTrace | Code Composer Studio, UniFlash, OpenOCD |
 | **FTDI FT2232H-based** | A general USB-to-serial chip used in MPSSE mode to generate JTAG. Espressif's **ESP-Prog** is one | OpenOCD |
 | **Built-in USB Serial/JTAG** | Not a separate box: logic inside ESP32-S3/C3/C6 that appears on USB as a serial port and a JTAG adapter | Espressif's OpenOCD |`,
-      `## On real hardware: the course platforms
+      `## Which probe each course platform uses
 
-**MAX78000FTHR.** The board has an integrated **MAX32625PICO** debug adapter. It runs DAPLink firmware, so it enumerates as a CMSIS-DAP probe, a serial port and a drive named DAPLINK. Copying a binary to the drive programs the target, and according to Analog Devices' board documentation, dropping a file named \`erase.act\` on the drive mass-erases the target. Holding SW5 while plugging in puts the *adapter* into MAINTENANCE mode for updating its own firmware. The 2024 eCTF reference flow used this drag-and-drop path to install the competition bootloader; the 2025 flow likewise required the MITRE bootloader to be on the board before team firmware could be flashed through it. In both years the board enters update mode when it is reset with SW1 (or, in 2024, the breakout board's Bootloader Button) held, and the LED blinks blue (2024 and 2025 rules, bootloader pages).
+Now let's match that table to the boards in this course.
 
-**MSPM0L2228.** TI's debug-probe documentation for the MSPM0 SDK lists the XDS110 alongside SEGGER, PEmicro and Lauterbach probes. Upstream OpenOCD has a board file that pairs \`interface/xds110.cfg\` with the MSPM0 target. Which probe you have depends on the board. TI's LP-MSPM0L2228 LaunchPad has an XDS110 on board, with a back-channel UART over the same USB cable. The 2026 eCTF board is not the LaunchPad: it is the custom MSP-LITO-L2228, which is not sold and has no probe on it. Per the 2026 rules you connect an **external XDS110** with eight female-to-female jumper wires, matching the silkscreen labels on both ends, and it enumerates as a serial device. The rules describe the LaunchPad as "largely interchangeable" for teams that buy extra boards. Development boards arrive without a bootloader: the 2026 flow flashes MITRE's insecure bootloader with **TI UniFlash** through the XDS110 (a separate image exists for LaunchPad boards), and team firmware then goes in through that bootloader with the eCTF tools.
+**MAX78000FTHR.** The board has an integrated **MAX32625PICO** debug adapter. It runs DAPLink firmware, so when you plug it in it enumerates (shows up on USB) as three things: a CMSIS-DAP probe, a serial port and a drive named DAPLINK.
 
-**Original ESP32.** No on-chip USB. Use an external JTAG probe on GPIO12–15, such as an FT2232H-based ESP-Prog, or a development board that has one built in.
+The drive is the part that's new. Copying a binary to it programs the target. According to Analog Devices' board documentation, dropping a file named \`erase.act\` on the drive mass-erases the target. Holding SW5 while plugging in puts the *adapter* into MAINTENANCE mode, which is for updating the adapter's own firmware.
 
-**ESP32-S3 / C3 / C6.** The built-in USB Serial/JTAG controller. Connect USB to the chip's own USB pins (many boards have a second connector for this, separate from the one that goes to a USB-UART bridge).`,
+The eCTF competition flows relied on this. The 2024 reference flow used the drag-and-drop path to install the competition bootloader. The 2025 flow likewise required the MITRE bootloader to be on the board before team firmware could be flashed through it. In both years the board enters update mode when it is reset with SW1 (or, in 2024, the breakout board's Bootloader Button) held, and the LED blinks blue (2024 and 2025 rules, bootloader pages).
+
+**MSPM0L2228.** TI's debug-probe documentation for the MSPM0 SDK lists the XDS110 alongside SEGGER, PEmicro and Lauterbach probes. Upstream OpenOCD has a board file that pairs \`interface/xds110.cfg\` with the MSPM0 target.
+
+Which probe you have depends on the board:
+
+- TI's LP-MSPM0L2228 LaunchPad has an XDS110 on board, with a back-channel UART over the same USB cable.
+- The 2026 eCTF board is a different board. It's the custom MSP-LITO-L2228, which is not sold and has no probe on it. Per the 2026 rules you connect an **external XDS110** with eight female-to-female jumper wires, matching the silkscreen labels on both ends, and it enumerates as a serial device.
+
+The rules describe the LaunchPad as "largely interchangeable" for teams that buy extra boards.
+
+Development boards arrive without a bootloader. The 2026 flow flashes MITRE's insecure bootloader with **TI UniFlash** through the XDS110 (a separate image exists for LaunchPad boards), and team firmware then goes in through that bootloader with the eCTF tools.
+
+**Original ESP32.** This chip has no on-chip USB. Use an external JTAG probe on GPIO12 to GPIO15, such as an FT2232H-based ESP-Prog, or a development board that has one built in.
+
+**ESP32-S3 / C3 / C6.** These use the built-in USB Serial/JTAG controller. Connect USB to the chip's own USB pins. Many boards have a second connector for this, separate from the one that goes to a USB-UART bridge.`,
       {
         t: 'ascii',
         text: `  Probe side                         Target side
@@ -489,73 +511,84 @@ Probes differ in three ways:
   nRESET  ----------------------->   nRESET       needed for connect-under-reset
   SWO     <-----------------------   SWO          optional, Cortex-M3 and above
   (5V/3V3 supply pin)   leave open unless the target has no supply of its own`,
-        caption: 'Minimum SWD wiring. For JTAG replace SWCLK/SWDIO with TCK, TMS, TDI, TDO.',
+        caption:
+          'The minimum wiring for SWD. For JTAG, replace SWCLK and SWDIO with TCK, TMS, TDI and TDO.',
       },
-      `## Worked example: choosing for three situations
+      `## Worked example: choosing a probe for three situations
 
-**A MAX78000FTHR on your desk.** Use the on-board DAPLink. Nothing to wire. OpenOCD's interface is CMSIS-DAP.
+Let's apply all of this to three targets and see what each one needs.
 
-**A bare Cortex-M0+ on your own PCB, 1.8 V I/O.** You need a probe whose I/O follows VTref down to 1.8 V. Check the probe's specification for its supported target voltage range; several low-cost probes are fixed at 3.3 V and must not be used here. Route a 10-pin header with GND, VTref, SWCLK, SWDIO and nRESET.
+**A MAX78000FTHR on your desk.** Use the on-board DAPLink. There's nothing to wire. When you get to OpenOCD, the interface you'll tell it about is CMSIS-DAP.
 
-**An ESP32-C3 module on a breadboard.** Wire a USB connector to GPIO18 (D−) and GPIO19 (D+) and you have console, flashing and JTAG with no probe at all. If the application reconfigures those two pins, the connection is lost until the next reset into download mode.`,
+**A bare Cortex-M0+ on your own PCB, 1.8 V I/O.** Here the voltage decides it. You need a probe whose I/O follows VTref down to 1.8 V, so check the probe's specification for its supported target voltage range. Several low-cost probes are fixed at 3.3 V and must not be used here. On the board, route a 10-pin header with GND, VTref, SWCLK, SWDIO and nRESET.
+
+**An ESP32-C3 module on a breadboard.** Wire a USB connector to GPIO18 (D−) and GPIO19 (D+), and you have console, flashing and JTAG with no probe at all. One caution: if the application reconfigures those two pins, the connection is lost until the next reset into download mode.`,
       {
         t: 'predict',
         q: "A board has an on-board DAPLink probe. You connect an external J-Link to the same target's SWD header and leave the board's USB plugged in. Both probes are idle. What is the likely result when the J-Link tries to connect?",
         choices: [
           {
             t: 'It works normally, because an idle probe does not drive anything',
-            why: 'Whether an idle probe releases the lines depends on the probe and its firmware. Many keep driving SWCLK and reset, so "idle" cannot be assumed to mean "disconnected".',
+            why: 'Whether an idle probe lets go of the lines depends on the probe and its firmware. Many keep driving SWCLK and reset, so you can\'t assume "idle" means "disconnected".',
           },
           {
             t: 'A flaky or failed connection: two probes may be driving the same lines',
             ok: true,
-            why: 'Two outputs on SWCLK, SWDIO or reset contend. Boards that support an external probe provide jumpers or solder bridges to isolate the on-board one.',
+            why: 'Two outputs on SWCLK, SWDIO or reset fight each other. Boards that support an external probe give you jumpers or solder bridges to isolate the on-board one.',
           },
           {
             t: 'The target is damaged immediately, because two outputs are shorted',
-            why: 'Contention between two logic outputs at the same voltage is bad practice and causes malfunctions, but it rarely destroys anything at once. The realistic symptom is a flaky connection.',
+            why: "Contention between two logic outputs at the same voltage is bad practice and causes malfunctions, but it rarely destroys anything at once. What you'd realistically see is a connection that misbehaves.",
           },
         ],
-        reveal: `Check the board's schematic or user guide for how to disconnect the on-board probe (jumpers, a "debug out" mode, or cutting solder bridges). The same reasoning applies to the UART: an on-board USB serial bridge drives the target's RX pin, so an external adapter on that pin fights it.`,
+        reveal: `Check the board's schematic or user guide for how to disconnect the on-board probe. It might be jumpers, a "debug out" mode, or solder bridges you cut.
+
+The same reasoning applies to the UART. An on-board USB serial bridge drives the target's RX pin, so an external adapter on that pin fights it.`,
       },
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Powering the target from two places',
-        md: `Some probes have a pin that supplies 3.3 V or 5 V to the target. If the target has its own supply and you connect that pin as well, you have joined two supplies, the same mistake as connecting VCC on a UART adapter. Wire **VTref**, which is a sense input, and leave any supply output unconnected unless the probe is meant to be the target's only power source.`,
+        md: `Some probes have a pin that supplies 3.3 V or 5 V to the target. If the target has its own supply and you connect that pin as well, you've joined two supplies together. It's the same mistake as connecting VCC on a UART adapter.
+
+Wire **VTref**, which is a sense input, and leave any supply output unconnected unless the probe is meant to be the target's only power source.`,
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Why prefer the on-board probe while learning?',
-        md: `It is already wired correctly, at the right voltage, with reset connected, and the vendor's documentation and configuration files assume it. Every one of those is a thing that can go wrong with an external probe. Move to an external probe when you design your own board, need more speed or trace, or need to debug a target with no probe of its own.`,
+        md: `The on-board probe is already wired correctly, at the right voltage, with reset connected, and the vendor's documentation and configuration files assume you're using it. Each of those is something that can go wrong with an external probe, and while you're learning you want fewer things that can go wrong.
+
+Move to an external probe when you design your own board, when you need more speed or trace, or when you need to debug a target that has no probe of its own.`,
       },
       {
         t: 'exercise',
         prompt: `You must debug a custom board with a Cortex-M4 whose I/O runs at 1.8 V. The firmware reconfigures SWDIO as a GPIO 2 ms after reset. You have a CMSIS-DAP probe that supports 1.65–5.5 V targets. List the **five** connections you need between probe and board, and say which one makes it possible to get in despite the pin remap.`,
         hints: [
-          'Two wires carry SWD itself. One is the reference for all of them.',
-          'The probe needs to know the target runs at 1.8 V.',
-          'To beat a 2 ms window you need control of the chip before its firmware starts.',
+          'Start counting with the obvious ones. Two wires carry SWD itself, and one more is the reference that every signal is measured against.',
+          'The probe has to be told that the target runs at 1.8 V. Which connection does that?',
+          "You can't beat a 2 ms window by hand. You need control of the chip before its firmware starts running.",
         ],
         answer: {
           type: 'text',
           accept: ['[Rr][Ee][Ss][Ee][Tt]', '[Nn][Rr][Ss][Tt]', '[Ss][Rr][Ss][Tt]'],
           nudge: 'Which signal lets the probe hold the chip still while it connects?',
         },
-        solution: `GND, VTref (to the 1.8 V I/O rail), SWCLK, SWDIO and **nRESET**. The reset line is the one that defeats the remap: the probe asserts reset, begins the SWD connection, sets the core to halt on reset, and releases the line. The core stops at the first instruction, before the code that reconfigures the pin. Without nRESET you would have to win a 2 ms race by hand.`,
+        solution: `The five connections are GND, VTref (to the 1.8 V I/O rail), SWCLK, SWDIO and **nRESET**.
+
+The reset line is the one that defeats the remap. Here's the sequence: the probe asserts reset, begins the SWD connection, sets the core to halt on reset, and releases the line. The core stops at the first instruction, which is before the code that reconfigures the pin. Without nRESET you would have to win a 2 ms race by hand.`,
       },
-      `## Harder application: when the probe is the thing that is broken
+      `## When the probe itself is the thing that's broken
 
-Given: a development board is plugged in and the debug tool reports "no probe found". Before touching the target, divide the problem as you would any other:
+Here's a situation you'll meet sooner or later: a development board is plugged in and the debug tool reports "no probe found". The message doesn't say where the fault is, so before you touch the target, divide the problem up the way you would any other. Start at the computer and work outwards:
 
-1. **Does USB see the probe?** \`lsusb\` on Linux, Device Manager on Windows. Nothing listed means cable (many USB cables are charge-only), port or the probe's own firmware.
-2. **Does the OS let your user open it?** On Linux a probe typically needs a udev rule. OpenOCD ships a rules file for the probes it supports; "LIBUSB_ERROR_ACCESS" is this problem.
-3. **Is another program holding it?** An IDE, a second OpenOCD, or a vendor flashing tool still open.
+1. **Does USB see the probe?** Use \`lsusb\` on Linux or Device Manager on Windows. If nothing is listed, the fault is the cable (many USB cables are charge-only), the port, or the probe's own firmware.
+2. **Does the OS let your user open it?** On Linux a probe typically needs a udev rule. OpenOCD ships a rules file for the probes it supports. If you see "LIBUSB_ERROR_ACCESS", this is the problem.
+3. **Is another program holding it?** Look for an IDE, a second OpenOCD, or a vendor flashing tool that's still open.
 4. **Is the probe's firmware what the tool expects?** On-board probes can sometimes be reflashed between firmwares (for example DAPLink and a vendor's own), and the tool must match.
-5. Only now: **is the target answering?** That is the wiring, power and reset checklist from the previous lesson.
+5. Only now: **is the target answering?** That's the wiring, power and reset checklist from the previous lesson.
 
-Write down which step failed. "It doesn't connect" is five different problems with five different fixes.`,
+Write down which step failed. "It doesn't connect" is five different problems with five different fixes, and you can only pick the right fix once you know which of the five you have.`,
       {
         t: 'refs',
         items: [
@@ -588,15 +621,15 @@ Write down which step failed. "It doesn't connect" is five different problems wi
           {
             t: 'In the host software and its target configuration',
             ok: true,
-            why: "The probe generates waveforms. The host software knows the chip's debug registers and decides what to shift.",
+            why: "The probe only generates waveforms. It's the host software that knows the chip's debug registers and decides what to shift.",
           },
           {
             t: 'In the probe hardware, which stores a table of supported chips',
-            why: 'A generic probe works with thousands of chips it has never heard of, because it only converts USB commands into pin activity.',
+            why: "A generic probe works with thousands of chips it has never heard of. It can do that because all it does is convert USB commands into pin activity.",
           },
           {
             t: "In the firmware being debugged, which answers the probe's requests",
-            why: 'Debugging must work when the firmware is broken or absent, so it cannot depend on it.',
+            why: "Debugging has to work when the firmware is broken or missing, so it can't depend on the firmware.",
           },
         ],
       },
@@ -607,15 +640,15 @@ Write down which step failed. "It doesn't connect" is five different problems wi
           {
             t: 'The USB protocol between host software and a debug probe',
             ok: true,
-            why: 'Any host tool that speaks CMSIS-DAP can use any probe that implements it, whoever made either.',
+            why: 'Any host tool that speaks CMSIS-DAP can use any probe that implements it, whoever made the tool or the probe.',
           },
           {
             t: 'The pinout and pin pitch of the debug connector on the target board',
-            why: 'Connector pinouts are defined separately. CMSIS-DAP is about the host-to-probe conversation.',
+            why: 'Connector pinouts are defined separately. CMSIS-DAP covers the conversation between the host and the probe.',
           },
           {
             t: 'The file format that firmware images are distributed in',
-            why: 'File formats such as ELF and HEX are unrelated to how a probe is commanded.',
+            why: 'File formats such as ELF and HEX have nothing to do with how a probe is commanded.',
           },
         ],
       },
@@ -626,15 +659,15 @@ Write down which step failed. "It doesn't connect" is five different problems wi
           {
             t: "The MAX32625PICO adapter's firmware, over its debug connection",
             ok: true,
-            why: 'The drive is presented by the adapter. Its firmware turns a file write into debug-port flash operations.',
+            why: "The adapter is what presents the drive. When you write a file to it, the adapter's firmware turns that into flash operations through the debug port.",
           },
           {
             t: 'A bootloader inside the MAX78000 that reads the USB drive',
-            why: 'The target is not on USB at all here. The drive belongs to the separate adapter chip.',
+            why: "In this setup the target isn't on USB at all. The drive belongs to the separate adapter chip.",
           },
           {
             t: "The host computer's file system driver, which knows the target's flash layout",
-            why: 'The host only writes a file to what it believes is a disk. It has no knowledge of the target.',
+            why: 'The host only writes a file to what it believes is a disk. It knows nothing about the target.',
           },
         ],
       },
@@ -645,15 +678,15 @@ Write down which step failed. "It doesn't connect" is five different problems wi
           {
             t: "USB is lost: those pins are the controller's D− and D+",
             ok: true,
-            why: 'The built-in controller needs its two USB pins. Repurposing them disconnects both console and JTAG until the chip is reset into a state where they are USB again.',
+            why: "The built-in controller needs its two USB pins. If you repurpose them, you disconnect both console and JTAG until the chip is reset into a state where they're USB again.",
           },
           {
             t: 'None, because the JTAG logic uses separate internal wiring',
-            why: 'The JTAG logic is internal, but its only route to the host is through those two USB pins.',
+            why: 'The JTAG logic is internal, but its only route out to the host is through those two USB pins.',
           },
           {
             t: 'Only the serial console is lost; JTAG continues on the same cable',
-            why: 'Console and JTAG share one USB device on the same pair of pins. They go together.',
+            why: 'Console and JTAG are one USB device on the same pair of pins, so you lose them together.',
           },
         ],
       },
@@ -664,15 +697,15 @@ Write down which step failed. "It doesn't connect" is five different problems wi
           {
             t: '3.3 V is driven into 1.8 V pins, beyond their rating',
             ok: true,
-            why: 'Over-voltage on an input forward-biases its protection structure and can damage the pin or raise the rail.',
+            why: "Too much voltage on an input forward-biases the pin's protection structure, and that can damage the pin or raise the rail.",
           },
           {
             t: 'The connection will just be slower, because the edges take longer',
-            why: "Speed is not the issue. The issue is the absolute maximum voltage on the target's pins.",
+            why: "Speed isn't what's at stake here. What matters is the absolute maximum voltage the target's pins are rated for.",
           },
           {
             t: 'Nothing, because VTref adapts any probe automatically',
-            why: 'VTref only helps on probes designed to follow it. A fixed-voltage probe ignores it.',
+            why: 'VTref only helps on probes that were designed to follow it. A fixed-voltage probe ignores it.',
           },
         ],
       },
@@ -685,19 +718,21 @@ Write down which step failed. "It doesn't connect" is five different problems wi
     title: 'OpenOCD: from USB probe to a debug server',
     minutes: 50,
     summary:
-      'Interface, target and board files, the three servers, and the commands that halt, read memory and program flash.',
+      "How you tell OpenOCD about your probe and chip with interface, target and board files, what its three servers are for, and the commands that halt the core, read memory and program flash.",
     skills: ['dbg-openocd-run'],
     blocks: [
       `## What OpenOCD is for
 
-**OpenOCD** (Open On-Chip Debugger) is the common open-source program that sits between GDB and a debug probe. GDB understands C, symbols and stack frames, and knows nothing about SWD, flash controllers or the probe. The probe knows nothing about C. OpenOCD speaks GDB's remote protocol on one side and drives the probe on the other, and it knows the chip well enough to halt it and to erase and write its flash.
+You now have a probe wired to a chip. The debugger you'll use is GDB, and there's a gap between the two. GDB understands C, symbols and stack frames, and it knows nothing about SWD, flash controllers or the probe. The probe, as you saw in the last lesson, knows nothing about C.
 
-The price of its flexibility is configuration: you must tell it which probe, which transport and which chip.`,
-      `## Theory
+**OpenOCD** (Open On-Chip Debugger) is the common open-source program that fills that gap. On one side it speaks GDB's remote protocol. On the other it drives the probe. And it knows the chip well enough to halt it and to erase and write its flash.
+
+OpenOCD works with many probes and many chips, and you pay for that flexibility in configuration: you must tell it which probe, which transport and which chip.`,
+      `## How you configure OpenOCD and talk to it
 
 ### Three kinds of configuration file
 
-OpenOCD is configured with Tcl scripts, loaded with \`-f\`, searched for under its \`scripts\` directory.
+OpenOCD is configured with scripts written in a language called Tcl. You load each one with \`-f\`, and OpenOCD searches for them under its \`scripts\` directory. They come in three kinds, one directory each:
 
 | Directory | Describes | Example |
 |---|---|---|
@@ -705,11 +740,11 @@ OpenOCD is configured with Tcl scripts, loaded with \`-f\`, searched for under i
 | \`target/\` | The **chip**: its TAPs or DAP, the core type, RAM work area, flash driver | \`target/ti/mspm0.cfg\` |
 | \`board/\` | A **specific board**: includes the right interface and target files and adds reset wiring and quirks | \`board/ti/mspm0-launchpad.cfg\` |
 
-Use a board file if one exists. Otherwise give an interface file and then a target file, in that order.
+If a board file exists for your hardware, use it, because it already picks the right interface and target files for you. Otherwise give an interface file and then a target file, in that order.
 
 ### Three servers
 
-Once running, OpenOCD listens on three TCP ports (the defaults, each configurable):
+OpenOCD doesn't do its work and exit. Once it's running, it stays up and waits for other programs to connect to it. It listens on three TCP ports (these are the defaults, and each one is configurable):
 
 | Port | Server | For |
 |---|---|---|
@@ -717,9 +752,11 @@ Once running, OpenOCD listens on three TCP ports (the defaults, each configurabl
 | **4444** | Telnet command line | Typing OpenOCD commands by hand |
 | **6666** | Tcl RPC | Scripts and tools sending commands programmatically |
 
-OpenOCD keeps running in its terminal and prints a log. That log is your first diagnostic: read it before reading anything else.
+While those servers wait, OpenOCD keeps running in its terminal and prints a log. That log is your first diagnostic. When something goes wrong, read it before you read anything else.
 
 ### Commands worth knowing
+
+These are the commands you'll type on the telnet port, or send from GDB as you'll see later. You don't need them all at once, but it helps to know what's available:
 
 | Command | Effect |
 |---|---|
@@ -738,26 +775,38 @@ OpenOCD keeps running in its terminal and prints a log. That log is your first d
 | \`adapter speed kHz\` | Set the debug clock |
 | \`transport select swd\` | Choose SWD or JTAG, before \`init\` |
 
-\`mdw\` and \`mww\` read and write **any** address the debug port can reach: RAM, flash, and peripheral registers. Reading a peripheral register can have side effects (a UART data register pops a byte; some status flags clear on read), exactly as it would from code.`,
+One thing about \`mdw\` and \`mww\` deserves care. They read and write **any** address the debug port can reach: RAM, flash, and peripheral registers.
+
+For peripheral registers, that means a read can have side effects, exactly as it would if your code did the read. A UART data register pops a byte when it's read, and some status flags clear on read. The peripheral can't tell your debugger's read from the firmware's.`,
       {
         t: 'callout',
         kind: 'why',
         title: 'Why reset halt?',
-        md: `Attaching to a running program shows you wherever it happens to be, with peripherals in an unknown state. \`reset halt\` gives you a defined starting point: the core stopped at its reset vector, nothing initialised. Flash programming is done from this state because the code that would otherwise be running might disable the debug pins, enter a low-power mode, or be overwritten while executing.`,
-      },
-      `## On real hardware: three platforms, three OpenOCD builds
+        md: `If you attach to a running program, you see wherever it happens to be at that moment, with the peripherals in an unknown state. \`reset halt\` gives you a defined starting point instead: the core is stopped at its reset vector and nothing has been initialised.
 
-OpenOCD exists as the upstream project and as vendor forks that carry support not yet (or never) merged upstream. Using the wrong build is a common reason for "unknown target" errors.
+Flash programming is done from this state for a related reason. The code that would otherwise be running might disable the debug pins, enter a low-power mode, or be overwritten while it's executing.`,
+      },
+      `## Three platforms, three OpenOCD builds
+
+Before you run OpenOCD on real hardware, you need to know that "OpenOCD" isn't one program. There's the **upstream** project, which is the main open-source one, and there are vendor **forks**: copies maintained by a chip vendor that carry support not yet (or never) merged upstream.
+
+Using the wrong build is a common reason for "unknown target" errors. So for each course platform, the first question is which build to use.
 
 ### MSPM0L2228: upstream OpenOCD
 
-Upstream OpenOCD contains a flash driver for the MSPM0L and MSPM0G families, with part-table entries for the MSPM0L2228, and a LaunchPad board file that uses the XDS110 interface. For the 2026 eCTF board (MSP-LITO-L2228 with an external XDS110) the 2026 rules give the two-file form, \`-f interface/xds110.cfg -f target/ti/mspm0.cfg\`, say a recent pre-release OpenOCD is needed, and document OpenOCD for **debugging only**. Flashing in that competition is not done with OpenOCD: the bootloader is installed with UniFlash, the board is put in update mode by holding S2 (PB21) during reset (LED D1 on PB14 flashes red), and firmware is loaded with \`uvx ectf hw <port> flash ...\`. The one-shot \`program\` line below is the general OpenOCD mechanism for a board with no bootloader in the way, such as a LaunchPad you are using alone; on a board that carries the eCTF bootloader it would overwrite that bootloader.`,
+Upstream OpenOCD contains a flash driver for the MSPM0L and MSPM0G families, with part-table entries for the MSPM0L2228, and a LaunchPad board file that uses the XDS110 interface.
+
+For the 2026 eCTF board (MSP-LITO-L2228 with an external XDS110), the 2026 rules give the two-file form, \`-f interface/xds110.cfg -f target/ti/mspm0.cfg\`. They say a recent pre-release OpenOCD is needed, and they document OpenOCD for **debugging only**.
+
+Flashing in that competition is not done with OpenOCD. The bootloader is installed with UniFlash, the board is put in update mode by holding S2 (PB21) during reset (LED D1 on PB14 flashes red), and firmware is loaded with \`uvx ectf hw <port> flash ...\`.
+
+Keep that in mind when you read the second command below. The one-shot \`program\` line is the general OpenOCD mechanism for a board with no bootloader in the way, such as a LaunchPad you're using alone. On a board that carries the eCTF bootloader, it would overwrite that bootloader.`,
       {
         t: 'code',
         lang: 'sh',
         status: 'reviewed',
         caption:
-          'MSPM0 with an XDS110, upstream OpenOCD. Written against the files in the OpenOCD repository and the 2026 eCTF rules; not run on a board here. Requires an OpenOCD build recent enough to include the mspm0 driver.',
+          'MSPM0 with an XDS110, using upstream OpenOCD. These commands were written against the files in the OpenOCD repository and the 2026 eCTF rules, and were not run on a board here. You need an OpenOCD build recent enough to include the mspm0 driver.',
         code: String.raw`openocd -f board/ti/mspm0-launchpad.cfg
 
 # One-shot programming without an interactive session (not the eCTF flashing path):
@@ -765,46 +814,48 @@ openocd -f board/ti/mspm0-launchpad.cfg -c "program hsm.elf verify reset exit"`,
         explain: [
           {
             lines: '1',
-            md: 'The board file pulls in `interface/xds110.cfg` and `target/ti/mspm0.cfg`, the same two files the 2026 eCTF rules name directly for an external XDS110. OpenOCD then waits for GDB on 3333 and telnet on 4444.',
+            md: 'The board file pulls in `interface/xds110.cfg` and `target/ti/mspm0.cfg`. Those are the same two files the 2026 eCTF rules name directly for an external XDS110. Once it has connected, OpenOCD waits for GDB on port 3333 and telnet on port 4444.',
           },
           {
             lines: '4',
-            md: '`-c` runs a command after the configuration. `program` halts the chip, erases and writes the loadable segments of the ELF at the addresses in the file, reads them back to verify, resets and exits.',
+            md: '`-c` runs a command after the configuration has loaded. Here the command is `program`, which does the whole job in one go: it halts the chip, erases and writes the loadable segments of the ELF at the addresses given in the file, reads them back to verify, resets and exits.',
           },
         ],
       },
       `### MAX78000: the MSDK's OpenOCD
 
-Analog Devices ships its own OpenOCD build as part of the MSDK toolchain, with the MAX78000 target file. The 2024 eCTF reference environment likewise packaged a custom Analog Devices OpenOCD. Use that build; do not expect a distribution's stock OpenOCD to know the part.`,
+The MAX78000 is a case where you need the vendor's build. Analog Devices ships its own OpenOCD as part of the MSDK toolchain, and it comes with the MAX78000 target file. The 2024 eCTF reference environment likewise packaged a custom Analog Devices OpenOCD.
+
+Use that build. Don't expect the stock OpenOCD from your Linux distribution to know the part.`,
       {
         t: 'code',
         lang: 'sh',
         status: 'reviewed',
         caption:
-          'MAX78000FTHR through its on-board DAPLink, using the OpenOCD installed with the MSDK. Paths and file names follow the MSDK user guide; confirm them against your installation.',
+          'MAX78000FTHR through its on-board DAPLink, using the OpenOCD installed with the MSDK. The paths and file names follow the MSDK user guide, so confirm them against your own installation.',
         code: String.raw`# MAXIM_PATH points at the MSDK installation
 openocd -s "$MAXIM_PATH/Tools/OpenOCD/scripts" \
         -f interface/cmsis-dap.cfg -f target/max78000.cfg`,
         explain: [
           {
             lines: '2',
-            md: '`-s` adds a script search directory, so the interface and target files are taken from the MSDK and match the binary.',
+            md: '`-s` adds a directory to search for scripts. That way the interface and target files come from the MSDK, so they match the OpenOCD binary you are running.',
           },
           {
             lines: '3',
-            md: 'The on-board MAX32625PICO is a CMSIS-DAP probe. The target file describes the Arm core; the RISC-V core is reached through a separate JTAG port and is a separate setup.',
+            md: 'The on-board MAX32625PICO is a CMSIS-DAP probe, which is why the interface file is `cmsis-dap.cfg`. The target file describes the Arm core. The RISC-V core is reached through a separate JTAG port and needs a separate setup.',
           },
         ],
       },
       `### ESP32 family: Espressif's OpenOCD
 
-Espressif maintains a fork (\`openocd-esp32\`) that is installed with the ESP-IDF tools, and \`idf.py\` knows how to start it for the configured target.`,
+Espressif also maintains a fork, called \`openocd-esp32\`. It's installed with the ESP-IDF tools, and \`idf.py\` knows how to start it for whichever target your project is configured for. So you can either let \`idf.py\` run it for you or run it directly, and the block below shows both.`,
       {
         t: 'code',
         lang: 'sh',
         status: 'reviewed',
         caption:
-          'ESP-IDF wrappers and the equivalent direct invocations. Command and file names checked against the ESP-IDF v6.1 tree (tools/idf_py_actions/debug_ext.py and docs/en/api-guides/jtag-debugging); not run on a board here.',
+          'The ESP-IDF wrappers and the equivalent direct invocations. The command and file names were checked against the ESP-IDF v6.1 tree (tools/idf_py_actions/debug_ext.py and docs/en/api-guides/jtag-debugging), and were not run on a board here.',
         code: String.raw`idf.py openocd                 # start Espressif's OpenOCD with the default config for the project's target
 idf.py openocd gdb             # ...and a GDB session connected to it
 idf.py openocd gdbtui          # ...with GDB's text UI
@@ -818,30 +869,33 @@ openocd -f interface/ftdi/esp_ftdi.cfg -f target/esp32.cfg   # original ESP32 + 
         explain: [
           {
             lines: '1-3',
-            md: "`idf.py openocd` runs OpenOCD in the background with a default board file for the project's target (`board/esp32-wrover-kit-3.3v.cfg` for the original ESP32, `board/esp32s3-builtin.cfg` for the S3, `board/esp32c3-builtin.cfg` for the C3) and prints the arguments it chose. `gdb` and `gdbtui` start the target's GDB with the project ELF and a generated init file.",
+            md: "`idf.py openocd` runs OpenOCD in the background with a default board file for the project's target (`board/esp32-wrover-kit-3.3v.cfg` for the original ESP32, `board/esp32s3-builtin.cfg` for the S3, `board/esp32c3-builtin.cfg` for the C3), and it prints the arguments it chose so you can see them. Adding `gdb` or `gdbtui` also starts the target's GDB with the project ELF and a generated init file.",
           },
           {
             lines: '4',
-            md: 'The default only suits one board per chip. For anything else pass your own arguments with `--openocd-commands`, or set the `OPENOCD_COMMANDS` environment variable. `idf.py` moves background actions such as `openocd` to the front, so the order on the command line does not matter.',
+            md: "The default only suits one board per chip. If yours is a different one, pass your own arguments with `--openocd-commands`, or set the `OPENOCD_COMMANDS` environment variable. You don't have to worry about the order on the command line, because `idf.py` moves background actions such as `openocd` to the front.",
           },
           {
             lines: '7-8',
-            md: 'The "builtin" board files select the on-chip USB JTAG adapter. Nothing but a USB cable to the chip\'s USB pins is required.',
+            md: 'The "builtin" board files select the on-chip USB JTAG adapter. All you need is a USB cable to the chip\'s USB pins.',
           },
           {
             lines: '9-10',
-            md: "For the original ESP32 the probe is an FT2232H wired to GPIO12–15. A `board/` file names a whole kit. `interface/ftdi/esp_ftdi.cfg` is the adapter file Espressif documents for the ESP-WROVER-KIT and ESP-Prog, combined here with the chip's `target/` file.",
+            md: "For the original ESP32 the probe is an FT2232H wired to GPIO12 to GPIO15. These two lines show the two ways to describe that. A `board/` file names a whole kit. `interface/ftdi/esp_ftdi.cfg` is the adapter file Espressif documents for the ESP-WROVER-KIT and ESP-Prog, and here it is combined with the chip's `target/` file.",
           },
         ],
       },
       `## Worked example: a session over telnet
 
-With OpenOCD running against a Cortex-M4 target, open a second terminal. The transcript below is illustrative of what you should see; the addresses are for a part with flash at \`0x1000_0000\`.`,
+Let's use the telnet port to see those commands at work. With OpenOCD running against a Cortex-M4 target, open a second terminal and connect to port 4444.
+
+The transcript below is illustrative of what you should see. The addresses are for a part with flash at \`0x1000_0000\`. Read it line by line with the notes underneath, because each reply tells you something about how a Cortex-M starts up.`,
       {
         t: 'code',
         lang: 'text',
         status: 'pseudo',
-        caption: 'An OpenOCD telnet session, annotated. Illustrative: exact messages vary by version and target.',
+        caption:
+          'An annotated OpenOCD telnet session. This is illustrative: the exact messages vary by version and target.',
         code: String.raw`$ telnet localhost 4444
 > reset halt
 [max78000.cpu] halted due to debug-request, current mode: Thread
@@ -856,15 +910,15 @@ pc (/32): 0x10000228
         explain: [
           {
             lines: '2-4',
-            md: 'The core is stopped at the reset handler. `msp` already holds the initial stack pointer and `pc` the reset vector with its low bit cleared.',
+            md: 'The core is stopped at the reset handler, before it has executed anything. Even so, `msp` already holds the initial stack pointer and `pc` holds the reset vector with its low bit cleared. The next command shows where those two values came from.',
           },
           {
             lines: '5-6',
-            md: 'The first two words of the vector table: initial stack pointer `0x20020000` (top of a 128 KB RAM at `0x20000000`) and reset vector `0x10000229`. The odd low bit marks Thumb code; the handler is at `0x10000228`, which is what `pc` shows.',
+            md: 'These are the first two words of the vector table. The first is the initial stack pointer, `0x20020000` (the top of a 128 KB RAM at `0x20000000`). The second is the reset vector, `0x10000229`. Its odd low bit marks Thumb code, so the handler itself is at `0x10000228`, and that is what `pc` shows.',
           },
           {
             lines: '7-8',
-            md: '`0xE000ED00` is the CPUID register in the System Control Block. `0x410FC241` decodes as implementer `0x41` (Arm), part number `0xC24` (Cortex-M4). This is how a tool confirms what core it is talking to.',
+            md: '`0xE000ED00` is the CPUID register in the System Control Block. The value `0x410FC241` decodes as implementer `0x41` (Arm) and part number `0xC24` (Cortex-M4). This is how a tool confirms what core it is talking to.',
           },
         ],
       },
@@ -874,19 +928,23 @@ pc (/32): 0x10000228
         choices: [
           {
             t: 'An error, because memory can only be read while halted',
-            why: "That is true of the core's own registers, which live inside the processor. Memory is reached through the MEM-AP, a separate bus master.",
+            why: "That's true of the core's own registers, which live inside the processor. Memory is different: it's reached through the MEM-AP, which is a separate bus master.",
           },
           {
             t: 'The four words are displayed, read while the program keeps on running',
             ok: true,
-            why: "The MEM-AP accesses the bus independently of the core. Reads are interleaved with the program's own accesses.",
+            why: "The MEM-AP accesses the bus independently of the core. Its reads are interleaved with the program's own accesses.",
           },
           {
             t: 'The target halts, the words are read, and it resumes automatically',
-            why: 'OpenOCD does not halt a Cortex-M core for a plain memory read. The debug architecture was designed so that it need not.',
+            why: "OpenOCD doesn't halt a Cortex-M core for a plain memory read. The debug architecture was designed so that it doesn't have to.",
           },
         ],
-        reveal: `Reading memory on a running Cortex-M is normal and useful: you can watch a variable change without stopping the control loop. The values are a snapshot of an instant, so multi-word structures can be caught half-updated. Core registers (\`reg\`) are different: they require the core to be halted.`,
+        reveal: `Reading memory on a running Cortex-M is normal, and it's useful: you can watch a variable change without stopping the control loop.
+
+There's one thing to watch for. The values are a snapshot of one instant, so a structure that spans several words can be caught half-updated.
+
+Core registers (\`reg\`) are different. They require the core to be halted.`,
       },
       {
         t: 'callout',

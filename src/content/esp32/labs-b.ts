@@ -4186,39 +4186,62 @@ What if two tasks really must share something, such as an I2C bus used by both a
       t: 'callout',
       kind: 'decision',
       title: 'Why the logic is kept apart from the hardware',
-      md: `In the skeleton, the file \`app_logic.c\` knows nothing about FreeRTOS, GPIO or Wi-Fi. It answers one question: given the current state and an event, what is the next state? Tasks only gather events and act on states. This costs a little indirection and buys three things: the decisions are tested on a PC in milliseconds, including faults that are awkward to produce on a bench; the behaviour is one function you can read from top to bottom; and changing the sensor or the display cannot break the alarm rules.`,
-    },
-    `### Hysteresis
+      md: `In the skeleton, the file \`app_logic.c\` knows nothing about FreeRTOS, GPIO or Wi-Fi. It answers one question: given the current state and an event, what is the next state? The tasks only gather events and act on states.
 
-A threshold with a single trip point chatters: a reading hovering at 30.0 °C with ±0.1 °C of noise would switch the alarm on and off several times a second. Hysteresis uses two points — on at the threshold, off only when the reading has fallen a margin below it — so that noise smaller than the margin cannot cause a transition. It is the same idea as the Schmitt trigger input from the electronics section, applied in software.
+This costs a little indirection, and it buys three things:
+
+- The decisions are tested on a PC in milliseconds, including faults that are awkward to produce on a bench.
+- The behaviour is one function you can read from top to bottom.
+- Changing the sensor or the display can't break the alarm rules.`,
+    },
+    `### Hysteresis: why the alarm needs two thresholds
+
+A threshold with a single trip point chatters. Picture a reading hovering at 30.0 °C with ±0.1 °C of noise: it would switch the alarm on and off several times a second.
+
+**Hysteresis** fixes that by using two points. The alarm goes on at the threshold, and goes off only when the reading has fallen a margin below it. Noise smaller than the margin then can't cause a transition.
+
+It's the same idea as the Schmitt trigger input from the electronics section, applied in software.
 
 ### Failing safe
 
-Decide, for each fault, which way the device should fail. A monitor that cannot read its sensor does not know whether conditions are safe. Showing the last good value hides the fault; the reference design enters a distinct FAULT state and says so. A corrupted state variable also leads to FAULT. Stored settings that fail validation are replaced by defaults, and that event is logged.`,
+For each fault, decide which way the device should fail.
+
+Take the sensor. A monitor that can't read its sensor doesn't know whether conditions are safe. Showing the last good value hides the fault, so the reference design enters a distinct FAULT state and says so.
+
+Two more cases are handled the same way. A corrupted state variable also leads to FAULT. Stored settings that fail validation are replaced by defaults, and that event is logged.`,
     {
       t: 'callout',
       kind: 'security',
       title: 'Security requirements are requirements',
-      md: `A device with a radio and stored settings has assets: the Wi-Fi credentials, the integrity of its readings, the settings that decide when it alarms. Write security requirements beside the functional ones and test them the same way. At minimum: no secrets in the repository; TLS with certificate verification for anything leaving the device; every input from the network, the button and storage validated before use; no unauthenticated way to change a setting over the network. If the device's alarm protects something, also ask what an attacker gains by silencing it.`,
+      md: `A device with a radio and stored settings has assets worth protecting: the Wi-Fi credentials, the integrity of its readings, and the settings that decide when it alarms. Write security requirements beside the functional ones, and test them the same way.
+
+At minimum:
+
+- no secrets in the repository,
+- TLS with certificate verification for anything leaving the device,
+- every input from the network, the button and storage validated before use,
+- no unauthenticated way to change a setting over the network.
+
+If the device's alarm protects something, also ask what an attacker gains by silencing it.`,
     },
     {
       t: 'widget',
       name: 'threat-model',
       props: { template: 'blank' },
       caption:
-        'Fill in assets, adversaries and entry points for your device. Export it to your notebook; it is part of the hand-in.',
+        'Fill in the assets, adversaries and entry points for your device. Then export it to your notebook, because it is part of the hand-in.',
     },
   ],
   diagram: [
     {
       t: 'figure',
       svg: p10Block,
-      caption: 'Block diagram of the reference design. Yours will differ; draw it before choosing pins.',
+      caption: 'The block diagram of the reference design. Yours will differ. Draw it before you choose pins.',
     },
     {
       t: 'ascii',
       caption:
-        'Pin budget for the reference design on an original ESP32 DevKit. Fill in the same table for your own device before placing a single wire.',
+        'The pin budget for the reference design on an original ESP32 DevKit. Fill in the same table for your own device before you place a single wire.',
       text: `
 GPIO   Dir   Function            Peripheral   Electrical notes                      Checked against
 ----   ---   -----------------   ----------   -----------------------------------   -------------------------
@@ -4243,7 +4266,7 @@ Display         0x__        module documentation (often selectable by a solder j
     {
       t: 'ascii',
       caption:
-        'Task and queue diagram of the skeleton. Each box is a task; each arrow is a queue carrying copies. No arrow means no communication.',
+        "The task and queue diagram of the skeleton. Each box is a task, and each arrow is a queue carrying copies. Where there's no arrow, there's no communication.",
       text: `
 sensor_task ──(app_msg_t: EV_SAMPLE / EV_SENSOR_ERROR)──┐
   owns: sensor                                          ▼
@@ -4265,50 +4288,58 @@ Rules
       t: 'figure',
       svg: p10States,
       caption:
-        'Alarm state machine of the reference design. From FAULT, a good sample leads to NORMAL or directly to ALARM, depending on its value (only the NORMAL arrow is drawn).',
+        'The alarm state machine of the reference design. From FAULT, a good sample leads to NORMAL or straight to ALARM, depending on its value (only the NORMAL arrow is drawn).',
     },
     {
       t: 'callout',
       kind: 'note',
       title: 'Adapting to other chips',
-      md: `The method is identical on the ESP32-S3, C3 and C6; the pin budget is not. Redo the table from that chip's GPIO page: strapping pins, flash pins, USB pins (GPIO19/20 on the S3, GPIO18/19 on the C3, GPIO12/13 on the C6) and the ADC-channel-to-GPIO map all differ. A pin table copied from another chip is the most common way to lose an evening.`,
+      md: `The method is identical on the ESP32-S3, C3 and C6. The pin budget isn't.
+
+Redo the table from that chip's GPIO page. The strapping pins, the flash pins, the USB pins (GPIO19/20 on the S3, GPIO18/19 on the C3, GPIO12/13 on the C6) and the ADC-channel-to-GPIO map all differ. A pin table copied from another chip is the most common way to lose an evening.`,
     },
   ],
   steps: [
     {
       title: 'Write the requirements',
       blocks: [
-        `Start a design document. Write 8 to 12 numbered functional requirements and 4 to 6 security requirements for **your** device. The requirements listed for this project further down are those of the reference design; use them as a model for the level of detail, and change them to describe what you are building.
+        `Start a design document. In it, write 8 to 12 numbered functional requirements and 4 to 6 security requirements for **your** device.
 
-For each requirement, write one line saying how you will test it. If you cannot think of a test, the requirement is not finished.`,
+The requirements listed for this project further down are those of the reference design. Use them as a model for the level of detail, and change them to describe what you're building.
+
+For each requirement, write one line saying how you'll test it. If you can't think of a test, the requirement isn't finished.`,
         {
           t: 'exercise',
           prompt: `Rewrite this requirement so that it can be tested: *"The alarm should be reliable and respond quickly."* Include at least one fault condition.`,
           hints: [
-            'Reliable against what? Name the conditions.',
-            'Quickly: put a number and a starting point on it.',
-            'What must the alarm do when the network is down or the sensor is missing?',
+            'Reliable against what? Name the conditions the alarm has to survive.',
+            '"Quickly" needs a number, and a starting point to measure that number from.',
+            'What must the alarm do when the network is down, or when the sensor is missing?',
           ],
-          solution: `One possible answer, as three requirements:
+          solution: `Here's one possible answer, written as three requirements:
 
 - *F-a.* When a reading at or above the threshold is taken, the alarm output is active within 500 ms of that reading.
 - *F-b.* The alarm behaviour of F-a is unaffected by the state of the Wi-Fi connection or the reporting server; tested with the access point switched off and with the server address unreachable.
 - *F-c.* If the sensor cannot be read for 3 consecutive attempts, the device enters a fault state within 5 s, shows a fault indication distinct from any reading, and does not display the last good value as current.
 
-Each has a number, a condition and an observation, so each can fail a test. "Reliable" was three different claims hiding in one word.`,
+Each one has a number, a condition and an observation, so each one can fail a test. The word "reliable" was hiding three different claims.`,
         },
       ],
     },
     {
       title: 'Draw the block diagram and choose the parts',
-      md: `Draw every part of the system as a box and every connection as a line labelled with its interface (I2C, GPIO, PWM, Wi-Fi) and voltage. Include power. For each part, open its datasheet and note: supply voltage range, interface and address, typical and peak current, and anything it needs externally (pull-ups, decoupling, a reset line).
+      md: `Draw every part of the system as a box, and every connection as a line labelled with its interface (I2C, GPIO, PWM, Wi-Fi) and its voltage. Include power.
 
-Check each connection with the three questions from project 7: is the high level high enough, is the low level low enough, and does anything exceed an absolute maximum? A 5 V display module on a 3.3 V I2C bus is a common trap: its pull-ups may go to 5 V.`,
+For each part, open its datasheet and note four things: the supply voltage range, the interface and address, the typical and peak current, and anything it needs externally (pull-ups, decoupling, a reset line).
+
+Then check each connection with the three questions from project 7. Is the high level high enough? Is the low level low enough? Does anything exceed an absolute maximum?
+
+One common trap is a 5 V display module on a 3.3 V I2C bus, because its pull-ups may go to 5 V.`,
     },
     {
       title: 'Make the pin budget',
       blocks: [
-        `Fill in the pin table for your design. For every signal, check it against the chip's restrictions and write what you checked in the last column.`,
+        `A **pin budget** is a table that assigns every signal in your design to a pin, before anything is built. Fill in the pin table for your design. For every signal, check the pin against the chip's restrictions, and write what you checked in the last column.`,
         {
           t: 'predict',
           q: "A learner's first pin budget for an original ESP32 puts the button on GPIO0, the buzzer on GPIO12, a second analog sensor on GPIO26 and the display's reset line on GPIO34. The device will use Wi-Fi. How many of these four choices are faulty?",
@@ -4316,30 +4347,32 @@ Check each connection with the three questions from project 7: is the high level
             {
               t: 'All four',
               ok: true,
-              why: 'GPIO0 is a strapping pin: a button held to ground at reset puts the chip in download mode. GPIO12 is a strapping pin too, and a load pulling it at reset can stop the module booting. GPIO26 is an ADC2 input, unusable for analog readings while Wi-Fi runs. GPIO34 is input-only and cannot drive a reset line. Each is found by reading one page of documentation, and none is visible in a quick bench test until it bites.',
+              why: "Take them one at a time. GPIO0 is a strapping pin, and a button held to ground at reset puts the chip in download mode. GPIO12 is a strapping pin too, and a load pulling it at reset can stop the module booting. GPIO26 is an ADC2 input, which can't be used for analog readings while Wi-Fi runs. GPIO34 is input-only, so it can't drive a reset line. You find each of these by reading one page of documentation, and none of them shows up in a quick bench test until it causes a failure.",
             },
             {
               t: 'Two: only the strapping pins are a problem',
-              why: 'The strapping pins are indeed wrong. Now check the direction capability of the pin chosen for an output, and which ADC unit the analog pin belongs to.',
+              why: "You're right that the strapping pins are wrong. Now check whether the pin chosen for an output can drive anything, and which ADC unit the analog pin belongs to.",
             },
             {
               t: 'One: only GPIO34, because it cannot be an output',
-              why: 'That one is real. Look also at what GPIO0 and GPIO12 do during reset, and at what else uses the ADC behind GPIO26.',
+              why: 'That one is a real fault. Look as well at what GPIO0 and GPIO12 do during reset, and at what else uses the ADC behind GPIO26.',
             },
             {
               t: 'None, since all are valid GPIO numbers',
-              why: 'Existing as a GPIO is not the same as being free. Several pins have duties at reset or hardware limits that the number alone does not show.',
+              why: "A pin can exist as a GPIO and still not be free. Several pins have duties at reset, or hardware limits, that the number alone doesn't show.",
             },
           ],
           reveal:
-            'Go through your own table with the same four questions: strapping? flash? input-only? ADC2 with Wi-Fi? Then one more: does anything on the board already use this pin (an on-board LED, a USB bridge)?',
+            'Go through your own table with the same four questions. Is it a strapping pin? Is it a flash pin? Is it input-only? Is it on ADC2 while Wi-Fi is in use? Then ask one more: does anything on the board already use this pin (an on-board LED, a USB bridge)?',
         },
       ],
     },
     {
       title: 'Estimate the power budget',
       blocks: [
-        `Make a table with one row per consumer and these columns: supply rail, typical current, peak current, duty (what fraction of the time it is in each condition), and the datasheet section the numbers came from. Do not use numbers from memory or from a web search; the point of the exercise is to find them in the primary source.
+        `The pin budget told you whether the signals fit. The power budget tells you whether the supply can feed everything at once.
+
+Make a table with one row per consumer and these columns: supply rail, typical current, peak current, duty (what fraction of the time it is in each condition), and the datasheet section the numbers came from. Do not use numbers from memory or from a web search. The point of the exercise is to find them in the primary source.
 
 \`\`\`
 Consumer         Rail   Typical   Peak     When the peak occurs        Source
@@ -4359,21 +4392,34 @@ Then answer three questions in writing:
 2. Is the total drawn from USB within what the port provides? A standard USB 2.0 port is specified for 500 mA.
 3. If this ran from a battery of capacity C mAh, how long would it last at the **average** current (typical currents weighted by duty)? What single change would extend that the most?
 
-Verify one number by measurement: put a multimeter in series with the 5 V supply, or use a USB power meter, and compare the average with your estimate. A meter will not show the short transmit peaks; that is what the datasheet figure and the bulk capacitor near the module are for.`,
+Finally, verify one number by measurement. Put a multimeter in series with the 5 V supply, or use a USB power meter, and compare the average with your estimate.
+
+A meter won't show the short transmit peaks. For those you rely on the datasheet figure, and the bulk capacitor near the module is there to supply them.`,
         {
           t: 'callout',
           kind: 'mistake',
           title: 'Powering the load from a GPIO',
-          md: `A GPIO is a signal, not a supply. A buzzer, a relay, a motor or a strip of LEDs must take its current from a rail through a transistor that the GPIO only controls, with a flyback diode across anything inductive. The ESP32 datasheet (v5.3, Table 5-3) gives typical figures of 40 mA sourcing and 28 mA sinking at maximum drive strength, and Table 5-1 a cumulative limit for all pins together; it gives no lower "recommended" figure. Those are what the pin can do, not what a design should ask of it: keeping each pin to a few milliamps is conservative practice, and anything more goes through a transistor.`,
+          md: `A GPIO is a signal, not a supply. A buzzer, a relay, a motor or a strip of LEDs must take its current from a rail, through a transistor that the GPIO only controls. Anything inductive also needs a flyback diode across it.
+
+What does the datasheet say a pin can do? The ESP32 datasheet (v5.3, Table 5-3) gives typical figures of 40 mA sourcing and 28 mA sinking at maximum drive strength, and Table 5-1 gives a cumulative limit for all pins together. It gives no lower "recommended" figure.
+
+Those figures are what the pin can do, not what a design should ask of it. Keeping each pin to a few milliamps is conservative practice, and anything more goes through a transistor.`,
         },
       ],
     },
     {
       title: 'Assign owners and draw the task diagram',
       blocks: [
-        `List every resource: each peripheral, each bus, each piece of state (current state, settings, latest reading). Give each exactly one owner task. Then draw the queues. For each queue decide: what type travels on it, how long it is, what the sender does when it is full, and whether old data should be kept (a normal queue) or replaced (\`xQueueOverwrite\` on a length-1 queue).
+        `This is where you apply the one-owner rule from the background section. List every resource: each peripheral, each bus, and each piece of state (current state, settings, latest reading). Give each one exactly one owner task.
 
-Fill in a task table:
+Then draw the queues. For each queue you have four things to decide:
+
+- what type travels on it,
+- how long it is,
+- what the sender does when it's full,
+- whether old data should be kept (a normal queue) or replaced (\`xQueueOverwrite\` on a length-1 queue).
+
+Then fill in a task table like this one:
 
 | Task | Priority | Blocks on | Period or deadline | Stack (measured) | Owns |
 |---|---|---|---|---|---|
@@ -4389,28 +4435,30 @@ Fill in a task table:
             {
               t: 'The display needs only the newest state, and overwriting never blocks the controller',
               ok: true,
-              why: 'With a normal queue, a slow display would either block the controller when the queue fills or fall seconds behind. A mailbox that holds only the latest value suits "show the current state".',
+              why: 'With a normal queue, a slow display would do one of two things: block the controller when the queue fills, or fall seconds behind. A mailbox that holds only the latest value is the right fit for "show the current state".',
             },
             {
               t: 'Because a length-1 queue uses less RAM than one holding eight copies of the view',
-              why: 'It does, slightly, but that is not the reason. Think about what happens to the alarm logic when the display stops reading.',
+              why: "It does use slightly less, but that isn't the reason. Think about what happens to the alarm logic when the display stops reading.",
             },
             {
               t: 'Because `xQueueSend` copies only scalar items and cannot carry a struct like `view_t`',
-              why: 'Any queue carries items of whatever size it was created with, structs included. The two calls differ in what they do when the queue is full.',
+              why: 'A queue carries items of whatever size it was created with, and that includes structs. Where the two calls differ is in what they do when the queue is full.',
             },
           ],
           reveal:
-            'The same reasoning does **not** apply to `s_events`: button presses and samples are events that must each be processed once, so that queue is a normal one, and the sender counts failures.',
+            'The same reasoning does **not** apply to `s_events`. Button presses and samples are events, and each one must be processed once. So that queue is a normal one, and the sender counts failures.',
         },
       ],
     },
     {
       title: 'Write and test the state machine on your PC',
       blocks: [
-        `Draw the state diagram for your device: every state, every event, every transition, and what the outputs are in each state. Then check it for completeness by making a table with states down the side and events across the top; every cell must say what happens, even if the answer is "nothing".
+        `Draw the state diagram for your device: every state, every event, every transition, and what the outputs are in each state.
 
-The reference design's logic follows. Adapt it to your device and extend the test until every cell of your table is exercised.`,
+How do you know the diagram is complete? Make a table with the states down the side and the events across the top. Every cell must say what happens, even if the answer is "nothing". An empty cell is a case you haven't thought about.
+
+The reference design's logic follows. Adapt it to your device, and extend the test until every cell of your table is exercised.`,
         {
           t: 'code',
           lang: 'c',
@@ -4505,23 +4553,23 @@ bool alarm_buzzer_on(alarm_state_t st) { return st == AL_ALARM; }`,
           explain: [
             {
               lines: '12-17',
-              md: 'Range checks on everything read from storage. Erased flash reads as all ones, which as an `int16_t` is −1 and as a `uint16_t` is 65535; the checks reject that pattern.',
+              md: 'These are range checks on everything read from storage. Erased flash reads as all ones. As an `int16_t` that is −1, and as a `uint16_t` it is 65535. The checks reject that pattern.',
             },
             {
               lines: '24',
-              md: 'A sensor error leads to FAULT from any state. Putting it before the `switch` means no state can forget to handle it.',
+              md: "A sensor error leads to FAULT from any state. Because the check comes before the `switch`, no state can forget to handle it.",
             },
             {
               lines: '31-34',
-              md: 'Hysteresis: the alarm switches on at the threshold and off only below `off_below`. Between the two, the state does not change.',
+              md: "This is the hysteresis. The alarm switches on at the threshold and switches off only below `off_below`. Between the two, the state doesn't change.",
             },
             {
               lines: '36-38',
-              md: 'SILENCED remembers that the user has acknowledged the alarm. It ends only when the condition has cleared, so a new excursion alarms again.',
+              md: 'SILENCED remembers that the user has acknowledged the alarm. It ends only when the condition has cleared, so if the reading climbs again later, the alarm sounds again.',
             },
             {
               lines: '45',
-              md: 'An impossible state value means memory was corrupted. The function returns FAULT instead of guessing.',
+              md: "A state value that shouldn't be possible means memory was corrupted. The function returns FAULT instead of guessing.",
             },
           ],
         },
@@ -4530,7 +4578,7 @@ bool alarm_buzzer_on(alarm_state_t st) { return st == AL_ALARM; }`,
           lang: 'c',
           status: 'host-tested',
           caption:
-            'app_logic_test.c — gcc -Wall -Wextra -std=c11 app_logic.c app_logic_test.c -o app_logic_test && ./app_logic_test',
+            'app_logic_test.c. Build and run it with: gcc -Wall -Wextra -std=c11 app_logic.c app_logic_test.c -o app_logic_test && ./app_logic_test',
           code: String.raw`/* Build: gcc -Wall -Wextra -std=c11 app_logic.c app_logic_test.c -o app_logic_test */
 #include "app_logic.h"
 #include <assert.h>
@@ -4576,21 +4624,27 @@ int main(void)
     return 0;
 }`,
         },
-        `You should see \`app_logic: all checks passed\`.`,
+        `You should see \`app_logic: all checks passed\`. Now check that you can predict the logic yourself.`,
         {
           t: 'exercise',
           prompt: `With the default settings (alarm at 30.0 °C, hysteresis 1.0 °C) the device is in ALARM. It then receives the samples 29.5, 29.1, 29.0, 28.9, 29.6, 30.0 in that order (values in °C). After which sample does it leave ALARM, and what state is it in at the end?`,
           hints: [
-            'Compute the switch-off point: threshold minus hysteresis.',
-            'The comparison in the code is `<`, not `<=`.',
-            'After it returns to NORMAL, which sample is at or above the threshold?',
+            'Start by working out the switch-off point, which is the threshold minus the hysteresis.',
+            'Look at the comparison in the code. It is `<`, not `<=`.',
+            'Once the device is back in NORMAL, which of the remaining samples is at or above the threshold?',
           ],
           answer: {
             type: 'text',
             accept: ['28\\.9.*alarm', 'fourth.*alarm', '4th.*alarm', '289.*alarm'],
             nudge: 'Give both parts: the sample at which it leaves ALARM, and the final state.',
           },
-          solution: `The switch-off point is 30.0 − 1.0 = 29.0 °C and the test is strictly less than. 29.5, 29.1 and 29.0 all leave it in ALARM (29.0 is not below 29.0). **28.9** returns it to NORMAL. 29.6 is below the threshold, so it stays NORMAL. 30.0 is at the threshold (\`>=\`), so it ends in **ALARM** again. Add exactly this sequence to the test file as a new case and confirm it.`,
+          solution: `The switch-off point is 30.0 − 1.0 = 29.0 °C, and the test is strictly less than. Let's go through the samples in order.
+
+29.5, 29.1 and 29.0 all leave it in ALARM, because 29.0 is not below 29.0. **28.9** returns it to NORMAL.
+
+29.6 is below the threshold, so it stays NORMAL. 30.0 is at the threshold (\`>=\`), so it ends in **ALARM** again.
+
+Add exactly this sequence to the test file as a new case and confirm it.`,
         },
       ],
     },
@@ -4598,12 +4652,12 @@ int main(void)
       title: 'Bring up the skeleton, then one peripheral at a time',
       blocks: [
         CMAKE_NOTE({ srcs: '"main.c" "app_logic.c"', req: 'nvs_flash esp_driver_gpio esp_driver_i2c esp_driver_ledc' }),
-        `Add further components (\`esp_wifi\`, \`esp_http_client\`, …) as you add the features that need them.`,
+        `That list covers the skeleton only. Add further components (\`esp_wifi\`, \`esp_http_client\`, …) as you add the features that need them.`,
         {
           t: 'code',
           lang: 'c',
           status: 'idf-built',
-          caption: 'main/main.c — a skeleton, not a finished design',
+          caption: 'main/main.c. This is a skeleton, not a finished design.',
           code: String.raw`/* Project 10 reference skeleton. It shows the SHAPE of the firmware:
  * who owns which peripheral, what flows through which queue, where the
  * state machine runs. Every TODO is a design decision that is yours. */
@@ -4741,14 +4795,16 @@ void app_main(void)
     xTaskCreate(display_task,    "display", 4096, NULL, 3, NULL);
 }`,
         },
-        `Flash the skeleton unchanged first. The sensor task has no sensor yet and reports an error every second, so you should see \`state=3 temp_c10=0 sensor=FAULT\` once a second: the pipeline from sensor task through controller to display task works, and the fault path is the first thing you have tested.
+        `Flash the skeleton unchanged first. The sensor task has no sensor yet, so it reports an error every second, and you should see \`state=3 temp_c10=0 sensor=FAULT\` once a second.
 
-Then integrate in this order, proving each stage before starting the next:
+That one line tells you two things. The pipeline from the sensor task through the controller to the display task works. And the fault path is the first thing you've tested.
 
-1. **A fake sensor.** Make \`sensor_task\` produce a slow ramp from 25.0 to 32.0 °C and back. You should see NORMAL → ALARM as the ramp crosses 30.0 and back to NORMAL below 29.0. The whole application now runs with no hardware attached.
-2. **The button.** Reuse the ISR, semaphore and debounce from project 9. You should see ALARM → SILENCED on a press during the alarm, and no effect in NORMAL.
+Then integrate in this order, and prove each stage before you start the next:
+
+1. **A fake sensor.** Make \`sensor_task\` produce a slow ramp from 25.0 to 32.0 °C and back. You should see NORMAL → ALARM as the ramp crosses 30.0, and a return to NORMAL below 29.0. The whole application now runs with no hardware attached.
+2. **The button.** Reuse the ISR, semaphore and debounce from project 9. You should see ALARM → SILENCED when you press during the alarm, and no effect in NORMAL.
 3. **The alarm output.** Drive it from \`alarm_buzzer_on(st)\` with LEDC. You should hear or see it only in ALARM.
-4. **The real sensor.** Scan the I2C bus first and confirm the address against the datasheet. Read the identification register if the part has one. Only then read measurements, and compare them with a second instrument.
+4. **The real sensor.** Scan the I2C bus first, and confirm the address against the datasheet. Read the identification register if the part has one. Only then read measurements, and compare them with a second instrument.
 5. **The display.** Start with one fixed string. Then draw from \`view_t\`.
 6. **Settings in NVS**, with a way to change them (step 8).
 7. **Wi-Fi reporting**, last, from project 8. Then switch the access point off and confirm that steps 1 to 6 are unaffected.`,
@@ -4756,39 +4812,49 @@ Then integrate in this order, proving each stage before starting the next:
           t: 'callout',
           kind: 'why',
           title: 'Why the fake sensor comes first',
-          md: `With a fake, you control the input exactly: you can produce a threshold crossing on demand, hold a value in the hysteresis band, or inject an error every tenth reading. When the real sensor is fitted and something misbehaves, you already know the logic is sound, so the fault is in the new part. Integrating everything at once means every fault could be anywhere.`,
+          md: `With a fake, you control the input exactly. You can produce a threshold crossing on demand, hold a value in the hysteresis band, or inject an error every tenth reading.
+
+That pays off later. When the real sensor is fitted and something misbehaves, you already know the logic is sound, so the fault is in the new part. If you integrate everything at once, every fault could be anywhere.`,
         },
       ],
     },
     {
       title: 'Store and validate settings',
       blocks: [
-        `The skeleton's \`settings_load\` and \`settings_save\` keep the settings as one blob in NVS and run every value through \`settings_valid\` in both directions. Add a way to change a setting — a long button press that steps the threshold, or a command typed on the serial console — and call \`settings_save\` from the controller task.
+        `Settings have to survive a power cycle, so they go in **NVS** (non-volatile storage), the key-value store ESP-IDF keeps in a flash partition.
 
-Test the three cases that matter:
+The skeleton's \`settings_load\` and \`settings_save\` keep the settings as one blob in NVS, and run every value through \`settings_valid\` in both directions. Your job is to add a way to change a setting. A long button press that steps the threshold would do, or a command typed on the serial console. Call \`settings_save\` from the controller task.
+
+Then test the three cases that matter:
 
 - **First boot.** Erase the flash (\`idf.py erase-flash\`), then flash and run. You should see the defaults in use and no error.
-- **Persistence.** Change the threshold, power-cycle the board. You should see the new value after restart.
-- **Corruption.** Temporarily make \`settings_save\` skip validation and store a threshold of 30000, restart, and you should see \`stored settings missing or invalid, using defaults\`. Then restore the validation.`,
+- **Persistence.** Change the threshold and power-cycle the board. You should see the new value after the restart.
+- **Corruption.** Temporarily make \`settings_save\` skip validation and store a threshold of 30000. Restart, and you should see \`stored settings missing or invalid, using defaults\`. Then restore the validation.`,
         {
           t: 'predict',
           q: 'A later firmware version adds a field to `settings_t`. A device updated in the field still has the old, shorter blob in NVS. What does `settings_load` do, as written?',
           reveal:
-            "`nvs_get_blob` is asked for `sizeof tmp` bytes of the new, larger structure. The stored blob is shorter, so the returned `len` is not equal to `sizeof tmp`; the code treats that as invalid and falls back to defaults. That is safe, but the user's settings are silently lost on every update that changes the structure. A product would store a version number with the settings and migrate old layouts. Decide what your device does and write it in the design document.",
+            "`nvs_get_blob` is asked for `sizeof tmp` bytes of the new, larger structure. The stored blob is shorter, so the `len` that comes back isn't equal to `sizeof tmp`. The code treats that as invalid and falls back to defaults. That's safe, but it means the user's settings are silently lost on every update that changes the structure. A product would store a version number with the settings and migrate old layouts. Decide what your device does, and write it in the design document.",
         },
         {
           t: 'callout',
           kind: 'security',
           title: 'What NVS does and does not protect',
-          md: `NVS is ordinary flash. Anyone with the device and a USB cable can read it, and modify it, unless NVS encryption and flash encryption are enabled. Do not store a secret there and assume it is hidden, and do not assume a value read from it is one your firmware wrote. Validation on load is a safety measure and also a security measure.`,
+          md: `NVS is ordinary flash. Anyone with the device and a USB cable can read it, and modify it, unless NVS encryption and flash encryption are enabled.
+
+Two things follow. Do not store a secret there and assume it is hidden. And do not assume a value read from it is one your firmware wrote. Validation on load is a safety measure, and it's a security measure as well.`,
         },
       ],
     },
     {
       title: 'Write and run the test plan',
-      md: `Turn every requirement into at least one test case with: an identifier, the requirement it covers, the set-up, the action, the expected observation ("you should see …") and space for the result. Include a capture or log extract as evidence for the ones that need it. Then run the plan from start to finish on the finished device and record the results honestly, including failures.
+      md: `Turn every requirement into at least one test case. Each test case has an identifier, the requirement it covers, the set-up, the action, the expected observation ("you should see …") and space for the result. For the tests that need it, include a capture or a log extract as evidence.
 
-A requirement with no test is untested; a test with no requirement is either unnecessary or reveals a requirement you forgot to write. The testing section below lists the minimum set for the reference design.`,
+Then run the plan from start to finish on the finished device. Record the results honestly, including the failures.
+
+The requirements and the tests should match up in both directions. A requirement with no test is untested. A test with no requirement is either unnecessary, or it reveals a requirement you forgot to write.
+
+The testing section below lists the minimum set for the reference design.`,
     },
     {
       title: 'Debugging exercises',
@@ -4797,15 +4863,24 @@ A requirement with no test is untested; a test with no requirement is either unn
           t: 'exercise',
           prompt: `**Exercise A.** The sensor and the OLED are on the same I2C bus. Each works perfectly alone. With both tasks running, the display shows corrupted rows every few minutes and the sensor occasionally returns an error. A capture during a failure shows a start condition and an address byte for the sensor in the middle of a long display data transfer. What is the cause, and what are the two sound ways to fix it?`,
           hints: [
-            'How many tasks issue transactions on the bus?',
-            'What happens if one task is pre-empted part-way through a transfer made of several driver calls?',
+            'Count the tasks that issue transactions on the bus.',
+            'A transfer can be made of several driver calls. What happens if a task is pre-empted part-way through one?',
           ],
           answer: {
             type: 'text',
             accept: ['mutex', 'lock', 'owner', 'share', 'interleav', 'one task'],
             nudge: 'Think about who is allowed to start a transaction and when.',
           },
-          solution: `Two tasks use one bus with nothing coordinating them. A multi-part display update is pre-empted by the higher-priority sensor task, whose transaction lands inside it; the display interprets what follows as its own data, and the sensor's transfer may be rejected. It is rare because the pre-emption must fall inside a transfer. Fix one: a single **mutex** taken around every complete logical transaction on the bus by both drivers. Fix two: a single **bus-owner task** that performs all I2C work and takes requests from a queue. Either way the rule is one owner per resource. Check whether your I2C driver already serialises individual calls; even if it does, a sequence of calls that must not be split still needs your own lock.`,
+          solution: `Two tasks use one bus, and nothing coordinates them.
+
+Here's the sequence. A multi-part display update is pre-empted by the higher-priority sensor task, and the sensor's transaction lands inside it. The display interprets what follows as its own data, and the sensor's transfer may be rejected. It's rare because the pre-emption has to fall inside a transfer.
+
+There are two sound fixes:
+
+- A single **mutex**, taken by both drivers around every complete logical transaction on the bus.
+- A single **bus-owner task** that performs all the I2C work and takes requests from a queue.
+
+Either way, the rule is one owner per resource. Check whether your I2C driver already serialises individual calls. Even if it does, a sequence of calls that must not be split still needs your own lock.`,
         },
         {
           t: 'exercise',
@@ -4823,16 +4898,22 @@ A requirement with no test is untested; a test with no requirement is either unn
     }
 }`,
           hints: [
-            'Which call can take seconds?',
-            'While that call is waiting, what happens to events arriving in `s_events`?',
-            'Which requirement of the reference design does this violate?',
+            'Look for the call in the loop that can take seconds.',
+            'While that call is waiting, what happens to the events arriving in `s_events`?',
+            'Which requirement of the reference design does this break?',
           ],
           answer: {
             type: 'text',
             accept: ['block', 'network', 'post', 'http', 'separate task', 'synchronous'],
             nudge: 'Look for the one call whose duration depends on something outside the device.',
           },
-          solution: `The controller makes a **blocking network call**. With the access point down, \`http_post_reading\` waits for its 10 s timeout, and for that time the controller is not reading \`s_events\`: button presses and samples queue up, the alarm and display lag. The task that owns the safety behaviour must never wait on I/O it does not control. Move reporting to a network task that receives a copy of the latest view through a length-1 overwrite queue, as in the skeleton, and move the display out likewise. The requirement violated is that measuring and alarming continue with no network — and the test that found it is exactly the one that is tempting to skip.`,
+          solution: `The controller makes a **blocking network call**.
+
+With the access point down, \`http_post_reading\` waits for its 10 s timeout. For that whole time the controller isn't reading \`s_events\`. Button presses and samples queue up, and the alarm and the display lag behind.
+
+The task that owns the safety behaviour must never wait on I/O it doesn't control. Move reporting to a network task that receives a copy of the latest view through a length-1 overwrite queue, as in the skeleton, and move the display out in the same way.
+
+The requirement this breaks is that measuring and alarming continue with no network. Notice that the test that found it is exactly the one that's tempting to skip.`,
         },
         {
           t: 'exercise',
@@ -4847,8 +4928,8 @@ A requirement with no test is untested; a test with no requirement is either unn
     }
 }`,
           hints: [
-            'What bytes are in the stored blob, and which fields do they land on now?',
-            'What is checked after the read?',
+            'Think about the bytes in the stored blob. Which fields of the new structure do they land on now?',
+            'What does the function check after the read?',
             'What does `out` contain if the read fails entirely?',
           ],
           answer: {
@@ -4856,7 +4937,19 @@ A requirement with no test is untested; a test with no requirement is either unn
             accept: ['valid', 'version', 'layout', 'default', 'check', 'length'],
             nudge: 'Follow the old bytes into the new structure.',
           },
-          solution: `The old blob's bytes are copied into the new structure, whose fields have moved: the old threshold lands in the new first field, the old hysteresis is read as the threshold, and so on. A hysteresis of 10 (1.0 °C) interpreted as the alarm threshold means "alarm above 1.0 °C". Nothing is checked: not the return code, not the length, not the values. And if the read fails, \`out\` is left uninitialised. What should have prevented it: load defaults first; check the return value and that \`len\` matches; run every field through a range check; store a **layout version** and migrate or reject old layouts; and have a test in the plan that boots new firmware on top of settings written by the old one.`,
+          solution: `The old blob's bytes are copied into the new structure, and the fields of that structure have moved. The old threshold lands in the new first field, the old hysteresis is read as the threshold, and so on.
+
+That explains the symptom. A hysteresis of 10 (1.0 °C), interpreted as the alarm threshold, means "alarm above 1.0 °C". So at 21 °C the alarm sounds continuously.
+
+Nothing is checked: not the return code, not the length, not the values. And if the read fails, \`out\` is left uninitialised.
+
+Here's what should have prevented it:
+
+- Load defaults first.
+- Check the return value, and check that \`len\` matches.
+- Run every field through a range check.
+- Store a **layout version**, and migrate or reject old layouts.
+- Have a test in the plan that boots new firmware on top of settings written by the old one.`,
         },
       ],
     },
@@ -4864,19 +4957,37 @@ A requirement with no test is untested; a test with no requirement is either unn
   walkthrough: [
     `### How the skeleton is put together
 
-**Messages, not shared variables.** \`app_msg_t\` is the only way anything reaches the controller. The sensor task and the button task each build one on their own stack and \`xQueueSend\` copies it into the queue's storage. From then on there is no shared memory between sender and receiver, so there is nothing to lock.
+The skeleton rests on four design choices. Each one is an application of the one-owner rule.
 
-**The controller is a loop around one pure function.** It blocks in \`xQueueReceive\` using no CPU. When a message arrives, \`alarm_step\` computes the next state from the old state, the event and the settings; the controller then updates the view and the outputs. It makes no call that can wait on a bus, a display or a network. Its worst-case response time is therefore the time to run a few dozen instructions plus the time for which higher-priority tasks or interrupts hold the CPU.
+**Messages, not shared variables.** \`app_msg_t\` is the only way anything reaches the controller. The sensor task and the button task each build one on their own stack, and \`xQueueSend\` copies it into the queue's storage. From then on the sender and the receiver share no memory, so there's nothing to lock.
 
-**\`xQueueOverwrite\` as a mailbox.** \`s_view_ui\` and \`s_view_net\` have length 1. Overwrite replaces the stored item if one is there and never blocks. The display task wakes when a view is available, takes its copy, and may spend as long as it likes drawing; meanwhile the controller may have overwritten the mailbox several times, and the display then gets only the newest. That is exactly the wanted behaviour for "show the current state".
+**The controller is a loop around one pure function.** It blocks in \`xQueueReceive\`, using no CPU. When a message arrives, \`alarm_step\` computes the next state from the old state, the event and the settings. The controller then updates the view and the outputs.
 
-**Settings have one writer.** \`s_cfg\` is written only by the controller task (at start-up in \`app_main\` before the tasks exist, and later from the settings UI running in the controller). Other tasks that need a setting receive it in a message. This is why it needs no mutex. If you let another task read it directly, you have created shared state and must protect it.
+It makes no call that can wait on a bus, a display or a network. So its worst-case response time is the time to run a few dozen instructions, plus the time for which higher-priority tasks or interrupts hold the CPU.
+
+**\`xQueueOverwrite\` as a mailbox.** \`s_view_ui\` and \`s_view_net\` have length 1. Overwrite replaces the stored item if one is there, and it never blocks.
+
+The display task wakes when a view is available, takes its copy, and may spend as long as it likes drawing. Meanwhile the controller may have overwritten the mailbox several times, and the display then gets only the newest. That's exactly the behaviour you want for "show the current state".
+
+**Settings have one writer.** \`s_cfg\` is written only by the controller task: at start-up in \`app_main\`, before the tasks exist, and later from the settings UI running in the controller. Other tasks that need a setting receive it in a message.
+
+That's why it needs no mutex. If you let another task read it directly, you've created shared state, and you must protect it.
 
 ### What NVS does on the flash
 
-\`nvs_open("app", …)\` finds or creates a namespace, a prefix that keeps your keys apart from those of the Wi-Fi driver and other components. \`nvs_set_blob\` appends a new entry for the key to a log-structured page in the NVS partition; flash bits can only be changed from 1 to 0 without an erase, so NVS never rewrites in place and instead marks the old entry as superseded. \`nvs_commit\` makes sure the entry is written out. When a page fills, live entries are copied to a fresh page and the old one is erased, which also spreads erase cycles across the partition. The consequence for you: writing a setting is cheap, but writing it every second for years will wear the flash out. Save when the user changes something, not periodically.
+\`nvs_open("app", …)\` finds or creates a **namespace**, which is a prefix that keeps your keys apart from those of the Wi-Fi driver and other components.
+
+\`nvs_set_blob\` appends a new entry for the key to a log-structured page in the NVS partition. Why append and not overwrite? Flash bits can only be changed from 1 to 0 without an erase. So NVS never rewrites in place. It marks the old entry as superseded instead.
+
+\`nvs_commit\` makes sure the entry is written out.
+
+When a page fills, the live entries are copied to a fresh page and the old one is erased. That also spreads the erase cycles across the partition.
+
+Here's what that means for you. Writing a setting is cheap, but writing it every second for years will wear the flash out. Save when the user changes something, not periodically.
 
 ### Where each earlier project fits
+
+Almost every part of this device comes from a project you've already done. This table shows which, and what to bring with you:
 
 | Part of the device | Comes from | What to carry over |
 |---|---|---|
@@ -4889,13 +5000,13 @@ A requirement with no test is untested; a test with no requirement is either unn
 | A second board as remote display | project 7 | framed protocol with CRC |`,
   ],
   testing: [
-    `Minimum test plan for the reference design. Extend it to cover every requirement of your own device.
+    `This is the minimum test plan for the reference design. The "Covers" column names the requirement each test checks. Extend the plan until it covers every requirement of your own device.
 
 | ID | Covers | Action | You should see |
 |---|---|---|---|
 | T1 | logic | \`./app_logic_test\` on the PC | \`app_logic: all checks passed\` |
 | T2 | F1, F2 | Normal running; compare with a second thermometer | Display and log within the sensor's stated accuracy of the reference; updated every period |
-| T3 | F3 | Warm the sensor past the threshold (hand, warm air — not a flame) | Alarm output active within the required time of the crossing sample |
+| T3 | F3 | Warm the sensor past the threshold (hand or warm air, not a flame) | Alarm output active within the required time of the crossing sample |
 | T4 | F4 | Let it cool slowly through the threshold | No chatter; alarm clears only below threshold minus hysteresis |
 | T5 | F5 | Press the button during an alarm | Output off at once; display shows the silenced state; re-alarms on the next excursion |
 | T6 | F6 | Unplug the sensor's SDA wire while running | Fault state within the required time; no stale reading shown; recovery when reconnected |
@@ -4916,7 +5027,9 @@ A requirement with no test is untested; a test with no requirement is either unn
       t: 'callout',
       kind: 'note',
       title: 'Evidence',
-      md: `For each test keep something another person could inspect: a log extract with timestamps, a capture file, a photograph of the meter. "It worked when I tried it" is not a result. Nothing in this course's material was itself run on hardware, so your records are the first real measurements of your design — treat any expected value given here as a prediction to be checked.`,
+      md: `For each test, keep something another person could inspect: a log extract with timestamps, a capture file, a photograph of the meter. "It worked when I tried it" is not a result.
+
+Nothing in this course's material was itself run on hardware, so your records are the first real measurements of your design. Treat any expected value given here as a prediction to be checked.`,
     },
   ],
   troubleshooting: [

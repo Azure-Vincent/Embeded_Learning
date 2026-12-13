@@ -11,16 +11,25 @@ const lessons: Lesson[] = [
     title: 'Context switching: what the kernel saves and what it costs',
     minutes: 45,
     summary:
-      'How a processor stops one task mid-instruction-stream and resumes another: the Cortex-M mechanism in detail, RISC-V in outline.',
+      "How does a processor stop one task in the middle of its instruction stream and resume another? We go through the Cortex-M mechanism in detail and RISC-V in outline.",
     skills: ['rtos-sk-context'],
     blocks: [
       `## Why a context switch has to be budgeted
 
-A context switch is the operation in which the kernel stops one task and resumes another: it saves the outgoing task's registers and restores the incoming task's. It happens whenever the scheduler changes the running task, so it sits underneath every blocking call and every preemption. It uses memory on each task's stack and takes processor time, and a design that does not budget for both fails in ways the task code does not explain. Two examples: a task with a 512-byte stack whose loop uses 120 bytes of locals can still overflow its stack, but only when interrupts are busy, and raising the tick rate from 100 Hz to 10 kHz "to make delays more precise" makes the whole system measurably slower. Both are explained later in this lesson.`,
+In the earlier lessons the kernel "switched to another task" and we left it at that. Now we look at what that operation is. A **context switch** is the kernel stopping one task and resuming another: it saves the outgoing task's registers and restores the incoming task's.
+
+It happens whenever the scheduler changes the running task, so it sits underneath every blocking call and every preemption.
+
+A switch isn't free. It uses memory on each task's stack and it takes processor time. A design that doesn't budget for both fails in ways the task code doesn't explain. Here are two examples:
+
+- A task with a 512-byte stack whose loop uses 120 bytes of locals can still overflow its stack, but only when interrupts are busy.
+- Raising the tick rate from 100 Hz to 10 kHz "to make delays more precise" makes the whole system measurably slower.
+
+We'll explain both later in this lesson.`,
 
       `## What a context is
 
-A task's **context** is everything the processor needs in order to continue it later as if nothing had happened:
+A task's **context** is everything the processor needs in order to continue the task later as if nothing had happened:
 
 - the general-purpose registers (they hold the task's intermediate values);
 - the program counter (where it was);
@@ -28,15 +37,17 @@ A task's **context** is everything the processor needs in order to continue it l
 - the stack pointer (where its stack is);
 - floating-point registers, if the task uses the FPU.
 
-The task's *memory* — its stack and any globals — is not copied anywhere. It stays where it is. A [[Context switch]] is: push the outgoing task's registers onto **its own stack**, write the resulting stack pointer into its TCB, pick the next task, read that task's stack pointer from *its* TCB, and pop its registers.`,
+Notice what isn't on the list. The task's *memory*, meaning its stack and any globals, isn't copied anywhere. It stays where it is.
+
+So a [[Context switch]] comes down to five steps: push the outgoing task's registers onto **its own stack**, write the resulting stack pointer into its TCB, pick the next task, read that task's stack pointer from *its* TCB, and pop its registers.`,
 
       `## Cortex-M: two stack pointers and three exceptions
 
-Arm designed the Cortex-M exception model with an RTOS in mind. Three features do the work.
+Arm designed the Cortex-M exception model with an RTOS in mind. Three features do the work, and we'll take them one at a time.
 
-**Two stack pointers.** The core has a Main Stack Pointer (**MSP**) and a Process Stack Pointer (**PSP**). Exception handlers always use MSP. Thread-mode code can be switched to PSP, and FreeRTOS runs every task on PSP. So there is **one** interrupt stack (MSP) shared by all ISRs, and each task's stack (PSP) only needs room for that task, plus one exception frame (explained below).
+**Two stack pointers.** The core has a Main Stack Pointer (**MSP**) and a Process Stack Pointer (**PSP**). Exception handlers always use MSP. Thread-mode code (ordinary code that isn't an exception handler) can be switched to PSP, and FreeRTOS runs every task on PSP. So there is **one** interrupt stack (MSP) shared by all ISRs, and each task's stack (PSP) only needs room for that task, plus one exception frame (explained below).
 
-**Automatic stacking.** When any exception is taken, the hardware itself pushes eight words onto the *current* stack: R0–R3, R12, LR, the return PC and xPSR. These are exactly the registers the C calling convention lets a function clobber, which is why a Cortex-M ISR can be an ordinary C function. On return, a special value in LR (\`EXC_RETURN\`) tells the core which stack to pop the frame from and which mode to return to.
+**Automatic stacking.** When any exception is taken, the hardware itself pushes eight words onto the *current* stack: R0 to R3, R12, LR, the return PC and xPSR. These are exactly the registers the C calling convention lets a function clobber, and that's why a Cortex-M ISR can be an ordinary C function. On return, a special value in LR (\`EXC_RETURN\`) tells the core which stack to pop the frame from and which mode to return to.
 
 **Three system exceptions used by the port:**
 
@@ -46,11 +57,11 @@ Arm designed the Cortex-M exception model with an RTOS in mind. Three features d
 | **SysTick** | a 24-bit down-counter in the core | generate the tick; it calls the tick handler and, if a switch is needed, pends PendSV |
 | **PendSV** | software setting a pending bit | perform the context switch |
 
-PendSV is set to the **lowest** interrupt priority. When an ISR decides a switch is needed it only sets the PendSV pending bit. The switch itself runs after every other active ISR has finished, so a context switch never delays a hardware interrupt and never happens in the middle of one.`,
+PendSV is set to the **lowest** interrupt priority, and that choice matters. When an ISR decides a switch is needed, all it does is set the PendSV pending bit. The switch itself runs after every other active ISR has finished. So a context switch never delays a hardware interrupt and never happens in the middle of one.`,
       {
         t: 'ascii',
         caption:
-          "A task's stack at the moment it has been switched out on a Cortex-M4 (no FPU in use). The first eight words were pushed by hardware, the rest by the PendSV handler.",
+          "This is a task's stack at the moment it has been switched out on a Cortex-M4 (no FPU in use). The hardware pushed the first eight words, and the PendSV handler pushed the rest.",
         text: `higher addresses
   ┌──────────────┐
   │ task's frames │  locals, return addresses of the task's own calls
@@ -71,7 +82,7 @@ lower addresses`,
         lang: 'c',
         status: 'pseudo',
         caption:
-          'What the Cortex-M PendSV handler does, written as C-like steps. The real handler is a dozen lines of assembly in the port layer.',
+          "Here's what the Cortex-M PendSV handler does, written as C-like steps. The real handler is a dozen lines of assembly in the port layer.",
         code: C`void PendSV_Handler(void)          /* lowest-priority exception; runs on MSP        */
 {
     /* hardware has already pushed R0-R3, R12, LR, PC, xPSR onto the task's PSP stack */
@@ -89,14 +100,17 @@ lower addresses`,
     /* exception return: hardware pops R0-R3, R12, LR, PC, xPSR from the NEW task */
 }`,
         explain: [
-          { lines: '4-6', md: 'The outgoing task is now completely described by one pointer stored in its TCB.' },
+          {
+            lines: '4-6',
+            md: "After these lines, one pointer stored in the outgoing task's TCB describes that task completely.",
+          },
           {
             lines: '9',
-            md: 'The only C function in the switch. It walks the ready lists (and runs the stack-overflow check if enabled).',
+            md: 'This is the only C function in the switch. It walks the ready lists (and runs the stack-overflow check if that is enabled).',
           },
           {
             lines: '12-15',
-            md: 'Returning from the exception "returns" into a different task than the one that was interrupted. Its PC is whatever was stacked when *it* was last switched out.',
+            md: 'Returning from the exception "returns" into a different task from the one that was interrupted. Its PC is whatever was stacked when *it* was last switched out.',
           },
         ],
       },
@@ -106,44 +120,58 @@ lower addresses`,
         props: { arch: 'cortex-m' },
         title: 'Exception entry and return on Cortex-M',
         caption:
-          'Step through stacking, the vector fetch and the return. A context switch is this sequence with the stack pointer swapped in the middle.',
+          'Step through the stacking, the vector fetch and the return. A context switch is this same sequence with the stack pointer swapped in the middle.',
       },
 
       `## Why ISRs get their own stack
 
-If interrupts ran on whichever task stack happened to be current, **every** task stack would need room for the deepest possible nest of ISRs. Ten tasks would pay for it ten times. With a separate interrupt stack you pay once. On Cortex-M the split is free (MSP/PSP). Even so, each task stack must still hold **one hardware exception frame** — the first interrupt that arrives while the task runs is stacked on the task's PSP before the core switches to MSP — plus the software-saved registers when the task is switched out. This explains the stack overflow in the first example at the start of the lesson: 120 bytes of locals, plus call frames, plus about 64 bytes of saved context (more than 130 bytes extra with the FPU registers) does not fit comfortably in a stack sized for the locals alone.`,
+Suppose interrupts ran on whichever task stack happened to be current. Then **every** task stack would need room for the deepest possible nest of ISRs, and ten tasks would pay for it ten times. With a separate interrupt stack you pay once. On Cortex-M the split comes free with the MSP/PSP pair.
+
+Even so, each task stack must still hold two things beyond the task's own frames. The first is **one hardware exception frame**: the first interrupt that arrives while the task runs is stacked on the task's PSP before the core switches to MSP. The second is the software-saved registers when the task is switched out.
+
+That explains the stack overflow in the first example at the start of the lesson. 120 bytes of locals, plus call frames, plus about 64 bytes of saved context (more than 130 bytes extra with the FPU registers) doesn't fit comfortably in a stack sized for the locals alone.`,
 
       `## RISC-V in outline
 
-RISC-V (ESP32-C3, ESP32-C6, the second core of the MAX78000) makes the opposite design choice: **the hardware saves almost nothing.** On a trap the core copies the PC into the \`mepc\` CSR, records the cause in \`mcause\`, updates \`mstatus\`, and jumps to the trap vector. Every general-purpose register is saved by software, and the port's trap handler switches to a dedicated interrupt stack by hand. A task asks for a switch with the \`ecall\` instruction (or the port pends a software interrupt), and the tick comes from the machine timer.`,
+RISC-V (ESP32-C3, ESP32-C6, the second core of the MAX78000) makes the opposite design choice: **the hardware saves almost nothing.**
+
+RISC-V calls an exception or interrupt a **trap**, and it keeps its control state in **CSRs** (control and status registers). On a trap the core copies the PC into the \`mepc\` CSR, records the cause in \`mcause\`, updates \`mstatus\`, and jumps to the trap vector. That's all the hardware does.
+
+The rest is software. Every general-purpose register is saved by software, and the port's trap handler switches to a dedicated interrupt stack by hand. A task asks for a switch with the \`ecall\` instruction (or the port pends a software interrupt), and the tick comes from the machine timer.`,
       {
         t: 'widget',
         name: 'interrupt-flow',
         props: { arch: 'riscv' },
         title: 'The same event on RISC-V',
         caption:
-          "Compare with Cortex-M: CSRs record where to return, and the handler's own prologue saves the registers.",
+          "Compare this with Cortex-M. Here CSRs record where to return, and the handler's own prologue saves the registers.",
       },
-      `The original ESP32 and the ESP32-S3 use Xtensa cores, whose register-window mechanism makes the saved context larger and the port more involved. You do not need the details to use FreeRTOS on them; you do need to know that their task stacks must be sized generously and measured.`,
+      `The original ESP32 and the ESP32-S3 use Xtensa cores. Their register-window mechanism makes the saved context larger and the port more involved. You don't need the details to use FreeRTOS on them. You do need to know that their task stacks must be sized generously and measured.`,
 
-      `## Cost
+      `## What a context switch costs in time
 
-A context switch costs time in three places: saving and restoring registers (a few dozen memory accesses), the scheduler's selection, and — on bigger cores — cache effects. On a Cortex-M it is typically in the range of microseconds; **measure it on your own target** rather than quoting a figure. What matters for design:
+A context switch costs time in three places: saving and restoring registers (a few dozen memory accesses), the scheduler's selection, and, on bigger cores, cache effects. On a Cortex-M it's typically in the range of microseconds. **Measure it on your own target** rather than quoting a figure.
+
+Here's what matters for design:
 
 - Each tick interrupt costs time even when no switch results. Tick rate × tick cost is a constant tax on the CPU. This is the second example from the start of the lesson: 10 kHz ticks spend a noticeable fraction of the processor on bookkeeping.
 - Every blocking hand-off between tasks costs two switches (out and back). A design that passes single bytes between tasks through a queue pays that per byte.
-- A higher tick rate does not make the system "more real-time". Response to events comes from interrupts and priorities, not from the tick.`,
+- A higher tick rate doesn't make the system "more real-time". Response to events comes from interrupts and priorities. The tick plays no part in it.`,
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Raising the tick rate to get precise timing',
-        md: `If you need a 250 µs period, do not set the tick to 4 kHz. Use a hardware timer with its own interrupt and, if a task must do the work, wake that task from the timer ISR. The tick is for coarse timeouts and delays.`,
+        md: `If you need a 250 µs period, don't set the tick to 4 kHz. Use a hardware timer with its own interrupt. If a task must do the work, wake that task from the timer ISR. The tick is for coarse timeouts and delays.`,
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Does this task need the FPU?',
-        md: `On a Cortex-M4F, a task that uses floating point has 16 or more extra registers to save. FreeRTOS ports use *lazy stacking* so tasks that never touch the FPU do not pay, but a task that does needs a noticeably larger stack. Using floating point inside an ISR extends the cost to every interrupt entry. Keep float maths in as few tasks as you can and out of ISRs. (On ESP-IDF, check the documentation for FPU use in ISRs on your chip; it is restricted.)`,
+        md: `On a Cortex-M4F, a task that uses floating point has 16 or more extra registers to save.
+
+FreeRTOS ports use *lazy stacking*, which means the FPU registers are only saved for tasks that have used the FPU. So a task that never touches the FPU doesn't pay, but a task that does needs a noticeably larger stack. And if you use floating point inside an ISR, you extend the cost to every interrupt entry.
+
+So keep float maths in as few tasks as you can, and keep it out of ISRs. (On ESP-IDF, check the documentation for FPU use in ISRs on your chip. It is restricted.)`,
       },
 
       {
@@ -153,29 +181,35 @@ A context switch costs time in three places: saving and restoring registers (a f
           {
             t: 'Timer ISR, UART ISR, PendSV, then the task.',
             ok: true,
-            why: 'The timer ISR preempts and finishes first; the UART ISR resumes and finishes; only then is the lowest-priority exception, PendSV, allowed to run; its return lands in the new task.',
+            why: 'The timer ISR preempts and finishes first. The UART ISR then resumes and finishes. Only after that is the lowest-priority exception, PendSV, allowed to run, and its return lands in the new task.',
           },
           {
             t: 'UART ISR, PendSV, the task, then the timer ISR.',
-            why: 'A pending interrupt of higher priority than the running handler is taken at once. It does not wait for a task switch.',
+            why: "A pending interrupt of higher priority than the running handler is taken at once. It doesn't wait for a task switch.",
           },
           {
             t: 'PendSV immediately, then the task, then both ISRs.',
-            why: 'PendSV has the lowest priority precisely so that it cannot run while any other handler is active.',
+            why: "PendSV has the lowest priority precisely so that it can't run while any other handler is active.",
           },
         ],
         reveal:
-          'All interrupt work finishes before any task-level switching happens. The request for a switch is just a pending bit that waits its turn.',
+          'All the interrupt work finishes before any task-level switching happens. The request for a switch is a pending bit, and it waits its turn like any other.',
       },
 
       {
         t: 'exercise',
         prompt:
           'A system runs a 1 kHz tick. Suppose you measure the tick interrupt at 4 µs when no switch happens and a full context switch at 12 µs. In the worst case a switch happens on every tick. What percentage of CPU time is spent on tick plus switch overhead?',
-        hints: ['Overhead per tick = tick handler + switch.', 'Divide by the tick period (1000 µs).'],
+        hints: [
+          'The overhead in each tick is the tick handler plus one switch.',
+          'Divide that overhead by the tick period, which is 1000 µs at 1 kHz.',
+        ],
         answer: { type: 'number', value: 1.6, tol: 0.05, unit: '%' },
-        solution:
-          '(4 + 12) µs every 1000 µs = **1.6 %**. At a 10 kHz tick the same numbers give 16 % — the "more precise" tick would cost a sixth of the processor. The figures are invented for the exercise; measure your own with a GPIO toggle around the handler.',
+        solution: `Each tick costs the handler plus a switch: 4 + 12 = 16 µs. A tick comes every 1000 µs, so the overhead is 16 / 1000 = **1.6 %**.
+
+Now try the 10 kHz tick from the start of the lesson. The same numbers give 16 %, so the "more precise" tick would cost a sixth of the processor.
+
+The figures are invented for the exercise. Measure your own with a GPIO toggle around the handler.`,
       },
 
       {
@@ -183,26 +217,34 @@ A context switch costs time in three places: saving and restoring registers (a f
         prompt:
           "Stack budget. On a Cortex-M4 without FPU use, a task's deepest call chain needs 3 nested frames of 48, 96 and 160 bytes. Add one hardware exception frame (32 bytes) and the software-saved context (36 bytes). Then add a 25 % safety margin on top of that total and round up to a multiple of 64 bytes. What stack size in bytes do you allocate?",
         hints: [
-          'Sum the frames: 48 + 96 + 160.',
-          'Add 32 + 36 for the context.',
-          'Multiply by 1.25, then round up to the next multiple of 64.',
+          'Start with the call chain. Sum the three frames: 48 + 96 + 160.',
+          'Now add the two pieces of context, 32 + 36, to that sum.',
+          'Multiply the total by 1.25 for the margin, then round up to the next multiple of 64.',
         ],
         answer: { type: 'number', value: 512, tol: 0, unit: 'bytes' },
-        solution:
-          '48 + 96 + 160 = 304; + 32 + 36 = 372; × 1.25 = 465; rounded up to a multiple of 64 = **512 bytes**. On upstream FreeRTOS you would pass 128 (words); on ESP-IDF, 512 (bytes) — and on an ESP32 this would still be far too small in practice, because the context and library calls are much heavier there. A calculated budget is a starting point; the high-water mark measured under worst-case load is the evidence.',
+        solution: `Let's build the budget in order:
+
+1. The call chain: 48 + 96 + 160 = 304 bytes.
+2. Add the exception frame and the saved context: 304 + 32 + 36 = 372 bytes.
+3. Add the 25 % margin: 372 × 1.25 = 465 bytes.
+4. Round up to a multiple of 64: **512 bytes**.
+
+How you pass that number depends on the port. On upstream FreeRTOS you would pass 128 (words). On ESP-IDF you would pass 512 (bytes), and on an ESP32 this would still be far too small in practice, because the context and library calls are much heavier there.
+
+A calculated budget is a starting point. The evidence is the high-water mark measured under worst-case load.`,
       },
 
-      `## A harder case`,
+      `## A harder case: an ISR that needs a lot of stack`,
       {
         t: 'exercise',
         prompt:
           "A product has 8 tasks. A new requirement adds an interrupt handler that calls a signal-processing routine needing 1.5 KB of stack. Compare the RAM cost on (a) a port where ISRs run on the interrupted task's stack and (b) a port with a separate interrupt stack. What would you do to the design regardless of the port?",
         hints: [
-          'In (a), which task might be running when the interrupt fires?',
-          'Is 1.5 KB of work something an ISR should be doing?',
+          'In (a), which of the tasks might be the one running when the interrupt fires?',
+          'Think about what an ISR is for. Is 1.5 KB of work something an ISR should be doing?',
         ],
         solution:
-          '(a) Any of the 8 tasks may be the one interrupted, so all 8 stacks must grow by 1.5 KB: **12 KB**. (b) Only the interrupt stack grows: **1.5 KB**.\n\nRegardless: an ISR that needs 1.5 KB of stack is doing task-level work. Move the processing into a task woken by the ISR (deferred interrupt handling, next lesson). Then exactly one task stack carries the 1.5 KB, the ISR returns in microseconds, and other interrupts are not held off while the maths runs.',
+          "(a) Any of the 8 tasks may be the one that gets interrupted, so all 8 stacks must grow by 1.5 KB: 8 × 1.5 = **12 KB**.\n\n(b) Only the interrupt stack grows: **1.5 KB**.\n\nWhichever port you have, the design needs changing. An ISR that needs 1.5 KB of stack is doing task-level work. Move the processing into a task that the ISR wakes (this is deferred interrupt handling, the subject of the next lesson). Then exactly one task stack carries the 1.5 KB, the ISR returns in microseconds, and other interrupts aren't held off while the maths runs.",
       },
 
       {
@@ -211,7 +253,7 @@ A context switch costs time in three places: saving and restoring registers (a f
           {
             title: 'Arm: Cortex-M exception model (ARMv7-M Architecture Reference Manual, exception entry and return)',
             url: 'https://developer.arm.com/documentation',
-            note: 'Search for the ARMv7-M or ARMv6-M Architecture Reference Manual; section on exception entry behaviour.',
+            note: 'Search for the ARMv7-M or ARMv6-M Architecture Reference Manual, and read the section on exception entry behaviour.',
           },
           {
             title: 'FreeRTOS-Kernel: portable/GCC/ARM_CM4F/port.c (PendSV, SVC and SysTick handlers)',
@@ -232,11 +274,11 @@ A context switch costs time in three places: saving and restoring registers (a f
           {
             t: 'R0–R3, R12, LR, PC and xPSR.',
             ok: true,
-            why: 'These are the caller-saved registers of the Arm calling convention plus what is needed to resume, which lets handlers be plain C functions.',
+            why: 'These are the caller-saved registers of the Arm calling convention, plus what the core needs in order to resume. Saving them is what lets handlers be plain C functions.',
           },
           {
             t: 'All sixteen core registers.',
-            why: 'R4–R11 are left alone by hardware. A C handler preserves them itself if it uses them, and the RTOS port saves them only when switching tasks.',
+            why: 'The hardware leaves R4 to R11 alone. A C handler preserves them itself if it uses them, and the RTOS port saves them only when it switches tasks.',
           },
           {
             t: 'Only the return PC, into a link register.',
@@ -251,15 +293,15 @@ A context switch costs time in three places: saving and restoring registers (a f
           {
             t: 'So the switch runs only after every other interrupt handler has finished.',
             ok: true,
-            why: 'An ISR just sets a pending bit; the heavier save/restore work waits until no hardware interrupt is active.',
+            why: 'An ISR only sets a pending bit. The heavier work of saving and restoring waits until no hardware interrupt is active.',
           },
           {
             t: 'Because PendSV is the only exception that is allowed to read and write the process stack pointer.',
-            why: 'Any handler can read and write PSP with the appropriate instructions. The choice is about ordering, not access.',
+            why: 'Any handler can read and write PSP with the appropriate instructions. The choice has to do with ordering, and access plays no part.',
           },
           {
             t: 'So that task switches are as fast as possible.',
-            why: 'Lowest priority means it runs last, not fastest. The benefit is that interrupt latency is not increased by switching.',
+            why: "The lowest priority makes it run last, which isn't the same as fastest. The benefit is that switching doesn't add to interrupt latency.",
           },
         ],
       },
@@ -270,15 +312,15 @@ A context switch costs time in three places: saving and restoring registers (a f
           {
             t: "Worst-case interrupt nesting is budgeted once, not in every task's stack.",
             ok: true,
-            why: 'Only the first exception frame lands on the task stack; everything deeper uses the single main stack.',
+            why: 'Only the first exception frame lands on the task stack. Everything deeper uses the single main stack.',
           },
           {
             t: 'Tasks no longer need stacks of their own.',
-            why: 'Each task still needs a stack for its calls, locals and saved context.',
+            why: 'Each task still needs a stack for its calls, its locals and its saved context.',
           },
           {
             t: 'The core can then detect every task stack overflow in hardware and raise a fault.',
-            why: "Two stack pointers do not provide bounds checking. Detection needs stack-limit registers, an MPU region, or the kernel's software check.",
+            why: "Having two stack pointers doesn't give you bounds checking. To detect an overflow you need stack-limit registers, an MPU region, or the kernel's software check.",
           },
         ],
       },
@@ -289,15 +331,15 @@ A context switch costs time in three places: saving and restoring registers (a f
           {
             t: 'The hardware saves the return address and cause in CSRs; software must save every general-purpose register.',
             ok: true,
-            why: "There is no automatic stack frame, so the trap handler's first instructions store the registers it will disturb.",
+            why: "There's no automatic stack frame, so the first instructions of the trap handler store the registers it is going to disturb.",
           },
           {
             t: 'RISC-V pushes all 31 general-purpose registers automatically, where Cortex-M pushes only eight.',
-            why: "It pushes none; the save is entirely the handler's job.",
+            why: "It pushes none of them. Saving them is entirely the handler's job.",
           },
           {
             t: 'RISC-V cannot nest interrupts, so its handlers need no stack of their own.',
-            why: 'Nesting is possible but must be arranged by software re-enabling interrupts after saving state.',
+            why: 'Nesting is possible. Software has to arrange it by re-enabling interrupts once it has saved state.',
           },
         ],
       },
@@ -308,15 +350,15 @@ A context switch costs time in three places: saving and restoring registers (a f
           {
             t: 'Tick overhead rises fifty-fold; the response to the button is unchanged.',
             ok: true,
-            why: 'The response never depended on the tick: the ISR readies the task and requests a switch immediately. The tick only governs delays and timeouts.',
+            why: 'The response never depended on the tick. The ISR makes the task ready and requests a switch immediately. The tick only governs delays and timeouts.',
           },
           {
             t: 'The button task now starts within 200 µs of the press instead of within 10 ms.',
-            why: 'That would be true only if the task were found by polling at each tick. An ISR-driven wake-up does not wait for a tick.',
+            why: "That would only be true if the task were found by polling at each tick. A wake-up driven by an ISR doesn't wait for a tick.",
           },
           {
             t: 'Nothing measurable changes, since the tick only counts time.',
-            why: 'Something does change: the CPU now services fifty times as many tick interrupts.',
+            why: 'Something does change. Count how many tick interrupts the CPU now has to service each second.',
           },
         ],
       },
@@ -329,42 +371,56 @@ A context switch costs time in three places: saving and restoring registers (a f
     title: 'Interrupt priorities and deferred interrupt handling',
     minutes: 50,
     summary:
-      'Hardware priority is not task priority. Which kernel calls an ISR may make, how to wake a task from an ISR, and why you should.',
+      "Hardware priority isn't task priority. We cover which kernel calls an ISR may make, how you wake a task from an ISR, and why you should.",
     skills: ['rtos-sk-isr-defer'],
     blocks: [
       `## Why interrupt priority and task priority are separate
 
-A microcontroller running an RTOS has two priority systems. Interrupt priority is enforced by hardware and orders the interrupt handlers. Task priority is used by the scheduler and orders the tasks. Every driver that hands work from an interrupt to a task depends on the rules that connect the two: which kernel calls an ISR may make, how an ISR wakes a task, and which interrupts may call the kernel at all. Breaking them causes lock-ups and corrupted kernel data that appear only occasionally.
+A microcontroller running an RTOS has two priority systems. **Interrupt priority** is enforced by hardware and orders the interrupt handlers. **Task priority** is used by the scheduler and orders the tasks.
 
-The most basic rule is that an ISR cannot wait for anything. For example, a button ISR that calls \`xSemaphoreTake(i2c_mutex, portMAX_DELAY)\`, so that it can read a port expander over I2C and find out which key was pressed, works on the bench most of the time. Sometimes the board locks up solid, and sometimes it resets with an assertion from deep inside the kernel. Being the most urgent code in the system does not entitle the ISR to wait for the bus. The reason comes from the difference between the two priority systems.`,
+Every driver that hands work from an interrupt to a task depends on the rules that connect the two: which kernel calls an ISR may make, how an ISR wakes a task, and which interrupts may call the kernel at all. When you break those rules you get lock-ups and corrupted kernel data that appear only occasionally.
+
+The most basic rule is that an ISR can't wait for anything. Here's an example of what happens when one tries. A button ISR calls \`xSemaphoreTake(i2c_mutex, portMAX_DELAY)\`, so that it can read a port expander over I2C and find out which key was pressed. It works on the bench most of the time. Sometimes the board locks up solid, and sometimes it resets with an assertion from deep inside the kernel.
+
+You might reason that the ISR is the most urgent code in the system, so it should be allowed to wait for the bus. It isn't, and the reason comes from the difference between the two priority systems.`,
 
       `## Two different priority systems
 
-**Interrupt priority** is implemented in hardware by the interrupt controller (the NVIC on Cortex-M). It decides which *handler* runs when several are pending and whether one handler may preempt another.
+**Interrupt priority** is implemented in hardware by the interrupt controller (the NVIC on Cortex-M). It decides which *handler* runs when several are pending, and whether one handler may preempt another.
 
-**Task priority** is a number in a TCB, used by scheduler *software* to choose among ready tasks.
+**Task priority** is a number in a TCB. Scheduler *software* uses it to choose among ready tasks.
 
-They are not on one scale. The relationship is absolute:
+The two aren't on one scale. The relationship between them is absolute:
 
 > **Every ISR, even the lowest-priority one, preempts every task, even the highest-priority one.**
 
-The scheduler only gets to choose a task when no handler is active. And an ISR is not a task: it has no TCB, so it cannot be placed on a waiting list, so it **cannot block**. Any API that might block — taking a mutex, waiting on a queue, \`vTaskDelay\`, most \`printf\`/logging paths, anything that allocates — is forbidden in an ISR. In the button example at the start of this lesson, the ISR tries to block on a mutex held by a task; that task can never run to release it because the ISR is in the way.`,
+The scheduler only gets to choose a task when no handler is active.
+
+Now follow the consequence for an ISR. An ISR isn't a task. It has no TCB, so it can't be placed on a waiting list, and so it **cannot block**. Any API that might block is forbidden in an ISR: taking a mutex, waiting on a queue, \`vTaskDelay\`, most \`printf\`/logging paths, anything that allocates.
+
+That settles the button example from the start of this lesson. The ISR tries to block on a mutex held by a task. That task can never run to release the mutex, because the ISR is in the way.`,
       {
         t: 'callout',
         kind: 'warn',
         title: 'The numbers run in opposite directions on Cortex-M',
-        md: `FreeRTOS **task** priorities: a larger number is more urgent. Cortex-M **interrupt** priorities: a *smaller* number is more urgent (0 is the highest). Also, only the top few bits of the 8-bit priority field are implemented — the MSPM0L2228's Cortex-M0+ has 2 priority bits, i.e. 4 levels (as on every Cortex-M0+). Say "logically higher" and "numerically lower" out loud when you configure these.`,
+        md: `For FreeRTOS **task** priorities, a larger number is more urgent. For Cortex-M **interrupt** priorities, a *smaller* number is more urgent (0 is the highest).
+
+Also, only the top few bits of the 8-bit priority field are implemented. The MSPM0L2228's Cortex-M0+ has 2 priority bits, which gives 4 levels (as on every Cortex-M0+).
+
+Say "logically higher" and "numerically lower" out loud when you configure these.`,
       },
 
       `## The FromISR API
 
-Kernel functions that are safe in an ISR have names ending in \`FromISR\`. They differ from the task versions in two ways: they **never block** (they return a failure code instead), and instead of switching tasks themselves they **tell you** whether a switch is needed, through an out-parameter usually called \`pxHigherPriorityTaskWoken\`.`,
+If an ISR can't block, how does it talk to the kernel at all? Through a second set of kernel functions that are safe in an ISR. Their names end in \`FromISR\`.
+
+They differ from the task versions in two ways. They **never block** (they return a failure code instead). And they don't switch tasks themselves: they **tell you** whether a switch is needed, through an out-parameter usually called \`pxHigherPriorityTaskWoken\`.`,
       {
         t: 'code',
         lang: 'c',
         status: 'idf-checked',
         caption:
-          'Deferred interrupt handling on ESP-IDF with a direct-to-task notification. Calls checked against the ESP-IDF v6.1 headers; `handle_press()` is your own code. Not compiled as a whole or run on a board here.',
+          "Deferred interrupt handling on ESP-IDF with a direct-to-task notification. The calls were checked against the ESP-IDF v6.1 headers, and `handle_press()` is your own code. It wasn't compiled as a whole or run on a board here.",
         code: C`#include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/gpio.h"

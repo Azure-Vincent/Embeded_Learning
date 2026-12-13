@@ -169,66 +169,68 @@ gcc -Wall -Wextra -std=c11 -o cfsr_decode examples/debugging/cfsr_decode.c
       },
     ],
     walkthrough: [
-      `**What \`monitor reset halt\` does to the chip.** OpenOCD sets a "catch reset" bit in the core's debug registers (on Cortex-M, the vector-catch bit in \`DEMCR\`), then triggers a reset. The core loads SP and PC from the vector table and halts before executing the first instruction. That is why \`info registers\` immediately afterwards shows \`sp\` equal to the first word of the vector table and \`pc\` equal to the second word with bit 0 cleared.
+      `Each command you typed made the chip or the tools do something specific. Let's go back over the five that matter most and look at what happened underneath.
 
-**What a breakpoint in flash is.** \`break main\` programs one of the core's address comparators with the address of \`main\`. When the PC matches, the core enters debug state and OpenOCD reports the halt to GDB. Nothing in flash was modified.
+**What \`monitor reset halt\` does to the chip.** OpenOCD sets a "catch reset" bit in the core's debug registers (on Cortex-M, the vector-catch bit in \`DEMCR\`), and then triggers a reset. The core loads SP and PC from the vector table and halts before it executes the first instruction. That's why \`info registers\` immediately afterwards shows \`sp\` equal to the first word of the vector table, and \`pc\` equal to the second word with bit 0 cleared.
 
-**What a watchpoint is.** \`watch counter\` programs a data comparator with the variable's address and "write" as the access type. The store instruction completes and then the core halts, which is why GDB reports the line that performed the write (or the one just after it).
+**What a breakpoint in flash is.** \`break main\` doesn't touch your program. It programs one of the core's address comparators with the address of \`main\`. When the PC matches, the core enters debug state and OpenOCD reports the halt to GDB. Nothing in flash was modified.
 
-**What the peripheral write did.** \`set *(unsigned int *)ADDR = VALUE\` became a memory-write packet to OpenOCD, which performed a bus write through the MEM-AP. The GPIO peripheral could not distinguish it from a write by your firmware. The pin changed while the CPU was not executing anything.
+**What a watchpoint is.** A watchpoint is the same idea applied to data. \`watch counter\` programs a data comparator with the variable's address and "write" as the access type. The store instruction completes and then the core halts, which is why GDB reports the line that performed the write (or the one just after it).
 
-**What the fault did.** The invalid write caused a bus error. The core pushed R0–R3, R12, LR, PC and xPSR to the active stack, loaded EXC_RETURN into LR and fetched the HardFault vector. Everything you needed was already in those eight words before the handler's first instruction ran.`,
+**What the peripheral write did.** \`set *(unsigned int *)ADDR = VALUE\` became a memory-write packet to OpenOCD, which performed a bus write through the MEM-AP. The GPIO peripheral couldn't tell it apart from a write by your firmware. The pin changed while the CPU wasn't executing anything.
+
+**What the fault did.** The invalid write caused a bus error. The core pushed R0 to R3, R12, LR, PC and xPSR to the active stack, loaded EXC_RETURN into LR and fetched the HardFault vector. So everything you needed was already in those eight words before the handler's first instruction ran.`,
     ],
     testing: [
-      `You have completed the lab when you can show, from your own notes:
+      `You've completed the lab when you can show all of the following from your own notes:
 
 - the OpenOCD log lines for the probe, the ID and the breakpoint count on your board;
 - \`compare-sections\` output with every section matched;
 - the first two words of your firmware's vector table (Cortex-M) or the entry address from \`image_info\` (ESP32), with an explanation of each;
 - the LED changing under a \`set\` command with the core halted;
-- a watchpoint stop showing old value, new value and source line;
-- for the deliberate fault: the stacked PC (or decoded backtrace) and the source line it maps to, which should be the line you wrote.
+- a watchpoint stop showing the old value, the new value and the source line;
+- for the deliberate fault, the stacked PC (or decoded backtrace) and the source line it maps to, which should be the line you wrote.
 
-If a result differs from what you predicted, the difference is the most valuable part of the lab. Write down what you expected, what you saw, and what explains it.`,
+If a result differs from what you predicted, that difference is the most valuable part of the lab. Write down what you expected, what you saw, and what explains it.`,
     ],
     troubleshooting: [
       {
         symptom: 'OpenOCD exits with a USB or "device not found" error',
-        cause: 'Probe not visible to the OS, missing permissions, or another program has it open.',
-        fix: 'Check `lsusb`, install the udev rules shipped with your OpenOCD, close the IDE and any serial flasher using the same interface.',
+        cause: `The OS can't see the probe, you're missing permissions, or another program has the probe open.`,
+        fix: 'Check `lsusb` to see whether the probe is listed. Install the udev rules shipped with your OpenOCD. Close the IDE and any serial flasher that uses the same interface.',
       },
       {
         symptom: 'OpenOCD finds the probe but cannot read the debug port',
-        cause:
-          "Target unpowered, wrong USB connector (UART bridge instead of the chip's USB on ESP32-S3/C3 boards), or firmware has reconfigured the debug pins.",
-        fix: "Use the connector wired to the chip's USB pins; put the chip in download mode or connect under reset; reflash a firmware that leaves the pins alone.",
+        cause: `The target is unpowered, you're on the wrong USB connector (the UART bridge instead of the chip's own USB on ESP32-S3/C3 boards), or the firmware has reconfigured the debug pins.`,
+        fix: `Use the connector that's wired to the chip's USB pins. If the firmware is the cause, put the chip in download mode or connect under reset, then reflash a firmware that leaves the pins alone.`,
       },
       {
         symptom: 'GDB connects but `break main` reports no symbol',
-        cause: 'GDB was started without the ELF, or the build has no debug information.',
-        fix: 'Start GDB with the ELF path, or use `file build/<name>.elf`; rebuild with `-g`.',
+        cause: `GDB was started without the ELF, or the build has no debug information in it.`,
+        fix: 'Start GDB with the ELF path, or load it with `file build/<name>.elf`. If the build has no debug information, rebuild with `-g`.',
       },
       {
         symptom: '`compare-sections` reports MIS-MATCHED',
-        cause: 'The flash holds a different build from the ELF.',
-        fix: 'Flash again from this build and re-run the comparison before continuing.',
+        cause: `The flash holds a different build from the ELF you gave GDB.`,
+        fix: `Flash again from this build, and re-run the comparison before you continue.`,
       },
       {
         symptom: 'The board resets a few seconds after halting',
-        cause: 'A watchdog is still running while the core is stopped.',
-        fix: "Use the SDK's option to disable or freeze the watchdog for debug builds.",
+        cause: `A watchdog is still running while the core is stopped, and it times out because nothing is feeding it.`,
+        fix: `Use the SDK's option to disable or freeze the watchdog for debug builds.`,
       },
       {
         symptom: 'The deliberate bad write does not fault',
-        cause:
-          'The chosen address is actually mapped (for example low addresses on a part with flash at 0), so the access succeeds.',
-        fix: 'Choose an address in a region the memory map marks as reserved, and confirm with `x/1xw` from the debugger that reading it is refused.',
+        cause: `The address you chose is actually mapped (for example, low addresses on a part with flash at 0), so the access succeeds.`,
+        fix: 'Choose an address in a region that the memory map marks as reserved. Then confirm with `x/1xw` from the debugger that reading it is refused.',
       },
     ],
     challenge: [
-      `Write a fault handler for your board that records the stacked PC, LR and (where available) CFSR in a small structure in RAM that survives a reset, then resets the chip. At start-up, if the structure holds a valid record, print it on the console and clear it. You will need a section that the startup code does not zero and a marker value to tell a valid record from power-on noise.
+      `Write a fault handler for your board that records the stacked PC, LR and (where available) CFSR in a small structure in RAM that survives a reset, and then resets the chip. At start-up, if the structure holds a valid record, print it on the console and clear it.
 
-Then answer in your notes: what does this record reveal to someone with console access, and under what conditions should a production build print it?`,
+Two things make this harder than it sounds. You'll need a section that the startup code doesn't zero, and a marker value so you can tell a valid record from power-on noise.
+
+Then answer these in your notes. What does this record reveal to someone with console access? And under what conditions should a production build print it?`,
     ],
     quiz: [
       {
@@ -238,11 +240,11 @@ Then answer in your notes: what does this record reveal to someone with console 
           {
             t: 'The TCP link: OpenOCD is not listening on that port',
             ok: true,
-            why: 'A refused connection is decided by the host\'s network stack before any debug protocol is spoken. Check that OpenOCD is still running and read its "Listening on port" line.',
+            why: `The host's network stack decides to refuse a connection before any debug protocol is spoken. Check that OpenOCD is still running, and read its "Listening on port" line.`,
           },
           {
             t: "The SWD wiring between the probe and the target's debug pins",
-            why: 'Wiring problems are reported by OpenOCD in its own log. GDB would still be able to open the TCP port.',
+            why: `OpenOCD reports wiring problems in its own log. With a wiring fault, GDB would still be able to open the TCP port.`,
           },
           {
             t: 'The ELF file, which GDB checks before it opens a connection',

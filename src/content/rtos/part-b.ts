@@ -754,12 +754,12 @@ int main(void) {
           ],
           hints: [
             'What makes the interrupt request go away, and what happens to an ISR that returns while the request is still there? And once `head` reaches the end of the array, where must the next byte go?',
-            'Reading `UART_DATA` pops the byte and is what clears the interrupt condition. An ISR that does not read it will be re-entered forever.',
-            'Store first, then advance: `buf[head] = b; head = (head + 1) % BUF_SIZE;` — the main loop treats everything before `head` as valid.',
-            'Full means "advancing head would make it equal to tail". In that case read the byte (to clear the interrupt) but do not store it.',
+            "Reading `UART_DATA` pops the byte, and that read is what clears the interrupt condition. An ISR that doesn't read it will be re-entered forever.",
+            'Store first, then advance: `buf[head] = b; head = (head + 1) % BUF_SIZE;`. The order matters because the main loop treats everything before `head` as valid.',
+            'Full means "advancing head would make it equal to tail". In that case, still read the byte (to clear the interrupt), but do not store it.',
           ],
           explain:
-            'This is deferred interrupt handling without a kernel. It is safe without disabling interrupts because of a strict ownership rule: one writer per index, and the ISR writes the data byte *before* publishing it by advancing `head`. A FreeRTOS queue or stream buffer filled with `…FromISR` calls is the same structure with blocking added for the consumer.',
+            "This is deferred interrupt handling without a kernel. It's safe without disabling interrupts because of a strict ownership rule: each index has one writer, and the ISR writes the data byte *before* it publishes the byte by advancing `head`. A FreeRTOS queue or stream buffer filled with `…FromISR` calls is the same structure, with blocking added for the consumer.",
         },
       },
 
@@ -1587,12 +1587,12 @@ int main(void) {
 `,
           tests: [{ name: 'no update is lost and the ISR really ran', stdout: 'lost=0\nisr ran\n' }],
           hints: [
-            'Which three statements form the read-modify-write? The ISR must not run between the first and the last of them.',
-            'Put `irq_disable();` before `tmp = shared;` and `irq_enable();` after `shared = tmp;`.',
-            'Do not disable interrupts around the whole `while` loop: the ISR would never run, and "isr never ran" fails the test. A pending timer interrupt is taken as soon as you re-enable.',
+            'Which three statements make up the read-modify-write? The ISR must not run between the first of them and the last.',
+            'Put `irq_disable();` before `tmp = shared;` and put `irq_enable();` after `shared = tmp;`.',
+            'Do not disable interrupts around the whole `while` loop. The ISR would never run, and "isr never ran" fails the test. A pending timer interrupt is taken as soon as you re-enable.',
           ],
           explain:
-            'With interrupts masked for three statements, the ISR is delayed by at most those three statements and then runs: nothing is lost on either side. On a real MCU you would save and restore the previous interrupt state instead of unconditionally enabling, so the function is safe to call from code that already has interrupts off — that is what `taskENTER_CRITICAL` nesting does for you.',
+            "With interrupts masked for three statements, the ISR is delayed by at most those three statements and then runs, so nothing is lost on either side. On a real MCU you would save and restore the previous interrupt state instead of enabling unconditionally. That makes the function safe to call from code that already has interrupts off, and it's what `taskENTER_CRITICAL` nesting does for you.",
         },
       },
 

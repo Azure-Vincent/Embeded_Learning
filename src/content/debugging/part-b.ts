@@ -2059,15 +2059,15 @@ The only protection is your own check, or an MPU region covering the low address
           {
             t: 'Bit 10, IMPRECISERR: the faulty write was reported late',
             ok: true,
-            why: 'With an imprecise fault the offending store is some instructions before the stacked PC. Search backwards for a write through a suspect pointer.',
+            why: 'With an imprecise fault, the offending store is some instructions before the stacked PC. Search backwards from there for a write through a suspect pointer.',
           },
           {
             t: 'The stack frame is corrupt, so the stacked PC is meaningless',
-            why: 'Nothing indicates a stacking fault. The frame is valid; it simply records a later point in the program than the faulty access.',
+            why: 'Nothing here indicates a stacking fault. The frame is valid. It records a point in the program that comes later than the faulty access.',
           },
           {
             t: 'The fault was caused by an interrupt, not by code',
-            why: 'A bus fault is the result of an access made by executing code. The delay is in reporting it, not in what caused it.',
+            why: 'A bus fault is the result of an access made by executing code. What was delayed is the report of the fault, and its cause is still an instruction.',
           },
         ],
       },
@@ -2078,15 +2078,15 @@ The only protection is your own check, or an MPU region covering the low address
           {
             t: 'A Cortex-M0+ has no CFSR or fault address registers',
             ok: true,
-            why: 'ARMv6-M implements only HardFault and omits the configurable fault status registers found on ARMv7-M cores such as the Cortex-M4.',
+            why: 'ARMv6-M implements only HardFault. It leaves out the configurable fault status registers that ARMv7-M cores such as the Cortex-M4 have.',
           },
           {
             t: 'The MSPM0L2228 does not push an exception frame on a fault',
-            why: 'All Cortex-M cores stack the same eight registers on exception entry. That part of the method is identical.',
+            why: 'All Cortex-M cores stack the same eight registers on exception entry, so that part of the method is identical.',
           },
           {
             t: 'TI chips use a different register for the program counter',
-            why: 'The core is licensed from Arm and its registers are the standard ones. The difference is the architecture version, not the vendor.',
+            why: 'The core is licensed from Arm, and its registers are the standard ones. What differs is the architecture version. The vendor has nothing to do with it.',
           },
         ],
       },
@@ -2097,19 +2097,19 @@ The only protection is your own check, or an MPU region covering the low address
           {
             t: 'Just before 0x08001234: the call whose return address was saved',
             ok: true,
-            why: 'The stacked PC is the destination of a jump to a null pointer, not a place in the program. A call stores its return address in LR, so the stacked LR minus its Thumb bit is the instruction after the call.',
+            why: "The stacked PC is where a jump through a null pointer landed, so it isn't a place in the program. A call stores its return address in LR, so the stacked LR with its Thumb bit removed is the instruction after the call.",
           },
           {
             t: 'At address 0x00000000, because the stacked PC is the faulting instruction',
-            why: 'For a bad data access that would be right. Here the PC is not code at all and the T bit of xPSR is clear: the PC shows where the processor was sent, not which instruction sent it.',
+            why: "For a bad data access that would be right. Here the PC isn't code at all, and the T bit of xPSR is clear. The PC shows where the processor was sent, and it can't tell you which instruction sent it there.",
           },
           {
             t: 'At 0x08001235 exactly, because LR holds the address of the call instruction',
-            why: 'LR holds a return address with the Thumb bit set. The odd value is not an address, and even with bit 0 cleared it is the instruction after the call.',
+            why: "LR holds a return address with the Thumb bit set. The odd value isn't an address, and even with bit 0 cleared it's the instruction after the call.",
           },
           {
             t: 'Nowhere in the frame: with the PC destroyed, only CFSR and BFAR can help',
-            why: 'BFAR is meaningful only when BFARVALID is set, and here the only bit set is in the usage-fault half. The frame still holds one good code address.',
+            why: 'BFAR only means something when BFARVALID is set, and here the only bit set is in the usage-fault half. The frame still holds one good code address.',
           },
         ],
       },
@@ -2120,15 +2120,15 @@ The only protection is your own check, or an MPU region covering the low address
           {
             t: 'A write to a field at offset 12 through a null structure pointer',
             ok: true,
-            why: 'A store to a small address is a null base pointer plus a field offset.',
+            why: 'When a store goes to a small address like this, the address is a null base pointer plus a field offset.',
           },
           {
             t: 'A stack overflow that has run down into the bottom of the address space',
-            why: 'Overflows show up as stack canary or stack-overflow reports, or as corruption far from address zero. An access at 0xC points at a null base pointer.',
+            why: 'Overflows show up as stack canary or stack-overflow reports, or as corruption far from address zero. An access at 0xC points to a different kind of bug.',
           },
           {
             t: 'An illegal instruction at address 0x0000000c in the vector area',
-            why: 'That would be reported with its own cause name and concerns the PC, not a data address.',
+            why: 'That would be reported with its own cause name, and it would be about the PC. EXCVADDR is a data address.',
           },
         ],
       },
@@ -2139,7 +2139,7 @@ The only protection is your own check, or an MPU region covering the low address
           {
             t: 'The fault may be in the code, stack or heap that `printf` itself needs',
             ok: true,
-            why: 'A handler must assume as little as possible is working. Recording raw values with minimal code is far more robust.',
+            why: "A fault handler has to assume that as little as possible is still working. It's far more robust to record raw values with minimal code.",
           },
           {
             t: '`printf` cannot print hexadecimal addresses from inside a handler',
@@ -2147,7 +2147,7 @@ The only protection is your own check, or an MPU region covering the low address
           },
           {
             t: 'Exception handlers are not allowed to call functions',
-            why: 'Handlers call functions routinely. The issue is which functions are safe after a fault.',
+            why: 'Handlers call functions routinely. What matters is which functions are safe to call after a fault.',
           },
         ],
       },
@@ -2158,15 +2158,15 @@ The only protection is your own check, or an MPU region covering the low address
           {
             t: 'A dump is a copy of RAM and may contain keys and user data',
             ok: true,
-            why: 'Crash data is valuable to the developer and to an attacker for the same reason: it exposes internal state.',
+            why: 'Crash data is valuable to you and to an attacker for the same reason: it exposes internal state.',
           },
           {
             t: 'Core dumps slow the device down in normal operation, which aids timing attacks',
-            why: 'Dumps are written only on a crash. Normal performance is unaffected.',
+            why: "Dumps are only written on a crash, so normal performance isn't affected.",
           },
           {
             t: 'There is none, because dumps contain only addresses',
-            why: 'They contain memory contents, including stacks, which hold whatever the tasks were processing.',
+            why: 'Dumps contain memory contents, including stacks, and stacks hold whatever the tasks were processing.',
           },
         ],
       },

@@ -964,15 +964,15 @@ void app_main(void)
       explain: [
         {
           lines: '13-14',
-          md: 'The first option is to propagate. This function can\'t fix the problem, so it reports it and lets the caller decide. `esp_err_to_name` turns the code into text such as `ESP_ERR_NVS_NOT_FOUND`.',
+          md: "The first option is to propagate. This function can't fix the problem, so it reports it and lets the caller decide. `esp_err_to_name` turns the code into text such as `ESP_ERR_NVS_NOT_FOUND`.",
         },
         {
           lines: '18-20',
-          md: 'The second option is to recover. A missing key on first boot is expected, so we substitute a default. Notice that `nvs_close` is called before the early return. If it weren\'t, the handle would leak, and a leaked handle is a resource leak.',
+          md: "The second option is to recover. A missing key on first boot is expected, so we substitute a default. Notice that `nvs_close` is called before the early return. If it weren't, the handle would leak, and a leaked handle is a resource leak.",
         },
         {
           lines: '27',
-          md: 'The third option is to abort. `ESP_ERROR_CHECK` prints the error, file and line and calls `abort()`, which resets the chip. That\'s appropriate only when continuing is pointless.',
+          md: "The third option is to abort. `ESP_ERROR_CHECK` prints the error, file and line and calls `abort()`, which resets the chip. That's appropriate only when continuing is pointless.",
         },
         {
           lines: '32',
@@ -6361,8 +6361,7 @@ const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'The monitor shows garbage characters',
     area: 'Debugging',
-    causes:
-      'The baud rate of the monitor does not match the console, or another device is driving the UART0 lines.',
+    causes: 'The baud rate of the monitor does not match the console, or another device is driving the UART0 lines.',
     fix: "Match the monitor baud to the console setting in menuconfig. Disconnect anything on the UART0 pins. Note that on some boards the ROM's own first lines may use a different rate from the application.",
   },
   {
@@ -6548,7 +6547,7 @@ const refs: Reference[] = [
     org: 'Espressif',
     title: 'ESP Hardware Design Guidelines',
     url: 'https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32/index.html',
-    note: 'Power supply, strapping pins, flash, RF layout',
+    note: 'This covers the power supply, strapping pins, flash and RF layout',
   },
   { org: 'Espressif', title: 'Arduino core for ESP32', url: 'https://github.com/espressif/arduino-esp32' },
   {

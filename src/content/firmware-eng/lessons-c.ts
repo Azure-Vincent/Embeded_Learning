@@ -1000,24 +1000,24 @@ TI's own linker uses **linker command files** (\`.cmd\`), which express the same
         {
           t: 'Unpredictable: nothing ever put 115200 into RAM',
           ok: true,
-          why: 'RAM contents do not survive power-off and a raw flash image cannot contain RAM. Without a load address in flash the initial values are simply not part of what gets programmed.',
+          why: 'RAM contents do not survive power-off, and a raw flash image cannot contain RAM. Without a load address in flash, the initial values are not part of what gets programmed.',
         },
         {
           t: '115200, because the compiler emits code that stores the initial value before `main`',
-          why: 'The compiler only records the initial value in the object file. Getting it into RAM at run time is the job of the startup code, using a copy that the linker script must place in flash.',
+          why: 'The compiler only records the initial value in the object file. Getting it into RAM at run time is the startup code\'s job, and the startup code needs a copy that the linker script has placed in flash.',
         },
         {
           t: '0, because the hardware clears all RAM at reset',
-          why: 'Hardware does not clear RAM at reset. Only `.bss` is zeroed, and that too is done by the startup code.',
+          why: 'The hardware does not clear RAM at reset. Only `.bss` is zeroed, and the startup code does that too.',
         },
       ],
       reveal:
-        'Without `AT > FLASH` the load address of `.data` equals its run address: the linker records "these bytes belong at 0x20000000". A flash programmer cannot put them there, and `_sidata` now equals `_sdata`, so the startup loop copies RAM onto itself. The symptom is distinctive: `const` data and code are fine, zero-initialised variables are fine, but every variable with a non-zero initialiser is wrong. A second tell-tale appears at build time: `objcopy -O binary` fills the gap between the flash and RAM addresses, so the `.bin` balloons (in the test link behind this lesson\'s sketch, from 160 bytes to 256 MB). If you see either during bring-up, read the linker script and the startup file before anything else.',
+        'Without `AT > FLASH`, the load address of `.data` equals its run address. The linker records "these bytes belong at 0x20000000". A flash programmer cannot put them there. And `_sidata` now equals `_sdata`, so the startup loop copies RAM onto itself.\n\nThe symptom is distinctive: `const` data and code are fine, zero-initialised variables are fine, but every variable with a non-zero initialiser is wrong.\n\nThere is a second sign, and it appears at build time. `objcopy -O binary` fills the gap between the flash and RAM addresses, so the `.bin` balloons (in the test link behind this lesson\'s sketch, from 160 bytes to 256 MB). If you see either sign during bring-up, read the linker script and the startup file before anything else.',
     },
 
     `## How SDK build systems wrap all this
 
-You rarely write the startup file and linker script from scratch. Each vendor's SDK supplies them and a build system that selects the right ones.
+That was a lot of machinery, and you rarely write the startup file and linker script from scratch. Each vendor's SDK supplies them, along with a build system that selects the right ones. Here is how the three SDKs used in this course compare:
 
 | | ESP-IDF | Analog Devices MSDK | TI MSPM0 SDK |
 |---|---|---|---|
@@ -1028,18 +1028,20 @@ You rarely write the startup file and linker script from scratch. Each vendor's 
 | Linker script and startup | Generated and supplied by IDF; you edit the partition table, not the script | Supplied per device under the SDK's CMSIS device directory | Supplied per device and toolchain (\`.cmd\` for TI Clang) |
 | Typical commands | \`idf.py set-target esp32\`, \`idf.py build\`, \`idf.py flash monitor\` | \`make\` in the project directory | \`make\` in the example's toolchain directory, or build in CCS |
 
-This table is at the level of detail in docs/FACTS and the vendors' repositories; for variable names and options, read the ESP-IDF build system guide, the MSDK user guide and the MSPM0 SDK documentation for the version you install.
+This table is at the level of detail in docs/FACTS and the vendors' repositories. For variable names and options, read the ESP-IDF build system guide, the MSDK user guide and the MSPM0 SDK documentation for the version you install.
 
-Two practical points:
+Whichever SDK you use, two practical points apply:
 
-- **Find the actual compiler commands.** Every one of these can print them (\`idf.py -v build\`, \`make V=1\` or \`make VERBOSE=1\` depending on the makefiles). When a build misbehaves, the command line with its \`-mcpu\`, \`-I\`, \`-D\` and \`-T\` flags is the ground truth.
-- **Your portable modules do not care.** \`ringbuf.c\`, \`line_rx.c\` and \`lock.c\` from this section are added to an IDF component's source list or an MSDK Makefile's source variable unchanged. Only the HAL file is per target.`,
+- **Find the actual compiler commands.** Every one of these build systems can print them (\`idf.py -v build\`, \`make V=1\` or \`make VERBOSE=1\` depending on the makefiles). When a build misbehaves, the command line with its \`-mcpu\`, \`-I\`, \`-D\` and \`-T\` flags tells you what really happened.
+- **Your portable modules don't care which SDK it is.** You add \`ringbuf.c\`, \`line_rx.c\` and \`lock.c\` from this section to an IDF component's source list or an MSDK Makefile's source variable unchanged. Only the HAL file is per target.
+
+To make the second point concrete, here is the ESP-IDF version:`,
     {
       t: 'code',
       lang: 'cmake',
       status: 'idf-checked',
       caption:
-        "The two CMake files of an ESP-IDF project that pulls in the portable modules. Checked by building this project by hand, with this section's port files (port/main_esp32.c, port/hal_esp32.c), for the esp32 target with ESP-IDF v6.1 (`idf.py build` exited 0). Not run on a board.",
+        "The two CMake files of an ESP-IDF project that pulls in the portable modules. They were checked by building this project by hand, with this section's port files (port/main_esp32.c, port/hal_esp32.c), for the esp32 target with ESP-IDF v6.1 (`idf.py build` exited 0). The result was not run on a board.",
       code: C`# CMakeLists.txt  (project root)
 cmake_minimum_required(VERSION 3.22)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
@@ -1056,28 +1058,30 @@ idf_component_register(
       explain: [
         {
           lines: '2-4',
-          md: "The three lines every IDF project needs, in this order. `project.cmake` is IDF's build system: including it is what brings in the cross-compiler, the flags, the startup code, the generated linker scripts and FreeRTOS. `project()` names the output (`build/doorlock.elf`, `.bin`, `.map`).",
+          md: "Every IDF project needs these three lines, in this order. `project.cmake` is IDF's build system. Including it is what brings in the cross-compiler, the flags, the startup code, the generated linker scripts and FreeRTOS, which is everything the last section listed. `project()` names the output (`build/doorlock.elf`, `.bin`, `.map`).",
         },
         {
           lines: '7-11',
-          md: 'One function call declares a component: its sources (paths are relative to the component directory and may point outside it) and the include directories its sources need.',
+          md: 'One function call declares a component. You give it the sources (paths are relative to the component directory and may point outside it) and the include directories those sources need.',
         },
         {
           lines: '12',
-          md: '`PRIV_REQUIRES` lists the components whose headers these sources include: `driver/uart.h` lives in `esp_driver_uart`, `driver/gpio.h` in `esp_driver_gpio`, `esp_timer.h` in `esp_timer`. Private, because no header of *this* component exposes them. The component named `main` is special: by default it automatically requires every other component, so this line could be omitted there, but any other component needs it, and so does `main` when the project sets the `MINIMAL_BUILD` property to trim the build.',
+          md: '`PRIV_REQUIRES` lists the components whose headers these sources include: `driver/uart.h` lives in `esp_driver_uart`, `driver/gpio.h` in `esp_driver_gpio`, `esp_timer.h` in `esp_timer`. They are private because no header of *this* component exposes them.\n\nThe component named `main` is a special case. By default it automatically requires every other component, so you could leave this line out there. Any other component needs it, and so does `main` when the project sets the `MINIMAL_BUILD` property to trim the build.',
         },
       ],
     },
 
     `## Reproducible builds
 
-A build is **reproducible** if the same source produces a bit-for-bit identical image, on any machine, at any time. It is worth real effort:
+At the start of the lesson we said the build has to give the same result on every machine. Now we can be exact about what that means. A build is **reproducible** if the same source produces a bit-for-bit identical image, on any machine, at any time.
+
+Getting there takes real effort, and it's worth it for three reasons:
 
 - **Trust.** If anyone can rebuild a release and get the same hash, a binary can be checked against its source. That is the basis for auditing what is actually flashed, and for spotting a tampered build machine.
 - **Debugging.** The ELF you rebuild next year has the same addresses as the image in the field, so a crash PC still maps to the right line.
-- **Teams and competitions.** The eCTF organisers build your design from your repository with your documented procedure. In 2024 the environment was pinned with Nix (\`shell.nix\`) and Poetry and the MSDK at tag \`v2023_06\`; in 2025 a Dockerfile (\`FROM ubuntu:24.04\`) installed \`gcc-arm-none-eabi\` and MSDK tag \`v2024_02\`; in 2026 a Dockerfile installs a specific MSPM0 SDK release and a specific TI Arm Clang version (docs/FACTS). The pattern is constant: **the environment is part of the source**.
+- **Teams and competitions.** The eCTF organisers build your design from your repository with your documented procedure. In 2024 the environment was pinned with Nix (\`shell.nix\`) and Poetry, with the MSDK at tag \`v2023_06\`. In 2025 a Dockerfile (\`FROM ubuntu:24.04\`) installed \`gcc-arm-none-eabi\` and MSDK tag \`v2024_02\`. In 2026 a Dockerfile installs a specific MSPM0 SDK release and a specific TI Arm Clang version (docs/FACTS). The tools change each year and the pattern stays the same: **the environment is part of the source**.
 
-What breaks reproducibility, and the fix for each:
+So what makes two builds of the same source differ? Here are the usual causes, with the fix for each:
 
 | Source of variation | Fix |
 |---|---|
@@ -1086,7 +1090,9 @@ What breaks reproducibility, and the fix for each:
 | \`__DATE__\`, \`__TIME__\`, build timestamps in the image | Do not use them; or set \`SOURCE_DATE_EPOCH\` |
 | Absolute paths embedded via \`__FILE__\` and debug info | \`-ffile-prefix-map=$(pwd)=.\` |
 | File order from directory listing (\`wildcard\`, globbing) | Sort source lists explicitly |
-| Random seeds or per-build secrets | Generate secrets in a separate, explicit step, not inside the compile |`,
+| Random seeds or per-build secrets | Generate secrets in a separate, explicit step, not inside the compile |
+
+The timestamp row is the easiest to see for yourself. This program prints when it was built:`,
     {
       t: 'code',
       lang: 'c',

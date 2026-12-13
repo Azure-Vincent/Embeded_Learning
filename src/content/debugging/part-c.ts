@@ -1537,15 +1537,15 @@ Finding a **public** key in the image is not a problem. A public key isn't a sec
           {
             t: 'Stack top at 0x20002000; the reset handler is Thumb code at 0x08000144',
             ok: true,
-            why: 'The first word is the initial stack pointer and the second the reset vector, whose low bit is the Thumb marker.',
+            why: `The first word is the initial stack pointer. The second is the reset vector, and its low bit is the Thumb marker, so you clear it to get the handler's address.`,
           },
           {
             t: 'The image is 0x20002000 bytes long and its checksum is 0x08000145',
-            why: 'A Cortex-M vector table has no length or checksum fields. Its first two entries are fixed by the architecture.',
+            why: `A Cortex-M vector table has no length field and no checksum field. The architecture fixes what its first two entries are.`,
           },
           {
             t: 'The reset handler starts at the odd address 0x08000145, in ARM state',
-            why: 'Thumb instructions are 2-byte aligned, so code never starts at an odd address. The low bit is a state flag.',
+            why: `Thumb instructions are 2-byte aligned, so code never starts at an odd address. The low bit is a state flag and isn't part of the address.`,
           },
         ],
       },
@@ -1556,15 +1556,15 @@ Finding a **public** key in the image is not a problem. A public key isn't a sec
           {
             t: 'A literal-pool constant: an address the function loads',
             ok: true,
-            why: 'Thumb cannot encode a 32-bit constant in one instruction, so the compiler stores it after the function and loads it PC-relative.',
+            why: `Thumb can't fit a 32-bit constant into one instruction. So the compiler stores the constant after the function and loads it PC-relative, which means from an address counted from the current instruction.`,
           },
           {
             t: 'A 32-bit instruction that the core executes after the return',
-            why: 'Nothing falls through a return. Bytes after it are either the next function or data such as this pool.',
+            why: `Nothing falls through a return. The bytes after one are either the next function or data.`,
           },
           {
             t: "The function's return value, stored where the caller can find it",
-            why: 'Return values are produced in r0 at run time. This word is a fixed constant in the image.',
+            why: `Return values are produced in r0 while the program runs. This word is a fixed constant in the image.`,
           },
         ],
       },
@@ -1575,15 +1575,15 @@ Finding a **public** key in the image is not a problem. A public key isn't a sec
           {
             t: "It contains the algorithm's round-constant table",
             ok: true,
-            why: 'Standard algorithms use published constants that appear verbatim in any implementation that does not compute them at run time.',
+            why: `Standard algorithms use published constants. Those constants appear word for word in any implementation that doesn't compute them at run time.`,
           },
           {
             t: 'It contains the string "SHA-256" somewhere in its read-only data',
-            why: 'An implementation needs no such string. Its absence proves nothing, and its presence might only be a log message.',
+            why: `An implementation doesn't need any such string. If it's missing, that proves nothing, and if it's there, it might only be a log message.`,
           },
           {
             t: 'Part of the image has high entropy, as hash code always does',
-            why: 'High entropy indicates compressed or encrypted data. It does not identify an algorithm.',
+            why: `High entropy points to compressed or encrypted data. It doesn't identify an algorithm.`,
           },
         ],
       },
@@ -1594,15 +1594,15 @@ Finding a **public** key in the image is not a problem. A public key isn't a sec
           {
             t: 'So references to variables and registers resolve to real memory',
             ok: true,
-            why: 'The file only contains flash. The code refers to RAM and peripherals constantly, and the tool must know those addresses exist.',
+            why: `The file only contains flash. The code refers to RAM and peripherals constantly, so the tool has to know those addresses exist.`,
           },
           {
             t: 'So that Ghidra can run the firmware and record what it does',
-            why: 'Static analysis does not execute anything. The blocks only describe the address space.',
+            why: `Static analysis doesn't execute anything. The blocks only describe the address space.`,
           },
           {
             t: 'Because importing a raw binary fails unless every region is declared',
-            why: "Import succeeds with only the file's block. The analysis is merely much less readable.",
+            why: `The import succeeds with only the file's block. What you lose is readability: the analysis is much harder to follow.`,
           },
         ],
       },
@@ -1613,15 +1613,15 @@ Finding a **public** key in the image is not a problem. A public key isn't a sec
           {
             t: 'Find the "denied" message string and follow its cross-references back',
             ok: true,
-            why: 'User-visible messages are anchored to the decision that prints them, and cross-references take you straight there.',
+            why: `A message the user sees is tied to the decision that prints it, and cross-references take you straight there.`,
           },
           {
             t: 'Read the decompiled code from the reset handler onward, in order',
-            why: 'That path goes through all start-up and library code before reaching application logic, which may be thousands of functions later.',
+            why: `That path goes through all the start-up and library code before it reaches application logic, which may be thousands of functions later.`,
           },
           {
             t: 'Search for the instruction `cmp`, since every check uses one',
-            why: 'Compare instructions occur in almost every function. The search returns most of the program.',
+            why: `Compare instructions occur in almost every function, so the search returns most of the program.`,
           },
         ],
       },
@@ -1632,15 +1632,15 @@ Finding a **public** key in the image is not a problem. A public key isn't a sec
           {
             t: 'Its run time depends on how many leading bytes match',
             ok: true,
-            why: 'An early exit ends the loop at the first mismatch, so longer correct prefixes take measurably longer.',
+            why: `That branch is an early exit. It ends the loop at the first mismatch, so a guess with a longer correct prefix takes measurably longer.`,
           },
           {
             t: 'It is constant-time, since every byte is compared before returning',
-            why: 'Every byte is compared only if all of them match. On a mismatch the remaining bytes are never examined.',
+            why: `Every byte is compared only if all of them match. On a mismatch, the remaining bytes are never examined.`,
           },
           {
             t: 'It returns the wrong result for strings of different lengths',
-            why: 'The early exit affects timing, not correctness. The result is still computed correctly.',
+            why: `The branch changes when the loop ends. It doesn't change the answer, which is still computed correctly.`,
           },
         ],
       },
@@ -1653,17 +1653,23 @@ Finding a **public** key in the image is not a problem. A public key isn't a sec
     title: 'Analysing a boot chain: what does each stage check?',
     minutes: 45,
     summary:
-      'A structured way to examine ROM, bootloader and application stages, on your own designs and on the course platforms.',
+      'A structured way to examine the ROM, bootloader and application stages of a boot chain. You apply it to your own designs and to the course platforms.',
     skills: ['dbg-boot-analyse'],
     blocks: [
       `## What boot-chain analysis establishes
 
-A boot chain is a sequence of programs, each of which loads the next. Its security is the conjunction of every hand-off. One stage that checks nothing, or checks the wrong thing, breaks the chain no matter how strong the others are.
+In the last lesson a reset vector that wasn't at the start of flash told you a bootloader ran first. Most devices start that way: a small program runs, loads a bigger one, and that one may load another. A **boot chain** is that sequence of programs, each of which loads the next.
 
-Boot-chain analysis establishes what each stage checks before it hands over. A claim of "secure boot", or a boot log that says \`image ok, booting\`, does not answer that: a CRC and a digital signature both produce the word "ok", and they protect against completely different things. As a designer you must be able to answer this for your own device, and as an analyst the answer tells you where a boot chain is weak.`,
-      `## Theory: five questions per stage
+The security of the chain depends on every hand-off holding at once. If one stage checks nothing, or checks the wrong thing, the chain is broken no matter how strong the other stages are.
 
-For each stage (ROM, each bootloader, the application) write down:
+So the question boot-chain analysis answers is: what does each stage check before it hands over?
+
+A claim of "secure boot" doesn't answer that. Neither does a boot log that says \`image ok, booting\`. A CRC and a digital signature both produce the word "ok", and they protect against completely different things.
+
+You need the answer in two roles. As a designer, you must be able to give it for your own device. As an analyst, the answer tells you where a boot chain is weak.`,
+      `## Five questions to ask of each stage
+
+To make the analysis systematic, you ask the same five questions of every stage. For each one (ROM, each bootloader, the application) write down:
 
 1. **Where does it live, and who can change it?** Mask ROM cannot be changed. Flash can, by whoever has write access.
 2. **What does it load next, from where?** An address, a partition, a slot chosen by a flag.
@@ -1671,12 +1677,16 @@ For each stage (ROM, each bootloader, the application) write down:
 4. **Against what trusted data?** A checksum is compared with a value stored *next to the image*, which an attacker changes at the same time. A signature is checked against a **public key**, and that key must itself be anchored somewhere the attacker cannot write: ROM, eFuse, or a previous verified stage.
 5. **What happens on failure?** Halt, retry, fall back to another image, enter a recovery or download mode. Failure paths are code too, and are often less tested.
 
-Then two questions about the chain as a whole:
+Question 4 is the one people skip. A check is only as good as the thing it compares against, which is called the **trust anchor**.
 
-- **Is the thing checked the thing executed?** If a stage verifies an image in one place and then runs a copy from another, or verifies, then re-reads from storage that can change in between, the check can be bypassed.
-- **Can an old, validly signed image be installed?** Without **rollback protection** (a monotonic version counter in protected storage), an attacker reinstalls a release with a known bug.
+Then ask two questions about the chain as a whole:
 
-### What each kind of check actually proves
+- **Is the thing checked the thing executed?** Suppose a stage verifies an image in one place and then runs a copy from another. Or suppose it verifies, then re-reads from storage that can change in between. In both cases the check can be bypassed.
+- **Can an old, validly signed image be installed?** An old release still carries a valid signature. Without **rollback protection** (a monotonic version counter, meaning one that only ever counts up, kept in protected storage), an attacker reinstalls a release with a known bug.
+
+### What each kind of check proves
+
+Question 3 listed several kinds of check. They aren't equally strong, and the table shows where each one stops. Read the middle two columns as "does it catch an accident?" and "does it catch an attacker?".
 
 | Check | Detects accidental corruption | Detects deliberate modification | Needs a secret on the device |
 |---|---|---|---|

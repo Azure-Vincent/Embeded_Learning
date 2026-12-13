@@ -260,34 +260,36 @@ These counters are what turn "it seems flaky" into a number you can put in a tes
   ],
   troubleshooting: [
     {
-      symptom: 'Nothing received at all',
-      cause: 'TX and RX not crossed, no common ground, or different baud rates.',
-      fix: 'Check the wire with a logic analyser before touching the code; decode at the baud rate you believe you set.',
+      symptom: 'Nothing is received at all',
+      cause: 'TX and RX are not crossed, there is no common ground, or the two ends are set to different baud rates.',
+      fix: 'Look at the wire with a logic analyser before you touch the code, and decode at the baud rate you believe you set.',
     },
     {
-      symptom: 'CRC always fails between the two boards but passes on each alone',
-      cause: 'The two implementations differ in CRC parameters, covered fields or byte order.',
-      fix: 'Compare both against the specification test vector and fix the specification if it was ambiguous.',
+      symptom: 'The CRC always fails between the two boards, but passes on each board alone',
+      cause: 'The two implementations differ in their CRC parameters, in which fields the CRC covers, or in byte order.',
+      fix: 'Compare both implementations against the test vector in the specification. If the specification was ambiguous, fix it there too.',
     },
     {
       symptom: 'Commands occasionally execute twice',
-      cause:
-        'The receiver does not remember the last executed sequence number, or forgets it on a path such as a CRC error.',
+      cause: `The receiver doesn't remember the last sequence number it executed, or it forgets it on some path, such as after a CRC error.`,
       fix: 'Run the ACK-loss test on the host loopback and step through the duplicate case.',
     },
     {
-      symptom: 'Link locks up after a burst of noise',
-      cause: 'The receiver is waiting for a payload whose corrupted length will never arrive.',
-      fix: 'Add an inter-byte timeout that returns the parser to WAIT_SOF, and reject lengths above your maximum immediately.',
+      symptom: 'The link locks up after a burst of noise',
+      cause:
+        'The receiver is waiting for a payload that will never arrive, because noise corrupted the length it is counting toward.',
+      fix: 'Add an inter-byte timeout that returns the parser to WAIT_SOF, and reject any length above your maximum as soon as you read it.',
     },
     {
       symptom: 'Many retries on a clean wire',
       cause:
-        'Timeout shorter than the real frame time plus processing, or the receive buffer overflowing while a task is busy.',
-      fix: "Recompute the timeout from the baud rate, and check the driver's overflow indication and buffer size.",
+        'Either the timeout is shorter than the real frame time plus processing, or the receive buffer is overflowing while a task is busy.',
+      fix: `Recompute the timeout from the baud rate. Also check the driver's overflow indication and its buffer size.`,
     },
   ],
-  challenge: `Replace stop-and-wait with a sliding window of at least four frames and measure the throughput gain at your baud rate. Then add a third node and decide how addressing and bus access work. State which of your original tests had to change, and why.`,
+  challenge: `Replace stop-and-wait with a sliding window of at least four frames, and measure the throughput gain at your baud rate.
+
+Then add a third node, and decide how addressing and bus access work. State which of your original tests had to change, and why.`,
   quiz: [
     {
       q: 'The ACK for frame 6 is lost and the sender retransmits frame 6. What must the receiver do?',

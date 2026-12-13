@@ -20,15 +20,14 @@ const relay: Lab = {
   title: 'Scenario 3: Relay, firmware update and provisioning',
   kind: 'Scenario',
   minutes: 360,
-  summary:
-    'Signed images, anti-rollback, per-device keys and device-to-device trust: review an update system that checks a CRC and replace it with one that verifies.',
+  summary: `You'll review an update system that checks a CRC, and replace it with one that verifies. Along the way you'll design signed images, anti-rollback, per-device keys and device-to-device trust.`,
   skills: ['ectf-sc-review-reference', 'ectf-sc-secure-update', 'ectf-sc-evidence'],
   requires: ['mcu-architecture', 'firmware-eng', 'security'],
   objectives: [
-    'Trace an update from first received byte to first executed instruction and find where trust is assumed.',
-    'Design an image format in which everything that affects the decision is covered by a signature.',
-    'Design anti-rollback state that only moves forward and survives an interrupted update.',
-    'Design provisioning in which no device holds anything that can authorise an update or impersonate another device.',
+    `Trace an update from the first byte received to the first instruction executed, and find each place where trust is assumed.`,
+    `Design an image format in which everything that affects the accept-or-refuse decision is covered by a signature.`,
+    `Design anti-rollback state that only moves forward, and that survives an interrupted update.`,
+    `Design provisioning so that no device holds anything that can authorise an update or impersonate another device.`,
   ],
   hardware: [
     'None required: decision logic, image tooling and tests run in the app and on a PC.',

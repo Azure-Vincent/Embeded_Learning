@@ -1070,7 +1070,7 @@ On a small microcontroller this costs time and code size, so first confirm that 
         },
         {
           t: 'So the device can recompute the master secret from its own key when it needs to.',
-          why: 'A KDF is one-way by design; no label makes the master recoverable, and the device should never hold it.',
+          why: `A KDF is one-way by design, so no label makes the master recoverable. The device should never hold the master in any case.`,
         },
       ],
     },
@@ -1081,16 +1081,16 @@ On a small microcontroller this costs time and code size, so first confirm that 
       choices: [
         {
           t: 'Read the payload of the next genuine message, because the counter is no longer secret.',
-          why: 'The ordering of these two lines does not expose any plaintext; look at what the first line does with an unverified value.',
+          why: `The order of these two lines doesn't expose any plaintext. Look at what the first line does with a value nobody has verified yet.`,
         },
         {
           t: 'Push the stored counter so high that genuine messages are refused.',
           ok: true,
-          why: 'State changed on the strength of unauthenticated data. The forgery is refused, but it has already moved the counter past everything the genuine sender will use.',
+          why: `The device changed its state on the strength of unauthenticated data. The forgery does get refused, but by then it has already moved the counter past everything the genuine sender will use.`,
         },
         {
           t: 'Nothing: the forged message fails the MAC check and is refused, so no harm is done.',
-          why: 'It is refused, but only after it has had a side effect. A refusal must leave the device exactly as it was.',
+          why: `It is refused, but only after it has had a side effect. A refusal has to leave the device exactly as it was.`,
         },
       ],
     },

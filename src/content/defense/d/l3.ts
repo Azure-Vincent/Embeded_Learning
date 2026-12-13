@@ -500,19 +500,19 @@ There is no single right answer. A good answer names who decides, records the de
         {
           t: 'The component version is in the build; the rest is for triage to establish',
           ok: true,
-          why: 'The match shows presence of the component. Whether the affected code is linked, reachable and exploitable needs the build configuration, the map file and the threat model.',
+          why: 'The match shows that the component is present. To find out whether the affected code is linked, reachable and exploitable, you need the build configuration, the map file and the threat model.',
         },
         {
           t: 'The product is vulnerable, because feeds only match when the flaw is exploitable',
-          why: 'Feeds compare names and version ranges. They have no knowledge of your configuration or call paths.',
+          why: 'Feeds compare names and version ranges. They know nothing about your configuration or your call paths.',
         },
         {
           t: 'Nothing, because automated matches are false positives in most cases for firmware',
-          why: 'Many matches turn out not to affect the product, but each still needs the analysis that shows it, and some are real.',
+          why: "Many matches do turn out not to affect the product. But each one still needs the analysis that shows it, and some of them are real.",
         },
         {
           t: 'The supplier has confirmed your product is on its list of affected customers',
-          why: 'A supplier publishes an advisory for the component. It usually has no idea which products embed it.',
+          why: 'A supplier publishes an advisory for the component. The supplier usually has no idea which products embed it.',
         },
       ],
     },

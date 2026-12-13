@@ -896,32 +896,38 @@ Here is what's inside, taken from the SDK's files:
 | TRNG and CNN accelerator details | MAX78000 datasheet and user guide |
 | The feather board's microphone part number | MAX78000FTHR board data sheet and schematic |
 
-Verified since the first version of this lesson: the AES driver's key sizes (128, 192 and 256 bits)${src('aes.h', S.maxAes)}, and the board parts the BSP builds drivers for (see below). Product page (not read): ${N.max78000}.`,
+Two things have been verified since the first version of this lesson: the AES driver's key sizes (128, 192 and 256 bits)${src('aes.h', S.maxAes)}, and the board parts the BSP builds drivers for (see below). Product page (not read): ${N.max78000}.`,
     },
 
     `## The board: MAX78000FTHR
 
-The board support package the 2024 and 2025 reference designs select is \`FTHR_RevA\`${src('2024 README', S.y2024readme, '2025 README', S.y2025readme)}. From that BSP${src('board.h', S.maxBoardH, 'board.c', S.maxBoardC)}:
+That was the chip. The board around it is described by a **board support package** (BSP), the SDK layer that says which pins carry what on one particular board. The BSP that the 2024 and 2025 reference designs select is \`FTHR_RevA\`${src('2024 README', S.y2024readme, '2025 README', S.y2025readme)}. Reading that BSP tells you${src('board.h', S.maxBoardH, 'board.c', S.maxBoardC)}:
 
-- Console on UART0 at 115200 baud.
-- An RGB LED made of three LEDs on P2.0 (red), P2.1 (green) and P2.2 (blue), **active low**.
-- Two push-buttons, on P0.2 and P1.7.
-- Drivers built by the BSP: an **OV7692** camera, a **MAX20303** power-management IC (it switches camera, microphone and SD-card power), a **MAX9867** audio codec and a serial SRAM${src('board.mk', S.maxBoardMk, 'board.c', S.maxBoardC)}.
+- The console is on UART0 at 115200 baud.
+- There is an RGB LED made of three LEDs on P2.0 (red), P2.1 (green) and P2.2 (blue), and they are **active low**.
+- There are two push-buttons, on P0.2 and P1.7.
+- The BSP builds drivers for an **OV7692** camera, a **MAX20303** power-management IC (it switches camera, microphone and SD-card power), a **MAX9867** audio codec and a serial SRAM${src('board.mk', S.maxBoardMk, 'board.c', S.maxBoardC)}.
 
-MITRE's 2025 board page lists the same headline features: Cortex-M4 core, RISC-V core, 512 KB flash, 128 KB SRAM, 16 KB cache, neural-network accelerator, camera, audio interface and a DAPLink debugger${src('2025 board page', S.r25board)}. In 2024 each team had **three** of these boards — one Application Processor and two Components — plugged into MITRE's eCTF breakout board, which joins them on a shared I2C bus and adds a Bootloader Button${src('2024 architecture', S.r24arch, 'breakout board', S.r24breakout)}.
+MITRE's 2025 board page lists the same headline features: Cortex-M4 core, RISC-V core, 512 KB flash, 128 KB SRAM, 16 KB cache, neural-network accelerator, camera, audio interface and a DAPLink debugger${src('2025 board page', S.r25board)}.
 
-The board carries its own debug adapter: "an integrated MAX32625PICO ('PICO') debug adapter", which appears to the host as a **DAPLINK** mass-storage drive. Holding SW5 while plugging in puts the adapter into MAINTENANCE mode for updating the adapter's own firmware. Dropping a file named \`erase.act\` on the DAPLINK drive mass-erases the target${src('MAX78000 Feather README', S.maxFthr)}.`,
+In 2024 each team had **three** of these boards: one Application Processor and two Components. They plugged into MITRE's eCTF breakout board, which joins them on a shared I2C bus and adds a Bootloader Button${src('2024 architecture', S.r24arch, 'breakout board', S.r24breakout)}.
+
+The board also carries its own debug adapter: "an integrated MAX32625PICO ('PICO') debug adapter". It appears to your PC as a **DAPLINK** mass-storage drive. Two of its behaviours are worth knowing now, because both come up when things go wrong. If you hold SW5 while plugging the board in, the adapter enters MAINTENANCE mode, which is for updating the adapter's own firmware. And if you drop a file named \`erase.act\` on the DAPLINK drive, it mass-erases the target${src('MAX78000 Feather README', S.maxFthr)}.`,
 
     {
       t: 'callout',
       kind: 'hw',
       title: 'Two processors share that USB cable',
-      md: `The USB connector is wired to the debug adapter (a separate MAX32625 microcontroller), not directly to the MAX78000. When "the board" misbehaves, decide which of the two you are talking to: the DAPLINK drive and the debug connection belong to the adapter; your firmware's console output is the MAX78000's UART0 relayed through it. The MAINTENANCE drive is the *adapter's* bootloader, not the target's.`,
+      md: `The USB connector is wired to the debug adapter, which is a separate MAX32625 microcontroller. It is not wired directly to the MAX78000.
+
+So when "the board" misbehaves, first decide which of the two you're talking to. The DAPLINK drive and the debug connection belong to the adapter. Your firmware's console output is the MAX78000's UART0, relayed through the adapter. And the MAINTENANCE drive is the *adapter's* bootloader. It has nothing to do with the target's.`,
     },
 
     `## Memory map, and the layout eCTF puts on top of it
 
-The chip gives you 512 KB of flash from \`0x10000000\`. The stock MSDK linker script lets an application use it from the start${src('max78000.ld', S.maxLd)}. The eCTF 2024 and 2025 reference designs do not. Their \`firmware.ld\` divides flash like this${src('2024 firmware.ld', S.y2024ld, '2025 firmware.ld', S.y2025ld)}:`,
+Now we can answer the question from the start of the lesson. The chip gives you 512 KB of flash from \`0x10000000\`. The stock MSDK linker script lets an application use that flash from the very start${src('max78000.ld', S.maxLd)}.
+
+The eCTF 2024 and 2025 reference designs don't. Their \`firmware.ld\` divides flash like this${src('2024 firmware.ld', S.y2024ld, '2025 firmware.ld', S.y2025ld)}:`,
 
     {
       t: 'ascii',

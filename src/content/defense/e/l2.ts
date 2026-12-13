@@ -185,24 +185,32 @@ The diagram below puts the pieces in order.`,
           v
    Relying party: grant, restrict or quarantine`,
       caption:
-        'Attestation at concept level, using the role names of RFC 9334. Message formats, key hierarchies and token encodings are defined in the TCG and IETF documents in the references and are not reproduced here.',
+        `Attestation at concept level, using the role names of RFC 9334. Message formats, key hierarchies and token encodings are defined in the TCG and IETF documents in the references, and they aren't reproduced here.`,
     },
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Treating a self-reported version string as attestation',
-      md: `A status message containing \`"fw": "2.4.1"\` over TLS proves that *something holding the device's TLS key says* it is 2.4.1. If the application holds that key, a modified application says the same thing. This is still useful as telemetry, because careless or accidental changes show up in it, and it is where most fleets start. But write it in the threat model as what it is: a claim by the software about itself. Attestation requires that the statement comes from a component the reporting software cannot impersonate, over measurements that software cannot rewrite.`,
-    },
-    `### What attestation does not tell you
+      md: `A status message containing \`"fw": "2.4.1"\` over TLS proves that *something holding the device's TLS key says* it is 2.4.1. If the application holds that key, a modified application says the same thing.
 
-- It reports what was **measured**, normally at boot. Code injected into RAM afterwards is not in the measurements unless something measures again.
-- It cannot be better than its **root of trust**. If the first measuring stage can be replaced, it can measure lies.
-- It says nothing about **hardware** changes: an added interposer on a bus or a swapped sensor is invisible to software digests (the physical tampering lesson covers those).
-- A good result is a statement about one moment. Policy decides how long it is honoured.
+That doesn't make the string worthless. It's still useful as telemetry, because careless or accidental changes show up in it, and it's where most fleets start. But write it in the threat model as what it is: a claim by the software about itself.
+
+Attestation asks for more. The statement has to come from a component the reporting software can't impersonate, and it has to cover measurements that software can't rewrite.`,
+    },
+    `### What attestation doesn't tell you
+
+Attestation has limits, and you should know them before you rely on a good result:
+
+- It reports what was **measured**, normally at boot. Code injected into RAM afterwards isn't in the measurements unless something measures again.
+- It can't be better than its **root of trust**. If the first measuring stage can be replaced, it can measure lies.
+- It says nothing about **hardware** changes. An added interposer on a bus or a swapped sensor is invisible to software digests (the physical tampering lesson covers those).
+- A good result is a statement about one moment. Policy decides how long it's honoured.
 
 ## Fleet-level signals
 
-A single device is a poor judge of whether it is behaving strangely; it has only itself to compare with. An operator with a fleet has thousands of nominally identical devices and can ask which ones differ from the rest or from their own past. None of the following needs a TPM, only the telemetry and log export from the previous lesson and a server that keeps history.
+A single device is a poor judge of whether it's behaving strangely, because it has only itself to compare with. An operator with a fleet is in a better position. They have thousands of nominally identical devices, and they can ask which ones differ from the rest or from their own past.
+
+None of the signals below needs a TPM. They need the telemetry and log export from the previous lesson, and a server that keeps history.
 
 | Signal | What it can indicate | Benign explanations to rule out |
 |---|---|---|

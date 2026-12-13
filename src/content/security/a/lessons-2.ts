@@ -415,7 +415,7 @@ The loader is the code that reads an image and acts on it. A sound image format 
 |---|---|
 | Magic and format version | So a different file type is not parsed as an image |
 | Product and hardware revision | So a correctly signed image for another product is refused |
-| Security version | The anti-rollback input; unsigned, it could simply be edited |
+| Security version | The anti-rollback input; if it were unsigned, anyone could edit it |
 | Payload length, load address, entry point | The loader uses these to copy and jump |
 | Payload | The code |
 

@@ -52,87 +52,85 @@ export default {
   glossary: [
     {
       term: 'Security requirement',
-      def: 'A testable statement of what must hold even when someone is trying to make it fail: what stays secret, what is refused, who may do what. Verified with at least one negative test.',
+      def: `A statement you can test, about what must hold even when someone is trying to make it fail: what stays secret, what gets refused, who may do what. You verify it with at least one negative test.`,
     },
     {
       term: 'Negative test',
-      def: 'A test that presents input which must be **refused** (a tampered image, a repeated message, an older version) and checks both the refusal and that no state changed.',
+      def: `A test where you give the device input it must **refuse** (a tampered image, a repeated message, an older version). You check two things: that it was refused, and that no state changed along the way.`,
     },
     {
       term: 'Trust boundary',
-      def: 'A line in the design across which data stops being something the code produced itself and becomes something another party chose. All validation happens at the boundary, before use.',
+      def: `A line in your design. On one side, data is something your code produced itself. Once it crosses the line, it's something another party chose. All validation happens at the boundary, before the data is used.`,
     },
     {
       term: 'Attack surface',
-      def: 'Everything an adversary can reach: commands, message types, fields, ports, debug features. Reduced most cheaply by removing what the specification does not require.',
+      def: `Everything an adversary can reach: commands, message types, fields, ports, debug features. The cheapest way to shrink it is to remove whatever the specification doesn't require.`,
     },
     {
       term: 'Fail closed',
-      def: 'On any error or unexpected condition, end in the more restrictive state: refuse, lock, do not boot the unverified image.',
+      def: `What a device should do on any error or unexpected condition: end up in the more restrictive state. That means it refuses, locks, or doesn't boot the unverified image.`,
     },
     {
       term: 'AEAD',
-      def: 'Authenticated encryption with associated data, for example AES-GCM. Provides confidentiality and integrity together; decryption either returns the plaintext or fails. Requires that a key and nonce pair is never used twice.',
+      def: `Authenticated encryption with associated data, for example AES-GCM. It gives you confidentiality and integrity together, so decryption either returns the plaintext or fails. In return it requires that you never use a key and nonce pair twice.`,
     },
     {
       term: 'Freshness',
-      def: 'The property that an authentic message is accepted only once, or only now. Provided by a strictly increasing counter or by a nonce chosen by the verifier, covered by the authentication tag.',
+      def: `The property that an authentic message is accepted only once, or only now. You get it from a strictly increasing counter or from a nonce chosen by the verifier, and either one has to be covered by the authentication tag.`,
     },
     {
       term: 'Anti-rollback',
-      def: 'Refusing correctly signed firmware whose version is not greater than a stored minimum that can only move forward.',
+      def: `Refusing firmware that is correctly signed but too old. The device keeps a stored minimum version that can only move forward, and it refuses any image whose version isn't greater than that minimum.`,
     },
     {
       term: 'Key derivation function',
-      def: 'A function (HKDF, or the constructions in NIST SP 800-108) that turns one secret plus a context label into independent keys, so each device and each purpose gets its own key.',
+      def: `A function (HKDF, or the constructions in NIST SP 800-108) that turns one secret plus a context label into independent keys. That's how each device and each purpose gets its own key from a single starting secret.`,
     },
     {
       term: 'Provisioning',
-      def: 'The step at which identity and secrets enter a device. In the 2024–2026 eCTF example designs this happens at build time: a deployment-wide secrets step, then a per-device build.',
+      def: `The step where identity and secrets enter a device. In the 2024 to 2026 eCTF example designs this happens at build time: first a deployment-wide secrets step, then a per-device build.`,
     },
     {
       term: 'Reproducible build',
-      def: 'A build in which the same source and declared inputs give a byte-identical output on any machine, achieved by pinning tools and removing dependence on the build environment.',
+      def: `A build where the same source and declared inputs give a byte-identical output on any machine. You get there by pinning tool versions and removing anything that depends on the build environment.`,
     },
     {
       term: 'Security argument',
-      def: 'A short structured justification for one security requirement: claim, assumptions, mechanism, why it holds, evidence, residual risk.',
+      def: `A short, structured justification for one security requirement. It has six parts: claim, assumptions, mechanism, why it holds, evidence, residual risk.`,
     },
     {
       term: 'Residual risk',
-      def: 'What a mechanism does not cover, or an assumption that may not hold, stated explicitly in the design documentation.',
+      def: `What's left over after your defence: something a mechanism doesn't cover, or an assumption that may not hold. You state it explicitly in the design documentation.`,
     },
     {
       term: 'Weakness class',
-      def: 'A category of design or implementation error (for example missing authentication, nonce reuse, memory-safety defect) that can be recognised, defended against and tested for in a systematic way.',
+      def: `A category of design or implementation error, for example missing authentication, nonce reuse or a memory-safety defect. Because it's a category, you can learn to recognise it, defend against it and test for it systematically.`,
     },
   ],
   troubleshooting: [
     {
-      symptom: 'Two builds of the same commit produce different firmware hashes',
+      symptom: 'You build the same commit twice and get two different firmware hashes',
       area: 'Build',
-      causes:
-        'A timestamp or absolute path compiled in; an unpinned compiler or SDK that changed; source files linked in file-system order; secrets regenerated between builds.',
-      fix: 'Build twice in fresh containers with the **same** secrets file. Compare map files to find the first differing section. Remove date/time macros, pin tool versions, sort source lists, and generate secrets once.',
+      causes: `Something that varies between builds got into the image. The usual suspects are a timestamp or absolute path compiled in, an unpinned compiler or SDK that changed, source files linked in file-system order, or secrets that were regenerated between builds.`,
+      fix: `Build twice in fresh containers with the **same** secrets file, then compare the map files to find the first section that differs. That tells you where to look. The cures are to remove date/time macros, pin tool versions, sort source lists, and generate secrets once.`,
     },
     {
-      symptom: 'A negative test passes by hand but the weakness reappears later',
+      symptom: 'A negative test passed when you ran it by hand, but the weakness comes back later',
       area: 'Testing',
-      causes:
-        'The test was never added to the automated suite, or it runs against a debug build and not the delivered image.',
-      fix: 'Put every negative test in CI beside the functional tests and run the suite against the release artefact.',
+      causes: `The test was never added to the automated suite, so nothing noticed when a later change undid the defence. Or it does run, but against a debug build and not the image you deliver.`,
+      fix: `Put every negative test in CI beside the functional tests, and run the suite against the release artefact.`,
     },
     {
-      symptom: 'After adding a counter for freshness, devices stop talking after a reset',
+      symptom: 'You added a counter for freshness, and now devices stop talking after a reset',
       area: 'Protocol',
-      causes: 'One side keeps its counter in RAM and restarts from zero while the other remembers a higher value.',
-      fix: 'Persist the counter (charge before use), or run a challenge–response handshake at start-up that establishes a new session key and resets session counters under it.',
+      causes: `One side keeps its counter in RAM, so it restarts from zero after the reset. The other side still remembers a higher value and refuses everything below it.`,
+      fix: `Persist the counter (charge before use). Or run a challenge-response handshake at start-up that establishes a new session key, and reset the session counters under that new key.`,
     },
     {
-      symptom: 'The team cannot say whether a security requirement is met',
+      symptom: `Your team can't say whether a security requirement is met`,
       area: 'Process',
-      causes: 'No security argument was written, so mechanism and evidence were never tied to the requirement.',
-      fix: 'Write the six-part argument. If the mechanism or evidence line cannot be filled in, that is the finding.',
+      causes: `Nobody wrote a security argument, so the mechanism and the evidence were never tied to the requirement.`,
+      fix: `Write the six-part argument. If you can't fill in the mechanism line or the evidence line, that gap is your finding.`,
     },
   ],
   refs: [
@@ -140,7 +138,7 @@ export default {
       org: 'MITRE',
       title: 'eCTF public repositories, 2016–2025 (mitre-cyber-academy)',
       url: 'https://github.com/mitre-cyber-academy',
-      note: 'Insecure example designs by year.',
+      note: 'The insecure example designs, one per year.',
     },
     {
       org: 'MITRE',
@@ -161,7 +159,7 @@ export default {
       org: 'MITRE',
       title: 'eCTF rules site (2026; 2024 and 2025 archived)',
       url: 'https://rules.ectf.mitre.org/',
-      note: 'Functional and security requirements, detailed specifications, getting-started pages.',
+      note: 'Where you find the functional and security requirements, the detailed specifications and the getting-started pages.',
     },
     {
       org: 'MITRE',
@@ -191,13 +189,13 @@ export default {
       org: 'NIST',
       title: 'SP 800-108 Rev. 1: Recommendation for Key Derivation Using Pseudorandom Functions',
       url: 'https://csrc.nist.gov/publications',
-      note: 'Find by title in the NIST publications catalogue; a direct link was not confirmed.',
+      note: 'Look it up by title in the NIST publications catalogue; a direct link was not confirmed.',
     },
     {
       org: 'NIST',
       title: 'SP 800-56C Rev. 2: Recommendation for Key-Derivation Methods in Key-Establishment Schemes',
       url: 'https://csrc.nist.gov/publications',
-      note: 'Find by title in the NIST publications catalogue; a direct link was not confirmed.',
+      note: 'Look it up by title in the NIST publications catalogue; a direct link was not confirmed.',
     },
     {
       org: 'IETF',

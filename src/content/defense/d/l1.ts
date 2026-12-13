@@ -356,13 +356,13 @@ Let's go back to the advisory from the start of the lesson and repair the invent
 |---|---|---|---|---|
 | TCP/IP stack | inside \`vendor_sdk/\`, unpacked from a zip | unknown | none | none |
 
-The steps follow the order of the three questions at the start of this lesson.
+Every column that matters is empty. We'll fill them in five steps, which follow the order of the three questions at the start of this lesson.
 
-1. **Identify.** Look for version macros or a changelog inside the directory. If none identify it, download candidate upstream releases, hash their files and compare with the files in your tree until one matches. Files that match no release have been modified locally: capture those differences as a patch.
+1. **Identify.** Look for version macros or a changelog inside the directory. If nothing there identifies it, download candidate upstream releases, hash their files and compare them with the files in your tree until one matches. Any file that matches no release has been modified locally, so capture those differences as a patch.
 2. **Record.** Add the row: upstream name, exact version, source URL, digest of the upstream archive, and the list of local patches.
-3. **Pin and verify.** Replace the anonymous directory with the upstream archive at that version plus the patch files, with the digest in the lock data.
+3. **Pin and verify.** Replace the anonymous directory with the upstream archive at that version plus the patch files, and put the digest in the lock data.
 4. **Assign.** Name an owner, and subscribe that person to the supplier's security advisories.
-5. **Generate.** Have the build emit the SBOM entry from this data, so the inventory cannot drift from what is built.
+5. **Generate.** Have the build emit the SBOM entry from this data, so the inventory can't drift from what is built.
 
 With the row complete, the team can read the advisory, see that their version is in the affected range, and start the triage that lesson 3 describes.`,
     { t: 'callout', kind: 'note', md: PAPER },
@@ -385,41 +385,51 @@ With the row complete, the team can read the advisory, see that their version is
 
 **Then, on paper:** label each entry *unpinned*, *unverifiable*, *unowned* (more than one label may apply) and write one action for each problem.`,
       hints: [
-        'A branch name tells you where the build looked, not what it found on the day of the release.',
-        'Entries 2 and 7 are frozen in the repository, so the *bytes* are known. Is the upstream *version* known? Could you match an advisory that says "versions before 4.2 are affected"?',
-        'Being pinned and verified does not make an entry healthy. Look at the owner column of entry 5.',
+        "A branch name tells you where the build looked. It doesn't tell you what the build found there on the day of the release.",
+        'Entries 2 and 7 are frozen in the repository, so you know the *bytes*. Do you know the upstream *version*? Could you match an advisory that says "versions before 4.2 are affected"?',
+        "An entry can be pinned and verified and still not be healthy. Look at the owner column of entry 5, then count the entries where the records name an exact upstream version.",
       ],
       answer: { type: 'number', value: 2, tol: 0 },
-      solution: `**Two entries: 1 and 5.** Entry 1 is pinned by commit hash; entry 5 has a vendor version and a digest that the build checks.
+      solution: `**Two entries: 1 and 5.** Entry 1 is pinned by commit hash, which names exact content. Entry 5 has a vendor version and a digest that the build checks. For the other six, the records can't tell you which upstream version shipped.
+
+Here are the labels and one action for each problem:
 
 | # | Labels | Action |
 |---|---|---|
-| 1 | none | Keep. Confirm the submodule URL is a mirror you control or that the hash is checked on every build (git does this). |
-| 2 | unpinned (version unknown), unverifiable, unowned | Identify the upstream release by comparing file hashes with candidate versions; record version and digest; extract local changes as patches; assign an owner. |
-| 3 | unpinned, unverifiable | Pin to a full commit hash of a *released* version; the owner reviews changes each time the pin moves. A security library built from an unreleased development branch is a finding in itself. |
-| 4 | unpinned, unverifiable | Pin to a commit hash. The bootloader is the root of the update path, so last year's release cannot currently be rebuilt or audited: establish which commit shipped by comparing a rebuilt bootloader with the binary read from a retained unit you own. |
+| 1 | none | Keep it. Confirm that the submodule URL is a mirror you control, or that the hash is checked on every build (git does this). |
+| 2 | unpinned (version unknown), unverifiable, unowned | Identify the upstream release by comparing file hashes with candidate versions. Record the version and digest, extract local changes as patches, and assign an owner. |
+| 3 | unpinned, unverifiable | Pin to a full commit hash of a *released* version, and have the owner review the changes each time the pin moves. A security library built from an unreleased development branch is a finding in itself. |
+| 4 | unpinned, unverifiable | Pin to a commit hash. The bootloader is the root of the update path, so last year's release can't currently be rebuilt or audited. Establish which commit shipped by comparing a rebuilt bootloader with the binary read from a retained unit you own. |
 | 5 | unowned | The blob is identified and verified, but nobody watches the vendor's advisories. Assign an internal owner and subscribe them. Ask the vendor for an SBOM and a support statement. |
-| 6 | unpinned, unverifiable, unowned, and missing from most inventories | Pin the toolchain (a container image or archive referenced by digest); record compiler and C library versions in the SBOM; assign an owner. |
-| 7 | unverifiable, unowned, origin unknown | Find the real upstream project and adopt a released version of it, or replace it with a maintained parser. Until then, treat it as your own code: review it and fuzz it on the host. Also check its licence. |
-| 8 | unpinned, unverifiable | Generate a lockfile with exact versions and digests; install only from it; make the CI maintainer the owner of its updates. This tool builds and signs the image, so it deserves the same care as the firmware. |
+| 6 | unpinned, unverifiable, unowned, and missing from most inventories | Pin the toolchain (a container image or archive referenced by digest), record the compiler and C library versions in the SBOM, and assign an owner. |
+| 7 | unverifiable, unowned, origin unknown | Find the real upstream project and adopt a released version of it, or replace it with a maintained parser. Until then, treat it as your own code: review it and fuzz it on the host. Check its licence too. |
+| 8 | unpinned, unverifiable | Generate a lockfile with exact versions and digests, install only from it, and make the CI maintainer the owner of its updates. This tool builds and signs the image, so it deserves the same care as the firmware. |
 
-Note what the count hides. Entries 2 and 7 never change between builds, which feels safe, but an advisory cannot be matched against "unknown". Entry 5 passes every technical check and still has nobody responsible for it.`,
+The count of two hides some things. Entries 2 and 7 never change between builds, which feels safe, but you can't match an advisory against "unknown". And entry 5 passes every technical check while nobody is responsible for it.`,
     },
     `## Verifying the defence
 
-How do you know the controls in this lesson are working, not just written down?
+A control that's only written down protects nothing. How do you know the controls in this lesson are working? Each one has a test you can run:
 
-- **Offline rebuild.** Check out a release tag on a machine with no network access (or with the network blocked for the build user) and build. If it succeeds, every input was vendored or cached with a digest. If it fails, the failure names an input fetched at build time.
-- **Tamper test.** Flip one byte in a fetched archive in the cache. The build must stop with a digest mismatch. Change a branch upstream (on a test mirror). The build output must not change.
-- **Inventory against the binary.** Compare the SBOM with the linker map file: every object file and library that the map shows being linked should belong to a listed component. Anything unattributed is a gap in the inventory.
-- **Ownership audit.** For each SBOM entry, a name. For each name, evidence of the last advisory check.
-- **Hardware.** Production test records show the device identifier read from each unit, and the count of provisioned units matches the order.
+- **Offline rebuild.** Check out a release tag on a machine with no network access (or with the network blocked for the build user) and build. If it succeeds, every input was vendored or cached with a digest. If it fails, the failure names an input that was fetched at build time.
+- **Tamper test.** Flip one byte in a fetched archive in the cache. The build must stop with a digest mismatch. Then change a branch upstream (on a test mirror). The build output must not change.
+- **Inventory against the binary.** Compare the SBOM with the linker map file. Every object file and library that the map shows being linked should belong to a listed component. Anything you can't attribute is a gap in the inventory.
+- **Ownership audit.** For each SBOM entry there should be a name. For each name there should be evidence of the last advisory check.
+- **Hardware.** Production test records should show the device identifier read from each unit, and the count of provisioned units should match the order.
 
-## Harder application
+## Harder application: a substitute flash chip from a broker
 
-Given: the specified SPI flash chip is unavailable for six months, and the contract manufacturer proposes an "equivalent" part from a broker, with the same footprint and command set. The schedule is tight, and firmware tests pass on five sample boards.
+Here's a situation to work through on paper. The specified SPI flash chip is unavailable for six months, and the contract manufacturer proposes an "equivalent" part from a broker, with the same footprint and command set. The schedule is tight, and firmware tests pass on five sample boards.
 
-Write the questions you would need answered before agreeing, covering at least: the traceability of the proposed parts; what a passing functional test on five samples does and does not show; which security properties of your design depend on the flash chip (think about write-protection features, any one-time-programmable area, and what the **Flash encryption** lesson in Embedded Security assumed about external flash); what incoming inspection would be proportionate; and how the substitution should be recorded so that affected serial numbers can be found later. Then state what you would propose instead if the answers are not available.`,
+Write the questions you'd need answered before agreeing. Cover at least these:
+
+- the traceability of the proposed parts;
+- what a passing functional test on five samples does and doesn't show;
+- which security properties of your design depend on the flash chip (think about write-protection features, any one-time-programmable area, and what the **Flash encryption** lesson in Embedded Security assumed about external flash);
+- what incoming inspection would be proportionate;
+- how the substitution should be recorded so that affected serial numbers can be found later.
+
+Then state what you'd propose instead if the answers aren't available.`,
     {
       t: 'refs',
       items: [

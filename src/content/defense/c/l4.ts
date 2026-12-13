@@ -46,9 +46,15 @@ export default {
   blocks: [
     `## What network exposure is and why it is reduced
 
-A networked device is reachable through every port it listens on, every radio it has powered and every service it announces. Reducing exposure means listing those items, removing the ones the product does not need, and limiting who can reach the rest. It applies to any product with Ethernet, Wi-Fi, BLE or a cellular modem, and it matters most for devices that stay on a customer's network for years. Without this work a product ships services that nobody chose to ship, each of which can hold a vulnerability or a default password.
+How can someone reach a networked device? Through every port it listens on, every radio it has powered and every service it announces. Reducing exposure means listing those items, removing the ones the product doesn't need, and limiting who can reach the rest.
 
-For example, a building-automation gateway (an embedded Linux module with Ethernet and Wi-Fi, connected to a fieldbus of valve and fan controllers) is scanned by a customer before it is allowed on their network. The scan finds nine open ports. Among them are a Telnet server, a web interface that accepts \`admin\` / \`admin\`, a service on port 4444 that gives a shell without asking for anything, and a discovery service announcing the model and firmware version to the whole network. The device has also asked the customer's router to forward a port to it from the internet. None of these appear in the product requirements, and each got into the image without a decision being made. The next section lists the ways that happens.`,
+This applies to any product with Ethernet, Wi-Fi, BLE or a cellular modem. It matters most for devices that stay on a customer's network for years. Without this work, a product ships services that nobody chose to ship, and each of them can hold a vulnerability or a default password.
+
+Here's an example of how that looks. A building-automation gateway is an embedded Linux module with Ethernet and Wi-Fi, connected to a fieldbus of valve and fan controllers. Before a customer allows it on their network, they scan it.
+
+The scan finds nine open ports. Among them are a Telnet server, a web interface that accepts \`admin\` / \`admin\`, a service on port 4444 that gives a shell without asking for anything, and a discovery service announcing the model and firmware version to the whole network. The device has also asked the customer's router to forward a port to it from the internet.
+
+None of these appear in the product requirements. Each one got into the image without a decision being made. The next section lists the ways that happens.`,
     {
       t: 'callout',
       kind: 'sim',
@@ -56,19 +62,29 @@ For example, a building-automation gateway (an embedded Linux module with Ethern
     },
     `## Where exposure comes from
 
-The previous three lessons hardened links the product *needs*. This lesson is about everything else that is reachable. A service you do not run cannot have a vulnerability, cannot have a default password and does not need patching, so removing exposure is the cheapest security work available. It is also work that nobody is assigned, because of where the exposure comes from:
+The previous three lessons hardened the links the product *needs*. This lesson is about everything else that is reachable.
+
+Start with why it's worth doing. A service you don't run can't have a vulnerability, can't have a default password and doesn't need patching. So removing exposure is the cheapest security work available.
+
+It's also work that nobody is assigned. To see why, look at where the exposure comes from:
 
 - **Defaults.** A vendor's reference image or SDK example enables a Telnet or SSH server, a web server, a discovery responder. The product inherits them.
 - **Development conveniences.** A debug shell, a test endpoint, a provisioning access point that stays up "for now".
 - **Listening on every interface.** Most server code binds to the wildcard address unless told otherwise, so a service meant for a local process is reachable from the network.
-- **Helpful protocols.** Discovery and automatic port forwarding exist to make devices easy to find and reach. That is also their effect for an adversary.
+- **Helpful protocols.** Discovery and automatic port forwarding exist to make devices easy to find and reach. They have the same effect for an adversary.
 - **Credentials that were never changed,** because the same image goes into every unit.
 
-Call the complete set of reachable services and enabled interfaces the device's **network exposure**. It is the network-facing part of the [[Attack surface]] you mapped in the threat modelling lesson, and the reasoning is the same: for each item ask who can reach it, whether it authenticates them, how complex the input it parses is, and what privilege the code that parses it has.
+We need a name for the complete set of reachable services and enabled interfaces. Call it the device's **network exposure**. It's the network-facing part of the [[Attack surface]] you mapped in the threat modelling lesson, and the reasoning is the same. For each item, ask who can reach it, whether it authenticates them, how complex the input it parses is, and what privilege the code that parses it has.
 
 ## Taking an inventory of your own device
 
-Look from two directions and compare. From **inside**, the device tells you what is configured to listen. From **outside**, a scan tells you what is reachable. Differences between the two are informative: a port open inside but not outside is filtered or bound locally; a port open outside that you cannot explain inside means you do not yet understand your own image.
+You can't reduce what you haven't listed, so the first job is an inventory. Look from two directions and compare.
+
+From **inside**, the device tells you what is configured to listen. From **outside**, a scan tells you what is reachable.
+
+The differences between the two views tell you something. A port that's open inside but not outside is filtered or bound locally. A port that's open outside and that you can't explain inside means you don't yet understand your own image.
+
+The table lists what to look for and how to find each item.
 
 | What to list | How to find it on your own device |
 |---|---|
@@ -85,17 +101,17 @@ Look from two directions and compare. From **inside**, the device tells you what
       code: INVENTORY,
       status: 'reviewed',
       caption:
-        'Inventory commands for an embedded Linux device you own, written against the iproute2 and Nmap documentation; not run here. The addresses are documentation examples. A full UDP scan is slow, which is why UDP services are easier to find from the inside.',
+        'Inventory commands for an embedded Linux device you own, written against the iproute2 and Nmap documentation. They were not run here. The addresses are documentation examples. A full UDP scan is slow, which is why UDP services are easier to find from the inside.',
     },
     `### Reading the result
 
-The listing below shows what the first command could print on the example gateway (an illustrative listing, not captured from a device):`,
+Let's practise reading the inside view. The listing below shows what the first command could print on the example gateway. It's an illustrative listing, not one captured from a device.`,
     {
       t: 'code',
       lang: 'text',
       code: SS_OUTPUT,
       status: 'pseudo',
-      caption: 'Illustrative socket listing. The "Local Address" column is the one to read first.',
+      caption: 'An illustrative socket listing. Read the "Local Address" column first.',
     },
     {
       t: 'predict',

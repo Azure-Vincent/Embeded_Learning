@@ -390,23 +390,23 @@ The host-tested function used a hard-coded window. That has two problems on a re
 Armv8-M lets you ask the hardware instead. It provides a test-target instruction that reports the attribution and access permissions of an address. The CMSE header wraps it in \`cmse_check_address_range()\`, which returns the pointer if the whole range passes and \`NULL\` otherwise.`,
     code(CMSE_ENTRY, 'reviewed', {
       caption:
-        "Shape of an entry function using the CMSE support in GCC and Arm Compiler, written against Arm's CMSE toolchain requirements document. Not compiled here (no Armv8-M toolchain in this environment); the constants and sign_checked() are those of the previous listing. Confirm flag names and behaviour against your toolchain's arm_cmse.h.",
+        "This shows the shape of an entry function that uses the CMSE support in GCC and Arm Compiler. It was written against Arm's CMSE toolchain requirements document. It was not compiled here, because this environment has no Armv8-M toolchain. The constants and sign_checked() are those of the previous listing. Confirm the flag names and behaviour against your toolchain's arm_cmse.h.",
       explain: [
         {
           lines: '6',
-          md: 'The attribute makes the compiler emit the secure-gateway veneer and the register-clearing return. Entry functions take their arguments in registers; requests with more fields travel in a structure, which is why the structure itself needs checking.',
+          md: `The attribute makes the compiler emit the secure-gateway veneer and the register-clearing return. Entry functions take their arguments in registers. A request with more fields than that travels in a structure, and that's why the structure itself needs checking.`,
         },
         {
           lines: '11-14',
-          md: 'The first question is about the request block. The flags ask whether the range is non-secure and readable under the non-secure MPU configuration.',
+          md: `The first question the function asks is about the request block itself. The flags ask whether the range is non-secure, and whether it's readable under the non-secure MPU configuration.`,
         },
         {
           lines: '15',
-          md: 'One copy into a secure local. From here on the code reads `req`, never `ns_req`, which closes the double-fetch window on every field at once.',
+          md: 'The request is copied once into a secure local. From here on the code reads `req` and never `ns_req`. That closes the double-fetch window on every field at once.',
         },
         {
           lines: '21-26',
-          md: 'The pointers inside the copied request are checked for the lengths that will actually be read and written.',
+          md: `The request contains pointers of its own, so they get checked too. Each one is checked for the length that will actually be read or written.`,
         },
       ],
     }),
@@ -414,29 +414,29 @@ Armv8-M lets you ask the hardware instead. It provides a test-target instruction
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: a correct boundary with a generous service behind it',
-      md: `Three recurring ways teams defeat their own isolation:
+      md: `The hardware boundary can be configured correctly and the isolation can still fail. Teams defeat their own isolation in three recurring ways:
 
-- **A convenience service.** A secure entry function such as "read N bytes of secure flash at offset X" or "write register R", added for manufacturing or debugging, hands the normal world the access the hardware denied it. Review the *list* of entry points, not only each one's code. Remove factory-only services from production builds.
-- **A peripheral on the wrong side.** A DMA controller, a flash controller or a debug-related peripheral left in the non-secure world may be able to read or modify secure memory on the non-secure world's behalf, depending on how the chip routes its bus security. Check each bus-mastering peripheral's assignment against the chip's security documentation.
-- **Returning to trust.** After calling a non-secure callback, secure code treats the returned value as valid. Anything that comes back from the normal world is input, to be checked like an argument.`,
+- **A convenience service.** Someone adds a secure entry function for manufacturing or debugging, such as "read N bytes of secure flash at offset X" or "write register R". That function hands the normal world the access the hardware denied it. So review the *list* of entry points as well as the code of each one, and remove factory-only services from production builds.
+- **A peripheral on the wrong side.** A DMA controller, a flash controller or a debug-related peripheral gets left in the non-secure world. Depending on how the chip routes its bus security, that peripheral may be able to read or modify secure memory on the non-secure world's behalf. Check the assignment of each bus-mastering peripheral against the chip's security documentation.
+- **Returning to trust.** Secure code calls a non-secure callback and then treats the returned value as valid. Anything that comes back from the normal world is input, and you check it the way you'd check an argument.`,
     },
     `### State leaking between worlds
 
-Even with every pointer checked, information can cross the boundary through state that the two worlds share:
+Suppose you've checked every pointer. Can information still cross the boundary? It can, through state that the two worlds share. There are four kinds to watch:
 
-- **Registers.** The compiler clears caller-visible registers on return from an entry function, and the processor clears them when a non-secure interrupt pre-empts secure code. Hand-written assembly and floating-point state need the same care; follow the toolchain document.
-- **Memory handed over.** A buffer or peripheral that changes owner must be cleared first.
-- **Timing and power.** A secure signing operation whose duration depends on the key leaks to a non-secure caller holding a timer, with no physical access at all. The Side channels lesson's constant-time rules apply to every secure service, and here the adversary's stopwatch is on the same chip.
-- **Error behaviour.** Different faults or status codes for "address is secure" and "address is unmapped" let the caller map the secure world.`,
+- **Registers.** The compiler clears caller-visible registers on return from an entry function, and the processor clears them when a non-secure interrupt pre-empts secure code. Hand-written assembly and floating-point state need the same care, so follow the toolchain document.
+- **Memory handed over.** When a buffer or peripheral changes owner, it must be cleared first.
+- **Timing and power.** If a secure signing operation takes a time that depends on the key, it leaks to a non-secure caller who holds a timer. The caller needs no physical access at all. The constant-time rules from the Side channels lesson apply to every secure service, and here the adversary's stopwatch is on the same chip.
+- **Error behaviour.** If "address is secure" and "address is unmapped" produce different faults or status codes, the caller can use the difference to map the secure world.`,
     {
       t: 'exercise',
       prompt: `Review this secure entry function. List every flaw that a hostile non-secure caller could use, state what each gives the caller, and describe the fix.`,
       code: FLAWED,
       hints: [
-        'Go through the parameters one at a time. Which are used as an index, which are dereferenced, and which checks precede each use?',
-        "`salt_len` is a pointer into the caller's memory. How many times is it read, and can its target change between reads?",
-        'Where does `out` point, and who decided that? Where does `salt` point?',
-        'What does line `stats[slot]++` do when `slot` is 0x40000000?',
+        'Go through the parameters one at a time. For each one, ask whether it is used as an index or dereferenced, and which checks come before each use.',
+        "`salt_len` is a pointer into the caller's memory. Count how many times the function reads through it. Can the value it points at change between those reads?",
+        'Now look at `out`. Where does it point, and who decided that? Ask the same about `salt`.',
+        'Work out what the line `stats[slot]++` does when `slot` is 0x40000000.',
       ],
       solution: `1. **\`slot\` is never validated.** \`stats[slot]++\` increments an attacker-chosen word of secure memory (a write primitive, one increment per call), and \`key_store[slot]\` reads key material from an attacker-chosen location. *Fix:* reject \`slot >= 4\` before any use, and check the slot's permitted purpose.
 2. **\`salt_len\` is dereferenced without checking that it points to non-secure memory.** A secure address makes the function read secure data as a length. *Fix:* range-check the pointer, or pass the length by value.

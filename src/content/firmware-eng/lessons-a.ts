@@ -1347,15 +1347,15 @@ Then implement it by extending \`examples/firmware-eng/src/lock.c\`, and add a t
         {
           t: 'When `now + 5000` wraps past 2³², so the deadline is a small number',
           ok: true,
-          why: 'Near the wrap the sum overflows to a small value, so the very next comparison sees `now >= deadline` and the timeout fires at once, after about 49.7 days of uptime.',
+          why: 'Near the wrap, the sum overflows to a small value. The very next comparison then sees `now >= deadline`, and the timeout fires at once. This happens after about 49.7 days of uptime.',
         },
         {
           t: 'Never: unsigned arithmetic cannot overflow, so the comparison is always valid',
-          why: 'Unsigned arithmetic is well defined on overflow, but "well defined" means it wraps modulo 2³², which is exactly what breaks the comparison.',
+          why: 'Unsigned arithmetic is well defined on overflow, but "well defined" means it wraps modulo 2³². Think about what a wrapped sum does to a `>=` test.',
         },
         {
           t: 'Whenever the timeout is longer than 255 ms, the largest value a tick byte can hold',
-          why: 'A 32-bit counter has no 8-bit limit; the comparison is fine until the counter itself approaches its maximum.',
+          why: 'A 32-bit counter has no 8-bit limit. A 5000 ms timeout is far inside its range.',
         },
       ],
     },

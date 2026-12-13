@@ -234,95 +234,82 @@ export const glossary: GlossaryTerm[] = [
 
 export const troubleshooting: TroubleshootingEntry[] = [
   {
-    symptom: 'Device will not boot after enabling secure boot on a development board',
+    symptom: `Your development board won't boot after you enabled secure boot`,
     area: 'Secure boot',
-    causes:
-      'The bootloader or app in flash is not signed, is signed with a different key from the one whose digest was burned, or the bootloader grew past the space before the partition table once signature verification was compiled in. On the original ESP32, Secure Boot V2 also needs chip revision v3.0 or later.',
-    fix: 'Read the ROM and bootloader log on the serial console: it names the stage that failed verification. Check that the signing key used by the build is the one whose digest is in eFuse, rebuild and reflash **both** bootloader and app, and check the bootloader size against the partition table offset. Keep a written record of which key belongs to which board.',
+    causes: `There are three usual causes. The bootloader or app in flash isn't signed. Or it's signed with a different key from the one whose digest you burned. Or the bootloader grew past the space before the partition table once signature verification was compiled in. On the original ESP32, Secure Boot V2 also needs chip revision v3.0 or later.`,
+    fix: `Start with the ROM and bootloader log on the serial console, because it names the stage that failed verification. Then check that the signing key your build uses is the one whose digest is in eFuse, rebuild and reflash **both** the bootloader and the app, and check the bootloader size against the partition table offset. Keep a written record of which key belongs to which board.`,
   },
   {
-    symptom: 'An eFuse was burned with the wrong value and cannot be changed',
+    symptom: `You burned an eFuse with the wrong value and it can't be changed`,
     area: 'Provisioning',
-    causes:
-      'eFuses are one-time-programmable. A wrong key digest, a premature release-mode bit or a disabled download mode is permanent.',
-    fix: "That board is now a test article for whatever state it is in; label it. Prevent the next one: rehearse the whole provisioning sequence in the vendor's development mode or on an emulated/virtual eFuse option if your SDK offers one, script the sequence instead of typing it, have the script read back and compare before burning anything irreversible, and burn the lock/disable bits last.",
+    causes: `eFuses are one-time-programmable, so there's no undo. A wrong key digest, a release-mode bit burned too early or a disabled download mode is permanent.`,
+    fix: `That board is now a test article for whatever state it's in, so label it. What you can do is prevent the next one. Rehearse the whole provisioning sequence in the vendor's development mode, or on an emulated/virtual eFuse option if your SDK offers one. Script the sequence instead of typing it. Have the script read back and compare before it burns anything irreversible, and burn the lock/disable bits last.`,
   },
   {
-    symptom: 'Update is rejected by the device although it was built from the release branch',
+    symptom: `The device rejects an update even though you built it from the release branch`,
     area: 'Update',
-    causes:
-      "Signed with a development key instead of the production key; security version lower than the device's stored floor; image larger than the slot; header format version mismatch; image for a different hardware revision.",
-    fix: "Make the updater return a distinct error code for each rejection reason and log it. Check the signature on the host with the public key the device holds, then compare the image's security version with the device's floor.",
+    causes: `Several things can cause this: the image was signed with a development key instead of the production key; its security version is lower than the device's stored floor; the image is larger than the slot; the header format version doesn't match; or the image is for a different hardware revision.`,
+    fix: `You can't tell these apart from one generic failure, so make the updater return a distinct error code for each rejection reason and log it. Then check the signature on the host with the public key the device holds, and compare the image's security version with the device's floor.`,
   },
   {
-    symptom: 'Device boots the old firmware again after an apparently successful update',
+    symptom: `The device boots the old firmware again after an update that looked successful`,
     area: 'Update',
-    causes:
-      'The new image was booted on trial and never confirmed itself (self-test failed, crashed, or the confirm call is missing), so the bootloader rolled back. That is the mechanism working.',
-    fix: 'Read the reset reason and the slot state at boot. Make sure the application calls the confirm function after its self-test, and that the self-test does not depend on something unavailable at boot (network, a peripheral that is still starting).',
+    causes: `The new image was booted on trial and never confirmed itself: its self-test failed, it crashed, or the confirm call is missing. The bootloader therefore rolled back. That is the mechanism working as designed.`,
+    fix: `Read the reset reason and the slot state at boot. Make sure your application calls the confirm function after its self-test. Also check that the self-test doesn't depend on something that isn't available at boot, such as the network or a peripheral that's still starting.`,
   },
   {
-    symptom: 'Device is bricked after power was removed during an update',
+    symptom: `The device is bricked after power was removed during an update`,
     area: 'Update',
-    causes:
-      'The update overwrote the only copy of the running image, or the "which slot is active" record was erased before the new one was written.',
-    fix: 'Never write over the running image. Use two slots, write metadata as a new record that is verified before the old one is retired, and test by cutting power at every flash-write boundary on a host model or a bench supply you control.',
+    causes: `Either the update overwrote the only copy of the running image, or the "which slot is active" record was erased before the new one was written.`,
+    fix: `Never write over the running image. Use two slots, and write the metadata as a new record that is verified before the old one is retired. To test it, cut power at every flash-write boundary, on a host model or on a bench supply you control.`,
   },
   {
-    symptom: 'Data read back from flash is garbage after enabling flash encryption',
+    symptom: `Data you read back from flash is garbage after you enabled flash encryption`,
     area: 'Data at rest',
-    causes:
-      'Plaintext was written directly to a region the hardware now decrypts on read, or data written before encryption was enabled is being read through the decrypting path. A partition that should be encrypted is not marked as such, or the reverse.',
-    fix: 'Decide per partition whether it is encrypted and write it through the path that matches. Reflash images through the method the vendor documents for encrypted devices. Check the partition table flags.',
+    causes: `Plaintext was written directly to a region that the hardware now decrypts on read, or data written before encryption was enabled is being read through the decrypting path. It can also be a partition that should be encrypted but isn't marked that way, or the reverse.`,
+    fix: `Decide for each partition whether it's encrypted, and write to it through the path that matches. Reflash images using the method the vendor documents for encrypted devices. Check the partition table flags.`,
   },
   {
-    symptom: 'Cannot reflash a board over serial after enabling security features',
+    symptom: `You can't reflash a board over serial after enabling security features`,
     area: 'Debug and download',
-    causes:
-      'Release-mode settings restrict or disable the ROM download mode, and with flash encryption in release mode the ROM no longer encrypts a plaintext image on download, so what you flash is read back through the decryption path as garbage (the ESP-IDF guide describes the result as a boot loop printing `flash read err, 1000` or `invalid header`).',
-    fix: 'This is the intended production behaviour. Use the OTA path with a correctly signed image. For development boards, stay in development mode until the full flow has been rehearsed.',
+    causes: `Release-mode settings restrict or disable the ROM download mode. On top of that, with flash encryption in release mode the ROM no longer encrypts a plaintext image on download, so what you flash is read back through the decryption path as garbage (the ESP-IDF guide describes the result as a boot loop printing \`flash read err, 1000\` or \`invalid header\`).`,
+    fix: `This is the intended production behaviour. Use the OTA path with a correctly signed image. For development boards, stay in development mode until you've rehearsed the full flow.`,
   },
   {
-    symptom: 'Debugger cannot connect to the target any more',
+    symptom: `The debugger can't connect to the target any more`,
     area: 'Debug and download',
-    causes:
-      "Debug access was disabled or password-protected in the device's boot configuration or OTP, or firmware reconfigured the debug pins as GPIO, or read-out protection is active.",
-    fix: 'Check whether the lock is the one you intended. If it is a configuration-memory setting that allows a mass erase or factory reset, that restores access at the cost of erasing the device; if it was a permanent setting, it is permanent. Record the lifecycle state of every bench board.',
+    causes: `Debug access was disabled or password-protected in the device's boot configuration or OTP, or the firmware reconfigured the debug pins as GPIO, or read-out protection is active.`,
+    fix: `First check whether the lock is the one you intended. If it's a configuration-memory setting that allows a mass erase or factory reset, that restores access at the cost of erasing the device. If it was a permanent setting, it is permanent. Record the lifecycle state of every bench board so this doesn't surprise you again.`,
   },
   {
-    symptom: 'Signature verification passes on the build machine but fails on the device',
+    symptom: `Signature verification passes on the build machine but fails on the device`,
     area: 'Cryptography',
-    causes:
-      'The device hashes a different byte range from the signer (header included or not, padding, trailing bytes), endianness of a length field differs, or the public key on the device is not the partner of the signing key.',
-    fix: "Print the digest on both sides and compare. Define the signed range once, in one header shared by the signing tool and the firmware, and add a known-answer test vector to the firmware's host tests.",
+    causes: `The device is hashing a different byte range from the signer (header included or not, padding, trailing bytes), or the endianness of a length field differs, or the public key on the device isn't the partner of the signing key.`,
+    fix: `Print the digest on both sides and compare them. To stop it happening again, define the signed range once, in one header shared by the signing tool and the firmware, and add a known-answer test vector to the firmware's host tests.`,
   },
   {
-    symptom: 'AEAD decryption fails intermittently in the field',
+    symptom: `AEAD decryption fails intermittently in the field`,
     area: 'Cryptography',
-    causes:
-      'Nonce or counter state is lost across reset so sender and receiver disagree, associated data differs between the two sides, or the message is truncated in transport.',
-    fix: 'Send the nonce with the message rather than reconstructing it, authenticate exactly the header bytes that are sent, and treat every failure as "discard the message" without revealing which check failed.',
+    causes: `The nonce or counter state is lost across a reset, so sender and receiver disagree. Or the associated data differs between the two sides, or the message is truncated in transport.`,
+    fix: `Send the nonce with the message instead of reconstructing it, and authenticate exactly the header bytes that are sent. Treat every failure as "discard the message", without revealing which check failed.`,
   },
   {
-    symptom: 'MemManage or HardFault immediately after enabling the MPU',
+    symptom: `You get a MemManage or HardFault immediately after enabling the MPU`,
     area: 'Memory protection',
-    causes:
-      'A region the code legitimately uses is not covered or has the wrong permissions: the stack, peripheral space, a RAM function, or code running from RAM that is now execute-never. Region size and alignment rules were not met.',
-    fix: 'Read the fault status and fault address registers to find the access that failed. Draw the memory map with every region and permission before writing the configuration. Enable the MPU with interrupts masked and barriers as the Arm documentation describes.',
+    causes: `A region your code legitimately uses isn't covered, or has the wrong permissions. The usual candidates are the stack, peripheral space, a RAM function, or code running from RAM that is now execute-never. It can also be that the region size and alignment rules weren't met.`,
+    fix: `Read the fault status and fault address registers to find the access that failed. Before you write the configuration, draw the memory map with every region and its permission. Enable the MPU with interrupts masked and with barriers, as the Arm documentation describes.`,
   },
   {
-    symptom: 'Stack-protector failure handler fires in the field',
+    symptom: `The stack-protector failure handler fires in the field`,
     area: 'Memory protection',
-    causes:
-      'A buffer on the stack was overrun. The canary did its job by stopping the function from returning through a corrupted frame.',
-    fix: 'Treat it as a security bug report, not a nuisance reset. Log the caller address in the handler, reproduce on a host build with AddressSanitizer, fix the length check, and add the input to the fuzz corpus.',
+    causes: `A buffer on the stack was overrun. The canary did its job: it stopped the function from returning through a corrupted frame.`,
+    fix: `Treat it as a security bug report, not as a nuisance reset. Log the caller address in the handler, reproduce the overrun on a host build with AddressSanitizer, fix the length check, and add the input to the fuzz corpus.`,
   },
   {
-    symptom: 'Secrets found in the firmware image or the repository history',
+    symptom: `You find secrets in the firmware image or the repository history`,
     area: 'Key management',
-    causes:
-      'A key was compiled in as a constant, committed in a config file, or printed by a debug build that shipped.',
-    fix: 'Treat the key as compromised: rotate it, and revoke it on devices if your design allows. Removing the file from the latest commit is not enough because history keeps it. Add a secret scanner to CI and a release check that searches the final binary for key material and for debug strings.',
+    causes: `A key was compiled in as a constant, committed in a config file, or printed by a debug build that shipped.`,
+    fix: `Treat the key as compromised: rotate it, and revoke it on devices if your design allows that. Removing the file from the latest commit isn't enough, because history keeps it. Add a secret scanner to CI, and add a release check that searches the final binary for key material and for debug strings.`,
   },
 ];
 
@@ -331,7 +318,7 @@ export const refs: Reference[] = [
     org: 'Espressif',
     title: 'ESP-IDF security overview (docs source)',
     url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/security/security.rst',
-    note: 'Entry point to the secure boot, flash encryption and hardening guides.',
+    note: `Start here: it links to the secure boot, flash encryption and hardening guides.`,
   },
   {
     org: 'Espressif',
@@ -342,7 +329,7 @@ export const refs: Reference[] = [
     org: 'Espressif',
     title: 'ESP-IDF Secure Boot V1 (docs source)',
     url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/security/secure-boot-v1.rst',
-    note: 'Original ESP32 before chip revision v3.0.',
+    note: `This is the scheme for the original ESP32 before chip revision v3.0.`,
   },
   {
     org: 'Espressif',
@@ -358,7 +345,7 @@ export const refs: Reference[] = [
     org: 'Espressif',
     title: 'ESP-IDF over-the-air updates and app rollback (docs source)',
     url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/system/ota.rst',
-    note: 'App rollback states and the anti-rollback eFuse field; checked against the v6.1 source tree.',
+    note: `Covers the app rollback states and the anti-rollback eFuse field. Checked against the v6.1 source tree.`,
   },
   {
     org: 'Texas Instruments',

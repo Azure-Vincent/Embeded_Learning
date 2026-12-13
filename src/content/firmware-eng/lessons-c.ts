@@ -1097,11 +1097,11 @@ The timestamp row is the easiest to see for yourself. This program prints when i
       t: 'code',
       lang: 'c',
       status: 'host-tested',
-      caption: 'ver.c: a build timestamp makes two builds of identical source differ.',
+      caption: 'ver.c: because of the build timestamp, two builds of identical source come out different.',
       code: C`#include <stdio.h>
 int main(void) { puts("built " __DATE__ " " __TIME__); return 0; }`,
     },
-    `Built twice a second apart, then twice with a fixed \`SOURCE_DATE_EPOCH\` (first 16 hex digits of each SHA-256):
+    `Here it is built twice, a second apart, and then twice more with a fixed \`SOURCE_DATE_EPOCH\`. Each line shows the first 16 hex digits of the image's SHA-256:
 
 \`\`\`
 $ gcc -std=c11 -Wall -Wextra ver.c -o v1; sha256sum v1
@@ -1116,13 +1116,15 @@ $ ./v2
 built Nov 14 2023 22:13:20
 \`\`\`
 
-GCC honours \`SOURCE_DATE_EPOCH\` for \`__DATE__\` and \`__TIME__\`. The cleaner fix is to embed the git commit hash instead of a time.`,
+The first two hashes differ even though the source didn't change. The last two match, because GCC honours \`SOURCE_DATE_EPOCH\` for \`__DATE__\` and \`__TIME__\`. The cleaner fix is to embed the git commit hash instead of a time.
+
+For the first row of the table, pinning the compiler and SDK, the usual tool is a container:`,
     {
       t: 'code',
       lang: 'dockerfile',
       status: 'reviewed',
       caption:
-        "Skeleton of a pinned build container. Version strings are placeholders: take real ones from your SDK's release page and record them.",
+        "A skeleton of a pinned build container. The version strings are placeholders, so take the real ones from your SDK's release page and record them.",
       code: C`FROM ubuntu:24.04
 
 # 1. Toolchain from the distribution, at whatever version this base image provides.

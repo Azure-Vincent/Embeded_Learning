@@ -248,7 +248,7 @@ Then answer these in your notes. What does this record reveal to someone with co
           },
           {
             t: 'The ELF file, which GDB checks before it opens a connection',
-            why: 'The ELF affects symbols, not whether a TCP connection can be opened.',
+            why: `The ELF affects which symbols GDB knows about. It has no say in whether a TCP connection can be opened.`,
           },
         ],
       },
@@ -259,15 +259,15 @@ Then answer these in your notes. What does this record reveal to someone with co
           {
             t: 'The core loaded it from the first word of the vector table at reset',
             ok: true,
-            why: 'Reset loads the initial stack pointer from vector-table entry 0 before any instruction executes.',
+            why: `At reset, the core loads the initial stack pointer from vector-table entry 0, before any instruction executes.`,
           },
           {
             t: 'The startup code set it before the debugger stopped the core',
-            why: 'No code has run yet: the core was halted before its first instruction.',
+            why: `No code has run yet. The core was halted before its first instruction.`,
           },
           {
             t: "GDB read it from the ELF's symbol table",
-            why: "GDB displays what the target reports. The value is in the chip's register, put there by the reset sequence.",
+            why: `GDB displays what the target reports. The value is in the chip's register, and the reset sequence put it there.`,
           },
         ],
       },
@@ -278,11 +278,11 @@ Then answer these in your notes. What does this record reveal to someone with co
           {
             t: 'The register address, pin configuration and LED wiring are right',
             ok: true,
-            why: 'The write reached the peripheral through the debug port without any firmware executing, so a non-working LED after this would have to be a hardware issue.',
+            why: `The write reached the peripheral through the debug port, with no firmware executing. If the LED didn't work after this, it would have to be a hardware issue.`,
           },
           {
             t: "The firmware's LED driver is correct, since the LED responded to a write",
-            why: 'The driver did not run. The test deliberately bypasses it.',
+            why: `The driver didn't run. The test bypasses it on purpose.`,
           },
           {
             t: 'The CPU clock is running, because the write took effect',

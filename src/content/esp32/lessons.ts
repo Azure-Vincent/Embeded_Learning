@@ -4393,15 +4393,15 @@ Explain three things: why the rate differs so sharply, why "it passed testing on
         {
           t: '2048 bytes',
           ok: true,
-          why: 'The ESP-IDF port specifies stack depth in bytes, unlike most other FreeRTOS ports.',
+          why: `The ESP-IDF port specifies stack depth in bytes, unlike most other FreeRTOS ports.`,
         },
         {
           t: '2048 words, that is 8192 bytes',
-          why: 'That is the convention in upstream FreeRTOS on 32-bit ports. The ESP-IDF port deliberately differs, which catches out ported code.',
+          why: `That's the convention in upstream FreeRTOS on 32-bit ports. The ESP-IDF port deliberately differs, which catches out ported code.`,
         },
         {
           t: '2048 kilobytes',
-          why: 'Task stacks are a few kilobytes; the whole chip has only a few hundred kilobytes of RAM.',
+          why: `Task stacks are a few kilobytes. The whole chip has only a few hundred kilobytes of RAM.`,
         },
       ],
     },
@@ -4412,13 +4412,16 @@ Explain three things: why the rate differs so sharply, why "it passed testing on
         {
           t: 'It never runs',
           ok: true,
-          why: 'The scheduler always runs the highest-priority ready task. A task that is never blocked is always ready.',
+          why: `The scheduler always runs the highest-priority ready task, and a task that never blocks is always ready.`,
         },
         {
           t: 'It gets a time slice every tick',
-          why: 'Time slicing happens only between tasks of equal priority. A lower-priority task waits until all higher ones are blocked.',
+          why: `Time slicing happens only between tasks of equal priority. These two tasks have different priorities.`,
         },
-        { t: 'It runs at half speed', why: 'Priorities are not shares of CPU time. They are a strict ordering.' },
+        {
+          t: 'It runs at half speed',
+          why: `Priorities aren't shares of CPU time. They're a strict ordering.`,
+        },
       ],
     },
     {
@@ -4428,15 +4431,15 @@ Explain three things: why the rate differs so sharply, why "it passed testing on
         {
           t: "The queue copies the value, so the receiver's data cannot change or vanish",
           ok: true,
-          why: 'A pointer to a local refers to stack memory the sender will overwrite or leave; a copied value is owned by the queue and then by the receiver.',
+          why: `A pointer to a local refers to stack memory that the sender will overwrite or leave. A copied value is owned by the queue and then by the receiver.`,
         },
         {
           t: 'Pointers are larger than the struct, so fewer fit in the same queue',
-          why: 'A pointer is four bytes, smaller than this struct. Size is not the concern; lifetime and sharing are.',
+          why: `A pointer is four bytes, which is smaller than this struct. Size isn't the concern here. Think about lifetime and sharing.`,
         },
         {
           t: 'A FreeRTOS queue cannot hold pointers, only plain values up to 32 bits',
-          why: 'They can hold any fixed-size item, pointers included. Doing so is valid when the pointed-to memory is managed carefully.',
+          why: `Queues can hold any fixed-size item, pointers included. Queuing pointers is valid when the memory they point to is managed carefully.`,
         },
       ],
     },
@@ -4447,15 +4450,15 @@ Explain three things: why the rate differs so sharply, why "it passed testing on
         {
           t: 'An ISR cannot block, and taking a mutex may mean waiting for its holder',
           ok: true,
-          why: 'The holder cannot run until the ISR returns, so the ISR would wait forever. Data shared with an ISR needs a critical section instead.',
+          why: `The holder can't run until the ISR returns, so the ISR would wait forever. Data shared with an ISR needs a critical section instead.`,
         },
         {
           t: 'Mutexes only work between tasks on different cores, and an ISR shares a core',
-          why: 'Mutexes work on any number of cores. Their limitation is that the taker must be able to sleep.',
+          why: `Mutexes work on any number of cores. Their limitation has to do with what the taker must be able to do while it waits.`,
         },
         {
           t: 'Mutexes are slower than interrupts, so the ISR would miss edges',
-          why: 'Speed is not the obstacle. The operation is simply not permitted from interrupt context.',
+          why: `Speed isn't the obstacle. The operation isn't permitted from interrupt context at all.`,
         },
       ],
     },
@@ -4466,15 +4469,15 @@ Explain three things: why the rate differs so sharply, why "it passed testing on
         {
           t: 'Nothing; it keeps running and can touch the same data',
           ok: true,
-          why: 'Each core has its own interrupt enable state. This is why ESP-IDF critical sections also take a spinlock.',
+          why: `Each core has its own interrupt enable state. This is why ESP-IDF critical sections also take a spinlock.`,
         },
         {
           t: 'It is paused until core 0 re-enables interrupts',
-          why: 'One core has no means of freezing the other merely by masking its own interrupts.',
+          why: `One core can't freeze the other by masking its own interrupts.`,
         },
         {
           t: 'It is migrated to core 0',
-          why: 'Masking interrupts does not move tasks. The scheduler on the other core continues independently.',
+          why: `Masking interrupts doesn't move tasks. The scheduler on the other core carries on independently.`,
         },
       ],
     },
@@ -4486,21 +4489,27 @@ lessons.push({
   id: 'esp-l-wdt',
   title: 'Watchdog configuration',
   minutes: 35,
-  summary: 'The interrupt and task watchdogs, what their logs look like, and how to feed one honestly.',
+  summary: `We'll look at the interrupt and task watchdogs, what their logs look like, and how to feed one honestly.`,
   skills: ['esp-wdt'],
   blocks: [
     `## What a watchdog is for
 
-A **watchdog** is a timer that resets the system unless the software keeps proving it is alive. The proof is called feeding (or kicking). When the feeding stops, the timer expires. Without a watchdog, firmware that hangs stays hung until someone resets it. For example, a remote sensor node whose firmware hangs in a loop, waiting for a sensor that never answers, stops reporting and stays powered with its LED frozen, because nothing in the system is able to notice. It works again only after someone travels to it and presses reset. The design question is what counts as proof.`,
+What happens when firmware hangs? Without help, it stays hung until someone resets it.
+
+Picture a remote sensor node whose firmware hangs in a loop, waiting for a sensor that never answers. It stops reporting and stays powered with its LED frozen, because nothing in the system is able to notice. It works again only after someone travels to it and presses reset.
+
+A **watchdog** is the part that notices. It's a timer that resets the system unless the software keeps proving it's alive. The proof is called **feeding** (or kicking). When the feeding stops, the timer expires.
+
+That leaves one design question, and it's the one this lesson keeps returning to: what counts as proof?`,
 
     {
       t: 'widget',
       name: 'timer-lab',
       props: { mode: 'watchdog' },
-      caption: 'Feed the watchdog on time, then miss the deadline and see the reset.',
+      caption: `Feed the watchdog on time. Then miss the deadline and see the reset.`,
     },
 
-    `## The watchdogs in ESP-IDF
+    `## The three watchdogs in ESP-IDF
 
 | Watchdog | Watches for | Default behaviour |
 |---|---|---|
@@ -4508,9 +4517,13 @@ A **watchdog** is a timer that resets the system unless the software keeps provi
 | **Task watchdog (TWDT)** | Subscribed tasks that have not reset it within the timeout (5 s by default). By default it watches each core's **idle task** | Prints a warning naming the tasks; resets only if configured to panic |
 | **RTC watchdog** | The bootloader and early start-up taking too long | Reset |
 
-These are three separate hardware timers. On the ESP32 the task watchdog uses the watchdog of Timer Group 0, the interrupt watchdog the one of Timer Group 1, and the RTC watchdog a timer in the always-on RTC domain. The interrupt watchdog is fed from the tick interrupt on each core, so it expires when tick interrupts stop being serviced. The task watchdog's hardware timer is restarted only when **every** subscribed task has called \`esp_task_wdt_reset()\` since the last restart, so one silent subscriber is enough to let it expire.
+These are three separate hardware timers. On the ESP32 the task watchdog uses the watchdog of Timer Group 0, the interrupt watchdog uses the one of Timer Group 1, and the RTC watchdog uses a timer in the always-on RTC domain.
 
-Watching the idle task is a neat trick: idle runs only when nothing else wants the CPU, so if idle has not run for five seconds, some task has been hogging a core without blocking.
+How does each one get fed? The interrupt watchdog is fed from the tick interrupt on each core, so it expires when tick interrupts stop being serviced.
+
+The task watchdog works differently. Its hardware timer is restarted only when **every** subscribed task has called \`esp_task_wdt_reset()\` since the last restart. One silent subscriber is enough to let it expire.
+
+Why watch the idle task by default? Idle runs only when nothing else wants the CPU. So if idle hasn't run for five seconds, some task has been hogging a core without blocking. Watching one task catches a misbehaving task anywhere on that core.
 
 A triggered TWDT prints something like this (illustrative):`,
 

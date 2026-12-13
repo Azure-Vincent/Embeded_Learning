@@ -304,15 +304,15 @@ Whichever chip you use, always read the vendor's description of what a locked st
           {
             t: 'The value held in the instruction register',
             ok: true,
-            why: 'The IR is a selector. Writing an instruction such as IDCODE or BYPASS chooses the data register for subsequent DR scans.',
+            why: 'The IR works as a selector. When you write an instruction such as IDCODE or BYPASS into it, you choose the data register that later DR scans will shift.',
           },
           {
             t: 'The level of TMS while the data register is being shifted',
-            why: 'TMS only moves the TAP state machine between states. It carries no register selection.',
+            why: "TMS only moves the TAP state machine from one state to the next. It doesn't carry any register selection.",
           },
           {
             t: 'The frequency of TCK chosen by the adapter',
-            why: 'TCK only paces the shifting. JTAG behaves identically at any legal clock rate.',
+            why: 'TCK only sets the pace of the shifting. JTAG behaves identically at any legal clock rate.',
           },
         ],
       },
@@ -323,15 +323,15 @@ Whichever chip you use, always read the vendor's description of what a locked st
           {
             t: 'It sends packets over one bidirectional data line',
             ok: true,
-            why: 'Turn-taking on SWDIO replaces TDI and TDO, and the packet header replaces the navigation done with TMS.',
+            why: 'The two sides take turns on SWDIO, which replaces separate TDI and TDO lines. The packet header replaces the state-machine navigation that JTAG does with TMS.',
           },
           {
             t: 'It runs at twice the clock rate, so each wire carries two signals',
-            why: "Clock rate does not reduce pin count. The saving comes from the protocol's structure.",
+            why: "A faster clock doesn't reduce the pin count. The saving comes from how the protocol is structured.",
           },
           {
             t: 'It gives up access to memory and only reads CPU registers',
-            why: 'SWD reaches the same debug port and access ports as JTAG. Memory access through the MEM-AP is fully available.',
+            why: 'SWD reaches the same debug port and access ports that JTAG does, so memory access through the MEM-AP is fully available.',
           },
         ],
       },
@@ -342,15 +342,15 @@ Whichever chip you use, always read the vendor's description of what a locked st
           {
             t: 'Writes 0x20000100 to TAR, then reads DRW',
             ok: true,
-            why: "TAR holds the address and DRW performs the transfer on the chip's internal bus.",
+            why: "TAR holds the address, and accessing DRW is what performs the transfer on the chip's internal bus.",
           },
           {
             t: 'Shifts the address into the boundary-scan register',
-            why: 'Boundary scan controls pins, not the internal memory bus.',
+            why: "Boundary scan controls the chip's pins. It has no connection to the internal memory bus.",
           },
           {
             t: 'Asks the firmware to send the word over the debug pins',
-            why: 'No firmware is involved. The access port is a hardware bus master that works even with the core halted.',
+            why: "Firmware isn't involved at all. The access port is a hardware bus master, and it works even with the core halted.",
           },
         ],
       },
@@ -361,15 +361,15 @@ Whichever chip you use, always read the vendor's description of what a locked st
           {
             t: 'Target power, ground and the TDO connection',
             ok: true,
-            why: 'All ones means the probe is reading a line that is never driven low: floating, pulled up or disconnected.',
+            why: "If every bit reads 1, the probe is reading a line that's never driven low. It's floating, pulled up or disconnected.",
           },
           {
             t: 'The IR length declared in the target configuration',
-            why: 'A wrong IR length gives wrong but varied data. A constant all-ones pattern points below the protocol, at the wiring.',
+            why: 'A wrong IR length gives you data that is wrong but varies. A constant all-ones pattern points below the protocol, at the wiring.',
           },
           {
             t: 'Whether the flash is erased, since erased flash reads as ones',
-            why: 'Erased flash reads as 0xFF bytes, but the IDCODE comes from a hard-wired register that does not depend on flash contents.',
+            why: "Erased flash does read as 0xFF bytes, but the IDCODE comes from a hard-wired register that doesn't depend on what's in flash.",
           },
         ],
       },

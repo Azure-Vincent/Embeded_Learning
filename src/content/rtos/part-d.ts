@@ -397,26 +397,26 @@ void app_main(void)
       {
         title: 'Measure the baseline with the logic analyser',
         status: 'hw',
-        md: `Build, flash and open the monitor. You should see one stats line and one stack line per second, and \`dropped=0\`. Turn the potentiometer: \`avg\` should follow.
+        md: `Build, flash and open the monitor. You should see one stats line and one stack line per second, with \`dropped=0\`. Turn the potentiometer, and \`avg\` should follow.
 
-Connect the analyser (ground first). Capture at 1 MHz or faster for at least 10 s.
+Connect the analyser (ground first). Capture at 1 MHz or faster for at least 10 s. Then take four measurements:
 
-1. **Period and jitter of the sampler (CH0).** Measure rising edge to rising edge. Record mean, minimum and maximum over the whole capture (PulseView: add a *timing* or *jitter* decoder, or export and compute). You should see a mean of 10.00 ms. Write down max − min: that is your baseline jitter.
-2. **Execution times.** CH0 high time is the sampler's response time per activation; CH1 high time is the mutex hold time in the process task. Put the measured values into your table from step 1 in place of the guesses and recompute utilisation.
-3. **Order.** Confirm that each CH1 pulse follows a CH0 pulse: the process task runs only when the sampler has blocked.
-4. **Button latency.** Trigger on the falling edge of CH3. The "stats reset" message is deliberately ~30 ms later (debounce). To see the ISR-to-task latency itself, temporarily toggle a spare pin as the first statement of the button task after \`ulTaskNotifyTake\` and measure from the CH3 edge to that pin. Then comment out \`portYIELD_FROM_ISR(woken)\`, rebuild, and measure again over twenty presses: you should see the latency become variable, up to about one tick. Restore the line.
+1. **Period and jitter of the sampler (CH0).** Measure from rising edge to rising edge. Record the mean, minimum and maximum over the whole capture (in PulseView, add a *timing* or *jitter* decoder, or export the edges and compute). You should see a mean of 10.00 ms. Write down max − min, which is your baseline jitter.
+2. **Execution times.** The CH0 high time is the sampler's response time per activation. The CH1 high time is the mutex hold time in the process task. Put the measured values into your table from step 1 in place of the guesses, and recompute the utilisation.
+3. **Order.** Confirm that each CH1 pulse follows a CH0 pulse. That shows the process task only runs once the sampler has blocked.
+4. **Button latency.** Trigger on the falling edge of CH3. The "stats reset" message comes about 30 ms later, deliberately (that's the debounce). To see the ISR-to-task latency itself, temporarily toggle a spare pin as the first statement of the button task after \`ulTaskNotifyTake\`, and measure from the CH3 edge to that pin. Then comment out \`portYIELD_FROM_ISR(woken)\`, rebuild, and measure again over twenty presses. You should see the latency become variable, up to about one tick. Restore the line afterwards.
 
-Compare the capture with your sketch from step 2. Explain any difference before continuing.`,
+Compare the capture with your sketch from step 2. Explain any difference before you continue.`,
       },
       {
         title: 'Introduce a priority inversion on purpose',
-        md: `Now break it. Three changes:
+        md: `The system works. Now break it, so you can see an inversion on the analyser. Make three changes:
 
 1. Add the **load** task below at priority 5 (between sample and process). It burns 60 ms of CPU every 200 ms and touches no shared data.
-2. Make the sampler **use the stats mutex**: it will read \`s_stats.avg\` under the lock each cycle (as if it needed the average for a threshold check).
-3. Create the lock as a **binary semaphore** instead of a mutex, so there is no priority inheritance, and make the process task hold it for longer by adding \`burn_ms(2)\` inside the locked region.
+2. Make the sampler **use the stats mutex**. It will read \`s_stats.avg\` under the lock each cycle (as if it needed the average for a threshold check).
+3. Create the lock as a **binary semaphore** in place of the mutex, so there's no priority inheritance. Also make the process task hold it for longer, by adding \`burn_ms(2)\` inside the locked region.
 
-Before you run it, predict: what is the sampler's worst-case period now? Which channel will show the cause?`,
+Before you run it, make two predictions. What is the sampler's worst-case period now? And which channel will show the cause?`,
         lang: 'c',
         status: 'idf-checked',
         code: C`/* 1. New task */

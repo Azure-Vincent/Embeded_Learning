@@ -4120,16 +4120,16 @@ const p10: Lab = {
   kind: 'Project',
   minutes: 480,
   summary:
-    'Specify, design, build and test a device of your own that combines a sensor, a display, a button, a PWM output, Wi-Fi reporting and stored settings. You get the engineering method and a skeleton; the design decisions are yours.',
+    "You'll specify, design, build and test a device of your own that combines a sensor, a display, a button, a PWM output, Wi-Fi reporting and stored settings. You're given the engineering method and a skeleton. The design decisions are yours.",
   skills: ['esp-pb-system-design', 'esp-pb-rtos-pipeline', 'esp-pb-net-sec', 'esp-pb-debug-link'],
   objectives: [
-    'Write requirements that can be tested, and separate what the device must do from how it will do it.',
-    "Draw a block diagram and derive a pin budget that survives the chip's restrictions.",
-    'Estimate a power budget from datasheet figures and check it against the supply.',
-    'Assign every peripheral and every piece of shared data to exactly one owner, and draw the task and queue diagram.',
-    "Express the device's behaviour as a state machine, implement it as pure C and test it on a PC.",
-    'Integrate one peripheral at a time with a test for each, and store validated settings in NVS.',
-    'Write a test plan that covers faults — sensor missing, network down, corrupt settings — as well as normal operation.',
+    'Write requirements that can be tested, and keep what the device must do separate from how it will do it.',
+    "Draw a block diagram, and work out from it a pin budget that survives the chip's restrictions.",
+    'Estimate a power budget from datasheet figures, and check it against the supply.',
+    'Give every peripheral and every piece of shared data exactly one owner, and draw the task and queue diagram.',
+    "Express the device's behaviour as a state machine, implement it as pure C, and test it on a PC.",
+    'Integrate one peripheral at a time, with a test for each, and store validated settings in NVS.',
+    'Write a test plan that covers faults (sensor missing, network down, corrupt settings) as well as normal operation.',
   ],
   hardware: [
     'ESP32 DevKit and a USB cable',
@@ -4147,11 +4147,18 @@ const p10: Lab = {
     'A server endpoint you control if you report over the network',
   ],
   background: [
-    `### The problem
+    `### The problem: devices fail at the joins
 
-Projects 1 to 9 each asked for one thing. Real devices fail at the joins: the display and the sensor share a bus and corrupt each other's transfers; the pin that was free turns out to be a strapping pin; the alarm stops because the network library is waiting for a server that is down; a setting saved by last month's firmware crashes this month's. None of these is hard to fix once seen. All of them are cheap to prevent on paper and expensive to find on a breadboard.
+Projects 1 to 9 each asked for one thing. Real devices fail at the joins between things. Here are four examples:
 
-This project is therefore mostly method. The reference design is an **environmental monitor**: it measures a quantity, shows it, raises an alarm above a threshold, lets the user silence the alarm, reports over Wi-Fi and remembers its settings. You may build that, or specify a different device of similar scope. Either way you produce the same artefacts, in this order:
+- The display and the sensor share a bus and corrupt each other's transfers.
+- The pin that was free turns out to be a strapping pin.
+- The alarm stops because the network library is waiting for a server that is down.
+- A setting saved by last month's firmware crashes this month's.
+
+None of these is hard to fix once you've seen it. All of them are cheap to prevent on paper and expensive to find on a breadboard.
+
+So this project is mostly method. The reference design is an **environmental monitor**. It measures a quantity, shows it, raises an alarm above a threshold, lets the user silence the alarm, reports over Wi-Fi and remembers its settings. You may build that, or specify a different device of similar scope. Either way you produce the same artefacts, in this order:
 
 1. Requirements
 2. Block diagram

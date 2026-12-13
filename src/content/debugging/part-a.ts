@@ -122,26 +122,26 @@ So a multimeter can prove a rail is **wrong**. It can't prove a rail is **always
           {
             t: '10 kΩ or less',
             ok: true,
-            why: "Other paths between the two nets (through the unpowered chips' protection structures and the supply network) are in parallel with the resistor, and parallel paths can only lower the total.",
+            why: `There are other paths between the two nets, through the unpowered chips' protection structures and the supply network. They're in parallel with the resistor, and adding parallel paths can only lower the total.`,
           },
           {
             t: 'More than 10 kΩ, because the chips add resistance in series',
-            why: "For the chips to be in series they would have to sit between a probe and the resistor. The probes are directly on the resistor's two pads, so everything else is alongside it.",
+            why: `For the chips to be in series, they'd have to sit between a probe and the resistor. Your probes are directly on the resistor's two pads, so everything else is alongside it.`,
           },
         ],
-        reveal: `Parallel resistance is always lower than the smallest branch. A reading clearly below 10 kΩ does not mean the resistor is faulty. To measure one part with certainty, lift one of its legs so that only one path remains. The useful in-circuit conclusions are the extreme ones: about 0 Ω means a short, and a reading far *above* the marked value means the part or a joint is open.`,
+        reveal: `Parallel resistance is always lower than the smallest branch, so a reading clearly below 10 kΩ doesn't mean the resistor is faulty.\n\nIf you need to measure one part with certainty, lift one of its legs so that only one path remains. While the part is still in circuit, the conclusions you can rely on are the extreme ones: about 0 Ω means a short, and a reading far *above* the marked value means the part or a joint is open.`,
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Why not start with the oscilloscope?',
-        md: `A scope shows more, but it takes longer to set up and is easier to misread. On a dead board the first questions are DC ones: is there a short, is the rail present, is reset released? A meter answers each in five seconds with no settings to get wrong. Reach for the scope when the meter says everything is fine and the board still misbehaves, because that means the fault is in the *time* dimension the meter averages away.`,
+        md: `A scope shows more, but it takes longer to set up and it's easier to misread. On a dead board the first questions are DC ones: is there a short, is the rail present, is reset released? A meter answers each of those in five seconds with no settings to get wrong.\n\nReach for the scope when the meter says everything is fine and the board still misbehaves. That combination tells you the fault is in the *time* dimension, which is the part the meter averages away.`,
       },
       {
         t: 'widget',
         name: 'circuit-debug',
         props: { scenario: 'missing-ground' },
-        caption: 'Use the virtual probes as you would a real meter: state what each node should read, then measure it.',
+        caption: `Use the virtual probes the way you'd use a real meter: say what each node should read first, then measure it.`,
       },
       {
         t: 'exercise',

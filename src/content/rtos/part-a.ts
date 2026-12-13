@@ -1483,20 +1483,30 @@ How vTaskDelayUntil(&last, 5) does it:
   last = 5   work ends at tick 6   wake target = 5 + 5 = 10   sleeps 4 ticks, last = 10
   If the work once takes 3 ticks:  ends at 13, target still 15, sleeps only 2 ticks.`,
       },
-      `You can reproduce the first row in the **Starvation** simulator above: Poller does 1 tick of work and then calls \`vTaskDelay\`. Set its delay to 5 and read off where it runs — ticks 0, 6, 12, 18, 24 — not the 0, 5, 10, 15 you asked for. Background in the same simulator is a \`vTaskDelayUntil\` task: it is released at 0, 10, 20 whatever its run time is.
+      `You can reproduce the first row in the **Starvation** simulator above. Poller does 1 tick of work and then calls \`vTaskDelay\`. Set its delay to 5 and read off where it runs: ticks 0, 6, 12, 18, 24, and not the 0, 5, 10, 15 you asked for. Background in the same simulator is a \`vTaskDelayUntil\` task. It's released at 0, 10, 20 whatever its run time is.
 
-\`vTaskDelayUntil\` removes the **drift** (accumulating error). It does not remove **jitter** (variation of each individual wake-up), which still comes from tick granularity and from higher-priority tasks. And if one cycle overruns its period, the next wake time is already in the past, so the call returns immediately and the task runs back-to-back until it has caught up. Newer kernels provide \`xTaskDelayUntil\`, which returns whether the task actually had to sleep — a cheap overrun detector.`,
+### What \`vTaskDelayUntil\` does and doesn't fix
+
+\`vTaskDelayUntil\` removes the **drift**, which is the error that accumulates from cycle to cycle. It doesn't remove **jitter**, which is the variation of each individual wake-up. Jitter still comes from tick granularity and from higher-priority tasks.
+
+There's one more behaviour to know about. If one cycle overruns its period, the next wake time is already in the past. So the call returns immediately, and the task runs back-to-back until it has caught up.
+
+Newer kernels provide \`xTaskDelayUntil\`, which returns whether the task really had to sleep. That gives you a cheap overrun detector.`,
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Initialising the wake time inside the loop',
-        md: `Writing \`TickType_t last_wake = xTaskGetTickCount();\` **inside** the \`for\` loop resets the reference every cycle and turns \`vTaskDelayUntil\` back into \`vTaskDelay\`. It must be initialised once, before the loop, and then only the kernel updates it.`,
+        md: `If you write \`TickType_t last_wake = xTaskGetTickCount();\` **inside** the \`for\` loop, you reset the reference every cycle, and that turns \`vTaskDelayUntil\` back into \`vTaskDelay\`. Initialise it once, before the loop. After that only the kernel updates it.`,
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Choosing priorities',
-        md: `Priority should encode **urgency (how soon after becoming ready a task must finish), not importance.** The task that must respond within 1 ms goes above the task that must respond within 100 ms, even if the second is "the main feature". Give short-deadline, short-running tasks high priorities; give long computations low ones. Keep the number of distinct levels small and write down the reason for each. A later lesson shows that assigning priority by period (rate-monotonic) is provably the best fixed assignment for periodic tasks.`,
+        md: `Priority should encode **urgency (how soon after becoming ready a task must finish), not importance.** It's a common instinct to put "the main feature" on top, so this is worth stating plainly: the task that must respond within 1 ms goes above the task that must respond within 100 ms, even if the second is "the main feature".
+
+In practice, give short-deadline, short-running tasks high priorities, and give long computations low ones. Keep the number of distinct levels small, and write down the reason for each.
+
+A later lesson shows that assigning priority by period (rate-monotonic) is provably the best fixed assignment for periodic tasks.`,
       },
 
       {
@@ -1504,12 +1514,15 @@ How vTaskDelayUntil(&last, 5) does it:
         prompt:
           'A task does 30 ms of work and then calls `vTaskDelay(pdMS_TO_TICKS(100))` in a loop, at the highest priority, with a 10 ms tick. The work begins exactly on a tick. How many seconds late is the start of the 1000th cycle after the first, compared with an ideal 100 ms period?',
         hints: [
-          'What is the real period of one loop?',
-          'The 1000th cycle after the first starts 1000 periods later. Compare 1000 × real period with 1000 × 100 ms.',
+          'What is the real period of one pass through the loop, counting both the work and the delay?',
+          'The 1000th cycle after the first starts 1000 periods later. Compare 1000 × the real period with 1000 × 100 ms.',
         ],
         answer: { type: 'number', value: 30, tol: 0.5, unit: 's' },
-        solution:
-          'The work ends 30 ms after a tick boundary, on a tick boundary (3 ticks), then the task sleeps 10 ticks: period = 130 ms. 1000 cycles take 130 s instead of 100 s, so the cycle starts **30 s late**. With `vTaskDelayUntil` the error after 1000 cycles is zero, give or take one tick of jitter.',
+        solution: `First the real period. The work starts on a tick boundary and takes 30 ms, which is 3 ticks, so it also ends on a tick boundary. Then the task sleeps 10 ticks. That makes the period 30 + 100 = 130 ms.
+
+Now multiply. 1000 cycles take 130 s where you intended 100 s, so the cycle starts **30 s late**.
+
+With \`vTaskDelayUntil\` the error after 1000 cycles is zero, give or take one tick of jitter.`,
       },
 
       {
@@ -1529,9 +1542,9 @@ static void consumer_task(void *arg)      /* priority 5, pinned to core 0 */
     }
 }`,
         hints: [
-          'In which state is this task while it waits?',
-          'What does `taskYIELD()` do if no task of equal or higher priority is ready?',
-          'Which kernel object lets one task sleep until another one signals it?',
+          'Which of the four states is this task in while it waits?',
+          'What does `taskYIELD()` do when no task of equal or higher priority is ready?',
+          'Which kernel object lets one task sleep until another task signals it?',
         ],
         answer: {
           type: 'text',
@@ -1539,7 +1552,7 @@ static void consumer_task(void *arg)      /* priority 5, pinned to core 0 */
           nudge: 'Name the state the task should be in while waiting, or the API that puts it there.',
         },
         solution:
-          'The task never enters the Blocked state. `taskYIELD()` only hands over to tasks of priority ≥ 5; if there are none it returns at once, so the loop spins at full speed. Everything below priority 5 on core 0 is starved, including the idle task, and the task watchdog — which expects idle to run every few seconds — reports it.\n\nCorrect version: block on a kernel object. With a task notification:\n\n```c\nstatic void consumer_task(void *arg)\n{\n    for (;;) {\n        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);   /* Blocked: uses no CPU */\n        process_data();\n    }\n}\n/* producer: xTaskNotifyGive(consumer_handle); */\n```\nA `vTaskDelay(1)` inside the polling loop would also silence the watchdog, but it is still polling: it adds up to a tick of latency and wakes the CPU for nothing.',
+          'The task never enters the Blocked state. `taskYIELD()` only hands over to tasks of priority ≥ 5. If there are none it returns at once, so the loop spins at full speed.\n\nEverything below priority 5 on core 0 is starved, and that includes the idle task. The task watchdog expects idle to run every few seconds, so it reports the problem.\n\nThe correct version blocks on a kernel object. Here it is with a task notification:\n\n```c\nstatic void consumer_task(void *arg)\n{\n    for (;;) {\n        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);   /* Blocked: uses no CPU */\n        process_data();\n    }\n}\n/* producer: xTaskNotifyGive(consumer_handle); */\n```\nA `vTaskDelay(1)` inside the polling loop would also silence the watchdog, but the task would still be polling. It adds up to a tick of latency, and it wakes the CPU for nothing.',
       },
 
       {

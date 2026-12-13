@@ -254,23 +254,23 @@ Not everything comes from git, so the other kinds of input need their own pins:
       status: 'reviewed',
       code: FETCH_VERIFY,
       caption:
-        'A fetch step that pins and verifies. The URL, file names and commit hash are placeholders. Not run here; adapt it to your build system and test the failure path by corrupting one byte of a downloaded file.',
+        "A fetch step that pins and verifies. The URL, file names and commit hash are placeholders. This script hasn't been run here. Adapt it to your build system, and test the failure path by corrupting one byte of a downloaded file.",
       explain: [
         {
           lines: '1-4',
-          md: 'The expected digests live in your repository. Changing one is a visible, reviewable diff, and that review is the moment a human decides to trust a new version.',
+          md: 'The expected digests live in your repository. That means changing one shows up as a diff someone can review, and that review is the moment a human decides to trust a new version.',
         },
         {
           lines: '8-9',
-          md: '`--fail` makes an HTTP error a failure. Without it an error page would be saved under the archive name and the next step would report a confusing hash mismatch.',
+          md: "`--fail` makes an HTTP error count as a failure. Without it, an error page would be saved under the archive name, and you'd get a confusing hash mismatch from the next step.",
         },
         {
           lines: '13',
-          md: 'The comparison is against the committed file, not against a digest downloaded from the same server as the archive.',
+          md: 'The comparison is against the committed file. It is not against a digest downloaded from the same server as the archive, and the callout below explains why that matters.',
         },
         {
           lines: '16-17',
-          md: 'A detached checkout of a full hash. If the upstream branch moves or a tag is re-pointed, this build is unaffected.',
+          md: 'This is a detached checkout of a full hash. If the upstream branch moves or someone re-points a tag, this build is unaffected.',
         },
       ],
     },
@@ -278,22 +278,40 @@ Not everything comes from git, so the other kinds of input need their own pins:
       t: 'callout',
       kind: 'mistake',
       title: 'Verifying against a hash from the same place as the file',
-      md: `A script downloads \`lib.tar.gz\` and \`lib.tar.gz.sha256\` from the same server and compares them. This detects a corrupted transfer. It does not detect tampering, because whoever can replace the archive can replace the digest next to it. The reference value must arrive by a path the adversary does not control: your own repository (recorded when you reviewed that version), or a signature made with a key whose public half you obtained and pinned earlier. The same reasoning applies to signatures: checking a signature against a public key fetched in the same step proves nothing.`,
-    },
-    `**Hash or signature?** A recorded hash says "these are the same bytes I accepted before". It is simple, and it is the right tool for an input you have already chosen. A signature says "the holder of this key published these bytes", which lets you accept a *new* release you have not seen before, provided you trust the key and obtained it properly. Signatures do not help against the compromised-maintainer case: the hostile release is correctly signed. That case is handled by not updating automatically, by reading the changes when you move a pin, and by waiting before adopting brand-new releases unless they fix something you need.
+      md: `Suppose a script downloads \`lib.tar.gz\` and \`lib.tar.gz.sha256\` from the same server and compares them. That detects a corrupted transfer. It doesn't detect tampering, because whoever can replace the archive can replace the digest next to it.
 
-**Updating a pin is a deliberate act.** Pinning is sometimes blamed for failure 1 (the stale vulnerable version). The cause there is the missing owner, not the pin. Each component needs a named owner who watches its advisories and proposes pin changes; the pin makes each change a reviewed event instead of something that happens silently on an arbitrary build.`,
+The reference value has to reach you by a path the adversary doesn't control. That can be your own repository (recorded when you reviewed that version), or a signature made with a key whose public half you obtained and pinned earlier.
+
+The same reasoning applies to signatures. If you check a signature against a public key fetched in the same step, you've proved nothing.`,
+    },
+    `### Hash or signature?
+
+You've now seen two kinds of reference value, a recorded hash and a signature. They answer different questions.
+
+A recorded hash says "these are the same bytes I accepted before". It's simple, and it's the right tool for an input you've already chosen.
+
+A signature says "the holder of this key published these bytes". That lets you accept a *new* release you haven't seen before, provided you trust the key and obtained it properly.
+
+Signatures don't help against the compromised-maintainer case, because the hostile release is correctly signed. You handle that case in other ways: don't update automatically, read the changes when you move a pin, and wait before adopting brand-new releases unless they fix something you need.
+
+### Updating a pin is a deliberate act
+
+Pinning is sometimes blamed for failure 1 (the stale vulnerable version). The cause there is the missing owner, and the pin isn't at fault.
+
+Each component needs a named owner who watches its advisories and proposes pin changes. What the pin does is make each change a reviewed event, where otherwise it would happen silently on an arbitrary build.`,
     {
       t: 'callout',
       kind: 'decision',
       title: 'Vendoring or fetching at build time?',
-      md: `[[Vendoring]] means committing a copy of the third-party source into your own repository (or a mirror you control). The alternative is to fetch it from upstream during each build.
+      md: `Where should the third-party source live? [[Vendoring]] means committing a copy of it into your own repository (or a mirror you control). The alternative is to fetch it from upstream during each build.
 
-**Vendoring** gives you builds that work offline and in ten years, when the upstream server may no longer exist; this matters for products supported for a decade or more. The exact source is in your history and in your review tooling. The costs: repository size, the temptation to edit the copy in place (after which it is a private fork that no advisory describes accurately), and losing track of which upstream version the copy is.
+**Vendoring** gives you builds that work offline, and that still work in ten years, when the upstream server may no longer exist. That matters for products supported for a decade or more. The exact source is also in your history and in your review tooling. It has costs: the repository grows, you'll be tempted to edit the copy in place (after which it's a private fork that no advisory describes accurately), and you can lose track of which upstream version the copy is.
 
-**Fetching** keeps the repository small and makes the upstream version explicit in the lock data. The costs: every build depends on external servers being up, unchanged and honest, and a release branch may become unbuildable when a server disappears.
+**Fetching** keeps the repository small and makes the upstream version explicit in the lock data. Its costs are that every build depends on external servers being up, unchanged and honest, and that a release branch may become unbuildable when a server disappears.
 
-**A common choice for long-lived firmware:** vendor or mirror everything needed to build a release, record the upstream version and digest beside each copy, keep local changes as separate patch files, and forbid unreviewed edits inside vendored directories. Git submodules pinned to commit hashes on a mirror you control are a workable middle path. Fetching unpinned inputs from the internet inside a release build is the one option to rule out.`,
+**A common choice for long-lived firmware** is this: vendor or mirror everything needed to build a release, record the upstream version and digest beside each copy, keep local changes as separate patch files, and forbid unreviewed edits inside vendored directories. Git submodules pinned to commit hashes on a mirror you control are a workable middle path.
+
+The one option to rule out is fetching unpinned inputs from the internet inside a release build.`,
     },
     `## Hardware provenance
 

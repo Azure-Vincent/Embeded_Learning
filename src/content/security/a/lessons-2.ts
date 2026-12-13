@@ -15,8 +15,7 @@ const dataAtRest: Lesson = {
   id: 'sec-a-data-at-rest',
   title: 'Flash encryption and protecting data at rest',
   minutes: 45,
-  summary:
-    `What encrypting flash gets you and what it doesn't, how ESP32 chips do it, and why confidentiality without integrity is only half a mechanism.`,
+  summary: `What encrypting flash gets you and what it doesn't, how ESP32 chips do it, and why confidentiality without integrity is only half a mechanism.`,
   skills: ['sec-a-data-rest'],
   blocks: [
     `## Why stored data needs encryption
@@ -149,8 +148,7 @@ That's why flash encryption is paired with other mechanisms and never used alone
           why: `The tweak is public, and it's only one of the two inputs. Without the key in eFuse, nothing can be decrypted.`,
         },
       ],
-      reveal:
-        `For every value you store, ask which guarantee it needs. A retry counter must be impossible to rewind, so keep it in monotonic storage, or bind the record to a counter that is. A password needs confidentiality. A configuration flag needs integrity. These are different requirements, and each has its own mechanism.`,
+      reveal: `For every value you store, ask which guarantee it needs. A retry counter must be impossible to rewind, so keep it in monotonic storage, or bind the record to a counter that is. A password needs confidentiality. A configuration flag needs integrity. These are different requirements, and each has its own mechanism.`,
     },
 
     `## Encrypted key-value storage
@@ -165,8 +163,7 @@ If your storage layer doesn't authenticate records, add it yourself for the valu
 
     {
       t: 'ascii',
-      caption:
-        `A record that protects itself. The associated data is authenticated but not secret. Its job is to bind the ciphertext to its purpose and version.`,
+      caption: `A record that protects itself. The associated data is authenticated but not secret. Its job is to bind the ciphertext to its purpose and version.`,
       text: `  +---------+-----------+---------------------+----------+
   | version | nonce(12) | ciphertext (n)      | tag (16) |
   +---------+-----------+---------------------+----------+
@@ -525,8 +522,7 @@ Three design points decide whether this works.
           why: 'The floor is in monotonic storage, so no software step can reduce it. That one-way property is exactly what makes it useful.',
         },
       ],
-      reveal:
-        `The right sequence is: verify, trial boot, self-test, confirm, and only then raise the floor. That leaves a deliberate window in which rollback to the previous version is still possible. The window closes when the new version confirms.`,
+      reveal: `The right sequence is: verify, trial boot, self-test, confirm, and only then raise the floor. That leaves a deliberate window in which rollback to the previous version is still possible. The window closes when the new version confirms.`,
     },
 
     {

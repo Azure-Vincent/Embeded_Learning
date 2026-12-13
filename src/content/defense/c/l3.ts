@@ -408,19 +408,19 @@ Finish by stating what you couldn't solve with this hardware, and what one added
         {
           t: "The attacker's antenna and receiver set the usable distance",
           ok: true,
-          why: "The quoted range describes the product's own radio and a phone. A directional antenna and a better receiver extend both listening and transmitting distance.",
+          why: "The quoted range describes the product's own radio talking to a phone. A directional antenna and a better receiver extend both the listening distance and the transmitting distance.",
         },
         {
           t: 'BLE signals are relayed by every phone nearby, so range is effectively unlimited',
-          why: "Ordinary BLE connections are not forwarded by bystanders' phones. The issue is the capability of the attacker's own equipment.",
+          why: "Bystanders' phones don't forward ordinary BLE connections. The issue is what the attacker's own equipment can do.",
         },
         {
           t: 'Radio range is fixed by regulation at 100 m for every device, whatever the product page says',
-          why: 'Regulation limits transmit power, not how sensitive a receiver may be or how much gain its antenna has.',
+          why: "Regulation limits transmit power. It doesn't limit how sensitive a receiver may be or how much gain its antenna has.",
         },
         {
           t: 'Walls reflect 2.4 GHz signals outwards, so the signal is always stronger outside',
-          why: 'Walls mostly attenuate. The signal outside is weaker, and a better receiver compensates for that.',
+          why: 'Walls mostly attenuate the signal. It is weaker outside, and a better receiver makes up for that.',
         },
       ],
     },
@@ -431,19 +431,19 @@ Finish by stating what you couldn't solve with this hardware, and what one added
         {
           t: 'The recording no longer allows passphrase guesses to be tested offline',
           ok: true,
-          why: 'With SAE each guess requires a live exchange, which can be limited and observed. A WPA2 handshake recording could be attacked at leisure.',
+          why: 'With SAE, each guess requires a live exchange, and a live exchange can be limited and observed. A recording of a WPA2 handshake could be attacked at leisure.',
         },
         {
           t: "The recording is encrypted with the access point's certificate, which the attacker lacks",
-          why: 'Personal modes use no certificates. The difference lies in the kind of key exchange performed with the passphrase.',
+          why: 'Personal modes use no certificates. The difference lies in the kind of key exchange that is performed with the passphrase.',
         },
         {
           t: 'Nothing; the improvement in WPA3 is only a longer minimum passphrase length',
-          why: 'The handshake itself was replaced. A weak passphrase is still weak, but it must now be guessed online.',
+          why: 'The handshake itself was replaced. A weak passphrase is still weak, but now it has to be guessed online.',
         },
         {
           t: 'The recording becomes impossible, because WPA3 hides the handshake frames from other radios',
-          why: 'Frames are still radio transmissions anyone can receive. What changed is what can be computed from them.',
+          why: 'The frames are still radio transmissions that anyone can receive. What changed is what can be computed from them.',
         },
       ],
     },
@@ -454,19 +454,19 @@ Finish by stating what you couldn't solve with this hardware, and what one added
         {
           t: 'Authenticate a key exchange with a per-device secret from the label, then send credentials encrypted',
           ok: true,
-          why: 'The label secret demonstrates physical possession and binds the phone to this device, and the credentials are never on the air in the clear.',
+          why: 'The label secret demonstrates physical possession and binds the phone to this particular device. The credentials are also never on the air in the clear.',
         },
         {
           t: "Hide the provisioning network's name so that it does not appear in scans",
-          why: 'A hidden name is still transmitted when a client connects, and the frames carrying the passphrase remain unencrypted.',
+          why: 'A hidden name is still transmitted whenever a client connects. The frames that carry the passphrase also remain unencrypted.',
         },
         {
           t: 'Accept the form only from the first MAC address that connects to the access point',
-          why: 'The first to connect may be the attacker, addresses can be copied, and the passphrase is still sent in the clear.',
+          why: 'The first to connect may be the attacker, and addresses can be copied. The passphrase is also still sent in the clear.',
         },
         {
           t: "Reduce the access point's transmit power so that only a nearby phone can connect",
-          why: "Lower power shortens the distance for ordinary equipment only, and the owner's phone still transmits the passphrase at full power.",
+          why: "Lower power shortens the distance for ordinary equipment only. And the owner's phone still transmits the passphrase at full power.",
         },
       ],
     },
@@ -477,19 +477,19 @@ Finish by stating what you couldn't solve with this hardware, and what one added
         {
           t: 'Pairing agrees keys for the link; bonding stores them for later connections',
           ok: true,
-          why: 'A device can pair without bonding and must then pair again next time. Stored bond keys are long-term secrets.',
+          why: 'A device can pair without bonding, and then it has to pair again next time. Stored bond keys are long-term secrets.',
         },
         {
           t: 'Pairing is for phones; bonding is the name of the same procedure between two peripherals',
-          why: 'Both terms apply to any central and peripheral. They name two different steps, not two device types.',
+          why: 'Both terms apply to any central and peripheral. They name two different steps, and the type of device has nothing to do with it.',
         },
         {
           t: 'Pairing encrypts the link; bonding additionally authenticates the user of the phone',
-          why: 'Neither step identifies a person. Authentication of the peer device depends on the association model used in pairing.',
+          why: 'Neither step identifies a person. Whether the peer device is authenticated depends on the association model used in pairing.',
         },
         {
           t: 'Bonding happens first and selects the association model that pairing will then use',
-          why: 'The model is selected during pairing from the exchanged capabilities. Storing keys comes after they exist.',
+          why: 'The model is selected during pairing, from the capabilities the two sides exchange. Keys can only be stored after they exist.',
         },
       ],
     },
@@ -502,19 +502,19 @@ Finish by stating what you couldn't solve with this hardware, and what one added
         {
           t: 'Any device in range that pairs, including with Just Works',
           ok: true,
-          why: 'The flag requires an encrypted link and nothing more. A stranger can connect, pair without authentication, and write.',
+          why: 'The flag requires an encrypted link and nothing more. A stranger can connect, pair without authentication, and then write.',
         },
         {
           t: 'Only devices that completed Passkey Entry or Numeric Comparison',
-          why: 'That restriction needs the flag that demands an authenticated pairing. Encryption alone is satisfied by an unauthenticated one.',
+          why: 'That restriction needs the flag that demands an authenticated pairing. An unauthenticated pairing is enough to satisfy encryption alone.',
         },
         {
           t: 'Only the phone that was bonded first, because the bond is exclusive',
-          why: 'A peripheral can hold several bonds, and nothing here limits which peers may create a new one.',
+          why: 'A peripheral can hold several bonds. Nothing here limits which peers may create a new one.',
         },
         {
           t: 'Nobody until the application authorises each write in its callback',
-          why: 'Per-operation authorisation is a separate flag that is not set here, so the stack does not consult the application.',
+          why: "Per-operation authorisation is a separate flag, and it isn't set here. So the stack doesn't consult the application.",
         },
       ],
     },
@@ -525,19 +525,19 @@ Finish by stating what you couldn't solve with this hardware, and what one added
         {
           t: 'Little: the constant name lets an observer track it despite the changing address',
           ok: true,
-          why: 'Privacy depends on everything in the advertisement. Any stable unique field serves an observer as well as a fixed address did.',
+          why: 'Privacy depends on everything in the advertisement. Any field that is stable and unique serves an observer as well as a fixed address did.',
         },
         {
           t: 'Full privacy, because observers can only identify a device by its address',
-          why: 'Observers receive the whole advertising payload. The address is one field among several.',
+          why: 'Observers receive the whole advertising payload, and the address is one field among several in it.',
         },
         {
           t: 'Nothing, because private addresses also prevent bonded phones from reconnecting',
-          why: 'Bonded peers hold the key that resolves the address, so reconnection continues to work.',
+          why: 'Bonded peers hold the key that resolves the address, so they can still reconnect.',
         },
         {
           t: 'Protection against an attacker in the middle during pairing',
-          why: 'Address privacy concerns tracking. Protection during pairing comes from the association model.',
+          why: 'Address privacy is about tracking. Protection during pairing comes from the association model.',
         },
       ],
     },

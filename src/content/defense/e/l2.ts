@@ -78,17 +78,27 @@ Its weakness is structural: the checker usually runs with the same privileges, i
 
 ## Measured boot and verified boot
 
-The Secure boot lesson taught **[[Verified boot]]**: each stage checks the next against a signature and *refuses to run it* if the check fails. The decision is made locally, on the device, at that moment. The outcome is binary and, in the simplest designs, unrecorded.
+The Secure boot lesson taught you **[[Verified boot]]**: each stage checks the next against a signature and *refuses to run it* if the check fails. The decision is made locally, on the device, at that moment. The outcome is binary and, in the simplest designs, nobody records it.
 
-**[[Measured boot]]** does something different. Each stage computes a digest of the next stage (a *measurement*), **records** it in a place later stages cannot rewrite, and then runs the next stage regardless. Nothing is enforced locally. The record lets some other party decide later, with full knowledge of what booted.
+**[[Measured boot]]** does something different. Each stage computes a digest of the next stage (called a *measurement*), **records** it in a place later stages can't rewrite, and then runs the next stage regardless. Nothing is enforced locally. What you get is a record that lets some other party decide later, with full knowledge of what booted.
 
-The recording place needs one property: values can be added but not replaced. The Trusted Computing Group's TPM specifications provide this with a [[Platform Configuration Register]] (PCR), which firmware cannot set directly. The only operation is *extend*:
+### Where the measurements are kept
+
+The recording place needs one property: values can be added to it but not replaced. The Trusted Computing Group's TPM specifications provide this with a [[Platform Configuration Register]] (PCR). Firmware can't set a PCR directly. The only operation is *extend*:
 
 \`PCR_new = H(PCR_old || measurement)\`
 
-where \`H\` is a hash function and \`||\` is concatenation. Starting from a known reset value, extending with the bootloader's digest and then the application's digest gives a final value that depends on both digests *and their order*. A later stage can extend further, but it cannot compute its way back to a value that hides an earlier measurement, because that would require inverting the hash. Alongside the register, the stages keep an ordinary **event log** listing what was measured; the register value proves that the log has not been edited.
+Here \`H\` is a hash function and \`||\` is concatenation. Let's follow it through a boot. The register starts from a known reset value. The first stage extends it with the bootloader's digest, and then the bootloader extends it with the application's digest. The final value depends on both digests *and their order*.
 
-Devices without a TPM can get a related property from the TCG's DICE (Device Identifier Composition Engine) approach, in which each boot layer derives a secret for the next layer from its own secret and the measurement of that next layer, so that a changed layer ends up holding different keys. The details are in the TCG DICE documents listed in the references; what matters here is the idea that *identity is derived from what booted*.`,
+Could a later stage cover its tracks? It can extend further, but it can't compute its way back to a value that hides an earlier measurement, because that would mean inverting the hash.
+
+Alongside the register, the stages keep an ordinary **event log** listing what was measured. The register value proves that the log hasn't been edited.
+
+### Devices without a TPM
+
+Devices without a TPM can get a related property from the TCG's DICE (Device Identifier Composition Engine) approach. Each boot layer derives a secret for the next layer from two inputs: its own secret, and the measurement of that next layer. A changed layer therefore ends up holding different keys.
+
+The details are in the TCG DICE documents listed in the references. The idea to take from it here is that *identity is derived from what booted*.`,
     {
       t: 'ascii',
       text: `VERIFIED BOOT (enforce locally)            MEASURED BOOT (record, decide elsewhere)
@@ -103,42 +113,58 @@ Question answered:                          Question answered:
 "May this code run here?"                   "What code ran here?"  (to whoever can read
                                              the register with proof it is genuine)`,
       caption:
-        'The two are complementary. Many products verify the early stages and also measure them, so that a remote party can tell which of several validly signed versions is running.',
+        'The two work together. Many products verify the early stages and measure them as well, so that a remote party can tell which of several validly signed versions is running.',
     },
     {
       t: 'callout',
       kind: 'decision',
       title: 'Verify, measure, or both?',
-      md: `**Verified boot alone** suits a device that must protect itself with no network: it refuses bad code even when nobody is watching. It tells the operator nothing, and it accepts every image the key ever signed, including old vulnerable ones unless anti-rollback is enforced.
+      md: `**Verified boot alone** suits a device that has to protect itself with no network, because it refuses bad code even when nobody is watching. The price is that it tells the operator nothing. It also accepts every image the key ever signed, including old vulnerable ones, unless anti-rollback is enforced.
 
-**Measured boot alone** never blocks anything, so it never bricks a device over a bad reference value, and it lets a server apply a policy that changes over time ("version 2.3 is no longer acceptable"). It is only useful if someone actually collects and evaluates the measurements, and it needs a protected place for them.
+**Measured boot alone** never blocks anything, so it never bricks a device over a bad reference value. It also lets a server apply a policy that changes over time ("version 2.3 is no longer acceptable"). It's only useful if someone really does collect and evaluate the measurements, and it needs a protected place to keep them.
 
-**Both** is the usual answer for a connected fleet: enforcement for the case where the device is alone, evidence for the operator. The cost is the protected measurement store and the server-side work of keeping reference values current. For a small MCU with neither a TPM nor an isolated execution environment, verified boot plus honest fleet telemetry and good logging may be the proportionate choice; say in the threat model what that leaves undetected.`,
+**Both** is the usual answer for a connected fleet. You get enforcement for the case where the device is alone, and evidence for the operator. The cost is the protected measurement store, plus the server-side work of keeping reference values current.
+
+For a small MCU with neither a TPM nor an isolated execution environment, verified boot plus honest fleet telemetry and good logging may be the proportionate choice. If you go that way, say in the threat model what it leaves undetected.`,
     },
     widget(
       'secure-boot-chain',
       { platform: 'generic' },
-      'Revision from Embedded Security, with a new question. Tamper with a stage and note where boot stops. Then roll back to an older signed version with anti-rollback off: boot succeeds. Verified boot cannot tell you that happened. Which record, held where, would?',
+      `You've seen this in Embedded Security. This time there's a new question. Tamper with a stage and note where boot stops. Then roll back to an older signed version with anti-rollback off, and boot succeeds. Verified boot can't tell you that happened. Which record, held where, would?`,
     ),
     `## Remote attestation, at concept level
 
-[[Remote attestation]] is the procedure by which a device proves to another party what state it is in. The IETF's *Remote ATtestation procedureS (RATS) Architecture* (RFC 9334) gives the roles standard names, and it is worth using them:
+Measured boot leaves a record on the device. The next problem is getting that record to someone who can judge it, in a form they have reason to believe. [[Remote attestation]] is the procedure for that: the device proves to another party what state it's in.
+
+The IETF's *Remote ATtestation procedureS (RATS) Architecture* (RFC 9334) gives the roles standard names, and it's worth using them:
 
 - The **Attester** is the device. It produces **Evidence**: its measurements, signed.
 - The **Verifier** appraises the Evidence against what it expects and issues an **Attestation Result**.
-- The **Relying Party** is whoever uses the result to make a decision: a fleet server deciding whether to release credentials or data to the device.
+- The **Relying Party** is whoever uses the result to make a decision, for example a fleet server deciding whether to release credentials or data to the device.
 
 Three ingredients make the Evidence worth believing.
 
-**A device-unique key that the measured software cannot use freely.** The Evidence is signed with a key that belongs to this one device and is held by its root of trust: a TPM, a secure element, a ROM-level service or an isolated secure world. If application code could sign arbitrary statements with that key, a modified application would sign a false report. The whole scheme rests on the signing component being more trustworthy than the code it reports on, and on it signing only the measurements it actually holds.
+### A device-unique key that the measured software can't use freely
 
-**Freshness.** Without it, an attacker records one good response and replays it for ever, exactly as in the Replay lesson. The simplest mechanism is a [[Nonce]] chosen by the Verifier and included in the signed Evidence; RFC 9334 also discusses timestamps and epoch identifiers for cases where a round trip is not possible.
+The Evidence is signed with a key that belongs to this one device and is held by its root of trust: a TPM, a secure element, a ROM-level service or an isolated secure world.
 
-**Things the Verifier must already know.** Evidence is a signed list of digests. By itself it means nothing. The Verifier needs:
+Why does it matter who can use the key? If application code could sign arbitrary statements with it, a modified application would sign a false report. So the whole scheme rests on two things. The signing component has to be more trustworthy than the code it reports on, and it has to sign only the measurements it really holds.
 
-- **Endorsements:** assurance from the manufacturer that this public key belongs to a genuine device whose root of trust behaves as specified. In practice, a certificate chain to a manufacturer CA, recorded at provisioning.
-- **[[Reference value]]s:** the digests of every component of every release it is prepared to accept. These come out of the build pipeline, which is one reason reproducible builds and release manifests (Firmware Engineering) matter to security.
-- **An appraisal policy:** which combinations are acceptable today. A release with a known vulnerability is genuine and still unacceptable.`,
+### Freshness
+
+Without freshness, an attacker records one good response and replays it for ever, the same way as in the Replay lesson.
+
+The simplest mechanism is a [[Nonce]], a value used once, chosen by the Verifier and included in the signed Evidence. RFC 9334 also discusses timestamps and epoch identifiers for cases where a round trip isn't possible.
+
+### Things the Verifier must already know
+
+Evidence is a signed list of digests. By itself it means nothing. To reach a conclusion, the Verifier needs three things it already holds:
+
+- **Endorsements:** assurance from the manufacturer that this public key belongs to a genuine device whose root of trust behaves as specified. In practice that's a certificate chain to a manufacturer CA, recorded at provisioning.
+- **[[Reference value]]s:** the digests of every component of every release it's prepared to accept. These come out of the build pipeline, which is one reason reproducible builds and release manifests (Firmware Engineering) matter to security.
+- **An appraisal policy:** which combinations are acceptable today. A release with a known vulnerability is genuine and still unacceptable.
+
+The diagram below puts the pieces in order.`,
     {
       t: 'ascii',
       text: `   Verifier / fleet server                         Attester / device

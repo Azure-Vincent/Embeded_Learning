@@ -322,49 +322,56 @@ Let's make that concrete with a service that signs a message. The caller passes 
           why: `The SAU attributes addresses to worlds. It doesn't track where the data in a register came from.`,
         },
       ],
-      reveal:
-        'The isolation hardware enforces the boundary against *direct* access. Indirect access through a service is the service\'s responsibility. The same flaw with an *input* pointer turns the function into a read primitive: "sign the 32 bytes at this address" applied to key storage leaks information about the key.',
+      reveal: `The isolation hardware enforces the boundary against *direct* access. Indirect access through a service is the service's responsibility.
+
+The same flaw works in the other direction. With an unchecked *input* pointer, the function becomes a read primitive. A request that says "sign the 32 bytes at this address", pointed at key storage, leaks information about the key.`,
     },
     `### The checks every entry function needs
 
-1. **Every pointer and its whole length must lie in non-secure memory** that the caller itself could access. Checking only the first byte is not enough; a range can start in non-secure RAM and run into secure RAM.
-2. **Range arithmetic must not wrap.** \`addr + len\` in 32 bits overflows for large \`len\`, exactly as in the Integer overflows lesson.
-3. **Fetch once.** Non-secure memory can change between your check and your use: a non-secure interrupt can pre-empt secure code, and on multi-core parts another core may be running. Reading a length, validating it, then reading it again is a **[[Double fetch]]**; the second read may differ. Copy arguments into secure memory, validate the copy, and use only the copy.
-4. **Validate every index, handle and enum** against the secure side's own tables. A key slot number is as much an attacker-controlled value as a pointer.
-5. **Enforce policy per key.** Whether this slot may sign, and for whom, is decided inside.
-6. **Return only what was asked for.** Clear temporary buffers. Return a status code, never a pointer into secure memory, and never an error detail that varies with secret data.
-7. **Expect re-entry.** The normal world can call an entry function again while an earlier call is suspended by a non-secure interrupt. Entry functions must be safe under that, or refuse it with a lock.
+So the entry function has to do the checking that the hardware can't. There are seven checks, and every entry function needs all of them.
 
-Try the arithmetic in point 2 before reading the code.`,
+1. **Every pointer and its whole length must lie in non-secure memory** that the caller itself could access. Checking only the first byte isn't enough, because a range can start in non-secure RAM and run on into secure RAM.
+2. **Range arithmetic must not wrap.** In 32 bits, \`addr + len\` overflows for large \`len\`, exactly as in the Integer overflows lesson.
+3. **Fetch once.** Non-secure memory can change between your check and your use. A non-secure interrupt can pre-empt secure code, and on multi-core parts another core may be running. If you read a length, validate it, and then read it again, that's a **[[Double fetch]]**, and the second read may differ from the first. So copy the arguments into secure memory, validate the copy, and use only the copy.
+4. **Validate every index, handle and enum** against the secure side's own tables. A key slot number is as much an attacker-controlled value as a pointer is.
+5. **Enforce policy per key.** Whether this slot may sign, and for whom, is decided inside.
+6. **Return only what was asked for.** Clear temporary buffers. Return a status code. Never return a pointer into secure memory, and never return an error detail that varies with secret data.
+7. **Expect re-entry.** The normal world can call an entry function again while an earlier call is suspended by a non-secure interrupt. An entry function must either be safe when that happens or refuse it with a lock.
+
+Before you read the code, try the arithmetic in point 2 for yourself.`,
     {
       t: 'exercise',
       prompt: `A secure function checks a caller's buffer with \`if (addr + len <= NS_RAM_END)\`, where all values are \`uint32_t\` and \`NS_RAM_END\` is \`0x20080000\`. The caller passes \`addr = 0xFFFFFFF0\` and \`len = 0x20\`. What value does \`addr + len\` evaluate to? Give it in decimal.`,
       hints: [
-        'Unsigned 32-bit addition is performed modulo 2^32.',
-        '0xFFFFFFF0 is 16 below 2^32. Adding 0x20 (32) passes the top by how much?',
+        'Unsigned 32-bit addition is performed modulo 2^32, so a sum that goes past the top starts again from 0.',
+        '0xFFFFFFF0 is 16 below 2^32. You are adding 0x20, which is 32. By how much does that pass the top?',
       ],
       answer: { type: 'number', value: 16, tol: 0 },
-      solution: `**16** (\`0x00000010\`). The sum wraps past 2^32, and 16 is far below \`NS_RAM_END\`, so the check passes for a buffer that starts at the very top of the address space, nowhere near non-secure RAM. Two repairs are needed: check the *start* against the window as well, and compare \`len\` with the space remaining (\`len <= NS_RAM_END - addr\`) so that no addition can wrap. The function below does both.`,
+      solution: `**16** (\`0x00000010\`). The address is 16 below 2^32 and you add 32, so the sum passes the top by 16 and wraps round to 16.
+
+Now look at what the check does with that. 16 is far below \`NS_RAM_END\`, so the check passes. It has approved a buffer that starts at the very top of the address space, nowhere near non-secure RAM.
+
+Two repairs are needed. Check the *start* against the window as well. And compare \`len\` with the space remaining (\`len <= NS_RAM_END - addr\`), so that there's no addition left to wrap. The function below does both.`,
     },
     code(NS_RANGE, 'host-tested', {
       caption:
-        'The validation logic, compiled with gcc -Wall -Wextra -std=c11 and tested on the host with a stand-in memory map: ranges at both edges, wrapping lengths, secure addresses for input and output, bad slot. It demonstrates the checks; it is not a TrustZone build.',
+        'This is the validation logic. It was compiled with gcc -Wall -Wextra -std=c11 and tested on the host with a stand-in memory map. The tests covered ranges at both edges, wrapping lengths, secure addresses for input and output, and a bad slot. It demonstrates the checks. It is not a TrustZone build.',
       explain: [
         {
           lines: '15-24',
-          md: 'The start must be inside the window, and the length is compared with the bytes remaining after `addr`. `NS_RAM_END - addr` cannot underflow because the previous test established `addr < NS_RAM_END`.',
+          md: 'These are the two repairs from the exercise. The start must be inside the window, and the length is compared with the bytes remaining after `addr`. You might worry that `NS_RAM_END - addr` could underflow. It cannot, because the previous test has already established `addr < NS_RAM_END`.',
         },
         {
           lines: '41-43',
-          md: "Sizes are bounded against the secure side's own limits before any memory is touched. The caller states how much room it has for the signature; too little is an error, not a truncated write.",
+          md: "Before any memory is touched, the sizes are bounded against the secure side's own limits. The caller states how much room it has for the signature. If that is too little, the function returns an error. It does not write a truncated signature.",
         },
         {
           lines: '44-46',
-          md: "Both buffers are checked over their full length. The output is checked for `SIG_LEN`, the amount that will be written, not for the caller's claimed capacity.",
+          md: "Both buffers are checked over their full length. Notice which length the output check uses. It is `SIG_LEN`, the amount that will actually be written, and not the capacity the caller claimed.",
         },
         {
           lines: '47-49',
-          md: 'Policy: the slot number is looked up in a secure table. An out-of-range or wrong-purpose slot is refused.',
+          md: 'This is the policy check. The slot number is looked up in a secure table, and a slot that is out of range or has the wrong purpose is refused.',
         },
         {
           lines: '51-53',

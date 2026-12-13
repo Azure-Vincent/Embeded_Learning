@@ -167,7 +167,7 @@ For each weakness, here's what it gives an adversary and what they need in order
         },
         {
           t: 'It rejects the image because the signature has expired',
-          why: "A signature is a mathematical relation between the image and the key, and it has no built-in lifetime. For a signature to expire, the device would need a trusted clock and a signed date, and small devices rarely have those.",
+          why: 'A signature is a mathematical relation between the image and the key, and it has no built-in lifetime. For a signature to expire, the device would need a trusted clock and a signed date, and small devices rarely have those.',
         },
         {
           t: 'It rejects the image because secure boot only allows the newest signed version to run',
@@ -178,8 +178,7 @@ For each weakness, here's what it gives an adversary and what they need in order
           why: 'The command was removed by changing the code. The old image is the old code, so whatever it contained comes back with it.',
         },
       ],
-      reveal:
-        'You can try this yourself on the simulated updater below. Its catalogue contains several signed images.',
+      reveal: 'You can try this yourself on the simulated updater below. Its catalogue contains several signed images.',
     },
     widget(
       'vuln-device',
@@ -407,7 +406,7 @@ What the secure bootloader verifies internally is not published. So some of your
         {
           t: 'In fuses or protected flash that an update image cannot rewrite',
           ok: true,
-          why: "Only the verified boot stage may write it. An update image must not be able to contain it or rewrite it. The value has to survive any update and any reflash of the application area, and it must only ever increase.",
+          why: 'Only the verified boot stage may write it. An update image must not be able to contain it or rewrite it. The value has to survive any update and any reflash of the application area, and it must only ever increase.',
         },
         {
           t: 'In the signed header of the currently installed image, next to its version',
@@ -438,7 +437,7 @@ What the secure bootloader verifies internally is not published. So some of your
         },
         {
           t: "As low risk, because SWD requires the vendor's proprietary software",
-          why: "SWD is a documented Arm interface. Open-source tools and inexpensive probes support it, so no vendor software is needed.",
+          why: 'SWD is a documented Arm interface. Open-source tools and inexpensive probes support it, so no vendor software is needed.',
         },
         {
           t: 'As acceptable if the firmware disables the SWD pins after start-up',
@@ -499,7 +498,7 @@ What the secure bootloader verifies internally is not published. So some of your
         {
           t: 'Anything that can write flash can set the word or swap the image afterwards',
           ok: true,
-          why: "The image then runs unverified. \"Anything that can write flash\" includes the update path, a programmer on the flash chip, and a fault during the check. A cached verdict is only as trustworthy as the storage it sits in, and it says nothing about changes made after it was written.",
+          why: 'The image then runs unverified. "Anything that can write flash" includes the update path, a programmer on the flash chip, and a fault during the check. A cached verdict is only as trustworthy as the storage it sits in, and it says nothing about changes made after it was written.',
         },
         {
           t: 'Flash words can only be written once, so the flag cannot be cleared for the next update',

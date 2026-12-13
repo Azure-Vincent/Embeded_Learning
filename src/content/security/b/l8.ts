@@ -364,7 +364,7 @@ This closes the catalogue. The lab that follows asks you to apply lessons 1 to 4
         {
           t: 'Evidence shows a later inspector that interference happened; response erases secrets when it is detected',
           ok: true,
-          why: "Neither is useful without the rest of its process: inspection for the first, and secrets held only in erasable memory for the second. A seal nobody checks proves nothing to anyone, and an erase circuit protects only the keys it can actually erase.",
+          why: 'Neither is useful without the rest of its process: inspection for the first, and secrets held only in erasable memory for the second. A seal nobody checks proves nothing to anyone, and an erase circuit protects only the keys it can actually erase.',
         },
         {
           t: 'Tamper evidence prevents the enclosure from being opened; tamper response reports it if it happens anyway',

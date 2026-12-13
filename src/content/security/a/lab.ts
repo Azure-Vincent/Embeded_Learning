@@ -7,8 +7,7 @@ const lab: Lab = {
   title: 'Harden a design on paper and in code',
   kind: 'Guided laboratory',
   minutes: 180,
-  summary:
-    `You'll take a small product from a one-paragraph description to a threat model, a chosen set of mechanisms, a release-hardening checklist, a verification test list and two host-tested security routines.`,
+  summary: `You'll take a small product from a one-paragraph description to a threat model, a chosen set of mechanisms, a release-hardening checklist, a verification test list and two host-tested security routines.`,
   skills: [
     'sec-a-threat-model',
     'sec-a-crypto-choose',
@@ -314,8 +313,7 @@ Here's a final test of the whole lab. Someone asks, "how would you know this uni
     },
     {
       symptom: 'ct_equal returns 1 for buffers that differ',
-      cause:
-        'The accumulator is overwritten on each iteration (diff = a[i] ^ b[i]), so only the last byte counts.',
+      cause: 'The accumulator is overwritten on each iteration (diff = a[i] ^ b[i]), so only the last byte counts.',
       fix: 'Accumulate with |= so that a difference in any byte is kept.',
     },
     {
@@ -389,11 +387,11 @@ These four go beyond the lab. There's no reference answer for any of them, so yo
         {
           t: 'Functional tests cannot observe timing; inspect and measure on the target',
           ok: true,
-          why: 'Knowing what a test suite cannot see is part of verification. Record it and cover the gap another way.',
+          why: 'Knowing what a test suite cannot see is part of verification. Record the gap, and cover it another way.',
         },
         {
           t: 'The early return is acceptable, because the full test suite passes under the sanitizers',
-          why: 'Passing tests show only what the tests check. The timing leak is real and simply invisible to them.',
+          why: 'Passing tests show only what the tests check. The timing leak is real, and these tests have no way to see it.',
         },
         {
           t: 'The compiler removed the early return',
@@ -408,15 +406,15 @@ These four go beyond the lab. There's no reference answer for any of them, so yo
         {
           t: 'Attach a probe to a unit from the line with reset held: expect refusal; keep the tool output',
           ok: true,
-          why: 'It names an action, the expected observation and the evidence to keep, so anyone can execute it and anyone can audit it.',
+          why: 'It names an action, the observation you expect and the evidence to keep. That means anyone can execute it, and anyone can audit it afterwards.',
         },
         {
           t: 'Debug is disabled on all production units (confirmed by the firmware lead at release)',
-          why: 'This asserts a state without saying how it was observed or by whom. It will be ticked from memory.',
+          why: 'This asserts a state without saying how it was observed. An item like this gets ticked from memory.',
         },
         {
           t: 'Make sure all security features are switched on before the release ships',
-          why: 'No specific feature, action or result is named, so it cannot be executed or failed.',
+          why: 'It names no specific feature, action or result, so nobody can execute it and it can never fail.',
         },
       ],
     },
@@ -427,24 +425,24 @@ These four go beyond the lab. There's no reference answer for any of them, so yo
         {
           t: 'External flash can be restored to an old image, which rewinds the counter',
           ok: true,
-          why: 'Freshness state must be at least as hard to roll back as the thing it protects.',
+          why: 'Freshness state has to be at least as hard to roll back as the thing it protects.',
         },
         {
           t: 'External flash is too slow and wears out too quickly to be updated on every command',
-          why: 'Write speed and wear are engineering concerns, but they are not why the location matters for security.',
+          why: 'Write speed and wear are real engineering concerns. They are not the reason the location matters for security.',
         },
         {
           t: 'Counters must be encrypted',
-          why: 'The counter value is sent in the clear in every frame. Its secrecy is not required; its monotonicity is.',
+          why: 'The counter value is sent in the clear in every frame, so it does not need to be secret. What it needs is to be monotonic.',
         },
       ],
     },
   ],
   requirements: {
     functional: [
-      'Valves open and close on authenticated gateway commands and follow a stored schedule',
-      'Firmware can be updated over the radio link and survives power loss at any point',
-      'A failed unit can be returned to a programmable state for service',
+      'The valves open and close on authenticated gateway commands, and they follow a stored schedule',
+      'You can update the firmware over the radio link, and the update survives power loss at any point',
+      'A failed unit can be brought back to a programmable state for service',
     ],
     security: [
       'A valve shall act only on commands authenticated with its own key and fresher than the last accepted command',
@@ -459,30 +457,31 @@ These four go beyond the lab. There's no reference answer for any of them, so yo
       criterion: 'Threat model',
       points: 25,
       evidence:
-        'Assets, adversaries with capability levels, complete entry-point inventory, at least ten rated threats, explicit accepted risks',
+        'You list assets, adversaries with capability levels, a complete entry-point inventory and at least ten rated threats, and you state your accepted risks explicitly',
     },
     {
       criterion: 'Mechanism selection',
       points: 20,
       evidence:
-        'Each top threat mapped to a mechanism with a stated limit; key inventory with no fleet-wide secret on a device; decisions not to use a mechanism are justified',
+        'Each top threat is mapped to a mechanism with a stated limit; the key inventory has no fleet-wide secret on a device; where you decided not to use a mechanism, you justify it',
     },
     {
       criterion: 'Verification test list',
       points: 20,
       evidence:
-        'Twenty or more tests in do/expect form including negative and power-fail cases; every top threat covered',
+        'You have twenty or more tests in do/expect form, including negative and power-fail cases, and every top threat is covered',
     },
     {
       criterion: 'Release-hardening checklist',
       points: 15,
-      evidence: 'Items are executable with expected observations; covers build, secrets, device state, records',
+      evidence:
+        'Each item can be executed and has an expected observation; the list covers build, secrets, device state and records',
     },
     {
       criterion: 'Code',
       points: 20,
       evidence:
-        'Both routines pass all provided tests under -Wall -Wextra and sanitizers; review questions answered; one additional test added',
+        'Both routines pass all the provided tests under -Wall -Wextra and sanitizers; you have answered the review questions and added one test of your own',
     },
   ],
 };

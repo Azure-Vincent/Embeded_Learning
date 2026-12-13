@@ -53,51 +53,51 @@ export const skills: Skill[] = [
 export const glossary: GlossaryTerm[] = [
   {
     term: 'System call',
-    def: 'The controlled entry point through which less privileged code asks the kernel for a service. The processor switches privilege level through an exception (SVC on Cortex-M, a trap instruction on application processors); the kernel must treat every argument as untrusted input.',
+    def: 'The controlled entry point that less privileged code uses to ask the kernel for a service. The request makes the processor switch privilege level through an exception (SVC on Cortex-M, a trap instruction on application processors). Because the caller is less trusted, the kernel must treat every argument as untrusted input.',
   },
   {
     term: 'Confused deputy',
-    def: "Privileged code that is tricked into using its own authority on behalf of a less privileged caller, for example a kernel service that writes to whatever address a task hands it. Prevented by checking each request against the *caller's* permissions.",
+    def: "Privileged code that is tricked into using its own authority on behalf of a less privileged caller. An example is a kernel service that writes to whatever address a task hands it. You prevent it by checking each request against the *caller's* permissions.",
   },
   {
     term: 'Guard region',
-    def: 'A small range of memory with no access permissions placed at the limit of a stack (by an MPU region or an unmapped MMU page). A stack that grows into it faults at once, before it can overwrite a neighbour.',
+    def: 'A small range of memory with no access permissions, placed at the limit of a stack (by an MPU region or an unmapped MMU page). If the stack grows into it, the access faults at once, before the stack can overwrite a neighbour.',
   },
   {
     term: 'MMU',
-    def: 'Memory management unit. Hardware in application processors that translates the virtual addresses a program uses into physical addresses through page tables, and enforces per-page permissions. It gives every process its own address space; an MPU only restricts access within one address space.',
+    def: 'Memory management unit. This is hardware in application processors that translates the virtual addresses a program uses into physical addresses through page tables, and enforces per-page permissions. It gives every process its own address space. An MPU, by comparison, only restricts access within one address space.',
   },
   {
     term: 'Linux capability',
-    def: 'One of several dozen separate privileges into which Linux divides the power of the root user, such as `CAP_NET_BIND_SERVICE` (bind to ports below 1024) or `CAP_SYS_MODULE` (load kernel modules). A process can hold a few of them without being root.',
+    def: 'Linux divides the power of the root user into several dozen separate privileges, and a capability is one of them. Examples are `CAP_NET_BIND_SERVICE` (bind to ports below 1024) and `CAP_SYS_MODULE` (load kernel modules). A process can hold a few of them without being root.',
   },
   {
     term: 'Seccomp',
-    def: 'A Linux kernel facility with which a process installs a filter that restricts which system calls it, and its children, may make from then on. The filter cannot be removed once installed.',
+    def: 'A Linux kernel facility that lets a process install a filter on itself. From then on, the filter restricts which system calls the process and its children may make. Once installed, the filter cannot be removed.',
   },
   {
     term: 'Mandatory access control',
-    def: "Access control decided by a system-wide policy that ordinary users and even root-owned processes cannot override, as opposed to discretionary access control where a file's owner sets its permissions. SELinux and AppArmor are the common Linux implementations.",
+    def: "Access control decided by a system-wide policy that ordinary users, and even root-owned processes, cannot override. Compare it with discretionary access control, where a file's owner sets its permissions. SELinux and AppArmor are the common Linux implementations.",
   },
   {
     term: 'dm-verity',
-    def: 'A Linux device-mapper target that presents a read-only block device and checks every block read from it against a tree of hashes. Trust reduces to one root hash, which the verified boot chain must protect.',
+    def: 'A Linux device-mapper target that presents a read-only block device and checks every block read from it against a tree of hashes. All the trust comes down to one root hash, which the verified boot chain must protect.',
   },
   {
     term: 'Setuid program',
-    def: "An executable file with the set-user-ID permission bit. It runs with the identity of the file's owner, usually root, whoever starts it. Each one is a piece of privileged code that any local user can feed input to.",
+    def: "An executable file with the set-user-ID permission bit. Whoever starts it, it runs with the identity of the file's owner, which is usually root. So each one is a piece of privileged code that any local user can feed input to.",
   },
   {
     term: 'ioctl',
-    def: "The Unix system call for device-specific operations that do not fit read and write. The caller passes a command number and one argument, often a pointer to a structure; the driver's handler must validate both.",
+    def: "The Unix system call for device-specific operations that do not fit read and write. The caller passes a command number and one argument, which is often a pointer to a structure. The driver's handler must validate both.",
   },
   {
     term: 'Privilege escalation',
-    def: "Gaining more authority than was granted: from an unprivileged task or user to root or kernel (vertical), or to another user's resources at the same level (horizontal). It needs a foothold plus a flaw in something more privileged.",
+    def: "Gaining more authority than you were granted. Vertical escalation goes from an unprivileged task or user to root or kernel. Horizontal escalation reaches another user's resources at the same level. Either way it needs a foothold plus a flaw in something more privileged.",
   },
   {
     term: 'Least privilege',
-    def: 'Giving each component only the access its function requires, for only as long as it requires it, so that a defect in the component is limited to what that access allows.',
+    def: 'Giving each component only the access its function requires, and only for as long as it requires it. That way, a defect in the component is limited to what that access allows.',
   },
 ];
 
@@ -106,43 +106,43 @@ export const troubleshooting: TroubleshootingEntry[] = [
     symptom: 'A task takes a memory-management fault as soon as it is made unprivileged',
     area: 'RTOS isolation',
     causes:
-      "The task touches something outside its regions: a global that lives in kernel or another task's data, a peripheral register, or a library buffer the linker placed elsewhere. This is the isolation working.",
-    fix: "Read the faulting address from the fault status registers, find the symbol in the map file, and decide deliberately: move the data into the task's region, pass it through a queue, or give the task a narrowly sized extra region. Do not make the task privileged to silence the fault.",
+      "The task is touching something outside its regions. It could be a global that lives in kernel or another task's data, a peripheral register, or a library buffer the linker placed elsewhere. The fault means the isolation is working.",
+    fix: "Read the faulting address from the fault status registers and find the symbol in the map file. Then decide deliberately between three options: move the data into the task's region, pass it through a queue, or give the task a narrowly sized extra region. Do not make the task privileged to silence the fault.",
   },
   {
-    symptom: "Stack overflow hook never fires although a task's stack is clearly being exceeded",
+    symptom: "The stack overflow hook never fires, although a task's stack is clearly being exceeded",
     area: 'RTOS isolation',
     causes:
-      'Software checks run at the context switch and look only at the stack pointer or the last few bytes of the stack. A large local array can jump past the checked bytes, and corruption can crash the system before the next switch.',
-    fix: 'Add a hardware guard region or stack-limit register so the overflow faults immediately, and size the stack from the measured high-water mark plus margin.',
+      'Software checks run at the context switch, and they look only at the stack pointer or the last few bytes of the stack. A large local array can jump past the checked bytes. Corruption can also crash the system before the next switch happens.',
+    fix: 'Add a hardware guard region or stack-limit register so that the overflow faults immediately. Then size the stack from the measured high-water mark plus margin.',
   },
   {
-    symptom: 'Root filesystem mounted read-only, but a rebooted device still runs a modified start-up script',
+    symptom: 'The root filesystem is mounted read-only, but a rebooted device still runs a modified start-up script',
     area: 'Embedded Linux',
     causes:
-      'Read-only is a mount option, not a guarantee: the script lives on a writable overlay or data partition, or the partition was rewritten offline and nothing checks its contents at boot.',
+      'Read-only is a mount option, and it guarantees nothing about the contents. Either the script lives on a writable overlay or data partition, or the partition was rewritten offline and nothing checks its contents at boot.',
     fix: 'Keep everything that executes on a dm-verity protected partition whose root hash is covered by verified boot. Mount writable partitions `noexec,nosuid,nodev` and treat their contents as untrusted input.',
   },
   {
-    symptom: 'A service fails with "Operation not permitted" after being moved from root to its own user',
+    symptom: 'A service fails with "Operation not permitted" after you move it from root to its own user',
     area: 'Embedded Linux',
     causes:
-      'It relied on a root-only operation: binding a low port, opening a device node, writing under `/etc` or `/var`.',
-    fix: 'Find the specific operation (the error path, `strace` on a development build) and grant only that: one capability, group ownership of one device node, one writable directory. Do not return the service to root.',
+      'The service relied on something only root may do, such as binding a low port, opening a device node, or writing under `/etc` or `/var`.',
+    fix: 'Find the specific operation (follow the error path, or use `strace` on a development build) and grant only that: one capability, group ownership of one device node, or one writable directory. Do not return the service to root.',
   },
   {
-    symptom: 'Device node appears with mode 0666 or owned by root after every boot, whatever was set by hand',
+    symptom: 'A device node appears with mode 0666 or owned by root after every boot, whatever you set by hand',
     area: 'Drivers',
     causes:
-      'Nodes under `/dev` are created at run time by the kernel and the device manager; a manual `chmod` does not persist.',
-    fix: "Set owner, group and mode in a udev or mdev rule (or in the driver's registration), and add a boot-time test that checks the mode of each node.",
+      'Nodes under `/dev` are created at run time by the kernel and the device manager, so a manual `chmod` does not persist across a boot.',
+    fix: "Set the owner, group and mode in a udev or mdev rule (or in the driver's registration). Then add a boot-time test that checks the mode of each node.",
   },
   {
-    symptom: 'A vendor kernel module stops building when the kernel is updated to a newer stable release series',
+    symptom: 'A vendor kernel module stops building when you update the kernel to a newer stable release series',
     area: 'Kernel maintenance',
     causes:
-      'The kernel does not keep its internal driver interfaces stable between versions, so out-of-tree code must be ported.',
-    fix: 'Stay on point releases of one long-term series for fixes, budget porting work for series changes, and prefer hardware whose drivers are maintained upstream.',
+      'The kernel does not keep its internal driver interfaces stable between versions, so out-of-tree code has to be ported.',
+    fix: 'For fixes, stay on point releases of one long-term series. Budget porting work for series changes, and prefer hardware whose drivers are maintained upstream.',
   },
 ];
 
@@ -151,13 +151,13 @@ export const refs: Reference[] = [
     org: 'FreeRTOS',
     title: 'FreeRTOS documentation (memory protection unit support, stack overflow detection, configuration)',
     url: 'https://www.freertos.org/Documentation/',
-    note: 'See the MPU support pages for xTaskCreateRestricted, TaskParameters_t and the MPU-port configuration constants.',
+    note: 'Look in the MPU support pages for xTaskCreateRestricted, TaskParameters_t and the MPU-port configuration constants.',
   },
   {
     org: 'FreeRTOS',
     title: 'FreeRTOS-Kernel source: include/mpu_wrappers.h, include/task.h and portable/ MPU ports',
     url: 'https://github.com/FreeRTOS/FreeRTOS-Kernel',
-    note: 'The authoritative definition of the MPU ports for the kernel version you build.',
+    note: 'This is the authoritative definition of the MPU ports for the kernel version you build.',
   },
   {
     org: 'Zephyr Project',
@@ -180,7 +180,7 @@ export const refs: Reference[] = [
     org: 'kernel.org',
     title: 'The Linux kernel documentation',
     url: 'https://docs.kernel.org/',
-    note: 'Entry point for the admin guide, security documentation and driver API.',
+    note: 'Start here to reach the admin guide, the security documentation and the driver API.',
   },
   {
     org: 'kernel.org',

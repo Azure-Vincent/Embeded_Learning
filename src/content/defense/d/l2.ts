@@ -196,22 +196,28 @@ export default {
   title: 'Secure coding gates, code signing and release integrity',
   minutes: 60,
   summary:
-    'A valid signature only says the key holder signed these bytes. The path from commit to signed image is an attack surface, and each stage needs a gate that can refuse.',
+    "A valid signature only tells you that the key holder signed these bytes. That makes the path from commit to signed image an attack surface, and you'll see why each stage of it needs a gate that can refuse.",
   skills: ['def-d-coding-gates', 'def-d-signing-process', 'def-d-pipeline-review'],
   blocks: [
     `## Why the pipeline that signs firmware needs protecting
 
-A firmware pipeline is the sequence of steps that turns a commit into a signed image: the repository, the build machine, the tests, the signing service and the release store. Secure coding, a secure build and code signing are the controls applied along it. They matter because a signature verifies *who* approved the bytes and carries no judgement about *what* the bytes do. Secure boot therefore moves the whole security question upstream, into the pipeline that decides what gets signed. An adversary who cannot break the signature scheme attacks that pipeline instead, and an honest mistake in the pipeline has the same effect.
+Secure boot makes a device run only images that carry a valid signature. So what does a valid signature tell the device? It verifies *who* approved the bytes. It carries no judgement about *what* the bytes do.
 
-For example, take a product whose secure boot is done correctly: an immutable first stage, a public-key digest in one-time-programmable memory, a signature check on every image. Its continuous-integration (CI) server builds every commit on the main branch and signs the result with the production key, which is stored as a secret variable in the CI settings. A change to the build script that adds one extra source file to the image is merged after a one-line review. Every device in the field accepts the resulting image, because the signature is genuine and the boot chain works as designed.
+That has a consequence. Secure boot moves the whole security question upstream, into whatever decides what gets signed. That thing is the **firmware pipeline**: the sequence of steps that turns a commit into a signed image. It runs through the repository, the build machine, the tests, the signing service and the release store. Secure coding, a secure build and code signing are the controls you apply along it.
+
+An adversary who can't break the signature scheme attacks the pipeline instead. An honest mistake in the pipeline has the same effect.
+
+Let's make that concrete. Take a product whose secure boot is done correctly: an immutable first stage, a public-key digest in one-time-programmable memory, and a signature check on every image. Its continuous-integration (CI) server builds every commit on the main branch and signs the result with the production key, which is stored as a secret variable in the CI settings.
+
+Now someone changes the build script so that it adds one extra source file to the image, and the change is merged after a one-line review. Every device in the field accepts the resulting image, because the signature is genuine and the boot chain works as designed.
 
 ## The pipeline as an attack surface
 
-Draw the path from a developer's keyboard to a device and ask, at each stage, what someone with access to that stage could change.`,
+To find where a pipeline is exposed, draw the path from a developer's keyboard to a device. Then ask, at each stage, what someone with access to that stage could change.`,
     {
       t: 'ascii',
       caption:
-        'From commit to device. Every stage before "sign" can change what gets signed; every stage after it can only replace the image with something the device will reject, provided signing covers the exact bytes that ship.',
+        'From commit to device. Every stage before "sign" can change what gets signed. Every stage after it can only replace the image with something the device will reject, provided signing covers the exact bytes that ship.',
       text: `  developer      source         build            test           sign          release       device
   workstation -> repository  -> machine      ->  stage      ->  service   ->  store      -> (verifies)
       |              |             |               |               |             |
@@ -222,46 +228,61 @@ Draw the path from a developer's keyboard to a device and ask, at each stage, wh
 
   <------------- anything here ends up inside the signature ----------->|<- detected by the device ->`,
     },
-    `The **Third-party components** lesson covered one input to this pipeline: code and tools from outside. This lesson covers the rest: the gates your own code passes, the build, and the signature.
+    `The **Third-party components** lesson covered one input to this pipeline: code and tools from outside. This lesson covers the rest, which is the gates your own code passes, the build, and the signature.
 
-A *gate* is a check that can stop the pipeline. A check that produces a report nobody has to read is not a gate.
+We'll use the word **gate** a lot, so here's what it means: a check that can stop the pipeline. A check that produces a report nobody has to read isn't a gate.
 
 ## Secure coding as a process
 
-The **Defensive C** lesson in Embedded C and the **Security lifecycle** lesson in Embedded Security gave the coding rules themselves: bounds, integer handling, return values, constant-time handling of secrets. Rules on a page are followed on good days. A process makes them hold on bad days, by attaching each rule to a gate that runs without anyone remembering to run it.
+You already have the coding rules themselves. The **Defensive C** lesson in Embedded C and the **Security lifecycle** lesson in Embedded Security gave them: bounds, integer handling, return values, constant-time handling of secrets.
+
+The trouble is that rules on a page are followed on good days. A process makes them hold on bad days too, by attaching each rule to a gate that runs without anyone having to remember to run it. The next five parts each describe one such gate.
 
 ### A coding standard
 
-A **coding standard** is an agreed, written subset of the language and a set of rules for using it, chosen so that whole classes of defect cannot be written or are easy to spot. Two are widely used for C:
+A **coding standard** is an agreed, written subset of the language plus a set of rules for using it. The subset and rules are chosen so that whole classes of defect can't be written, or are easy to spot. Two are widely used for C:
 
-- **MISRA C** originated in the automotive industry and is used wherever C controls something physical. It restricts the language to a more predictable subset, with guidelines classified as mandatory, required or advisory, and a formal process for recording a justified *deviation* from a guideline. The documents are sold by MISRA.
-- **SEI CERT C** is published by the Software Engineering Institute. It is organised around security: rules and recommendations, each with examples of non-compliant and compliant code and an assessment of severity and likelihood.
+- **MISRA C** originated in the automotive industry and is used wherever C controls something physical. It restricts the language to a more predictable subset. Its guidelines are classified as mandatory, required or advisory, and it has a formal process for recording a justified *deviation* from a guideline. The documents are sold by MISRA.
+- **SEI CERT C** is published by the Software Engineering Institute. It's organised around security: rules and recommendations, each with examples of non-compliant and compliant code and an assessment of severity and likelihood.
 
-The standard itself matters less than three properties of how you adopt it: it is written down, a tool checks most of it, and every exception is recorded with a reason. A standard enforced only by reviewers' memory decays.
+Which standard you pick matters less than three properties of how you adopt it: it's written down, a tool checks most of it, and every exception is recorded with a reason. A standard enforced only by reviewers' memory decays.
 
 ### Compiler warnings as errors
 
-The compiler already analyses every line. Turning on a broad warning set (\`-Wall -Wextra\`, and for new code consider \`-Wconversion\` and \`-Wshadow\`) and making warnings fatal with \`-Werror\` in CI converts that analysis into a gate. Without \`-Werror\`, a new warning is one more line among hundreds and is seen by nobody.
+The compiler already analyses every line, so you can get a gate from it at almost no cost. Turn on a broad warning set (\`-Wall -Wextra\`, and for new code consider \`-Wconversion\` and \`-Wshadow\`), and make warnings fatal with \`-Werror\` in CI. That converts the compiler's analysis into a gate. Without \`-Werror\`, a new warning is one more line among hundreds, and nobody sees it.
 
-Two practical points. Vendor SDK headers often produce warnings you cannot fix; include them as system headers (\`-isystem\`) so your own code can be held to the strict setting. And a compiler upgrade can add warnings, so pin the toolchain (as the **Cross-compilation, toolchains and reproducible builds** lesson in Firmware Engineering describes) and treat an upgrade as a change to review.
+Two practical points come with this:
+
+- Vendor SDK headers often produce warnings you can't fix. Include them as system headers (\`-isystem\`) so that your own code can still be held to the strict setting.
+- A compiler upgrade can add warnings. So pin the toolchain (as the **Cross-compilation, toolchains and reproducible builds** lesson in Firmware Engineering describes) and treat an upgrade as a change to review.
 
 ### Static analysis
 
-[[Static analysis]] examines code without running it, following paths through the program to find defects a compiler's local checks miss: a buffer index that can exceed its bound on one path, a pointer used after a failure check, a resource never released. It examines paths no test happened to exercise. It also reports things that are not defects (false positives) and misses things that are (false negatives). To make it a gate, start from a clean baseline and fail the build on *new* findings; a backlog of ten thousand ignored findings teaches the team to ignore the tool.
+A compiler's checks are local. [[Static analysis]] goes further: it examines code without running it, following paths through the program to find defects that those local checks miss. Typical finds are a buffer index that can exceed its bound on one path, a pointer used after a failure check, or a resource that's never released.
+
+Its strength is that it examines paths no test happened to exercise. Its weakness is that it's wrong in both directions. It reports things that aren't defects (**false positives**) and misses things that are (**false negatives**).
+
+To make it a gate, start from a clean baseline and fail the build on *new* findings. A backlog of ten thousand ignored findings teaches the team to ignore the tool.
 
 ### Sanitizers and fuzzing on host builds
 
-A [[Sanitizer]] instruments a program so that an invalid action is reported at the moment it happens. The **Memory-safety defects: buffer overflows** lesson in Embedded Security introduced AddressSanitizer and UndefinedBehaviorSanitizer for proving a fix. As a pipeline gate their role is broader: *every* host test runs under them on *every* commit, so that a memory error which happens to give the right answer still fails the build.
+A [[Sanitizer]] instruments a program so that an invalid action is reported at the moment it happens. The **Memory-safety defects: buffer overflows** lesson in Embedded Security introduced AddressSanitizer and UndefinedBehaviorSanitizer for proving a fix.
 
-They need an operating system and far more memory than a microcontroller has, so they run on **host builds**: the hardware-independent logic (parsers, protocol state machines, update and crypto glue) compiled for the build machine. That is one more reason to keep such logic free of register access, as the **Hardware abstraction layers** lesson in Firmware Engineering argued.
+As a pipeline gate their role is broader: *every* host test runs under them on *every* commit. That way, a memory error that happens to give the right answer still fails the build.
 
-[[Fuzzing]] feeds a function a very large number of generated inputs, guided by which code paths each input reaches, with the sanitizers switched on. For every parser of external data it is the highest-yield test you can run. The gate is a time-boxed fuzz run in CI plus a stored corpus of interesting inputs that is replayed as a regression test.
+Sanitizers need an operating system and far more memory than a microcontroller has. So they run on **host builds**, where the hardware-independent logic (parsers, protocol state machines, update and crypto glue) is compiled for the build machine. That's one more reason to keep such logic free of register access, as the **Hardware abstraction layers** lesson in Firmware Engineering argued.
 
-A sanitizer reports only what a test executes. A host build also differs from the target: integer widths, alignment and the C library may not match. Clean sanitizer runs are strong evidence about the logic and no evidence about target-specific behaviour.
+[[Fuzzing]] feeds a function a very large number of generated inputs, guided by which code paths each input reaches, with the sanitizers switched on. For every parser of external data, it's the highest-yield test you can run. As a gate, it takes the form of a time-boxed fuzz run in CI plus a stored corpus of interesting inputs that is replayed as a regression test.
+
+Keep two limits in mind. A sanitizer reports only what a test executes. And a host build differs from the target: integer widths, alignment and the C library may not match. Clean sanitizer runs are strong evidence about the logic and no evidence about target-specific behaviour.
 
 ### Mandatory review
 
-Every change to a protected branch is approved by someone other than its author, and the repository enforces this, so it does not depend on habit. Review is the only gate that can ask "should this code exist?" and the only one that reliably catches a deliberate back door. For it to hold, the build scripts, CI configuration and signing configuration are covered by the same rule (the change in the example at the start of this lesson was to a build script), and administrators cannot bypass it silently.
+Every change to a protected branch is approved by someone other than its author. The repository enforces this, so it doesn't depend on habit.
+
+Review is the only gate that can ask "should this code exist?", and the only one that reliably catches a deliberate back door. For it to hold, two more things have to be true. The build scripts, CI configuration and signing configuration are covered by the same rule (remember that the change in the example at the start of this lesson was to a build script). And administrators can't bypass it silently.
+
+Here are the gates side by side, with what each is good at and what gets past it:
 
 | Gate | Catches well | Misses |
 |---|---|---|
@@ -272,38 +293,40 @@ Every change to a protected branch is approved by someone other than its author,
 | Fuzzing | inputs nobody thought of, in parsers | deep state behind checksums or signatures, unless the harness helps |
 | Review | intent, design, deliberate insertion | tired reviewers, very large changes |
 
-No row is sufficient. The value is in the overlap.
+No single row is sufficient. You get the value from the overlap, because one gate's misses fall inside what another catches.
 
 ## Worked example: one function, three gates
 
-The program below parses a frame of the form *type, length, payload* and extracts a 32-bit tag. Its \`main\` is a one-case test: it feeds in a 6-byte frame whose length field claims 32 payload bytes. A correct parser must reject that frame. Read the code before going on.`,
+Let's watch the gates overlap on real code. The program below parses a frame of the form *type, length, payload* and extracts a 32-bit tag. Its \`main\` is a one-case test: it feeds in a 6-byte frame whose length field claims 32 payload bytes. A correct parser must reject that frame.
+
+Read the code before going on, and see how many defects you can find yourself.`,
     code(GATE_BAD, 'host-tested', {
       caption:
-        'gate_bad.c. Deliberately defective. Compiled here with gcc 13.3 on x86-64 Linux and run four ways; the observed results are described below.',
+        'gate_bad.c. This file is deliberately defective. It was compiled here with gcc 13.3 on x86-64 Linux and run four ways, and the observed results are described below.',
       explain: [
         {
           lines: '17-19',
-          md: 'The only use of `frame_len`: it guarantees that the two header bytes exist. Nothing later compares it with the payload length.',
+          md: 'This is the only place `frame_len` is used. It guarantees that the two header bytes exist. Nothing later compares it with the payload length.',
         },
         {
           lines: '22-24',
-          md: 'This check protects the *destination*: the copy cannot overflow `out->payload`. It is easy to read it as "the length is validated" and move on.',
+          md: "This check protects the *destination*: the copy can't overflow `out->payload`. It's tempting to read it as \"the length is validated\" and move on.",
         },
         {
           lines: '25',
-          md: 'The copy reads `len` bytes from the *source*. If the sender claims more bytes than arrived, the read runs past the end of the receive buffer into whatever memory follows it.',
+          md: 'The copy reads `len` bytes from the *source*. If the sender claims more bytes than arrived, the read runs past the end of the receive buffer and into whatever memory follows it.',
         },
         {
           lines: '33',
-          md: '`i` is a signed `int`; `sizeof` yields an unsigned `size_t`. The comparison converts `i` to unsigned. Harmless here because `i` is never negative, but the same pattern with a value that can go negative compares as a huge number.',
+          md: "`i` is a signed `int`, and `sizeof` yields an unsigned `size_t`, so the comparison converts `i` to unsigned. That's harmless here because `i` is never negative. But use the same pattern with a value that can go negative, and the negative value compares as a huge number.",
         },
         {
           lines: '34',
-          md: '`m->payload[i]` is a `uint8_t`, which C promotes to a signed `int` before the shift. Shifting 0x80 left by 24 moves a 1 into the sign bit of an `int`, which is undefined behaviour in C.',
+          md: '`m->payload[i]` is a `uint8_t`, and C promotes it to a signed `int` before the shift. Shifting 0x80 left by 24 moves a 1 into the sign bit of an `int`, which is undefined behaviour in C.',
         },
         {
           lines: '42-43',
-          md: 'The test copies the frame into a heap block of exactly six bytes, as a driver handing over a received packet would. This matters for the sanitizer: it places a guard zone directly after the block.',
+          md: 'The test copies the frame into a heap block of exactly six bytes, the way a driver handing over a received packet would. This matters for the sanitizer, which places a guard zone directly after the block.',
         },
       ],
     }),
@@ -314,23 +337,23 @@ The program below parses a frame of the form *type, length, payload* and extract
         {
           t: 'It runs to the end, wrongly accepts the frame, and prints a tag',
           ok: true,
-          why: 'The over-read lands in mapped heap memory, so nothing traps. The parser returns 0 and the program goes on to use the data. Only the explicit check of the return code in the test notices anything.',
+          why: 'The over-read lands in mapped heap memory, so nothing traps. The parser returns 0 and the program goes on to use the data. The only thing that notices is the explicit check of the return code in the test.',
         },
         {
           t: 'A segmentation fault, because reading past a heap block is always trapped by the operating system',
-          why: 'The operating system protects whole pages, not individual allocations. A read a few dozen bytes past a small block stays inside memory the process owns.',
+          why: "The operating system protects whole pages of memory. It doesn't protect individual allocations. A read that goes a few dozen bytes past a small block stays inside memory the process owns.",
         },
         {
           t: 'A compile error, because the compiler can see that 32 is larger than 6',
-          why: 'The length is a run-time value read from the frame. The compiler checks types and local patterns; it does not simulate the data.',
+          why: "The length is a run-time value read from the frame. The compiler checks types and local patterns. It doesn't simulate the data.",
         },
         {
           t: 'The copy stops after 4 payload bytes, because `memcpy` knows the size of the source block',
-          why: '`memcpy` receives a bare pointer and a count. It has no information about how large the object behind the pointer is.',
+          why: '`memcpy` receives a bare pointer and a count. It has no way to know how large the object behind the pointer is.',
         },
       ],
       reveal:
-        'This is the dangerous property of an out-of-bounds read (CWE-125): it usually "works". On a device, the 26 extra bytes would be whatever sits after the receive buffer, perhaps part of another message or a key, and a later code path might send them back to the peer. The test here checks the return code, so it fails; a test that only checked that the parser did not crash would pass.',
+        'This is what makes an out-of-bounds read (CWE-125) dangerous: it usually "works". On a device, the 26 extra bytes would be whatever sits after the receive buffer, perhaps part of another message or a key, and a later code path might send them back to the peer. The test here checks the return code, so it fails. A test that only checked that the parser didn\'t crash would pass.',
     },
     {
       t: 'code',
@@ -338,7 +361,7 @@ The program below parses a frame of the form *type, length, payload* and extract
       status: 'reviewed',
       code: GATE_FLAGS,
       caption:
-        'The four builds, and the stricter combination used for the corrected file. These exact commands were run for this lesson with gcc 13.3 on x86-64 Linux; other compilers and versions word their reports differently.',
+        'The four builds, and the stricter combination used for the corrected file. These exact commands were run for this lesson with gcc 13.3 on x86-64 Linux. Other compilers and versions word their reports differently.',
       explain: [
         {
           lines: '5',
@@ -346,57 +369,65 @@ The program below parses a frame of the form *type, length, payload* and extract
         },
         {
           lines: '8',
-          md: '`-fsanitize=address` adds guard zones around heap, stack and global objects and checks every access. `-g` and `-fno-omit-frame-pointer` make the report name file and line.',
+          md: '`-fsanitize=address` adds guard zones around heap, stack and global objects, and checks every access. `-g` and `-fno-omit-frame-pointer` are there so that the report names the file and line.',
         },
         {
           lines: '11',
-          md: '`-fsanitize=undefined` adds run-time checks for undefined operations such as invalid shifts and signed overflow.',
+          md: '`-fsanitize=undefined` adds run-time checks for undefined operations, such as invalid shifts and signed overflow.',
         },
         {
           lines: '14-15',
-          md: 'By default UBSan prints a report and *continues*, so the process can still exit with status 0. `-fno-sanitize-recover=all` makes every report fatal, which is what a CI gate needs.',
+          md: 'By default, UBSan prints a report and then *continues*, so the process can still exit with status 0. `-fno-sanitize-recover=all` makes every report fatal, and a CI gate needs that.',
         },
       ],
     },
     `### What each build reported
 
-These are the results observed on the host for this lesson. Run the commands yourself; the wording varies between compiler versions.
+These are the results observed on the host for this lesson. Run the commands yourself, and expect the wording to vary between compiler versions.
 
-1. **Everyday build.** One warning: a comparison of integer expressions of different signedness at line 33 (\`-Wsign-compare\`, enabled for C by \`-Wextra\`). The program ran, printed that \`parse_frame\` returned 0 where −1 was expected, printed a tag of \`0x80112233\`, and exited with status 1 because the test checks the return code.
-2. **Warnings as errors.** The same diagnostic, now an error. No executable was produced.
-3. **AddressSanitizer.** The run stopped inside the copy with a *heap-buffer-overflow* report: a READ of size 32 at an address located 0 bytes after a 6-byte region, with a stack trace naming \`parse_frame\` at line 25 and the allocation at line 43.
-4. **UndefinedBehaviorSanitizer.** A run-time error at line 34: *left shift of 128 by 24 places cannot be represented in type 'int'*. The program then continued and printed the same output as build 1.
+1. **Everyday build.** There was one warning: a comparison of integer expressions of different signedness at line 33 (\`-Wsign-compare\`, enabled for C by \`-Wextra\`). The program ran, printed that \`parse_frame\` returned 0 where -1 was expected, printed a tag of \`0x80112233\`, and exited with status 1 because the test checks the return code.
+2. **Warnings as errors.** The same diagnostic appeared, now as an error. No executable was produced.
+3. **AddressSanitizer.** The run stopped inside the copy with a *heap-buffer-overflow* report: a READ of size 32 at an address located 0 bytes after a 6-byte region. The stack trace named \`parse_frame\` at line 25 and the allocation at line 43.
+4. **UndefinedBehaviorSanitizer.** It reported a run-time error at line 34: *left shift of 128 by 24 places cannot be represented in type 'int'*. The program then continued and printed the same output as build 1.
 
-Three defects, and each was reported by a different gate. The warning gate did not see the over-read. ASan did not see the shift (it stopped earlier, and it does not check arithmetic anyway). UBSan did not see the over-read. A reviewer who knows the question "is every length checked against the size of the *source* as well as the destination?" could have caught the first one with no tools at all.
+So the file has three defects, and a different gate reported each one. Look at what each gate missed:
 
-### The corrected version`,
+- The warning gate didn't see the over-read.
+- ASan didn't see the shift. It stopped earlier, and it doesn't check arithmetic anyway.
+- UBSan didn't see the over-read.
+
+A reviewer could also have caught the first defect with no tools at all, by knowing to ask this question: "is every length checked against the size of the *source* as well as the destination?"
+
+### The corrected version
+
+Here is the same parser with all three defects fixed, and with a test that covers more than one case.`,
     code(GATE_FIXED, 'host-tested', {
       caption:
-        'gate_fixed.c. Compiled here with gcc -Wall -Wextra -Werror -std=c11, and again with -Wconversion and -fsanitize=address,undefined -fno-sanitize-recover=all; both builds ran and printed "all parse_frame tests passed". Not run on a microcontroller.',
+        'gate_fixed.c. It was compiled here with gcc -Wall -Wextra -Werror -std=c11, and again with -Wconversion and -fsanitize=address,undefined -fno-sanitize-recover=all. Both builds ran and printed "all parse_frame tests passed". It has not been run on a microcontroller.',
       explain: [
         {
           lines: '20-22',
-          md: 'Null and minimum-length checks first. After this line `frame_len - 2u` cannot wrap below zero.',
+          md: "The null and minimum-length checks come first. After this line, `frame_len - 2u` can't wrap below zero.",
         },
         {
           lines: '23-26',
-          md: 'The length is checked against both limits before anything is written to `out`: the destination capacity and the bytes that actually arrived. The untrusted value stands alone on the left of each comparison.',
+          md: 'The length is checked against both limits before anything is written to `out`: the destination capacity, and the number of bytes that really arrived. Notice that the untrusted value stands alone on the left of each comparison.',
         },
         {
           lines: '36-43',
-          md: 'The accumulator and the shifted operand are unsigned 32-bit, so a set top bit is ordinary arithmetic. The function also refuses a payload shorter than the tag, which the first version silently read as zeros.',
+          md: 'The accumulator and the shifted operand are both unsigned 32-bit, so a set top bit is ordinary arithmetic. The function also refuses a payload shorter than the tag. The first version silently read such a payload as zeros.',
         },
         {
           lines: '48-58',
-          md: 'The test helper allocates a block of exactly the frame size, so any read past the end lands in a sanitizer guard zone.',
+          md: 'The test helper allocates a block of exactly the frame size. That way, any read past the end lands in a sanitizer guard zone.',
         },
         {
           lines: '70-73',
-          md: 'Negative cases: a lying length, an oversized length, a truncated header and a frame one byte short.',
+          md: 'These are the negative cases: a lying length, an oversized length, a truncated header and a frame one byte short.',
         },
         {
           lines: '75-77',
-          md: 'A positive case whose first payload byte has its top bit set, the value that exposed the signed shift.',
+          md: 'This is a positive case whose first payload byte has its top bit set. That is the value that exposed the signed shift.',
         },
       ],
     }),

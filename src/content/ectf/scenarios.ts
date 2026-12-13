@@ -49,66 +49,63 @@ export default {
   glossary: [
     {
       term: 'Reference design',
-      def: 'A working implementation of the functional requirements supplied as a starting point. In these scenarios, as in eCTF\'s published "insecure example" repositories, it is deliberately written without security in mind and is reviewed, then replaced.',
+      def: `A working implementation of the functional requirements that you're handed as a starting point. In these scenarios, as in eCTF's published "insecure example" repositories, it's deliberately written without security in mind. You review it first, and then you replace it.`,
     },
     {
       term: 'Finding',
-      def: 'One recorded weakness: interface, class, requirement affected, observation, consequence, recommended defence, and the test that fails now and passes after the fix.',
+      def: `One weakness, written down so someone can act on it. A finding records the interface, the weakness class, the requirement it affects, what you observed, what follows from it, the defence you recommend, and the test that fails now and passes after the fix.`,
     },
     {
       term: 'Challenge–response',
-      def: 'A freshness mechanism in which the verifier sends an unpredictable nonce and accepts only a response computed over it with the right key.',
+      def: `A way to prove a message is fresh. The verifier sends a nonce the other side couldn't have predicted, and accepts only a response that was computed over that nonce with the right key. A response recorded earlier was computed over a different nonce, so it no longer verifies.`,
     },
     {
       term: 'Identity binding',
-      def: "Including both parties' identifiers, the direction and the message type in the authenticated data, so a valid message cannot be used elsewhere.",
+      def: `Putting both parties' identifiers, the direction and the message type into the authenticated data. A valid message then verifies only between those two parties, in that direction, as that type, so it can't be used anywhere else.`,
     },
     {
       term: 'Associated data',
-      def: 'Input to an AEAD that is authenticated but not encrypted: typically header fields such as addresses, counters, slot numbers or key attributes.',
+      def: `Input to an AEAD that is authenticated but not encrypted. It's typically header fields, such as addresses, counters, slot numbers or key attributes, which have to stay readable but must not be altered.`,
     },
     {
       term: 'Key wrapping',
-      def: "Encrypting one key under another so that it can be stored or moved without appearing in clear. The wrapped key's type and attributes are authenticated with it.",
+      def: `Encrypting one key under another, so that you can store it or move it without the key ever appearing in clear. The wrapped key's type and attributes are authenticated along with it.`,
     },
     {
       term: 'Key usage policy',
-      def: 'Attributes fixed when a key is created that say which operations it may perform (encrypt, decrypt, sign, wrap) and whether it may be exported.',
+      def: `Attributes that are fixed when a key is created. They say which operations the key may perform (encrypt, decrypt, sign, wrap) and whether it may be exported.`,
     },
     {
       term: 'Default deny',
-      def: 'An access decision that refuses unless an explicit rule allows; anything unanticipated is refused.',
+      def: `An access decision that refuses unless an explicit rule allows the request. Anything nobody anticipated is refused too, because no rule covers it.`,
     },
     {
       term: 'Boot record',
-      def: 'A small persistent structure holding which image slot is active and the minimum acceptable version, stored redundantly so an interrupted write leaves one valid copy.',
+      def: `A small structure in persistent storage that says which image slot is active and what the minimum acceptable version is. It's stored redundantly, so a write that gets interrupted still leaves one valid copy.`,
     },
     {
       term: 'Rubric',
-      def: 'The scoring table of a scenario: criterion, points, and the evidence that must exist to earn them.',
+      def: `The scoring table of a scenario. Each row gives a criterion, the points it's worth, and the evidence that has to exist for you to earn them.`,
     },
   ],
   troubleshooting: [
     {
-      symptom: 'A scenario test passes in the C lab but you are unsure the design is secure',
+      symptom: `A scenario test passes in the C lab, but you're not sure the design is secure`,
       area: 'Scenarios',
-      causes:
-        'The C lab checks decision logic with simulated storage and a boolean standing in for cryptographic verification. It does not exercise real flash, real timing or a real library.',
-      fix: 'Treat the C lab as evidence for the logic only. List in your residual risks what still needs a host build with a real library, and what needs hardware.',
+      causes: `The C lab checks your decision logic. Its storage is simulated, and a boolean stands in for cryptographic verification. It doesn't exercise real flash, real timing or a real library, so a pass there says nothing about those.`,
+      fix: `Treat the C lab as evidence for the logic only. In your residual risks, list what still needs a host build with a real library, and what needs hardware.`,
     },
     {
-      symptom: 'Your findings table for a reference design has fewer rows than there are security requirements',
+      symptom: `Your findings table for a reference design has fewer rows than there are security requirements`,
       area: 'Scenarios',
-      causes:
-        "The review followed the code's structure and stopped at the first issues, instead of walking every interface against every weakness class.",
-      fix: 'Go requirement by requirement: for each, ask which aspect of the reference design would make its negative test fail.',
+      causes: `The review followed the structure of the code and stopped at the first few issues. It should have walked every interface against every weakness class.`,
+      fix: `Go through the requirements one at a time. For each one, ask which aspect of the reference design would make its negative test fail.`,
     },
     {
-      symptom: 'Two devices built for the same scenario cannot authenticate each other',
+      symptom: `Two devices built for the same scenario can't authenticate each other`,
       area: 'Scenarios',
-      causes:
-        'They were built from different runs of the secrets step, or the two sides serialise the authenticated data differently.',
-      fix: 'Generate secrets once per deployment and build every device from that file; compare hex dumps of the authenticated bytes on both sides.',
+      causes: `Either they were built from different runs of the secrets step, so they don't share key material, or the two sides serialise the authenticated data differently.`,
+      fix: `Generate the secrets once per deployment and build every device from that one file. Then compare hex dumps of the authenticated bytes on both sides.`,
     },
   ],
   refs: [
@@ -116,43 +113,43 @@ export default {
       org: 'MITRE',
       title: 'eCTF insecure example repositories, 2016–2025 (mitre-cyber-academy)',
       url: 'https://github.com/mitre-cyber-academy',
-      note: 'For the shape of real reference designs. The scenarios in this course are original and reproduce none of them.',
+      note: `Look here to see the shape of real reference designs. The scenarios in this course are original and reproduce none of them.`,
     },
     {
       org: 'MITRE',
       title: 'eCTF 2026 insecure example: Hardware Security Module (ectfmitre)',
       url: 'https://github.com/ectfmitre/2026-ectf-insecure-example',
-      note: 'Scenario 5 is a generic key-handling exercise and is not this system.',
+      note: `The real 2026 system. Scenario 5 in this course is a generic key-handling exercise and is not this system.`,
     },
     {
       org: 'NIST',
       title: 'SP 800-38D: Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (GCM) and GMAC',
       url: 'https://doi.org/10.6028/NIST.SP.800-38D',
-      note: 'Nonce uniqueness. DOI not load-tested from this environment.',
+      note: `Read this for why a nonce must be unique. The DOI was not load-tested from this environment.`,
     },
     {
       org: 'NIST',
       title: 'FIPS 186-5: Digital Signature Standard',
       url: 'https://doi.org/10.6028/NIST.FIPS.186-5',
-      note: 'ECDSA. DOI not load-tested from this environment.',
+      note: `The standard that defines ECDSA. The DOI was not load-tested from this environment.`,
     },
     {
       org: 'NIST',
       title: 'FIPS 180-4: Secure Hash Standard',
       url: 'https://doi.org/10.6028/NIST.FIPS.180-4',
-      note: 'SHA-256. DOI not load-tested from this environment.',
+      note: `The standard that defines SHA-256. The DOI was not load-tested from this environment.`,
     },
     {
       org: 'IETF',
       title: 'RFC 2104: HMAC: Keyed-Hashing for Message Authentication',
       url: 'https://www.rfc-editor.org/rfc/rfc2104',
-      note: 'Not load-tested from this environment.',
+      note: `The definition of HMAC. The link was not load-tested from this environment.`,
     },
     {
       org: 'Espressif',
       title: 'ESP-IDF (source and documentation sources)',
       url: 'https://github.com/espressif/esp-idf',
-      note: 'For the optional builds on an ESP32 you own.',
+      note: `You need this only for the optional builds on an ESP32 you own.`,
     },
   ],
 } satisfies SectionPart;

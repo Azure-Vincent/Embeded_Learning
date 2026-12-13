@@ -14,15 +14,19 @@ export const SCENARIO_NOTE: CalloutBlock = {
   t: 'callout',
   kind: 'note',
   title: 'An original course exercise',
-  md: `This scenario was written for this course. It follows the *shape* of eCTF work (a functional specification, numbered security requirements, an insecure reference design to review and replace) but it is not an official MITRE challenge and reproduces no competition material. Everything runs against the course's in-browser simulations, host-compiled C, or hardware you own. Nothing here was run on physical hardware by the authors.`,
+  md: `This scenario was written for this course. It follows the *shape* of eCTF work: you get a functional specification, numbered security requirements, and an insecure reference design to review and replace. It is not an official MITRE challenge, and it reproduces no competition material.
+
+Everything you do here runs against the course's in-browser simulations, host-compiled C, or hardware you own. Nothing here was run on physical hardware by the authors.`,
 };
 
-export const METHOD = `Your work in every scenario has the same five parts:
+export const METHOD = `### How you'll work through it
 
-1. **Review** the reference design against the security requirements, interface by interface, using the catalogue from the lesson *Reviewing a design for weaknesses*.
-2. **Write the findings** in the standard form (interface, class, requirement affected, defence, verification).
-3. **Redesign**: threat model, keys and where they live, message or storage formats, and a security argument per requirement.
-4. **Implement** what you can: decision logic in the app's C lab or host-compiled C; the full device on hardware you own if you have it.
+Every scenario asks for the same five pieces of work, in this order:
+
+1. **Review** the reference design against the security requirements. Go interface by interface, using the catalogue from the lesson *Reviewing a design for weaknesses*.
+2. **Write the findings** in the standard form: interface, class, requirement affected, defence, verification.
+3. **Redesign**. That means a threat model, the keys and where they live, the message or storage formats, and a security argument for each requirement.
+4. **Implement** what you can. The decision logic goes in the app's C lab or in host-compiled C. The full device goes on hardware you own, if you have it.
 5. **Demonstrate** with tests, including negative tests, that every security requirement now holds, and record the evidence.`;
 
 // The step every scenario shares: build and run the insecure reference design with its harness.
@@ -30,31 +34,36 @@ export const refStep = (file: string, code: string, out: string, md: string): La
   title: 'Build and run the reference design and its test harness',
   md: `${md}
 
-Save the listing as \`${file}.c\`, then build and run it. It is one file with two parts: the **device** (the insecure reference design, which you will replace) and the **harness** (tests named after the test plan, which you keep and extend). The harness talks to the device only through the functions described in the interface specification, so it keeps working when you replace the device part.
+Save the listing as \`${file}.c\`, then build and run it. It's one file with two parts. The **device** is the insecure reference design, and it's the part you'll replace. The **harness** is a set of tests named after the test plan, and it's the part you keep and extend.
+
+The harness talks to the device only through the functions described in the interface specification. That's what lets it keep working after you swap in your own device part.
 
 \`\`\`
 gcc -Wall -Wextra -std=c11 -o ${file} ${file}.c && ./${file}
 gcc -Wall -Wextra -std=c11 -g -fsanitize=address,undefined -o ${file}_san ${file}.c && ./${file}_san
 \`\`\`
 
-The second line is the build you use from now on while developing: it stops at the first out-of-bounds access or undefined operation. The reference design's memory is modelled as explicit arrays so that its defects give the same result on every machine; that is why the sanitizer stays quiet on the reference and reports only real errors in *your* code.
+The second line is the build to use from now on while you develop. It turns on the sanitizers, so the program stops at the first out-of-bounds access or undefined operation.
 
-Before reading the code, predict from the reference-design table which tests will print FAIL. Then run it and compare with the recorded output below. Every FAIL line is a finding you must be able to explain, and your finished design must print PASS on every line **without the harness tests being weakened**. The program's exit status is non-zero while any check fails, so it can gate a build.`,
+You might expect the sanitizers to complain about the reference design, since it has memory defects. They stay quiet, and here's why: the reference design's memory is modelled as explicit arrays, so that its defects give the same result on every machine. An overrun inside one of those arrays is still inside the array as far as the sanitizer can tell. So any report you do see is a real error in *your* code.
+
+Before you read the code, look at the reference-design table and predict which tests will print FAIL. Then run it and compare with the recorded output below.
+
+Every FAIL line is a finding you must be able to explain. Your finished design must print PASS on every line **without the harness tests being weakened**. The program's exit status is non-zero while any check fails, so you can use it to gate a build.`,
   blocks: [
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
       code,
-      caption: `${file}.c: insecure reference design and test harness. Compiled with gcc -Wall -Wextra -std=c11 (also with -fsanitize=address,undefined) and run on a PC; not run on a microcontroller.`,
+      caption: `${file}.c: the insecure reference design and its test harness. It was compiled with gcc -Wall -Wextra -std=c11 (and also with -fsanitize=address,undefined) and run on a PC. It was not run on a microcontroller.`,
     },
     {
       t: 'code',
       lang: 'text',
       status: 'host-tested',
       code: out,
-      caption:
-        'What the unmodified reference design prints. Functional tests pass; the security tests are your work list.',
+      caption: `What the unmodified reference design prints. The functional tests pass. The security tests that fail are your work list.`,
     },
   ],
 });

@@ -324,48 +324,52 @@ Let's read a report the way an operator would. A fleet server holds, for each ga
 | G-0907 | 3.2.0 | …a91c | 0 | 3,310 → 1,150 | fleet server |
 | G-1288 | 3.2.0 | (no attestation; self-reported only) | 6, WATCHDOG | 640 → 705 | fleet server, and one unlisted address |
 
-Reading it:
+We'll take them one row at a time:
 
-- **G-0112** is the baseline: expected digest, no resets, sequence advancing.
-- **G-0340** has the right code and a hardware-looking problem. Thirty-one brown-outs is first a power-supply question. It stays on the list because repeated brown-outs are also what supply glitching produces; the site and physical access decide which.
-- **G-0711** runs a genuine but older release. Verified boot was satisfied. The questions are who installed it, through which interface, and whether 3.1.4 has a known weakness that explains why someone would want it. Its log should contain the update records.
-- **G-0907** has a sequence number that went backwards by more than two thousand. Whatever its digest says now, its state was replaced: a restored flash image, a swapped board or a clone. The attested digest and the counter are answering different questions, and both answers are needed.
-- **G-1288** is the weakest evidence and the most worrying pattern: watchdog resets, an unlisted destination, and only a self-reported version to say that all is well.
+- **G-0112** is the baseline: the expected digest, no resets, and a sequence number that's advancing.
+- **G-0340** has the right code and a problem that looks like hardware. Thirty-one brown-outs is a power-supply question first. It stays on the list because repeated brown-outs are also what supply glitching produces. The site, and who has physical access to it, decide which one you're looking at.
+- **G-0711** runs a genuine but older release, so verified boot was satisfied. The questions are who installed it, through which interface, and whether 3.1.4 has a known weakness that explains why someone would want it. Its log should contain the update records.
+- **G-0907** has a sequence number that went backwards by more than two thousand. Whatever its digest says now, its state was replaced: a restored flash image, a swapped board or a clone. The attested digest and the counter are answering different questions, and you need both answers.
+- **G-1288** has the weakest evidence and the most worrying pattern: watchdog resets, an unlisted destination, and only a self-reported version to say that all is well.
 
-None of these is yet a confirmed compromise. Each is a reason to look, with a different first question.
+None of these is a confirmed compromise yet. Each is a reason to look, and each has a different first question.
 
 ## False positives and what to do with an alert
 
-Detectors are tuned on fleets where almost every device is healthy, so most alerts will be wrong, and the arithmetic of that is worth doing before the alert volume is discovered in production.`,
+Detectors are tuned on fleets where almost every device is healthy, so most alerts will be wrong. It's worth doing the arithmetic on that now, before you discover the alert volume in production.`,
     {
       t: 'exercise',
       prompt: `A fleet has 20,000 devices. A reset-rate detector flags a healthy device with probability 0.5% on any given day. Suppose that on one day 5 devices are actually compromised and the detector flags 4 of them.
 
 How many **healthy** devices does the detector flag that day? Then work out what fraction of all that day's alerts are real, and decide what that means for how alerts should be handled.`,
       hints: [
-        'Almost all 20,000 devices are healthy. What is 0.5% of 19,995?',
-        'Total alerts = false alerts + the 4 true ones. The fraction that are real is 4 divided by that total.',
-        'If roughly one alert in twenty-five is real, what should an alert trigger automatically, and what should need a second signal or a human?',
+        `Almost all of the 20,000 devices are healthy. What is 0.5% of 19,995?`,
+        `Total alerts = false alerts + the 4 true ones. The fraction that are real is 4 divided by that total.`,
+        `If roughly one alert in twenty-five is real, what should an alert trigger automatically, and what should wait for a second signal or a person?`,
       ],
       answer: { type: 'number', value: 100, tol: 1 },
-      solution: `False alerts: 0.005 × 19,995 ≈ **100**. Total alerts ≈ 104, of which 4 are real, so about **3.8%** of alerts are true.
+      solution: `Start with the healthy devices. Take the 5 compromised ones away from 20,000 and there are 19,995 of them, and each is flagged with probability 0.5%, so the false alerts come to 0.005 × 19,995 ≈ **100**.
 
-A detector that is "99.5% accurate" on healthy devices still produces twenty-five false alarms for each real one, because healthy devices outnumber compromised ones four thousand to one. Consequences for the design:
+Add the 4 real ones and the total is about 104 alerts. Only 4 of those are real, so about **3.8%** of the day's alerts are true.
+
+A detector that is "99.5% accurate" on healthy devices still produces twenty-five false alarms for each real one. The reason is that healthy devices outnumber compromised ones four thousand to one. That has consequences for the design:
 
 - **Do not attach a destructive automatic action to a single noisy signal.** Automatically wiping or disabling 100 healthy devices a day is an outage you built yourself, and an attacker who learns the trigger can cause it deliberately.
-- **Combine independent signals.** A reset-rate alert together with an unlisted destination or a backwards counter is far rarer on a healthy device than either alone.
+- **Combine independent signals.** A reset-rate alert together with an unlisted destination or a backwards counter is far rarer on a healthy device than either one alone.
 - **Scale the response to confidence** (next section).
-- **Measure and tune.** Record how each alert was resolved so that the false-positive rate is a known number that goes down.`,
+- **Measure and tune.** Record how each alert was resolved, so that the false-positive rate is a known number that goes down.`,
     },
     `### Handling an alert
 
-1. **Preserve first.** Have the server pull and store the device's log and telemetry history before anything is changed. The next lesson treats evidence in detail.
-2. **Triage against benign causes.** Check the release calendar, site maintenance records, known power or network problems, and whether a batch of devices changed together (a fleet-wide change usually points at your own release or infrastructure).
-3. **Corroborate.** Look for a second, independent signal. Ask the device to attest. Compare with its neighbours on the same site.
-4. **Respond in proportion.** Low confidence: watch more closely, increase reporting. Medium: restrict what the device is allowed to do, for example accept its data but stop sending it commands or credentials. High: isolate it and start the incident procedure.
-5. **Close the loop.** Record the outcome. A false positive becomes a tuning change; a true positive becomes an incident and, later, a new detection rule.
+Given that most alerts are false, here's the order to work in when one arrives:
 
-Reversible actions (quarantine, reduced privileges) can be automated at lower confidence than irreversible ones (wipe, key revocation).`,
+1. **Preserve first.** Have the server pull and store the device's log and telemetry history before anything is changed. The next lesson treats evidence in detail.
+2. **Triage against benign causes.** Check the release calendar, site maintenance records, and known power or network problems. Check too whether a batch of devices changed together, because a fleet-wide change usually points at your own release or infrastructure.
+3. **Corroborate.** Look for a second, independent signal. Ask the device to attest. Compare it with its neighbours on the same site.
+4. **Respond in proportion.** At low confidence, watch more closely and increase reporting. At medium confidence, restrict what the device is allowed to do. For example, accept its data but stop sending it commands or credentials. At high confidence, isolate it and start the incident procedure.
+5. **Close the loop.** Record the outcome. A false positive becomes a tuning change. A true positive becomes an incident and, later, a new detection rule.
+
+One rule decides what can be automated. Reversible actions (quarantine, reduced privileges) can be automated at lower confidence than irreversible ones (wipe, key revocation).`,
     {
       t: 'callout',
       kind: 'security',
@@ -375,17 +379,27 @@ Reversible actions (quarantine, reduced privileges) can be automated at lower co
     },
     `## Verifying that detection works
 
-- **Seed each condition on a test device you own** and confirm the alert: install an older signed release, restore an old flash image so counters go backwards, add an outbound connection to an unlisted address, hold a task so the watchdog fires, flip a byte in a code region of a development unit.
-- **Measure time to detect** for each, from the change to the alert reaching a person.
-- **Run the detectors against a month of healthy fleet history** and count alerts to estimate the false-positive rate before switching them on.
-- **Test the checker's own failure.** Stop the integrity task: does the watchdog fire? Block telemetry: is silence reported?
-- **Review reference values as part of release.** A release is not complete until its digests are in the Verifier's accepted set and the retired versions are out.
+A detector you've never triggered on purpose is an untested one. These are the checks to run:
 
-## Harder application
+- **Seed each condition on a test device you own** and confirm the alert. Install an older signed release. Restore an old flash image so that counters go backwards. Add an outbound connection to an unlisted address. Hold a task so the watchdog fires. Flip a byte in a code region of a development unit.
+- **Measure time to detect** for each one, from the change to the alert reaching a person.
+- **Run the detectors against a month of healthy fleet history** and count the alerts. That gives you an estimate of the false-positive rate before you switch them on.
+- **Test the checker's own failure.** Stop the integrity task: does the watchdog fire? Block telemetry: is the silence reported?
+- **Review reference values as part of release.** A release isn't complete until its digests are in the Verifier's accepted set and the retired versions are out.
 
-Given: a fleet of battery-powered water meters in which modified meter firmware must be detected. The meters use a small MCU with no TPM, no TrustZone and an MPU that the current firmware does not configure. They wake once an hour, transmit a 24-byte reading over a low-power wide-area network with almost no downlink capacity, and are expected to last 12 years on one cell. Secure boot is in place.
+## A harder problem: detection on a water meter with almost no downlink
 
-Propose a detection design within these limits. State what the meter itself checks and when; what fits in the uplink that would let the server notice a rollback, a clone or a restored image; how freshness can be obtained when the server can rarely send a nonce (RFC 9334's discussion of freshness is the place to look); which signals are computed on the server from data the meter already sends; and which class of attack remains undetected. Estimate the energy cost of your on-device checks as a fraction of the hourly wake budget, and say how you would measure it.`,
+Here's a design problem to work through. You're given a fleet of battery-powered water meters in which modified meter firmware must be detected. The meters use a small MCU with no TPM, no TrustZone and an MPU that the current firmware doesn't configure. They wake once an hour, transmit a 24-byte reading over a low-power wide-area network with almost no downlink capacity, and are expected to last 12 years on one cell. Secure boot is in place.
+
+Propose a detection design within these limits. Your design should state:
+
+- what the meter itself checks, and when;
+- what fits in the uplink that would let the server notice a rollback, a clone or a restored image;
+- how freshness can be obtained when the server can rarely send a nonce (RFC 9334's discussion of freshness is the place to look);
+- which signals are computed on the server from data the meter already sends;
+- which class of attack remains undetected.
+
+Then estimate the energy cost of your on-device checks as a fraction of the hourly wake budget, and say how you would measure it.`,
     {
       t: 'refs',
       items: [
@@ -436,19 +450,19 @@ Propose a detection design within these limits. State what the meter itself chec
         {
           t: 'A protected record of what was booted, reportable by the root of trust',
           ok: true,
-          why: 'Verified boot accepts or refuses and keeps no evidence. Measurement into a store later stages cannot rewrite, signed by a key the application cannot use, is what lets a remote party distinguish the releases.',
+          why: `Verified boot accepts or refuses, and it keeps no evidence either way. To tell the releases apart, a remote party needs a measurement kept in a store that later stages can't rewrite, signed by a key the application can't use.`,
         },
         {
           t: 'A stronger signature algorithm, because the current one cannot distinguish versions',
-          why: 'All three releases verify correctly under any algorithm. The gap is that the outcome is not recorded or reported, not the strength of the check.',
+          why: `All three releases verify correctly under any algorithm, so a stronger check changes nothing. What's missing is that the outcome isn't recorded or reported.`,
         },
         {
           t: 'Flash encryption, because it prevents any image other than the newest from being stored',
-          why: 'Encryption protects confidentiality of stored code. An older signed image can be stored and booted exactly as before.',
+          why: `Encryption protects the confidentiality of stored code. An older signed image can still be stored and booted, the same as before.`,
         },
         {
           t: 'A longer version string in the status message, so that the three releases are easy to tell apart',
-          why: 'Any string in a status message is written by the application under question, so its length adds nothing to its trustworthiness.',
+          why: `Any string in a status message is written by the application you're asking about, so making it longer doesn't make it any more trustworthy.`,
         },
       ],
     },
@@ -459,19 +473,19 @@ Propose a detection design within these limits. State what the meter itself chec
         {
           t: 'Extending with `B` then `A` would give a different final value',
           ok: true,
-          why: 'Each extend hashes the previous register value together with the new measurement, so the result depends on the sequence as well as the set of measurements.',
+          why: `Each extend hashes the previous register value together with the new measurement. So the result depends on the order the measurements arrived in, as well as on which measurements they were.`,
         },
         {
           t: 'The final value is the XOR of `A` and `B`, so the order does not matter',
-          why: 'An order-independent combination would let a later stage cancel an earlier measurement. Extend uses a hash over the old value and the new one.',
+          why: `If the combination didn't depend on order, a later stage could cancel an earlier measurement. Extend uses a hash over the old value and the new one.`,
         },
         {
           t: 'A later stage can restore the register to its state before `A` by extending with `A` again',
-          why: 'Extending again hashes the current value with the input once more; undoing a step would need a preimage of the hash.',
+          why: `Extending again hashes the current value with the input one more time, which moves the register further on. To undo a step you would need a preimage of the hash.`,
         },
         {
           t: 'The register holds only `B`, because each extend overwrites the previous content',
-          why: 'Overwriting is exactly the operation that is unavailable; the new value is computed from the old one.',
+          why: `Overwriting is the one operation the register doesn't offer. The new value is always computed from the old one.`,
         },
       ],
     },
@@ -482,19 +496,19 @@ Propose a detection design within these limits. State what the meter itself chec
         {
           t: 'Replaying Evidence captured while the device was in a good state',
           ok: true,
-          why: 'Old Evidence carries an old value. Only a response generated after the Verifier chose this value can contain it.',
+          why: `Old Evidence carries an old value. A response can only contain this value if it was generated after the Verifier chose it.`,
         },
         {
           t: 'Extracting the device key, because the random value encrypts the key in transit',
-          why: 'The private key is never transmitted in the exchange at all; the value is signed alongside the measurements.',
+          why: `The private key is never transmitted in the exchange at all. The value is signed alongside the measurements, and it encrypts nothing.`,
         },
         {
           t: 'Modifying the application in flash, because the value is mixed into the image digest',
-          why: 'Image digests are fixed properties of the code. The value accompanies them in the signed statement and does not alter them.',
+          why: `Image digests are fixed properties of the code. The value travels with them in the signed statement and doesn't alter them.`,
         },
         {
           t: 'A compromised Verifier, because the device can check the value is random',
-          why: "The device has no means of judging randomness from one value, and the mechanism protects the Verifier's conclusion, not the device.",
+          why: `The device can't judge randomness from a single value. And the mechanism is there to protect the Verifier's conclusion, so it does nothing for the device.`,
         },
       ],
     },
@@ -505,19 +519,19 @@ Propose a detection design within these limits. State what the meter itself chec
         {
           t: "Trusted reference digests for acceptable releases, and assurance that the key is a genuine device's",
           ok: true,
-          why: 'Evidence is only a signed list of numbers. Reference values give them meaning; the endorsement ties the signing key to real hardware with a real root of trust.',
+          why: `Evidence is only a signed list of numbers. Reference values give those numbers meaning, and the endorsement ties the signing key to real hardware with a real root of trust.`,
         },
         {
           t: "A copy of the device's private key, so that it can re-create the signature and compare",
-          why: 'Signatures are checked with the public key. A shared private key would let the Verifier, or anyone who breached it, impersonate every device.',
+          why: `Signatures are checked with the public key. If the private key were shared, the Verifier, or anyone who breached it, could impersonate every device.`,
         },
         {
           t: 'The full firmware source code, because digests can only be validated by recompiling on demand',
-          why: 'Digests are compared with values published by the build pipeline at release time; nothing is rebuilt during appraisal.',
+          why: `Digests are compared with values the build pipeline published at release time. Nothing is rebuilt during appraisal.`,
         },
         {
           t: 'Nothing further, because a valid signature already proves the firmware is unmodified',
-          why: 'The signature proves who made the statement and that it was not altered. Whether the stated digests are acceptable is a separate comparison.',
+          why: `The signature proves who made the statement and that it wasn't altered. Whether the digests in it are acceptable is a separate comparison.`,
         },
       ],
     },
@@ -528,19 +542,19 @@ Propose a detection design within these limits. State what the meter itself chec
         {
           t: "The unit's stored state was replaced or it is a different unit using the same identity",
           ok: true,
-          why: 'A counter that only increments cannot fall by thousands in normal operation. A restored flash image, a swapped board or a cloned identity all fit, and all need investigating.',
+          why: `A counter that only increments can't fall by thousands in normal operation. A restored flash image, a swapped board or a cloned identity would all fit, and all of them need investigating.`,
         },
         {
           t: 'The unit is healthy, because the firmware version and reset count are both normal',
-          why: 'Those two values are compatible with an old image of the same release having been written back. The counter is the only field here that has memory.',
+          why: `Those two values would look the same if an old image of the same release had been written back. The counter is the only field here that has memory.`,
         },
         {
           t: 'The ring buffer wrapped, because sequence numbers restart when the log is full',
-          why: 'Wrapping reuses storage while the count continues upward. A design in which wrap reset the number would lose ordering.',
+          why: `Wrapping reuses storage while the count carries on upward. A design in which a wrap reset the number would lose its ordering.`,
         },
         {
           t: "The server's stored value is wrong, because devices are more reliable than databases",
-          why: 'That is possible and should be checked, but it is an assumption chosen for convenience, not the reading the evidence most supports.',
+          why: `That's possible and you should check it. But it's an assumption chosen for convenience, and the evidence doesn't support it better than the alternatives.`,
         },
       ],
     },
@@ -555,19 +569,19 @@ Propose a detection design within these limits. State what the meter itself chec
         {
           t: 'The watchdog now shows only that this one task runs, not that the others do',
           ok: true,
-          why: 'Every other task can hang or be subverted while this loop keeps feeding. A supervisor that feeds only when all critical tasks have reported makes liveness mean the whole system.',
+          why: `Every other task can hang or be subverted while this loop keeps feeding. A supervisor that feeds only when all the critical tasks have reported makes "alive" describe the whole system.`,
         },
         {
           t: 'The watchdog will fire constantly, because 30 s is longer than any watchdog period',
-          why: 'Watchdog periods are configurable and many reach tens of seconds; the listing does not establish that the period is shorter.',
+          why: `Watchdog periods are configurable, and many reach tens of seconds. Nothing in the listing shows that this one is shorter than 30 s.`,
         },
         {
           t: 'Feeding from a task is illegal, because only interrupt handlers may write the watchdog register',
-          why: 'Feeding from an interrupt is the weaker pattern, since interrupts keep running when tasks have stalled. Task context is permitted.',
+          why: `Feeding from an interrupt is the weaker pattern, because interrupts keep running when tasks have stalled. Feeding from task context is permitted.`,
         },
         {
           t: 'The hash will always fail, because a task cannot read the flash it is executing from',
-          why: 'On MCUs with memory-mapped flash, code regions are readable as data unless a protection setting says otherwise.',
+          why: `On MCUs with memory-mapped flash, you can read code regions as data unless a protection setting says otherwise.`,
         },
       ],
     },
@@ -578,19 +592,19 @@ Propose a detection design within these limits. State what the meter itself chec
         {
           t: 'Code that takes over the application can no longer alter or silence the checker',
           ok: true,
-          why: 'The limit of an in-application checker is shared privilege and address space. A checker in a different domain keeps working, or its silence is noticed, after the application is compromised.',
+          why: `A checker inside the application is limited by the privilege and address space it shares with the application. Put the checker in a different domain and, after the application is compromised, it either keeps working or its silence gets noticed.`,
         },
         {
           t: 'The checker runs faster there, so the window between checks becomes negligible',
-          why: 'Isolation usually adds overhead. The gain is independence from the application, not speed.',
+          why: `Isolation usually adds overhead, so speed isn't what you gain from it.`,
         },
         {
           t: 'Hash functions are only cryptographically valid when computed outside the normal world',
-          why: 'A digest is the same value wherever it is computed. What differs is whether the comparison and the reference can be interfered with.',
+          why: `A digest is the same value wherever it's computed. What differs is whether someone can interfere with the comparison and the reference.`,
         },
         {
           t: 'The application no longer needs secure boot, because the external checker replaces it',
-          why: 'An external checker detects and reports; something must still stop unauthorised code from starting when no checker is reachable.',
+          why: `An external checker detects and reports. Something still has to stop unauthorised code from starting when no checker is reachable.`,
         },
       ],
     },
@@ -601,19 +615,19 @@ Propose a detection design within these limits. State what the meter itself chec
         {
           t: 'About 100 healthy devices a day would be wiped for every 2 real cases',
           ok: true,
-          why: 'With so few true cases, nearly all alerts are false. A destructive automatic action becomes a self-inflicted outage, destroys evidence on the real cases, and gives an attacker a lever. Corroborate first and automate only reversible steps.',
+          why: `With so few true cases, nearly all the alerts are false. A destructive automatic action then becomes an outage you inflict on yourself. It also destroys the evidence on the real cases and gives an attacker a lever. Corroborate first, and automate only reversible steps.`,
         },
         {
           t: 'Wiping is unnecessary, because a detector with 99.8% specificity is almost never wrong',
-          why: 'Specificity is measured per healthy device. Multiplied by tens of thousands of healthy devices it yields far more false alerts than true ones.',
+          why: `Specificity is measured per healthy device. Multiply it by tens of thousands of healthy devices and you get far more false alerts than true ones.`,
         },
         {
           t: 'Automatic responses are never acceptable in security, because a human must approve every action',
-          why: 'Reversible actions such as quarantine or closer monitoring are commonly and sensibly automated; the objection is to irreversible ones on weak evidence.',
+          why: `Reversible actions such as quarantine or closer monitoring are commonly automated, and sensibly so. The objection here is to irreversible actions taken on weak evidence.`,
         },
         {
           t: 'The detector should be removed, because one that produces false positives is useless',
-          why: 'It did flag both real cases. Its output needs combining with other signals and a proportionate response, not discarding.',
+          why: `It did flag both real cases, so it's doing useful work. Its output needs to be combined with other signals and given a proportionate response.`,
         },
       ],
     },

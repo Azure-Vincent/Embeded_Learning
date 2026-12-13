@@ -120,77 +120,97 @@ Let's practise reading the inside view. The listing below shows what the first c
         {
           t: 'The MQTT broker on port 1883',
           ok: true,
-          why: 'It is bound to 127.0.0.1, the loopback address, so only processes on the device itself can connect. Every other line is bound to a wildcard address.',
+          why: "It's bound to 127.0.0.1, the loopback address, so only processes on the device itself can connect to it. Every other line is bound to a wildcard address.",
         },
         {
           t: 'The Telnet server, because it is bound to `[::]` and not to an IPv4 address',
-          why: '`[::]` is the IPv6 wildcard. The service is reachable over IPv6, and on many systems that socket also accepts IPv4 connections.',
+          why: '`[::]` is the IPv6 wildcard. The service is reachable over IPv6, and on many systems that same socket also accepts IPv4 connections.',
         },
         {
           t: 'The mDNS and UPnP services, because their state is UNCONN and not LISTEN',
-          why: 'UDP has no listening state. An unconnected UDP socket bound to a port receives datagrams from anyone.',
+          why: 'UDP has no listening state, so UNCONN is what a waiting UDP socket looks like. An unconnected UDP socket bound to a port receives datagrams from anyone.',
         },
         {
           t: 'The debug shell on port 4444, because the port is not a well-known one',
-          why: 'A port number is just a number. A full scan finds it in seconds, and the wildcard binding makes it reachable.',
+          why: 'A port number is only a number. A full scan finds it in seconds, and the wildcard binding makes it reachable.',
         },
       ],
       reveal:
-        "The binding address is a per-service control you already have: the broker's author chose loopback, and so the broker needs no firewall rule and no network authentication to be safe from the network. The Telnet line shows the opposite habit, and it also shows why the inventory has to include IPv6.",
+        "The binding address is a per-service control you already have. The broker's author chose loopback, so the broker needs no firewall rule and no network authentication to be safe from the network. The Telnet line shows the opposite habit. It also shows why the inventory has to include IPv6.",
     },
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Filtering IPv4 and forgetting IPv6',
-      md: `A device with IPv6 enabled gives itself a link-local address without any configuration and may acquire a global one from the network. Firewall rules written only for IPv4 do not apply to that traffic, so every service bound to a wildcard address is reachable over IPv6 with no filtering at all. Either disable IPv6 deliberately, or write the rules for both families (the \`inet\` table type in nftables covers both) and scan over both.`,
+      md: `A device with IPv6 enabled gives itself a link-local address without any configuration, and it may acquire a global one from the network.
+
+Firewall rules written only for IPv4 don't apply to that traffic. So every service bound to a wildcard address is reachable over IPv6 with no filtering at all.
+
+Either disable IPv6 deliberately, or write the rules for both families (the \`inet\` table type in nftables covers both) and scan over both.`,
     },
     `## Reducing exposure: remove, restrict, authenticate, keep
 
-For each item in the inventory choose one of four outcomes, preferring them in this order.
+Now you have the inventory. For each item in it, choose one of four outcomes. Prefer them in this order.
 
-**1. Remove.** The service is not in the production image at all: not installed, not compiled in, the radio's driver not built. This is stronger than "disabled in configuration", because configuration can be changed by a later defect and code that is absent cannot be started. Telnet, development shells and unused discovery responders belong here. Make the release build fail if a forbidden component is present, as the Authentication lesson did for factory commands.
+**1. Remove.** The service isn't in the production image at all: not installed, not compiled in, the radio's driver not built.
 
-**2. Restrict.** The service is needed, but not by everyone, everywhere, all the time.
+This is stronger than "disabled in configuration". A later defect can change configuration, and code that is absent can't be started. Telnet, development shells and unused discovery responders belong here. Make the release build fail if a forbidden component is present, as the Authentication lesson did for factory commands.
+
+**2. Restrict.** The service is needed, but not by everyone, everywhere, all the time. That gives you three ways to narrow it:
 
 - *Bind to the right interface.* A service used only by local processes binds to loopback. A management interface binds to the wired service port, not to the customer-facing network.
 - *Filter.* A default-deny packet filter admits only the listed flows.
 - *Limit in time.* A provisioning access point or pairing mode opens on a physical action and closes on a timer.
 
-**3. Authenticate.** Whatever remains reachable identifies its caller before doing anything else, with a credential that is unique per device or set by the owner at first use. A universal default password is a hard-coded credential with a login page in front of it. ETSI EN 303 645 and NIST IR 8259A both put the absence of universal default credentials near the top of their baseline requirements for exactly this reason. Add rate limiting so that guessing is slow and visible.
+**3. Authenticate.** Whatever remains reachable identifies its caller before doing anything else, with a credential that is unique per device or set by the owner at first use.
 
-**4. Keep.** The item is required, exposed as intended, and written down with its justification, so that the next reviewer knows it was a decision.`,
+A universal default password is a hard-coded credential with a login page in front of it. ETSI EN 303 645 and NIST IR 8259A both put the absence of universal default credentials near the top of their baseline requirements for exactly this reason. Add rate limiting as well, so that guessing is slow and visible.
+
+**4. Keep.** The item is required, exposed as intended, and written down with its justification, so that the next reviewer knows it was a decision.
+
+The "filter" option under Restrict looks like this on an embedded Linux device.`,
     {
       t: 'code',
       lang: 'text',
       code: NFT,
       status: 'reviewed',
       caption:
-        'A default-deny input policy in nftables for the gateway, written against the nftables documentation; not loaded on a device here. Interface names and subnets are examples.',
+        'A default-deny input policy in nftables for the gateway, written against the nftables documentation. It was not loaded on a device here. The interface names and subnets are examples.',
       explain: [
-        { lines: '1', md: 'The `inet` family applies the table to IPv4 and IPv6 together.' },
-        { lines: '3', md: '`policy drop` is the default-deny decision: a packet that matches no rule is discarded.' },
+        { lines: '1', md: 'The `inet` family makes the table apply to IPv4 and IPv6 together.' },
+        {
+          lines: '3',
+          md: '`policy drop` is the default-deny decision. A packet that matches no rule is discarded.',
+        },
         {
           lines: '5-6',
           md: 'Local processes may talk to each other, and replies to connections the device itself opened are allowed in. That second rule is what makes outbound-only designs work.',
         },
         {
           lines: '9',
-          md: 'One explicit inbound flow: who (source subnet), from where (interface) and to what (port).',
+          md: 'This is the one explicit inbound flow. It says who may connect (source subnet), from where (interface) and to what (port).',
         },
         {
           lines: '12',
-          md: 'Everything else is counted before the policy drops it. A counter that rises is evidence that something is probing the device.',
+          md: 'Everything else is counted before the policy drops it. If that counter rises, something is probing the device.',
         },
       ],
     },
-    `On a microcontroller there is usually no packet filter to configure. The equivalents are: do not start the server; bind its socket to one interface's address where the stack allows it; check the peer address in the accept path; and keep the number of simultaneous connections small so that the device cannot be exhausted.
+    `What about a microcontroller? There's usually no packet filter to configure there. The equivalents are:
+
+- don't start the server;
+- bind its socket to one interface's address where the stack allows it;
+- check the peer address in the accept path;
+- keep the number of simultaneous connections small, so that the device can't be exhausted.
 
 ### Rate limiting a service
 
-The Authentication lesson rate-limited PIN attempts with a persistent counter. A network service needs a second kind of limit that protects the *device*: a cap on how many requests per unit time it will do expensive work for, whoever sends them. A token bucket is the usual tool. It allows a short burst and then a steady rate.`,
+The Authentication lesson rate-limited PIN attempts with a persistent counter. A network service needs a second kind of limit, one that protects the *device*: a cap on how many requests per unit time it will do expensive work for, whoever sends them.
+
+The usual tool is a **token bucket**. Picture a bucket that holds a fixed number of tokens and is topped up at a steady rate. Each request spends one token, and a request that finds the bucket empty is refused. The result is that a short burst is allowed, and after it a steady rate.`,
     code(TOKEN_BUCKET, 'host-tested', {
       caption:
-        'A token bucket using a millisecond tick. Compiled and run on the host, including across the 32-bit tick wrap.',
+        'A token bucket that uses a millisecond tick. It was compiled and run on the host, including across the 32-bit tick wrap.',
       explain: [
         {
           lines: '22',
@@ -198,11 +218,11 @@ The Authentication lesson rate-limited PIN attempts with a persistent counter. A
         },
         {
           lines: '25-27',
-          md: 'If enough time has passed to fill the bucket, set it to capacity. Comparing against the free space first means the addition on line 29 can never overflow.',
+          md: 'If enough time has passed to fill the bucket, set it to capacity. The comparison against the free space comes first, and that means the addition on line 29 can never overflow.',
         },
         {
           lines: '29-30',
-          md: 'Otherwise credit the whole tokens earned and advance the reference time by exactly the time they represent, so that a partial interval is not lost.',
+          md: "In the other case, credit the whole tokens earned, and advance the reference time by exactly the time they represent. That way a partial interval isn't lost.",
         },
         {
           lines: '32-35',
@@ -214,21 +234,25 @@ The Authentication lesson rate-limited PIN attempts with a persistent counter. A
       t: 'exercise',
       prompt: `A login endpoint uses the bucket above with \`capacity = 5\` and \`refill_ms = 2000\`. The bucket starts full, and someone sends login attempts as fast as the network allows for exactly one hour. **How many attempts are processed?**`,
       hints: [
-        'The burst allowance is spent in the first moments.',
-        'After that, one attempt is earned every 2 seconds. One hour is 3600 seconds.',
+        'Think about the start: the bucket is full, so the burst allowance is spent in the first moments.',
+        'After the burst, one attempt is earned every 2 seconds. One hour is 3600 seconds, so work out how many are earned and add the burst.',
       ],
       answer: { type: 'number', value: 1805, tol: 1 },
-      solution: `5 from the initial burst plus 3600 ÷ 2 = 1800 earned during the hour: **1805**.
+      solution: `There are two parts to add. The initial burst gives 5. During the hour the bucket earns 3600 ÷ 2 = 1800 more. Together that's **1805**.
 
-Against a six-digit PIN that is about 0.18 % of the space per hour, and the whole space in roughly 23 days. So a global bucket alone is not a sufficient defence for a short secret. It bounds load and slows guessing, and it must be combined with the persistent lockout from the Authentication lesson or, better, with a secret too large to guess. Note also the cost: while the bucket is being drained by someone else, the legitimate user is refused too. Per-source buckets reduce that, within the memory you can afford.`,
+What does that mean for a six-digit PIN? It's about 0.18 % of the space per hour, and the whole space in roughly 23 days. So a global bucket alone isn't a sufficient defence for a short secret. It bounds load and slows guessing. It must be combined with the persistent lockout from the Authentication lesson or, better, with a secret too large to guess.
+
+Notice the cost too. While someone else is draining the bucket, the legitimate user is refused as well. Per-source buckets reduce that, within the memory you can afford.`,
     },
     `## Network segmentation
 
-A hardened device can still turn out to have a defect. What an adversary can then reach *from* the device, and what could reach the device in the first place, is decided by the network it sits in.
+So far we've worked on the device itself. A hardened device can still turn out to have a defect. What can an adversary then reach *from* the device, and what could reach the device in the first place? The network it sits in decides both.
 
-On a **flat network** every host can open a connection to every other. An office laptop that opens a malicious attachment can connect to every controller in the building, and a compromised camera can connect to the file server. [[Network segmentation]] divides the network into zones (separate subnets or VLANs) joined only through a filtering point, where a default-deny rule set lists the flows allowed between zones.
+On a **flat network**, every host can open a connection to every other host. An office laptop that opens a malicious attachment can connect to every controller in the building, and a compromised camera can connect to the file server.
 
-Embedded devices belong in their own segment for reasons that follow from what they are:
+[[Network segmentation]] divides the network into zones (separate subnets or VLANs) that are joined only through a filtering point. At that point, a default-deny rule set lists the flows allowed between zones.
+
+Embedded devices belong in their own segment, for reasons that follow from what they are:
 
 - they run for many years and are updated rarely, so known defects stay present longer than on a managed computer;
 - they cannot run the monitoring and protection software an IT department puts on its computers;
@@ -248,47 +272,61 @@ Embedded devices belong in their own segment for reasons that follow from what t
                                           controller   -> broker     : 8883
                                           everything else: drop, count`,
       caption:
-        'The same hosts on a flat and a segmented network. The rule set is short because the controllers need so little.',
+        'The same hosts on a flat network and on a segmented one. The rule set is short because the controllers need so little.',
     },
     `Segmentation works in both directions. It protects the device from the rest of the network, and it protects the rest of the network from the device.
 
-As the device's designer you usually do not run the customer's network. You contribute two things. First, **make segmentation possible**: the product must work with only its documented flows open, with no dependence on broadcast discovery across subnets or on reaching arbitrary hosts. Second, **document the flows**: a table of direction, peer, protocol and port, and purpose. A customer cannot write a default-deny rule for a device whose vendor cannot say what it needs. NIST SP 800-82 describes segmentation for operational technology networks, and the IEC 62443 series structures the same idea as zones and conduits.
+As the device's designer, you usually don't run the customer's network. So what's your part in this? You contribute two things.
+
+First, **make segmentation possible**. The product must work with only its documented flows open, with no dependence on broadcast discovery across subnets or on reaching arbitrary hosts.
+
+Second, **document the flows**: a table of direction, peer, protocol and port, and purpose. A customer can't write a default-deny rule for a device whose vendor can't say what it needs.
+
+For reference, NIST SP 800-82 describes segmentation for operational technology networks, and the IEC 62443 series structures the same idea as zones and conduits.
 
 ## Gateways and one-way flows for safety-critical buses
 
-The wired-bus lesson introduced a gateway between CAN segments. The same structure applies inside any product that combines a part with a large attack surface and a part that controls something physical. Call them the **information domain** (connectivity, media, apps, user interface, update client) and the **control domain** (the bus with the actuators and their controllers).
+Segmentation also applies inside a single product. The wired-bus lesson introduced a gateway between CAN segments. The same structure applies inside any product that combines a part with a large attack surface and a part that controls something physical.
 
-List the flows the product needs between them:
+Give the two parts names. The **information domain** holds connectivity, media, apps, the user interface and the update client. The **control domain** is the bus with the actuators and their controllers.
+
+Now list the flows the product needs between them:
 
 - **Control to information:** status for display and telemetry. Many values, frequently.
 - **Information to control:** very little. Perhaps a handful of setpoints, and diagnostic or update sessions under special conditions.
 
-The gateway's rule set follows directly. Status flows outward. Inward, it accepts only the listed messages, checks each value against its permitted range, limits their rate, and makes the dangerous ones conditional on state, for example allowing a diagnostic session only when the machine is stopped and the request is authenticated. Everything else is dropped and logged.
+The gateway's rule set follows directly from that list. Status flows outward. Inward, the gateway accepts only the listed messages, checks each value against its permitted range, limits their rate, and makes the dangerous ones conditional on state. For example, it allows a diagnostic session only when the machine is stopped and the request is authenticated. Everything else is dropped and logged.
 
-Where *nothing* needs to flow inward, enforce that in hardware. A **one-way flow**, also called a [[Data diode]], is a link that is physically able to carry data in one direction only: a serial link with only the transmit line connected, an opto-isolator, a bus interface with no transmit path wired. Its value is that it holds even if the software on the information side is completely compromised.`,
+What if *nothing* needs to flow inward? Then enforce that in hardware. A **one-way flow**, also called a [[Data diode]], is a link that is physically able to carry data in one direction only: a serial link with only the transmit line connected, an opto-isolator, a bus interface with no transmit path wired. Its value is that it holds even if the software on the information side is completely compromised.`,
     {
       t: 'callout',
       kind: 'decision',
       title: 'Filtering gateway or hardware one-way link?',
-      md: `A **filtering gateway** is flexible: it can admit a few inward commands, apply range and state checks, and be updated. Its guarantee is only as good as its firmware, which is itself software exposed to both sides and must be small, reviewed and protected by secure boot.
+      md: `A **filtering gateway** is flexible: it can admit a few inward commands, apply range and state checks, and be updated. Its guarantee is only as good as its firmware. That firmware is itself software exposed to both sides, so it must be small, reviewed and protected by secure boot.
 
-A **hardware one-way link** has no rule set to get wrong and nothing to compromise. It also cannot carry acknowledgements, so protocols that need a reply have to be redesigned around repetition or sequence numbers, and it rules out inward commands entirely.
+A **hardware one-way link** has no rule set to get wrong and nothing to compromise. It also can't carry acknowledgements, so protocols that need a reply have to be redesigned around repetition or sequence numbers. And it rules out inward commands entirely.
 
-Choose hardware enforcement when the requirement really is "telemetry out, nothing in". Choose a gateway when inward flows are needed, keep the list short, and treat the gateway as the most security-critical firmware in the product. A common compromise is both: a one-way path for telemetry and a separate, narrow, authenticated path for the few commands.
+Choose hardware enforcement when the requirement really is "telemetry out, nothing in". Choose a gateway when inward flows are needed, keep the list short, and treat the gateway as the most security-critical firmware in the product. A common compromise is to use both: a one-way path for telemetry and a separate, narrow, authenticated path for the few commands.
 
-Be careful with software settings that resemble hardware ones. A CAN controller's listen-only mode stops a node transmitting, but it is a register setting. Firmware that has been taken over can change it. Leaving the transmit line unconnected cannot be undone from software.`,
+Be careful with software settings that resemble hardware ones. A CAN controller's listen-only mode stops a node transmitting, but it's a register setting, and firmware that has been taken over can change it. Leaving the transmit line unconnected can't be undone from software.`,
     },
     `## Outbound-only connectivity
 
-A device that listens for inbound connections must be reachable, and whatever makes it reachable to its owner makes it reachable to others. The alternative is for the device to **initiate every connection itself**:
+A device that listens for inbound connections must be reachable. And whatever makes it reachable to its owner makes it reachable to others. Is there a way to be controllable without listening? Yes: the device can **initiate every connection itself**. It works like this:
 
 1. The device opens a mutually authenticated TLS connection to its service, as in the secure-channels lesson.
 2. It keeps that connection open, or reconnects on a schedule.
 3. Commands for the device travel back over the connection the device opened (a publish/subscribe protocol such as MQTT works this way).
 
-The device then has no listening ports on its network interface, the filter in front of it can drop all unsolicited inbound traffic, and it works behind address translation without any port forwarding. In particular it never needs to ask a router to open a port by UPnP, which is how the example gateway at the start of this lesson became reachable from the internet.
+Look at what that gives you. The device has no listening ports on its network interface. The filter in front of it can drop all unsolicited inbound traffic. And it works behind address translation without any port forwarding.
 
-Outbound-only moves the exposure; it does not delete it. The service the devices connect to is now the control point for the whole fleet and has to be defended accordingly. Commands arriving over the connection still need authorisation, and the most dangerous ones (firmware updates above all) keep their own end-to-end signature so that a compromised service cannot issue them. And the product needs a defined behaviour when the internet is unavailable, which sometimes brings a local interface back in. If it does, that interface goes through the four outcomes above like any other.`,
+In particular, it never needs to ask a router to open a port by UPnP. That's how the example gateway at the start of this lesson became reachable from the internet.
+
+Outbound-only moves the exposure; it doesn't delete it. Three things remain:
+
+- The service the devices connect to is now the control point for the whole fleet, and it has to be defended accordingly.
+- Commands arriving over the connection still need authorisation. The most dangerous ones (firmware updates above all) keep their own end-to-end signature, so that a compromised service can't issue them.
+- The product needs a defined behaviour when the internet is unavailable, and that sometimes brings a local interface back in. If it does, that interface goes through the four outcomes above like any other.`,
     {
       t: 'exercise',
       prompt: `You are reviewing the **HX-200**, a fictional heat-pump controller (embedded Linux, Ethernet, Wi-Fi and BLE on one module, a fieldbus to the compressor inverter). Its inventory:
@@ -310,12 +348,14 @@ Outbound-only moves the exposure; it does not delete it. The service the devices
 
 For **each** item decide **remove**, **restrict**, **authenticate** or **keep**, with one sentence of justification. Several items need more than one verb. Do the whole table before opening the solution.`,
       hints: [
-        'Start with the question "does a production unit in a customer\'s house need this at all?". Four of the twelve do not.',
-        'For items that are needed, ask who needs them, from where and when. Installers on site, a building management system on a known subnet, and the vendor service are three different answers.',
-        'Item 7 already verifies the server. Look at the other end of the handshake.',
-        'Item 11 cannot be authenticated without changing the inverter. What limits who can reach that bus instead?',
+        'For each item, start with one question: "does a production unit in a customer\'s house need this at all?". Four of the twelve don\'t.',
+        'For the items that are needed, ask who needs them, from where and when. Installers on site, a building management system on a known subnet, and the vendor service are three different answers.',
+        'Item 7 already verifies the server, so that half is fine. Look at the other end of the handshake.',
+        "Item 11 can't be authenticated without changing the inverter. So what could limit who is able to reach that bus instead?",
       ],
-      solution: `| # | Decision | Justification |
+      solution: `Here's one defensible set of decisions. Compare the verbs with yours first, then the reasons.
+
+| # | Decision | Justification |
 |---|---|---|
 | 1 | **Remove** | No production use; unauthenticated root. Take the package out of the image and fail the build if it reappears. |
 | 2 | **Remove**, or restrict and authenticate | If field service does not need it, remove. If it does: key-based login with a per-device or per-technician key, no password login, bound to the wired service interface, off until enabled by a physical action. A fleet-wide password is a hard-coded credential. |
@@ -330,30 +370,44 @@ For **each** item decide **remove**, **restrict**, **authenticate** or **keep**,
 | 11 | **Keep**, restrict what reaches it | It is the product's function. Only the control process may write to the bus; the network-facing processes run without access to the bus device and pass requests through a small interface that checks ranges and rates. That is the information/control split inside one box. |
 | 12 | **Restrict** | Build in only the mass-storage class, verify the image signature and version, and consider enabling the port only from the local user interface. |
 
-After this the device exposes a TLS web interface and, optionally, Modbus on the wired side, opens one outbound connection, and has two interfaces that appear only on a physical action. That list is short enough to write into the installation manual as the device's required flows.`,
+Look at what's left after these decisions. The device exposes a TLS web interface and, optionally, Modbus on the wired side. It opens one outbound connection. And it has two interfaces that appear only on a physical action. That list is short enough to write into the installation manual as the device's required flows.`,
     },
-    `If you want to carry the exercise into a structured form, the worksheet below is the one from the threat modelling lesson. Enter each remaining HX-200 interface as an entry point and write the threat and mitigation next to it.`,
+    `If you'd like to carry the exercise into a structured form, the worksheet below is the one from the threat modelling lesson. Enter each remaining HX-200 interface as an entry point, and write the threat and mitigation next to it.`,
     widget(
       'threat-model',
       { template: 'blank' },
-      'Use the entry-points column for the interfaces you decided to keep, restrict or authenticate, and export the result to your notebook.',
+      'Use the entry-points column for the interfaces you decided to keep, restrict or authenticate. When you have finished, export the result to your notebook.',
     ),
     `## Verifying the result
 
-On your own device and test network, as release tests that are repeated for every build:
+Exposure creeps back in with every SDK update and every new feature, so check it the way you check anything else that can regress. Run these on your own device and test network, as release tests that are repeated for every build:
 
 - **Scan from outside**, over IPv4 and IPv6, TCP and common UDP, from each network the device has an interface on. The result must equal the documented list. An unexpected open port fails the build.
 - **Compare with the inside view** and explain every difference.
-- **Boot capture:** record the first minutes of traffic and confirm that the device announces only what you intend and contacts only the documented hosts.
+- **Boot capture:** record the first minutes of traffic, and confirm that the device announces only what you intend and contacts only the documented hosts.
 - **Default-credential test:** try every credential that appears in any manual or reference image.
-- **Segment test:** put the device behind a filter that allows only its documented flows and confirm that every function still works.
+- **Segment test:** put the device behind a filter that allows only its documented flows, and confirm that every function still works.
 - **Gateway tests:** from the information side, send each disallowed identifier or command, an allowed one with an out-of-range value, and an allowed one above its rate limit. Each must be dropped and counted.
 
-## Harder application
+## A harder case: a public charging station
 
-Given: a public charging station for electric bicycles that contains a payment terminal module (certified, supplied by a third party, with its own cellular modem), a main controller running embedded Linux with Ethernet to the site network and a touch display, and a power controller on a microcontroller that switches the charging outputs and measures current, connected to the main controller by CAN. The operator wants remote monitoring, remote firmware update of the main controller, and the ability to disable an output remotely for maintenance.
+Here's a product to analyse yourself. A public charging station for electric bicycles contains three parts:
 
-Produce: (a) the inventory you would *expect* to find, as a table like the one in the exercise, before you have seen the device; (b) the domain split, naming which component is the gateway and which flows cross it in each direction; (c) a decision, with reasons, on whether "disable an output remotely" may cross into the control domain, and under what checks; (d) the flow table you would hand to the site's network administrator; (e) three tests from the verification list, adapted to this product, with their expected results. Then state one thing you would ask the payment module's supplier, given that you cannot inspect it.`,
+- a payment terminal module (certified, supplied by a third party, with its own cellular modem);
+- a main controller running embedded Linux, with Ethernet to the site network and a touch display;
+- a power controller on a microcontroller that switches the charging outputs and measures current, connected to the main controller by CAN.
+
+The operator wants remote monitoring, remote firmware update of the main controller, and the ability to disable an output remotely for maintenance.
+
+Produce five things:
+
+- (a) The inventory you would *expect* to find, as a table like the one in the exercise, before you have seen the device.
+- (b) The domain split, naming which component is the gateway and which flows cross it in each direction.
+- (c) A decision, with reasons, on whether "disable an output remotely" may cross into the control domain, and under what checks.
+- (d) The flow table you would hand to the site's network administrator.
+- (e) Three tests from the verification list, adapted to this product, with their expected results.
+
+Then state one thing you would ask the payment module's supplier, given that you can't inspect the module.`,
     {
       t: 'refs',
       items: [

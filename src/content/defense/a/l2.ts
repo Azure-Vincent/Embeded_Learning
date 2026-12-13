@@ -451,7 +451,7 @@ A corrected function has the shape of the \`sign_entry\` listing. It validates t
     },
     `## How you detect a weak boundary
 
-When you review someone's TEE design, or your own, these five checks find most of the weak spots:
+When you review a TEE design, yours or someone else's, work through these five checks:
 
 - List every entry point, using the linker map or the import library. Does each one have an owner, a purpose and a review record?
 - Inspect the NSC region in the secure image's disassembly. It should contain veneers and nothing else.
@@ -488,21 +488,21 @@ Finally, state what you would look up in the chip manual before committing to th
         {
           title: 'Arm: Armv8-M Architecture Reference Manual (DDI 0553)',
           url: 'https://developer.arm.com/documentation/ddi0553/latest',
-          note: 'Authoritative for security states, attribution, gateway and return behaviour',
+          note: 'The authority on security states, attribution, and gateway and return behaviour',
         },
         {
           title: 'Arm: TrustZone technology for Armv8-M Architecture',
           url: 'https://developer.arm.com/documentation/100690/latest',
-          note: 'Concept-level introduction',
+          note: 'An introduction that stays at the level of concepts',
         },
         {
           title:
             'Arm C Language Extensions, including the Armv8-M Security Extensions requirements on development tools (CMSE)',
           url: 'https://arm-software.github.io/acle/',
-          note: 'Entry and call attributes, arm_cmse.h address-range checks',
+          note: 'Defines the entry and call attributes and the address-range checks in arm_cmse.h',
         },
         { title: 'Trusted Firmware-M documentation', url: 'https://trustedfirmware-m.readthedocs.io/' },
-        { title: 'OP-TEE documentation', url: 'https://optee.readthedocs.io/', note: 'Trusted OS for Cortex-A' },
+        { title: 'OP-TEE documentation', url: 'https://optee.readthedocs.io/', note: 'The trusted OS for Cortex-A that this lesson mentions' },
         {
           title: 'RISC-V International: ISA manual (privileged architecture, PMP chapter)',
           url: 'https://github.com/riscv/riscv-isa-manual',
@@ -531,19 +531,19 @@ Finally, state what you would look up in the chip manual before committing to th
         {
           t: 'Nothing directly; any access faults',
           ok: true,
-          why: 'Security state is a separate axis from privilege. Privileged non-secure code is still non-secure, and attribution is checked against the state of the code making the access.',
+          why: `Security state is a separate axis from privilege. Privileged non-secure code is still non-secure, and attribution is checked against the state of the code that makes the access.`,
         },
         {
           t: 'Read it but not write it, because privilege grants read access everywhere',
-          why: "Privilege is evaluated within a world, by that world's MPU. It gives no rights over memory attributed to the other world.",
+          why: `Privilege is evaluated inside a world, by that world's MPU. It gives code no rights over memory attributed to the other world.`,
         },
         {
           t: 'Access it freely once it reprograms the SAU, because the kernel is privileged',
-          why: 'The attribution unit is configurable only from the Secure state. Non-secure code, privileged or not, cannot change the map.',
+          why: `The attribution unit can only be configured from the Secure state. Non-secure code can't change the map, whether it's privileged or not.`,
         },
         {
           t: 'Access it only while interrupts are disabled, because the check runs in an exception',
-          why: 'Attribution is checked on every access by hardware, with no dependence on interrupt masking.',
+          why: `The hardware checks attribution on every access. Whether interrupts are masked has no effect on that check.`,
         },
       ],
     },
@@ -554,19 +554,19 @@ Finally, state what you would look up in the chip manual before committing to th
         {
           t: 'Entry from non-secure code must land on a gateway instruction in NSC memory',
           ok: true,
-          why: 'Any other secure destination raises a fault. The set of gateways is therefore the complete list of ways in.',
+          why: `A branch to any other secure destination raises a fault. So the set of gateways is the complete list of ways in.`,
         },
         {
           t: "The secure function's address is hidden from the non-secure linker, so it cannot be found",
-          why: 'Addresses are not secrets; they can be guessed or learned from a firmware image. The protection has to hold when the address is known.',
+          why: `Addresses aren't secrets. An attacker can guess them or learn them from a firmware image. The protection has to hold when the address is known.`,
         },
         {
           t: 'The non-secure MPU marks all secure addresses as execute-never by default',
-          why: "The non-secure MPU is under the control of non-secure privileged code, which the design does not trust. The rule is enforced by the processor's security-state logic.",
+          why: `The non-secure MPU is controlled by non-secure privileged code, and the design doesn't trust that code. The rule is enforced by the processor's security-state logic.`,
         },
         {
           t: 'Secure functions verify the return address before doing any work, in software',
-          why: 'A software check inside the function would be exactly what a mid-function jump skips. The enforcement happens in hardware at the branch.',
+          why: `A software check inside the function is exactly the kind of thing a jump into the middle would skip. The enforcement happens in hardware, at the branch.`,
         },
       ],
     },
@@ -577,19 +577,19 @@ Finally, state what you would look up in the chip manual before committing to th
         {
           t: 'The TLS record parser handling data from the network',
           ok: true,
-          why: 'It is large and processes hostile input. Placing it inside puts the most exposed code next to the keys; the secure side should perform only the private-key operation the handshake needs.',
+          why: `It's large, and it processes hostile input. If you place it inside, you've put the most exposed code next to the keys. The secure side should perform only the private-key operation that the handshake needs.`,
         },
         {
           t: 'The routine that verifies an update image before it is installed',
-          why: 'If the normal world could bypass verification, a compromise would persist across reboots. This check has to survive that compromise.',
+          why: `If the normal world could bypass verification, a compromise would persist across reboots. So this check has to survive a normal-world compromise.`,
         },
         {
           t: 'The anti-rollback counter and its update logic',
-          why: 'A normal world able to lower the counter could reinstall an old vulnerable image, so the counter needs the same protection as verification.',
+          why: `If the normal world could lower the counter, it could reinstall an old vulnerable image. So the counter needs the same protection as verification.`,
         },
         {
           t: 'The code that measures the non-secure image and signs an attestation report',
-          why: 'A report generated by the software it describes could be forged by that software after compromise. It must be produced from outside.',
+          why: `Suppose the report were generated by the software it describes. Once that software is compromised, it could forge the report. So the report must be produced from outside it.`,
         },
       ],
     },
@@ -610,19 +610,19 @@ get_pubkey_entry(uint32_t slot, uint8_t *out, const uint32_t *out_len)
         {
           t: 'The length is fetched three times and may differ; C can read past the 64-byte key',
           ok: true,
-          why: 'Lines A, B and C each re-read non-secure memory. Raising the value before C copies secure bytes beyond the public key to the caller. Read once into a local and copy exactly 64.',
+          why: `Lines A, B and C each read non-secure memory again. If the caller raises the value before C runs, the copy carries secure bytes beyond the public key out to the caller. The fix is to read the length once into a local and copy exactly 64 bytes.`,
         },
         {
           t: 'A public key is being returned, and secure code must never output key material',
-          why: 'Public keys are meant to be distributed. The question is how many bytes leave and from where, not that this value leaves.',
+          why: `Public keys are meant to be distributed, so there's no harm in this value leaving. What you should look at is how many bytes leave, and where they come from.`,
         },
         {
           t: 'Line A checks `out` before line B checks the minimum, and the order makes the range check void',
-          why: 'Either order would be fine if both used the same stable value. The defect is that the value can change between uses.',
+          why: `Either order would be fine if both checks used the same stable value. So the order isn't the defect. Ask instead whether the value is stable.`,
         },
         {
           t: '`out_len` is `const`, so the compiler caches the first read and the checks are skipped',
-          why: "`const` forbids writes through this pointer in this function. It promises nothing about the memory staying constant, and the caller's world can change it at any time.",
+          why: "`const` forbids writes through this pointer in this function, and that is all it does. It promises nothing about the memory staying constant, and the caller's world can change that memory at any time.",
         },
       ],
     },
@@ -633,19 +633,19 @@ get_pubkey_entry(uint32_t slot, uint8_t *out, const uint32_t *out_len)
         {
           t: 'The key can leak through timing measured from the normal world',
           ok: true,
-          why: 'Isolation controls access to memory, not observation of duration. The caller can time each request precisely, so the service needs constant-time code.',
+          why: `Isolation controls who can access memory. It doesn't stop anyone observing how long something takes. The caller can time each request precisely, so the service needs constant-time code.`,
         },
         {
           t: 'Nothing, because the timer is a non-secure peripheral and cannot observe secure execution',
-          why: 'The timer keeps counting while secure code runs. Reading it before and after a call measures the call.',
+          why: `The timer keeps counting while secure code runs. If you read it before a call and again after, you've measured the call.`,
         },
         {
           t: 'Nothing, because the processor clears registers on return and that removes all leakage',
-          why: 'Register clearing removes leftover values. Elapsed time is not held in a register that could be cleared.',
+          why: `Clearing registers removes leftover values. Elapsed time isn't held in a register, so there's nothing to clear.`,
         },
         {
           t: 'The attacker needs an oscilloscope first, because timing channels are physical attacks',
-          why: 'Timing needs only a clock and the ability to trigger the operation, both of which on-chip software has.',
+          why: `To measure timing you need only a clock and a way to trigger the operation. Software running on the chip has both.`,
         },
       ],
     },
@@ -656,19 +656,19 @@ get_pubkey_entry(uint32_t slot, uint8_t *out, const uint32_t *out_len)
         {
           t: 'The RTOS kernel must leave the top privilege level and run behind PMP',
           ok: true,
-          why: 'There is one privilege ladder, and the monitor needs its highest rung. On Armv8-M the non-secure kernel keeps its privileged mode inside its own world.',
+          why: `RISC-V has one privilege ladder, and the monitor needs the highest rung on it. On Armv8-M, the non-secure kernel keeps its privileged mode inside its own world.`,
         },
         {
           t: 'PMP entries protect only flash, so RAM-held keys need an external secure element',
-          why: 'A PMP entry covers an address range with read, write and execute permissions, whatever memory type is mapped there.',
+          why: `A PMP entry covers an address range and sets read, write and execute permissions for it. It doesn't matter what type of memory is mapped there.`,
         },
         {
           t: 'RISC-V has no trap mechanism, so the worlds must communicate through shared memory only',
-          why: 'Environment calls, interrupts and exceptions all trap to a handler in a higher mode. That trap is how a request reaches the monitor.',
+          why: `Environment calls, interrupts and exceptions all trap to a handler in a higher mode. That trap is how a request reaches the monitor.`,
         },
         {
           t: 'PMP rules are fixed in silicon by the chip vendor and cannot be set by boot code',
-          why: 'PMP is programmed by machine-mode software through control and status registers; locking an entry is a software choice made at boot.',
+          why: `Machine-mode software programs PMP through control and status registers. Locking an entry is a choice that software makes at boot.`,
         },
       ],
     },
@@ -679,19 +679,19 @@ get_pubkey_entry(uint32_t slot, uint8_t *out, const uint32_t *out_len)
         {
           t: 'Defeated: the service performs the access the hardware forbids',
           ok: true,
-          why: 'Validating `out` does not help when the purpose of the function is to copy secure memory out. The list of services is part of the boundary.',
+          why: 'Validating `out` does not help when the whole purpose of the function is to copy secure memory out. The list of services is part of the boundary.',
         },
         {
           t: 'Intact, because all arguments are validated and that is what the boundary requires',
-          why: 'Argument checks stop a service being abused beyond its purpose. Here the purpose itself is the leak.',
+          why: `Argument checks stop a service from being abused beyond its purpose. Now think about what this service's purpose is.`,
         },
         {
           t: 'Intact, because only code that knows the function exists can call it',
-          why: 'Entry points are listed in the import library and visible in the image. Obscurity of a name is not a control.',
+          why: `Entry points are listed in the import library, and they're visible in the image. Keeping a name obscure is not a control.`,
         },
         {
           t: 'Weakened only for the address range the factory used, since other addresses were never tested',
-          why: 'The function takes any address the caller supplies. What the factory happened to request does not limit what it will serve.',
+          why: `The function takes any address the caller supplies. What the factory happened to request doesn't limit what it will serve.`,
         },
       ],
     },

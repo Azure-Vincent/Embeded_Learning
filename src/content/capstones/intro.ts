@@ -72,41 +72,43 @@ A capstone is under-specified on purpose, so that *turning the brief into someth
     {
       t: 'callout',
       kind: 'why',
-      md: `**Why a method is needed as well as effort.** Teams that lose at eCTF and projects that stall in industry rarely lack skill. They lack a loop: a written requirement, the smallest change that moves toward it, and a test that says whether the change worked. Without that loop there is no way to tell progress from activity, or to decide when the work is done.`,
+      md: `**Why you need a method as well as effort.** Teams that lose at eCTF and projects that stall in industry rarely lack skill. What they lack is a loop with three parts: a written requirement, the smallest change that moves toward it, and a test that says whether the change worked. Without that loop you can't tell progress from activity, and you can't decide when the work is done.`,
     },
 
-    `## The method
+    `## The five steps of the method
 
-Five steps. The first three produce paper, and they come before any firmware.
+There are five steps. The first three produce paper, and they come before you write any firmware.
 
-1. **Requirements.** Turn the brief into a numbered list of statements that are each *testable*. "Fast" is not a requirement; "responds to a button within 50 ms" is. Split them into **functional** requirements (what it must do) and, where the brief has an adversary, **security** requirements (what an attacker must *not* be able to do). A security requirement is easiest to test when it is written as "an attacker who can *X* cannot *Y*". Competition specifications often state a property instead ("the device releases the record only with the correct PIN"); before you can test such a line you have to rewrite it in the attacker form, using the adversary the brief describes.
-2. **Design and budgets.** A block diagram, a pin budget, a task/timing budget, a memory budget. You are deciding where every signal, every CPU-millisecond and every byte of RAM goes. Most integration failures are a budget you never wrote down: two peripherals wanting the same pin, two tasks wanting the same lock, an ISR that overruns its deadline.
-3. **Test plan.** For every requirement, one row: the procedure a tester follows, and the observation that counts as a pass. Write it *now*, before the build. If you cannot write the row, the requirement is not testable yet, or the design gives you no way to observe it (no log line, no test pin), and both are far cheaper to fix on paper.
-4. **Build in milestones.** Build the riskiest, most uncertain piece first as a thin slice that actually runs, then grow it. "Read one sensor and print it, then add the bus, then the display" beats "wire everything and flash once". Each milestone ends by running the test-plan rows it has made runnable.
-5. **Verify and document.** Run every row and record the result with its evidence (a log excerpt, a capture, a photo), including the failures. Fix, then re-run *all* rows, not only the one that failed. Then write down what you built and why: the diagram, the decisions, the results. In a competition the documentation is part of the score; in a job it is the difference between a device and a liability.
+1. **Requirements.** Turn the brief into a numbered list of statements, each of which is *testable*, meaning a test could show it to be false. "Fast" is not a requirement. "Responds to a button within 50 ms" is. Split the list into two kinds. **Functional** requirements say what the system must do. Where the brief has an adversary, **security** requirements say what an attacker must *not* be able to do. A security requirement is easiest to test when you write it as "an attacker who can *X* cannot *Y*". Competition specifications often state a property instead ("the device releases the record only with the correct PIN"). Before you can test a line like that, you have to rewrite it in the attacker form, using the adversary the brief describes.
+2. **Design and budgets.** Draw a block diagram, then write a pin budget, a task/timing budget and a memory budget. A **budget** here is a written allocation: you're deciding where every signal, every CPU-millisecond and every byte of RAM goes. Most integration failures turn out to be a budget you never wrote down: two peripherals wanting the same pin, two tasks wanting the same lock, an ISR that overruns its deadline.
+3. **Test plan.** For every requirement, write one row: the procedure a tester follows, and the observation that counts as a pass. Write it *now*, before the build. If you can't write the row, then either the requirement isn't testable yet, or the design gives you no way to observe it (no log line, no test pin). Both are far cheaper to fix on paper.
+4. **Build in milestones.** Build the riskiest, most uncertain piece first, as a thin slice that actually runs, and then grow it. "Read one sensor and print it, then add the bus, then the display" beats "wire everything and flash once". Each **milestone** ends with you running the test-plan rows it has made runnable.
+5. **Verify and document.** Run every row and record the result with its evidence (a log excerpt, a capture, a photo), and include the failures. Fix what failed, then re-run *all* the rows, not only the one that failed. Then write down what you built and why: the diagram, the decisions, the results. In a competition the documentation is part of the score. In a job it's the difference between a device and a liability.
 
-The steps are a loop, not a waterfall. A measurement in step 4 will change a number in step 1; when it does, change the requirement on paper first, with the reason, and then the code.`,
+Don't read the steps as a one-way sequence. They form a loop. A measurement in step 4 will change a number in step 1, and when it does, change the requirement on paper first, with the reason, and then change the code.`,
 
     {
       t: 'callout',
       kind: 'note',
-      md: `In the skills matrix, every capstone exercises the **competition** skill "turn an open brief into requirements, milestones and a test plan", and each adds skills of its own from the hardware, programming and security work you have already done. The rubric of each capstone lists the evidence it expects for each.`,
+      md: `Here's how this shows up in the skills matrix. Every capstone exercises the **competition** skill "turn an open brief into requirements, milestones and a test plan". Each one also adds skills of its own, drawn from the hardware, programming and security work you've already done. The rubric of each capstone lists the evidence it expects for each skill.`,
     },
 
     `## Worked example: a night light, start to finish
 
-This example takes a miniature project through all five steps. The brief: *"An LED that comes on when it gets dark, with a button to force it on."* The numbers below are illustrative. Nobody built this for the course; the example shows the shape of each artefact.
+Let's take a miniature project through all five steps so you can see what each one produces. The brief is: *"An LED that comes on when it gets dark, with a button to force it on."*
 
-**Step 1: requirements.** Four statements, each with something a tester can observe.
+The numbers below are illustrative. Nobody built this for the course. The example is here to show you the shape of each artefact.
+
+**Step 1: requirements.** We end up with four statements, each with something a tester can observe.
 
 - **FR-1:** with the light sensor covered, the LED is on within 1 s; with it uncovered under room lighting, the LED is off within 1 s.
 - **FR-2:** at any steady light level, the LED does not flicker: it changes state at most once in 10 s.
 - **FR-3:** each button press toggles "forced on", exactly once per press.
 - **FR-4:** from reset until the first sensor reading has been taken, the LED is off.
 
-Writing the requirements exposed two gaps in the brief. "When it gets dark" needed a definition (covered against room lighting). FR-2 did not appear in the brief at all; it came from asking "what would make this device annoying?", and it dictates the decision rule in step 2.
+Writing these down exposed two gaps in the brief. First, "when it gets dark" needed a definition, and we chose one: covered, compared against room lighting. Second, FR-2 didn't appear in the brief at all. It came from asking "what would make this device annoying?", and it dictates the decision rule you'll see in step 2.
 
-**Step 2: design and budgets.**
+**Step 2: design and budgets.** Here is the block diagram in text form, followed by the pin budget, the timing budget and the decision rule.
 
 \`\`\`text
  light sensor (LDR + resistor divider) --> ADC1 input
@@ -127,9 +129,9 @@ Writing the requirements exposed two gaps in the brief. "When it gets dark" need
  The two thresholds are unknown until the sensor has been measured.
 \`\`\`
 
-The design step ended with a named unknown: the two threshold values. Measuring them is therefore the first milestone.
+Notice how the design step ended: with a named unknown, the two threshold values. Nothing else can be finished until we know them, so measuring them becomes the first milestone.
 
-**Step 3: test plan**, written before any code.
+**Step 3: test plan**, written before any code. There's one row for each requirement.
 
 | Test | For | Procedure | Pass if |
 |---|---|---|---|
@@ -138,15 +140,15 @@ The design step ended with a named unknown: the two threshold values. Measuring 
 | T3 | FR-3 | Press the button 20 times at ordinary speed, reading a toggle counter from the log | Counter reads exactly 20 |
 | T4 | FR-4 | In a dark room, press reset ten times while watching the LED | No flash before the first "reading" log line |
 
-Writing T2 and T3 changed the design: both need a **log line with a counter**, which the device itself does not need. A test plan written before the build finds this kind of missing observation point while it is still cheap to add.
+Writing T2 and T3 changed the design. Both tests need a **log line with a counter**, which the device itself has no use for. That's what a test plan written before the build is good at: it finds a missing observation point like this one while it's still cheap to add.
 
-**Step 4: build in milestones.**
+**Step 4: build in milestones.** There are three, with the most uncertain first.
 
-1. *Measure the sensor.* A ten-line program that prints the raw ADC reading twice a second. Record the readings covered and uncovered and choose the two thresholds between them, with a gap. This retires the biggest unknown, and until it is done no other code can be right.
-2. *LED follows the light*, using the decision rule. Now T1, T2 and T4 can be run. Run them.
-3. *Button override.* Now T3 can be run. Run all four.
+1. *Measure the sensor.* Write a ten-line program that prints the raw ADC reading twice a second. Record the readings with the sensor covered and uncovered, and choose the two thresholds between them, with a gap. This retires the biggest unknown. Until it's done, no other code can be right.
+2. *LED follows the light*, using the decision rule. T1, T2 and T4 can now be run, so run them.
+3. *Button override.* T3 can now be run. Run all four.
 
-**Step 5: verify and document.** Suppose the table comes back like this:
+**Step 5: verify and document.** Suppose the results table comes back like this:
 
 | Test | Result | Evidence |
 |---|---|---|
@@ -155,20 +157,24 @@ Writing T2 and T3 changed the design: both need a **log line with a counter**, w
 | T3 | **fail** | counter read 23 after 20 presses |
 | T4 | pass | ten resets, no flash |
 
-T3 failed. The fault was found by a test written before the code, before any user saw the device. Three extra toggles from 20 presses points at contact bounce, a single press being seen as several. The fix is to require the button to read pressed on two consecutive 10 ms polls before counting it. Then **all four** tests are run again, because the fix touched the loop every other requirement depends on. The write-up records the failed run as well as the passing one; a reader trusts a table more when it shows that a test is able to fail.
+T3 failed. That's the method working: the fault was found by a test written before the code, before any user saw the device.
+
+So what does the number tell us? Three extra toggles from 20 presses points at **contact bounce**, where a single press is seen as several. The fix is to require the button to read pressed on two consecutive 10 ms polls before counting it.
+
+Then we run **all four** tests again, because the fix touched the loop that every other requirement depends on. The write-up records the failed run as well as the passing one. A reader trusts a table more when it shows that a test is able to fail.
 
 The whole project fits on two pages: four requirements, one diagram with budgets, four test rows, three milestones, one results table. A capstone is the same five artefacts, larger.`,
 
-    `## How this appears in practice
+    `## What a testable requirement looks like
 
-A requirement is only useful if a test can fail it. Compare two ways of writing the same intent:
+A requirement is only useful if a test can fail it. To see the difference, compare two ways of writing the same intent:
 
 | Vague | Testable |
 |---|---|
 | "The display updates quickly." | "FR-3: the displayed temperature is never more than 1 s behind the sensor; verified by stepping the sensor and timing the screen." |
 | "Updates are secure." | "SR-1: an image not signed by the deployment key is rejected before any byte of it runs; verified by flashing a tampered image and observing the old firmware still boots." |
 
-The right-hand column states what to build *and* how completion is decided. The left-hand column states neither, so a project specified that way has no defined end.`,
+The right-hand column tells you what to build *and* how you'll decide it's complete. The left-hand column tells you neither, so a project specified that way has no defined end.`,
 
     {
       t: 'predict',
@@ -176,60 +182,64 @@ The right-hand column states what to build *and* how completion is decided. The 
       choices: [
         {
           t: 'The lock must be secure against attackers with physical or radio access, for the life of the product.',
-          why: 'This names no attacker capability and no forbidden outcome, so no test can ever fail it. It restates the brief without making it testable.',
+          why: `Ask what a tester would do with this. It names no attacker capability and no forbidden outcome, so no test can ever fail it. It restates the brief without making it testable.`,
         },
         {
           t: 'An attacker who records the radio unlock message and replays it later cannot open the lock.',
-          why: 'Correct: it names a specific attacker capability (record and replay) and a specific forbidden outcome (lock opens), so a tester can capture a message, replay it, and watch whether the lock stays shut.',
+          why: `Correct. It names a specific attacker capability (record and replay) and a specific forbidden outcome (the lock opens). That gives a tester something to do: capture a message, replay it, and watch whether the lock stays shut.`,
           ok: true,
         },
         {
           t: 'The firmware must protect every unlock message with strong, standard cryptography and a 256-bit key.',
-          why: 'A mechanism is not a requirement. Strong crypto used wrongly still fails; and nothing here tells a tester what to try or what counts as a pass.',
+          why: `This describes a mechanism, and a mechanism isn't a requirement. Strong crypto used wrongly still fails, and nothing here tells a tester what to try or what counts as a pass.`,
         },
         {
           t: 'The lock must take a skilled person a long time to open without the proper credentials.',
-          why: '"Skilled" and "a long time" are not measurable, and no specific action is named, so two testers would disagree about whether it passed.',
+          why: `You can't measure "skilled" or "a long time", and no specific action is named, so two testers would disagree about whether it passed.`,
         },
       ],
-      reveal: `A security requirement names an attacker capability and the outcome it must not achieve. "An attacker who can record-and-replay cannot open the lock" is testable: capture, replay, observe. That single sentence also tells you what to build — a freshness mechanism such as a counter or nonce — which is how good requirements drive the design.`,
+      reveal: `A security requirement names an attacker capability and the outcome that capability must not achieve. "An attacker who can record-and-replay cannot open the lock" is testable, because you can capture a message, replay it and observe what the lock does.
+
+That one sentence also tells you what to build: a freshness mechanism such as a counter or nonce, so that an old message is recognised as old. This is how a good requirement drives the design.`,
     },
 
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**The most common capstone failure:** building bottom-up with no requirements, then writing the requirements afterward to match whatever you built. You end up unable to say what "working" means, you demo the happy path only, and the first adversarial or edge input breaks it. Write the testable list *first*, even a rough one. It can change as you learn, but the build should follow it.`,
+      md: `**The most common capstone failure** is building bottom-up with no requirements, then writing the requirements afterwards to match whatever you built. Here's where that leaves you: you can't say what "working" means, you demo only the happy path (the one sequence of inputs you built toward), and the first adversarial or edge input breaks it. Write the testable list *first*, even a rough one. It can change as you learn, but the build should follow it.`,
     },
 
     {
       t: 'callout',
       kind: 'decision',
-      md: `**Why milestones, not one big flash.** The alternative is to wire every peripheral and write all the firmware before the first run. That leaves the riskiest unknown (for example "will the I2C sensor and the SPI display coexist on this board?") unanswered until hour forty, inside a full application that then has to be bisected. A 20-line program can answer it in hour one. Each milestone retires one risk, and the most uncertain ones go first.`,
+      md: `**Why milestones, and not one big flash.** The alternative is to wire every peripheral and write all the firmware before the first run. Think about what that does to your riskiest unknown, for example "will the I2C sensor and the SPI display coexist on this board?". It stays unanswered until hour forty, and by then it's buried inside a full application that you have to bisect to find the fault. A 20-line program can answer the same question in hour one. Each milestone retires one risk, and the most uncertain ones go first.`,
     },
 
     {
       t: 'exercise',
       prompt: `Take this brief: *"A battery sensor node that samples a temperature probe and sends readings to a base station; it should last a long time on one battery and not lose data if the link drops."* Write **four** numbered, testable requirements. At least one must be a reliability/availability requirement, and name the test for each.`,
       hints: [
-        'Each requirement should contain a number or a yes/no observable outcome. If you cannot imagine the measurement, it is not testable yet.',
-        'Turn "last a long time" into an average-current or runtime figure you could measure with a meter or a coulomb counter. Turn "not lose data" into behaviour on a dropped link (buffer and retry, acknowledge, sequence numbers).',
-        'For each requirement write "verified by …": the action a tester performs and the observation that passes.',
+        `Each requirement should contain a number or an outcome you can observe as yes or no. If you can't picture the measurement, the requirement isn't testable yet.`,
+        `Turn "last a long time" into an average-current or runtime figure you could measure with a meter or a coulomb counter. Turn "not lose data" into what the node does when the link drops (buffer and retry, acknowledge, sequence numbers).`,
+        `For each requirement, write "verified by …" and then the action a tester performs and the observation that passes.`,
       ],
-      solution: `There is no single right list; a strong answer looks like this.
+      solution: `There's no single right list. A strong answer looks like this.
 
 - **FR-1:** the node reports a temperature at least once every 60 s. *Verified by:* log timestamps at the base station over 10 minutes; no gap exceeds 60 s.
-- **FR-2:** average current draw in steady state is below a stated budget (you set the number from the battery capacity and target runtime, e.g. "< 200 µA average for 6 months on 1000 mAh"). *Verified by:* measure average current with a meter or coulomb counter over a full duty cycle.
-- **RR-1 (reliability):** if the link drops, no reading is lost; the node buffers readings and the base station receives every sequence number once the link returns. *Verified by:* disconnect the base station for 2 minutes, reconnect, and check the received sequence numbers have no gaps and no duplicates.
-- **RR-2 (reliability):** a corrupted frame is detected and never shown as data. *Verified by:* inject a bit error on the line and confirm the base station rejects the frame rather than displaying garbage.
+- **FR-2:** average current draw in steady state is below a stated budget. You set the number from the battery capacity and target runtime, for example "< 200 µA average for 6 months on 1000 mAh". *Verified by:* measure average current with a meter or coulomb counter over a full duty cycle.
+- **RR-1 (reliability):** if the link drops, no reading is lost. The node buffers readings, and the base station receives every sequence number once the link returns. *Verified by:* disconnect the base station for 2 minutes, reconnect, and check that the received sequence numbers have no gaps and no duplicates.
+- **RR-2 (reliability):** a corrupted frame is detected and never shown as data. *Verified by:* inject a bit error on the line and confirm that the base station rejects the frame and doesn't display garbage.
 
-Notice each one tells you something to build (a timer, a low-power mode, a buffer with sequence numbers, a CRC) and exactly how a tester decides pass or fail.`,
+Look at what each one gives you. It tells you something to build (a timer, a low-power mode, a buffer with sequence numbers, a CRC), and it tells a tester exactly how to decide pass or fail.`,
     },
 
-    `## Transfer: a harder brief
+    `## Trying step 1 on a harder brief
 
-A compressed competition brief has this shape: *"A multi-device system. A controller and several peripherals. The controller must boot only firmware signed by the deployment key, must authenticate each peripheral before trusting it, and must keep per-peripheral secrets even if one peripheral is removed and read out. Provide a threat model and automated tests."*
+Now try the first step on something closer to a competition. A compressed competition brief has this shape: *"A multi-device system. A controller and several peripherals. The controller must boot only firmware signed by the deployment key, must authenticate each peripheral before trusting it, and must keep per-peripheral secrets even if one peripheral is removed and read out. Provide a threat model and automated tests."*
 
-Apply step 1 only, without designing anything yet. Separate the functional requirements (boot, enumerate peripherals, run the application) from the security requirements, and write each security requirement as "an attacker who can *X* cannot *Y*". The paragraph contains three or four adversaries: someone who can supply firmware, someone who can impersonate a peripheral, someone who can physically take a peripheral away. Capstone 6 uses this brief and starts with this list.`,
+Apply step 1 only. Don't design anything yet. Separate the functional requirements (boot, enumerate peripherals, run the application) from the security requirements, and write each security requirement as "an attacker who can *X* cannot *Y*".
+
+To find the X in each one, look for the adversaries. The paragraph contains three or four: someone who can supply firmware, someone who can impersonate a peripheral, someone who can physically take a peripheral away. Capstone 6 uses this brief and starts with this list.`,
   ],
   quiz: [
     {

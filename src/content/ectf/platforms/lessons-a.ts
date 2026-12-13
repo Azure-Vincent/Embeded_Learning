@@ -8,34 +8,44 @@ const history: Lesson = {
   title: 'What MITRE eCTF is and how its hardware has changed',
   minutes: 35,
   summary:
-    'Ten years of reference designs, six processor families. The platform is a variable; the year’s rules are the authority.',
+    'Ten years of reference designs used six processor families. Treat the platform as a variable, and treat the year’s rules as the authority.',
   skills: ['ectf-plat-year-map'],
   blocks: [
-    `## Why the competition platform cannot be assumed in advance
+    `## Why you can't assume the competition platform in advance
 
-MITRE's eCTF does not use a fixed microcontroller. Across the reference designs for 2017 to 2026 the vendor, the core, the compiler and the way code reaches the board have all changed, sometimes from one year to the next. Preparation done before a kit arrives therefore transfers only in part.
+If you want to prepare for eCTF before your kit arrives, the first question is which chip to study. The answer is that you can't know. MITRE's eCTF doesn't use a fixed microcontroller. Across the reference designs for 2017 to 2026, the vendor, the core, the compiler and the way code reaches the board have all changed, sometimes from one year to the next.
 
-Chip-specific knowledge, such as the address of the UART register on one part, its flash base or its SDK's quirks, is lost when the platform changes. The method of finding the memory map, boot flow and flashing procedure of any chip from its primary documents carries over to the next platform. This lesson sets out the year-by-year evidence for that from the reference repositories and the rules pages.`,
+So preparation you do before a kit arrives transfers only in part, and it helps to know which part.
+
+Chip-specific knowledge is the part you lose when the platform changes: the address of the UART register on one part, its flash base, the quirks of its SDK. What carries over to the next platform is the method: how to find the memory map, the boot flow and the flashing procedure of any chip from its primary documents.
+
+This lesson sets out the year-by-year evidence for that claim, taken from the reference repositories and the rules pages.`,
 
     `## What eCTF is
 
-MITRE's Embedded Capture the Flag (eCTF) is a competition in which teams are given a functional specification, a set of security requirements and an **insecure reference design** that meets the functional requirements but not the security ones. Teams first build their own secure design on the specified hardware, and later attack other teams' designs. That design-then-attack shape is visible in the public repositories: each year MITRE publishes an "insecure example" repository, and from 2024 the READMEs refer to a MITRE-provided bootloader used during the design phase${src('2024 README', S.y2024readme)}.
+MITRE's Embedded Capture the Flag (eCTF) is a competition with two phases. At the start, your team is given three things: a functional specification, a set of security requirements, and an **insecure reference design**. The reference design is a working example that meets the functional requirements and does not meet the security ones.
 
-Two things this course cannot give you, and says so:
+In the first phase you build your own secure design on the specified hardware. Later, you attack the other teams' designs.
 
-- The **authoritative wording** of a year's rules, scoring and security requirements. Those live on MITRE's rules site, [rules.ectf.mitre.org](${S.rules}), which hosts 2026 and — marked "archived past competition, for reference only" — 2024 and 2025. This track summarises what those pages say and links them; when a summary and the page differ, the page wins. No rules site was found for 2017–2023.
-- Anything official. The exercises and scenarios in this track are written for this course. They copy the *shape* of eCTF work, not its content.`,
+You can see that design-then-attack shape in the public repositories. Each year MITRE publishes an "insecure example" repository, and from 2024 the READMEs refer to a MITRE-provided bootloader used during the design phase${src('2024 README', S.y2024readme)}.
+
+There are two things this course can't give you, and you should know what they are:
+
+- The **authoritative wording** of a year's rules, scoring and security requirements. Those live on MITRE's rules site, [rules.ectf.mitre.org](${S.rules}), which hosts 2026 and also 2024 and 2025, both marked "archived past competition, for reference only". This track summarises what those pages say and links them. When a summary and the page differ, the page wins. No rules site was found for 2017 to 2023.
+- Anything official. The exercises and scenarios in this track are written for this course. They copy the *shape* of eCTF work and none of its content.`,
 
     {
       t: 'callout',
       kind: 'warn',
       title: 'The repositories are not where you might guess',
-      md: `MITRE's public reference designs for 2016–2025 are under [github.com/mitre-cyber-academy](${S.mcaOrg}). The 2026 reference design is under [github.com/ectfmitre](${S.y2026}). The account \`github.com/ectf\` is **not** MITRE's: it is an unrelated account with a single 2016 repository${src('account page', S.notEctf, 'MITRE org repository list', S.mcaRepos)}. Cloning the wrong repository is a cheap mistake to make and an expensive one to discover late.`,
+      md: `MITRE's public reference designs for 2016 to 2025 are under [github.com/mitre-cyber-academy](${S.mcaOrg}). The 2026 reference design is under [github.com/ectfmitre](${S.y2026}).
+
+The account \`github.com/ectf\` is **not** MITRE's. It is an unrelated account with a single 2016 repository${src('account page', S.notEctf, 'MITRE org repository list', S.mcaRepos)}. Cloning the wrong repository is a cheap mistake to make and an expensive one to discover late.`,
     },
 
     `## Year by year, from the reference repositories
 
-Every row below comes from a file in that year's reference repository (README, Makefile, project file or linker script). "Theme" is the wording the repository itself uses; where a README does not give an official theme name, the cell says what the system *is* rather than inventing a title.
+Here is the evidence. Every row below comes from a file in that year's reference repository (README, Makefile, project file or linker script). "Theme" is the wording the repository itself uses. Where a README doesn't give an official theme name, the cell says what the system *is*, because inventing a title would be worse than leaving it plain.
 
 | Year | System in the reference design | MCU / board | Build and flash tooling | Repository |
 |---|---|---|---|---|
@@ -44,85 +54,93 @@ Every row below comes from a file in that year's reference repository (README, M
 | 2019 | Game-console-like system ("MES" in the repo): U-Boot stage, game loader, Linux kernel and filesystem | Digilent Arty Z7 (Xilinx Zynq), boots from SD card | Vagrant VM, Xilinx PetaLinux, Vivado hardware project, \`bootgen\` | [2019](${S.y2019}), [hardware](${S.y2019hw}) |
 | 2020 | Audio DRM player: Linux-side \`miPod\` driver plus a DRM module on a soft-core MicroBlaze in the FPGA | Digilent Cora Z7-07S (Xilinx Zynq), boots from SD card | Vagrant VM, Vivado board files, \`bootgen\` | [2020](${S.y2020}) |
 | 2021 | Secure Common Embedded Wireless Link (SCEWL): bus controller, CPU running user code, SSS, radio emulator | **Emulated** in the reference design: Stellaris \`lm3s6965\` under \`qemu-system-arm\` | Docker, QEMU, root Makefile | [2021](${S.y2021}) |
-| 2022 | Secure Avionics Flight Firmware Installation Routine (SAFFIRe): bootloader installing protected firmware and configuration | TI Tiva C \`TM4C123GH6PM\`; emulated (custom QEMU image) and physical modes — physical was "not supported in the initial code release" | Docker, custom QEMU, Code Composer Studio for the physical MCU, PySerial | [2022](${S.y2022}) |
+| 2022 | Secure Avionics Flight Firmware Installation Routine (SAFFIRe): bootloader installing protected firmware and configuration | TI Tiva C \`TM4C123GH6PM\`; emulated (custom QEMU image) and physical modes, where physical was "not supported in the initial code release" | Docker, custom QEMU, Code Composer Studio for the physical MCU, PySerial | [2022](${S.y2022}) |
 | 2023 | Protected Automotive Remote Entry Device (PARED): car and key-fob firmware | TI TM4C123G LaunchPad Evaluation Kit (\`TM4C123GH6PM\`) | Docker, Python 3.7+, Stellaris ICDI drivers, TI UniFlash; OpenOCD and the Arm GNU toolchain recommended | [2023](${S.y2023}) |
 | 2024 | "MISC" system protecting a medical device from supply-chain attacks: one Application Processor and two Components on I2C | Three Analog Devices **MAX78000FTHR** boards on MITRE's eCTF breakout board (\`BOARD=FTHR_RevA\`) | **Nix** shell + **Poetry**; MSDK tag \`v2023_06\`; MITRE eCTF bootloader for flashing | [2024](${S.y2024}) |
 | 2025 | Satellite TV System: a Decoder that decodes frames for subscribed channels | One **MAX78000FTHR** (\`BOARD=FTHR_RevA\`) | **Docker** + pip/venv; MSDK tag \`v2024_02\`; MITRE eCTF bootloader | [2025](${S.y2025}) |
 | 2026 | Hardware Security Module (HSM): permissioned file storage and transfer, with group permissions and a PIN | Texas Instruments **MSPM0L2228** on the custom **MSP-LITO-L2228** board, with an external XDS110 probe | **Docker** with TI MSPM0 SDK and **TI Arm Clang**; \`uv\` for the tools; TI **UniFlash** to install the MITRE bootloader | [2026](${S.y2026}) |
 
-Sources per year: 2017${src('README', S.y2017readme, 'bootloader Makefile', S.y2017make)}; 2018${src('README', S.y2018readme, 'CARD project file', S.y2018proj)}; 2019${src('README', S.y2019readme)}; 2020${src('README', S.y2020readme)}; 2021${src('README', S.y2021readme, 'controller README', S.y2021ctrl)}; 2022${src('README', S.y2022readme, 'bootloader Makefile', S.y2022make)}; 2023${src('README', S.y2023readme, 'tools README', S.y2023tools, 'car Makefile', S.y2023make)}; 2024${src('README', S.y2024readme, 'shell.nix', S.y2024nix)}; 2025${src('README', S.y2025readme, 'Dockerfile', S.y2025docker)}; 2026${src('README', S.y2026readme, 'Dockerfile', S.y2026docker, 'firmware Makefile', S.y2026make)}. Board names for 2024–2026 are from the rules pages${src('2024 architecture', S.r24arch, '2025 board', S.r25board, '2026 board', S.r26board)}.`,
+Here are the sources for each year: 2017${src('README', S.y2017readme, 'bootloader Makefile', S.y2017make)}; 2018${src('README', S.y2018readme, 'CARD project file', S.y2018proj)}; 2019${src('README', S.y2019readme)}; 2020${src('README', S.y2020readme)}; 2021${src('README', S.y2021readme, 'controller README', S.y2021ctrl)}; 2022${src('README', S.y2022readme, 'bootloader Makefile', S.y2022make)}; 2023${src('README', S.y2023readme, 'tools README', S.y2023tools, 'car Makefile', S.y2023make)}; 2024${src('README', S.y2024readme, 'shell.nix', S.y2024nix)}; 2025${src('README', S.y2025readme, 'Dockerfile', S.y2025docker)}; 2026${src('README', S.y2026readme, 'Dockerfile', S.y2026docker, 'firmware Makefile', S.y2026make)}. The board names for 2024 to 2026 are from the rules pages${src('2024 architecture', S.r24arch, '2025 board', S.r25board, '2026 board', S.r26board)}.`,
 
     {
       t: 'callout',
       kind: 'note',
       title: 'What this table does not claim',
-      md: `- The READMEs for 2017 and 2018 do not state an official theme name, and the 2019 README does not expand "MES". Those cells describe the system, nothing more.
-- For 2024–2026 the board names come from the rules pages, not the repositories: a repository proves the MCU (a compiler define, a board support package), never the board in the box. The 2026 board is the example to remember — the MCU's obvious evaluation board is TI's LP-MSPM0L2228 LaunchPad, but the kit is a custom **MSP-LITO-L2228** that is not sold commercially; the rules call the LaunchPad "largely interchangeable"${src('2026 board page', S.r26board)}.
-- No rules site was found for 2017–2023; those READMEs point at older MITRE pages.
-- None of the rows is an ESP32. This course teaches on the ESP32 for reasons given in the next lesson, not because eCTF used it.`,
+      md: `- The READMEs for 2017 and 2018 don't state an official theme name, and the 2019 README doesn't expand "MES". Those cells describe the system and nothing more.
+- For 2024 to 2026 the board names come from the rules pages, because the repositories can't supply them. A repository proves the MCU (through a compiler define or a board support package). It never proves which board is in the box. The 2026 board is the example to remember: the MCU's obvious evaluation board is TI's LP-MSPM0L2228 LaunchPad, but the kit is a custom **MSP-LITO-L2228** that is not sold commercially. The rules call the LaunchPad "largely interchangeable"${src('2026 board page', S.r26board)}.
+- No rules site was found for 2017 to 2023. Those READMEs point at older MITRE pages.
+- None of the rows is an ESP32. This course teaches on the ESP32 for reasons the next lesson gives. eCTF using it is not one of them.`,
     },
 
     `## Reading the table as an engineer
 
-Sort the rows by what actually changes between years:
+A table like this is more useful once you sort it by what changes between years. Four things do:
 
-- **Processor family.** An Atmel AVR (2017), a Cypress PSoC 4 (2018), Zynq boards running Linux with FPGA fabric (2019, 2020), an emulated Stellaris part (2021), TI Tiva C (2022, 2023), a Cortex-M4F with a RISC-V coprocessor (2024, 2025), a Cortex-M0+ (2026). The cores of the 2024–2026 parts are established from vendor headers in lessons 3 and 4. For the earlier parts the fact sheet records part numbers, not cores — look the core up in each manufacturer's datasheet rather than trusting memory.
-- **Whether there is physical hardware at all.** 2021 was emulated; 2022 was both.
-- **How code reaches the chip.** An ISP programmer (2017), a vendor IDE's programmer (2018), an SD card image (2019, 2020), a vendor flashing tool (2023), a MITRE bootloader over serial (2024, 2025), and in 2026 both: a vendor tool once to install the MITRE bootloader, then the bootloader over serial.
+- **Processor family.** An Atmel AVR (2017), a Cypress PSoC 4 (2018), Zynq boards running Linux with FPGA fabric (2019, 2020), an emulated Stellaris part (2021), TI Tiva C (2022, 2023), a Cortex-M4F with a RISC-V coprocessor (2024, 2025), a Cortex-M0+ (2026). Lessons 3 and 4 establish the cores of the 2024 to 2026 parts from vendor headers. For the earlier parts the fact sheet records part numbers and no cores, so look the core up in each manufacturer's datasheet and don't trust your memory.
+- **Whether there is physical hardware at all.** 2021 was emulated, and 2022 was both.
+- **How code reaches the chip.** An ISP programmer (2017), a vendor IDE's programmer (2018), an SD card image (2019, 2020), a vendor flashing tool (2023), a MITRE bootloader over serial (2024, 2025). 2026 uses both of the last two: a vendor tool once to install the MITRE bootloader, then the bootloader over serial.
 - **How the build is made reproducible.** Vagrant VMs, then Docker, then Nix, then Docker again.
 
-What does *not* change: every year has a functional specification, security requirements, host tools that talk to the device over a defined interface, a build that injects per-device secrets, and a reference design that is deliberately insecure.`,
+Now look at what does *not* change. Every year has a functional specification, security requirements, host tools that talk to the device over a defined interface, a build that injects per-device secrets, and a reference design that is insecure on purpose.`,
 
     {
       t: 'predict',
       q: `Two consecutive years, 2024 and 2025, used the same MCU and the same board support package. A team member proposes reusing the 2024 build environment unchanged for 2025 "because it's the same chip". Before reading on: what, specifically, would you check first, and what do you expect to find?`,
-      reveal: `Check the build files of the two reference repositories, not the chip. You would find that almost everything around the chip changed${src('2024 shell.nix', S.y2024nix, '2025 Dockerfile', S.y2025docker)}:
+      reveal: `Check the build files of the two reference repositories, because the chip itself can't tell you what the build needs. You'd find that almost everything around the chip changed${src('2024 shell.nix', S.y2024nix, '2025 Dockerfile', S.y2025docker)}:
 
 - Environment: Nix shell + Poetry (2024) became Docker + plain \`venv\`/pip (2025).
 - SDK version: MSDK tag \`v2023_06\` (2024) became \`v2024_02\` (2025).
 - Host tools: console scripts named \`ectf_*\` (2024) became \`python -m ectf25.*\` modules (2025).
 - System shape: several boards on I2C (2024) became one Decoder board talking to the host over UART (2025).
 
-What stayed the same is narrow and worth knowing precisely: the linker layout. Both years place the MITRE bootloader at \`0x10000000\` and team firmware at \`0x1000E000\`${src('2024 firmware.ld', S.y2024ld, '2025 firmware.ld', S.y2025ld)}. "Same chip" told you one true thing and hid four changes.`,
+What stayed the same is narrow, and it's worth knowing exactly what it is: the linker layout. Both years place the MITRE bootloader at \`0x10000000\` and team firmware at \`0x1000E000\`${src('2024 firmware.ld', S.y2024ld, '2025 firmware.ld', S.y2025ld)}.
+
+So "same chip" told you one true thing and hid four changes.`,
     },
 
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Preparing for last year’s board',
-      md: `The common error is to treat the most recent reference design as a preview of next year. The table shows consecutive-year reuse exactly twice in ten years (TM4C123 in 2022–2023, MAX78000 in 2024–2025), and in both cases the tooling or the hardware mode changed anyway. Use old reference designs to practise *the process* — reading a spec, finding the trust boundary, building reproducibly — and treat every chip-specific fact as provisional until the current year's kit and rules are in your hands.`,
+      md: `The common error is to treat the most recent reference design as a preview of next year. Count the cases in the table: the same part was reused in consecutive years exactly twice in ten years (TM4C123 in 2022 and 2023, MAX78000 in 2024 and 2025), and in both cases the tooling or the hardware mode changed anyway.
+
+Use old reference designs to practise *the process*: reading a spec, finding the trust boundary, building reproducibly. Treat every chip-specific fact as provisional until the current year's kit and rules are in your hands.`,
     },
 
     {
       t: 'callout',
       kind: 'decision',
       title: 'Why this track goes deep on three platforms only',
-      md: `It would be possible to give every year a chapter. This track instead covers the ESP32 (the board this course's labs use), the MAX78000 (eCTF 2024 and 2025) and the MSPM0L2228 (eCTF 2026). Three is enough to make every comparison three-sided — Xtensa/RISC-V vs Cortex-M4F vs Cortex-M0+ — and the two eCTF parts are the ones whose reference repositories and SDKs were actually read for the fact sheet. The older years are evidence for one claim only: the platform changes.`,
+      md: `It would be possible to give every year a chapter. This track covers three platforms instead: the ESP32 (the board this course's labs use), the MAX78000 (eCTF 2024 and 2025) and the MSPM0L2228 (eCTF 2026).
+
+Three is enough to make every comparison three-sided: Xtensa/RISC-V against Cortex-M4F against Cortex-M0+. And the two eCTF parts are the ones whose reference repositories and SDKs were read for the fact sheet. The older years are here as evidence for one claim only, which is that the platform changes.`,
     },
 
     {
       t: 'exercise',
       prompt: `Without opening a browser, use the table to answer: in how many of the ten years 2017–2026 could a team have completed the *reference* build and flash flow using only \`arm-none-eabi-gcc\` and OpenOCD, with no vendor-specific build or flashing tool? Write the number, then justify each year you counted.`,
       hints: [
-        `Go row by row and ask two questions: is the core an Arm microcontroller at all, and does the row name a tool that is not GCC/OpenOCD as part of the reference flow?`,
-        `2017 is AVR. 2018 uses PSoC Creator. 2019 and 2020 are Zynq boards built with PetaLinux/Vivado. 2021 is emulated (nothing to flash). 2024 and 2025 flash through a MITRE bootloader, and 2024 uses an Analog Devices OpenOCD fork. 2026 uses TI Arm Clang.`,
-        `That leaves 2022 and 2023. Look at what the 2023 row lists as *required* versus *recommended*.`,
+        `Go through the table one row at a time and ask two questions about each. Is the core an Arm microcontroller at all? And does the row name a tool other than GCC/OpenOCD as part of the reference flow?`,
+        `Here is what rules most rows out. 2017 is AVR. 2018 uses PSoC Creator. 2019 and 2020 are Zynq boards built with PetaLinux/Vivado. 2021 is emulated, so there's nothing to flash. 2024 and 2025 flash through a MITRE bootloader, and 2024 uses an Analog Devices OpenOCD fork. 2026 uses TI Arm Clang.`,
+        `That leaves 2022 and 2023. For 2022, check which tool the row gives for the physical MCU. For 2023, compare what the row lists as *required* with what it lists as *recommended*.`,
       ],
-      solution: `**Zero**, on a strict reading — and that is the point of the exercise.
+      solution: `The answer is **zero** on a strict reading, and that result is the point of the exercise. Let's go through the years.
 
 - 2017: AVR, \`avrdude\`. 2018: PSoC Creator. 2019/2020: Zynq, PetaLinux/Vivado/\`bootgen\`. 2021: emulated under QEMU.
-- 2022: the reference flow is Docker plus a custom QEMU image; the physical MCU is debugged with Code Composer Studio.
-- 2023: the closest. The firmware is built in Docker and OpenOCD plus the Arm GNU toolchain are *recommended*, but the *required* list includes TI UniFlash and the Stellaris ICDI drivers.
+- 2022: the reference flow is Docker plus a custom QEMU image, and the physical MCU is debugged with Code Composer Studio.
+- 2023: this is the closest. The firmware is built in Docker, and OpenOCD plus the Arm GNU toolchain are *recommended*, but the *required* list includes TI UniFlash and the Stellaris ICDI drivers.
 - 2024/2025: Arm GCC builds the firmware, but flashing goes through the MITRE bootloader and its host tool, and 2024 packages an Analog Devices fork of OpenOCD.
-- 2026: the reference design compiles with TI Arm Clang, not \`arm-none-eabi-gcc\`, and the MITRE bootloader is installed with TI UniFlash.
+- 2026: the reference design compiles with TI Arm Clang, so \`arm-none-eabi-gcc\` isn't the compiler, and the MITRE bootloader is installed with TI UniFlash.
 
-If you answered 1 (for 2023) you read the table carefully; the difference is whether "recommended" counts. Either way the transferable conclusion is the same: a generic toolchain is necessary background, and each year adds something you have to learn from that year's documents.`,
+If you answered 1 (for 2023), you read the table carefully. The only difference between 1 and 0 is whether "recommended" counts.
+
+Either way, the conclusion you can carry forward is the same. A generic toolchain is necessary background, and each year adds something you have to learn from that year's documents.`,
       answer: { type: 'number', value: 0, tol: 1 },
     },
 
-    `## What the security requirements looked like, 2024–2026
+    `## What the security requirements looked like, 2024 to 2026
 
-The functional system changes completely each year. Read the three sets of security requirements side by side and notice what *kind* of statement they are. These are paraphrases; the linked pages are the wording that counts.
+The functional system changes completely each year. So do the security requirements change with it? Read the three sets side by side and notice what *kind* of statement each one is. These are paraphrases, and the linked pages are the wording that counts.
 
 | Year | Requirement (summary) | Property |
 |---|---|---|
@@ -140,11 +158,28 @@ The functional system changes completely each year. Read the three sets of secur
 
 Sources${src('2024 security requirements', S.r24sec, '2025 security requirements', S.r25sec, '2026 security requirements', S.r26sec)}.
 
-Every row is a statement about what an attacker must **not** achieve, and none names a mechanism or a chip feature. That is why the requirements transfer between platforms even though no line of driver code does: "authenticity", "freshness" and "the secret must not leak" have to be re-implemented on each year's hardware with whatever that hardware offers. One 2026 number is worth carrying into the security section of this course: any operation with an invalid PIN may take up to **5 seconds**${src('2026 detailed specifications', S.r26detail)} — the specification deliberately leaves room for a delay that makes guessing a 6-hex-digit PIN slow.`,
+Every row is a statement about what an attacker must **not** achieve. None of them names a mechanism or a chip feature.
 
-    `## Harder application: predicting the unknown year
+That's why the requirements transfer between platforms even though no line of driver code does. "Authenticity", "freshness" and "the secret must not leak" stay the same ideas each year, and you have to re-implement them on each year's hardware with whatever that hardware offers.
 
-Task: assume next year's kit is announced with only a part number you have never seen. From the pattern above, and before you have any documents, write down the list of questions whose answers you will need in the first two days. A good list has at least: core and instruction set; flash and RAM base addresses and sizes; who owns the first bytes of flash (a provided bootloader, or you); how firmware is transferred (debug probe, serial bootloader, mass storage); compiler and SDK version pinned by the reference build; how per-device secrets get into the image; which interfaces the host tools use; and which hardware security features exist *and are permitted by the rules*. Lesson 6 turns that list into a procedure, and the lab makes you run it.`,
+One 2026 number is worth carrying into the security section of this course. Any operation with an invalid PIN may take up to **5 seconds**${src('2026 detailed specifications', S.r26detail)}. The specification leaves that room on purpose, for a delay that makes guessing a 6-hex-digit PIN slow.`,
+
+    `## Applying the pattern: what to ask about a year you haven't seen
+
+Here is a harder task that uses everything above. Assume next year's kit is announced with only a part number you've never seen. From the pattern in this lesson, and before you have any documents, write down the list of questions whose answers you'll need in the first two days.
+
+A good list has at least these:
+
+- the core and instruction set;
+- the flash and RAM base addresses and sizes;
+- who owns the first bytes of flash (a provided bootloader, or you);
+- how firmware is transferred (debug probe, serial bootloader, mass storage);
+- the compiler and SDK version that the reference build pins;
+- how per-device secrets get into the image;
+- which interfaces the host tools use;
+- which hardware security features exist *and are permitted by the rules*.
+
+Lesson 6 turns that list into a procedure, and the lab makes you run it.`,
 
     {
       t: 'refs',

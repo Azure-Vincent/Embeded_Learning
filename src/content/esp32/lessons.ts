@@ -5898,257 +5898,272 @@ Planting known faults is how you learn to read the tools, and to trust them, bef
 const glossary: GlossaryTerm[] = [
   {
     term: 'ESP-IDF',
-    def: 'Espressif IoT Development Framework: the official SDK for ESP32-family chips, comprising a CMake build system, a FreeRTOS port, drivers and network stacks.',
+    def: 'The Espressif IoT Development Framework. It is the official SDK for ESP32-family chips, and it comprises a CMake build system, a FreeRTOS port, drivers and network stacks.',
   },
   {
     term: 'idf.py',
-    def: 'The ESP-IDF command-line front end. Wraps CMake, Ninja, esptool and the monitor: `set-target`, `menuconfig`, `build`, `flash`, `monitor`, `size`.',
+    def: 'The ESP-IDF command-line front end. It wraps CMake, Ninja, esptool and the monitor behind a handful of commands: `set-target`, `menuconfig`, `build`, `flash`, `monitor`, `size`.',
   },
   {
     term: 'sdkconfig',
-    def: 'The generated file holding every Kconfig option for one build. Visible to C code as `CONFIG_...` macros through `sdkconfig.h`.',
+    def: 'The generated file that holds every Kconfig option for one build. Your C code sees the options as `CONFIG_...` macros through `sdkconfig.h`.',
   },
   {
     term: 'sdkconfig.defaults',
-    def: 'A hand-maintained file of only the options a project deliberately changes. Used to regenerate `sdkconfig`, and the file to keep in version control.',
+    def: 'A file you maintain by hand, containing only the options a project deliberately changes. It is used to regenerate `sdkconfig`, and it is the file to keep in version control.',
   },
-  { term: 'menuconfig', def: 'The text-mode configuration editor started by `idf.py menuconfig`. Edits `sdkconfig`.' },
+  {
+    term: 'menuconfig',
+    def: 'The text-mode configuration editor that `idf.py menuconfig` starts. It edits `sdkconfig`.',
+  },
   {
     term: 'Component',
-    def: "The unit of code in ESP-IDF: a directory with a `CMakeLists.txt` calling `idf_component_register`. Every driver, the application's `main` and third-party libraries are components.",
+    def: "The unit of code in ESP-IDF. A component is a directory with a `CMakeLists.txt` that calls `idf_component_register`. Every driver, the application's `main` and third-party libraries are all components.",
   },
   {
     term: 'Target',
-    def: 'The chip a project is built for (`esp32`, `esp32s3`, `esp32c3` ...), chosen with `idf.py set-target`. Determines the toolchain and default configuration.',
+    def: 'The chip a project is built for (`esp32`, `esp32s3`, `esp32c3` ...). You choose it with `idf.py set-target`, and it determines the toolchain and the default configuration.',
   },
   {
     term: 'SoC',
-    def: 'System on chip. Here, the ESP32 silicon itself: CPU cores, RAM, ROM, radio and peripherals in one package, usually without program flash.',
+    def: 'System on chip. In this course it means the ESP32 silicon itself: CPU cores, RAM, ROM, radio and peripherals in one package, usually without program flash.',
   },
   {
     term: 'Module',
-    def: 'A small shielded PCB carrying an ESP32 chip together with SPI flash, crystal and antenna, for example ESP32-WROOM-32E or ESP32-S3-WROOM-1.',
+    def: 'A small shielded PCB that carries an ESP32 chip together with SPI flash, a crystal and an antenna. ESP32-WROOM-32E and ESP32-S3-WROOM-1 are examples.',
   },
   {
     term: 'Dev board',
-    def: 'A development board carrying a module plus USB connection, regulator, buttons and headers. LED pin, USB-UART chip and button wiring are board-specific.',
+    def: 'A development board that carries a module plus a USB connection, regulator, buttons and headers. The LED pin, the USB-UART chip and the button wiring differ from board to board.',
   },
   {
     term: 'Xtensa',
-    def: 'The CPU architecture of the ESP32 (LX6 cores) and the ESP32-S3 (LX7 cores); the ESP32-S2 is also an Xtensa chip.',
+    def: 'The CPU architecture of the ESP32 (LX6 cores) and the ESP32-S3 (LX7 cores). The ESP32-S2 is also an Xtensa chip.',
   },
-  { term: 'RISC-V', def: 'The open CPU architecture used by the ESP32-C3, C6 and H2.' },
+  { term: 'RISC-V', def: 'The open CPU architecture that the ESP32-C3, C6 and H2 use.' },
   {
     term: 'Strapping pin',
-    def: 'A GPIO sampled at reset to select boot behaviour. On the ESP32: GPIO0, 2, 5, 12 and 15. Normal GPIOs afterwards, but external circuits must not disturb them during reset.',
+    def: 'A GPIO that the chip samples at reset to select its boot behaviour. On the ESP32 these are GPIO0, 2, 5, 12 and 15. They are normal GPIOs afterwards, but external circuits must not disturb them during reset.',
   },
   {
     term: 'Download mode',
-    def: 'The ROM serial bootloader state in which esptool can write flash. Entered by holding GPIO0 low at reset.',
+    def: 'The state of the ROM serial bootloader in which esptool can write flash. The chip enters it when GPIO0 is held low at reset.',
   },
   {
     term: 'Auto-reset circuit',
-    def: "Two transistors on a dev board that let the USB-UART chip's DTR and RTS lines drive EN and GPIO0, so tools can enter download mode without button presses.",
+    def: "Two transistors on a dev board that let the USB-UART chip's DTR and RTS lines drive EN and GPIO0. With them, tools can enter download mode without anyone pressing buttons.",
   },
   {
     term: 'EN pin',
-    def: "The chip-enable (reset) pin. Pulling it low resets the ESP32; the dev board's EN or RST button does this.",
+    def: "The chip-enable (reset) pin. Pulling it low resets the ESP32, and that is what the dev board's EN or RST button does.",
   },
   {
     term: 'Mask ROM',
-    def: 'Read-only memory in the chip holding the first-stage bootloader and utility functions. It cannot be changed.',
+    def: 'Read-only memory inside the chip. It holds the first-stage bootloader and utility functions, and it cannot be changed.',
   },
   {
     term: 'Second-stage bootloader',
-    def: 'The small program in flash that the ROM loads. It reads the partition table, selects an app, and (when enabled) verifies and decrypts it.',
+    def: 'The small program in flash that the ROM loads. It reads the partition table, selects an app, and (when enabled) verifies and decrypts that app.',
   },
   {
     term: 'Partition table',
-    def: 'A table in flash (default offset `0x8000`) listing named regions with type, subtype, offset and size.',
+    def: 'A table in flash (default offset `0x8000`) that lists named regions, each with a type, subtype, offset and size.',
   },
   {
     term: 'Factory app',
-    def: 'The application partition used when there is no OTA data; in the default table, 1 MB at `0x10000`.',
+    def: 'The application partition the bootloader uses when there is no OTA data. In the default table it is 1 MB at `0x10000`.',
   },
   {
     term: 'OTA',
-    def: 'Over-the-air update. Uses two or more app partitions and an `otadata` partition recording which one to boot.',
+    def: 'Over-the-air update. It uses two or more app partitions, plus an `otadata` partition that records which one to boot.',
   },
   {
     term: 'esptool',
-    def: "Espressif's tool for talking to the ROM bootloader: writing, reading and erasing flash, reading chip information.",
+    def: "Espressif's tool for talking to the ROM bootloader. It writes, reads and erases flash, and it reads chip information.",
   },
   {
     term: 'ELF file',
-    def: 'The linked executable with symbols and debug information (`build/<project>.elf`). Needed to decode crash addresses; not what is flashed.',
+    def: 'The linked executable with symbols and debug information (`build/<project>.elf`). You need it to decode crash addresses. It is not the file that gets flashed.',
   },
   {
     term: 'IRAM',
-    def: 'Instruction RAM: internal RAM holding code that must run when the flash cache is disabled or with minimal latency.',
+    def: 'Instruction RAM. This is internal RAM that holds code which must run while the flash cache is disabled, or with minimal latency.',
   },
-  { term: 'IRAM_ATTR', def: "Function attribute that places the function's code in IRAM instead of flash." },
+  {
+    term: 'IRAM_ATTR',
+    def: "A function attribute that places the function's code in IRAM, where it would otherwise go in flash.",
+  },
   {
     term: 'DRAM',
-    def: 'Data RAM: internal RAM holding globals, the heap and task stacks. `DRAM_ATTR` forces constant data there instead of flash.',
+    def: 'Data RAM. This is internal RAM that holds globals, the heap and task stacks. `DRAM_ATTR` forces constant data to live there, where it would otherwise go in flash.',
   },
   {
     term: 'IROM / DROM',
-    def: 'The address ranges through which code and read-only data stored in flash are seen by the CPU, via the cache.',
+    def: 'The address ranges through which the CPU sees code and read-only data stored in flash. Access goes through the cache.',
   },
   {
     term: 'Flash cache',
-    def: 'The mechanism that maps external SPI flash into the address space. Disabled during flash writes and erases, when flash-resident code and data are unreachable.',
+    def: 'The mechanism that maps external SPI flash into the address space. It is disabled during flash writes and erases, and while it is off, code and data that live in flash are unreachable.',
   },
   {
     term: 'GPIO matrix',
-    def: 'The signal router that connects almost any peripheral signal to almost any pad. Flexible, with a small delay.',
+    def: 'The signal router that connects almost any peripheral signal to almost any pad. It is flexible, at the cost of a small delay.',
   },
   {
     term: 'IO MUX',
-    def: 'The direct pad multiplexer connecting particular peripheral signals to fixed pads with the least delay.',
+    def: 'The direct pad multiplexer. It connects particular peripheral signals to fixed pads with the least delay.',
   },
   {
     term: 'Input-only pins',
-    def: 'On the original ESP32, GPIO34–39: no output driver and no internal pull resistors.',
+    def: 'On the original ESP32, GPIO34 to 39. They have no output driver and no internal pull resistors.',
   },
   {
     term: 'ADC attenuation',
-    def: 'A programmable divider in front of the ADC that sets its input range. `ADC_ATTEN_DB_12` gives the widest range.',
+    def: 'A programmable divider in front of the ADC that sets its input range. `ADC_ATTEN_DB_12` gives you the widest range.',
   },
   {
     term: 'ADC calibration',
-    def: 'Conversion of raw ADC codes to millivolts using per-chip reference data from eFuse. Line fitting on ESP32/S2, curve fitting on S3/C3/C6.',
+    def: 'The conversion of raw ADC codes to millivolts, using per-chip reference data from eFuse. The scheme is line fitting on the ESP32 and S2, and curve fitting on the S3, C3 and C6.',
   },
   {
     term: 'eFuse',
-    def: 'One-time-programmable bits in the chip holding factory calibration, MAC address, and security configuration and keys.',
+    def: 'One-time-programmable bits in the chip. They hold factory calibration, the MAC address, and security configuration and keys.',
   },
   {
     term: 'LEDC',
-    def: "The LED Control peripheral: the ESP32's general PWM generator, organised as timers and channels.",
+    def: "The LED Control peripheral. Despite the name, it is the ESP32's general PWM generator, organised as timers and channels.",
   },
   {
     term: 'Duty resolution',
-    def: 'The width in bits of an LEDC timer. Sets the number of duty steps, and trades against the maximum PWM frequency.',
+    def: 'The width in bits of an LEDC timer. It sets the number of duty steps, and it trades against the maximum PWM frequency.',
   },
   {
     term: 'gptimer',
-    def: 'The ESP-IDF driver for general-purpose hardware timers. Alarm callbacks run in interrupt context.',
+    def: 'The ESP-IDF driver for general-purpose hardware timers. Its alarm callbacks run in interrupt context.',
   },
   {
     term: 'esp_timer',
-    def: 'High-resolution software timers multiplexed onto one hardware timer. Callbacks run in a task by default; `esp_timer_get_time()` gives microseconds since boot.',
+    def: 'High-resolution software timers that are multiplexed onto one hardware timer. Their callbacks run in a task by default, and `esp_timer_get_time()` gives you microseconds since boot.',
   },
   {
     term: 'ISR service',
-    def: 'The shared GPIO interrupt dispatcher installed by `gpio_install_isr_service`, which calls per-pin handlers added with `gpio_isr_handler_add`.',
+    def: 'The shared GPIO interrupt dispatcher that `gpio_install_isr_service` installs. It calls the per-pin handlers you add with `gpio_isr_handler_add`.',
   },
   {
     term: 'esp_err_t',
-    def: 'The integer error type returned by most ESP-IDF functions. `ESP_OK` is zero; `esp_err_to_name` gives the text.',
+    def: 'The integer error type that most ESP-IDF functions return. `ESP_OK` is zero, and `esp_err_to_name` gives you the text for any code.',
   },
-  { term: 'ESP_ERROR_CHECK', def: 'A macro that logs the error and calls `abort()` if its argument is not `ESP_OK`.' },
+  {
+    term: 'ESP_ERROR_CHECK',
+    def: 'A macro that logs the error and calls `abort()` if its argument is not `ESP_OK`.',
+  },
   {
     term: 'app_main',
-    def: 'The application entry point, called from the main task after the scheduler has started. It may return.',
+    def: 'The entry point of your application. The main task calls it after the scheduler has started, and it may return.',
   },
   {
     term: 'Main task',
-    def: 'The FreeRTOS task that calls `app_main`. Its stack size is set by `CONFIG_ESP_MAIN_TASK_STACK_SIZE`.',
+    def: 'The FreeRTOS task that calls `app_main`. `CONFIG_ESP_MAIN_TASK_STACK_SIZE` sets its stack size.',
   },
   {
     term: 'Tick',
-    def: 'The periodic scheduler interrupt. 100 Hz (10 ms) by default on ESP-IDF; delays are quantised to it.',
+    def: 'The periodic scheduler interrupt. It runs at 100 Hz (10 ms) by default on ESP-IDF, and delays are quantised to it.',
   },
   {
     term: 'Core affinity',
-    def: 'Whether a task may run on either core of a dual-core chip or is pinned to one with `xTaskCreatePinnedToCore`.',
+    def: 'Whether a task may run on either core of a dual-core chip, or is pinned to one core with `xTaskCreatePinnedToCore`.',
   },
   {
     term: 'SMP',
-    def: 'Symmetric multiprocessing: one scheduler running tasks on two cores at once, as on the ESP32 and ESP32-S3.',
+    def: 'Symmetric multiprocessing. One scheduler runs tasks on two cores at once, as on the ESP32 and ESP32-S3.',
   },
   {
     term: 'Stack high-water mark',
-    def: 'The minimum free stack a task has ever had, from `uxTaskGetStackHighWaterMark`. In bytes on ESP-IDF.',
+    def: 'The smallest amount of free stack a task has ever had. You read it with `uxTaskGetStackHighWaterMark`, and on ESP-IDF it is in bytes.',
   },
   {
     term: 'Task watchdog (TWDT)',
-    def: 'A watchdog that reports or resets when subscribed tasks, by default the idle tasks, do not check in within the timeout.',
+    def: 'A watchdog that reports or resets when subscribed tasks do not check in within the timeout. By default the subscribed tasks are the idle tasks.',
   },
   {
     term: 'Interrupt watchdog (IWDT)',
-    def: 'A watchdog that panics when interrupts are blocked, or an ISR runs, for too long.',
+    def: 'A watchdog that panics when interrupts are blocked for too long, or when an ISR runs for too long.',
   },
   {
     term: 'Brownout detector',
-    def: 'A circuit that resets the chip when the supply voltage falls below a threshold, to avoid running with corrupted state.',
+    def: 'A circuit that resets the chip when the supply voltage falls below a threshold. The reset keeps the chip from running on with corrupted state.',
   },
   {
     term: 'Reset reason',
-    def: 'Why the chip last restarted (power-on, software, panic, watchdog, brownout ...), from the ROM boot line and `esp_reset_reason()`.',
+    def: 'Why the chip last restarted (power-on, software, panic, watchdog, brownout ...). You get it from the ROM boot line and from `esp_reset_reason()`.',
   },
   {
     term: 'NVS',
-    def: "Non-volatile storage: ESP-IDF's wear-levelled key-value store in a flash partition, with namespaces and typed values.",
+    def: "Non-volatile storage. It is ESP-IDF's wear-levelled key-value store, kept in a flash partition, with namespaces and typed values.",
   },
   {
     term: 'Namespace (NVS)',
-    def: "A named group of NVS keys, at most 15 characters, that keeps different components' keys apart.",
+    def: "A named group of NVS keys. The name is at most 15 characters, and it keeps different components' keys apart.",
   },
   {
     term: 'Wear levelling',
-    def: 'Spreading erase cycles across flash sectors so that no single sector wears out early.',
+    def: 'Spreading erase cycles across the flash sectors so that no single sector wears out early.',
   },
   {
     term: 'esp_netif',
-    def: 'The network interface abstraction between drivers (Wi-Fi, Ethernet) and the TCP/IP stack.',
+    def: 'The network interface abstraction that sits between the drivers (Wi-Fi, Ethernet) and the TCP/IP stack.',
   },
   {
     term: 'Event loop',
-    def: 'The `esp_event` task that delivers system events such as Wi-Fi and IP changes to registered handlers, one at a time.',
+    def: 'The `esp_event` task. It delivers system events, such as Wi-Fi and IP changes, to the registered handlers one at a time.',
   },
-  { term: 'Station mode (STA)', def: 'Wi-Fi mode in which the ESP32 joins an existing access point as a client.' },
+  {
+    term: 'Station mode (STA)',
+    def: 'The Wi-Fi mode in which the ESP32 joins an existing access point as a client.',
+  },
   {
     term: 'Provisioning',
-    def: "Delivering Wi-Fi credentials to a device at set-up time, over BLE or a temporary access point, instead of compiling them in. Espressif's implementation is the `network_provisioning` component (formerly `wifi_provisioning`, removed from the ESP-IDF tree in v6.0).",
+    def: "Delivering Wi-Fi credentials to a device at set-up time, over BLE or a temporary access point, so that they are not compiled in. Espressif's implementation is the `network_provisioning` component (formerly `wifi_provisioning`, removed from the ESP-IDF tree in v6.0).",
   },
   {
     term: 'GATT',
-    def: 'Generic Attribute Profile: the BLE data model of services containing characteristics, each a value with properties such as read, write and notify.',
+    def: 'Generic Attribute Profile, the BLE data model. A device exposes services that contain characteristics, and each characteristic is a value with properties such as read, write and notify.',
   },
-  { term: 'NimBLE', def: 'The smaller of the two BLE host stacks available in ESP-IDF; BLE only.' },
+  {
+    term: 'NimBLE',
+    def: 'The smaller of the two BLE host stacks available in ESP-IDF. It supports BLE only.',
+  },
   {
     term: 'Coexistence',
     def: 'Time-sharing of the single 2.4 GHz radio between Wi-Fi, Bluetooth and, on some chips, 802.15.4.',
   },
   {
     term: 'USB Serial/JTAG',
-    def: 'A fixed-function USB block on chips such as the S3, C3 and C6 providing a serial console, flashing and JTAG over one cable.',
+    def: 'A fixed-function USB block on chips such as the S3, C3 and C6. It gives you a serial console, flashing and JTAG over one cable.',
   },
   {
     term: 'Guru Meditation Error',
-    def: 'The heading of an ESP-IDF panic report for an unhandled CPU exception. Followed by the cause, register dump and backtrace.',
+    def: 'The heading of an ESP-IDF panic report for an unhandled CPU exception. The cause, the register dump and the backtrace follow it.',
   },
   {
     term: 'Backtrace',
-    def: 'The chain of return addresses at the time of a crash, printed as `PC:SP` pairs on Xtensa and decoded with the ELF file.',
+    def: 'The chain of return addresses at the time of a crash. On Xtensa it is printed as `PC:SP` pairs, and you decode it with the ELF file.',
   },
   {
     term: 'EXCVADDR',
-    def: 'The Xtensa register holding the data address whose access caused an exception. Near zero indicates a NULL pointer.',
+    def: 'The Xtensa register that holds the data address whose access caused an exception. A value near zero indicates a NULL pointer.',
   },
   {
     term: 'addr2line',
-    def: 'A toolchain utility that converts code addresses to function, file and line using an ELF file.',
+    def: 'A toolchain utility that uses an ELF file to convert code addresses to a function, file and line.',
   },
   {
     term: 'Core dump',
-    def: "A saved snapshot of all tasks' state at a panic, stored in flash or sent over UART for later analysis with `idf.py coredump-info`.",
+    def: "A saved snapshot of all tasks' state at a panic. It is stored in flash or sent over UART, and you analyse it later with `idf.py coredump-info`.",
   },
   {
     term: 'PSRAM',
-    def: 'External pseudo-static RAM on some modules, adding megabytes of slower RAM and occupying extra pins (GPIO16/17 on ESP32 modules that have it).',
+    def: 'External pseudo-static RAM, fitted on some modules. It adds megabytes of slower RAM and occupies extra pins (GPIO16/17 on ESP32 modules that have it).',
   },
 ];
 
@@ -6158,203 +6173,204 @@ const troubleshooting: TroubleshootingEntry[] = [
     symptom: 'esptool: "Failed to connect ... No serial data received"',
     area: 'Flashing',
     causes:
-      'The chip did not enter download mode: the auto-reset circuit failed or is absent, GPIO0 is held high by external circuitry, the wrong serial port was chosen, or the USB cable is charge-only.',
-    fix: 'Hold BOOT, tap EN, release BOOT, then retry. Confirm the port appears and disappears with the cable (`ls /dev/tty*`). Try a known data cable. Disconnect anything wired to GPIO0, GPIO2, EN and the UART0 pins.',
+      'The chip did not enter download mode. Either the auto-reset circuit failed or is absent, or external circuitry holds GPIO0 high, or you chose the wrong serial port, or the USB cable is charge-only.',
+    fix: 'Hold BOOT, tap EN, release BOOT, then retry. Confirm that the port appears and disappears with the cable (`ls /dev/tty*`). Try a cable you know carries data. Disconnect anything wired to GPIO0, GPIO2, EN and the UART0 pins.',
   },
   {
-    symptom: 'Serial port does not appear, or "Permission denied" opening it on Linux',
+    symptom: 'The serial port does not appear, or opening it on Linux gives "Permission denied"',
     area: 'Flashing',
     causes:
-      "Missing driver for the board's USB-UART chip, a charge-only cable, or the user is not in the group that owns serial devices.",
-    fix: 'Check `dmesg` after plugging in to see whether a device enumerates and which driver binds. Add your user to the group that owns the device node (often `dialout`) and log in again.',
+      "The driver for the board's USB-UART chip is missing, or the cable is charge-only, or your user is not in the group that owns serial devices.",
+    fix: 'Check `dmesg` after you plug the board in, to see whether a device enumerates and which driver binds. Add your user to the group that owns the device node (often `dialout`) and log in again.',
   },
   {
-    symptom: 'Flashing reports success but the board prints nothing or loops with ROM errors',
+    symptom: 'Flashing reports success, but the board prints nothing or loops with ROM errors',
     area: 'Flashing',
     causes:
-      'The project is built for a different target (for example ESP32 images on an S3: different CPU and bootloader offset), or the flash size, mode or frequency setting does not match the module.',
-    fix: 'Run `idf.py set-target` for the actual chip and rebuild. Check the flash settings under "Serial flasher config" in menuconfig against the module datasheet. `esptool flash-id` reports the detected flash.',
+      'The project is built for a different target (for example ESP32 images on an S3, which has a different CPU and bootloader offset), or the flash size, mode or frequency setting does not match the module.',
+    fix: 'Run `idf.py set-target` for the chip you actually have and rebuild. Check the flash settings under "Serial flasher config" in menuconfig against the module datasheet. `esptool flash-id` reports the flash it detects.',
   },
   {
-    symptom: 'Board sits at "waiting for download" after every reset',
+    symptom: 'The board sits at "waiting for download" after every reset',
     area: 'Boot',
-    causes: 'GPIO0 is low at reset: a stuck BOOT button, or an external circuit pulling the pin down.',
-    fix: 'Measure GPIO0 during reset; it must be high for normal boot. Move whatever is connected to it to a non-strapping pin.',
+    causes: 'GPIO0 is low at reset. Either the BOOT button is stuck, or an external circuit is pulling the pin down.',
+    fix: 'Measure GPIO0 during reset. It must be high for a normal boot. Move whatever is connected to it to a pin that is not a strapping pin.',
   },
   {
-    symptom: 'ESP32 fails to boot (flash read errors) only when a part is connected to GPIO12',
+    symptom: 'The ESP32 fails to boot (flash read errors) only when a part is connected to GPIO12',
     area: 'Boot',
     causes:
-      'GPIO12 (MTDI) is a strapping pin selecting the flash supply voltage. Held high at reset on a module with 3.3 V flash, it selects 1.8 V and the flash cannot be read.',
+      'GPIO12 (MTDI) is a strapping pin that selects the flash supply voltage. If it is held high at reset on a module with 3.3 V flash, it selects 1.8 V and the flash cannot be read.',
     fix: 'Do not pull GPIO12 high at reset. Use another pin, or make sure the external circuit leaves it low until after boot.',
   },
   {
-    symptom: 'Continuous reset loop: the same boot messages repeat every second or so',
+    symptom: 'A continuous reset loop: the same boot messages repeat every second or so',
     area: 'Boot',
     causes:
-      'The application crashes or aborts early in every boot: a failed `ESP_ERROR_CHECK` during initialisation, a stack overflow in `app_main`, use of a flash pin, or a brownout as soon as the radio starts.',
-    fix: 'Read the lines just before each restart: they name the cause (`abort()`, Guru Meditation, brownout). Check the `rst:` reason in the ROM line. Fix that cause; do not disable the detector that reported it.',
+      'The application crashes or aborts early in every boot. The usual reasons are a failed `ESP_ERROR_CHECK` during initialisation, a stack overflow in `app_main`, use of a flash pin, or a brownout as soon as the radio starts.',
+    fix: 'Read the lines just before each restart, because they name the cause (`abort()`, Guru Meditation, brownout). Check the `rst:` reason in the ROM line. Fix that cause. Do not disable the detector that reported it.',
   },
   {
     symptom: '"Brownout detector was triggered" and a reset, often when Wi-Fi starts or a motor switches',
     area: 'Power',
     causes:
-      "The 3.3 V rail dips under load: weak USB port, long or thin cable, undersized regulator, too little bulk capacitance, or a load powered from the board's 3.3 V pin.",
-    fix: 'Power from a supply that can deliver the peak current, shorten the cable, add bulk capacitance near the module, and power motors, servos and LED strips from their own supply with a common ground.',
+      "The 3.3 V rail dips under load. Look for a weak USB port, a long or thin cable, an undersized regulator, too little bulk capacitance, or a load powered from the board's 3.3 V pin.",
+    fix: 'Power the board from a supply that can deliver the peak current, shorten the cable, and add bulk capacitance near the module. Power motors, servos and LED strips from their own supply, with a common ground.',
   },
   {
     symptom: 'Guru Meditation: LoadProhibited or StoreProhibited with EXCVADDR near zero',
     area: 'Crash',
     causes:
-      'A NULL pointer dereference: an unchecked allocation or handle creation, or a handle used before it was initialised.',
-    fix: 'Decode the backtrace (monitor or `addr2line` with the matching ELF) to find the line, then trace where the pointer should have been set. Check return values of create and open functions and the initialisation order.',
+      'This is a NULL pointer dereference. It comes from an unchecked allocation or handle creation, or from a handle used before it was initialised.',
+    fix: 'Decode the backtrace (with the monitor, or with `addr2line` and the matching ELF) to find the line. Then trace where the pointer should have been set. Check the return values of create and open functions, and check the initialisation order.',
   },
   {
     symptom: 'Guru Meditation: InstrFetchProhibited or IllegalInstruction with a strange PC',
     area: 'Crash',
     causes:
-      'A call through a NULL or corrupted function pointer, or a return address overwritten by a buffer overflow on the stack.',
-    fix: 'Use the second backtrace entry to find the caller. Check function-pointer tables and callbacks for unset entries, and look for writes past the end of local arrays in the functions involved.',
+      'The code made a call through a NULL or corrupted function pointer, or a buffer overflow on the stack overwrote a return address.',
+    fix: 'Use the second backtrace entry to find the caller. Check function-pointer tables and callbacks for entries that were never set, and look for writes past the end of local arrays in the functions involved.',
   },
   {
     symptom: '"A stack overflow in task X has been detected"',
     area: 'Crash',
     causes:
-      "The task's stack is too small for its call depth and locals: large local arrays, `printf`-family formatting, TLS, or deep recursion.",
-    fix: 'Increase the stack size given to `xTaskCreate` (bytes on ESP-IDF), move large buffers to static or heap storage, and measure the margin with `uxTaskGetStackHighWaterMark`. For `app_main`, raise the main task stack size in menuconfig.',
+      "The task's stack is too small for its call depth and its locals. Typical consumers are large local arrays, `printf`-family formatting, TLS and deep recursion.",
+    fix: 'Increase the stack size you give to `xTaskCreate` (in bytes on ESP-IDF), move large buffers to static or heap storage, and measure the margin with `uxTaskGetStackHighWaterMark`. For `app_main`, raise the main task stack size in menuconfig.',
   },
   {
     symptom: '"Task watchdog got triggered" naming IDLE0 or IDLE1',
     area: 'Watchdog',
     causes:
-      'A task is running without ever blocking, starving the idle task on that core: a busy-wait loop, a polling loop with no delay, or a delay shorter than one tick that rounds to zero.',
-    fix: 'Look at "Tasks currently running" in the report for the culprit. Make it block (`vTaskDelay` of at least one tick, or wait on a queue or semaphore). Do not silence the report by feeding the watchdog from the loop.',
+      'A task is running without ever blocking, and it starves the idle task on that core. Look for a busy-wait loop, a polling loop with no delay, or a delay shorter than one tick that rounds to zero.',
+    fix: 'Look at "Tasks currently running" in the report to find the culprit. Make it block, with a `vTaskDelay` of at least one tick or a wait on a queue or semaphore. Do not silence the report by feeding the watchdog from the loop.',
   },
   {
     symptom: 'Guru Meditation: "Interrupt wdt timeout on CPU0/1"',
     area: 'Watchdog',
     causes:
-      'Interrupts were disabled or an ISR ran for too long: a long critical section, blocking or heavy work inside an ISR, or logging from an ISR.',
-    fix: 'Shorten critical sections to a few instructions. Move ISR work to a task via a queue or notification. Remove `printf`/`ESP_LOGx` from interrupt handlers.',
+      'Interrupts were disabled for too long, or an ISR ran for too long. The usual reasons are a long critical section, blocking or heavy work inside an ISR, or logging from an ISR.',
+    fix: 'Shorten critical sections to a few instructions. Move ISR work to a task through a queue or a notification. Remove `printf`/`ESP_LOGx` from interrupt handlers.',
   },
   {
-    symptom: 'Rare panic: "Cache disabled but cached memory region accessed"',
+    symptom: 'A rare panic: "Cache disabled but cached memory region accessed"',
     area: 'Crash',
     causes:
       'An interrupt handler registered as IRAM-safe (or a callback with a cache-safe option enabled) reached code or constant data stored in flash while a flash write or erase was in progress.',
-    fix: 'Mark the handler and everything it calls `IRAM_ATTR`, and constants it reads `DRAM_ATTR`; or keep the handler trivial; or register it without the IRAM flag and accept delay during flash operations.',
+    fix: 'You have three options. Mark the handler and everything it calls `IRAM_ATTR`, and the constants it reads `DRAM_ATTR`. Or keep the handler trivial. Or register it without the IRAM flag and accept a delay during flash operations.',
   },
   {
-    symptom: 'I2C probe returns ESP_ERR_NOT_FOUND, or transfers return ESP_ERR_INVALID_RESPONSE (NACK)',
+    symptom: 'An I2C probe returns ESP_ERR_NOT_FOUND, or transfers return ESP_ERR_INVALID_RESPONSE (NACK)',
     area: 'I2C',
     causes:
-      'No device acknowledged the address: wrong address (often an 8-bit address used where 7-bit is expected, or address-select pins strapped differently), SDA and SCL swapped, device unpowered, or no common ground.',
-    fix: "Measure the device's supply. Scan all addresses with `i2c_master_probe` to see what answers. Convert 8-bit addresses by shifting right one bit. Check the address-select pins against the datasheet.",
+      'No device acknowledged the address. The address may be wrong (often an 8-bit address used where a 7-bit one is expected, or address-select pins strapped differently), SDA and SCL may be swapped, the device may be unpowered, or there may be no common ground.',
+    fix: "Measure the device's supply. Scan all addresses with `i2c_master_probe` to see what answers. Convert an 8-bit address by shifting it right one bit. Check the address-select pins against the datasheet.",
   },
   {
     symptom: 'I2C transfers fail with ESP_ERR_TIMEOUT, or the bus scan is very slow',
     area: 'I2C',
     causes:
-      'A line is stuck low or cannot rise: missing pull-ups, a short, a device holding SDA low after an interrupted transfer, or pull-ups too weak for the bus capacitance and speed.',
+      'A line is stuck low or cannot rise. The reasons are missing pull-ups, a short, a device holding SDA low after an interrupted transfer, or pull-ups too weak for the bus capacitance and speed.',
     fix: 'With the bus idle, both lines should measure near 3.3 V. Fit external pull-ups (a few kilohms). Power-cycle the device to release a stuck SDA. Lower `scl_speed_hz` or shorten the wiring.',
   },
   {
-    symptom: 'SPI device returns only 0x00 or 0xFF',
+    symptom: 'An SPI device returns only 0x00 or 0xFF',
     area: 'SPI',
     causes:
-      'The device is not driving MISO: CS is not reaching it or is the wrong pin, MISO is unconnected or swapped with MOSI, the device is unpowered or held in reset.',
-    fix: "Check each of the four signals at the device's pins. Confirm `spics_io_num` and that CS goes low during a transaction with a logic analyser or by slowing the clock and probing.",
+      'The device is not driving MISO. CS may not be reaching it or may be the wrong pin, MISO may be unconnected or swapped with MOSI, or the device may be unpowered or held in reset.',
+    fix: "Check each of the four signals at the device's pins. Confirm `spics_io_num`, and confirm that CS goes low during a transaction, either with a logic analyser or by slowing the clock and probing.",
   },
   {
     symptom: 'SPI data is wrong but consistent, often shifted by one bit',
     area: 'SPI',
     causes:
-      'Clock mode (CPOL/CPHA) does not match the device, `length` was given in bytes instead of bits, or the clock is too fast for the wiring or the GPIO-matrix routing.',
-    fix: "Take the mode from the device datasheet's timing diagram. Set `length` to 8 × bytes. Reduce `clock_speed_hz` to 1 MHz while debugging.",
+      'The clock mode (CPOL/CPHA) does not match the device, or `length` was given in bytes where bits are expected, or the clock is too fast for the wiring or the GPIO-matrix routing.',
+    fix: "Take the mode from the timing diagram in the device's datasheet. Set `length` to 8 × bytes. Reduce `clock_speed_hz` to 1 MHz while you debug.",
   },
   {
-    symptom: 'GPIO input reads random values',
+    symptom: 'A GPIO input reads random values',
     area: 'GPIO',
     causes:
-      'The input is floating: no pull resistor enabled, or the pin is one of GPIO34–39 on the ESP32, which have no internal pulls.',
-    fix: 'Enable the internal pull-up or pull-down, or add an external resistor. On GPIO34–39 an external resistor is the only option.',
+      'The input is floating. Either no pull resistor is enabled, or the pin is one of GPIO34 to 39 on the ESP32, which have no internal pulls.',
+    fix: 'Enable the internal pull-up or pull-down, or add an external resistor. On GPIO34 to 39 an external resistor is the only option.',
   },
   {
-    symptom: 'Board crashes or resets as soon as a GPIO in the range 6–11 is configured (ESP32)',
+    symptom: 'The board crashes or resets as soon as a GPIO in the range 6 to 11 is configured (ESP32)',
     area: 'GPIO',
     causes:
-      "Those pads are connected to the module's SPI flash; reconfiguring them cuts the chip off from its own program.",
-    fix: 'Choose different pins. On PSRAM modules also avoid GPIO16 and 17. For other chips consult the module datasheet for the flash and PSRAM pins.',
+      "Those pads are connected to the module's SPI flash. Reconfiguring them cuts the chip off from its own program.",
+    fix: 'Choose different pins. On PSRAM modules, avoid GPIO16 and 17 as well. For other chips, consult the module datasheet for the flash and PSRAM pins.',
   },
   {
     symptom: 'ADC readings stop working or return errors once Wi-Fi is started',
     area: 'ADC',
-    causes: 'The channel is on ADC2, which Wi-Fi uses on the ESP32 (and S2/S3).',
-    fix: 'Move the signal to an ADC1 pin (GPIO32–39 on the ESP32) and check the return value of `adc_oneshot_read`.',
+    causes: 'The channel is on ADC2, and Wi-Fi uses ADC2 on the ESP32 (and S2/S3).',
+    fix: 'Move the signal to an ADC1 pin (GPIO32 to 39 on the ESP32), and check the return value of `adc_oneshot_read`.',
   },
   {
-    symptom: 'ADC voltage is off by several percent, or differs between boards',
+    symptom: 'The ADC voltage is off by several percent, or differs between boards',
     area: 'ADC',
     causes:
-      'Raw codes converted with an assumed 3.3 V reference; no calibration; signal near the ends of the range; high source impedance.',
-    fix: 'Use the calibration driver (`adc_cali_raw_to_voltage`). Keep the signal mid-range for the chosen attenuation. Add about 100 nF at the pin for high-impedance sources and average several readings.',
+      'There are four usual reasons: raw codes converted with an assumed 3.3 V reference, no calibration, a signal near the ends of the range, and high source impedance.',
+    fix: 'Use the calibration driver (`adc_cali_raw_to_voltage`). Keep the signal mid-range for the attenuation you chose. For high-impedance sources, add about 100 nF at the pin and average several readings.',
   },
   {
-    symptom: 'LEDC: error that the requested frequency and duty resolution cannot be achieved',
+    symptom: 'LEDC: an error that the requested frequency and duty resolution cannot be achieved',
     area: 'PWM',
     causes: "Frequency × 2^resolution exceeds what the timer's clock source can provide.",
-    fix: 'Reduce `duty_resolution` or `freq_hz`. Compute the available counts per period as source clock ÷ frequency and choose the largest power of two below it.',
+    fix: 'Reduce `duty_resolution` or `freq_hz`. Compute the available counts per period as source clock ÷ frequency, and choose the largest power of two below it.',
   },
   {
     symptom: 'Wi-Fi never connects: repeated disconnect events',
     area: 'Wi-Fi',
     causes:
-      'Wrong SSID or password, the access point is 5 GHz only (the ESP32 family discussed here is 2.4 GHz for Wi-Fi), an unsupported security mode, weak signal, or the access point rejecting new clients.',
-    fix: 'Log the `reason` field of the disconnect event and look it up in the Wi-Fi guide. Confirm a 2.4 GHz network. Test near the access point, and with a phone hotspot to rule out the router.',
+      'The SSID or password is wrong, or the access point is 5 GHz only (the ESP32 family discussed here is 2.4 GHz for Wi-Fi), or the security mode is unsupported, or the signal is weak, or the access point is rejecting new clients.',
+    fix: 'Log the `reason` field of the disconnect event and look it up in the Wi-Fi guide. Confirm that the network is 2.4 GHz. Test near the access point, and test with a phone hotspot to rule out the router.',
   },
   {
-    symptom: 'Wi-Fi connects but network requests fail immediately',
+    symptom: 'Wi-Fi connects, but network requests fail immediately',
     area: 'Wi-Fi',
     causes: 'The request was made before an IP address was assigned, or DNS is unavailable on that network.',
     fix: 'Start network work only after `IP_EVENT_STA_GOT_IP`. Log the assigned address and gateway. Check the return codes of the client library.',
   },
   {
-    symptom: 'Build fails: app partition is too small for the binary',
+    symptom: 'The build fails: the app partition is too small for the binary',
     area: 'Build',
-    causes: 'The application image exceeds the size of the app partition in the partition table (1 MB by default).',
-    fix: 'Inspect `idf.py size-components`, lower the log level, enable size optimisation, remove unused components; or choose a larger-app partition table or a custom `partitions.csv` that fits the flash chip.',
+    causes: 'The application image is larger than the app partition in the partition table (1 MB by default).',
+    fix: 'You can shrink the image: inspect `idf.py size-components`, lower the log level, enable size optimisation, and remove unused components. Or you can make room: choose a larger-app partition table, or a custom `partitions.csv` that fits the flash chip.',
   },
   {
-    symptom: 'Build fails with "header not found" in your own component',
+    symptom: 'The build fails with "header not found" in your own component',
     area: 'Build',
-    causes: 'The component does not declare the component that provides that header.',
-    fix: "Add the providing component to `REQUIRES` or `PRIV_REQUIRES` in the component's `idf_component_register` call.",
+    causes: 'Your component does not declare the component that provides that header.',
+    fix: "Add the providing component to `REQUIRES` or `PRIV_REQUIRES` in your component's `idf_component_register` call.",
   },
   {
     symptom: 'Code from a tutorial does not compile: unknown header or function',
     area: 'Build',
     causes:
-      'The tutorial targets an older ESP-IDF (legacy ADC, timer or I2C drivers, `tcpip_adapter`, old event loop) or Arduino APIs.',
-    fix: 'Check which IDF version the tutorial used. Port to the current driver using the migration guides in the ESP-IDF documentation, or find the equivalent example in the `examples/` directory of your installed version.',
+      'The tutorial targets an older ESP-IDF (legacy ADC, timer or I2C drivers, `tcpip_adapter`, the old event loop) or the Arduino APIs.',
+    fix: 'Check which IDF version the tutorial used. Then port the code to the current driver using the migration guides in the ESP-IDF documentation, or find the equivalent example in the `examples/` directory of the version you installed.',
   },
   {
     symptom: 'Settings from an earlier firmware reappear after reflashing',
     area: 'Storage',
     causes: '`idf.py flash` does not erase the NVS partition, so stored keys persist across firmware versions.',
-    fix: 'Run `idf.py erase-flash` and flash again during development. In products, keep a schema version in NVS and migrate or reset on mismatch.',
+    fix: 'During development, run `idf.py erase-flash` and flash again. In products, keep a schema version in NVS, and migrate or reset when it does not match.',
   },
   {
-    symptom: 'Monitor shows garbage characters',
+    symptom: 'The monitor shows garbage characters',
     area: 'Debugging',
-    causes: 'Baud rate mismatch between the monitor and the console, or another device driving the UART0 lines.',
-    fix: "Match the monitor baud to the console setting in menuconfig. Disconnect anything on the UART0 pins. Note that the ROM's own first lines may use a different rate from the application on some boards.",
+    causes:
+      'The baud rate of the monitor does not match the console, or another device is driving the UART0 lines.',
+    fix: "Match the monitor baud to the console setting in menuconfig. Disconnect anything on the UART0 pins. Note that on some boards the ROM's own first lines may use a different rate from the application.",
   },
   {
     symptom: 'ESP_LOGD / ESP_LOGV output never appears',
     area: 'Debugging',
     causes:
-      'Those levels are above the compile-time maximum log level, so the calls were removed from the binary; or the run-time level for that tag is lower.',
-    fix: 'Raise the maximum (and default) log level in menuconfig and rebuild, or call `esp_log_level_set` for the tag if the level is compiled in.',
+      'Those levels are above the compile-time maximum log level, so the calls were removed from the binary. Or the run-time level for that tag is lower.',
+    fix: 'Raise the maximum (and default) log level in menuconfig and rebuild. If the level is already compiled in, call `esp_log_level_set` for the tag.',
   },
 ];
 

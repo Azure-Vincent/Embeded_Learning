@@ -390,14 +390,17 @@ So far we've used \`-O1\` without comment. The \`-O\` flag sets how hard the com
 | \`-O1\`, \`-O2\` | Inlining, register allocation, dead-code removal, reordering | Variables show \`<optimized out>\`; stepping jumps around; some functions vanish |
 | \`-Os\` | Like \`-O2\` but prefers smaller code | Typical firmware release setting |
 
-Object size of the example's \`app.c\` at each level (text bytes, x86-64): \`-O0\` 1406, \`-O1\` 1158, \`-O2\` 1336, \`-Os\` 984.
+For a sense of scale, here is the object size of the example's \`app.c\` at each level (text bytes, x86-64): \`-O0\` 1406, \`-O1\` 1158, \`-O2\` 1336, \`-Os\` 984.
 
-**Optimisation does not introduce bugs. It exposes ones that were already there.** The compiler assumes your program follows the language rules; where it does not (undefined behaviour, or data shared with an interrupt without \`volatile\`), the unoptimised build happens to do what you meant and the optimised build does what you wrote. A demonstration you can run:`,
+Sooner or later you'll have code that works at one level and fails at another, and it's natural to blame the optimiser. **Optimisation does not introduce bugs. It exposes ones that were already there.**
+
+Here's the reasoning. The compiler assumes your program follows the language rules. Where it doesn't (undefined behaviour, or data shared with an interrupt without \`volatile\`), the unoptimised build happens to do what you meant, and the optimised build does what you wrote. You can run a demonstration of this yourself:`,
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
-      caption: 'flag.c: works at -O0, hangs at -O2. A signal handler plays the part of an interrupt.',
+      caption:
+        'flag.c: it works at -O0 and hangs at -O2. A signal handler plays the part of an interrupt here.',
       code: C`#define _POSIX_C_SOURCE 200809L
 #include <signal.h>
 #include <stdio.h>
@@ -418,11 +421,11 @@ int main(void)
       explain: [
         {
           lines: '6',
-          md: 'A plain `int`. Nothing tells the compiler it can change outside the visible flow of `main`.',
+          md: 'This is a plain `int`. Nothing tells the compiler that it can change outside the visible flow of `main`.',
         },
         {
           lines: '14',
-          md: 'At `-O2` the compiler reasons: nothing in this loop writes `done`, so read it once. If it was 0, loop for ever. The generated code is a load, a test and a jump-to-self.',
+          md: 'At `-O2` the compiler reasons like this: nothing in this loop writes `done`, so it only needs to read it once. If it was 0, loop for ever. The generated code is a load, a test and a jump-to-self.',
         },
       ],
     },
@@ -434,22 +437,29 @@ $ gcc -std=c11 -Wall -Wextra -O2 flag.c -o flag2 && timeout 3 ./flag2; echo "exi
 exit=124
 \`\`\`
 
-Exit status 124 is \`timeout\` killing a program that never finished. No warning was printed at either level. Declaring the flag \`static volatile int done;\` makes the \`-O2\` build print \`flag seen\` again: \`volatile\` obliges the compiler to perform every read.`,
+Exit status 124 is \`timeout\` killing a program that never finished. And notice that no warning was printed at either level, so the compiler gave you no hint.
+
+The fix is to declare the flag \`static volatile int done;\`. With that change the \`-O2\` build prints \`flag seen\` again, because \`volatile\` obliges the compiler to perform every read.`,
     {
       t: 'callout',
       kind: 'decision',
       title: 'Debug and release builds',
-      md: `Develop at \`-Og -g\`. But **test what you ship**: run the full test suite on the release configuration too, and keep the \`.elf\` with debug symbols for every released image (symbols live in the ELF, not in the flashed binary, so \`-g\` costs no flash). A bug that only appears in release is a real bug in your code; switching the release to \`-O0\` hides it and leaves it for the next compiler version to expose.`,
+      md: `I'd develop at \`-Og -g\`. But **test what you ship**: run the full test suite on the release configuration too.
+
+Also keep the \`.elf\` with debug symbols for every released image. The symbols live in the ELF and aren't part of the flashed binary, so \`-g\` costs no flash.
+
+A bug that only appears in release is a real bug in your code. Switching the release to \`-O0\` hides it and leaves it for the next compiler version to expose.`,
     },
 
-    `## Let the tools find bugs: warnings
+    `## Letting the tools find bugs: warnings
 
-The compiler can prove many mistakes without running anything, if you ask:`,
+The \`flag.c\` bug produced no warning, but many mistakes do. The compiler can prove a lot of them without running anything, as long as you ask it to:`,
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
-      caption: 'warn.c: compiles silently with default flags and prints 0. Four diagnostics appear with -Wall -Wextra.',
+      caption:
+        'warn.c: with the default flags it compiles silently and prints 0. Add -Wall -Wextra and four diagnostics appear.',
       code: C`#include <stdint.h>
 #include <stdio.h>
 
@@ -482,7 +492,7 @@ warn.c: In function 'find':
 warn.c:9:1: warning: control reaches end of non-void function [-Wreturn-type]
 \`\`\`
 
-(Source excerpts and carets trimmed.) Line 7 is the real bug: \`=\` where \`==\` was meant, so the function returns index 0 for any non-zero first byte. Line 9 is a second one: if nothing matches, the function returns whatever happens to be in the return register.
+(Source excerpts and carets trimmed.) Line 7 is the real bug: it has \`=\` where \`==\` was meant, so the function returns index 0 for any non-zero first byte. That's why the program printed 0. Line 9 is a second bug: if nothing matches, the function returns whatever happens to be in the return register.
 
 The standard baseline for firmware is
 
@@ -490,16 +500,20 @@ The standard baseline for firmware is
 -Wall -Wextra -Werror
 \`\`\`
 
-\`-Werror\` turns warnings into errors so they cannot accumulate. A build with 300 warnings is a build where nobody will notice warning 301. The example Makefile adds \`-Wshadow -Wconversion\`: the second is noisy but catches silent narrowing such as storing a \`uint32_t\` into a \`uint8_t\`.`,
+The first two flags turn the warnings on. \`-Werror\` turns warnings into errors, so they can't pile up. Why does that matter? In a build with 300 warnings, nobody will notice warning 301.
 
-    `## Static analysis
+The example Makefile adds \`-Wshadow -Wconversion\`. The second of those is noisy, but it catches silent narrowing such as storing a \`uint32_t\` into a \`uint8_t\`.`,
 
-A **static analyser** follows paths through the code looking for sequences that go wrong: a NULL pointer dereferenced on one branch, memory used after free, a buffer index that can exceed its bound. GCC has one built in (\`-fanalyzer\`, GCC 10 and later). On this function:`,
+    `## Static analysis: following paths through the code
+
+Warnings mostly look at one line or one function at a time. Some bugs only show up when you follow a particular route through the code, and that's what a **static analyser** does. It follows paths looking for sequences that go wrong: a NULL pointer dereferenced on one branch, memory used after free, a buffer index that can exceed its bound.
+
+GCC has one built in (\`-fanalyzer\`, GCC 10 and later). Let's run it on this function:`,
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
-      caption: 'an.c: compiled with gcc -fanalyzer -c. Two real defects.',
+      caption: 'an.c: compiled with gcc -fanalyzer -c. It contains two real defects.',
       code: C`#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -535,17 +549,26 @@ an.c:10:13: warning: dereference of possibly-NULL 'p' [CWE-690] [-Wanalyzer-poss
     |      |             (2) 'p' could be NULL: unchecked value from (1)
 \`\`\`
 
-(Trimmed.) It reports the *path*: step 1 the allocation that may fail, step 2 the use. Running the analyser over this section's example sources (\`make analyze\`) printed no findings.
+(Trimmed.) The useful part is that it reports the *path*: step 1 is the allocation that may fail, and step 2 is the use of the result without a check. When we ran the analyser over this section's example sources (\`make analyze\`), it printed no findings.
 
-Other widely used analysers are **cppcheck** and **clang-tidy** / the Clang static analyser. cppcheck is not installed in this repository's environment, so no cppcheck output is shown here; its usual invocation is \`cppcheck --enable=warning,style,portability src/\`. Coding standards such as **MISRA C** and **SEI CERT C** define rule sets that commercial and some open-source analysers check; MISRA is common in automotive and other regulated work, and its documents are purchased from MISRA. Analysers produce false positives and miss real bugs: they complement tests, they do not replace them.`,
+Other widely used analysers are **cppcheck** and **clang-tidy** / the Clang static analyser. cppcheck is not installed in this repository's environment, so no cppcheck output is shown here. Its usual invocation is \`cppcheck --enable=warning,style,portability src/\`.
+
+You'll also hear about coding standards such as **MISRA C** and **SEI CERT C**. These define rule sets that commercial and some open-source analysers check. MISRA is common in automotive and other regulated work, and its documents are purchased from MISRA.
+
+One caution applies to every analyser: they produce false positives and they miss real bugs. Use them alongside tests. They don't replace tests.`,
 
     `## Sanitizers: run-time checking on the host
 
-A **sanitizer** is instrumentation the compiler adds to the program. \`-fsanitize=address\` (ASan) surrounds every stack variable, global and heap block with poisoned "red zones" and checks each memory access. \`-fsanitize=undefined\` (UBSan) checks operations whose behaviour C leaves undefined: out-of-bounds indexing of arrays with known size, signed overflow, shifts by too much, misaligned or NULL dereferences.
+Static analysis reasons about code without running it. The other approach is to run the code and check every operation as it happens. A **sanitizer** does that: it's instrumentation (extra checking code) that the compiler adds to your program.
 
-They need megabytes of RAM and an operating system, so they do not run on a small MCU. They run on the **host build of your portable code**, which is one more reason to have one.
+There are two you'll use most:
 
-The example contains an early, buggy version of the line receiver (\`bugs/line_rx_oob.c\`). Built normally and fed a 30-character line:
+- \`-fsanitize=address\` (ASan) surrounds every stack variable, global and heap block with poisoned "red zones" and checks each memory access.
+- \`-fsanitize=undefined\` (UBSan) checks operations whose behaviour C leaves undefined: out-of-bounds indexing of arrays with known size, signed overflow, shifts by too much, misaligned or NULL dereferences.
+
+Sanitizers need megabytes of RAM and an operating system, so they don't run on a small MCU. They run on the **host build of your portable code**, which is one more reason to have one.
+
+Let's watch one work. The example contains an early, buggy version of the line receiver (\`bugs/line_rx_oob.c\`). First we build it normally and feed it a 30-character line:
 
 \`\`\`
 $ gcc -std=c11 -Wall -Wextra -O1 bugs/line_rx_oob.c -o oob_plain && ./oob_plain; echo "exit=$?"
@@ -553,7 +576,7 @@ lines=1
 exit=0
 \`\`\`
 
-No warning, plausible output, success status. With both sanitizers (\`make bug-demo\`):
+There's no warning, the output is plausible, and the exit status says success. Nothing suggests a problem. Now build it with both sanitizers (\`make bug-demo\`):
 
 \`\`\`
 bugs/line_rx_oob.c:27:24: runtime error: store to address 0x7fe5c8a00039 with insufficient space for an object of type 'char'
@@ -573,20 +596,34 @@ Address 0x7f1b03400039 is located in stack of thread T0 at offset 57 in frame
 SUMMARY: AddressSanitizer: stack-buffer-overflow bugs/line_rx_oob.c:27 in line_feed
 \`\`\`
 
-(Paths shortened.) Read it from the top: the kind of error, the access (a 1-byte write), the stack trace of the access (line 27, called from line 37), and which variable was overrun: \`lr\` occupies frame offsets 32 to 56, and the write hit offset 57, one byte past its end. The report names the file, the line and the object. The exercise below fixes the bug:`,
+(Paths shortened.) An ASan report looks dense, but you can read it from the top in four steps:
+
+1. The kind of error: a stack buffer overflow.
+2. The access that caused it: a 1-byte write.
+3. The stack trace of that access: line 27, called from line 37.
+4. Which variable was overrun. \`lr\` occupies frame offsets 32 to 56, and the write hit offset 57, one byte past its end.
+
+So the report names the file, the line and the object. In the exercise below, you fix the bug:`,
     { t: 'widget', name: 'c-lab', props: clSanitizerFix },
     {
       t: 'callout',
       kind: 'mistake',
       title: '"It runs, so the memory handling is fine"',
-      md: `Out-of-bounds writes and uninitialised reads usually produce *no visible symptom* at the moment they happen. The stray byte lands in padding, in a variable not used for a while, or in one whose corruption shows up three functions later. Absence of a crash is not evidence. Sanitizers on host tests turn "probably fine" into "every access during this test was checked".`,
+      md: `Out-of-bounds writes and uninitialised reads usually produce *no visible symptom* at the moment they happen. The stray byte lands in padding, or in a variable that isn't used for a while, or in one whose corruption shows up three functions later.
+
+So the fact that a program didn't crash tells you very little. When you run host tests under sanitizers, "probably fine" becomes "every access during this test was checked".`,
     },
 
-    `## Harder application
+    `## Putting it together: inspect and break the example build
 
-In \`examples/firmware-eng\`: (1) Run \`make inspect\` and use \`nm --size-sort\` and the map file to answer: which object file contributes the most \`.text\`, and which the most \`.bss\`? (2) Change \`APP_RX_FIFO_SIZE\` in \`include/app.h\` to 256 and predict the new \`.bss\` size of the application object before rebuilding. (3) Add \`int app_debug_counter = 0;\` to \`include/app.h\`, run \`make test\`, and explain the result from the error text alone. (4) In \`src/line_rx.c\`, change \`>=\` to \`>\` in the length check and run \`make test\`: which test fails, and what does the sanitizer print before it?
+Try these four tasks in \`examples/firmware-eng\`. Each one uses a tool from this lesson.
 
-For (2): the storage array grows from 64 to 256 bytes, so the object's \`.bss\` grows by 192 bytes (from \`0xc0\` to about \`0x180\`; alignment may add a few).`,
+1. Run \`make inspect\`, then use \`nm --size-sort\` and the map file to answer: which object file contributes the most \`.text\`, and which the most \`.bss\`?
+2. Change \`APP_RX_FIFO_SIZE\` in \`include/app.h\` to 256 and predict the new \`.bss\` size of the application object before you rebuild.
+3. Add \`int app_debug_counter = 0;\` to \`include/app.h\`, run \`make test\`, and explain the result from the error text alone.
+4. In \`src/line_rx.c\`, change \`>=\` to \`>\` in the length check and run \`make test\`. Which test fails, and what does the sanitizer print before it?
+
+Here's how to check your prediction for task 2. The storage array grows from 64 to 256 bytes, so the object's \`.bss\` grows by 192 bytes (from \`0xc0\` to about \`0x180\`; alignment may add a few).`,
     {
       t: 'refs',
       items: [
@@ -626,19 +663,19 @@ For (2): the storage array grows from 64 to 256 bytes, so the object's \`.bss\` 
         {
           t: '`driver.o` uses the symbol but does not define it; the linker must find it elsewhere',
           ok: true,
-          why: '`U` marks an undefined symbol: a reference with no definition in this file. It is normal for every cross-file call or variable.',
+          why: '`U` marks an undefined symbol: this file refers to it but has no definition for it. That is normal. You will see one for every call or variable that crosses a file boundary.',
         },
         {
           t: 'The symbol is unused in `driver.o` and will be removed by the linker',
-          why: '`U` is the opposite of unused: the object needs this symbol and cannot be linked without a definition for it.',
+          why: '`U` is the opposite of unused. The object needs this symbol, and it cannot be linked until something provides a definition.',
         },
         {
           t: 'The variable is uninitialised, so it will have no address until the start-up code has run',
-          why: 'Zero-initialised variables are shown as `B` or `b` with an address. `U` has no address because the symbol lives elsewhere.',
+          why: 'Zero-initialised variables show up as `B` or `b`, with an address. `U` has no address because the symbol lives somewhere else.',
         },
         {
           t: 'The symbol has an `unsigned` type; `nm` prints the first letter of the type',
-          why: '`nm` shows linkage and section, not C types. Type information is in the debug data, not the symbol letter.',
+          why: 'The letter in `nm` output tells you about linkage and section. C types are recorded in the debug data, and `nm` does not show them.',
         },
       ],
     },
@@ -649,15 +686,15 @@ For (2): the storage array grows from 64 to 256 bytes, so the object's \`.bss\` 
         {
           t: 'Flash fits (42 000 of 65 536). RAM: 6800 used, about 1400 left for stack and heap, which is tight',
           ok: true,
-          why: 'Flash = text + data; RAM = data + bss + stack + heap. The static part alone uses 83 % of RAM, and `size` does not show the stack.',
+          why: 'Flash is text + data, and RAM is data + bss + stack + heap. The static part alone uses 83 % of RAM, and remember that `size` does not show the stack.',
         },
         {
           t: 'Flash holds text + data + bss = 48 000 of 65 536 bytes; RAM holds only data, 800 of 8192: plenty of room',
-          why: '`.bss` occupies no flash: it is only zeroed at start-up, and it then lives in RAM for the whole run. This answer puts it on the wrong side of the ledger twice.',
+          why: '`.bss` takes no flash, because it is only zeroed at start-up. After that it lives in RAM for the whole run. This answer puts it on the wrong side twice.',
         },
         {
           t: 'Yes, comfortably: flash holds 41 200 bytes of text, and RAM only the 800 bytes of data',
-          why: '`.bss` variables live in RAM for the whole run even though they take no space in the image; ignoring them misses most of the RAM use.',
+          why: '`.bss` variables take no space in the image, but they live in RAM for the whole run. If you leave them out, you miss most of the RAM use.',
         },
       ],
     },
@@ -668,15 +705,15 @@ For (2): the storage array grows from 64 to 256 bytes, so the object's \`.bss\` 
         {
           t: 'The code has undefined behaviour or a missing `volatile` that the `-O0` build happened to tolerate',
           ok: true,
-          why: 'Optimisers rely on the language rules. Code that breaks them works only by accident at `-O0`; finding the violation fixes all build types.',
+          why: 'Optimisers rely on the language rules. Code that breaks them only works by accident at `-O0`. Once you find the violation, the fix holds for every build type.',
         },
         {
           t: 'The optimiser has a bug in this compiler version; report it and pin an older release',
-          why: 'Compiler bugs exist but are rare compared with latent undefined behaviour. Blaming the tool first usually wastes days.',
+          why: 'Compiler bugs do exist, but they are rare compared with latent undefined behaviour. If you blame the tool first, you usually lose days.',
         },
         {
           t: 'Optimised code is unsafe on microcontrollers in general, so the fix is to ship the `-O0` build',
-          why: 'Nearly all production firmware is optimised, for size if nothing else. Disabling it hides the defect without removing it.',
+          why: 'Nearly all production firmware is optimised, for size if nothing else. Turning optimisation off hides the defect and leaves it in the code.',
         },
       ],
     },
@@ -687,15 +724,15 @@ For (2): the storage array grows from 64 to 256 bytes, so the object's \`.bss\` 
         {
           t: 'Portable modules compile unchanged for the host, where every memory access the tests make is checked',
           ok: true,
-          why: 'An off-by-one in a parser is the same bug on x86-64 and on Cortex-M. Host tests under ASan find it wherever the code is portable.',
+          why: 'An off-by-one in a parser is the same bug on x86-64 and on Cortex-M. Wherever the code is portable, host tests under ASan will find it.',
         },
         {
           t: 'ASan disassembles the Arm binary on the PC and checks every access without running it',
-          why: 'ASan is run-time instrumentation of a host build; it never looks at the target binary.',
+          why: 'ASan is run-time instrumentation of a host build. It never looks at the target binary.',
         },
         {
           t: 'It cannot: a memory error found on a 64-bit PC says nothing about the same source on a 32-bit MCU',
-          why: 'Memory-safety and undefined-behaviour bugs in portable C are properties of the source, and most reproduce on any platform.',
+          why: 'In portable C, memory-safety and undefined-behaviour bugs are properties of the source, and most of them reproduce on any platform.',
         },
       ],
     },
@@ -706,15 +743,15 @@ For (2): the storage array grows from 64 to 256 bytes, so the object's \`.bss\` 
         {
           t: 'The symbol becomes local to its object file (`t` in `nm`), invisible to other files',
           ok: true,
-          why: 'Internal linkage removes the name from cross-file resolution. Two files can each have their own `static void reset(void)` without conflict.',
+          why: 'Internal linkage takes the name out of cross-file resolution. That is why two files can each have their own `static void reset(void)` without a conflict.',
         },
         {
           t: 'The function is placed in `.data` with other statics, and so is stored in RAM instead of flash',
-          why: 'Linkage does not affect placement: static functions are code in `.text` like any other.',
+          why: 'Linkage has no effect on placement. A static function is code in `.text` like any other function.',
         },
         {
           t: 'The function keeps the values of its local variables from one call to the next',
-          why: 'That is `static` applied to a *local variable*. On a function it only changes visibility.',
+          why: 'That describes `static` applied to a *local variable*. On a function, the keyword only changes visibility.',
         },
       ],
     },
@@ -725,15 +762,15 @@ For (2): the storage array grows from 64 to 256 bytes, so the object's \`.bss\` 
         {
           t: 'The map file or `addr2line` on the ELF of exactly that build',
           ok: true,
-          why: 'Both record which function occupies each address range. They must come from the same build as the flashed image, which is why release ELFs are archived.',
+          why: 'Both record which function occupies each address range. They have to come from the same build as the flashed image, which is why you archive the ELF of every release.',
         },
         {
           t: 'The C source alone, by counting bytes from the start of `main.c`',
-          why: 'Source has no addresses; placement is decided by the linker for a particular build.',
+          why: 'Source code has no addresses. The linker decides where things go, and it decides afresh for each build.',
         },
         {
           t: 'The `.su` stack-usage files, which list every function with a number',
-          why: 'Those list frame sizes per function and contain no addresses.',
+          why: 'The number in those files is the frame size of each function. They contain no addresses.',
         },
       ],
     },
@@ -744,15 +781,15 @@ For (2): the storage array grows from 64 to 256 bytes, so the object's \`.bss\` 
         {
           t: 'It keeps the warning count at zero, so a new warning cannot go unnoticed',
           ok: true,
-          why: 'The value of warnings depends on noticing them. A permanently clean build makes every new diagnostic visible the moment it appears.',
+          why: 'A warning only helps if someone notices it. When the build is always clean, every new diagnostic is visible the moment it appears.',
         },
         {
           t: 'It lets the compiler assume warning-free code and so generate faster output',
-          why: 'Diagnostic flags do not change code generation; they only change what the compiler reports and whether it stops.',
+          why: 'Diagnostic flags have no effect on code generation. They only change what the compiler reports and whether it stops.',
         },
         {
           t: 'A build that passes `-Wall -Wextra -Werror` is guaranteed free of memory errors',
-          why: 'Warnings catch a class of mistakes. Logic errors, races and most memory errors produce no warning at all.',
+          why: 'Warnings catch one class of mistakes. Logic errors, races and most memory errors produce no warning at all.',
         },
       ],
     },
@@ -765,22 +802,22 @@ const cross: Lesson = {
   title: 'Cross-compilation, toolchains and reproducible builds',
   minutes: 60,
   summary:
-    'What a cross toolchain consists of, what the C library, startup file and linker script each contribute, how ESP-IDF, the MSDK and the TI SDK wrap it, and why a build must be reproducible.',
+    'We take a cross toolchain apart to see what it consists of and what the C library, startup file and linker script each contribute. Then you will see how ESP-IDF, the MSDK and the TI SDK wrap it, and why a build must be reproducible.',
   skills: ['fw-cross-build', 'fw-repro-build'],
   blocks: [
     `## What a build for a microcontroller has to supply
 
-On a PC a program runs on top of an operating system, which provides files, a terminal and memory. A microcontroller has none of that. Building for one means supplying every piece yourself, or knowing which part of the SDK supplies it for you.
+On a PC, your program runs on top of an operating system, which provides files, a terminal and memory. A microcontroller has none of that. When you build for one, you have to supply every piece yourself, or know which part of the SDK supplies it for you.
 
-For example, \`printf("hello\\n");\` works on a PC. Compiled for a microcontroller, the same line can fail to link with undefined references to \`_write\`, \`_sbrk\`, \`_close\`, \`_fstat\`... functions the program never called. Or it links, is flashed, and prints nothing.
+Here's how that shows up in practice. \`printf("hello\\n");\` works on a PC. Compile the same line for a microcontroller and it can fail to link, with undefined references to \`_write\`, \`_sbrk\`, \`_close\`, \`_fstat\`... functions your program never called. Or it links, you flash it, and it prints nothing. By the end of this lesson you'll be able to explain both outcomes.
 
-The build also has to give the same result on every machine. A different compiler version or a different SDK tag on another machine gives a different result, or no build at all. In a competition such as the eCTF, where organisers build and attackers examine your design, a build that only works on one laptop is a failed submission.`,
+There's a second requirement: the build has to give the same result on every machine. A different compiler version or a different SDK tag on another machine gives a different result, or no build at all. In a competition such as the eCTF, where organisers build your design and attackers examine it, a build that only works on one laptop is a failed submission.`,
 
     `## Cross-compiling and target triplets
 
-A **native** compiler produces code for the machine it runs on. A **cross-compiler** runs on one machine (the *host*: your PC) and produces code for another (the *target*: the MCU). The target cannot compile its own firmware: it has no file system and a few kilobytes of RAM.
+In the previous lesson we used a **native** compiler, one that produces code for the machine it runs on. For firmware you need a **cross-compiler**: it runs on one machine (the *host*, your PC) and produces code for another (the *target*, the MCU). The target can't compile its own firmware, because it has no file system and only a few kilobytes of RAM.
 
-Toolchains are named by a **target triplet** (really "architecture-vendor-os-abi", with parts omitted):
+Since one PC may hold several cross-compilers, each needs a name that says what it targets. Toolchains are named by a **target triplet** (really "architecture-vendor-os-abi", with parts omitted):
 
 | Prefix | Target | Used for |
 |---|---|---|
@@ -789,21 +826,25 @@ Toolchains are named by a **target triplet** (really "architecture-vendor-os-abi
 | \`xtensa-esp32-elf-\` | Xtensa, ESP32 variant | ESP32 (Xtensa cores); \`xtensa-esp32s3-elf-\` for the S3 |
 | \`riscv32-esp-elf-\` | 32-bit RISC-V | ESP32-C3, ESP32-C6 |
 
-"\`none\`" and "\`elf\`" mean **bare metal**: no operating system, output in ELF format. Every tool carries the prefix: \`arm-none-eabi-gcc\`, \`arm-none-eabi-ld\`, \`arm-none-eabi-objdump\`, \`arm-none-eabi-size\`, \`arm-none-eabi-gdb\`.
+The parts "\`none\`" and "\`elf\`" mean **bare metal**: there is no operating system, and the output is in ELF format. Every tool in the toolchain carries the prefix: \`arm-none-eabi-gcc\`, \`arm-none-eabi-ld\`, \`arm-none-eabi-objdump\`, \`arm-none-eabi-size\`, \`arm-none-eabi-gdb\`. So everything you learned about \`nm\` and \`objdump\` carries over once you add the prefix.
 
-GCC is not the only option. The 2026 eCTF reference design for the MSPM0L2228 builds with **TI Arm Clang** (\`tiarmclang\`, an LLVM-based compiler) and converts the result with \`tiarmobjcopy\`; it is explicitly *not* \`arm-none-eabi-gcc\` (docs/FACTS, from that design's Dockerfile). Flags and linker-file syntax differ between GCC and the TI tools, so a Makefile does not move between them unchanged.`,
+GCC isn't the only option. The 2026 eCTF reference design for the MSPM0L2228 builds with **TI Arm Clang** (\`tiarmclang\`, an LLVM-based compiler) and converts the result with \`tiarmobjcopy\`. It is explicitly *not* \`arm-none-eabi-gcc\` (docs/FACTS, from that design's Dockerfile). Flags and linker-file syntax differ between GCC and the TI tools, so you can't move a Makefile from one to the other unchanged.`,
     {
       t: 'callout',
       kind: 'note',
       title: 'The core must be named too',
-      md: `\`arm-none-eabi-gcc\` can generate code for dozens of Arm cores. Flags select one: the 2026 eCTF design passes \`-mcpu=cortex-m0plus -march=thumbv6m -mfloat-abi=soft\` for the MSPM0L2228. A Cortex-M4 with FPU, such as the MAX78000's Arm core, uses a different \`-mcpu\` and can use hardware floating point. Code compiled for the wrong core may link without complaint and then fault on the first instruction the CPU does not have. All objects *and libraries* in a link must agree on these flags.`,
+      md: `The triplet names the architecture, and that isn't specific enough. \`arm-none-eabi-gcc\` can generate code for dozens of Arm cores, and flags select one. The 2026 eCTF design passes \`-mcpu=cortex-m0plus -march=thumbv6m -mfloat-abi=soft\` for the MSPM0L2228. A Cortex-M4 with FPU, such as the MAX78000's Arm core, uses a different \`-mcpu\` and can use hardware floating point.
+
+Getting this wrong fails late. Code compiled for the wrong core may link without complaint and then fault on the first instruction the CPU doesn't have. All objects *and libraries* in a link must agree on these flags.`,
     },
 
     `## What is in a firmware image besides your code
 
+Your C files are only part of what gets linked. Four other pieces come along, and each one does a job the operating system would do on a PC.
+
 ### 1. The C library
 
-\`memcpy\`, \`strlen\`, \`printf\`, \`malloc\` come from a C library built for bare metal:
+You call \`memcpy\`, \`strlen\`, \`printf\` and \`malloc\` without thinking about where they come from. On a target they come from a C library built for bare metal, and you have a choice of three:
 
 | Library | Notes |
 |---|---|
@@ -811,17 +852,21 @@ GCC is not the only option. The 2026 eCTF reference design for the MSPM0L2228 bu
 | **newlib-nano** | A size-reduced build of newlib, selected with \`--specs=nano.specs\`. Smaller \`printf\` (no float formatting unless you opt in), simpler allocator |
 | **picolibc** | A newer library for small systems, derived from newlib and AVR libc, with tiny stdio. Selected with \`--specs=picolibc.specs\` where the toolchain provides it |
 
-The library implements \`printf\` down to "write these bytes to file descriptor 1" and then calls a **system call stub** that *you* must provide, because the library cannot know what your hardware's console is.
+Whichever you pick, the library can only do part of the work. It implements \`printf\` down to "write these bytes to file descriptor 1", and there it has to stop, because it can't know what your hardware's console is. So it calls a **system call stub**, a small function that *you* must provide.
 
 ### 2. Retargeting: why "hello world" needs \`_write\`
 
-In newlib, \`printf\` → \`_write(fd, buf, len)\`. \`malloc\` → \`_sbrk(increment)\` to obtain heap. On a PC these end in the kernel. On an MCU you implement them (this is called **retargeting**), or link \`--specs=nosys.specs\`, which supplies stubs that just fail, silencing the link errors and printing nothing.`,
+Now we can explain the link errors from the start of the lesson. In newlib, \`printf\` ends up calling \`_write(fd, buf, len)\`, and \`malloc\` calls \`_sbrk(increment)\` to obtain heap. Your program never called those functions, but the library did on your behalf.
+
+On a PC these calls end in the kernel. On an MCU you have two choices. You can implement them yourself, which is called **retargeting**. Or you can link \`--specs=nosys.specs\`, which supplies stubs that do nothing except fail. That silences the link errors, and it's also the second outcome from earlier: the program links, runs and prints nothing.
+
+Here is what a retargeted \`_write\` looks like:`,
     {
       t: 'code',
       lang: 'c',
       status: 'reviewed',
       caption:
-        "Retargeting newlib's output to a UART. Written against newlib's documented syscall interface; not built for a target here. hal_uart_write is this section's HAL function.",
+        "Retargeting newlib's output to a UART. This is written against newlib's documented syscall interface and was not built for a target here. hal_uart_write is this section's HAL function.",
       code: C`#include <sys/stat.h>
 #include "hal.h"
 
@@ -838,19 +883,23 @@ int _write(int fd, const char *buf, int len)
       explain: [
         {
           lines: '5',
-          md: 'The name and signature are fixed by newlib. Once this symbol exists in your link, `printf` output appears on the UART. picolibc uses a different mechanism (a `FILE` object with a put-character function), so check the library you actually link.',
+          md: 'newlib fixes the name and the signature, so you have to match them exactly. Once this symbol exists in your link, `printf` output appears on the UART. picolibc uses a different mechanism (a `FILE` object with a put-character function), so check which library you are linking.',
         },
         {
           lines: '8-11',
-          md: 'Each character goes through the blocking UART write. A `printf` of 80 characters at 115200 baud therefore stalls the caller for about 7 ms: fine for bring-up, a problem inside a control loop or an ISR.',
+          md: 'Each character goes through the blocking UART write. That has a cost: a `printf` of 80 characters at 115200 baud stalls the caller for about 7 ms. That is fine for bring-up and a problem inside a control loop or an ISR.',
         },
       ],
     },
-    `SDKs do this for you. ESP-IDF routes \`stdout\` to its console UART (or USB Serial/JTAG) before \`app_main\` runs; note that ESP-IDF v6.1 links **picolibc** by default, not newlib (the \`LIBC_PICOLIBC\` choice in its Kconfig), so a \`_write\` you add to an IDF project is not what its \`printf\` calls. The MSDK's board support code initialises the console UART (UART0 at 115200 on the MAX78000FTHR, per the \`FTHR_RevA\` board files). When you start from an empty project with a bare toolchain, it is your job.
+    `If you use an SDK, it does this for you. ESP-IDF routes \`stdout\` to its console UART (or USB Serial/JTAG) before \`app_main\` runs. One thing to know there: ESP-IDF v6.1 links **picolibc** by default, not newlib (the \`LIBC_PICOLIBC\` choice in its Kconfig), so a \`_write\` you add to an IDF project is not what its \`printf\` calls.
+
+The MSDK's board support code initialises the console UART (UART0 at 115200 on the MAX78000FTHR, per the \`FTHR_RevA\` board files). When you start from an empty project with a bare toolchain, retargeting is your job.
 
 ### 3. The startup file
 
-The CPU does not begin at \`main\`. After reset a Cortex-M core loads the initial stack pointer from the first word of the vector table and the address of the **reset handler** from the second, and jumps there. The reset handler (in a file usually named \`startup_<device>.c\` or \`.S\`) must:
+You might expect the CPU to begin at \`main\`. It doesn't. After reset, a Cortex-M core loads the initial stack pointer from the first word of the vector table and the address of the **reset handler** from the second, and jumps there.
+
+The reset handler lives in a file usually named \`startup_<device>.c\` or \`.S\`. Before your code can run, it must:
 
 1. copy the initial values of \`.data\` from flash to RAM,
 2. fill \`.bss\` with zeros,
@@ -861,7 +910,7 @@ The CPU does not begin at \`main\`. After reset a Cortex-M core loads the initia
       lang: 'c',
       status: 'reviewed',
       caption:
-        "The essential part of a Cortex-M reset handler. Illustrative: symbol names vary between vendors' startup files and linker scripts.",
+        "The essential part of a Cortex-M reset handler. Treat it as an illustration: symbol names vary between vendors' startup files and linker scripts.",
       code: C`extern uint32_t _sidata;   /* start of .data's initial values, in flash (set by the linker script) */
 extern uint32_t _sdata;    /* start of .data in RAM  */
 extern uint32_t _edata;    /* end of .data in RAM    */
@@ -881,18 +930,18 @@ void Reset_Handler(void)
       explain: [
         {
           lines: '1-5',
-          md: 'These are not variables with storage. They are *symbols* the linker script defines; only their addresses mean anything, which is why the code takes `&_sdata`.',
+          md: 'These look like variables, but they have no storage. They are *symbols* that the linker script defines, and only their addresses mean anything. That is why the code takes `&_sdata`.',
         },
         {
           lines: '12',
-          md: 'Without this loop, `uint32_t calibration = 1234;` reads as whatever was in RAM at power-on.',
+          md: 'This is the `.data` copy from the previous lesson. Without this loop, `uint32_t calibration = 1234;` reads as whatever was in RAM at power-on.',
         },
-        { lines: '13', md: 'Without this one, `static` counters and flags do not start at zero.' },
+        { lines: '13', md: 'And without this loop, `static` counters and flags do not start at zero.' },
       ],
     },
     `### 4. The linker script
 
-The linker script tells the linker what memory exists and which sections go where. The two essential parts:
+The reset handler used symbols like \`_sdata\` without defining them. They come from the last piece, the **linker script**, which tells the linker what memory exists and which sections go where. It has two essential parts:
 
 \`\`\`
 MEMORY
@@ -910,14 +959,16 @@ SECTIONS
 }
 \`\`\`
 
-(A simplified sketch, not the MSDK's actual file. Its syntax and the addresses below were checked by linking a small test object with it using GNU ld 2.42 on the host; it was not used to build a target image.) Things to recognise:
+(This is a simplified sketch, not the MSDK's actual file. Its syntax and the addresses below were checked by linking a small test object with it using GNU ld 2.42 on the host. It was not used to build a target image.)
 
-- \`MEMORY\` is the chip's address map. Get an origin wrong and the image is built for addresses that do not exist. The numbers differ per chip: TI's linker file for the MSPM0L2228 (and the 2026 eCTF design) places SRAM at \`0x20200000\`. That chip maps the same 32 KB at three addresses with different error checking, and \`0x20000000\` is one of the other two (docs/FACTS), so always take the origin from the vendor's file for your part instead of assuming it.
-- \`> SRAM AT > FLASH\`: the section's **run address** (VMA) is in RAM, its **load address** (LMA) is in flash. That one line is the reason for the copy loop in the startup file.
-- \`. = ALIGN(4)\` before \`_edata\` and \`_ebss\` rounds each end up to a word boundary, because the startup loops above copy and clear whole 32-bit words. Without it a section whose size is not a multiple of 4 would have the loop write up to three bytes past its end.
-- \`KEEP(*(.isr_vector))\`: put the vector table first, and keep it even when the link uses \`--gc-sections\` to discard unreferenced sections. Nothing in the C code refers to the table (only the CPU reads it, at reset), so the garbage collector would otherwise throw it away.
+You don't need to write one of these from scratch, but you do need to recognise four things in it:
 
-**The two addresses, step by step.** In the test link, \`objdump -h\` and \`nm\` showed:
+- \`MEMORY\` is the chip's address map. If you get an origin wrong, the image is built for addresses that don't exist. The numbers differ per chip. For example, TI's linker file for the MSPM0L2228 (and the 2026 eCTF design) places SRAM at \`0x20200000\`. That chip maps the same 32 KB at three addresses with different error checking, and \`0x20000000\` is one of the other two (docs/FACTS). So always take the origin from the vendor's file for your part instead of assuming it.
+- \`> SRAM AT > FLASH\` gives the section two addresses. Its **run address** (VMA) is in RAM, and its **load address** (LMA) is in flash. That one line is the reason for the copy loop in the startup file.
+- \`. = ALIGN(4)\` before \`_edata\` and \`_ebss\` rounds each end up to a word boundary. It's there because the startup loops above copy and clear whole 32-bit words. Without it, a section whose size isn't a multiple of 4 would have the loop write up to three bytes past its end.
+- \`KEEP(*(.isr_vector))\` puts the vector table first, and keeps it even when the link uses \`--gc-sections\` to discard unreferenced sections. Nothing in the C code refers to the table (only the CPU reads it, at reset), so the garbage collector would otherwise throw it away.
+
+**The two addresses, step by step.** The idea that one section has two addresses is the part most people find hard, so let's follow it with real numbers. In the test link, \`objdump -h\` and \`nm\` showed:
 
 \`\`\`
 Name     Size      VMA         LMA
@@ -927,19 +978,19 @@ Name     Size      VMA         LMA
 _sdata = 0x20000000   _edata = 0x20000008   _sidata = 0x10000098
 \`\`\`
 
-1. The compiler generated code that reads \`calibration\` at \`0x20000000\`. That is its VMA: the only address the *code* ever uses.
-2. The programmer writes the image to flash. The 8 bytes of initial values land at \`0x10000098\`: the LMA. RAM is not touched by programming, and would not keep the values without power anyway.
+1. The compiler generated code that reads \`calibration\` at \`0x20000000\`. That is its VMA, and it's the only address the *code* ever uses.
+2. The programmer writes the image to flash. The 8 bytes of initial values land at \`0x10000098\`, which is the LMA. Programming doesn't touch RAM, and RAM wouldn't keep the values without power anyway.
 3. At every reset the startup loop copies \`_edata − _sdata\` = 8 bytes from \`_sidata\` (flash) to \`_sdata\` (RAM). Only now does a read of \`0x20000000\` return 1234.
 
-For \`.text\` and \`.rodata\` the two addresses are equal, which is why nobody notices that there are two until \`.data\` goes wrong.
-- When an image must coexist with a bootloader, the team's \`FLASH\` region does not start at the beginning of flash. In the 2024 and 2025 eCTF designs the MITRE bootloader occupied \`0x10000000\` to \`0x1000E000\` and team firmware started at \`0x1000E000\`; in 2026 the team region starts at \`0x00006000\` (docs/FACTS, from each year's \`firmware.ld\`).
+For \`.text\` and \`.rodata\` the two addresses are equal. That's why nobody notices there are two until \`.data\` goes wrong.
+- One more thing to recognise: when an image must coexist with a bootloader, the team's \`FLASH\` region doesn't start at the beginning of flash. In the 2024 and 2025 eCTF designs the MITRE bootloader occupied \`0x10000000\` to \`0x1000E000\` and team firmware started at \`0x1000E000\`. In 2026 the team region starts at \`0x00006000\` (docs/FACTS, from each year's \`firmware.ld\`).
 
-TI's own linker uses **linker command files** (\`.cmd\`) with a different syntax for the same ideas; the MSPM0 SDK ships them per device and compiler.`,
+TI's own linker uses **linker command files** (\`.cmd\`), which express the same ideas in a different syntax. The MSPM0 SDK ships them per device and compiler.`,
     {
       t: 'widget',
       name: 'memory-map',
       props: { platform: 'max78000' },
-      caption: "The address ranges a linker script's MEMORY block must match.",
+      caption: "These are the address ranges that a linker script's MEMORY block has to match.",
     },
     {
       t: 'predict',

@@ -1160,7 +1160,7 @@ Don't skip this step. A defence you have not tried to defeat with the attacker's
     blocks: [
       `## What static analysis of a firmware image involves
 
-In the last lesson you read a raw binary off a device you own. Whether it's 600 bytes or 600 kilobytes, it has no symbols, no sections and no file name that helps. **Static analysis** is reading an image like that without running it.
+Suppose you have a raw binary, read from a device you own. Whether it's 600 bytes or 600 kilobytes, it has no symbols, no sections and no file name that helps. **Static analysis** is reading an image like that without running it.
 
 What happens if you point a disassembler at it with default settings? You get thousands of lines of nonsense. The disassembler is missing three facts: which instruction set the code uses, where the image sits in memory, and where code ends and data begins.
 
@@ -1210,7 +1210,7 @@ Code and data sit side by side in the image, and nothing in a raw file marks the
 
 ### 4. Inspecting live memory is the same activity
 
-You've inspected a live device's memory with \`x/\` in GDB or \`mdw\` in OpenOCD. Inspecting a dump in a hex viewer is the same skill.
+Earlier lessons had you inspect a live device's memory with \`x/\` in GDB or \`mdw\` in OpenOCD. Inspecting a dump in a hex viewer is the same skill.
 
 In both cases you ask the same question of each word. Is it a pointer into flash (code or a constant), into RAM (a variable), into the peripheral region (a register), or is it only a number?
 
@@ -1266,7 +1266,7 @@ You don't need to be able to write assembly for this. You need to recognise a ha
 
 ### The first shape: a register write
 
-You've written lines like \`GPIO_OUT |= 1u << 5;\` many times. Here's what one looks like from the other side. This listing is from the app's bundled Thumb image, built with clang from the C shown.`,
+Setting one bit in a peripheral register is something firmware does constantly, so it's a good first shape to learn. Here's what it looks like once it's compiled. This listing is from the app's bundled Thumb image, built with clang from the C shown.`,
       {
         t: 'code',
         lang: 'text',
@@ -1343,110 +1343,155 @@ The next shape to learn is a loop that walks along two strings and compares them
 08000142  4148      adcs  r0, r1
 08000144  4770      bx    lr`,
         explain: [
-          { lines: '1-2', md: 'Load one byte from each string. `r0` and `r1` are the two pointer arguments.' },
-          { lines: '3-4', md: 'If the byte from `a` is zero, the string has ended: leave the loop.' },
+          {
+            lines: '1-2',
+            md: 'These load one byte from each string. `r0` and `r1` are the two pointer arguments.',
+          },
+          {
+            lines: '3-4',
+            md: 'If the byte from `a` is zero, the string has ended, so the code leaves the loop.',
+          },
           {
             lines: '5-6',
-            md: 'Compare the two bytes. If they differ, leave the loop. **This is the early exit**: the loop runs once per matching character.',
+            md: 'These compare the two bytes and leave the loop if they differ. **This is the early exit.** Because of it, the loop runs once per matching character.',
           },
-          { lines: '7-9', md: 'Advance both pointers and branch backwards. A backward branch is a loop.' },
-          { lines: '10-12', md: 'A compiler idiom that computes `(r3 == r2) ? 1 : 0` without a branch.' },
+          {
+            lines: '7-9',
+            md: 'These advance both pointers and branch backwards. Whenever you see a backward branch, you are looking at a loop.',
+          },
+          {
+            lines: '10-12',
+            md: 'This is a compiler idiom. It computes `(r3 == r2) ? 1 : 0` without using a branch.',
+          },
         ],
       },
       {
         t: 'callout',
         kind: 'security',
         title: 'What the loop shape tells an attacker, and the fix',
-        md: `Because the loop exits at the first differing byte, the time the function takes depends on how many leading characters of the guess are correct. That is a **timing side channel**, and with it a secret can be recovered one character at a time. The defence is a comparison that always processes every byte and accumulates differences (\`diff |= a[i] ^ b[i]\`), with no data-dependent branch. In disassembly, a constant-time compare has a loop whose only exit is the length counter. The security section's timing-attack tool demonstrates both.`,
+        md: `Think about what the early exit does to the function's timing. The loop stops at the first byte that differs. So the time the function takes depends on how many leading characters of the guess are correct.
+
+That's a **timing side channel**: information that leaks through how long something takes. With it, a secret can be recovered one character at a time.
+
+The defence is a comparison that always processes every byte and accumulates the differences (\`diff |= a[i] ^ b[i]\`), with no branch that depends on the data. This is called a constant-time compare. In disassembly you can recognise one by its loop, whose only exit is the length counter.
+
+The security section's timing-attack tool demonstrates both.`,
       },
       {
         t: 'widget',
         name: 'disasm-lab',
         props: { arch: 'thumb' },
-        caption: 'Short Thumb functions from the bundled image. For each, say what it does before revealing the C.',
+        caption:
+          'These are short Thumb functions from the bundled image. For each one, say what it does before you reveal the C.',
       },
       `## Ghidra orientation
 
-**Ghidra** is an open-source reverse-engineering suite from the NSA: disassembler, decompiler, cross-reference database. It will not understand a raw image until you tell it three things.
+Reading listings by hand works for one function. For a whole image you want a tool that keeps track of everything for you.
+
+**Ghidra** is an open-source reverse-engineering suite from the NSA. It combines a disassembler, a **decompiler** (which reconstructs approximate C from machine code) and a cross-reference database. It won't understand a raw image until you tell it three things: the file format, the instruction set and the load address. Those are the same facts your triage produced.
 
 ### Import settings
 
-1. **File → Import File**, choose the \`.bin\`. Format: **Raw Binary**.
-2. **Language**: for a Cortex-M part choose ARM, little-endian, 32-bit, the **Cortex** variant, which sets Thumb as the instruction mode. For an ESP32-C3 choose RISC-V 32-bit little-endian. Recent Ghidra releases include Xtensa for the ESP32 and S3.
-3. **Options → Base Address**: the load address you derived from the vector table. A wrong base is the most common reason for a useless analysis: every absolute pointer then misses its target.
+1. Choose **File → Import File** and pick the \`.bin\`. Set the format to **Raw Binary**.
+2. Set the **Language**. For a Cortex-M part choose ARM, little-endian, 32-bit, and the **Cortex** variant, which sets Thumb as the instruction mode. For an ESP32-C3 choose RISC-V 32-bit little-endian. Recent Ghidra releases include Xtensa for the ESP32 and S3.
+3. Under **Options → Base Address**, enter the load address you derived from the vector table. A wrong base is the most common reason for a useless analysis, because every absolute pointer then misses its target.
 4. An **ELF** needs none of this. Ghidra reads the architecture and addresses from the file. For an ESP32 application image, convert or load its segments at the addresses \`image_info\` prints.
 
 ### Describe the rest of memory
 
-Open **Window → Memory Map** and add blocks for what is not in the file: RAM at its base (uninitialised, read/write) and the peripheral region (uninitialised, read/write, marked volatile). Without them the decompiler shows accesses to RAM variables and registers as errors instead of as memory references.
+Your file only contains flash, but the code in it refers to RAM and to peripheral registers all the time. Ghidra needs to know that those addresses exist.
+
+Open **Window → Memory Map** and add blocks for what isn't in the file: RAM at its base (uninitialised, read/write) and the peripheral region (uninitialised, read/write, marked volatile). Without them, the decompiler shows accesses to RAM variables and registers as errors instead of as memory references.
 
 ### Find the reset handler
 
-1. Go to the base address. Mark the first words as 32-bit **pointers** (select and press \`P\`). Ghidra now shows the vector table as references.
-2. Follow the second entry, the reset vector. Ghidra clears the Thumb bit for you. If the bytes there are not yet code, press \`D\` to disassemble and \`F\` to make a function.
-3. Run **Auto Analyze**. From the vectors it follows calls and finds most functions.
-4. The reset handler has a recognisable shape: a loop copying from flash to RAM (\`.data\`), a loop writing zeros (\`.bss\`), then a call. The call target is \`main\`. Rename it.
+The reset handler is where execution starts, so it's where you start too.
+
+1. Go to the base address. Mark the first words as 32-bit **pointers** (select them and press \`P\`). Ghidra now shows the vector table as references.
+2. Follow the second entry, the reset vector. Ghidra clears the Thumb bit for you. If the bytes there aren't yet shown as code, press \`D\` to disassemble and \`F\` to make a function.
+3. Run **Auto Analyze**. Starting from the vectors, it follows calls and finds most functions.
+4. Look at the reset handler's shape. You know what startup code does from the file-formats lesson, and you can see it here: a loop copying from flash to RAM (\`.data\`), a loop writing zeros (\`.bss\`), then a call. The call target is \`main\`. Rename it.
 
 ### Strings and cross-references
 
-1. **Window → Defined Strings** lists every string with its address.
-2. Double-click one, then use **References → Show References to Address** on it. Each reference is code that uses the string.
-3. That is the fastest route into unknown firmware: find the string \`"ACCESS DENIED"\`, jump to the code that prints it, and the branch just above is the decision. The other side of that branch is what happens on success, and the condition is the check.
-4. Rename functions and variables as you understand them (\`L\`). The decompiler view updates everywhere. Analysis is the gradual replacement of \`FUN_08004084\` with meaningful names.
+A **cross-reference** is Ghidra's record of which code refers to a given address. It's your main way of getting around.
 
-For peripheral registers, compare addresses with the chip's reference manual or its SVD file; community loaders exist that apply SVD names automatically.`,
+1. **Window → Defined Strings** lists every string with its address.
+2. Double-click one, then use **References → Show References to Address** on it. Each reference is a piece of code that uses the string.
+3. That's the fastest route into unknown firmware. Find the string \`"ACCESS DENIED"\` and jump to the code that prints it. The branch a few lines above is the decision. The other side of that branch is what happens on success, and the condition is the check.
+4. Rename functions and variables as you come to understand them (\`L\`). The decompiler view updates everywhere. Analysis is the gradual replacement of names like \`FUN_08004084\` with meaningful ones.
+
+For peripheral registers, compare the addresses with the chip's reference manual or its SVD file. Community loaders exist that apply SVD names automatically.`,
       {
         t: 'predict',
         q: 'You import a Cortex-M image into Ghidra with base address 0 when the correct base is 0x08004000. The code is position-dependent. What will you see?',
         choices: [
           {
             t: 'Correct disassembly and decompilation, with all addresses simply 0x08004000 lower',
-            why: 'Individual instructions decode the same anywhere, but the constants they load are absolute addresses that still point at the real location, which is now outside the loaded block.',
+            why: `It's true that individual instructions decode the same anywhere. But the constants they load are absolute addresses, and those don't shift with the base you typed in.`,
           },
           {
             t: 'Instructions decode, but absolute pointers land where nothing is loaded',
             ok: true,
-            why: 'Relative branches still work. Every absolute pointer, including the vectors and all literal-pool addresses, refers to 0x0800xxxx, where Ghidra has no bytes.',
+            why: `Relative branches still work, so the instructions look fine. But every absolute pointer, including the vectors and all the literal-pool addresses, refers to 0x0800xxxx, and Ghidra has no bytes there.`,
           },
           {
             t: 'Ghidra refuses the import because the vectors fall outside the file',
-            why: 'Any base is accepted for a raw binary. The tool has no way to know it is wrong.',
+            why: `Ghidra accepts any base for a raw binary. It has no way to know the base is wrong.`,
           },
         ],
-        reveal: `The tell-tale signs of a wrong base: the vector table points outside the image, no string has any cross-reference, and the decompiler is full of raw addresses in red. Fix it in the Memory Map (move or rebase the block) and re-run analysis. Getting the base right first is why the vector-table arithmetic comes before opening Ghidra.`,
+        reveal: `You can learn to spot a wrong base. There are three tell-tale signs: the vector table points outside the image, no string has any cross-reference, and the decompiler is full of raw addresses in red.
+
+To fix it, go to the Memory Map, move or rebase the block, and re-run the analysis.
+
+It's better not to get there at all, which is why the vector-table arithmetic comes before you open Ghidra.`,
       },
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Starting with the decompiler',
-        md: `Opening a 500 kB image and reading decompiled functions from the top is slow and discouraging: most of what you see is library code (\`memcpy\`, \`printf\`, RTOS internals, crypto primitives). Start from evidence instead: strings, known constants, the vector table, and the registers of the peripheral you care about. Those lead to the dozen functions that matter.`,
+        md: `If you open a 500 kB image and read decompiled functions from the top, you'll find it slow and discouraging. Most of what you see is library code: \`memcpy\`, \`printf\`, RTOS internals, crypto primitives.
+
+Start from evidence instead. Use the strings, the known constants, the vector table, and the registers of the peripheral you care about. Those lead you to the dozen functions that matter.`,
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'objdump or Ghidra?',
-        md: `For a file with symbols, or a quick look at one function, \`objdump -d\` (or \`llvm-objdump\`) is immediate and scriptable. For a raw image of any size, Ghidra's cross-references and decompiler repay the setup time many times over. Use the hex viewer and \`strings\` first in both cases: they cost nothing and decide where to look.`,
+        md: `It depends on what you have in front of you.
+
+If the file has symbols, or you only want a quick look at one function, use \`objdump -d\` (or \`llvm-objdump\`). It gives you an answer immediately and you can script it.
+
+If you have a raw image of any size, use Ghidra. Its cross-references and decompiler repay the setup time many times over.
+
+In both cases, use the hex viewer and \`strings\` first. They cost nothing, and they decide where you look.`,
       },
       {
         t: 'exercise',
         prompt: `A raw Cortex-M image's first two words are \`0x20008000\` and \`0x000060C1\`. The vector table is 0xC0 bytes long and the reset handler follows it directly. What is the image's load address? Give it in hex.`,
         hints: [
-          'Which of the two words is an address inside the image, and what does its odd low bit mean?',
-          "You know where the reset handler is in memory and, from the table length, where it is in the file. How do those two facts give the address of the file's first byte?",
-          "Method: load address = (reset vector with bit 0 cleared) − (offset of the handler in the file). Here the handler's offset equals the table length.",
+          'Look at the two words. Which one is an address inside the image, and what does its odd low bit mean?',
+          "You know where the reset handler is in memory. From the table length, you also know where it is in the file. How do those two facts give you the address of the file's first byte?",
+          "Here is the method: load address = (reset vector with bit 0 cleared) − (offset of the handler in the file). In this image the handler's offset equals the table length.",
         ],
         answer: {
           type: 'text',
           accept: ['^\\s*(0[xX])?0*6000\\s*$'],
           nudge: 'Reset handler address (bit 0 cleared) minus the size of the vector table.',
         },
-        solution: `Reset handler = \`0x60C1 & ~1 = 0x60C0\`. Load address = \`0x60C0 − 0xC0\` = **0x6000**. The initial SP \`0x20008000\` says RAM tops out at \`0x20008000\`. An image at \`0x6000\` on a part whose flash starts at 0 means something else owns the first 24 kB: this is the shape of the 2026 eCTF layout, where the bootloader occupies \`0x0000\`–\`0x5FFF\`.`,
+        solution: `The second word is the reset vector. Clear its Thumb bit to get the handler's real address: reset handler = \`0x60C1 & ~1 = 0x60C0\`.
+
+The handler directly follows the table, so it's 0xC0 bytes into the file. Subtract that to get back to the file's first byte: load address = \`0x60C0 − 0xC0\` = **0x6000**.
+
+The first word tells you something too. The initial SP \`0x20008000\` says RAM tops out at \`0x20008000\`.
+
+Now think about what \`0x6000\` means. On a part whose flash starts at 0, an image at \`0x6000\` means something else owns the first 24 kB. This is the shape of the 2026 eCTF layout, where the bootloader occupies \`0x0000\` to \`0x5FFF\`.`,
       },
       `## Harder application: audit an updater
 
-The bundled \`updater.bin\` is a synthetic bootloader-style image. Treat it as a release you are about to ship and audit it with the inspector: no source, no symbols.
+Now use the whole method on something larger. The bundled \`updater.bin\` is a synthetic bootloader-style image. Treat it as a release you're about to ship, and audit it with the inspector the way an outsider would: with no source and no symbols.
 
-Aim to answer, with the evidence for each:
+Aim to answer these questions, and note the evidence for each answer:
 
 1. What version is it? (A known-vulnerable version of a bootloader is found exactly this way.)
 2. Which hash algorithm does it implement, and how do you know without reading code?
@@ -1454,20 +1499,22 @@ Aim to answer, with the evidence for each:
 4. Is there a region that is neither code nor text? What is it likely to be?
 5. From the strings, what does it do when verification fails?
 
-Then the designer's questions. A **public** key in the image is not a secret: that is the point of asymmetric signatures. What would be a finding is a private key, a symmetric key used for authentication, or a string like "signature check skipped in debug build".`,
+Then ask the designer's question: does any of what you found matter?
+
+Finding a **public** key in the image is not a problem. A public key isn't a secret, and that's the point of asymmetric signatures. A real finding would be a private key, a symmetric key used for authentication, or a string like "signature check skipped in debug build".`,
       {
         t: 'widget',
         name: 'firmware-inspector',
         props: { image: 'updater' },
         caption:
-          'updater.bin: version string, an embedded public key, a hash constant table and a compressed block. Find each from evidence in the bytes.',
+          'updater.bin contains a version string, an embedded public key, a hash constant table and a compressed block. Find each one from evidence in the bytes.',
       },
       {
         t: 'widget',
         name: 'disasm-lab',
         props: { arch: 'riscv' },
         caption:
-          'The same functions compiled for RV32. Compare how each architecture loads an address and returns a value.',
+          'These are the same functions, compiled for RV32. Compare how each architecture loads an address and how it returns a value.',
       },
       {
         t: 'refs',

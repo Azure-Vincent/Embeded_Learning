@@ -1734,13 +1734,18 @@ A fault is one kind of **exception**, the same mechanism the core uses for inter
 | +24 | **PC** | The instruction that faulted (or the next one) |
 | +28 | xPSR | Flags, the Thumb bit (bit 24), and the active exception number in the low bits |
 
-It then loads a special value, **EXC_RETURN**, into LR. That value tells you which stack the frame is on: bit 2 clear means the main stack (MSP), bit 2 set means the process stack (PSP), which RTOS tasks use. \`0xFFFFFFF9\` is "return to thread mode, MSP" and \`0xFFFFFFFD\` is "return to thread mode, PSP". On a core with a floating-point unit, such as the MAX78000's Cortex-M4, bit 4 matters too: if it is **clear** (\`0xFFFFFFE9\`, \`0xFFFFFFED\`) the core also pushed floating-point state, 18 more words above the eight. The eight words in the table are still at the same offsets.
+A Cortex-M has two stack pointers, so before you can read those eight words you need to know which stack they went onto. The core tells you. After pushing the frame, it loads a special value called **EXC_RETURN** into LR, and bit 2 of that value says which stack the frame is on:
 
-So the stacked **PC** is where it crashed and the stacked **LR** is who called that function. Those two numbers, turned into source lines, solve most faults.
+- Bit 2 clear means the main stack (MSP). \`0xFFFFFFF9\` is "return to thread mode, MSP".
+- Bit 2 set means the process stack (PSP), which RTOS tasks use. \`0xFFFFFFFD\` is "return to thread mode, PSP".
+
+On a core with a floating-point unit, such as the MAX78000's Cortex-M4, bit 4 matters too. If it is **clear** (\`0xFFFFFFE9\`, \`0xFFFFFFED\`), the core also pushed floating-point state, 18 more words above the eight. The eight words in the table are still at the same offsets.
+
+So the stacked **PC** is where it crashed, and the stacked **LR** is who called that function. Those two numbers, turned into source lines, solve most faults.
 
 ### Why it faulted: the fault status registers (ARMv7-M)
 
-Cortex-M3, M4 and M7 record the cause in the System Control Block:
+The frame tells you where. On the larger cores there's also a record of why. Cortex-M3, M4 and M7 record the cause in the System Control Block:
 
 | Register | Address | Contents |
 |---|---|---|
@@ -1749,13 +1754,13 @@ Cortex-M3, M4 and M7 record the cause in the System Control Block:
 | MMFAR | \`0xE000ED34\` | Address of a memory-management fault, valid if CFSR.MMARVALID |
 | BFAR | \`0xE000ED38\` | Address of a bus fault, valid if CFSR.BFARVALID |
 
-CFSR's three parts:
+CFSR is the one you'll read most. Its 32 bits are three smaller registers side by side, one for each kind of fault:
 
-- bits 7:0 **MMFSR**, memory-management faults (MPU violations);
-- bits 15:8 **BFSR**, bus faults (access to an address where nothing responds);
-- bits 31:16 **UFSR**, usage faults (undefined instruction, invalid state, divide by zero if trapping is enabled).
+- bits 7:0 are **MMFSR**, for memory-management faults (MPU violations);
+- bits 15:8 are **BFSR**, for bus faults (an access to an address where nothing responds);
+- bits 31:16 are **UFSR**, for usage faults (undefined instruction, invalid state, divide by zero if trapping is enabled).
 
-The bits you will meet most:
+These are the bits you'll meet most:
 
 | Bit | Name | Typical cause |
 |---|---|---|
@@ -1766,27 +1771,31 @@ The bits you will meet most:
 | 17 | INVSTATE | Branched to an even address (Thumb bit clear): a corrupted function pointer or return address |
 | 1 | DACCVIOL | Data access blocked by the MPU; MMFAR holds the address |
 
-By default the separate BusFault, MemManage and UsageFault handlers are disabled, so every one of these **escalates to HardFault**, with HFSR.FORCED set. CFSR still tells you the original cause.`,
+You might expect a bus fault to end up in a BusFault handler. By default it doesn't. The separate BusFault, MemManage and UsageFault handlers are disabled, so every one of these faults **escalates to HardFault**, with HFSR.FORCED set. That's why the handler you find the core in is nearly always the HardFault one. CFSR still tells you the original cause.`,
       {
         t: 'callout',
         kind: 'hw',
         title: 'Cortex-M0 and M0+ are different',
-        md: `ARMv6-M cores, including the **MSPM0L2228's Cortex-M0+**, have **no CFSR, HFSR, BFAR or MMFAR**. Every fault is a HardFault and the only evidence is the stacked frame. The method still works: stacked PC and LR locate the crash, and the instruction at that PC together with the stacked R0–R3 usually shows which register held the bad address. The MAX78000's Cortex-M4 has the full set of fault registers.`,
+        md: `ARMv6-M cores, including the **MSPM0L2228's Cortex-M0+**, have **no CFSR, HFSR, BFAR or MMFAR**. Every fault is a HardFault, and the only evidence is the stacked frame.
+
+The method still works. The stacked PC and LR locate the crash, and the instruction at that PC together with the stacked R0 to R3 usually shows which register held the bad address.
+
+The MAX78000's Cortex-M4 has the full set of fault registers.`,
       },
-      `## On real hardware: the procedure
+      `## The procedure, step by step, on a halted target
 
-Halted inside the fault handler, work in this order. Each step tells you whether the next can be trusted.
+Now let's turn that into something you can follow at the keyboard. You're halted inside the fault handler. Work in this order, because each step tells you whether the next one can be trusted.
 
-1. **Which stack?** \`p/x $lr\`. Inside the handler LR is EXC_RETURN: bit 2 clear means the frame is on MSP, set means PSP.
-2. **Dump the frame**: \`x/8xw $msp\` (or \`$psp\`). In a handler that is a bare loop and has pushed nothing, \`$sp\` is the same address. Label the eight words r0, r1, r2, r3, r12, lr, pc, xpsr.
-3. **Is the frame believable?** A healthy stacked xPSR has bit 24 (Thumb) set, and a healthy stacked PC is an even address in flash. If either is wrong, that is itself the main clue (step 7).
-4. **Why?** On ARMv7-M read CFSR and HFSR. Read BFAR or MMFAR only if the matching VALID bit is set in CFSR; otherwise they hold stale values.
+1. **Which stack?** Type \`p/x $lr\`. Inside the handler, LR is EXC_RETURN: bit 2 clear means the frame is on MSP, and set means PSP.
+2. **Dump the frame** with \`x/8xw $msp\` (or \`$psp\`). In a handler that is a bare loop and has pushed nothing, \`$sp\` is the same address. Label the eight words r0, r1, r2, r3, r12, lr, pc, xpsr.
+3. **Is the frame believable?** A healthy stacked xPSR has bit 24 (Thumb) set, and a healthy stacked PC is an even address in flash. If either is wrong, that is itself the main clue (see step 7).
+4. **Why?** On ARMv7-M, read CFSR and HFSR. Read BFAR or MMFAR only if the matching VALID bit is set in CFSR. Otherwise they hold stale values.
 5. **Where?** \`info line *<stacked PC>\` and \`list *<stacked PC>\` turn the stacked PC into a source line.
-6. **Who called?** The stacked LR, with bit 0 cleared, is a *return address*: the instruction **after** a call. The call itself is just before it (2 bytes back for \`blx rN\`, 4 for \`bl\`), so ask about an address inside the call: \`info line *(<stacked LR> - 3)\`. Asking about the return address itself often reports the *next* source line. Caveat: LR names the caller only if the faulting function has not made a call of its own since it was entered. If it has, LR is the return address of that later call, inside the faulting function.
-7. **If the stacked PC is not code** (zero, a RAM address, an odd-looking value): the fault was taken on a *jump*. The PC is where the processor tried to go, and there is nothing to look up there. If the jump was a call through a bad function pointer, the stacked LR points just after that call and step 6 finds the line. If it was a corrupted *return* address, no register remembers where it came from, and you have to read the stack memory above the frame.
+6. **Who called?** The stacked LR, with bit 0 cleared, is a *return address*, which means it's the instruction **after** a call. The call itself is right before it (2 bytes back for \`blx rN\`, 4 for \`bl\`). So ask about an address inside the call: \`info line *(<stacked LR> - 3)\`. If you ask about the return address itself, GDB often reports the *next* source line. One caveat: LR names the caller only if the faulting function has not made a call of its own since it was entered. If it has, LR is the return address of that later call, inside the faulting function.
+7. **If the stacked PC is not code** (zero, a RAM address, an odd-looking value), the fault was taken on a *jump*. The PC is where the processor tried to go, and there's nothing to look up there. What you do next depends on the kind of jump. If it was a call through a bad function pointer, the stacked LR points right after that call, and step 6 finds the line. If it was a corrupted *return* address, no register remembers where it came from, and you have to read the stack memory above the frame.
 8. **Write it down**: the eight words, EXC_RETURN and the status registers, before you reset anything.
 
-As commands:
+Here are the same steps as commands:
 
 \`\`\`
 (gdb) p/x $lr                      # EXC_RETURN: 0xfffffff9 -> frame is on MSP
@@ -1799,12 +1808,12 @@ As commands:
 (gdb) info line *(0x08000431 - 3)  # an address inside the call instruction
 \`\`\`
 
-If the handler has pushed anything before you halted, the frame is no longer exactly at the stack pointer. Fault handlers written for diagnosis therefore begin with a few instructions of assembly that capture MSP or PSP before any C code runs, and pass it to a C function as a pointer to the frame.
+There's one catch with step 2. If the handler has pushed anything before you halted, the frame is no longer exactly at the stack pointer. That's why fault handlers written for diagnosis begin with a few instructions of assembly. They capture MSP or PSP before any C code runs, and pass it to a C function as a pointer to the frame.
 
-Without a debugger attached, the same information can be saved: the handler copies the eight words and CFSR to a RAM region that survives reset, or to flash, and the firmware reports it over the console on the next boot. That is how a fault in the field becomes a bug report with a line number.`,
+What if there's no debugger attached, as on a device in the field? The same information can be saved. The handler copies the eight words and CFSR to a RAM region that survives reset, or to flash, and the firmware reports it over the console on the next boot. That is how a fault in the field becomes a bug report with a line number.`,
       `## Worked example: decoding a fault
 
-Given: a Cortex-M4 firmware faults, and these values are read in the handler:
+Let's run the procedure on some numbers. A Cortex-M4 firmware faults, and these values are read in the handler:
 
 \`\`\`
 lr   = 0xfffffff9
@@ -1815,22 +1824,22 @@ CFSR = 0x00008200
 BFAR = 0x40001000
 \`\`\`
 
-Step by step:
+We'll take it one value at a time:
 
-1. \`lr = 0xFFFFFFF9\`: bit 2 is clear, so the frame is on MSP, which is the stack that was dumped.
-2. \`CFSR = 0x00008200\`: bits 15 and 9. BFSR is \`0x82\`: **PRECISERR** and **BFARVALID**.
-3. So this is a precise bus fault and \`BFAR = 0x40001000\` is the address that was accessed.
-4. Stacked PC is \`0x0800026A\`: even, in flash, and xPSR \`0x61000000\` has bit 24 set, so the frame is believable and this is the faulting instruction. Stacked LR is \`0x08000431\`: the caller returns to \`0x08000430\`, so the call is the instruction just before that address.
-5. Stacked R2 is \`0x40001000\`, the same as BFAR: the instruction was using R2 as the address.
+1. \`lr = 0xFFFFFFF9\`. Bit 2 is clear, so the frame is on MSP, which is the stack that was dumped. We're reading the right eight words.
+2. \`CFSR = 0x00008200\`. That's bits 15 and 9. Both are in the middle byte, so BFSR is \`0x82\`: **PRECISERR** and **BFARVALID**.
+3. So this is a precise bus fault, and because BFARVALID is set, \`BFAR = 0x40001000\` is the address that was accessed.
+4. The stacked PC is \`0x0800026A\`. It's even and in flash, and xPSR \`0x61000000\` has bit 24 set, so the frame is believable and this is the faulting instruction. The stacked LR is \`0x08000431\`. The caller returns to \`0x08000430\`, so the call is the instruction right before that address.
+5. The stacked R2 is \`0x40001000\`, the same as BFAR. So the instruction was using R2 as the address.
 6. \`0x4000_1000\` is in the peripheral region. A bus fault on a peripheral register most often means the peripheral's clock is not enabled, or the address is not a register on this chip.
 
-The program \`examples/debugging/cfsr_decode.c\` automates steps 2–4. It was compiled and run on the host with exactly these numbers.`,
+You don't have to decode the bits by hand every time. The program \`examples/debugging/cfsr_decode.c\` automates steps 2 to 4. It was compiled and run on the host with exactly these numbers.`,
       {
         t: 'code',
         lang: 'text',
         status: 'host-tested',
         caption:
-          "Output of ./cfsr_decode 00008200 20000100 00000004 40001000 0 0 08000431 0800026a 61000000 (host program; the numbers are the worked example's, not a measurement from a board).",
+          "The output of ./cfsr_decode 00008200 20000100 00000004 40001000 0 0 08000431 0800026a 61000000. This is a host program, and the numbers are the worked example's, not a measurement from a board.",
         code: String.raw`CFSR = 0x00008200
   MMFSR = 0x00  BFSR = 0x82  UFSR = 0x0000
   bit  9 PRECISERR   precise data bus error: stacked PC is the faulting instruction
@@ -1851,7 +1860,7 @@ Stacked frame (lowest address first):
         lang: 'c',
         status: 'host-tested',
         caption:
-          'examples/debugging/cfsr_decode.c: the table-driven core. The bit positions are those of the ARMv7-M CFSR.',
+          'The core of examples/debugging/cfsr_decode.c, which is driven by a table. The bit positions are those of the ARMv7-M CFSR.',
         code: String.raw`struct bit_name { unsigned bit; const char *name; const char *meaning; };
 
 static const struct bit_name cfsr_bits[] = {
@@ -1872,11 +1881,11 @@ for (size_t i = 0; i < sizeof cfsr_bits / sizeof cfsr_bits[0]; i++) {
         explain: [
           {
             lines: '3-11',
-            md: 'One row per status bit. Keeping the meaning next to the bit number means the decoder and the documentation cannot drift apart.',
+            md: 'The table has one row per status bit. Because the meaning sits next to the bit number, the decoder and its documentation cannot drift apart.',
           },
           {
             lines: '13-17',
-            md: 'Test each bit with a mask. Several can be set at once: a precise bus fault normally sets both PRECISERR and BFARVALID.',
+            md: 'The loop tests each bit with a mask and prints the row if the bit is set. It checks every row because several bits can be set at once: a precise bus fault normally sets both PRECISERR and BFARVALID.',
           },
         ],
       },
@@ -1886,29 +1895,37 @@ for (size_t i = 0; i < sizeof cfsr_bits / sizeof cfsr_bits[0]; i++) {
         choices: [
           {
             t: 'A null pointer was dereferenced while reading a structure field',
-            why: 'A bad data access would set a bus-fault or memory-management bit in the lower half of CFSR. Here only a usage-fault bit is set, and the PC itself is the odd thing.',
+            why: 'A bad data access would set a bus-fault or memory-management bit in the lower half of CFSR. Here the only bit set is a usage-fault bit, and the odd thing is the PC itself.',
           },
           {
             t: 'It jumped to a RAM address with the Thumb bit clear',
             ok: true,
-            why: 'Bit 17 is INVSTATE, xPSR bit 24 (T) is 0, and the PC is in RAM where no code should be. Something loaded the PC with a data value.',
+            why: 'Bit 17 is INVSTATE, xPSR bit 24 (T) is 0, and the PC is in RAM, where no code should be. Something loaded the PC with a data value.',
           },
           {
             t: 'The stack overflowed during exception entry',
-            why: 'An overflow that breaks exception stacking sets STKERR in the bus-fault byte. This fault is about the execution state, not about stacking.',
+            why: 'An overflow that breaks exception stacking sets STKERR in the bus-fault byte. This fault is about the execution state, and stacking worked.',
           },
         ],
-        reveal: `Cortex-M cores execute only Thumb code, so every valid branch target has bit 0 set. A function pointer or saved return address that was overwritten with data usually has it clear, and the core faults with INVSTATE on the first instruction. The stacked LR tells you which function made the jump. From a security point of view this is also what a failed attempt to hijack control flow looks like, which is why crash reports are worth reading carefully.`,
+        reveal: `Cortex-M cores execute only Thumb code, so every valid branch target has bit 0 set. A function pointer or saved return address that was overwritten with data usually has it clear, and the core faults with INVSTATE on the first instruction.
+
+The stacked LR tells you which function made the jump.
+
+There's a security side to this as well. A failed attempt to hijack control flow looks exactly like this, which is why crash reports are worth reading carefully.`,
       },
       {
         t: 'callout',
         kind: 'mistake',
         title: 'An empty default handler',
-        md: `Vendor startup files route every unused exception to one infinite loop. In the field that turns every crash into a silent hang until a watchdog fires, and the evidence is lost. At minimum the fault handler should capture the stacked PC and LR (and CFSR where it exists), store them where they survive a reset, and then reset the system deliberately. Do not print from inside the handler using the normal driver: the fault may have been in that driver or in the stack it needs.`,
+        md: `Vendor startup files route every unused exception to one infinite loop. In the field, that turns every crash into a silent hang until a watchdog fires, and the evidence is lost.
+
+At minimum, the fault handler should capture the stacked PC and LR (and CFSR where it exists), store them where they survive a reset, and then reset the system deliberately.
+
+Do not print from inside the handler using the normal driver. The fault may have been in that driver, or in the stack it needs.`,
       },
       `## ESP32: Guru Meditation and core dumps
 
-ESP-IDF's panic handler does this work for you and prints a report on the console. On the Xtensa chips it has this shape:
+On a Cortex-M you collect the evidence yourself. On Espressif chips, ESP-IDF's panic handler does this work for you and prints a report on the console. On the Xtensa chips it has this shape:
 
 \`\`\`
 Guru Meditation Error: Core  0 panic'ed (LoadProhibited). Exception was unhandled.
@@ -1921,52 +1938,66 @@ EXCVADDR: 0x00000004  ...
 Backtrace: 0x400d5e28:0x3ffb4f60 0x400d1231:0x3ffb4f80 0x400d0f44:0x3ffb4fa0
 \`\`\`
 
-(The values above are illustrative.) Read it the same way as a Cortex-M frame:
+(The values above are illustrative.) You read it the same way as a Cortex-M frame, asking why, what address, and where:
 
-- The **cause** is in words: \`LoadProhibited\` and \`StoreProhibited\` are a read or write of an invalid address; \`IllegalInstruction\` and \`InstrFetchProhibited\` mean the PC went somewhere bad.
+- The **cause** is given in words. \`LoadProhibited\` and \`StoreProhibited\` are a read or a write of an invalid address. \`IllegalInstruction\` and \`InstrFetchProhibited\` mean the PC went somewhere bad.
 - **EXCVADDR** is the address that was accessed, the equivalent of BFAR. A small value such as \`0x00000004\` is a field at offset 4 of a **null** structure pointer.
 - **PC** is the faulting instruction.
 - **Backtrace** is a list of \`PC:SP\` pairs, innermost first.
 
-\`idf.py monitor\` decodes those addresses into function names and \`file:line\` automatically, using the project's ELF. Without it, the toolchain's \`addr2line\` does the same: \`xtensa-esp32-elf-addr2line -pfiaC -e build/app.elf 0x400d5e28\`. On the RISC-V chips (C3, C6) the report lists RISC-V registers (\`MEPC\` is the faulting PC, \`MTVAL\` the bad address) and the idea is the same.
+Those are raw addresses, and you want source lines. \`idf.py monitor\` decodes them into function names and \`file:line\` automatically, using the project's ELF. Without it, the toolchain's \`addr2line\` does the same: \`xtensa-esp32-elf-addr2line -pfiaC -e build/app.elf 0x400d5e28\`.
 
-A **core dump** goes further. With the core-dump component enabled, the panic handler saves every task's registers and stack to a flash partition or prints them over UART. \`idf.py coredump-info\` summarises it and \`idf.py coredump-debug\` opens it in GDB, where \`bt\`, \`info threads\` and \`print\` work as if the device were halted at the moment of the crash.`,
+On the RISC-V chips (C3, C6) the report lists RISC-V registers instead (\`MEPC\` is the faulting PC, \`MTVAL\` the bad address), and the idea is the same.
+
+A **core dump** goes further than the panic report. With the core-dump component enabled, the panic handler saves every task's registers and stack to a flash partition, or prints them over UART. \`idf.py coredump-info\` summarises it. \`idf.py coredump-debug\` opens it in GDB, where \`bt\`, \`info threads\` and \`print\` work as if the device were halted at the moment of the crash.`,
       {
         t: 'callout',
         kind: 'security',
-        md: `A crash report is a description of the firmware's internals: addresses, register contents, sometimes stack memory. A core dump is a copy of RAM, which may include keys and user data. In production, decide deliberately where this information goes. Store it encrypted or restrict it, do not print stack contents on an open console, and treat the core-dump partition as sensitive. The defence is not to stop collecting crash data, which you need, but to control who can read it.`,
+        md: `A crash report describes the firmware's internals: addresses, register contents, sometimes stack memory. A core dump is a copy of RAM, which may include keys and user data.
+
+In production, decide deliberately where this information goes. Store it encrypted or restrict it, do not print stack contents on an open console, and treat the core-dump partition as sensitive.
+
+You still need crash data, so the defence isn't to stop collecting it. The defence is to control who can read it.`,
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Halt or reset in the fault handler?',
-        md: `During development, halt: \`while (1)\` or a breakpoint instruction keeps the state for the debugger. In production, record and reset: a device that hangs for ever is worse than one that restarts and reports. Many projects select between the two with a build flag, and trigger the debugger only if one is attached.`,
+        md: `During development, halt. A \`while (1)\` or a breakpoint instruction keeps the state in place for the debugger.
+
+In production, record and reset. A device that hangs for ever is worse than one that restarts and reports.
+
+Many projects select between the two with a build flag, and trigger the debugger only if one is attached.`,
       },
       {
         t: 'widget',
         name: 'debug-session',
         props: { scenario: 'hardfault' },
         caption:
-          'The simulated target ends up in its HardFault handler. This case is step 7 of the procedure: the stacked PC is not code, so the stacked LR has to find the line. The simulated core runs ARMv6-M code but has the ARMv7-M fault status registers, so CFSR and HFSR can be read; on a real Cortex-M0+ they do not exist.',
+          "The simulated target ends up in its HardFault handler. This case is step 7 of the procedure: the stacked PC isn't code, so you have to use the stacked LR to find the line. The simulated core runs ARMv6-M code but has the ARMv7-M fault status registers, so you can read CFSR and HFSR. On a real Cortex-M0+ they do not exist.",
       },
       {
         t: 'exercise',
         prompt: `In a HardFault handler on a Cortex-M4 you read \`lr = 0xFFFFFFFD\` and \`CFSR = 0x00001000\`. (a) Which stack holds the exception frame? (b) Name the CFSR bit that is set.`,
         hints: [
-          'Two separate questions. For (a): which single bit of EXC_RETURN tells MSP from PSP, and what is the last hex digit in binary?',
-          'For (b): 0x1000 has one bit set. Which bit number, and which of the three CFSR sub-registers (bits 7:0, 15:8, 31:16) contains it?',
-          'Method: look the bit number up in the table of CFSR bits above. The name describes *when* the bus fault happened, which also tells you whether the stacked frame can be trusted.',
+          'These are two separate questions, so take them one at a time. For (a): which single bit of EXC_RETURN tells MSP from PSP, and what is the last hex digit in binary?',
+          'For (b): 0x1000 has one bit set. Which bit number is it, and which of the three CFSR sub-registers (bits 7:0, 15:8, 31:16) contains it?',
+          "Here's the method: look the bit number up in the table of CFSR bits above. The name describes *when* the bus fault happened, and that also tells you whether you can trust the stacked frame.",
         ],
         answer: {
           type: 'text',
           accept: ['[Ss][Tt][Kk][Ee][Rr][Rr]'],
           nudge: 'Bit 12 of CFSR, in the BusFault status byte: the fault happened while pushing the frame.',
         },
-        solution: `(a) Bit 2 of \`0xFFFFFFFD\` is set, so the frame is on the **process stack (PSP)**: an RTOS task was running. (b) Bit 12 is **STKERR**: a bus fault occurred while the core was pushing the exception frame. That means the task's stack pointer pointed outside valid memory, and the usual cause is that the task overflowed its stack. The stacked frame is not trustworthy here, because stacking is what failed. Check the task's stack size and its high-water mark.`,
-      },
-      `## Harder application: the same fault on three platforms
+        solution: `(a) The last hex digit of \`0xFFFFFFFD\` is \`D\`, which is \`1101\` in binary, so bit 2 is set. The frame is on the **process stack (PSP)**, which means an RTOS task was running.
 
-A structure pointer is null and the code reads the field at offset 4. Predict what each platform reports, and how you reach the source line.
+(b) Bit 12 is **STKERR**: a bus fault occurred while the core was pushing the exception frame. That means the task's stack pointer pointed outside valid memory, and the usual cause is that the task overflowed its stack.
+
+The stacked frame is not trustworthy here, because stacking is what failed. Check the task's stack size and its high-water mark.`,
+      },
+      `## The same fault on three platforms
+
+To finish, let's take one bug and see how differently the three course platforms report it. A structure pointer is null, and the code reads the field at offset 4. Before you read the table, predict what each platform reports and how you'd reach the source line.
 
 | Platform | What you see | Where the line number comes from |
 |---|---|---|
@@ -1974,12 +2005,14 @@ A structure pointer is null and the code reads the field at offset 4. Predict wh
 | MSPM0L2228 (Cortex-M0+) | Main flash starts at address 0, so a **read** of address 4 does not fault at all: it silently returns the reset vector. A write through the pointer does not change flash; whether it raises a HardFault is for TI's documentation or a test to settle, and there are no status registers either way | If it faults: stacked PC. If it does not: wrong data propagates, and you need a watchpoint or an assertion |
 | ESP32 | \`Guru Meditation Error ... (LoadProhibited)\`, EXCVADDR = 0x00000004 | The printed backtrace, decoded by \`idf.py monitor\` |
 
-The middle row shows the general point: on a chip with memory mapped at address zero, a null-pointer read is not caught by hardware. The only protection is your own check, or an MPU region covering the low addresses if the core has an MPU and you configure it. Do not rely on a crash to tell you a pointer was null.`,
+The middle row is the one to remember, because it applies well beyond this chip. On a chip with memory mapped at address zero, a null-pointer read is not caught by hardware.
+
+The only protection is your own check, or an MPU region covering the low addresses if the core has an MPU and you configure it. Do not rely on a crash to tell you a pointer was null.`,
       {
         t: 'widget',
         name: 'debug-session',
         props: { scenario: 'bad-pointer' },
-        caption: 'A pointer goes wrong before the crash. Use a watchpoint to find where.',
+        caption: 'In this session a pointer goes wrong before the crash. Use a watchpoint to find where.',
       },
       {
         t: 'refs',

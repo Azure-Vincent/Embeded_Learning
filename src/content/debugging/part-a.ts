@@ -1295,7 +1295,7 @@ The last row deserves a comment. Physical obscurity, such as leaving a header un
           },
           {
             t: 'The board uses 8E1 framing and the terminal is set to 8N1',
-            why: 'A parity mismatch corrupts or flags characters but still delivers them. Complete silence points at wiring.',
+            why: `A parity mismatch corrupts or flags characters, but it still delivers them. Complete silence has a different kind of cause.`,
           },
         ],
       },
@@ -1306,39 +1306,39 @@ The last row deserves a comment. Physical obscurity, such as leaving a header un
 const glossary: GlossaryTerm[] = [
   {
     term: 'Burden voltage',
-    def: "The voltage dropped across a multimeter's internal shunt when it measures current. It is subtracted from what the circuit under test receives.",
+    def: `The voltage dropped across a multimeter's internal shunt while it measures current. Whatever the shunt drops is subtracted from what the circuit you're testing receives.`,
   },
   {
     term: 'Bandwidth (oscilloscope)',
-    def: "The frequency at which a sine wave is displayed at about 70 % (−3 dB) of its true amplitude. Digital edges need several times the signal's fundamental.",
+    def: `The frequency at which the scope displays a sine wave at about 70 % (−3 dB) of its true amplitude. To show digital edges honestly you need several times the signal's fundamental.`,
   },
   {
     term: 'Probe compensation',
-    def: "Adjusting the trimmer of a ×10 probe against the scope's calibration square wave so that the divider is flat across frequency.",
+    def: `Adjusting the trimmer of a ×10 probe against the scope's calibration square wave, so that the probe's divider is flat across frequency.`,
   },
   {
     term: 'Trigger',
-    def: 'The condition that defines time zero for a capture, such as an edge crossing a level. Pre-trigger memory keeps what happened before it.',
+    def: `The condition that defines time zero for a capture, such as an edge crossing a level. Pre-trigger memory keeps what happened before it, so you can see the lead-up.`,
   },
   {
     term: 'Logic analyser',
-    def: 'An instrument that records many digital channels as one bit per sample and decodes protocols from them. It shows no analog detail.',
+    def: `An instrument that records many digital channels as one bit per sample and decodes protocols from them. It shows you no analog detail.`,
   },
   {
     term: 'Protocol decoder',
-    def: 'Software that turns captured edges into protocol events (bytes, addresses, ACKs). Decoders can be stacked, for example I2C then an EEPROM decoder.',
+    def: `Software that turns captured edges into protocol events (bytes, addresses, ACKs). You can stack decoders, for example I2C and then an EEPROM decoder on top of it.`,
   },
   {
     term: 'sigrok',
-    def: 'An open-source signal analysis suite. **PulseView** is its GUI and **sigrok-cli** its command line.',
+    def: 'An open-source signal analysis suite. **PulseView** is its GUI and **sigrok-cli** is its command line.',
   },
   {
     term: 'USB-to-UART adapter',
-    def: 'A bridge chip on a small board that presents a serial port to a computer and logic-level TX/RX pins to a target. Its I/O voltage must match the target.',
+    def: `A bridge chip on a small board. It gives your computer a serial port and gives the target logic-level TX/RX pins. Its I/O voltage must match the target.`,
   },
   {
     term: 'Boot log',
-    def: 'Text printed by the ROM, bootloader and firmware on a console during start-up. A primary source of information about an unfamiliar device.',
+    def: `The text that the ROM, bootloader and firmware print on a console during start-up. It's a primary source of information about an unfamiliar device.`,
   },
 ];
 
@@ -1346,46 +1346,44 @@ const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'Multimeter reads a correct rail voltage but the board resets under load',
     area: 'Power',
-    causes:
-      'The meter shows an average. A droop lasting microseconds to milliseconds trips the brown-out detector without moving the reading.',
-    fix: 'Capture the rail at the MCU supply pin with a scope: DC coupling, falling-edge trigger just below nominal, Normal mode.',
+    causes: `The meter shows you an average. A droop that lasts microseconds to milliseconds trips the brown-out detector without moving the reading.`,
+    fix: `Capture the rail at the MCU supply pin with a scope. Use DC coupling, a falling-edge trigger set a little below nominal, and Normal mode.`,
   },
   {
     symptom: 'Scope shows heavy ringing on every digital edge',
     area: 'Measurement',
-    causes: 'Usually the long ground clip resonating with the probe capacitance, not the board.',
-    fix: 'Repeat with the short ground spring next to the signal. Only ringing that remains is real.',
+    causes: `Usually it's the long ground clip resonating with the probe capacitance, and the board itself is fine.`,
+    fix: `Repeat the measurement with the short ground spring next to the signal. Only the ringing that remains is real.`,
   },
   {
     symptom: 'Scope voltages are ten times too small or too large',
     area: 'Measurement',
-    causes: 'Probe attenuation switch and channel attenuation setting disagree.',
-    fix: 'Set both to ×10. Verify on the calibration terminal, whose amplitude is printed next to it.',
+    causes: `The attenuation switch on the probe and the attenuation setting of the channel disagree.`,
+    fix: `Set both to ×10. Then verify on the calibration terminal, which has its amplitude printed next to it.`,
   },
   {
     symptom: 'Logic analyser shows fast random toggling on all channels',
     area: 'Measurement',
-    causes: 'No ground connection between analyser and target, or unconnected channels left enabled.',
-    fix: 'Connect ground first. Disable unused channels.',
+    causes: `There's no ground connection between the analyser and the target, or you've left unconnected channels enabled.`,
+    fix: `Connect ground first, before any signal. Disable the channels you aren't using.`,
   },
   {
     symptom: 'Protocol decoder reports errors but the device works',
     area: 'Measurement',
-    causes:
-      'Sample rate too low for the bit rate, wrong decoder parameters (baud, SPI mode), or a threshold unsuited to the logic level.',
-    fix: "Use at least 4 samples per bit or clock period, check parameters, and check the analyser's threshold against the bus voltage.",
+    causes: `The sample rate is too low for the bit rate, the decoder parameters are wrong (baud, SPI mode), or the threshold doesn't suit the logic level.`,
+    fix: `Use at least 4 samples per bit or clock period, check the decoder parameters, and check the analyser's threshold against the bus voltage.`,
   },
   {
     symptom: 'Serial terminal shows garbage characters',
     area: 'UART',
-    causes: 'Wrong baud rate, or a ROM stage printing at a different rate from the application.',
-    fix: 'Measure the shortest pulse and compute the rate. Try the neighbouring standard rates.',
+    causes: `The baud rate is wrong, or a ROM stage is printing at a different rate from the application.`,
+    fix: `Measure the shortest pulse and work out the rate from it. Try the neighbouring standard rates as well.`,
   },
   {
     symptom: 'Serial terminal shows nothing',
     area: 'UART',
-    causes: 'TX wired to TX, no common ground, wrong port selected, or the console is on a different UART or on USB.',
-    fix: "Confirm activity on the board's TX with a scope or analyser, then check that it reaches the adapter's RX and that grounds are joined.",
+    causes: `TX is wired to TX, there's no common ground, the wrong port is selected, or the console is on a different UART or on USB.`,
+    fix: `First confirm there's activity on the board's TX with a scope or analyser. Then check that it reaches the adapter's RX and that the grounds are joined.`,
   },
 ];
 
@@ -1400,7 +1398,7 @@ const refs: Reference[] = [
     org: 'NXP',
     title: 'UM10204 I2C-bus specification and user manual',
     url: 'https://www.nxp.com/docs/en/user-guide/UM10204.pdf',
-    note: 'Rise-time and pull-up limits. Not load-tested from this project.',
+    note: `The source for the rise-time and pull-up limits. Not load-tested from this project.`,
   },
 ];
 

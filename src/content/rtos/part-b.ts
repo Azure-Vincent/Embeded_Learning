@@ -11,7 +11,7 @@ const lessons: Lesson[] = [
     title: 'Context switching: what the kernel saves and what it costs',
     minutes: 45,
     summary:
-      "How does a processor stop one task in the middle of its instruction stream and resume another? We go through the Cortex-M mechanism in detail and RISC-V in outline.",
+      'How does a processor stop one task in the middle of its instruction stream and resume another? We go through the Cortex-M mechanism in detail and RISC-V in outline.',
     skills: ['rtos-sk-context'],
     blocks: [
       `## Why a context switch has to be budgeted
@@ -467,7 +467,7 @@ void app_main(void)
         explain: [
           {
             lines: '10',
-            md: "`IRAM_ATTR` places the handler in internal RAM, so it can run even while the flash cache is disabled (during a flash write). This is specific to ESP chips. A Cortex-M handler needs no such attribute.",
+            md: '`IRAM_ATTR` places the handler in internal RAM, so it can run even while the flash cache is disabled (during a flash write). This is specific to ESP chips. A Cortex-M handler needs no such attribute.',
           },
           {
             lines: '12',
@@ -487,7 +487,7 @@ void app_main(void)
           },
           {
             lines: '21-22',
-            md: "A bouncing contact produces more falling edges during the 20 ms wait, and each one sets the notification again. The second take, with a timeout of 0, clears them without blocking. If you leave it out, the loop comes round, finds a notification already pending, waits 20 ms, sees the button still held and reports the same press a second time.",
+            md: 'A bouncing contact produces more falling edges during the 20 ms wait, and each one sets the notification again. The second take, with a timeout of 0, clears them without blocking. If you leave it out, the loop comes round, finds a notification already pending, waits 20 ms, sees the button still held and reports the same press a second time.',
           },
           {
             lines: '39-42',
@@ -913,7 +913,7 @@ static void IRAM_ATTR dma_done_isr(void *arg)
     title: 'Queues, semaphores, notifications and event groups',
     minutes: 50,
     summary:
-      "We go through the kernel objects tasks use to wait for each other, what each one costs, and how you choose between them.",
+      'We go through the kernel objects tasks use to wait for each other, what each one costs, and how you choose between them.',
     skills: ['rtos-sk-ipc-choose'],
     blocks: [
       `## What kernel objects are for
@@ -1293,7 +1293,7 @@ static void logger_task(void *arg)     /* lower priority than sampler */
     title: 'Race conditions and critical sections',
     minutes: 55,
     summary:
-      "We look at how shared state goes wrong (lost updates, torn reads, check-then-act) and at the three tools for making a sequence indivisible, with what each one costs.",
+      'We look at how shared state goes wrong (lost updates, torn reads, check-then-act) and at the three tools for making a sequence indivisible, with what each one costs.',
     skills: ['rtos-sk-race-find', 'rtos-sk-critical'],
     blocks: [
       `## What a race condition is
@@ -1317,7 +1317,8 @@ An operation is **[[Atomic]]** with respect to another context if that context c
 Almost nothing in C is atomic. \`pulses++\` looks like one step, and it compiles to three:`,
       {
         t: 'ascii',
-        caption: "This is a lost update. The ISR's increment is overwritten because the task had already loaded the old value.",
+        caption:
+          "This is a lost update. The ISR's increment is overwritten because the task had already loaded the old value.",
         text: `task:   pulses -= reported;            ISR:   pulses++;
 
  task   LOAD  r0 ← pulses      (r0 = 100)
@@ -1622,21 +1623,21 @@ void control_step(void)
           'Copy the struct to a local variable inside a short protected region, then work from the local.',
         ],
         solution:
-          'This is a **torn update of multi-field data**. The control task can run (by preemption, or on the other core) after `kp` is written but before `ki`/`kd`. It then computes with a mixture of new and old gains that was never a valid configuration, which is potentially an unstable controller for one step.\n\nThe fix is to take a snapshot under a short critical section and compute outside it.\n```c\nstatic portMUX_TYPE cfg_lock = portMUX_INITIALIZER_UNLOCKED;\n\nvoid on_new_config(const pid_cfg_t *in)\n{\n    taskENTER_CRITICAL(&cfg_lock);\n    settings.kp = in->kp; settings.ki = in->ki; settings.kd = in->kd;\n    settings.version++;\n    taskEXIT_CRITICAL(&cfg_lock);\n}\n\nvoid control_step(void)\n{\n    pid_cfg_t c;\n    taskENTER_CRITICAL(&cfg_lock);\n    c = settings;                 /* 16-byte copy: bounded and tiny */\n    taskEXIT_CRITICAL(&cfg_lock);\n    apply(c.kp, c.ki, c.kd);      /* 200 us of work with no lock held */\n}\n```\nA mutex would also be correct; the critical section is chosen because the protected region is four words. Alternatively the network task could send whole `pid_cfg_t` values through a length-1 queue, which removes the shared variable.',
+          'This is a **torn update of multi-field data**. The control task can run (by preemption, or on the other core) after `kp` is written but before `ki`/`kd`. It then computes with a mixture of new and old gains that was never a valid configuration, which is potentially an unstable controller for one step.\n\nThe fix is to take a snapshot under a short critical section and compute outside it.\n```c\nstatic portMUX_TYPE cfg_lock = portMUX_INITIALIZER_UNLOCKED;\n\nvoid on_new_config(const pid_cfg_t *in)\n{\n    taskENTER_CRITICAL(&cfg_lock);\n    settings.kp = in->kp; settings.ki = in->ki; settings.kd = in->kd;\n    settings.version++;\n    taskEXIT_CRITICAL(&cfg_lock);\n}\n\nvoid control_step(void)\n{\n    pid_cfg_t c;\n    taskENTER_CRITICAL(&cfg_lock);\n    c = settings;                 /* 16-byte copy: bounded and tiny */\n    taskEXIT_CRITICAL(&cfg_lock);\n    apply(c.kp, c.ki, c.kd);      /* 200 us of work with no lock held */\n}\n```\nA mutex would also be correct. We chose the critical section because the protected region is four words. Another option is for the network task to send whole `pid_cfg_t` values through a length-1 queue, which removes the shared variable altogether.',
       },
 
-      `## A harder case`,
+      `## A harder case: a flag that guards a slow operation`,
       {
         t: 'exercise',
         prompt:
           'A driver guards a one-at-a-time flash operation like this, called from several tasks: `if (!flash_busy) { flash_busy = true; start_erase(); }`. A reviewer changes `flash_busy` to `volatile` and declares it fixed. Explain why it is not, and what a correct version looks like. Then: the erase takes 40 ms — should the protection be held for the whole erase?',
         hints: [
-          'Which of the three race shapes is this?',
-          'What must be indivisible: the test, the set, or both together?',
-          'There are two different things to protect: the decision to start, and the flash itself for 40 ms.',
+          'Which of the three race shapes from this lesson is this?',
+          'What has to be indivisible here: the test, the set, or both together?',
+          'There are two different things to protect: the decision to start, and the flash itself for the 40 ms that follow.',
         ],
         solution:
-          'It is **check-then-act**. Two tasks can both evaluate `!flash_busy` as true before either sets it; `volatile` forces each read to be real but does not join the test to the set. Both then start an erase.\n\nThe test-and-set must be one indivisible step:\n```c\nbool claimed = false;\ntaskENTER_CRITICAL(&lock);\nif (!flash_busy) { flash_busy = true; claimed = true; }\ntaskEXIT_CRITICAL(&lock);\nif (claimed) { start_erase(); /* ... */ }\n```\nThe critical section covers only the decision (a few instructions). It must **not** be held for the 40 ms erase — that would block interrupts for 40 ms. The `flash_busy` flag is what keeps other tasks out during the erase. In practice this pattern is exactly what a mutex is: `xSemaphoreTake(flash_mutex, timeout)` performs the atomic claim, lets waiters sleep instead of failing, and adds priority inheritance.',
+          "This is **check-then-act**. Two tasks can both evaluate `!flash_busy` as true before either of them sets it. `volatile` forces each read to be a real one, but it doesn't join the test to the set. So both tasks start an erase.\n\nThe test and the set must be one indivisible step:\n```c\nbool claimed = false;\ntaskENTER_CRITICAL(&lock);\nif (!flash_busy) { flash_busy = true; claimed = true; }\ntaskEXIT_CRITICAL(&lock);\nif (claimed) { start_erase(); /* ... */ }\n```\nNow the second question. The critical section covers only the decision (a few instructions). It must **not** be held for the 40 ms erase, because that would block interrupts for 40 ms. The `flash_busy` flag is what keeps other tasks out during the erase.\n\nIn practice this pattern is exactly what a mutex is. `xSemaphoreTake(flash_mutex, timeout)` performs the atomic claim, lets waiters sleep instead of failing, and adds priority inheritance.",
       },
 
       {
@@ -1662,15 +1663,15 @@ void control_step(void)
           {
             t: "A preemption between load and store lets one task write back a word without the other's bit.",
             ok: true,
-            why: 'Each statement is load, OR, store. They touch different bits but the same word, and the store rewrites the whole word from a stale copy.',
+            why: 'Each statement is a load, an OR and a store. The two tasks touch different bits but the same word, and the store rewrites the whole word from a stale copy.',
           },
           {
             t: 'None: the tasks modify different bits, and a write to one bit cannot disturb another.',
-            why: 'The CPU cannot store a single bit of an ordinary variable. Each statement rewrites all the bits of the word.',
+            why: "The CPU can't store a single bit of an ordinary variable. Each statement rewrites all the bits of the word.",
           },
           {
             t: 'The compiler rejects a global that two tasks write unless it is declared `volatile`.',
-            why: 'It compiles without complaint. C has no built-in notion of which contexts share a variable.',
+            why: 'The code compiles without complaint. C has no built-in notion of which contexts share a variable.',
           },
         ],
       },
@@ -1681,15 +1682,15 @@ void control_step(void)
           {
             t: 'A counter incremented in an ISR and read-and-cleared by a task.',
             ok: true,
-            why: 'An ISR cannot take a mutex. The task must briefly prevent the ISR from running at all.',
+            why: "An ISR can't take a mutex. So the task has to briefly prevent the ISR from running at all.",
           },
           {
             t: 'An I2C bus used by three tasks, each for multi-byte transactions.',
-            why: 'No ISR is contending and the operation is long and blocking, which is the classic case for a mutex.',
+            why: 'No ISR is contending for it, and the operation is long and blocking. That is the classic case for a mutex.',
           },
           {
             t: 'A log file on an SD card that two tasks append lines to.',
-            why: 'Both contenders are tasks and the write is slow. Masking interrupts for the duration would wreck interrupt latency.',
+            why: 'Both contenders are tasks, and the write is slow. Masking interrupts for that long would wreck interrupt latency.',
           },
         ],
       },
@@ -1700,15 +1701,15 @@ void control_step(void)
           {
             t: 'Masking interrupts stops only the calling core; the spinlock keeps code on the other core out of the same section.',
             ok: true,
-            why: 'On one core, "nothing can interrupt me" implies exclusivity. On two cores it does not.',
+            why: 'On one core, "nothing can interrupt me" implies that you have the data to yourself. On two cores it doesn\'t.',
           },
           {
             t: 'To record which task owns the section, so that the kernel can apply priority inheritance to it.',
-            why: 'Critical sections have no ownership or inheritance. That belongs to mutexes.',
+            why: 'Critical sections have no owner and no inheritance. Those belong to mutexes.',
           },
           {
             t: 'Because interrupts cannot be disabled on an ESP32, so a lock is used in their place.',
-            why: 'They can be and are; the spinlock is in addition to masking interrupts on the calling core.',
+            why: 'Interrupts can be disabled on an ESP32, and they are. The spinlock comes in addition to masking interrupts on the calling core.',
           },
         ],
       },
@@ -1719,15 +1720,15 @@ void control_step(void)
           {
             t: 'Both pass the check at `QUEUE_MAX - 1`; one writes past the end of the array.',
             ok: true,
-            why: 'Check-then-act: after the first increments the count to the maximum, the second still acts on its stale check and writes one element out of bounds.',
+            why: 'This is check-then-act. After the first task increments the count to the maximum, the second still acts on its stale check and writes one element out of bounds.',
           },
           {
             t: 'One of the two items is held back and stored by the next call to the function.',
-            why: 'Nothing is retried. The interleaving corrupts state rather than postponing work.',
+            why: "Nothing is retried. The interleaving doesn't postpone any work. It corrupts state.",
           },
           {
             t: 'Nothing: each of the three statements is atomic on a 32-bit MCU, so the sequence is safe.',
-            why: 'Even if each statement were atomic, the correctness depends on the check still being true when the write happens.',
+            why: 'Even if each statement were atomic, the code is only correct if the check is still true when the write happens.',
           },
         ],
       },
@@ -1738,15 +1739,15 @@ void control_step(void)
           {
             t: 'It adds its full length to the worst-case latency of every interrupt it masks.',
             ok: true,
-            why: 'While interrupts are masked, pending ones wait. A long section can overrun a UART FIFO or lose ticks.',
+            why: 'While interrupts are masked, the pending ones wait. A long section can overrun a UART FIFO or lose ticks.',
           },
           {
             t: 'The kernel forcibly ends it at the next tick interrupt, so it can last at most one tick.',
-            why: 'Nothing ends it for you; with interrupts masked the tick itself cannot run.',
+            why: "Nothing ends it for you. With interrupts masked, the tick itself can't run.",
           },
           {
             t: 'Only one may exist in a program.',
-            why: 'There can be as many as needed. The constraint is on duration, not number.',
+            why: 'A program can have as many as it needs. The constraint is on how long each one lasts.',
           },
         ],
       },
@@ -1757,15 +1758,15 @@ void control_step(void)
           {
             t: 'No. Scheduling is suspended on the calling core only; the other core carries on.',
             ok: true,
-            why: 'In ESP-IDF FreeRTOS the suspension is per core: the task on the other core keeps running, so there is no exclusion against it.',
+            why: 'In ESP-IDF FreeRTOS the suspension is per core. The task on the other core keeps running, so nothing excludes it.',
           },
           {
             t: 'Yes: all task switching stops on both cores until `xTaskResumeAll()`.',
-            why: 'That is upstream single-core behaviour. The ESP-IDF dual-core kernel documents a per-core effect.',
+            why: 'That is the behaviour of upstream single-core FreeRTOS. The ESP-IDF dual-core kernel documents a per-core effect.',
           },
           {
             t: 'Yes, because it also masks interrupts on both cores.',
-            why: 'Scheduler suspension leaves interrupts enabled, by design, on any port — and masking interrupts would not stop a task that is already running on the other core.',
+            why: "Scheduler suspension leaves interrupts enabled, by design, on any port. And masking interrupts wouldn't stop a task that is already running on the other core.",
           },
         ],
       },

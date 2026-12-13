@@ -52,180 +52,183 @@ export const skills: Skill[] = [
 export const glossary: GlossaryTerm[] = [
   {
     term: 'Asset',
-    def: "Something in a product worth protecting: a key, user data, the ability to command an actuator, the firmware itself, the vendor's reputation. A threat model starts from assets, not from attacks.",
+    def: `Anything in your product that's worth protecting: a key, user data, the ability to command an actuator, the firmware itself, the vendor's reputation. When you write a threat model you start by listing assets, and the attacks come afterwards.`,
   },
   {
     term: 'Adversary',
-    def: 'A person or group with a goal against your assets, described by **capability** (remote only, physical access for minutes, a lab with weeks of time) and **motivation**. Defences are sized against a named adversary.',
+    def: `A person or group with a goal against your assets. You describe an adversary by **capability** (remote only, physical access for minutes, a lab with weeks of time) and by **motivation**. You size each defence against a named adversary, so you know what it has to withstand.`,
   },
   {
     term: 'Attack surface',
-    def: 'Every place where data or physical influence from outside a trust boundary can reach the device: debug ports, consoles, buses, external flash, the update channel, radios, power and clock inputs.',
+    def: `Every place where data or physical influence from outside a trust boundary can reach your device. That covers debug ports, consoles, buses, external flash, the update channel, radios, and the power and clock inputs.`,
   },
   {
     term: 'Trust boundary',
-    def: 'A line in the design where data passes from something you do not control to something you do. Every crossing needs validation or authentication.',
+    def: `A line in the design where data passes from something you don't control to something you do. Every time data crosses that line, you need to validate it or authenticate it.`,
   },
   {
     term: 'Threat model',
-    def: 'A written record of assets, adversaries, entry points, the threats that follow, and which ones the design will and will not defend against, with reasons.',
+    def: `A written record of your assets, your adversaries and the entry points, plus the threats that follow from them. It also says which threats the design will defend against and which it won't, with the reasons.`,
   },
   {
     term: 'STRIDE',
-    def: 'A checklist of threat categories used to prompt thinking at each trust boundary: Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege.',
+    def: `A checklist of threat categories that you use to prompt your thinking at each trust boundary. The letters stand for Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege.`,
   },
   {
     term: 'Hash function',
-    def: 'A function that maps any input to a fixed-size digest such that finding two inputs with the same digest, or an input for a given digest, is infeasible. It uses no key, so on its own it proves nothing about who produced the data.',
+    def: `A function that maps any input to a fixed-size digest, built so that it's infeasible to find two inputs with the same digest or to find an input for a given digest. It uses no key, so on its own it proves nothing about who produced the data.`,
   },
   {
     term: 'MAC',
-    def: 'Message authentication code. A tag computed from a message and a **shared secret key**. Anyone who can verify a MAC can also forge one, so it suits two parties that trust each other, not vendor-to-fleet signing.',
+    def: `Message authentication code: a tag computed from a message and a **shared secret key**. Anyone who can verify a MAC holds the key and so can also forge one. That makes it a good fit for two parties that trust each other, and a poor fit for a vendor signing firmware for a whole fleet.`,
   },
   {
     term: 'HMAC',
-    def: 'A standard way to build a [[MAC]] from a hash function (for example HMAC-SHA-256). Defined in RFC 2104 and FIPS 198-1.',
+    def: `A standard way to build a [[MAC]] from a hash function (HMAC-SHA-256 is one example). It's defined in RFC 2104 and FIPS 198-1.`,
   },
   {
     term: 'Digital signature',
-    def: 'A value computed with a **private key** that anyone holding the matching public key can verify. The verifier cannot forge signatures, which is why firmware is signed rather than MACed.',
+    def: `A value computed with a **private key** that anyone holding the matching public key can verify. The verifier can check signatures but can't forge them, which is why firmware is signed and not MACed.`,
   },
   {
     term: 'Symmetric cryptography',
-    def: 'Algorithms where both sides hold the same secret key (AES, HMAC). Fast and small, but every holder of the key can do everything the key allows.',
+    def: `Algorithms where both sides hold the same secret key (AES, HMAC). They're fast and small. The catch is that every holder of the key can do everything the key allows.`,
   },
   {
     term: 'Asymmetric cryptography',
-    def: 'Algorithms with a key pair: the private key signs or decrypts, the public key verifies or encrypts (RSA, ECDSA, ECDH). Slower, but the device only needs the public half to verify.',
+    def: `Algorithms that use a key pair: the private key signs or decrypts, and the public key verifies or encrypts (RSA, ECDSA, ECDH). They're slower, but a device only needs the public half to verify.`,
   },
   {
     term: 'AEAD',
-    def: 'Authenticated encryption with associated data, such as AES-GCM or ChaCha20-Poly1305. One operation gives confidentiality and integrity, and also authenticates header bytes that stay in the clear.',
+    def: `Authenticated encryption with associated data, such as AES-GCM or ChaCha20-Poly1305. A single operation gives you confidentiality and integrity, and it also authenticates header bytes that stay in the clear.`,
   },
   {
     term: 'Nonce',
-    def: 'A number used once with a given key. For AES-GCM a repeated nonce under the same key breaks both confidentiality and authenticity; uniqueness is a hard requirement, not a recommendation.',
+    def: `A number used once with a given key. For AES-GCM, repeating a nonce under the same key breaks both confidentiality and authenticity, so uniqueness is a hard requirement and you can't treat it as a recommendation.`,
   },
   {
     term: 'TRNG',
-    def: 'True random number generator: a hardware peripheral that derives bits from a physical noise source. Keys, nonces and challenges must come from a TRNG or a properly seeded DRBG, never from `rand()`.',
+    def: `True random number generator: a hardware peripheral that derives its bits from a physical noise source. Your keys, nonces and challenges must come from a TRNG or a properly seeded DRBG, and never from \`rand()\`.`,
   },
   {
     term: 'DRBG',
-    def: 'Deterministic random bit generator: a cryptographic algorithm that stretches a high-entropy seed into a long stream. It is only as unpredictable as its seed.',
+    def: `Deterministic random bit generator: a cryptographic algorithm that stretches a high-entropy seed into a long stream of bits. Its output is only as unpredictable as the seed you gave it.`,
   },
   {
     term: 'Root of trust',
-    def: 'The component whose correctness is assumed rather than checked, because nothing earlier exists to check it. In an MCU this is normally mask ROM code plus a key or key digest in one-time-programmable memory.',
+    def: `The component whose correctness you assume instead of checking, because nothing runs before it that could check it. In an MCU this is normally mask ROM code plus a key or key digest in one-time-programmable memory.`,
   },
   {
     term: 'Chain of trust',
-    def: 'Each boot stage verifies the next before handing over control, starting from the [[Root of trust]]. A chain is only as strong as its first unverified link.',
+    def: `A boot sequence where each stage verifies the next one before handing over control, starting from the [[Root of trust]]. The chain is only as strong as its first unverified link.`,
   },
   {
     term: 'Secure boot',
-    def: 'A boot process in which the device refuses to run code that is not signed by a key it was provisioned to trust.',
+    def: `A boot process in which the device refuses to run any code that isn't signed by a key it was provisioned to trust.`,
   },
   {
     term: 'Firmware authentication',
-    def: 'Proving that an image was produced by the holder of a specific key. Requires a signature or MAC. Compare [[Firmware integrity]].',
+    def: `Proving that an image was produced by the holder of a specific key. You need a signature or a MAC for this. Compare it with [[Firmware integrity]], which is a weaker claim.`,
   },
   {
     term: 'Firmware integrity',
-    def: 'Proving that an image is unchanged since some reference value was computed. A CRC or bare hash detects accidental corruption but anyone can recompute it after a deliberate change.',
+    def: `Proving that an image hasn't changed since some reference value was computed. A CRC or a bare hash detects accidental corruption, but anyone who changes the image on purpose can recompute it afterwards.`,
   },
   {
     term: 'OTP memory',
-    def: 'One-time-programmable memory. Each bit can be changed once (typically 0 to 1) and never back. Used for key digests, lifecycle state and counters.',
+    def: `One-time-programmable memory. You can change each bit once (typically from 0 to 1) and never change it back. It's used for key digests, lifecycle state and counters.`,
   },
   {
     term: 'eFuse',
-    def: "Espressif's (and others') name for [[OTP memory]] bits implemented as electrically blown fuses. Burning the wrong value cannot be undone.",
+    def: `The name Espressif (and others) use for [[OTP memory]] bits that are implemented as electrically blown fuses. If you burn the wrong value, it cannot be undone.`,
   },
   {
     term: 'Key hierarchy',
-    def: 'An arrangement in which a small number of well-protected keys are used only to authorise or derive other keys, so the keys used most often are the cheapest to replace.',
+    def: `An arrangement in which a small number of well-protected keys are used only to authorise or derive other keys. The result is that the keys you use most often are also the cheapest to replace.`,
   },
   {
     term: 'Key derivation',
-    def: 'Computing one key from another plus context (for example a device identifier) with a KDF such as HKDF, so that each device or purpose gets its own key without storing every key.',
+    def: `Computing one key from another key plus some context (a device identifier, for example) with a KDF such as HKDF. It lets each device or purpose have its own key without you having to store every key.`,
   },
   {
     term: 'Provisioning',
-    def: 'The manufacturing step that gives a device its identity and secrets and moves it into its production lifecycle state.',
+    def: `The manufacturing step that gives a device its identity and its secrets, and moves it into its production lifecycle state.`,
   },
   {
     term: 'Secure element',
-    def: 'A separate tamper-resistant chip that stores keys and performs operations with them without ever exporting the private key.',
+    def: `A separate tamper-resistant chip that stores keys and performs operations with them for you, without ever exporting the private key.`,
   },
   {
     term: 'HSM',
-    def: 'Hardware security module. In a factory or build system: an appliance or token that holds signing keys and performs signatures under access control. (The 2026 eCTF design is also called an HSM; see [[Secure element]] for the on-board kind.)',
+    def: `Hardware security module. In a factory or build system, it's an appliance or token that holds signing keys and performs signatures under access control. (The 2026 eCTF design is also called an HSM; see [[Secure element]] for the on-board kind.)`,
   },
   {
     term: 'Key rotation',
-    def: 'Replacing a key on a schedule or after an event, with a plan for how old data and old devices are handled.',
+    def: `Replacing a key on a schedule or after an event. A rotation needs a plan for how you'll handle old data and old devices.`,
   },
   {
     term: 'Revocation',
-    def: 'Making a key permanently unacceptable to devices, for example by burning a revoke bit for a key slot. It must be designed in before the first device ships.',
+    def: `Making a key permanently unacceptable to devices, for example by burning a revoke bit for a key slot. You have to design it in before the first device ships.`,
   },
   {
     term: 'Flash encryption',
-    def: 'Transparent encryption of the contents of external or internal flash with a key held in hardware, so that reading the chip directly returns ciphertext.',
+    def: `Transparent encryption of the contents of external or internal flash with a key held in hardware. Anyone who reads the chip directly gets ciphertext back.`,
   },
   {
     term: 'XTS-AES',
-    def: 'A block-cipher mode designed for storage (IEEE Std 1619): each block is encrypted with a tweak derived from its position. It gives confidentiality without expanding the data and provides **no** authentication.',
+    def: `A block-cipher mode designed for storage (IEEE Std 1619). Each block is encrypted with a tweak derived from its position. It gives you confidentiality without expanding the data, and it provides **no** authentication.`,
   },
   {
     term: 'Anti-rollback',
-    def: 'Refusing to install or boot firmware whose security version is lower than a value stored in monotonic storage, so a validly signed but vulnerable old image cannot be reinstalled.',
+    def: `Refusing to install or boot firmware whose security version is lower than a value kept in monotonic storage. It stops someone reinstalling an old image that is validly signed but vulnerable.`,
   },
   {
     term: 'Monotonic counter',
-    def: 'Storage whose value can only increase, such as a unary count of burned [[OTP memory]] bits.',
+    def: `Storage whose value can only go up. One example is a unary count of burned [[OTP memory]] bits.`,
   },
   {
     term: 'A/B update',
-    def: 'Keeping two firmware slots. The new image is written to the inactive slot, booted on trial, and only becomes permanent after it confirms itself; otherwise the bootloader falls back.',
+    def: `Keeping two firmware slots. The new image is written to the inactive slot and booted on trial. It only becomes permanent after it confirms itself, and if it doesn't, the bootloader falls back to the other slot.`,
   },
   {
     term: 'Read-out protection',
-    def: 'A device setting that stops the debug port and factory bootloader from reading flash. Levels and names vary by vendor; some levels are irreversible.',
+    def: `A device setting that stops the debug port and the factory bootloader from reading flash. The levels and their names vary by vendor, and some levels are irreversible.`,
   },
   {
     term: 'MPU',
-    def: 'Memory protection unit. Hardware that checks every memory access against a small table of regions with access permissions and raises a fault on a violation.',
+    def: `Memory protection unit. It's hardware that checks every memory access against a small table of regions, each with access permissions, and raises a fault when an access breaks the rules.`,
   },
   {
     term: 'Privilege separation',
-    def: 'Running most code in an unprivileged CPU mode with access to only its own memory, and reaching privileged services through a narrow, validated call gate (SVC on Cortex-M).',
+    def: `Running most of your code in an unprivileged CPU mode where it can reach only its own memory. That code gets privileged services through a narrow, validated call gate (SVC on Cortex-M).`,
   },
   {
     term: 'Execute-never',
-    def: 'A region attribute (XN on Arm) that makes the CPU fault if it tries to fetch an instruction from that region. Applied to RAM so that injected data cannot run as code.',
+    def: `A region attribute (XN on Arm) that makes the CPU fault if it tries to fetch an instruction from that region. You apply it to RAM so that injected data can't run as code.`,
   },
-  { term: 'W^X', def: '"Write xor execute": no region of memory is both writable and executable at the same time.' },
+  {
+    term: 'W^X',
+    def: `"Write xor execute": the rule that no region of memory is both writable and executable at the same time.`,
+  },
   {
     term: 'Stack canary',
-    def: "A random value the compiler places between a function's local buffers and its saved return address, checked before return. A linear overflow that reaches the return address changes the canary first.",
+    def: `A random value the compiler places between a function's local buffers and its saved return address, and checks before the function returns. A linear overflow has to pass through the canary to reach the return address, so it changes the canary first.`,
   },
   {
     term: 'Constant-time comparison',
-    def: 'A comparison whose running time does not depend on where the inputs differ, so timing reveals nothing about a secret value being compared.',
+    def: `A comparison whose running time doesn't depend on where the inputs differ. Timing it then tells an observer nothing about the secret value being compared.`,
   },
   {
     term: 'Fuzzing',
-    def: 'Feeding a parser very large numbers of generated inputs, usually on a host build with sanitizers, to find inputs that crash it or violate memory safety.',
+    def: `Feeding a parser very large numbers of generated inputs, usually on a host build with sanitizers, to find the inputs that crash it or violate memory safety.`,
   },
   {
     term: 'Static analysis',
-    def: 'Examining source code without running it to find defects such as unchecked return values, out-of-bounds indexing and integer overflow.',
+    def: `Examining source code without running it, to find defects such as unchecked return values, out-of-bounds indexing and integer overflow.`,
   },
   {
     term: 'SBOM',
-    def: 'Software bill of materials: the list of every third-party component and version in a firmware image, needed to answer "are we affected?" when a vulnerability is published.',
+    def: `Software bill of materials: the list of every third-party component and version in a firmware image. It's what you need to answer "are we affected?" when a vulnerability is published.`,
   },
 ];
 

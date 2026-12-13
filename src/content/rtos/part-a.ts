@@ -11,7 +11,7 @@ const lessons: Lesson[] = [
     title: 'Bare-metal structures: superloop, flags and time-triggered loops',
     minutes: 45,
     summary:
-      "We look at what you can build with no operating system at all, how you reason about its timing, and the point where it stops being the right answer.",
+      'We look at what you can build with no operating system at all, how you reason about its timing, and the point where it stops being the right answer.',
     skills: ['rtos-sk-superloop'],
     blocks: [
       `## What bare-metal structures are and where they stop working
@@ -122,7 +122,7 @@ int main(void)
           },
           {
             lines: '13-15',
-            md: "The edge is now **latched** in RAM, meaning it stays recorded until the loop deals with it, so a 1 ms press is no longer lost. The *response* still waits for the loop to come round, though, so the response latency is still up to one loop pass.",
+            md: 'The edge is now **latched** in RAM, meaning it stays recorded until the loop deals with it, so a 1 ms press is no longer lost. The *response* still waits for the loop to come round, though, so the response latency is still up to one loop pass.',
           },
         ],
       },
@@ -257,11 +257,11 @@ The RTOS doesn't make the system faster. What it does is let urgent work interru
           },
           {
             t: 'The UART waits for `C()` because the register is still full.',
-            why: "A plain UART has no flow control unless you wire and enable RTS/CTS. The sender keeps sending whether or not the receiver has read the last byte.",
+            why: 'A plain UART has no flow control unless you wire and enable RTS/CTS. The sender keeps sending whether or not the receiver has read the last byte.',
           },
         ],
         reveal:
-          "The worst-case service interval is the whole loop pass, which here is 10 ms. Anything that can arrive more often than that needs one of three things: a faster loop, hardware buffering (a FIFO or DMA), or an interrupt that moves each byte into a software buffer as it arrives.",
+          'The worst-case service interval is the whole loop pass, which here is 10 ms. Anything that can arrive more often than that needs one of three things: a faster loop, hardware buffering (a FIFO or DMA), or an interrupt that moves each byte into a software buffer as it arrives.',
       },
 
       {
@@ -270,7 +270,7 @@ The RTOS doesn't make the system faster. What it does is let urgent work interru
         props: { mode: 'timer' },
         title: 'Where the tick comes from',
         caption:
-          "Set the prescaler and the compare value so that the input clock gives you a 1 ms period. A time-triggered loop and an RTOS both build on this same timer.",
+          'Set the prescaler and the compare value so that the input clock gives you a 1 ms period. A time-triggered loop and an RTOS both build on this same timer.',
       },
 
       {
@@ -278,7 +278,7 @@ The RTOS doesn't make the system faster. What it does is let urgent work interru
         prompt:
           'A time-triggered cooperative system has three jobs with worst-case execution times: `poll_button` 0.2 ms (every 10 ms), `read_sensor` 3 ms (every 100 ms), `log_to_flash` 12 ms (every 1000 ms). Nothing is preempted. What is the worst-case delay, in ms, between `poll_button` becoming due and it starting to run? Assume the worst case is that both other jobs became due just before it and run first.',
         hints: [
-          'Once a job has started, can the dispatcher stop it to run the button poll? If it can\'t, what does the poll have to wait for?',
+          "Once a job has started, can the dispatcher stop it to run the button poll? If it can't, what does the poll have to wait for?",
           'Is one long job the worst thing that can be in front of the poll, or can more than one job be due at the same moment?',
           'Both other jobs run to completion before the poll starts, so add their two execution times.',
         ],
@@ -398,7 +398,7 @@ A new feature must fetch a configuration file over a serial modem. The modem lib
         prompt:
           'List what goes wrong if you call `modem_get_file()` as a seventh job, and give two different ways to make the system work. Which one changes the least existing code?',
         hints: [
-          "Think back to the timing rule for a cooperative system. How long is the longest job allowed to be?",
+          'Think back to the timing rule for a cooperative system. How long is the longest job allowed to be?',
           'One way keeps the bare-metal structure and changes the modem code. The other keeps the modem code as it is and changes the structure around it.',
         ],
         solution: `If you call it as a job, it holds the processor for up to 30 s, and every other job stops for that time. The button is dead and the sensor isn't sampled. If a hardware watchdog is fed from the loop, the device resets in the middle of the transfer.
@@ -476,11 +476,11 @@ int main(void) {
           {
             t: 'Without it the compiler may load the flag once and loop forever on the cached value.',
             ok: true,
-            why: "Inside the inner loop, nothing the compiler can see writes the variable. An optimiser is therefore entitled to hoist the read out of the loop, which means doing it once before the loop starts. `volatile` forces a real memory read every time.",
+            why: 'Inside the inner loop, nothing the compiler can see writes the variable. An optimiser is therefore entitled to hoist the read out of the loop, which means doing it once before the loop starts. `volatile` forces a real memory read every time.',
           },
           {
             t: 'Without it the variable is private to `main()`, so the compiler discards the write made in the ISR.',
-            why: "`volatile` puts no restriction on who may write the variable. It changes how the compiler treats reads and writes, and it has nothing to do with access rights.",
+            why: '`volatile` puts no restriction on who may write the variable. It changes how the compiler treats reads and writes, and it has nothing to do with access rights.',
           },
           {
             t: 'It joins the test of the flag and the clear that follows into one atomic step, so no press is lost between them.',
@@ -539,7 +539,7 @@ int main(void) {
     title: 'Cooperative versus preemptive scheduling',
     minutes: 35,
     summary:
-      "Who decides when a task stops running, the task itself or the kernel? We look at both answers and what each one costs.",
+      'Who decides when a task stops running, the task itself or the kernel? We look at both answers and what each one costs.',
     skills: ['rtos-sk-sched-predict'],
     blocks: [
       `## What the two scheduling models trade
@@ -585,7 +585,7 @@ That's why preemption can happen between any two machine instructions. It's also
       {
         t: 'ascii',
         caption:
-          "Here are the same three tasks under each model. H is urgent and becomes ready at t=3. L is a long computation.",
+          'Here are the same three tasks under each model. H is urgent and becomes ready at t=3. L is a long computation.',
         text: `Cooperative (L yields only at t=9)
 t:  0 1 2 3 4 5 6 7 8 9 10 11
 L:  # # # # # # # # # .  .  .
@@ -609,7 +609,7 @@ H:  . . . # # . . . . .  .  .      runs the moment it is ready
       {
         t: 'ascii',
         caption:
-          "This is what the simulator shows with its starting values. UI (priority 3) needs 1 tick every 6 and must finish within 6. Compute (priority 1) runs 8 ticks, yields, and repeats. One column is one tick.",
+          'This is what the simulator shows with its starting values. UI (priority 3) needs 1 tick every 6 and must finish within 6. Compute (priority 1) runs 8 ticks, yields, and repeats. One column is one tick.',
         text: `tick:     0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19
 runs:     U  C  C  C  C  C  C  C  C  U  C  C  C  C  C  C  C  C  U  U
 UI due:   ^                 ^                 ^                 ^
@@ -630,7 +630,7 @@ That's why the response time changes from release to release (1, 4, 7, 2 ticks):
           {
             t: 'H is running; M has had 3 ms.',
             ok: true,
-            why: "L runs from 0 to 1. M preempts it at 1 and runs from 1 to 4. At 4 the timer makes H ready, and H preempts M. So at t = 5 H is running (unless it has already finished), and M has had 3 of its 5 ms.",
+            why: 'L runs from 0 to 1. M preempts it at 1 and runs from 1 to 4. At 4 the timer makes H ready, and H preempts M. So at t = 5 H is running (unless it has already finished), and M has had 3 of its 5 ms.',
           },
           {
             t: 'M is running; it has had 4 ms because H must wait for M to finish.',
@@ -642,7 +642,7 @@ That's why the response time changes from release to release (1, 4, 7, 2 ticks):
           },
         ],
         reveal:
-          "The rule for fixed-priority preemptive scheduling is short: **at every instant, the highest-priority ready task is the one running.** To predict a schedule, list the instants at which a task becomes ready or blocks, and apply the rule again at each one.",
+          'The rule for fixed-priority preemptive scheduling is short: **at every instant, the highest-priority ready task is the one running.** To predict a schedule, list the instants at which a task becomes ready or blocks, and apply the rule again at each one.',
       },
       {
         t: 'widget',
@@ -650,7 +650,7 @@ That's why the response time changes from release to release (1, 4, 7, 2 ticks):
         props: { scenario: 'preemptive' },
         title: 'Preemptive: apply the rule to a periodic task set',
         caption:
-          "This is a different task set from the question above: three periodic tasks, all released at tick 0. Before you run it, apply the same rule tick by tick. With the starting priorities, Logger (6 ticks) runs ticks 0 to 5, Control runs ticks 6 to 8, and Sensor first runs in tick 9, four ticks after its deadline at tick 5.",
+          'This is a different task set from the question above: three periodic tasks, all released at tick 0. Before you run it, apply the same rule tick by tick. With the starting priorities, Logger (6 ticks) runs ticks 0 to 5, Control runs ticks 6 to 8, and Sensor first runs in tick 9, four ticks after its deadline at tick 5.',
       },
 
       `## What preemption costs
@@ -720,7 +720,7 @@ static void fast_task(void *arg)
     }
 }`,
         hints: [
-          "When the delay in `fast_task` expires, which state does the task move to? Is being in that state enough to get the processor?",
+          'When the delay in `fast_task` expires, which state does the task move to? Is being in that state enough to get the processor?',
           'Preemption only happens for a task of *higher* priority than the running one. What is the only other mechanism that could take the CPU away from `crunch_task`, and is it available here?',
           'With time slicing off and equal priorities, `crunch_task` keeps the CPU until it blocks or yields. Look at its loop: does it ever do either?',
         ],
@@ -816,7 +816,7 @@ After the change, field units occasionally report a corrupted configuration reco
           {
             t: 'Task switches happen only at known points, so the interleavings can be enumerated.',
             ok: true,
-            why: "Reviewers can list the yield points one by one. Under preemption a switch may happen at any instruction, and nobody can list those interleavings by hand.",
+            why: 'Reviewers can list the yield points one by one. Under preemption a switch may happen at any instruction, and nobody can list those interleavings by hand.',
           },
           {
             t: 'It responds to urgent events faster than a preemptive design, because no time is lost to context switches.',
@@ -1110,7 +1110,7 @@ void app_main(void)
           },
         ],
         reveal:
-          "Always convert when you port: multiply upstream word counts by 4 for ESP-IDF. Then measure with `uxTaskGetStackHighWaterMark` rather than trusting either number. Logging through `printf`-style functions can need well over a kilobyte on its own.",
+          'Always convert when you port: multiply upstream word counts by 4 for ESP-IDF. Then measure with `uxTaskGetStackHighWaterMark` rather than trusting either number. Logging through `printf`-style functions can need well over a kilobyte on its own.',
       },
 
       {
@@ -1169,7 +1169,7 @@ The firmware has been running on an ESP32-C3 for months. It's now being moved to
           'Even on one core, is there a direction in which the argument fails? Which of the two tasks can be interrupted partway through its operation by the other?',
         ],
         solution:
-          'On the single-core C3 the argument half holds. The low-priority reader can\'t run *during* the writer\'s uninterrupted write. But the reverse direction isn\'t protected. The high-priority writer can preempt the reader halfway through *reading*, so the reader can end up with some old fields and some new ones. The firmware "works" only if readers happen to copy quickly and the timing has been kind.\n\nOn the dual-core S3 the argument fails completely. The two tasks can be running at the same instant on different cores, whatever their priorities.\n\nThe fix is to stop using priority as a lock. Protect the struct with a mutex (or with a short critical section and a spinlock, if the copy is a few words). Or have the network task send complete config snapshots through a queue, so that the display task owns its own copy.',
+          "On the single-core C3 the argument half holds. The low-priority reader can't run *during* the writer's uninterrupted write. But the reverse direction isn't protected. The high-priority writer can preempt the reader halfway through *reading*, so the reader can end up with some old fields and some new ones. The firmware \"works\" only if readers happen to copy quickly and the timing has been kind.\n\nOn the dual-core S3 the argument fails completely. The two tasks can be running at the same instant on different cores, whatever their priorities.\n\nThe fix is to stop using priority as a lock. Protect the struct with a mutex (or with a short critical section and a spinlock, if the copy is a few words). Or have the network task send complete config snapshots through a queue, so that the display task owns its own copy.",
       },
 
       {
@@ -1411,7 +1411,7 @@ Fixed-priority scheduling makes no promise of fairness. If a priority-5 task nev
           },
         ],
         reveal:
-          "Strict priority means the lower levels only get what the higher levels leave. On ESP-IDF this output would be followed, after a few seconds, by a task watchdog report, because the idle task on that core is being starved too.",
+          'Strict priority means the lower levels only get what the higher levels leave. On ESP-IDF this output would be followed, after a few seconds, by a task watchdog report, because the idle task on that core is being starved too.',
       },
 
       `## Periodic work: \`vTaskDelay\` versus \`vTaskDelayUntil\`

@@ -19,12 +19,12 @@ const section: Section = {
   title: 'Hardware Debugging',
   track: 'hardware',
   requires: ['embedded-c', 'protocols'],
-  tagline: 'Bench instruments, debug ports, GDB and firmware analysis: finding out what a board is really doing.',
-  intro: `Debugging is measurement. This section starts with the instruments on the bench (multimeter, oscilloscope, logic analyser), moves to the interfaces that let you stop a processor and look inside it (UART consoles, JTAG, SWD, OpenOCD, GDB), and ends with reading firmware itself: file formats, extraction and disassembly.
+  tagline: `How to find out what a board is really doing, using bench instruments, debug ports, GDB and firmware analysis.`,
+  intro: `When a board misbehaves, you find the cause by measuring, and this section teaches you what to measure with. We start with the instruments on the bench: the multimeter, the oscilloscope and the logic analyser. Then we move to the interfaces that let you stop a processor and look inside it (UART consoles, JTAG, SWD, OpenOCD, GDB). We end with reading the firmware itself: file formats, extraction and disassembly.
 
-The same skills are used by engineers fixing their own boards and by security researchers examining someone else's. Every analysis technique here is taught on hardware you own or on the synthetic firmware images bundled with this app, and each one is paired with what a designer does to protect a product against it.
+Engineers fixing their own boards use these skills, and so do security researchers examining someone else's. Every analysis technique here is taught on hardware you own or on the synthetic firmware images bundled with this app. Each one is also paired with what a designer does to protect a product against it.
 
-Nothing in this section was run on physical hardware. Command transcripts marked as host-tested were produced on an x86-64 Linux host with gcc, binutils and gdb, using the small programs in \`examples/debugging/\`. Transcripts for boards are written from vendor documentation and say what you should expect to see.`,
+Nothing in this section was run on physical hardware. Command transcripts marked as host-tested were produced on an x86-64 Linux host with gcc, binutils and gdb, using the small programs in \`examples/debugging/\`. Transcripts for boards are written from vendor documentation, and they say what you should expect to see.`,
   skills: cat('skills'),
   lessons: cat('lessons'),
   labs: cat('labs'),

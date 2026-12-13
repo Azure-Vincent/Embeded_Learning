@@ -748,34 +748,48 @@ A silent overflow is the worst kind, so the goal of each defence below is to mak
 | \`-fstack-protector\` canaries | Detects a *buffer overrun inside a frame* on function return | Compiler feature; this is about overwritten frames, not about total depth |
 | Painting + periodic check | Detects after the fact | Anywhere |
 
-And the design rules that keep the number small and knowable:
+Defences catch an overflow. Design rules stop it from happening, by keeping the worst-case number small and knowable:
 
 - No large locals. Buffers above a few tens of bytes are \`static\` or belong to a module-level context struct.
 - No recursion and no variable-length arrays, so every frame is \`static\` and the call graph is finite.
-- Keep interrupt handlers shallow: set a flag or push a byte, return.
-- Do not call \`printf\` from deep call chains or from interrupts.`,
+- Keep interrupt handlers shallow: set a flag or push a byte, then return.
+- Don't call \`printf\` from deep call chains or from interrupts.`,
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Fixing a stack overflow by doubling the stack',
-      md: `It makes the symptom go away, and if the cause was a 512-byte local or unbounded recursion it will come back with the next input that is a little larger. First find out **what** used the stack (\`.su\` files, high-water mark, a watchpoint on the last stack word), fix what is unreasonable, and only then set the size to *measured worst case plus a margin* (25 to 50 % is common practice).`,
+      md: `Doubling the stack makes the symptom go away. But if the cause was a 512-byte local or unbounded recursion, the overflow will come back with the next input that's a little larger.
+
+Do it in this order. First find out **what** used the stack (\`.su\` files, a high-water mark, a watchpoint on the last stack word). Then fix what's unreasonable. Only then set the size to *measured worst case plus a margin* (25 to 50 % is common practice).`,
     },
     { t: 'widget', name: 'c-lab', props: clRecursion },
 
-    `## Harder application
+    `## A harder case: adding up a main loop and nested interrupts
 
-A bare-metal firmware has a main loop whose deepest path is 380 bytes (from \`.su\` files of the cross-build, including library calls you measured). It has three interrupts: UART (frame 48 bytes), timer (frame 64 bytes) and an ADC interrupt (frame 40 bytes). On this Cortex-M0+ exception entry pushes 32 bytes. The timer interrupt has a higher priority than the other two, which share a priority.`,
+Let's apply the worst-case rule to a whole system. A bare-metal firmware has a main loop whose deepest path is 380 bytes. That figure comes from the \`.su\` files of the cross-build and includes library calls you measured.
+
+It has three interrupts: UART (frame 48 bytes), timer (frame 64 bytes) and an ADC interrupt (frame 40 bytes). On this Cortex-M0+, exception entry pushes 32 bytes. The timer interrupt has a higher priority than the other two, and those two share a priority.`,
     {
       t: 'exercise',
       prompt:
         'What is the worst-case stack depth in bytes, before adding any margin? (Interrupts of equal priority cannot pre-empt each other; a higher-priority one can pre-empt a lower one.)',
       hints: [
-        'Start with the main loop at its deepest: 380 bytes.',
-        "One of the two low-priority interrupts arrives: 32 bytes of exception frame plus its handler's frame. Take the larger handler.",
+        'Start with the main loop at its deepest point: 380 bytes.',
+        "Now one of the two low-priority interrupts arrives. That adds 32 bytes of exception frame plus its handler's frame. Only one of the two can be active, so take the larger handler.",
         'While that handler runs, the timer interrupt pre-empts it: another 32 + 64.',
       ],
       answer: { type: 'number', value: 556, tol: 0, unit: 'bytes' },
-      solution: `380 (main) + 32 + 48 (UART, the larger of the two that share a priority) + 32 + 64 (timer pre-empting it) = **556 bytes**. The ADC handler cannot stack on top of the UART handler because they have the same priority. With a 25 % margin you would reserve about 700 bytes. (A real Cortex-M may also insert 4 bytes of padding at each exception entry to keep the stack 8-byte aligned, so allow 8 bytes more for the two entries; the margin covers it.) Note what this says about a 256-byte stack: this design does not fit, and no amount of testing would have proven otherwise.`,
+      solution: `Build the worst case one layer at a time:
+
+- 380 bytes for the main loop at its deepest.
+- 32 + 48 for the UART interrupt. It's the larger of the two that share a priority.
+- 32 + 64 for the timer interrupt pre-empting the UART handler.
+
+That totals 380 + 32 + 48 + 32 + 64 = **556 bytes**. The ADC handler can't stack on top of the UART handler because they have the same priority.
+
+With a 25 % margin you would reserve about 700 bytes. (A real Cortex-M may also insert 4 bytes of padding at each exception entry to keep the stack 8-byte aligned, so allow 8 bytes more for the two entries. The margin covers it.)
+
+Notice what this says about a 256-byte stack. This design doesn't fit, and no amount of testing would have proven otherwise.`,
     },
     {
       t: 'refs',
@@ -807,19 +821,19 @@ A bare-metal firmware has a main loop whose deepest path is 380 bytes (from \`.s
         {
           t: 'The fixed part of the frame is 72 bytes; a run-time amount is added on top',
           ok: true,
-          why: '"dynamic" means a VLA or `alloca`: 72 is a floor, and the real usage depends on a run-time value you must bound yourself.',
+          why: '"dynamic" means the function has a VLA or uses `alloca`. So 72 is a floor, and the real usage depends on a run-time value that you have to bound yourself.',
         },
         {
           t: 'The function never uses more than 72 bytes of stack, whatever its arguments are',
-          why: 'That would be the meaning of `static` (or `dynamic,bounded`). Plain `dynamic` gives no upper limit.',
+          why: "That's what `static` (or `dynamic,bounded`) would mean. Plain `dynamic` gives no upper limit.",
         },
         {
           t: 'The function allocates 72 bytes dynamically, that is, from the heap',
-          why: '`-fstack-usage` reports stack frames only; heap allocations do not appear in it.',
+          why: "`-fstack-usage` reports stack frames only. Heap allocations don't appear in it.",
         },
         {
           t: 'The function is reached from 72 call sites, found by dynamic analysis',
-          why: 'The number is a size in bytes; the file contains no call counts.',
+          why: 'The number is a size in bytes. The file contains no call counts.',
         },
       ],
     },
@@ -830,15 +844,15 @@ A bare-metal firmware has a main loop whose deepest path is 380 bytes (from \`.s
         {
           t: 'It records only the call paths and interrupt timings that happened to occur during the test',
           ok: true,
-          why: 'The deepest case needs the deepest call chain and the worst interrupt nesting to coincide; a test may never produce that coincidence.',
+          why: 'The deepest case needs the deepest call chain and the worst interrupt nesting to happen at the same moment. A test may never produce that coincidence.',
         },
         {
           t: 'The painted pattern is unreliable, because SRAM cells drift back to zero during a long run',
-          why: 'SRAM holds its contents as long as it is powered. The limitation is coverage, not retention.',
+          why: "SRAM holds its contents for as long as it's powered, so the pattern itself can be trusted. The weakness lies elsewhere.",
         },
         {
           t: 'A high-water mark is only meaningful under an RTOS, which is what does the painting',
-          why: 'Painting works on any stack region, including the single bare-metal stack; the RTOS merely automates it.',
+          why: 'Painting works on any stack region, including the single bare-metal stack. The RTOS only automates it.',
         },
       ],
     },
@@ -849,19 +863,19 @@ A bare-metal firmware has a main loop whose deepest path is 380 bytes (from \`.s
         {
           t: 'The stack grew down into `.data`/`.bss` and a pushed return address landed on the variable',
           ok: true,
-          why: 'A value that looks like a flash address with the Thumb bit set, in a variable nobody assigns, is the fingerprint of a saved LR written by a function call far below the intended stack limit.',
+          why: "The value is the clue. It looks like a flash address with the Thumb bit set, and it's sitting in a variable nobody assigns. That is the fingerprint of a saved LR, written by a function call far below the intended stack limit.",
         },
         {
           t: 'A radiation-induced bit flip in the RAM cell that holds the variable',
-          why: 'Possible in principle, but a random bit flip does not produce a well-formed code address. Start with the explanation that predicts the exact value seen.',
+          why: "It's possible in principle, but a random bit flip doesn't produce a well-formed code address. Start with the explanation that predicts the exact value you saw.",
         },
         {
           t: 'The UART baud-rate register overflowed and the excess was written back to the variable',
-          why: 'The variable is in RAM and holds what was last stored there; a peripheral register cannot overflow into it.',
+          why: "The variable is in RAM and holds whatever was last stored there. A peripheral register can't overflow into it.",
         },
         {
           t: 'The compiler optimised the variable away, so the debugger shows a neighbouring value',
-          why: 'An optimised-away variable has no storage to corrupt and would not show a changing value.',
+          why: "A variable that's been optimised away has no storage to corrupt, so it wouldn't show a changing value.",
         },
       ],
     },
@@ -872,19 +886,19 @@ A bare-metal firmware has a main loop whose deepest path is 380 bytes (from \`.s
         {
           t: 'Have the caller pass in a buffer it owns',
           ok: true,
-          why: 'The memory then lives wherever the caller decides (static, or its own context struct) and each caller can supply a different one, so concurrent use stays safe.',
+          why: 'The memory then lives wherever the caller decides (static, or in its own context struct). Each caller can supply a different buffer, so concurrent use stays safe.',
         },
         {
           t: 'Declare the large local array `static` inside the function',
-          why: 'That removes it from the stack but makes every call share one buffer: two callers (main loop and an ISR, or two tasks) would overwrite each other.',
+          why: 'That takes the array off the stack, but now every call shares one buffer. Two callers (the main loop and an ISR, or two tasks) would overwrite each other.',
         },
         {
           t: 'Compile that file with `-O0` so that nothing is inlined',
-          why: 'Unoptimised code usually uses more stack, since every temporary gets a slot and nothing is kept in registers.',
+          why: 'Unoptimised code usually uses more stack, because every temporary gets a slot and nothing is kept in registers.',
         },
         {
           t: 'Mark the function `inline` so that it has no frame of its own',
-          why: "Inlining merges the frame into the caller's; the bytes are still needed, now in a larger caller frame.",
+          why: "Inlining merges the frame into the caller's. The bytes are still needed, and now they sit in a larger caller frame.",
         },
       ],
     },
@@ -895,15 +909,15 @@ A bare-metal firmware has a main loop whose deepest path is 380 bytes (from \`.s
         {
           t: 'From the main stack (MSP), separate from every task stack',
           ok: true,
-          why: "Cortex-M switches to the main stack pointer for handler mode, so each task stack only needs room for the automatically pushed exception frame, not for the handlers' own frames.",
+          why: "Cortex-M switches to the main stack pointer for handler mode. So each task stack only needs room for the exception frame that's pushed automatically. The handlers' own frames go on the main stack.",
         },
         {
           t: 'From a block allocated on the heap each time an interrupt is taken',
-          why: 'Allocating memory on interrupt entry would be slow and could fail; no port does that.',
+          why: 'Allocating memory on interrupt entry would be slow and could fail. No port does that.',
         },
         {
           t: 'From no stack at all: handlers work with registers only',
-          why: 'They are functions: they save registers and have locals like any other, and those need memory.',
+          why: 'Handlers are functions. They save registers and have locals like any other function, and those need memory.',
         },
       ],
     },
@@ -914,15 +928,15 @@ A bare-metal firmware has a main loop whose deepest path is 380 bytes (from \`.s
         {
           t: 'The maximum depth then depends on run-time data and cannot be bounded from the call graph',
           ok: true,
-          why: 'A finite, acyclic call graph with static frames yields a computable worst case. A cycle in the graph makes the depth a property of the input.',
+          why: 'If the call graph is finite, has no cycles and every frame is static, you can compute a worst case. A cycle in the graph makes the depth a property of the input.',
         },
         {
           t: 'Recursive calls are far slower than loop iterations on Cortex-M, which is tuned for loops',
-          why: 'Speed is not the concern and is often comparable; predictability of memory use is.',
+          why: "Speed isn't the concern, and it's often comparable anyway. The standards care about something you have to be able to predict before the code runs.",
         },
         {
           t: 'C compilers for microcontrollers do not support recursion reliably, so the rule only documents that fact',
-          why: 'They support it fully, which is exactly why a rule is needed to keep it out.',
+          why: "They support it fully, and that's exactly why a rule is needed to keep it out.",
         },
       ],
     },
@@ -935,17 +949,19 @@ const fsm: Lesson = {
   title: 'State machines: firmware that never waits',
   minutes: 70,
   summary:
-    'Why firmware is event-driven, how to write states, events, transitions and actions as a switch or a table, and how that replaces every delay() in a design.',
+    'Why firmware is event-driven, how you write states, events, transitions and actions as a switch or a table, and how that replaces every delay() in a design.',
   skills: ['fw-fsm-design', 'fw-nonblocking'],
   blocks: [
     `## Why firmware is written as state machines
 
-Firmware is **reactive**. It does not run from start to finish; it stays ready and responds to things that happen: a byte arrived, a timer expired, a pin changed. Code that waits in place for one event cannot respond to any other. The door lock below is written in that blocking style, the way most first firmware is written:`,
+Most programs you've written so far run from start to finish. Firmware doesn't. It's **reactive**: it stays ready and responds to things that happen, such as a byte arriving, a timer expiring or a pin changing.
+
+That creates a problem for any code that waits. Code that waits in place for one event can't respond to any other. That style is called **blocking**, and most first firmware is written that way. Here's a door lock written in the blocking style:`,
     {
       t: 'code',
       lang: 'c',
       status: 'pseudo',
-      caption: 'Blocking style. Every line that waits stops everything else.',
+      caption: 'The door lock in blocking style. Every line that waits stops everything else.',
       code: C`for (;;) {
     read_line(line);                 /* waits here until a full line arrives        */
     if (pin_ok(line)) {
@@ -960,18 +976,25 @@ Firmware is **reactive**. It does not run from start to finish; it stays ready a
     }
 }`,
       explain: [
-        { lines: '2', md: 'While this waits for a newline, the lock cannot time out, blink or notice a button.' },
+        {
+          lines: '2',
+          md: "While this line waits for a newline, the lock can't time out, blink or notice a button.",
+        },
         {
           lines: '5',
-          md: 'A `LOCK` command sent during these 5 seconds is not acted on. Bytes that arrive pile up in the UART (and overrun) because nobody is reading.',
+          md: "A `LOCK` command sent during these 5 seconds isn't acted on. Bytes that arrive pile up in the UART (and overrun) because nobody is reading them.",
         },
       ],
     },
-    `The blocking version reads like the requirements, which is its appeal. But each wait is a period during which the device does nothing else. Requirements such as "the LED must blink during lockout", "a LOCK command must close the latch immediately" and "feed the watchdog every 100 ms" cannot be added to this structure: nothing can blink inside \`delay_ms(30000)\`.
+    `The blocking version reads like the requirements, and that's its appeal. But each wait is a period during which the device does nothing else.
 
-The structure that fits reactive code is the **state machine**.`,
+Now try to add a few ordinary requirements: "the LED must blink during lockout", "a LOCK command must close the latch immediately", "feed the watchdog every 100 ms". None of them fits this structure, because nothing can blink inside \`delay_ms(30000)\`.
 
-    `## The vocabulary
+The structure that does fit reactive code is the **state machine**.`,
+
+    `## The vocabulary of state machines
+
+A state machine has a small set of parts, and each has a name you'll see everywhere. The right-hand column shows what each one is in the door lock:
 
 | Term | Meaning | Door-lock example |
 |---|---|---|
@@ -982,13 +1005,14 @@ The structure that fits reactive code is the **state machine**.`,
 | **Action** | What to do on a transition (or on entering/leaving a state) | open the latch, start the relock timer |
 | **Extended state** | Variables that hold quantities instead of modes | the bad-PIN counter, the deadline timestamp |
 
-Two properties make state machines the right tool:
+Two properties make state machines the right tool for firmware:
 
-1. **A step never blocks.** The machine is handed an event, updates its state, performs an action and returns. Waiting is represented by *being in a state*, not by code sitting in a loop.
-2. **Every combination is decided.** For each state you must say what each event does, including "nothing". The unhandled case (a PIN arriving during lockout) is where bugs and security holes live, and the state machine forces you to look at it.`,
+1. **A step never blocks.** You hand the machine an event. It updates its state, performs an action and returns. Waiting is represented by *being in a state*, and no code sits in a loop while it waits.
+2. **Every combination is decided.** For each state you have to say what each event does, including "nothing". The unhandled case (a PIN arriving during lockout, say) is where bugs and security holes live, and the state machine forces you to look at it.`,
     {
       t: 'figure',
-      caption: 'The door lock as a state diagram. Arrows are labelled event [guard] / action.',
+      caption:
+        'The door lock as a state diagram. Each arrow is a transition, labelled in the form event [guard] / action.',
       svg: `<svg viewBox="0 0 640 250" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="12" fill="none" stroke="currentColor">
   <defs><marker id="fwa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor" stroke="none"/></marker></defs>
   <rect x="40" y="95" width="120" height="50" rx="22" stroke="var(--sig1)" stroke-width="2"/>
@@ -1016,9 +1040,9 @@ Two properties make state machines the right tool:
 </svg>`,
     },
 
-    `## Implementation 1: switch on state
+    `## Implementation 1: a switch on the state
 
-The most direct translation: an \`enum\` for the states, a \`switch\` on the current state, and inside each case the events that state cares about. This is the lock from \`examples/firmware-eng/src/lock.c\`:`,
+How do you turn that diagram into C? The most direct translation has three parts: an \`enum\` for the states, a \`switch\` on the current state, and inside each case the events that state cares about. This is the lock from \`examples/firmware-eng/src/lock.c\`:`,
     {
       t: 'code',
       lang: 'c',
@@ -1069,43 +1093,43 @@ void lock_dispatch(lock_t *lk, lock_event_t ev, uint32_t now_ms)
       explain: [
         {
           lines: '1-4',
-          md: 'Wrap-safe time comparison. A 32-bit millisecond counter wraps after about 49.7 days. `now - deadline` in unsigned arithmetic, reinterpreted as signed, is negative before the deadline and non-negative after it, across the wrap, as long as deadlines are less than 2³¹ ms ahead. `if (now >= deadline)` breaks at the wrap.',
+          md: "This is a time comparison that survives the counter wrapping. A 32-bit millisecond counter wraps after about 49.7 days, and the obvious `if (now >= deadline)` breaks at the wrap. The trick here is to compute `now - deadline` in unsigned arithmetic and reinterpret the result as signed. It's negative before the deadline and non-negative after it, even across the wrap, as long as deadlines are less than 2³¹ ms ahead.",
         },
         {
           lines: '6',
-          md: 'The function takes the current time as a parameter instead of reading a clock. That one decision makes the whole machine testable on a PC: the test decides what time it is.',
+          md: 'The function takes the current time as a parameter. It never reads a clock itself. That one decision makes the whole machine testable on a PC, because the test decides what time it is.',
         },
         {
           lines: '12',
-          md: 'A timeout is not a delay. It is a number stored in the state: "the moment at which TICK events start to matter".',
+          md: 'This is how a state machine does a timeout. Nothing is delayed. The deadline is a number stored in the state, meaning "the moment at which TICK events start to matter".',
         },
         {
           lines: '24-25',
-          md: 'The 5-second wait of the blocking version became a guard on the TICK event. Between ticks the CPU is free.',
+          md: 'The 5-second wait of the blocking version has become a guard on the TICK event. Between ticks, the CPU is free to do other work.',
         },
         {
           lines: '31',
-          md: 'Lockout deliberately has no PIN transition. Written as an explicit comment so a reviewer can see it was decided, not forgotten.',
+          md: "Lockout has no PIN transition, and that's deliberate. It's written as an explicit comment so a reviewer can see that the case was decided and wasn't forgotten.",
         },
         {
           lines: '38-40',
-          md: 'If the state variable holds a value that is not a state (memory corruption, a fault-injection glitch), go to the secure state. For a lock that is "locked".',
+          md: "What if the state variable holds a value that isn't a state at all, because of memory corruption or a fault-injection glitch? Then go to the secure state. For a lock, that's \"locked\".",
         },
       ],
     },
-    `The function does not touch a GPIO, a UART or a timer. It is pure logic. The caller translates the state into pin levels:
+    `Notice what the function doesn't do. It doesn't touch a GPIO, a UART or a timer. It's pure logic. The caller translates the state into pin levels:
 
 \`\`\`c
 hal_gpio_write(HAL_PIN_LATCH, lock_latch_open(&s_lock));
 \`\`\`
 
-Deriving outputs from the state in one place, every loop pass, is more robust than scattering \`latch_open()\`/\`latch_close()\` calls over the transitions: there is no path that can leave the latch open in the \`LOCKED\` state.`,
+The alternative would be to scatter \`latch_open()\`/\`latch_close()\` calls over the transitions. Deriving the outputs from the state in one place, on every loop pass, is more robust: no path can leave the latch open in the \`LOCKED\` state.`,
     {
       t: 'widget',
       name: 'state-machine',
       props: { machine: 'door-lock' },
       caption:
-        'Send events to a door-lock machine and watch which case of the switch runs. This one reads a keypad digit by digit, so it has an extra ENTERING state that the example file (which receives whole PIN lines) does not need; the structure is the same.',
+        "Send events to a door-lock machine and watch which case of the switch runs. This one reads a keypad digit by digit, so it has an extra ENTERING state. The example file receives whole PIN lines and doesn't need that state, but the structure is the same.",
     },
 
     {
@@ -1115,63 +1139,73 @@ Deriving outputs from the state in one place, every loop pass, is more robust th
         {
           t: 'Nothing: the event is ignored and the lockout runs on',
           ok: true,
-          why: 'The `LOCK_LOCKOUT` case reacts only to TICK. A PIN event falls through to `break` with no change of state.',
+          why: 'Look at the `LOCK_LOCKOUT` case: it reacts only to TICK. A PIN event falls through to `break` and the state stays as it was.',
         },
         {
           t: 'The lock opens, because a correct PIN is accepted in every state',
-          why: 'Then lockout would cost an attacker nothing: they could keep guessing at full speed and be let in the moment they hit the right value.',
+          why: 'If that were so, lockout would cost an attacker nothing. They could keep guessing at full speed and be let in the moment they hit the right value.',
         },
         {
           t: 'The PIN is refused and the lockout timer restarts at 30 seconds',
-          why: 'There is no code in that case that writes `deadline_ms` on a PIN event. (Restarting on every attempt is a legitimate design, but it is not this one, and it lets an attacker keep the legitimate user out indefinitely.)',
+          why: "No code in that case writes `deadline_ms` on a PIN event. (Restarting on every attempt is a legitimate design, but it isn't this one, and it lets an attacker keep the legitimate user out indefinitely.)",
         },
       ],
       reveal:
-        'The lockout only limits the guess rate if it also rejects *correct* guesses. The test `test_correct_pin_is_refused_during_lockout` in `tests/test_lock.c` pins that behaviour down so that nobody "fixes" it later.',
+        'The lockout only limits the guess rate if it rejects *correct* guesses too. The test `test_correct_pin_is_refused_during_lockout` in `tests/test_lock.c` pins that behaviour down, so that nobody "fixes" it later.',
     },
 
     `## Replacing delay() with a state
 
-The mechanical recipe for making blocking code non-blocking:
+You've seen the finished lock. Now here's how you get from blocking code to that form. The recipe is mechanical:
 
 1. Find every place the code waits (\`delay\`, \`while (!flag)\`, a blocking read).
-2. Each wait becomes a **state** named after what is awaited.
+2. Turn each wait into a **state**, named after what's being waited for.
 3. The code after the wait becomes the **action** on the event that ends the wait.
-4. The function is called repeatedly from the main loop and returns immediately every time.`,
+4. Call the function repeatedly from the main loop. It returns immediately every time.`,
     { t: 'widget', name: 'c-lab', props: clNonBlocking },
 
     `## Worked example: debouncing a button
 
-A mechanical switch does not close cleanly. For a few milliseconds the contacts bounce, and the pin reads 0-1-0-1-1-0-1-1-1 (the duration varies by switch; a datasheet gives a maximum bounce time, and 5 to 20 ms is a common allowance). Sampling the pin and counting rising edges counts one press as several.
+A mechanical switch doesn't close cleanly. For a few milliseconds the contacts bounce, and the pin reads something like 0-1-0-1-1-0-1-1-1. (How long this lasts varies by switch. A datasheet gives a maximum bounce time, and 5 to 20 ms is a common allowance.)
 
-The fix is a state machine sampled at a fixed rate, which only believes a level once it has been stable for N consecutive samples:`,
+So what happens if you sample the pin and count rising edges? You count one press as several.
+
+The fix is a state machine sampled at a fixed rate. It only believes a level once that level has been stable for N consecutive samples:`,
     {
       t: 'widget',
       name: 'state-machine',
       props: { machine: 'debounce' },
-      caption: 'Feed raw samples and watch the debounce machine move between its four states.',
+      caption: 'Feed in raw samples and watch the debounce machine move between its four states.',
     },
     { t: 'widget', name: 'c-lab', props: clDebounce },
 
     `## Worked example: a UART frame parser
 
-A parser is a state machine whose events are bytes. The state answers "which part of the message am I in?". For a binary frame the states are typically: wait for start byte → read length → read payload (counting down) → read checksum. For text lines there are just two: collecting, and discarding the rest of a line that was too long.`,
+A parser is a state machine whose events are bytes. Its state answers the question "which part of the message am I in?".
+
+For a binary frame, the states are typically: wait for start byte → read length → read payload (counting down) → read checksum.
+
+For text lines there are only two: collecting, and discarding the rest of a line that was too long.`,
     {
       t: 'widget',
       name: 'state-machine',
       props: { machine: 'uart-parser' },
-      caption: 'Step a frame parser one byte at a time, including a bad length and a corrupted byte.',
+      caption: 'Step a frame parser one byte at a time. Try a bad length and a corrupted byte as well.',
     },
     { t: 'widget', name: 'c-lab', props: clLineReceiver },
     {
       t: 'callout',
       kind: 'security',
-      md: `Parsers are where outside data first meets your code, so they are where most firmware vulnerabilities are found. A parser written as an explicit state machine has a short list of states and one place where each byte is stored, which makes its bounds checks reviewable. A parser written as nested loops with indices carried between them rarely is. This course only attacks parsers in its own intentionally vulnerable simulations; the same review habits apply to code you own.`,
+      md: `Parsers are where outside data first meets your code, so they're where most firmware vulnerabilities are found.
+
+A parser written as an explicit state machine has a short list of states and one place where each byte is stored. That makes its bounds checks reviewable. A parser written as nested loops, with indices carried between them, rarely is.
+
+This course only attacks parsers in its own intentionally vulnerable simulations. The same review habits apply to code you own.`,
     },
 
-    `## Implementation 2: table-driven
+    `## Implementation 2: a table of transitions
 
-When the transitions are regular, write them as **data**. A two-dimensional array indexed by state and event holds the next state (and, in richer versions, a pointer to an action function):`,
+The switch version spells out every transition as code. When the transitions are regular, you can write them as **data** instead. A two-dimensional array indexed by state and event holds the next state (and, in richer versions, a pointer to an action function):`,
     { t: 'widget', name: 'c-lab', props: clTableFsm },
     {
       t: 'callout',

@@ -7,15 +7,14 @@ const labs: Lab[] = [
     title: 'Lab A: a first OpenOCD and GDB session on your own board',
     kind: 'Guided lab',
     minutes: 120,
-    summary:
-      'Rehearse the commands on a simulated target and on a host program, then halt, inspect, break and watch on a board you own.',
+    summary: `You rehearse the commands on a simulated target and on a host program first. Then you halt, inspect, break and watch on a board you own.`,
     skills: ['dbg-openocd-run', 'dbg-gdb-drive', 'dbg-fault-decode', 'dbg-probe-choose'],
     objectives: [
-      'Start OpenOCD with the correct configuration for your board and read its log',
-      'Connect GDB, reset and halt the target, and confirm the ELF matches the flash',
-      'Set a breakpoint and a watchpoint, step, and inspect locals, registers, memory and one peripheral register',
-      'Read the vector table of your own firmware from the target and explain each of the first two words',
-      'Provoke a fault deliberately and trace it to a source line',
+      `Start OpenOCD with the correct configuration for your board, and read its log`,
+      `Connect GDB, reset and halt the target, and confirm that the ELF matches what's in flash`,
+      `Set a breakpoint and a watchpoint, step through code, and inspect locals, registers, memory and one peripheral register`,
+      `Read the vector table of your own firmware from the target, and explain each of its first two words`,
+      `Provoke a fault on purpose and trace it back to a source line`,
     ],
     hardware: [
       'One development board you own with a debug connection: an ESP32-S3 or ESP32-C3 board with its USB Serial/JTAG port, a MAX78000FTHR (on-board DAPLink), an MSPM0L2228 board (the LP-MSPM0L2228 LaunchPad has an XDS110 on board; the 2026 eCTF MSP-LITO-L2228 board, which is not sold, needs an external XDS110 on eight jumper wires), or another Cortex-M board with an on-board probe',
@@ -31,13 +30,20 @@ const labs: Lab[] = [
       'The matching GDB: xtensa-esp32s3-elf-gdb / riscv32-esp-elf-gdb, or arm-none-eabi-gdb / gdb-multiarch',
     ],
     background: [
-      `A debug session has four layers, and each can fail on its own: **USB to the probe**, **probe to the chip**, **OpenOCD's knowledge of the chip**, and **GDB's symbols matching the flash**. The lab brings them up one at a time and has you prove each before relying on it.
+      `A debug session has four layers, and each one can fail on its own:
 
-Rehearsal comes first because a debugger is a poor place to learn a debugger. In the simulated session nothing can be mis-wired, so every surprise is about GDB itself. On the host, \`gdb\` runs a real program with real memory. Only then do you add hardware.`,
+- **USB to the probe**
+- **probe to the chip**
+- **OpenOCD's knowledge of the chip**
+- **GDB's symbols matching the flash**
+
+When all four come up at once and something doesn't work, you can't tell which layer is to blame. So this lab brings them up one at a time, and has you prove each one before you rely on it.
+
+That's also why you rehearse first. A real debug session is a poor place to learn a debugger, because any surprise could be the wiring, the probe or the tool. In the simulated session nothing can be mis-wired, so every surprise is about GDB itself. On the host, \`gdb\` runs a real program with real memory. Only after both of those do you add hardware.`,
       {
         t: 'callout',
         kind: 'sim',
-        md: `The debug-session tool is a simulation of a Cortex-M target behind a GDB-style console, running small programs bundled with this app (compiled for the ARMv6-M instruction subset; the simulated core also has the ARMv7-M fault status registers). Its output is not a measurement from a board. It accepts the common commands (\`break\`, \`continue\`, \`next\`, \`step\`, \`finish\`, \`info registers\`, \`x/\`, \`bt\`, \`watch\`, \`print\`), not all of GDB.`,
+        md: `The debug-session tool is a simulation of a Cortex-M target behind a GDB-style console. It runs small programs bundled with this app, compiled for the ARMv6-M instruction subset. The simulated core also has the ARMv7-M fault status registers.\n\nIts output is not a measurement from a board. It accepts the common commands (\`break\`, \`continue\`, \`next\`, \`step\`, \`finish\`, \`info registers\`, \`x/\`, \`bt\`, \`watch\`, \`print\`), but not all of GDB.`,
       },
     ],
     diagram: [
@@ -55,12 +61,12 @@ Rehearsal comes first because a debugger is a poor place to learn a debugger. In
   [ probe: on-board DAPLink / on-board or external XDS110 / built-in USB Serial/JTAG ]
       |  SWD or JTAG, GND, (reset)
   [ target MCU ]----UART or USB CDC----> serial monitor (Terminal 3)`,
-        caption: 'Three terminals: OpenOCD, GDB, and the serial console. Keep all three visible.',
+        caption: `You'll work in three terminals: one for OpenOCD, one for GDB and one for the serial console. Keep all three visible.`,
       },
       `| Board | Debug connection | OpenOCD start (see the OpenOCD lesson for details) |
 |---|---|---|
 | ESP32-S3 / ESP32-C3 | USB cable to the chip's own USB pins | \`idf.py openocd\` |
-| Original ESP32 | External JTAG probe on GPIO12–15 | \`idf.py openocd --openocd-commands "-f <your board or interface+target files>"\` |
+| Original ESP32 | External JTAG probe on GPIO12 to GPIO15 | \`idf.py openocd --openocd-commands "-f <your board or interface+target files>"\` |
 | MAX78000FTHR | On-board MAX32625PICO (DAPLink) | MSDK OpenOCD with \`interface/cmsis-dap.cfg\` and \`target/max78000.cfg\` |
 | LP-MSPM0L2228 LaunchPad | On-board XDS110 | Upstream OpenOCD with \`board/ti/mspm0-launchpad.cfg\` |
 | MSP-LITO-L2228 (2026 eCTF board) | External XDS110, eight female-to-female jumper wires matched to the silkscreen labels | Upstream OpenOCD with \`interface/xds110.cfg\` and \`target/ti/mspm0.cfg\`, as the 2026 rules give it; the rules say a recent pre-release build is needed |`,
@@ -68,12 +74,12 @@ Rehearsal comes first because a debugger is a poor place to learn a debugger. In
     steps: [
       {
         title: 'Rehearse the tour',
-        md: `Open the simulated session. Its flash starts erased at \`0x0800_0000\`. Before typing anything, write down what you expect \`pc\` and \`msp\` to be after \`monitor reset halt\` on an erased chip, and what they will be once a program is loaded and the chip is reset again. Then follow the tool's ten steps (connect, reset, load, reset again, \`break checksum\`, \`continue\`, \`bt\`, \`info args\`, \`x/6xb data\`, \`finish\`) and answer its three questions.\n\nThen explore on your own: \`break main\`, restart with \`monitor reset halt\` and \`continue\`, \`next\` twice, \`step\` into the call, \`info locals\`, \`x/8xw $sp\`, \`x/2xw 0x08000000\`.\n\nYou should be able to say, for the last command, which word is the initial stack pointer and which is the reset vector, and why the second is odd.`,
+        md: `Open the simulated session. Its flash starts erased at \`0x0800_0000\`.\n\nBefore you type anything, make two predictions and write them down. What do you expect \`pc\` and \`msp\` to be after \`monitor reset halt\` on an erased chip? And what will they be once a program is loaded and the chip is reset again?\n\nThen follow the tool's ten steps (connect, reset, load, reset again, \`break checksum\`, \`continue\`, \`bt\`, \`info args\`, \`x/6xb data\`, \`finish\`) and answer its three questions.\n\nAfter that, explore on your own: \`break main\`, restart with \`monitor reset halt\` and \`continue\`, \`next\` twice, \`step\` into the call, \`info locals\`, \`x/8xw $sp\`, \`x/2xw 0x08000000\`.\n\nFor that last command, you should be able to say which word is the initial stack pointer, which is the reset vector, and why the second one is odd.`,
         blocks: [{ t: 'widget', name: 'debug-session', props: { scenario: 'tour' } }],
       },
       {
         title: 'Rehearse a hang and a fault',
-        md: `Run the \`stuck-loop\` scenario: let it run, interrupt it, and find what the loop is waiting for. Then run \`hardfault\`: when the target lands in its fault handler, dump eight words from the stack and pick out the stacked PC and LR. The stacked PC will not be a code address, so find the source line from the stacked LR (step 7 of the procedure in the post-mortem lesson), then read CFSR.\n\nThe simulated core provides the ARMv7-M fault status registers so that you can practise reading them. On a real Cortex-M0+ such as the MSPM0L2228 they do not exist: do the first four questions again in your head without CFSR and notice that the frame alone was enough to find the line.`,
+        md: `Two scenarios this time, one for each of the common ways firmware goes wrong.\n\nFirst run the \`stuck-loop\` scenario. Let it run, interrupt it, and find what the loop is waiting for.\n\nThen run \`hardfault\`. When the target lands in its fault handler, dump eight words from the stack and pick out the stacked PC and LR. The stacked PC won't be a code address here, so find the source line from the stacked LR instead (step 7 of the procedure in the post-mortem lesson). Then read CFSR.\n\nThe simulated core provides the ARMv7-M fault status registers so that you can practise reading them. On a real Cortex-M0+ such as the MSPM0L2228 they don't exist. So do the first four questions again in your head without CFSR, and notice that the frame alone was enough to find the line.`,
         blocks: [
           { t: 'widget', name: 'debug-session', props: { scenario: 'stuck-loop' } },
           { t: 'widget', name: 'debug-session', props: { scenario: 'hardfault' } },
@@ -81,7 +87,7 @@ Rehearsal comes first because a debugger is a poor place to learn a debugger. In
       },
       {
         title: 'Rehearse on the host with real GDB',
-        md: `Build and debug \`examples/debugging/gdb_practice.c\`. Find the bug with a watchpoint, as in the GDB lesson, but this time predict the new value of \`state.armed\` before you \`continue\`.`,
+        md: `Now move from the simulation to real GDB, still without any hardware. Build and debug \`examples/debugging/gdb_practice.c\`.\n\nFind the bug with a watchpoint, the way you did in the GDB lesson. This time there's one extra step: predict the new value of \`state.armed\` before you \`continue\`.`,
         lang: 'sh',
         status: 'host-tested',
         code: String.raw`cd examples/debugging
@@ -98,20 +104,20 @@ gdb -q ./gdb_practice
       },
       {
         title: 'Build a known firmware with debug information',
-        md: `Build the SDK's simplest example for your board (a "hello world" or blink) **with debug symbols and low optimisation**. In ESP-IDF, set the optimisation level to "Debug (-Og)" in \`menuconfig\`. In an MSDK or MSPM0 makefile project, check that \`-g\` is present and optimisation is \`-Og\` or \`-O0\`.\n\nFlash it by the vendor's normal method and confirm on the serial console that it runs. Do not involve the debugger until the plain build-flash-run loop works: otherwise you will not know which layer is at fault.\n\nNote the path of the ELF. You should see it in the build output: \`build/<project>.elf\` for ESP-IDF, \`build/<project>.elf\` or \`.out\` for the others.`,
+        md: `Time for the board. Build the SDK's simplest example for it (a "hello world" or blink) **with debug symbols and low optimisation**, so that GDB can map addresses to source lines and the code still follows your source closely.\n\n- In ESP-IDF, set the optimisation level to "Debug (-Og)" in \`menuconfig\`.\n- In an MSDK or MSPM0 makefile project, check that \`-g\` is present and that optimisation is \`-Og\` or \`-O0\`.\n\nFlash it by the vendor's normal method, and confirm on the serial console that it runs. Do not involve the debugger until the plain build-flash-run loop works. If you do, and something fails, you won't know which layer is at fault.\n\nNote the path of the ELF. You should see it in the build output: \`build/<project>.elf\` for ESP-IDF, \`build/<project>.elf\` or \`.out\` for the others.`,
         blocks: [
           {
             t: 'widget',
             name: 'uart-terminal',
             props: { baud: 115200 },
             caption:
-              'A reminder of what a correct and an incorrect baud setting look like before you open the real console.',
+              'Before you open the real console, remind yourself what a correct baud setting and an incorrect one each look like.',
           },
         ],
       },
       {
         title: 'Start OpenOCD and read its log',
-        md: `Start OpenOCD for your board in its own terminal and leave it running. Read the log from the top. You should see, in order: the probe being found, a clock speed, the debug port or TAP being detected with an ID, the core being examined (with its breakpoint and watchpoint counts on Arm targets), and "Listening on port 3333 for gdb connections".\n\nRecord the ID value and the number of hardware breakpoints. If the log stops with an error, classify it using the table in the OpenOCD lesson **before** changing anything: probe, wiring, or build.`,
+        md: `Start OpenOCD for your board in its own terminal and leave it running. Then read the log from the top. You should see these things, in this order:\n\n1. the probe being found;\n2. a clock speed;\n3. the debug port or TAP being detected, with an ID;\n4. the core being examined (with its breakpoint and watchpoint counts on Arm targets);\n5. "Listening on port 3333 for gdb connections".\n\nThe order follows the layers from the background: probe first, then the chip, then the port GDB will use. Record the ID value and the number of hardware breakpoints.\n\nIf the log stops with an error, classify it using the table in the OpenOCD lesson **before** you change anything. Is it the probe, the wiring, or the build?`,
         lang: 'sh',
         status: 'reviewed',
         code: String.raw`# ESP32-S3 / C3 (inside an ESP-IDF environment, in the project directory).
@@ -130,7 +136,7 @@ openocd -f interface/xds110.cfg -f target/ti/mspm0.cfg`,
       },
       {
         title: 'Connect GDB and verify the image',
-        md: `In a second terminal start the matching GDB with your ELF and connect. Reset and halt. Then check that the ELF and the flash agree.\n\nYou should see each loadable section reported as "matched" by \`compare-sections\`. If any reports "MIS-MATCHED", stop: reflash from this exact ELF.`,
+        md: `In a second terminal, start the matching GDB with your ELF and connect. Reset and halt.\n\nThen check the last layer: do the ELF and the flash agree? GDB takes its symbols and line numbers from the ELF, so if the chip is running a different build, everything GDB tells you about source lines is wrong.\n\nYou should see \`compare-sections\` report each loadable section as "matched". If any reports "MIS-MATCHED", stop, and reflash from this exact ELF.`,
         lang: 'text',
         status: 'reviewed',
         code: String.raw`$ arm-none-eabi-gdb build/hello.elf          # or: idf.py gdb   (its generated init file connects, resets, halts and runs to app_main)
@@ -142,19 +148,19 @@ openocd -f interface/xds110.cfg -f target/ti/mspm0.cfg`,
       },
       {
         title: 'Break, step and look',
-        md: `Set a temporary breakpoint on your application's entry function (\`main\`, or \`app_main\` on ESP-IDF) and continue. Then:\n\n1. \`next\` over a few lines and \`step\` into one function of your own.\n2. \`bt\` and \`info locals\` in each frame (\`up\`, \`down\`).\n3. \`p/x $sp\` and \`x/8xw $sp\`. Compare the stack pointer with the RAM range of your part.\n4. \`info breakpoints\`. Note that GDB reports hardware breakpoints for code in flash.\n5. \`disassemble /s\` for the current function, and match three instructions to their source lines.\n\nWrite down one thing that surprised you.`,
+        md: `With all four layers proven, you can use the debugger the way you did in rehearsal. Set a temporary breakpoint on your application's entry function (\`main\`, or \`app_main\` on ESP-IDF) and continue. Then:\n\n1. Use \`next\` to go over a few lines, and \`step\` to go into one function of your own.\n2. Run \`bt\` and \`info locals\` in each frame, moving between frames with \`up\` and \`down\`.\n3. Run \`p/x $sp\` and \`x/8xw $sp\`. Compare the stack pointer with the RAM range of your part.\n4. Run \`info breakpoints\`. Note that GDB reports hardware breakpoints for code in flash.\n5. Run \`disassemble /s\` for the current function, and match three instructions to their source lines.\n\nWrite down one thing that surprised you.`,
       },
       {
         title: 'Drive a peripheral from the debugger',
-        md: `Find the address of the GPIO output register for your board's LED in the vendor header or reference manual. Halted at a point after the pin has been configured as an output, read the register with \`x/1xw\`, then write it with \`set *(unsigned int *)ADDR = VALUE\` to change only the LED's bit.\n\nYou should see the LED change state while the processor is halted. That proves the pin, the LED polarity and the address independently of your driver code. Restore the original value afterwards.\n\nOn the MAX78000FTHR the RGB LED is on P2.0–P2.2 and is active low. On other boards take the pin from the board documentation.`,
+        md: `A debugger can write memory as well as read it, and peripheral registers are memory. Let's use that to test hardware without any firmware involved.\n\nFind the address of the GPIO output register for your board's LED in the vendor header or reference manual. Halt at a point after the pin has been configured as an output. Read the register with \`x/1xw\`, then write it with \`set *(unsigned int *)ADDR = VALUE\`, choosing a value that changes only the LED's bit.\n\nYou should see the LED change state while the processor is halted. That proves the pin, the LED polarity and the address, all independently of your driver code. Restore the original value afterwards.\n\nOn the MAX78000FTHR the RGB LED is on P2.0 to P2.2 and is active low. On other boards, take the pin from the board documentation.`,
       },
       {
         title: 'Catch a write with a watchpoint',
-        md: `Add a global counter to the example that is incremented somewhere in its main loop, rebuild, reflash, and reconnect. Set \`watch counter\` and \`continue\`. Each stop should show the old and new value and the line that wrote it.\n\nThen use a condition to stop only on a particular value: \`watch counter if counter == 10\`. Note how many watchpoints your core has (from the OpenOCD log) and what GDB says when you exceed that.`,
+        md: `Add a global counter to the example and increment it somewhere in its main loop. Rebuild, reflash, and reconnect.\n\nSet \`watch counter\` and \`continue\`. Each stop should show the old value, the new value and the line that wrote it.\n\nThen add a condition so that you stop only on a particular value: \`watch counter if counter == 10\`.\n\nWatchpoints use hardware in the core, and there are only a few of them. Note how many your core has (it's in the OpenOCD log), and see what GDB says when you go over that number.`,
       },
       {
         title: 'Cause a fault on purpose and trace it',
-        md: `Add a function that writes through an invalid pointer when a condition is met, for example a write to an address in an unmapped region taken from your part's memory map. Build, flash, run **without** a breakpoint, and let it crash.\n\n- **Cortex-M board**: halt. You should find the PC in the fault handler. Read \`$lr\` for EXC_RETURN, dump eight words from the indicated stack pointer, and take the stacked PC and LR. On a Cortex-M4 also read CFSR at \`0xE000ED28\` and BFAR at \`0xE000ED38\`, and check your reading with \`examples/debugging/cfsr_decode.c\`. On a Cortex-M0+ there are no such registers: use the frame alone.\n- **ESP32 board**: read the Guru Meditation report on the console. Note the cause, the faulting address register and the backtrace, and confirm that \`idf.py monitor\` resolves the backtrace to your function.\n\nIn both cases finish with \`info line *<stacked PC>\` (or the decoded backtrace) and confirm it names the line you wrote.`,
+        md: `The last step is the one you rehearsed in step 2, now on your own board. Add a function that writes through an invalid pointer when a condition is met. For example, write to an address in an unmapped region taken from your part's memory map. Build, flash, run **without** a breakpoint, and let it crash.\n\nWhat you do next depends on the board:\n\n- **Cortex-M board**: halt. You should find the PC in the fault handler. Read \`$lr\` for EXC_RETURN, dump eight words from the stack pointer it indicates, and take the stacked PC and LR from them. On a Cortex-M4, also read CFSR at \`0xE000ED28\` and BFAR at \`0xE000ED38\`, and check your reading with \`examples/debugging/cfsr_decode.c\`. On a Cortex-M0+ there are no such registers, so use the frame alone.\n- **ESP32 board**: read the Guru Meditation report on the console. Note the cause, the faulting address register and the backtrace, and confirm that \`idf.py monitor\` resolves the backtrace to your function.\n\nIn both cases, finish with \`info line *<stacked PC>\` (or the decoded backtrace) and confirm that it names the line you wrote.`,
         lang: 'sh',
         status: 'host-tested',
         code: String.raw`# Host helper for the Cortex-M4 case: paste CFSR and the eight stacked words (hex)

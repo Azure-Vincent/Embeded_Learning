@@ -491,26 +491,32 @@ Everything else in this lesson cites the document it came from: [datasheet](${S.
 
     `## Hardware limitations to design around
 
-- **32 KB of RAM and a 256-byte stack** in the reference configuration. One 8192-byte file is a quarter of all RAM.
-- **32 MHz, no divide instruction, no FPU.** Public-key operations are slow and software division has data-dependent timing — against a 3-second limit for read/write/receive and a 5-second ceiling on a wrong PIN.
-- **Flash endurance of 10 000 cycles** outside the lowest 32 KB, in 1 KB sectors. A counter that erases a sector on every event has a budget.
+Here is the whole platform reduced to the limits your design has to live inside:
+
+- **32 KB of RAM and a 256-byte stack** in the reference configuration. To put that in proportion, one 8192-byte file is a quarter of all RAM.
+- **32 MHz, no divide instruction, no FPU.** Public-key operations are slow, and software division has data-dependent timing. You have to fit that inside a 3-second limit for read/write/receive and a 5-second ceiling on a wrong PIN.
+- **Flash endurance of 10 000 cycles** outside the lowest 32 KB, in 1 KB sectors. A counter that erases a sector on every event has a budget, and it can run out.
 - **Four interrupt priority levels.**
-- **An external probe on jumper wires** is your only debug access, and attack boards do not give you even that in a useful form.
+- **An external probe on jumper wires** is your only debug access, and attack boards don't give you even that in a useful form.
 - **4 breakpoints and 2 watchpoints** when you do have it.`,
 
     {
       t: 'exercise',
       prompt: `Your team decides to keep the reference design's choice of the unchecked SRAM view. The linker script places the stack at the very top of SRAM, growing downward (the usual full-descending Cortex-M stack). What value must the first word of your image's vector table hold? Give it in hex.`,
       hints: [
-        `What does the first vector-table word mean to the processor, and where does a downward-growing stack start?`,
-        `With a full-descending stack at the top of RAM, the initial stack pointer is one byte past the last RAM byte. Which view's origin is the image linked against?`,
-        `SRAM origin 0x20200000 plus length 0x8000. The result is not itself a RAM address — the first push decrements SP before writing.`,
+        `Two questions get you started. What does the first vector-table word mean to the processor? And where does a downward-growing stack start?`,
+        `With a full-descending stack at the top of RAM, the initial stack pointer is one byte past the last RAM byte. So which view's origin is the image linked against?`,
+        `Take the SRAM origin 0x20200000 and add the length 0x8000. The result is not itself a RAM address, and that's fine, because the first push decrements SP before writing.`,
       ],
-      solution: `\`0x20200000 + 0x8000 = 0x20208000\`.
+      solution: `The first word of the vector table is the initial stack pointer, and the stack starts at the top of the linked SRAM region. So the value is \`0x20200000 + 0x8000 = 0x20208000\`.
 
-That address is one past the end of RAM, which is correct: a Cortex-M push decrements SP first, so the first stacked word lands at \`0x20207FFC\`.
+That address is one past the end of RAM, and that is correct. A Cortex-M push decrements SP first, so the first stacked word lands at \`0x20207FFC\`.
 
-Three follow-ups. (1) An image linked against the ECC view would hold \`0x20008000\` here — on this chip that is also a legal value, which is exactly why you cannot spot a view mix-up by eye; check that *every* RAM address in the map file starts with the same three hex digits. (2) In the eCTF 2026 layout your vector table is at \`0x6000\`, not at 0, so it is the bootloader's hand-off, not the reset itself, that loads this word. (3) With \`--stack_size=256\`, the stack occupies only \`0x20207F00\`–\`0x20207FFF\`; anything deeper silently overwrites whatever the linker placed below.`,
+Three follow-ups are worth working through.
+
+1. An image linked against the ECC view would hold \`0x20008000\` here. On this chip that is also a legal value, which is exactly why you can't spot a view mix-up by eye. Check that *every* RAM address in the map file starts with the same three hex digits.
+2. In the eCTF 2026 layout your vector table is at \`0x6000\` and not at 0. So it's the bootloader's hand-off that loads this word. The reset itself doesn't.
+3. With \`--stack_size=256\`, the stack occupies only \`0x20207F00\` to \`0x20207FFF\`. Anything deeper silently overwrites whatever the linker placed below.`,
       answer: {
         type: 'text',
         accept: ['^\\s*(0x)?2020[_ ]?8000\\s*$'],
@@ -522,17 +528,19 @@ Three follow-ups. (1) An image linked against the ECC view would hold \`0x200080
       t: 'exercise',
       prompt: `The reference design stores each file in 9 flash pages of 1024 bytes, starting at 0x10000, and allows 8 files. **Assume** the 8 slots are contiguous (confirm this in the filesystem source). (a) What is the first address after the last slot? (b) Does the file area lie entirely inside the team region APP1? (c) File contents are at most 8192 bytes: what does the ninth page suggest? Enter the address for (a) in hex.`,
       hints: [
-        `How many bytes is one slot, and how many slots are there?`,
-        `One slot is 9 × 1024 bytes; eight slots is 72 × 1024 = 73 728 = 0x12000 bytes. Add that to the start address.`,
-        `APP1 runs from 0x6000 to 0x3A000. For (c): 8192 bytes is exactly 8 pages.`,
+        `Start with sizes. How many bytes is one slot, and how many slots are there?`,
+        `One slot is 9 × 1024 bytes, so eight slots are 72 × 1024 = 73 728 = 0x12000 bytes. Add that to the start address.`,
+        `APP1 runs from 0x6000 to 0x3A000, so compare your range with that. For (c), notice that 8192 bytes is exactly 8 pages.`,
       ],
-      solution: `(a) 8 × 9 × 1024 = 73 728 = \`0x12000\`, so the area ends at \`0x10000 + 0x12000 = 0x22000\`.
+      solution: `(a) The total size is 8 × 9 × 1024 = 73 728 = \`0x12000\` bytes. Add that to the start, and the area ends at \`0x10000 + 0x12000 = 0x22000\`.
 
-(b) Yes: \`0x10000\`–\`0x22000\` is inside APP1, \`0x6000\`–\`0x3A000\`. Note what it implies: under that assumption the file area sits in the middle of the region your code is linked into, so code placed from \`0x6000\` has \`0xA000\` bytes (40 KB) before it would reach the first file slot. Whether the linker script or the code guards against that overlap is something to read in the repository, not to assume. It also straddles the boundary between the two flash banks at \`0x20000\`.
+(b) Yes. \`0x10000\` to \`0x22000\` is inside APP1, which is \`0x6000\` to \`0x3A000\`.
 
-(c) 8192 bytes of contents fill exactly 8 pages, so the ninth page is most plausibly for metadata such as name, group, UUID and length. That is an inference; \`filesystem.h\` is where to confirm it.
+Look at what that implies, though. Under our assumption, the file area sits in the middle of the region your code is linked into. Code placed from \`0x6000\` has \`0xA000\` bytes (40 KB) before it would reach the first file slot. Whether the linker script or the code guards against that overlap is something to read in the repository. Don't assume it. The file area also straddles the boundary between the two flash banks at \`0x20000\`.
 
-The security-relevant observation: files and code share one flash region with no hardware boundary established by the layout itself. What stops a write of file data from landing on code, or a read from returning another group's file, is firmware logic — which is exactly what an attacker examines first.`,
+(c) 8192 bytes of contents fill exactly 8 pages, so the ninth page is most plausibly for metadata such as the name, group, UUID and length. That is an inference, and \`filesystem.h\` is where to confirm it.
+
+Here is the observation that matters for security. Files and code share one flash region, and the layout itself sets up no hardware boundary between them. What stops a write of file data from landing on code, or a read from returning another group's file, is firmware logic. And firmware logic is exactly what an attacker examines first.`,
       answer: {
         type: 'text',
         accept: ['^\\s*(0x)?0*22000\\s*$'],
@@ -544,25 +552,38 @@ The security-relevant observation: files and code share one flash region with no
       t: 'exercise',
       prompt: `A teammate wants to run the UART from a 4 MHz clock instead of 32 MHz to save power, keeping 115200 baud and 16× oversampling. Using the method in the code walkthrough (divisor = clock / (16 × baud); integer part, then the fraction in 64ths, rounded): (a) what is the integer divisor? (b) what is the fractional setting? (c) how far off is the resulting baud rate, and is that acceptable? Enter the answer to (b).`,
       hints: [
-        `Do the 32 MHz case first and check you get the reference design's 17 and 23.`,
-        `4 000 000 / (16 × 115 200) = 2.170. The integer part is 2; the fraction is 0.170.`,
+        `Do the 32 MHz case first, and check that the method gives you the reference design's 17 and 23.`,
+        `Now the 4 MHz case: 4 000 000 / (16 × 115 200) = 2.170. The integer part is 2 and the fraction is 0.170.`,
         `0.170 × 64 = 10.9, which rounds to 11. Then compute the real rate: 4 000 000 / (16 × (2 + 11/64)).`,
       ],
-      solution: `(a) 4 000 000 / 1 843 200 = 2.1701, so the integer divisor is **2**.
+      solution: `(a) 16 × 115 200 = 1 843 200, and 4 000 000 / 1 843 200 = 2.1701. So the integer divisor is **2**.
 
-(b) 0.1701 × 64 = 10.89, rounded to **11**.
+(b) The fraction left over is 0.1701. In 64ths that is 0.1701 × 64 = 10.89, which rounds to **11**.
 
-(c) Actual rate = 4 000 000 / (16 × (2 + 11/64)) = 4 000 000 / 34.75 = 115 108 baud, an error of about −0.08 %. A UART tolerates a few percent of total mismatch between the two ends, so this is fine.
+(c) Now see what rate those settings really give. The actual rate is 4 000 000 / (16 × (2 + 11/64)) = 4 000 000 / 34.75 = 115 108 baud, an error of about −0.08 %. A UART tolerates a few percent of total mismatch between the two ends, so this is fine.
 
-Check of the method against the reference: 32 000 000 / 1 843 200 = 17.361 → 17 and 0.361 × 64 = 23.1 → 23, giving 115 211.5 baud, the figure in the generated file's comment.
+We can check the method against the reference design. 32 000 000 / 1 843 200 = 17.361, which gives 17, and 0.361 × 64 = 23.1, which gives 23. Those settings produce 115 211.5 baud, the figure in the generated file's comment.
 
-The point is not the arithmetic. Baud divisors are derived from the clock, so any change to the clock tree — for power, or because a different oscillator is selected after a fault — silently changes every serial link unless the divisors are recomputed. And slowing the CPU by 8× has a much larger effect on whether your cryptography meets the 3-second limits.`,
+The arithmetic is the small part of this exercise. What you should take from it is that baud divisors are derived from the clock. Any change to the clock tree, whether for power or because a different oscillator is selected after a fault, silently changes every serial link unless the divisors are recomputed. And slowing the CPU by 8× has a much larger effect on whether your cryptography meets the 3-second limits.`,
       answer: { type: 'number', value: 11, tol: 0 },
     },
 
-    `## Harder application
+    `## Applying it: what survives a port from the MAX78000
 
-The MAX78000 design you might be porting from had 128 KB of RAM, a hardware FPU, 8 interrupt priority levels and 8 KB flash pages. The MSPM0L2228 has 32 KB of RAM, no FPU, four priority levels, 1 KB sectors and 10 000 erase cycles on most of its flash. For a design that (i) buffers a whole 8192-byte file in RAM while verifying it, (ii) uses floating point in a rate limiter, (iii) relies on five distinct interrupt priorities, and (iv) counts failed PIN attempts by erasing and rewriting one flash sector per failure: say for each whether it ports unchanged, ports with a cost, or must be redesigned, and what you would measure to be sure. For (iv), work out how many wrong PINs the sector survives, and what an attacker who can send wrong PINs all day does to a design that stops counting when the sector wears out. Then decide, with reasons, which SRAM view the failed-attempt state should live in while the device is running. Lesson 5 gives you the comparison tool for this.`,
+Suppose you're porting a design from the MAX78000. That chip had 128 KB of RAM, a hardware FPU, 8 interrupt priority levels and 8 KB flash pages. The MSPM0L2228 has 32 KB of RAM, no FPU, four priority levels, 1 KB sectors and 10 000 erase cycles on most of its flash.
+
+Take a design that does four things:
+
+1. It buffers a whole 8192-byte file in RAM while verifying it.
+2. It uses floating point in a rate limiter.
+3. It relies on five distinct interrupt priorities.
+4. It counts failed PIN attempts by erasing and rewriting one flash sector per failure.
+
+For each one, say whether it ports unchanged, ports with a cost, or must be redesigned, and say what you'd measure to be sure.
+
+For the fourth, work out how many wrong PINs the sector survives. Then work out what an attacker who can send wrong PINs all day does to a design that stops counting when the sector wears out.
+
+Finally decide, with reasons, which SRAM view the failed-attempt state should live in while the device is running. Lesson 5 gives you the comparison tool for this.`,
 
     {
       t: 'refs',
@@ -594,19 +615,19 @@ The MAX78000 design you might be porting from had 128 KB of RAM, a hardware FPU,
         {
           t: 'The ECC-checked view of the same 32 KB of RAM that TI’s linker file reaches through 0x20200000',
           ok: true,
-          why: 'The datasheet maps one SRAM at three ranges. 0x20000000 is the default, ECC-checked view: valid RAM, with slower writes and faults on detected errors.',
+          why: 'The datasheet maps one SRAM at three ranges. 0x20000000 is the default, ECC-checked view. It is valid RAM, with slower writes and faults on detected errors.',
         },
         {
           t: 'Nothing: the part has no memory there, so the first stack push raises a bus fault before main',
-          why: 'That is true of some chips, but this part’s memory-map table lists 0x20000000 as SRAM. Check the table before assuming a hole.',
+          why: 'That is true of some chips, but this part’s memory-map table lists 0x20000000 as SRAM. Check the table before you assume there’s a hole.',
         },
         {
           t: 'A second, separate 32 KB of RAM, so the chip effectively has 64 KB if both ranges are used',
-          why: 'The ranges are aliases of the same cells. Using two of them for different data would make the data overlap, not double the memory.',
+          why: 'The ranges are aliases of the same cells. If you used two of them for different data, the data would overlap. You wouldn’t get any more memory.',
         },
         {
           t: 'The parity-checked view, because parity is the default integrity check on Cortex-M0+ parts',
-          why: 'The core does not define RAM checking at all; the device does. On this part the default range is ECC-checked and parity has its own range.',
+          why: 'The core doesn’t define RAM checking at all. The device does, and on this part parity has its own separate range.',
         },
       ],
     },
@@ -617,19 +638,19 @@ The MAX78000 design you might be porting from had 128 KB of RAM, a hardware FPU,
         {
           t: 'The linker script, startup code and flags target TI Arm Clang at a pinned SDK version',
           ok: true,
-          why: 'Reproducibility is the purpose of the pinned container. A different compiler changes code generation, runtime library routines and possibly layout, giving an image nobody else has tested.',
+          why: 'The pinned container exists so that builds are reproducible. A different compiler changes the code generation, the runtime library routines and possibly the layout, so you’d get an image nobody else has tested.',
         },
         {
           t: 'GCC cannot generate code for the Cortex-M0+, which needs a vendor compiler for ARMv6-M',
-          why: 'GCC supports ARMv6-M, and TI’s SDK lists GCC among supported compilers; capability is not the issue.',
+          why: 'GCC supports ARMv6-M, and TI’s SDK lists GCC among its supported compilers. Capability isn’t the issue.',
         },
         {
           t: 'Docker builds finish faster than native builds because the container caches the SDK',
-          why: 'Containers do not speed compilation; the benefit is that everyone builds exactly the same thing.',
+          why: 'A container doesn’t speed up compilation. Its benefit is that everyone builds exactly the same thing.',
         },
         {
           t: 'The rules forbid every compiler other than TI Arm Clang for 2026 designs',
-          why: 'The rules pre-approve languages (C, C++, Rust), not a single compiler. Do not assert a rule you have not read.',
+          why: 'The rules pre-approve languages (C, C++, Rust). They don’t name a single compiler. Don’t assert a rule you haven’t read.',
         },
       ],
     },
@@ -640,19 +661,19 @@ The MAX78000 design you might be porting from had 128 KB of RAM, a hardware FPU,
         {
           t: 'Against a bug in their own firmware, but not against someone holding a debug probe',
           ok: true,
-          why: 'Application code and the BSL cannot modify protected sectors, but an SWD mass erase or factory reset overrides the protection unless those commands are password-protected or disabled.',
+          why: 'Application code and the BSL can’t modify protected sectors. But an SWD mass erase or factory reset overrides the protection, unless those commands are password-protected or disabled.',
         },
         {
           t: 'Against anyone, since protected sectors cannot be changed until the chip is replaced',
-          why: 'The protection is policy stored in NONMAIN, and the TRM describes debug-port commands that override it when they are left enabled.',
+          why: 'The protection is a policy stored in NONMAIN, and the TRM describes debug-port commands that override it when they are left enabled.',
         },
         {
           t: 'Against a debug probe, but not against the team’s own firmware writing by mistake',
-          why: 'It is the other way round: static write protection stops code running on the chip, and at the default level the debug port is unrestricted.',
+          why: 'Check which side static write protection acts on. It stops code running on the chip, and at the default SWD level the debug port is unrestricted.',
         },
         {
           t: 'Against reading the key, because write protection also blocks read access to the sector',
-          why: 'Write protection concerns modification. Whether data can be read out is governed by other mechanisms, such as the debug policy.',
+          why: 'Write protection is about modification. Whether data can be read out is governed by other mechanisms, such as the debug policy.',
         },
       ],
     },
@@ -663,11 +684,11 @@ The MAX78000 design you might be porting from had 128 KB of RAM, a hardware FPU,
         {
           t: 'The link succeeds, but the last 0x100 bytes sit in a sector the rules reserve for the bootloader',
           ok: true,
-          why: 'The rules are the specification; the linker script is one implementation of it. A link succeeding shows the script is self-consistent, not that the memory is yours.',
+          why: 'The rules are the specification, and the linker script is one implementation of it. A successful link shows that the script is self-consistent. It doesn’t show that the memory is yours.',
         },
         {
           t: 'Nothing: the linker script ships with the reference design, so its region lengths are authoritative',
-          why: 'A reference implementation can differ from the specification. When they disagree, the specification decides what you may use.',
+          why: 'A reference implementation can differ from the specification. When the two disagree, the specification decides what you may use.',
         },
         {
           t: 'The link fails, because TI’s linker checks region lengths against the rules’ flash layout',
@@ -686,19 +707,19 @@ The MAX78000 design you might be porting from had 128 KB of RAM, a hardware FPU,
         {
           t: 'ARMv6-M has no divide instruction, so it becomes a library call whose time can depend on the operands',
           ok: true,
-          why: 'Software division routines commonly take data-dependent time; next to secret-dependent code that can become a timing signal worth measuring.',
+          why: 'Software division routines commonly take a time that depends on the data. Next to code that depends on a secret, that can become a timing signal, and it is worth measuring.',
         },
         {
           t: 'Unsigned division is undefined behaviour in C on cores that lack a hardware divider, so the result may vary',
-          why: 'Integer division is fully defined in C whenever the divisor is non-zero; the question is how it is implemented.',
+          why: 'Integer division is fully defined in C whenever the divisor is non-zero. What varies between cores is how it is implemented.',
         },
         {
           t: 'The M0+ performs division in floating point, which this build has disabled with a soft-float ABI',
-          why: 'Integer division does not go through floating point; the soft-float ABI concerns float and double types.',
+          why: 'Integer division doesn’t go through floating point. The soft-float ABI is about the float and double types.',
         },
         {
           t: 'The quotient is only 16 bits wide on this core, so large totals are silently truncated',
-          why: 'The core is 32-bit and `uint32_t` arithmetic is 32-bit; width is unaffected.',
+          why: 'The core is 32-bit and `uint32_t` arithmetic is 32-bit, so the width of the result isn’t affected.',
         },
       ],
     },
@@ -709,19 +730,19 @@ The MAX78000 design you might be porting from had 128 KB of RAM, a hardware FPU,
         {
           t: 'The LaunchPad needs the separate `launchpad.out` build, which uses button S1 (PA18) and a blue LED',
           ok: true,
-          why: '"Largely interchangeable" is not "identical": the boards wire the button and LED differently, so MITRE publishes a second bootloader build for the LaunchPad.',
+          why: '"Largely interchangeable" doesn’t mean "identical". The two boards wire the button and the LED differently, so MITRE publishes a second bootloader build for the LaunchPad.',
         },
         {
           t: 'LaunchPads cannot run the eCTF bootloader at all, because their XDS110 is on the board rather than external',
-          why: 'Where the probe sits does not change what the MCU can run; the rules provide a bootloader build for the LaunchPad.',
+          why: 'Where the probe sits doesn’t change what the MCU can run, and the rules do cover LaunchPad boards.',
         },
         {
           t: 'The LaunchPad carries a different MCU, so an image built for the MSPM0L2228 does not start on it',
-          why: 'The LP-MSPM0L2228 carries the same MSPM0L2228; what differs is the board around the chip.',
+          why: 'The LP-MSPM0L2228 carries the same MSPM0L2228. What differs is the board around the chip.',
         },
         {
           t: 'UniFlash erased NONMAIN, which permanently disables the bootloader button on LaunchPad boards',
-          why: 'The button is an ordinary GPIO read by the bootloader. Think about which pin each board connects its button to.',
+          why: 'The button is an ordinary GPIO that the bootloader reads. Think about which pin each board connects its button to.',
         },
       ],
     },
@@ -732,19 +753,19 @@ The MAX78000 design you might be porting from had 128 KB of RAM, a hardware FPU,
         {
           t: 'SR1: file actions require the matching permission for the file’s group',
           ok: true,
-          why: 'The attacker passes the PIN check legitimately. What must still stop them reading or receiving other groups’ files is the permission system, enforced by something they cannot forge or edit.',
+          why: 'This attacker passes the PIN check legitimately. What still has to stop them reading or receiving other groups’ files is the permission system, and it must be enforced by something they can’t forge or edit.',
         },
         {
           t: 'SR2: PIN-protected actions require prior knowledge of the PIN, which must not leak',
-          why: 'SR2 is the requirement the PIN check implements directly, for HSMs whose PIN the attacker does not have.',
+          why: 'SR2 is the requirement that the PIN check implements directly, for HSMs whose PIN the attacker doesn’t have.',
         },
         {
           t: 'None: an insider with a valid PIN is out of scope, so no requirement applies to them',
-          why: 'The attack flags describe exactly this attacker. A threat the rules name is in scope by definition.',
+          why: 'The attack flags describe exactly this attacker. A threat that the rules name is in scope by definition.',
         },
         {
           t: 'All three equally, because a correct PIN check is sufficient to satisfy every requirement',
-          why: 'The requirements are separate properties. Authentication of a user says nothing about which files that user’s device may touch.',
+          why: 'The requirements are separate properties. Authenticating a user tells you nothing about which files that user’s device may touch.',
         },
       ],
     },
@@ -761,21 +782,26 @@ const compare: Lesson = {
   blocks: [
     `## Why similar chips still need a full comparison
 
-Two microcontrollers can share a core family and a list of peripheral names and still differ in the facts a secure design depends on. This lesson compares three platforms axis by axis. For each axis you decide whether a design decision survives a move between chips, survives with a cost, or has to be made again.
+Two microcontrollers can share a core family and a list of peripheral names and still differ in the facts a secure design depends on. In this lesson we'll compare three platforms axis by axis. For each axis, you decide whether a design decision survives a move between chips, survives with a cost, or has to be made again.
 
-The running example is a port of a working secure design from the MAX78000 (eCTF 2025 practice) to the MSPM0L2228 (the 2026 kit), with a team captain's estimate of one week on the grounds that both are Arm Cortex-M parts with a UART, AES and a TRNG. Both of those statements about the chips are true, and the estimate is still wrong. The comparison shows why before the week is spent, and the exercise returns to this estimate.`,
+We'll use one running example. You have a working secure design on the MAX78000 (eCTF 2025 practice) and you need to port it to the MSPM0L2228 (the 2026 kit). Your team captain estimates one week, on the grounds that both are Arm Cortex-M parts with a UART, AES and a TRNG.
+
+Both of those statements about the chips are true, and the estimate is still wrong. The comparison shows you why before the week is spent, and the exercise later in the lesson returns to this estimate.`,
 
     {
       t: 'widget',
       name: 'platform-compare',
       props: {},
       title: 'Platform comparison',
-      caption: 'Select axes and read across. Every cell links to its source; cells that could not be verified say so.',
+      caption:
+        'Select axes and read across the three platforms. Every cell links to its source, and a cell that could not be verified says so.',
     },
 
     `## How to use the comparison
 
-For each axis below, do three things: read the row in the widget, read the notes here, and write one sentence in your notebook of the form "moving from A to B, I must re-check ___ because ___". The table summarises what the fact sheet supports. "Check" means the fact sheet does not establish it, with the document to read.
+For each axis below, do three things. Read the row in the widget. Read the notes here. Then write one sentence in your notebook of the form "moving from A to B, I must re-check ___ because ___".
+
+The table summarises what the fact sheet supports. Where a cell says "check", the fact sheet doesn't establish that fact, and the cell names the document to read.
 
 | Axis | ESP32 family | MAX78000 (eCTF 2024, 2025) | MSPM0L2228 (eCTF 2026) |
 |---|---|---|---|
@@ -783,7 +809,7 @@ For each axis below, do three things: read the row in the widget, read the notes
 | Instruction set | Xtensa or RISC-V | ARMv7-M Thumb-2 with hardware floating point; RV32 on the second core (variant: check datasheet) | ARMv6-M Thumb, soft-float; no divide instruction |
 | Memory organisation | Program in **external** SPI flash mapped through a cache; internal RAM split into DRAM/IRAM regions | Internal flash \`0x10000000\`, 512 KB, 8 KB pages; SRAM \`0x20000000\`, 128 KB | Internal flash \`0x0\`, 256 KB in two banks, 1 KB sectors; **one** 32 KB SRAM seen at \`0x20000000\` (ECC), \`0x20100000\` (parity) and \`0x20200000\` (unchecked, used by the linker files); NONMAIN at \`0x41C00000\` |
 | Peripherals | Wi-Fi/Bluetooth radios; pin rules such as strapping pins and input-only pins on the original ESP32 | UART ×4, I2C ×3, SPI ×2, timers ×6, camera interface, CNN accelerator, inter-core semaphores | UART ×5, I2C ×3, SPI ×2, 12-bit ADC, LCD controller, RTC, LFSS with up to 3 tamper inputs |
-| Debug interface | JTAG (GPIO12–15 on the original ESP32); built-in USB Serial/JTAG on S3/C3/C6 | On-board MAX32625PICO DAPLink adapter for the Arm core; separate JTAG port for the RISC-V core | SWD through an **external** XDS110 on 8 jumper wires (eCTF 2026 MSP-LITO-L2228 board); three SWD security levels set in NONMAIN |
+| Debug interface | JTAG (GPIO12 to 15 on the original ESP32); built-in USB Serial/JTAG on S3/C3/C6 | On-board MAX32625PICO DAPLink adapter for the Arm core; separate JTAG port for the RISC-V core | SWD through an **external** XDS110 on 8 jumper wires (eCTF 2026 MSP-LITO-L2228 board); three SWD security levels set in NONMAIN |
 | Development environment | ESP-IDF (v6.1 current at research time), installed with EIM | MSDK with GNU Arm Embedded, RISC-V GCC, ADI OpenOCD; eCTF 2024 Nix + Poetry, 2025 Docker | MSPM0 SDK with driverlib and SysConfig; eCTF 2026 Docker with TI Arm Clang, \`uv\` for the tools, UniFlash for the bootloader |
 | RTOS support | ESP-IDF is built on FreeRTOS | Check the MSDK \`Libraries\` directory and that year's reference design | Check the MSPM0 SDK examples and the 2026 reference design |
 | Security features | Secure Boot V2 (RSA-3072 by default), flash encryption (two schemes), eFuse key storage | AES engine (128/192/256-bit keys) with key registers, TRNG, CRC, MPU. Secure boot / ROM bootloader variants: check datasheet and user guide | AESADV (128/256-bit keys), TRNG, keystore for 4 AES keys, CRC, MPU; NONMAIN boot policy with SWD levels and a password-protected BSL; TI's CSC secure-boot stage; firewalls |
@@ -796,20 +822,32 @@ Sources: ESP32${src('Kconfig', S.idfKconfig, 'soc.h', S.idfSoc, 'secure-boot-v2'
       t: 'callout',
       kind: 'sim',
       title: 'What kind of laboratory this is',
-      md: `This is a documentation laboratory. You compare what primary sources say about three chips; the widgets render that information and nothing in them is a measurement. No statement in this lesson comes from running code on any of the three boards.`,
+      md: `This is a documentation laboratory. You compare what primary sources say about three chips. The widgets render that information, and nothing in them is a measurement. No statement in this lesson comes from running code on any of the three boards.`,
     },
 
     `## Axis notes: where "the same" hides a difference
 
-**Two Arm cores, two architectures.** The M4 and M0+ share the Cortex-M exception model in outline — a vector table, automatic stacking, an NVIC — which is why porting feels easy. The differences are the ones that bite security code: the M0+ has fewer interrupt priority levels (2 priority bits on this part, against 3 on the MAX78000), no hardware divide, no FPU, and a smaller instruction set, so the same C compiles to different sequences with different timing and size.
+Some rows of the table look alike across two columns. These notes pick out the rows where that likeness misleads.
 
-**Memory organisation.** Three different answers to "where is flash": external at an offset, internal at \`0x10000000\`, internal at \`0x0\`. "Where is RAM" has one answer on the MAX78000 and three on the MSPM0L2228, whose single 32 KB SRAM appears at three addresses with different error checking — so on that part the question becomes "through which view?". And there is a 4× difference in RAM between the two eCTF parts.
+**Two Arm cores, two architectures.** The M4 and the M0+ share the Cortex-M exception model in outline: a vector table, automatic stacking, an NVIC. That is why porting between them feels easy.
 
-**Erase granularity.** 8 KB pages on the MAX78000; 1 KB sectors on the MSPM0L2228, most of them rated for 10 000 program/erase cycles. Any scheme that stores counters, logs or wrapped keys in flash is designed around this number.
+The differences are the ones that hurt security code. The M0+ has fewer interrupt priority levels (2 priority bits on this part, against 3 on the MAX78000), no hardware divide, no FPU and a smaller instruction set. So the same C compiles to different instruction sequences, with different timing and size.
 
-**Security features with similar names.** All three have "AES" and a random number generator. The ESP32's AES is tied into flash encryption with keys in eFuses; the MAX78000 has an AES engine with key registers whose properties you must read; the MSPM0L2228 has an AES accelerator with a separate keystore for four keys, meant to be loaded by a stage that runs before the application. Even the key sizes differ: 128/192/256 bits in the MAX78000 driver, 128/256 only on the MSPM0L2228. None of these is a drop-in replacement for another: what matters is where the key lives, who can read it back, and what survives reset.
+**Memory organisation.** "Where is flash?" has three different answers: external at an offset, internal at \`0x10000000\`, and internal at \`0x0\`.
 
-**Boot.** Each chip has code or configuration that runs before yours and that you cannot change (mask ROM; ROM; NONMAIN-driven boot). In the eCTF years there is additionally a MITRE bootloader that owns the start of flash. Your design's root of trust is whichever of these the *rules* let you rely on.`,
+"Where is RAM?" has one answer on the MAX78000 and three on the MSPM0L2228, whose single 32 KB SRAM appears at three addresses with different error checking. On that part the question becomes "through which view?". There is also a 4× difference in RAM between the two eCTF parts.
+
+**Erase granularity.** The MAX78000 has 8 KB pages. The MSPM0L2228 has 1 KB sectors, most of them rated for 10 000 program/erase cycles. Any scheme that stores counters, logs or wrapped keys in flash has to be designed around this number.
+
+**Security features with similar names.** All three chips have "AES" and a random number generator, and that's where the similarity ends:
+
+- The ESP32's AES is tied into flash encryption, with keys in eFuses.
+- The MAX78000 has an AES engine with key registers, whose properties you must read up on.
+- The MSPM0L2228 has an AES accelerator with a separate keystore for four keys, meant to be loaded by a stage that runs before the application.
+
+Even the key sizes differ: 128/192/256 bits in the MAX78000 driver, and 128/256 only on the MSPM0L2228. None of these is a drop-in replacement for another. What matters is where the key lives, who can read it back, and what survives reset.
+
+**Boot.** Each chip has code or configuration that runs before yours and that you can't change (mask ROM; ROM; NONMAIN-driven boot). In the eCTF years there is also a MITRE bootloader that owns the start of flash. Your design's root of trust is whichever of these the *rules* let you rely on.`,
 
     {
       t: 'predict',

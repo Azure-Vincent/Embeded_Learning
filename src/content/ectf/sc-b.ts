@@ -1256,7 +1256,7 @@ Then write the finding. The class is a cryptographic implementation flaw. The de
     },
     {
       title: 'Design the policy and implement its enforcement',
-      md: `A policy only means something once it's written down as data and something enforces it. Define three things:
+      md: `The reference design stores attributes and never enforces them. To fix that you first need the policy written down precisely. Define three things:
 
 1. The attributes: encrypt, decrypt, sign, wrap, exportable.
 2. Which combinations \`generate\` accepts. For example, wrap excludes decrypt.
@@ -1310,47 +1310,76 @@ Plaintext export isn't handled as a special case that gets rejected. It has no b
     },
     {
       title: 'Design sessions, nonces, errors and key lifetime in RAM',
-      md: `Specify each of these:
+      md: `The policy function decides who may do what. Around it, the device still needs these six things, and you specify each one:
 
-- **Session**: PIN verification with the persistent charge-first counter from scenario 1; the session ends on \`logout\`, on reset and after an idle timeout.
-- **Nonces**: per-key counters stored with the slot, or random nonces with a documented limit on operations per key; in both cases generated inside the device. \`encrypt\` returns the nonce it used.
-- **Random numbers**: the hardware generator through the vendor SDK, with its error status checked on every call; refusal if it reports failure.
+- **Session**: PIN verification, with the persistent charge-first counter from scenario 1. The session ends on \`logout\`, on reset and after an idle timeout.
+- **Nonces**: either per-key counters stored with the slot, or random nonces with a documented limit on operations per key. In both cases they're generated inside the device, and \`encrypt\` returns the nonce it used.
+- **Random numbers**: the hardware generator, reached through the vendor SDK, with its error status checked on every call. If it reports failure, the device refuses.
 - **Errors**: one error code for every failure of \`decrypt\`, \`import\` and the handshake.
-- **Key bytes in RAM**: loaded into one buffer for the operation and overwritten on every exit path. A plain \`memset\` before return can be removed by an optimising compiler as a dead store; use the library's secure-wipe function or a volatile write loop, and confirm in the disassembly.
-- **Storage**: slots wrapped under a storage key; state where that key comes from and what S1 assumes about flash read-out.`,
+- **Key bytes in RAM**: loaded into one buffer for the operation, and overwritten on every exit path. Be careful how you overwrite. A plain \`memset\` before return can be removed by an optimising compiler as a dead store. Use the library's secure-wipe function or a volatile write loop, and confirm in the disassembly that the wipe is there.
+- **Storage**: the slots are wrapped under a storage key. State where that key comes from, and what S1 assumes about flash read-out.`,
     },
     {
       title: 'Design wrapped export and import between two devices',
-      md: `Reuse scenario 3's device-to-device trust: each Keykeeper has a device key pair and an identity statement signed by a deployment key held only by the build system. The transfer handshake authenticates both sides over fresh nonces and derives a transfer key. The exported blob is the AEAD encryption of the key under the wrapping key, with type and attributes as associated data, then protected again by the transfer key.
+      md: `You've already designed device-to-device trust once, in scenario 3, and you can reuse it here. Each Keykeeper has a device key pair, and an identity statement signed by a deployment key that only the build system holds.
 
-Decide and document: how two devices come to share a wrapping key; whether an imported key keeps its exportable attribute; and what stops an exported blob being imported twice or into a different slot type.`,
+The transfer handshake authenticates both sides over fresh nonces and derives a transfer key.
+
+The exported blob is built in two layers. First the key is AEAD-encrypted under the wrapping key, with its type and attributes as associated data. Then that result is protected again by the transfer key.
+
+Three decisions are left to you. Make each one and document it:
+
+- How do two devices come to share a wrapping key?
+- Does an imported key keep its exportable attribute?
+- What stops an exported blob being imported twice, or into a different slot type?`,
     },
     {
       title: 'Implement, test and report',
-      md: `Replace the device part of \`keykeeper_ref.c\` with your design, keeping \`kk_line\`, \`kk_reset\`, \`kk_factory\` and \`kk_test_key\`: a bounded parser with one fixed format per command, the session logic, the \`authorise()\` function from the C lab, and a library for all cryptography and for random numbers (on a PC, OpenSSL's EVP interface and \`RAND_bytes()\`, linked with \`-lcrypto\`; check every return value). Convert slot numbers with \`strtol\`, check the end pointer and the range, and only then narrow to \`int\`.
+      md: `Replace the device part of \`keykeeper_ref.c\` with your design. Keep \`kk_line\`, \`kk_reset\`, \`kk_factory\` and \`kk_test_key\`.
 
-Work until every harness line prints PASS under the sanitizer build, then add the tests listed at the end of the harness. Finally write the findings for the reference design, the argument for each of S1–S7 and the residual risks.`,
+Your device part needs four things:
+
+- a bounded parser with one fixed format per command,
+- the session logic,
+- the \`authorise()\` function from the C lab,
+- a library for all cryptography and for random numbers. On a PC that's OpenSSL's EVP interface and \`RAND_bytes()\`, linked with \`-lcrypto\`. Check every return value.
+
+Take care with slot numbers. Convert them with \`strtol\`, check the end pointer and the range, and only then narrow to \`int\`.
+
+Work until every harness line prints PASS under the sanitizer build. Then add the tests listed at the end of the harness.
+
+Finally, write the findings for the reference design, the argument for each of S1 to S7, and the residual risks.`,
     },
   ],
   walkthrough: `## What the important lines do
 
-**\`if (slot < 0 || slot >= SLOTS || !slots[slot].used) return R_NO_SLOT;\`** The lower bound matters because \`slot\` is signed. In C, \`slots[-1]\` is address arithmetic that lands before the table, on whatever the linker placed there. The checks are evaluated left to right and stop at the first true one, so \`slots[slot]\` is only read once the index is known to be in range.
+These are the lines of \`authorise()\` from the C lab, in the order they run.
 
-**\`if (!authed) return R_NOT_AUTH;\`** comes after the existence check here so that \`list\`-style information (which is public by F3) is consistent, and before any attribute is examined.
+**\`if (slot < 0 || slot >= SLOTS || !slots[slot].used) return R_NO_SLOT;\`** The lower bound matters because \`slot\` is signed. In C, \`slots[-1]\` is address arithmetic that lands before the table, on whatever the linker placed there.
 
-**\`uint8_t a = slots[slot].attrs;\`** reads the attributes fixed at creation. No command writes this field after \`generate\` or \`import\`, which is what "cannot be changed" means in code: search the source for every assignment to it.
+The order inside this line matters too. The checks are evaluated left to right and stop at the first true one. So \`slots[slot]\` is only read once the index is known to be in range.
 
-**The \`switch\`** maps each operation to the one attribute bit it needs. \`OP_EXPORT_WRAPPED\` additionally validates the wrap slot with the same bounds discipline, refuses a key wrapping itself, and requires the wrap attribute on the wrapping key.
+**\`if (!authed) return R_NOT_AUTH;\`** comes after the existence check here, so that \`list\`-style information (which is public by F3) is consistent. It comes before any attribute is examined.
+
+**\`uint8_t a = slots[slot].attrs;\`** reads the attributes that were fixed at creation. No command writes this field after \`generate\` or \`import\`. That's what "cannot be changed" means in code, and you can check it: search the source for every assignment to the field.
+
+**The \`switch\`** maps each operation to the one attribute bit it needs. \`OP_EXPORT_WRAPPED\` does more. It validates the wrap slot with the same bounds discipline, refuses a key wrapping itself, and requires the wrap attribute on the wrapping key.
 
 **\`default: return R_DENIED;\`** is default deny. \`OP_EXPORT_PLAIN\` falls here. So would any new operation code, and so would a corrupted one.
 
-**What surrounds this function on a device.** The caller acts only on \`R_OK\`, compared explicitly. Any other value, including one this function was never written to return, is a refusal.`,
+**What surrounds this function on a device.** The caller acts only on \`R_OK\`, compared explicitly. Any other value is a refusal, including a value this function was never written to return.`,
   testing: [
-    `Run every policy test twice: without a session, and with a valid session. The second run is the one that tests S1, S3 and S4. The harness in step 2 automates one or more checks for each of T-F1, T-F3, T-S1-1, T-S2-1, T-S2-2, T-S3-1, T-S4-1, T-S4-3, T-S5-1, T-S5-3, T-S6-1, T-S7-1 and T-S7-2, plus a check that two fresh devices generate different keys. One line of the reference output is a warning about test design: T-S4-3 prints PASS on the reference only because its stand-in check value happens to reject the input, not because any policy exists. A PASS on the insecure design means the test cannot yet tell the two apart; note it, and confirm on your own design by temporarily disabling the wrap/decrypt separation and seeing the test fail.
+    `Run every policy test twice: once without a session, and once with a valid session. The second run is the one that tests S1, S3 and S4.
+
+The harness in step 2 automates one or more checks for each of T-F1, T-F3, T-S1-1, T-S2-1, T-S2-2, T-S3-1, T-S4-1, T-S4-3, T-S5-1, T-S5-3, T-S6-1, T-S7-1 and T-S7-2, plus a check that two fresh devices generate different keys.
+
+One line of the reference output is a warning about test design. T-S4-3 prints PASS on the reference, but only because the reference's stand-in check value happens to reject the input. No policy exists there.
+
+A PASS on the insecure design means the test can't yet tell the two designs apart. Note it. Then confirm the test on your own design: temporarily disable the wrap/decrypt separation, and see the test fail.
 
 | ID | Requirement | Test | You should see |
 |---|---|---|---|
-| T-F1 | F1–F4 | Generate a data key; encrypt then decrypt 1, 255 and 256 bytes; generate a signing key; sign and verify with the listed public key on the host | Round trips succeed |
+| T-F1 | F1 to F4 | Generate a data key; encrypt then decrypt 1, 255 and 256 bytes; generate a signing key; sign and verify with the listed public key on the host | Round trips succeed |
 | T-F5 | F5 | Export an exportable key from A, import into B, encrypt on A and decrypt on B | Plaintext matches |
 | T-S1-1 | S1 | Generate a key with a test hook that records it; capture all output of every command and every error path; search for the key bytes | Never present |
 | T-S1-2 | S1 | Image string and symbol search for any plaintext-export or diagnostic handler | Absent |
@@ -1373,69 +1402,70 @@ Work until every harness line prints PASS under the sanitizer build, then add th
     {
       t: 'callout',
       kind: 'sim',
-      md: `T-S6-2 on a host measures your host build. Timing on a microcontroller depends on the compiled code and the hardware crypto path, so repeat the measurement on the board if you build one, and record how you measured.`,
+      md: `When you run T-S6-2 on a host, it measures your host build. Timing on a microcontroller depends on the compiled code and on the hardware crypto path. So if you build a board, repeat the measurement on it, and record how you measured.`,
     },
   ],
   troubleshooting: [
     {
-      symptom: 'Key bytes are found in a RAM dump of the test build after an operation',
-      cause: 'The wipe was optimised away, or an intermediate copy (a library context, a second buffer) was missed.',
-      fix: "Use the library's secure-wipe function, free or clear the library context, and inspect the disassembly of the exit path.",
+      symptom: `Key bytes are found in a RAM dump of the test build after an operation`,
+      cause: `Either the wipe was optimised away, or an intermediate copy was missed, for example one in a library context or in a second buffer.`,
+      fix: `Use the library's secure-wipe function, free or clear the library context, and inspect the disassembly of the exit path.`,
     },
     {
-      symptom: 'An imported key can do more than the original',
-      cause: 'Attributes travel beside the wrapped key instead of inside the authenticated data.',
-      fix: "Put type and attributes in the associated data of the wrap, and set the slot's attributes only from the verified blob.",
+      symptom: `An imported key can do more than the original`,
+      cause: `The attributes travel beside the wrapped key, where anyone can edit them. They should be inside the authenticated data.`,
+      fix: `Put the type and attributes in the associated data of the wrap, and set the slot's attributes only from the verified blob.`,
     },
     {
-      symptom: 'Decryption fails after a reset although the key is intact',
-      cause:
-        'A per-key nonce counter restarted and the design also uses it as a check, or the stored counter was not committed.',
-      fix: 'Commit the nonce counter before releasing ciphertext; the decrypt side must take the nonce from the blob, not from its own counter.',
+      symptom: `Decryption fails after a reset, although the key is intact`,
+      cause: `Either a per-key nonce counter restarted and the design also uses it as a check, or the stored counter wasn't committed.`,
+      fix: `Commit the nonce counter before you release ciphertext. On the decrypt side, take the nonce from the blob and never from the device's own counter.`,
     },
     {
-      symptom: 'The test for a negative slot index passes in the simulator but the parser crashes on the host',
-      cause: 'The text-to-integer conversion accepts values outside the range of the variable it is stored in.',
-      fix: 'Parse into a wider type, range-check, then narrow; treat any non-digit as a malformed command.',
+      symptom: `The test for a negative slot index passes in the simulator, but the parser crashes on the host`,
+      cause: `The text-to-integer conversion accepts values outside the range of the variable they're stored in.`,
+      fix: `Parse into a wider type, range-check the value, and only then narrow it. Treat any non-digit as a malformed command.`,
     },
   ],
-  challenge: `Add a requirement of your own: **S8. A user who knows the PIN must not be able to use the device as a general decryption service for data they did not encrypt with it.** Decide whether this is achievable with the command set in F2, what it would mean precisely, and which command semantics or attributes would have to change. Write the requirement in testable form, its negative tests and its security argument, or a reasoned explanation of why it conflicts with a functional requirement. No solution is given.`,
+  challenge: `Add a requirement of your own: **S8. A user who knows the PIN must not be able to use the device as a general decryption service for data they did not encrypt with it.**
+
+Decide whether this is achievable with the command set in F2. Work out what it would mean precisely, and which command semantics or attributes would have to change.
+
+Then write one of two things. Either the requirement in testable form, with its negative tests and its security argument. Or a reasoned explanation of why it conflicts with a functional requirement. No solution is given.`,
   rubric: [
     {
       criterion: 'Review of the reference design',
       points: 20,
       evidence:
-        'Per-command table of everything returned on success and failure; one finding per FAIL line of the reference harness (plaintext export, unauthenticated `ftest`, unenforced attributes, host-chosen and constant IV, predictable keys, distinguishable errors, signed index, session lifetime, RAM attempt counter) plus the stand-in cipher and the two † rows.',
+        'A per-command table of everything the device returns, on success and on failure. One finding for each FAIL line of the reference harness (plaintext export, unauthenticated `ftest`, unenforced attributes, host-chosen and constant IV, predictable keys, distinguishable errors, signed index, session lifetime, RAM attempt counter), plus findings for the stand-in cipher and the two † rows.',
     },
     {
       criterion: 'Policy design and enforcement (S3, S4)',
       points: 20,
       evidence:
-        'Attribute and operation table; C lab passed (`023303331111`); harness PASS for T-S3-1, T-S4-1 and T-S4-3 with a valid session, and T-S4-3 shown to FAIL when the wrap/decrypt separation is disabled.',
+        'Your attribute and operation table. The C lab passed (`023303331111`). Harness PASS for T-S3-1, T-S4-1 and T-S4-3 with a valid session. And T-S4-3 shown to FAIL when you disable the wrap/decrypt separation.',
     },
     {
       criterion: 'No plaintext key exposure (S1, S7)',
       points: 20,
       evidence:
-        'Harness PASS for T-S1-1, T-S7-1 and T-S7-2; `strings` of the device object file with no export or diagnostic handler name; disassembly excerpt showing the key wipe present on the exit path.',
+        'Harness PASS for T-S1-1, T-S7-1 and T-S7-2. The `strings` output of your device object file, with no export or diagnostic handler name in it. A disassembly excerpt that shows the key wipe is present on the exit path.',
     },
     {
       criterion: 'Device-owned randomness and nonces (S5)',
       points: 15,
       evidence:
-        'Written nonce-uniqueness argument including resets; harness PASS for T-S5-1, T-S5-3 and the fresh-device key test; your added T-S5-2 (generator forced to fail) showing `err` and an empty slot.',
+        'A written argument that nonces are unique, and that this still holds across resets. Harness PASS for T-S5-1, T-S5-3 and the fresh-device key test. The T-S5-2 test you added (generator forced to fail), showing `err` and an empty slot.',
     },
     {
       criterion: 'Sessions and uniform failure (S2, S6)',
       points: 15,
-      evidence:
-        'Harness PASS for T-S2-1 (both forms), T-S2-2 and T-S6-1; T-S6-2 timing table (failure type, number of runs, mean and spread) with the measurement method stated.',
+      evidence: `Harness PASS for T-S2-1 (both forms), T-S2-2 and T-S6-1. Also your T-S6-2 timing table (failure type, number of runs, mean and spread), with the way you measured stated beside it.`,
     },
     {
       criterion: 'Security arguments and residual risk',
       points: 10,
-      evidence:
-        'Argument for each of S1–S7; explicit assumptions about flash read-out and hardware key storage; no unverified claims about chip features.',
+      evidence: `An argument for each of S1 to S7. Your assumptions about flash read-out and hardware key storage are stated explicitly, and you make no unverified claims about chip features.`,
     },
   ],
   quiz: [
@@ -1445,16 +1475,16 @@ Work until every harness line prints PASS under the sanitizer build, then add th
       choices: [
         {
           t: 'Each use wears a key out, and a wrapping key must last longer than a data key.',
-          why: 'Keys do not wear out; usage limits exist for cryptographic reasons, and this restriction has a different purpose.',
+          why: `Keys don't wear out. Usage limits do exist, for cryptographic reasons, but this restriction has a different purpose.`,
         },
         {
           t: 'Decrypting an exported blob with it would return the wrapped key in clear to the caller.',
           ok: true,
-          why: 'Two individually harmless operations combine into plaintext export. Separating the attributes removes the combination.',
+          why: `Each operation is harmless alone, but together they add up to plaintext export. Separating the attributes means no single key can do both, so the combination is gone.`,
         },
         {
           t: 'Decryption with a wrapping key is slower, which would break the two-second limit.',
-          why: 'Speed is the same for any key of the same type.',
+          why: `Speed is the same for any key of the same type, so the time limit isn't the reason.`,
         },
       ],
     },
@@ -1464,16 +1494,16 @@ Work until every harness line prints PASS under the sanitizer build, then add th
       choices: [
         {
           t: 'Nothing: they still do not hold the key, and the nonce is not secret anyway.',
-          why: 'They do not need the key. Consider what two ciphertexts under the same key and nonce reveal when one plaintext is known.',
+          why: `They don't need the key. Think about what two ciphertexts under the same key and nonce reveal when one of the plaintexts is known.`,
         },
         {
           t: 'A repeated nonce, which relates plaintexts and enables forgery.',
           ok: true,
-          why: "Nonce uniqueness is the condition the cipher's security rests on, and the design has handed control of it to the adversary.",
+          why: `The cipher's security rests on each nonce being unique, and this design has handed control of that to the adversary.`,
         },
         {
           t: 'The ability to change the attributes of the key the nonce is used with.',
-          why: 'Attributes are unrelated to the nonce; nothing in encrypt modifies them.',
+          why: `Attributes have nothing to do with the nonce, and nothing in encrypt modifies them.`,
         },
       ],
     },
@@ -1483,16 +1513,16 @@ Work until every harness line prints PASS under the sanitizer build, then add th
       choices: [
         {
           t: 'To save a line of code for each operation that has to be forbidden.',
-          why: 'Brevity is incidental. The structure has a safety property worth naming.',
+          why: `Saving lines is a side effect. The structure has a safety property, and that property is what the question is after.`,
         },
         {
           t: 'So that any operation without an explicit rule is refused.',
           ok: true,
-          why: 'Default deny means a missing rule fails closed. An explicit list of forbidden operations fails open for anything not on it.',
+          why: `With default deny, a missing rule fails closed. An explicit list of forbidden operations does the reverse: anything that isn't on the list fails open.`,
         },
         {
           t: 'Because C requires every switch statement to have a default branch.',
-          why: 'C does not require one; omitting it would let unlisted values fall out of the switch into whatever code follows.',
+          why: `C doesn't require a default branch. If you left it out, unlisted values would fall out of the switch into whatever code follows.`,
         },
       ],
     },
@@ -1502,16 +1532,16 @@ Work until every harness line prints PASS under the sanitizer build, then add th
       choices: [
         {
           t: 'S2, because a caller who triggers an error is handled before the login check.',
-          why: 'The session check happens before decryption is attempted and is unaffected by which error is returned.',
+          why: `The session check happens before decryption is attempted, and which error comes back afterwards doesn't affect it.`,
         },
         {
           t: 'S6, because each distinct error reveals which check the input reached.',
           ok: true,
-          why: 'Each distinct error is a bit of information about internal processing. A single uniform error removes that channel.',
+          why: `Each distinct error tells the caller a little about what happened inside the device. A single uniform error removes that channel.`,
         },
         {
           t: 'F6, because sending two different error messages takes longer than one.',
-          why: 'Message text length has no meaningful effect on a two-second limit.',
+          why: `How long the message text is has no meaningful effect on a two-second limit.`,
         },
       ],
     },
@@ -1521,16 +1551,16 @@ Work until every harness line prints PASS under the sanitizer build, then add th
       choices: [
         {
           t: 'Nothing: storage in a dedicated hardware peripheral settles the question.',
-          why: "A peripheral's name is not a specification. What it guarantees, and under which configuration, must come from the manufacturer's documentation.",
+          why: `A peripheral's name is not a specification. What it guarantees, and under which configuration, has to come from the manufacturer's documentation.`,
         },
         {
           t: 'The documented property relied on, the configuration that enables it, and what if it is false.',
           ok: true,
-          why: 'An argument rests on stated, sourced assumptions. Without them a reviewer cannot check the claim.',
+          why: `An argument rests on assumptions that are stated and sourced. Without them, a reviewer has no way to check the claim.`,
         },
         {
           t: 'A larger key size, since hardware storage is only as strong as the key in it.',
-          why: 'Key size does not address whether stored key material can be read out.',
+          why: `Key size doesn't address whether stored key material can be read out, which is what S1 is about.`,
         },
       ],
     },

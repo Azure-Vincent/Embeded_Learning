@@ -5,16 +5,16 @@ const lab: Lab = {
   kind: 'Capstone',
   minutes: 1500,
   summary:
-    'The final project: design, build, test and document a multi-device system against functional and security requirements, then attack it.',
+    'The final project. You design, build, test and document a multi-device system against functional and security requirements, and then you attack it.',
   skills: ['cap-method', 'cap-threat-system', 'cap-verify-defence', 'cap-linkproto', 'cap-secure-update'],
   requires: ['ectf', 'security', 'rtos'],
   objectives: [
-    'Work from a functional specification and security requirements to a complete, documented design.',
+    'Work from a functional specification and a set of security requirements to a complete, documented design.',
     'Build a controller and at least two peripherals that authenticate each other and communicate over a protected channel.',
-    'Enforce authorisation for privileged operations and protect secrets at rest, per device.',
-    'Ensure firmware integrity and a reproducible build with per-deployment secrets.',
+    'Enforce authorisation for privileged operations, and protect secrets at rest on each device.',
+    'Make sure the firmware has integrity and the build is reproducible, with secrets generated per deployment.',
     'Deliver a threat model, automated functional and security tests, and security documentation.',
-    "Run an attack phase against your own (or a partner's, by agreement) design and respond to what it finds.",
+    "Run an attack phase against your own design (or a partner's, by agreement), and respond to what it finds.",
   ],
   hardware: [
     'Three microcontroller boards you own (three ESP32-family boards is the default; the design should not depend on the family)',
@@ -29,31 +29,39 @@ const lab: Lab = {
     'Git, with secrets kept out of the repository',
   ],
   background: [
-    `This project has the shape of MITRE eCTF work: a functional specification, a short list of security requirements, a design phase in which you build a system that meets both, and an attack phase in which designs are attacked. **It is an exercise written for this course, modelled on that shape. It is not an official MITRE challenge, and its requirements are not MITRE's.** For what the competition has actually used, year by year, see the eCTF preparation section; for example the 2024 reference design was an application processor with I2C components on MAX78000 boards, and the 2026 reference design is a hardware security module on a TI MSPM0L2228 (on a custom board, the MSP-LITO-L2228, that is not sold; MITRE describes TI's LP-MSPM0L2228 LaunchPad as largely interchangeable). Always read the current year's official rules for the real thing, at [rules.ectf.mitre.org](https://rules.ectf.mitre.org/).`,
+    `This project has the shape of MITRE eCTF work. That shape has four parts: a functional specification, a short list of security requirements, a design phase in which you build a system that meets both, and an attack phase in which designs are attacked.
+
+**It is an exercise written for this course, modelled on that shape. It is not an official MITRE challenge, and its requirements are not MITRE's.**
+
+For what the competition has actually used, year by year, see the eCTF preparation section. Two examples: the 2024 reference design was an application processor with I2C components on MAX78000 boards, and the 2026 reference design is a hardware security module on a TI MSPM0L2228. The 2026 design runs on a custom board, the MSP-LITO-L2228, that is not sold. MITRE describes TI's LP-MSPM0L2228 LaunchPad as largely interchangeable.
+
+For the real thing, always read the current year's official rules, at [rules.ectf.mitre.org](https://rules.ectf.mitre.org/).`,
     `### The system: "Relay"
 
-A **controller** manages two or more **peripherals** on a shared bus. A **host** PC talks to the controller over serial.
+Here is what you're building. A **controller** manages two or more **peripherals** on a shared bus. A **host** PC talks to the controller over serial.
 
-- The controller boots, discovers peripherals, and brings the system up only if the expected peripherals are present and genuine.
-- Each peripheral holds a small **sealed record** (think calibration or identity data) that may be read only by an operator who supplies a PIN.
-- A failed peripheral can be **replaced** by a new, genuinely provisioned one, by an operator who supplies a replacement token.
-- After bring-up, controller and peripherals exchange application messages.
-- Devices are provisioned per **deployment**: devices from a different deployment must not work with this one.`,
+The system has to do five things:
+
+- The controller boots, discovers the peripherals, and brings the system up only if the expected peripherals are present and genuine.
+- Each peripheral holds a small **sealed record** (think of calibration or identity data). It may be read only by an operator who supplies a PIN.
+- A failed peripheral can be **replaced** by a new, genuinely provisioned one. The operator doing this has to supply a replacement token.
+- After bring-up, the controller and the peripherals exchange application messages.
+- Devices are provisioned per **deployment**, meaning one complete set of devices that were set up to work together. Devices from a different deployment must not work with this one.`,
     {
       t: 'callout',
       kind: 'security',
-      md: 'Assume the attacker of the competition model: they can read and inject on the bus and the host link, possess a genuine peripheral they can take away and examine, can supply their own firmware to a spare board, and have your source code and documentation — but not your deployment secrets. Security that depends on the design staying unknown does not count.',
+      md: `Assume the attacker of the competition model. They can read and inject on the bus and on the host link. They possess a genuine peripheral, which they can take away and examine. They can supply their own firmware to a spare board. And they have your source code and your documentation. The one thing they don't have is your deployment secrets. Security that depends on the design staying unknown does not count.`,
     },
     {
       t: 'callout',
       kind: 'why',
-      md: 'This is the last project because it uses everything: electronics and bus wiring, architecture and memory layout, C and build engineering, protocols, RTOS structure, debugging, reverse engineering, cryptography and threat modelling. The rubric is organised by those competencies.',
+      md: `Why is this the last project? Because it uses everything: electronics and bus wiring, architecture and memory layout, C and build engineering, protocols, RTOS structure, debugging, reverse engineering, cryptography and threat modelling. The rubric is organised by those competencies.`,
     },
     {
       t: 'widget',
       name: 'platform-compare',
       caption:
-        'If you were choosing a platform for this system, which security peripherals would matter? Use only what the comparison sources.',
+        'Suppose you were choosing a platform for this system. Which security peripherals would matter? Use only what the comparison gives a source for.',
     },
   ],
   diagram: [
@@ -72,7 +80,7 @@ A **controller** manages two or more **peripherals** on a shared bus. A **host**
    (per deployment)                  |  trust boundary: everything on the bus and the
                                      |  serial link is attacker-readable and -writable`,
       caption:
-        'Reference architecture. Mark the trust boundaries on your own version; every arrow crossing one needs a stated protection.',
+        'A reference architecture. Mark the trust boundaries on your own version. Every arrow that crosses one needs a protection that you state.',
     },
     {
       t: 'ascii',
@@ -85,7 +93,8 @@ A **controller** manages two or more **peripherals** on a shared bus. A **host**
    | -- proof_c(nonce_p) --------------------> |   proves the controller holds its secret
    |   both derive session keys from the exchange
    | == authenticated, encrypted, counted messages ==`,
-      caption: "Fresh nonces from both sides are what stop a recording of yesterday's exchange from working today.",
+      caption:
+        "Each side contributes a fresh nonce. That is what stops a recording of yesterday's exchange from working today.",
     },
     {
       t: 'ascii',
@@ -99,95 +108,126 @@ A **controller** manages two or more **peripherals** on a shared bus. A **host**
  PIN verifier           ?                ?                  ?            ?
  replacement token      ?                ?                  ?            ?
  firmware verify key    host             all (public)       deployment   nothing gained (public)`,
-      caption: 'The last column is the one that decides whether a stolen peripheral breaks the whole deployment.',
+      caption:
+        'Pay most attention to the last column. It decides whether one stolen peripheral breaks the whole deployment.',
     },
   ],
   steps: [
     {
       title: 'Milestone 0: read the spec, write the threat model',
-      md: `Restate every requirement below in your own words and note each ambiguity and how you resolve it. Then complete a threat model: assets, the adversary above, entry points, threats per entry point, mitigation per threat, and the test for each mitigation. Each security requirement must trace to at least one mitigation and one test.`,
+      md: `Start by restating every requirement below in your own words. Wherever a requirement is ambiguous, note the ambiguity and how you resolve it.
+
+Then complete a threat model. It needs the assets, the adversary described above, the entry points, the threats at each entry point, a mitigation for each threat, and the test for each mitigation.
+
+When you're done, each security requirement must trace to at least one mitigation and one test.`,
       blocks: [
         {
           t: 'widget',
           name: 'threat-model',
           props: { template: 'hsm' },
-          caption: 'Start from a template and rewrite it for Relay. Export it into your design document.',
+          caption: 'Start from a template and rewrite it for Relay. Then export it into your design document.',
         },
       ],
     },
     {
       title: 'Milestone 1: an insecure reference that meets the functional spec',
-      md: `Build the plainest system that passes every functional requirement with no security at all, plus host tools and an automated functional test suite. This is your baseline: it proves the functionality, gives you tests to keep green, and is the thing you will later attack to confirm your security tests can fail.
+      md: `Build the plainest system that passes every functional requirement, with no security at all. Add host tools and an automated functional test suite.
 
-Before leaving this milestone, write a first, crude version of each security test S1 to S13 from the table below and run it against this reference. Every one should **fail**, and you should save that log. From here on, each later milestone has a visible goal: turn specific rows from failing to passing without turning a functional test red.`,
+Why build something insecure on purpose? Because it's your baseline, and it does three jobs. It proves the functionality. It gives you tests to keep green. And it's the thing you will later attack, to confirm that your security tests are able to fail.
+
+Before you leave this milestone, write a first, crude version of each security test S1 to S13 from the table below, and run it against this reference. Every one should **fail**, and you should save that log.
+
+From here on, each later milestone has a visible goal: turn specific rows from failing to passing, without turning a functional test red.`,
     },
     {
       title: 'Milestone 2: build system and secrets',
-      md: `Make the build reproducible from a clean checkout. Add a secret-generation step that runs per deployment and injects secrets into each device's build; nothing secret is committed. Fill in the secrets map and choose a key hierarchy in which extracting one peripheral's storage does not reveal other devices' secrets.`,
+      md: `Make the build reproducible from a clean checkout. Then add a secret-generation step that runs once per deployment and injects the secrets into each device's build. Nothing secret is committed to the repository.
+
+Fill in the secrets map, and choose a key hierarchy. The property you want from it is this: extracting one peripheral's storage does not reveal other devices' secrets.`,
     },
     {
       title: 'Milestone 3: message layer',
-      md: `Reuse the framing discipline from capstone 2, then add what a hostile wire needs: authenticated encryption per message, a per-direction counter or nonce that never repeats under one key, and binding of each message to its session and direction so that it cannot be replayed, reflected back or redirected to another device. Unit-test this layer on the host.`,
+      md: `In capstone 2 your protocol assumed a non-hostile wire. This one can't. Reuse the framing discipline from capstone 2, and then add the three things a hostile wire needs:
+
+- authenticated encryption for each message;
+- a counter or nonce for each direction that never repeats under one key;
+- a binding of each message to its session and its direction, so that it can't be replayed, reflected back to its sender, or redirected to another device.
+
+Unit-test this layer on the host.`,
       blocks: [
         {
           t: 'widget',
           name: 'crypto-lab',
           props: { tab: 'aead' },
-          caption: 'Real WebCrypto AES-GCM, including what nonce reuse gives away.',
+          caption: 'This runs real WebCrypto AES-GCM. It also shows what reusing a nonce gives away.',
         },
         {
           t: 'widget',
           name: 'packet-explorer',
           caption:
-            'Lay out your secure frame: which fields are encrypted, which are authenticated only, which are neither?',
+            'Lay out your secure frame here. Which fields are encrypted, which are authenticated only, and which are neither?',
         },
       ],
     },
     {
       title: 'Milestone 4: mutual authentication and session setup',
-      md: `Design and implement the handshake. Write it as a message sequence with every field named, and for each field say what breaks if it is removed. Model each side as a state machine in which any unexpected or failed message returns to the unauthenticated state.`,
+      md: `Design and implement the **handshake**, the exchange in which the two sides prove who they are and set up a session.
+
+Write it as a message sequence with every field named. For each field, say what breaks if you remove it. If you can't name anything that breaks, ask why the field is there.
+
+Model each side as a state machine. In it, any unexpected or failed message takes that side back to the unauthenticated state.`,
       blocks: [
         {
           t: 'widget',
           name: 'replay-attack',
           props: { defence: 'nonce' },
-          caption: 'Simulation: capture and replay against a counter and against a challenge–response.',
+          caption: 'This is a simulation. Capture a message and replay it, first against a counter and then against a challenge-response.',
         },
       ],
     },
     {
       title: 'Milestone 5: authorisation for PIN and token operations',
-      md: `Decide where the PIN and token are checked and in what form they are stored. Add constant-time comparison, a response to repeated wrong attempts (delay or lockout, with the delay surviving a reset), and make sure failure and success paths are indistinguishable until the check is complete.`,
+      md: `Decide where the PIN and the token are checked, and in what form they are stored. Then add three protections around the check:
+
+- a constant-time comparison;
+- a response to repeated wrong attempts (a delay or a lockout, with the delay surviving a reset);
+- failure and success paths that can't be told apart until the check is complete.`,
       blocks: [
         {
           t: 'widget',
           name: 'timing-attack',
           props: { defence: 'constant-time' },
-          caption: 'Simulation: what an early-exit comparison leaks, and what removing it changes.',
+          caption: 'This is a simulation. It shows what an early-exit comparison leaks, and what changes when you remove it.',
         },
       ],
     },
     {
       title: 'Milestone 6: protected storage and firmware integrity',
-      md: `Protect the sealed record and keys at rest as far as your platform genuinely allows, and write down exactly how far that is. Bring across the authenticated-update and anti-rollback work from capstone 4 if your system updates in the field. Explain what the chip's own secure boot and flash encryption would add and why you did or did not enable them (they are irreversible on ESP32 parts).`,
+      md: `Protect the sealed record and the keys at rest as far as your platform genuinely allows, and write down exactly how far that is.
+
+If your system updates in the field, bring across the authenticated-update and anti-rollback work from capstone 4.
+
+Then explain what the chip's own secure boot and flash encryption would add, and why you did or did not enable them. Remember that they are irreversible on ESP32 parts.`,
       blocks: [
         {
           t: 'widget',
           name: 'secure-boot-chain',
           props: { platform: 'generic' },
-          caption: 'Simulation of a chain of trust and where it stops when a stage is altered.',
+          caption: 'A simulation of a chain of trust, showing where it stops when a stage is altered.',
         },
       ],
     },
     {
       title: 'Milestone 7: concurrency and robustness',
-      md: `Structure each device as tasks with bounded queues; every wait on the bus has a timeout; malformed, oversize and out-of-order messages are rejected without crash or hang. Measure worst-case time for each host operation against the timing requirement, including under a flood of bad messages.`,
+      md: `Now make each device hold up under bad input. Structure it as tasks with bounded queues. Give every wait on the bus a timeout. Reject malformed, oversize and out-of-order messages without a crash or a hang.
+
+Then measure the worst-case time for each host operation against the timing requirement. Include the case where the device is under a flood of bad messages.`,
       blocks: [
         {
           t: 'widget',
           name: 'rtos-scheduler',
           props: { scenario: 'starvation' },
-          caption: 'Simulation: can bus traffic starve the task that serves the host?',
+          caption: 'This is a simulation. Use it to ask whether bus traffic can starve the task that serves the host.',
         },
       ],
     },

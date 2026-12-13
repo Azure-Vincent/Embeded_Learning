@@ -187,72 +187,76 @@ State what you did not examine as well.`,
     },
   ],
   walkthrough: [
-    `Judgement calls you will have to make, and should explain:
+    `These are judgement calls. You'll have to make each of them, and you should explain how you made it.
 
-- **How do you know the load address?** State the evidence (vector table values, absolute addresses that point at strings) and how confident you are.
-- **Finding or observation?** "Contains a version string" is an observation. "Contains the maintenance password in clear text at offset X, accepted by the console" is a finding. The difference is demonstrated impact.
-- **Severity.** A weakness that needs a cable and ten seconds outranks one needing a decapped chip, even if the second gives more. Say what the attacker needs.
-- **Root cause over symptom.** "Remove the hidden command" fixes one instance. "Debug features are compiled out of release builds and the release build is checked for them" fixes the class.
-- **What you did not find.** Absence of evidence in a partial analysis is not assurance. Say which areas you did not cover.`,
+- **How do you know the load address?** State your evidence (the vector table values, absolute addresses that point at strings) and say how confident you are.
+- **Finding or observation?** "Contains a version string" is an observation. "Contains the maintenance password in clear text at offset X, accepted by the console" is a finding. What separates the two is impact that you have demonstrated.
+- **Severity.** A weakness that needs a cable and ten seconds outranks one that needs a decapped chip, even if the second one gives the attacker more. Say what the attacker needs.
+- **Root cause over symptom.** "Remove the hidden command" fixes one instance. "Debug features are compiled out of release builds and the release build is checked for them" fixes the whole class.
+- **What you did not find.** If your analysis was partial, finding no evidence of a weakness is not assurance that there is none. Say which areas you did not cover.`,
     {
       t: 'callout',
       kind: 'mistake',
-      md: 'Reporting the flag or the trick and stopping. A list of ways in, with no root causes and no fixes, is useless to the people who must repair the device — and it is not what this capstone grades.',
+      md: `A mistake to avoid: reporting the flag or the trick, and stopping there. A list of ways in, with no root causes and no fixes, is useless to the people who have to repair the device. It also isn't what this capstone grades.`,
     },
     {
       t: 'callout',
       kind: 'decision',
-      md: 'Static analysis first, device second: reading before poking tells you which inputs are worth trying and stops you from mistaking a simulation quirk for a finding. On real hardware it also avoids locking or damaging the only sample you have.',
+      md: `Do the static analysis first and go to the device second. Reading before you poke tells you which inputs are worth trying, and it stops you mistaking a quirk of the simulation for a finding. On real hardware it also keeps you from locking or damaging the only sample you have.`,
     },
   ],
   testing: [
-    `Here the "system under test" is your report. Check it against these before submitting.
+    `In the earlier capstones you tested a device. Here the "system under test" is your report. Check it against these five rows before you submit it.
 
 | Check | How | Pass condition |
 |---|---|---|
-| Reproducibility | Follow your own steps for each finding from a fresh page load | Same result, using only what the report says |
-| Evidence | For each finding, locate the offset, string, instruction or console transcript cited | Every claim points at something a reader can open and see |
-| Coverage | Compare the attack-surface table with the findings | Every interface is either covered by a finding, stated clean with reason, or listed as not examined |
+| Reproducibility | Follow your own steps for each finding, starting from a fresh page load | You get the same result, using only what the report says |
+| Evidence | For each finding, locate the offset, string, instruction or console transcript that it cites | Every claim points at something a reader can open and see |
+| Coverage | Compare the attack-surface table with the findings | Every interface is either covered by a finding, stated to be clean with a reason, or listed as not examined |
 | Fix verification | For each fix, read the test you proposed | It is a negative test that would fail on the current device and pass on a fixed one |
-| Peer review | Give the report to someone who has not seen the images | They can state the top three risks and what to do first |
+| Peer review | Give the report to someone who has not seen the images | They can tell you the top three risks and what to do first |
 
-For the fixes, link back to your own work: which of the tests from capstone 4 would have caught each finding?`,
+For the fixes, link back to your own work. Which of the tests from capstone 4 would have caught each finding?`,
     {
       t: 'widget',
       name: 'debug-session',
       props: { scenario: 'tour' },
       caption:
-        'Simulation: what dynamic inspection with a debugger adds to static reading, for the method section of your report.',
+        'This is a simulation. It shows what dynamic inspection with a debugger adds to static reading, which you can use in the method section of your report.',
     },
   ],
   troubleshooting: [
     {
-      symptom: 'Disassembly looks like nonsense',
-      cause: 'Wrong load address, wrong instruction set, or you are disassembling data.',
-      fix: 'Re-derive the base from the vector table; confirm absolute addresses in code land on sensible strings or functions.',
+      symptom: 'The disassembly looks like nonsense',
+      cause: 'You have the wrong load address or the wrong instruction set, or you are disassembling data.',
+      fix: 'Work out the base again from the vector table. Then confirm that the absolute addresses in the code land on sensible strings or functions.',
     },
     {
-      symptom: 'A string looks like a secret but the console rejects it',
-      cause: 'It may be a default, a test vector, a decoy, or transformed before comparison.',
-      fix: "Find the code that references the string's address and read what is done with it before the compare.",
+      symptom: 'A string looks like a secret, but the console rejects it',
+      cause: 'It may be a default, a test vector or a decoy, or the code may transform it before the comparison.',
+      fix: "Find the code that references the string's address, and read what it does with the string before the compare.",
     },
     {
       symptom: 'You have many observations and no findings',
-      cause: 'Observations were never turned into hypotheses with a test.',
-      fix: 'For each, write "if this is exploitable then input X should produce Y" and try it on the simulated device.',
+      cause: 'You never turned the observations into hypotheses with a test attached.',
+      fix: 'For each observation, write "if this is exploitable then input X should produce Y", and try it on the simulated device.',
     },
     {
-      symptom: 'Findings all rank as critical',
-      cause: 'Severity assigned by impact alone.',
-      fix: 'Add the attacker-requirements column and re-rank on both.',
+      symptom: 'All your findings rank as critical',
+      cause: 'You assigned severity by impact alone.',
+      fix: 'Add a column for what the attacker needs, and re-rank on both.',
     },
     {
-      symptom: "You cannot reproduce yesterday's result",
-      cause: 'Notes recorded conclusions, not inputs.',
-      fix: 'Log exact inputs and outputs as you go; redo the step and write it down properly.',
+      symptom: `You can't reproduce yesterday's result`,
+      cause: 'Your notes recorded conclusions and left out the inputs.',
+      fix: 'Redo the step and write it down properly this time. From now on, log the exact inputs and outputs as you go.',
     },
   ],
-  challenge: `Turn the method on yourself. Take the release binary of firmware **you built** (capstone 1 or 4), and analyse it as an outsider would: run \`strings\` on it, open it in Ghidra or with \`objdump\`, and list everything it gives away — debug messages, key material, format strings, version details, leftover test commands. Write the findings and fix your own build. No solution is given; your binary is not like anyone else's.`,
+  challenge: `Turn the method on yourself. Take the release binary of firmware **you built** (capstone 1 or 4) and analyse it the way an outsider would. Run \`strings\` on it, and open it in Ghidra or with \`objdump\`.
+
+List everything the binary gives away: debug messages, key material, format strings, version details, leftover test commands. Write up the findings, and fix your own build.
+
+No solution is given for this one, because your binary isn't like anyone else's.`,
   quiz: [
     {
       q: 'A raw Cortex-M image begins with the words 0x20008000 and 0x08000199. What can you infer?',
@@ -261,15 +265,15 @@ For the fixes, link back to your own work: which of the tests from capstone 4 wo
         {
           t: `Stack top near 0x20008000; reset handler is Thumb code at 0x08000198; load address probably 0x08000000`,
           ok: true,
-          why: 'Correct: word 0 is the initial stack pointer, word 1 the reset vector with bit 0 marking Thumb state; the handler address suggests the flash base.',
+          why: `Correct. Word 0 is the initial stack pointer. Word 1 is the reset vector, with bit 0 marking Thumb state. And the handler's address suggests where the flash base is.`,
         },
         {
           t: `The image is 0x20008000 bytes long, and 0x08000199 is the checksum the bootloader verifies before running it`,
-          why: 'Neither value is a length or checksum; they are the first two vector table entries.',
+          why: `Neither value is a length or a checksum. Remember what the first two entries of a Cortex-M vector table hold.`,
         },
         {
           t: `RAM starts at 0x20008000, and the first instruction executed is the one stored at the odd address 0x08000199`,
-          why: `The first word is where the stack starts, normally the top of RAM and not its base; and the low bit of the second word is a state flag, not part of an address.`,
+          why: `The first word is where the stack starts, and that's normally the top of RAM, not its base. And the low bit of the second word is a state flag. It isn't part of an address.`,
         },
       ],
     },
@@ -280,15 +284,15 @@ For the fixes, link back to your own work: which of the tests from capstone 4 wo
         {
           t: `Find the code that references it and test the behaviour on the simulated device`,
           ok: true,
-          why: 'Correct: a string is a lead; it becomes a finding only when you show what it does.',
+          why: `Correct. A string is a lead. It becomes a finding only once you've shown what it does.`,
         },
         {
           t: `Report a critical backdoor at once: a name like that in a release image is evidence enough`,
-          why: 'Without showing that it is reachable and what it grants, you have an observation, and the severity is unknown.',
+          why: `Until you've shown that it's reachable and what it grants, all you have is an observation, and you don't know the severity.`,
         },
         {
           t: `Ignore it: strings are data, and only executable code can show what a device does`,
-          why: 'Strings are among the best leads in a binary because code that uses them reveals intent.',
+          why: `Strings are among the best leads in a binary, because the code that uses them reveals what it was written to do.`,
         },
       ],
     },
@@ -299,15 +303,15 @@ For the fixes, link back to your own work: which of the tests from capstone 4 wo
         {
           t: `Compile debug commands out of release builds, and add a release check that fails if any remain`,
           ok: true,
-          why: 'Correct: it removes the whole class and adds a test that keeps it removed.',
+          why: `Correct. It removes the whole class of problem, and it adds a test that keeps the class removed.`,
         },
         {
           t: `Rename the hidden command to a long random string that cannot be guessed from the console`,
-          why: 'The command remains in the image and in the strings; obscurity does not remove the capability.',
+          why: `The command is still in the image, and its new name is still in the strings. Making it obscure doesn't take the capability away.`,
         },
         {
           t: `Remove every help text and log message that mentions the hidden command`,
-          why: 'Hiding documentation leaves the function reachable by anyone who reads the binary.',
+          why: `Hiding the documentation leaves the function there for anyone who reads the binary to reach.`,
         },
       ],
     },
@@ -318,15 +322,15 @@ For the fixes, link back to your own work: which of the tests from capstone 4 wo
         {
           t: `A above B: A needs almost nothing from the attacker`,
           ok: true,
-          why: 'Correct: ease of attack is half of risk; the cheap attack will happen first and most often.',
+          why: `Correct. How easy an attack is makes up half of the risk. The cheap attack will happen first and most often.`,
         },
         {
           t: `B above A: a key unlocks more than a PIN, and severity follows the value of the asset`,
-          why: 'Impact alone ignores likelihood; a costly attack on a bigger asset can still be the lower risk.',
+          why: `Judging by impact alone ignores likelihood. A costly attack on a bigger asset can still be the lower risk.`,
         },
         {
           t: `Equal: both give an attacker access, and ranking them would understate one`,
-          why: 'A ranking exists to tell the owner what to fix first; refusing to rank gives them no guidance.',
+          why: `A ranking is there to tell the owner what to fix first. If you refuse to rank, you give them no guidance.`,
         },
       ],
     },
@@ -337,67 +341,73 @@ For the fixes, link back to your own work: which of the tests from capstone 4 wo
         {
           t: `Testing devices you neither own nor have permission to test is unlawful in most places`,
           ok: true,
-          why: 'Correct: the technique is identical on a legitimate target, and authorisation is part of professional practice.',
+          why: `Correct. The technique is identical on a legitimate target, and getting authorisation is part of professional practice.`,
         },
         {
           t: `Commercial firmware is encrypted or obfuscated, so these tools cannot disassemble it`,
-          why: 'It can, with the same tools; the restriction is about authorisation, not feasibility.',
+          why: `The same tools can disassemble it. The limit on this capstone has nothing to do with what is technically feasible.`,
         },
         {
           t: `Real products are tested before release, so they hold no weaknesses of the kind studied here`,
-          why: 'They do; that is exactly why testing them requires permission and care.',
+          why: `Real products do hold weaknesses like these. That's exactly why testing them takes permission and care.`,
         },
       ],
     },
   ],
   requirements: {
     functional: [
-      'FR-1: the report describes what each analysed image does, with the evidence for each claim.',
-      'FR-2: the report contains an attack-surface table covering every interface and stored asset identified.',
-      'FR-3: at least five findings across at least two images/devices, each with attacker requirements, impact, evidence and severity.',
+      'FR-1: your report describes what each image you analysed does, with the evidence for each claim.',
+      'FR-2: your report contains an attack-surface table that covers every interface and every stored asset you identified.',
+      'FR-3: your report has at least five findings across at least two images/devices, and each finding gives the attacker requirements, the impact, the evidence and the severity.',
       'FR-4: every finding has a root cause, a recommended fix and a test that would verify the fix.',
-      'FR-5: every finding is reproducible from the report alone.',
+      'FR-5: every finding can be reproduced from the report alone.',
     ],
     security: [
-      "SR-1: all analysis and testing is confined to the course's simulated images and devices and to firmware and hardware the learner owns; the report states this scope.",
-      'SR-2: the report states what was not examined and makes no assurance claims about it.',
+      "SR-1: all your analysis and testing is confined to the course's simulated images and devices, and to firmware and hardware that you own. Your report states this scope.",
+      'SR-2: your report states what you did not examine, and makes no assurance claims about it.',
     ],
   },
   rubric: [
     {
       criterion: 'Scope and method',
       points: 10,
-      evidence: 'Stated targets, rules of engagement, tools and steps; notebook excerpts.',
+      evidence:
+        'The targets, rules of engagement, tools and steps, all stated in the report, plus excerpts from your notebook.',
     },
     {
       criterion: 'Structural analysis',
       points: 15,
-      evidence: 'Load address, vector table interpretation and memory layout with supporting offsets.',
+      evidence:
+        'The load address, your reading of the vector table, and the memory layout, each with the offsets that support it.',
     },
     {
       criterion: 'Functional understanding',
       points: 15,
-      evidence: 'Description of device behaviour tied to strings, code and console transcripts.',
+      evidence:
+        'A description of what the device does, with each part tied to strings, code and console transcripts.',
     },
     {
       criterion: 'Attack-surface map',
       points: 15,
-      evidence: 'Completed table; each row covered, cleared or marked not examined.',
+      evidence:
+        'Your completed table, in which each row is covered by a finding, cleared, or marked as not examined.',
     },
     {
       criterion: 'Findings',
       points: 20,
-      evidence: 'Five or more reproducible findings with evidence and reasoned severity.',
+      evidence: 'Five or more findings that can be reproduced, each with its evidence and a severity you have reasoned out.',
     },
     {
       criterion: 'Recommended fixes',
       points: 20,
-      evidence: 'Root-cause fix and a verifying negative test for each finding; prioritised plan.',
+      evidence:
+        'For each finding, a fix that addresses the root cause and a negative test that verifies it, plus a prioritised plan.',
     },
     {
       criterion: 'Communication',
       points: 5,
-      evidence: 'One-paragraph summary a non-specialist can act on; limits of the analysis stated.',
+      evidence:
+        'A one-paragraph summary that a non-specialist can act on, and a statement of the limits of your analysis.',
     },
   ],
 };

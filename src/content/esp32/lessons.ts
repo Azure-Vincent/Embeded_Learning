@@ -4208,15 +4208,15 @@ void app_main(void)
       explain: [
         {
           lines: '10-13',
-          md: 'The message type. A queue **copies** items, so each task has its own copy and nothing is shared by accident. Do not queue pointers to stack variables.',
+          md: 'This is the message type. A queue **copies** items, so each task has its own copy and nothing is shared by accident. Do not queue pointers to stack variables.',
         },
         {
           lines: '26',
-          md: 'Copies the struct into the queue. If the queue is full the task waits up to 10 ms for space, then gives up and reports: a deliberate overload policy.',
+          md: 'This copies the struct into the queue. If the queue is full, the task waits up to 10 ms for space, then gives up and reports it. That is a deliberate overload policy.',
         },
         {
           lines: '29',
-          md: '`vTaskDelayUntil` sleeps until an absolute tick, 100 ms after the previous wake-up, so the period does not stretch with the time the work took.',
+          md: '`vTaskDelayUntil` sleeps until an absolute tick, 100 ms after the previous wake-up. The period therefore does not stretch with the time the work took.',
         },
         {
           lines: '37',
@@ -4224,7 +4224,7 @@ void app_main(void)
         },
         {
           lines: '38-40',
-          md: '`s_total += ...` is read, add, write: three steps. A mutex makes them indivisible with respect to other tasks that take the same mutex. The section held under the lock is as short as possible.',
+          md: '`s_total += ...` looks like one step, but it is three: read, add, write. A **mutex** makes them indivisible with respect to other tasks that take the same mutex. Notice that the section held under the lock is as short as possible.',
         },
         {
           lines: '47-49',
@@ -4232,7 +4232,7 @@ void app_main(void)
         },
         {
           lines: '51-52',
-          md: '`xTaskCreate` allocates a task control block and the stack from the heap, builds an initial register frame on that stack so the task can be "resumed" into its function, and puts it on the ready list. No hardware is touched; a task exists only as RAM and scheduler bookkeeping. Arguments: function, name (shown in crash dumps), stack size **in bytes**, argument, priority, optional handle. The consumer has the higher priority so it drains the queue as soon as data arrives.',
+          md: '`xTaskCreate` allocates a task control block and the stack from the heap. It builds an initial register frame on that stack, so the task can be "resumed" into its function, and puts the task on the ready list. No hardware is touched: a task exists only as RAM and scheduler bookkeeping. The arguments are the function, a name (shown in crash dumps), the stack size **in bytes**, an argument, the priority, and an optional handle. The consumer has the higher priority, so it drains the queue as soon as data arrives.',
         },
         {
           lines: '56-58',
@@ -4240,7 +4240,7 @@ void app_main(void)
         },
         {
           lines: '60',
-          md: 'The high-water mark is the smallest amount of stack that has ever been free for this task, in bytes on ESP-IDF. Near zero means the stack is too small.',
+          md: 'The high-water mark is the smallest amount of stack that has ever been free for this task, in bytes on ESP-IDF. If it is near zero, the stack is too small.',
         },
       ],
     },

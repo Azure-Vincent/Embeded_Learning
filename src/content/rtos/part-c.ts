@@ -1587,15 +1587,15 @@ In designs for competitions such as MITRE's eCTF, keep the security-relevant sta
           {
             t: "Two application tasks deadlocked on each other's mutexes.",
             ok: true,
-            why: 'Deadlocked tasks are blocked and use no CPU, so idle runs more than ever and keeps feeding.',
+            why: 'Deadlocked tasks are blocked and use no CPU. So the idle task runs more than ever and keeps feeding the watchdog.',
           },
           {
             t: 'A high-priority task stuck in an infinite loop that never blocks.',
-            why: 'That one is caught: a spinning task starves idle, so the feeds stop.',
+            why: 'This one is caught. A spinning task starves the idle task, so the feeds stop.',
           },
           {
             t: 'The CPU clock stopping.',
-            why: 'If nothing executes, nothing feeds, and an independently clocked watchdog expires.',
+            why: 'If nothing executes, nothing feeds the watchdog, and a watchdog with its own independent clock expires.',
           },
         ],
       },
@@ -1606,15 +1606,15 @@ In designs for competitions such as MITRE's eCTF, keep the security-relevant sta
           {
             t: 'Fail the send immediately and apply a policy: count the drop, or overwrite/coalesce.',
             ok: true,
-            why: 'An ISR cannot wait. `xQueueSendFromISR` returns an error on a full queue and the handler must decide what loss is acceptable: count the drop, overwrite, or coalesce.',
+            why: "An ISR can't wait. `xQueueSendFromISR` returns an error on a full queue, and the handler then has to decide what loss is acceptable: count the drop, overwrite, or coalesce.",
           },
           {
             t: 'Wait inside the handler until the task has made room in the queue.',
-            why: 'Interrupt handlers cannot block; there is no task context to suspend.',
+            why: "Interrupt handlers can't block, because there's no task context to suspend.",
           },
           {
             t: 'Call `xQueueReset` to empty the queue, so that the newest item always fits.',
-            why: 'That discards everything pending, including data the consumer was about to use, and is not a considered overflow policy.',
+            why: "That throws away everything pending, including data the consumer was about to use. It isn't a considered overflow policy.",
           },
         ],
       },

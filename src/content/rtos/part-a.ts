@@ -1294,15 +1294,15 @@ The firmware has been running on an ESP32-C3 for months. It's now being moved to
           {
             t: 'Freeing the stack and TCB of tasks that have deleted themselves.',
             ok: true,
-            why: 'A task cannot free the stack it is currently running on, so the kernel leaves that clean-up to idle. Many ports also use the idle task to enter low-power sleep.',
+            why: "A task can't free the stack it is currently running on, so the kernel leaves that clean-up to idle. Many ports also use the idle task to enter low-power sleep.",
           },
           {
             t: 'Running the tick interrupt handler, which is why it must never be starved.',
-            why: 'The tick is a hardware timer interrupt and runs regardless of which task is current.',
+            why: 'The tick is a hardware timer interrupt. It runs whichever task happens to be current.',
           },
           {
             t: 'Choosing which task runs next whenever the current one blocks or yields.',
-            why: 'Scheduling decisions are made inside kernel calls and interrupts, not by a task.',
+            why: 'Scheduling decisions are made inside kernel calls and interrupts. No task makes them.',
           },
         ],
       },

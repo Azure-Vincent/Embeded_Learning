@@ -4037,18 +4037,27 @@ If you see \`0x58\`, your board carries a BMP280. Temperature and pressure work 
     .device_address  = 0xEC,
     .scl_speed_hz    = 100000,
 };`,
-          hints: ['A 7-bit address cannot be larger than 0x7F.', 'Write 0xEC in binary and drop the last bit.'],
+          hints: [
+            "A 7-bit address can't be larger than 0x7F. Is this one?",
+            'Write 0xEC in binary and drop the last bit. What number is left?',
+          ],
           answer: { type: 'text', accept: ['8.?bit', 'shift', '0x76', 'r/?w'], nudge: 'Relate 0xEC to 0x76.' },
-          solution: `\`0xEC\` is the **8-bit form** of the address: 0x76 shifted left one place with the R/W bit (0 = write) in bit 0. Some datasheets and libraries quote addresses that way ("write address 0xEC, read address 0xED"). ESP-IDF, like most APIs, wants the 7-bit address 0x76 and adds the R/W bit itself. Whenever an address is above 0x7F, it is in 8-bit form: shift it right by one.`,
+          solution: `\`0xEC\` is the **8-bit form** of the address. It's 0x76 shifted left one place, with the R/W bit (0 = write) in bit 0. You saw exactly this byte on the bus in the prediction above.
+
+Some datasheets and libraries quote addresses that way ("write address 0xEC, read address 0xED"). ESP-IDF, like most APIs, wants the 7-bit address 0x76 and adds the R/W bit itself. So with 0xEC the driver sends an address no device has, and gets a NACK.
+
+A quick test you can always apply: an address above 0x7F is in 8-bit form. Shift it right by one.`,
         },
       ],
     },
     {
       title: 'Turn the register map into code',
       blocks: [
-        `Now build the driver's foundation. From the *Memory map* and *Register description* sections, write a \`#define\` for each register you will use and for each bit field, and two functions: \`reg_read(reg, buf, len)\` and \`reg_write(reg, value)\`. Compare with the constants at the top of the complete program in step 6 only after you have tried.
+        `You've read one register. Now build the foundation the whole driver will stand on.
 
-Then answer from the datasheet, in your notebook:
+Work from the *Memory map* and *Register description* sections of the datasheet. Write a \`#define\` for each register you'll use and for each bit field. Then write two functions: \`reg_read(reg, buf, len)\` and \`reg_write(reg, value)\`. Try this yourself first, and only afterwards compare with the constants at the top of the complete program in step 6.
+
+Then answer these three questions from the datasheet, in your notebook:
 
 1. What mode is the sensor in after power-up or reset, and does it measure anything in that mode?
 2. Which register holds the mode bits, and what value starts a single ("forced") measurement?

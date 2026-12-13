@@ -440,7 +440,7 @@ const troubleshooting: TroubleshootingEntry[] = [
     symptom: 'SPI: values nearly right, shifted by one bit (0x42 read as 0x84 or 0x21)',
     area: 'SPI',
     causes:
-      'A one-bit shift comes from sampling on the wrong edge. Either the clock mode (CPHA) is wrong, or the clock is too fast, so that MISO is sampled before it is valid.',
+      'There are two candidates. Either the clock mode (CPHA) is wrong, or the clock is too fast, so that MISO is sampled before it is valid.',
     fix: 'Re-read the timing diagram for the clock idle level and the sampling edge. Try the other CPHA. Then lower the clock: if the error disappears at low speed, the problem is timing and the mode was right.',
   },
   {
@@ -571,14 +571,14 @@ const refs: Reference[] = [
     org: 'sigrok',
     title: 'sigrok wiki: protocol decoders',
     url: 'https://sigrok.org/wiki/Protocol_decoders',
-    note: 'List of decoders usable in PulseView and sigrok-cli. URL not load-tested from this environment.',
+    note: 'The list of decoders you can use in PulseView and sigrok-cli. URL not load-tested from this environment.',
   },
   { org: 'sigrok', title: 'PulseView (source repository)', url: 'https://github.com/sigrokproject/pulseview' },
   {
     org: 'IETF',
     title: 'RFC 1055: A nonstandard for transmission of IP datagrams over serial lines: SLIP',
     url: 'https://www.rfc-editor.org/rfc/rfc1055',
-    note: 'The original description of SLIP framing. URL not load-tested from this environment.',
+    note: 'This is the original description of SLIP framing. URL not load-tested from this environment.',
   },
 ];
 

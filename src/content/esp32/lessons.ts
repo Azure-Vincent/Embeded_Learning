@@ -5534,15 +5534,15 @@ There's no universal answer here. The point of the exercise is to see that the c
         {
           t: 'Anyone who can intercept the connection can impersonate the server',
           ok: true,
-          why: 'Encryption without authentication protects the data only from passive observers, not from an active attacker who terminates the TLS session.',
+          why: `Encryption without authentication protects the data only from passive observers. It doesn't stop an active attacker who terminates the TLS session.`,
         },
         {
           t: 'None; the traffic is still encrypted, so nobody else can read it',
-          why: 'It is encrypted to whoever answered. Without verification the device cannot know that this is the intended server.',
+          why: `It's encrypted to whoever answered. Without verification the device can't know who that is.`,
         },
         {
           t: 'Only that the connection is slower, as the handshake is repeated',
-          why: 'Skipping verification saves a little time. The cost is the loss of server authentication.',
+          why: `Skipping verification saves a little time, if anything. Think about what the check was there to establish.`,
         },
       ],
     },
@@ -5553,15 +5553,15 @@ There's no universal answer here. The point of the exercise is to see that the c
         {
           t: 'Handlers share one event loop task, so a slow one delays every other event',
           ok: true,
-          why: 'Events are dispatched one after another. A handler that blocks for seconds stalls disconnect and IP events behind it.',
+          why: `Events are dispatched one after another. A handler that blocks for seconds stalls the disconnect and IP events behind it.`,
         },
         {
           t: 'Handlers run in interrupt context, where any blocking call crashes the system',
-          why: 'Default event loop handlers run in a task and may call ordinary APIs. The limitation is that they share one task.',
+          why: `Handlers on the default event loop run in a task and may call ordinary APIs, so this isn't interrupt context.`,
         },
         {
           t: 'Handlers have no access to global variables or to the heap',
-          why: 'They are ordinary C functions with normal access to program state.',
+          why: `They're ordinary C functions with normal access to program state.`,
         },
       ],
     },

@@ -946,19 +946,25 @@ Now turn round and look at the same three paths as the person who has to protect
 | Factory reset / mass erase | Decide whether it is allowed and what it wipes | **MSPM0L2228**: mass erase and factory reset can each be enabled, password-protected (128-bit passwords) or disabled in NONMAIN. This matters for more than erasing: an SWD mass erase or factory reset overrides static flash write protection unless those commands are password-protected or disabled (TRM SLAU847F, sections 1.4.2.2 and 1.4.2.3) |
 | Everything else | Assume a determined attacker eventually reads one device | Per-device keys, so one extraction does not break every unit; no global secret in firmware |
 
-Many of these settings are **one-way**. An eFuse cannot be un-burned, and a NONMAIN configuration that disables both debug and the bootloader with no recovery path leaves a board that can never be reprogrammed. Practise on a board you are prepared to lose, and keep a written record of what was set.`,
+Before you set any of these, know that many of them are **one-way**. An eFuse cannot be un-burned. A NONMAIN configuration that disables both debug and the bootloader, with no recovery path, leaves a board that can never be reprogrammed.
+
+Practise on a board you are prepared to lose, and keep a written record of what was set.`,
       {
         t: 'callout',
         kind: 'decision',
         title: 'Why not rely on the lock alone?',
-        md: `Readout protection is a check performed by hardware and boot code, and checks can sometimes be glitched or have implementation flaws; several chip families have had published bypasses. So a sound design layers: lock the ports, encrypt stored secrets, authenticate what boots, and give each device its own keys so that the worst case is one compromised unit. The security section covers fault injection and how to make checks harder to skip.`,
+        md: `Readout protection is a check, performed by hardware and boot code. Checks can sometimes be glitched, and they can have implementation flaws. Several chip families have had published bypasses.
+
+So a sound design uses layers. Lock the ports, encrypt stored secrets, authenticate what boots, and give each device its own keys. With all of those in place, the worst case is one compromised unit.
+
+The security section covers fault injection and how to make checks harder to skip.`,
       },
       {
         t: 'widget',
         name: 'firmware-inspector',
         props: { image: 'lockbox' },
         caption:
-          'lockbox.bin is a raw dump with no ELF and no symbols, as if read from a device. For this lesson open the Strings view and do the credential task: what does one read-out give away? The load-address task uses the vector-table method of the next lesson; come back to it then.',
+          'lockbox.bin is a raw dump with no ELF and no symbols, as if you had read it from a device. For this lesson, open the Strings view and do the credential task: what does one read-out give away? The load-address task uses the vector-table method from the next lesson, so come back to it then.',
       },
       {
         t: 'exercise',

@@ -359,19 +359,19 @@ The 2025 eCTF flasher works this way in spirit: it sends 16-byte blocks through 
         {
           t: 'Each index has exactly one writer, and reading or writing it is a single instruction',
           ok: true,
-          why: 'With one writer per variable there is no read-modify-write sequence that the other side can corrupt, and single-instruction access means no half-updated value is ever visible.',
+          why: "With one writer per variable, there's no read-modify-write sequence that the other side can corrupt. And because each access is a single instruction, a half-updated value is never visible.",
         },
         {
           t: 'Because the indices are declared `volatile`, which makes each read-modify-write of them atomic',
-          why: '`volatile` only forces the compiler to perform each access; it does nothing to stop an interrupt arriving between a read and the following write.',
+          why: '`volatile` only forces the compiler to perform each access. It does nothing to stop an interrupt arriving between a read and the write that follows it.',
         },
         {
           t: 'Because the CPU automatically holds interrupts off while main-loop code is touching the buffer',
-          why: 'They are not: an enabled interrupt can pre-empt the main loop between any two instructions, which is the whole reason the question arises.',
+          why: "It doesn't. An enabled interrupt can pre-empt the main loop between any two instructions, and that's the whole reason the question comes up.",
         },
         {
           t: 'Because the array is `static`, so only one context can reach it at a time',
-          why: 'Storage class decides where the array lives and who can name it, not whether two contexts can safely update shared indices.',
+          why: "Storage class decides where the array lives and who can name it. It doesn't decide whether two contexts can safely update shared indices.",
         },
       ],
     },

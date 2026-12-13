@@ -1345,7 +1345,7 @@ A project-local file must be explicitly allowed (GDB prints the line to add to y
         lang: 'text',
         status: 'reviewed',
         caption:
-          'A project .gdbinit for a Cortex-M target behind OpenOCD. Start it with `arm-none-eabi-gdb build/firmware.elf`.',
+          'A project .gdbinit for a Cortex-M target behind OpenOCD. To use it, start GDB with `arm-none-eabi-gdb build/firmware.elf`.',
         code: String.raw`set confirm off
 set pagination off
 target extended-remote :3333
@@ -1353,14 +1353,14 @@ monitor reset halt
 tbreak main
 continue`,
         explain: [
-          { lines: '3', md: 'Connects to OpenOCD, which must already be running in another terminal.' },
+          { lines: '3', md: 'This connects to OpenOCD, which must already be running in another terminal.' },
           {
             lines: '4',
-            md: 'Resets the chip through OpenOCD and halts at the reset vector, so every session starts from the same state.',
+            md: 'This resets the chip through OpenOCD and halts it at the reset vector, so every session starts from the same state.',
           },
           {
             lines: '5-6',
-            md: 'A temporary breakpoint at `main`, then run. The startup code copies `.data` and clears `.bss` on the way, so globals are valid when you arrive.',
+            md: 'These set a temporary breakpoint at `main` and then run to it. On the way, the startup code copies `.data` and clears `.bss`, so your globals are valid by the time you arrive.',
           },
         ],
       },

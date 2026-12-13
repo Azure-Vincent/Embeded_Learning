@@ -1092,13 +1092,18 @@ When you're in doubt, I'd start with a queue of small structs. It's the least su
         prompt:
           'Queue sizing. A producer generates 200 items/s during bursts lasting at most 0.5 s; between bursts it is idle for at least 2 s. The consumer processes a steady 120 items/s. What is the minimum queue length (in items) that never overflows?',
         hints: [
-          'During a burst the queue fills at (production rate − consumption rate).',
-          'Multiply by the burst length.',
-          'Check that the idle gap is long enough to drain it.',
+          'During a burst, items arrive faster than they leave. The queue fills at (production rate − consumption rate).',
+          'Multiply that net rate by the length of the longest burst.',
+          'Then check that the idle gap is long enough to drain what built up, so that one burst cannot stack on top of the last.',
         ],
         answer: { type: 'number', value: 40, tol: 0, unit: 'items' },
-        solution:
-          'Net fill rate during a burst: 200 − 120 = 80 items/s. Over 0.5 s: **40 items**. Draining 40 items at 120/s takes 0.33 s, well inside the 2 s gap, so bursts do not stack up. Add margin for consumer jitter (say 48 or 64). If each item is a 16-byte struct, 64 items cost 1024 bytes of heap. Note the precondition: the *average* production rate (100 items per 2.5 s = 40/s) must be below the consumption rate, or no finite queue is enough.',
+        solution: `During a burst the queue gains items at the net rate: 200 − 120 = 80 items/s. A burst lasts at most 0.5 s, so the queue reaches 80 × 0.5 = **40 items**.
+
+Next we check that it empties before the next burst. Draining 40 items at 120/s takes 0.33 s, which is well inside the 2 s gap, so bursts don't stack up.
+
+In practice, add margin for consumer jitter (say 48 or 64). If each item is a 16-byte struct, 64 items cost 1024 bytes of heap.
+
+Note the precondition behind all of this. The *average* production rate (100 items per 2.5 s = 40/s) must be below the consumption rate, or no finite queue is enough.`,
       },
 
       {

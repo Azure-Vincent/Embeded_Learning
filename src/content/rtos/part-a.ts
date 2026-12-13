@@ -379,12 +379,12 @@ int main(void) {
             },
           ],
           hints: [
-            'Two questions. What keeps the timer interrupt pending after the handler has run? And how does the loop find out that the handler ran at all?',
-            'The ISR needs exactly two statements: `TIM_STATUS` is write-1-to-clear, and the flag is an ordinary assignment. If `EXPIRED` is not cleared the interrupt stays pending, the ISR runs again as soon as it returns, and you get `paced=no`.',
-            'In the loop: `if (tick_flag) { tick_flag = 0; GPIO_TOGGLE = 1u << 0; ticks++; }`. Five toggles from 0 leave the pin at 1.',
+            'Start with two questions. What keeps the timer interrupt pending after the handler has run? And how does the loop find out that the handler ran at all?',
+            "The ISR needs exactly two statements. `TIM_STATUS` is write-1-to-clear, and the flag is an ordinary assignment. If you don't clear `EXPIRED`, the interrupt stays pending, the ISR runs again as soon as it returns, and you get `paced=no`.",
+            'In the loop you want `if (tick_flag) { tick_flag = 0; GPIO_TOGGLE = 1u << 0; ticks++; }`. Five toggles starting from 0 leave the pin at 1.',
           ],
           explain:
-            'The ISR is two statements long and the loop decides when the work happens. Clearing the flag *before* doing the work matters: if another tick arrives during the work, the flag is set again and the next pass sees it. Clear it after the work and that tick would be erased.',
+            "The ISR is two statements long, and the loop decides when the work happens. It matters that you clear the flag *before* doing the work. If another tick arrives during the work, the flag is set again and the next pass sees it. If you cleared the flag after the work, you'd erase that tick.",
         },
       },
 

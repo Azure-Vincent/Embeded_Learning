@@ -2040,15 +2040,15 @@ The only protection is your own check, or an MPU region covering the low address
           {
             t: 'The stacked PC, at offset 24 in the exception frame',
             ok: true,
-            why: 'The core saves the address of the interrupted instruction as the return address of the exception.',
+            why: "The core saves the address of the interrupted instruction as the exception's return address.",
           },
           {
             t: 'The LR register as seen inside the handler',
-            why: 'Inside the handler LR holds EXC_RETURN, a special code describing how to return, not a code address.',
+            why: "Inside the handler, LR holds EXC_RETURN. That's a special code describing how to return, and it isn't an address in your code.",
           },
           {
             t: 'The stacked R0, the first word of the frame',
-            why: 'R0 is the first argument or scratch register of the interrupted code. It is data, often useful, but not a location in the program.',
+            why: "R0 is the interrupted code's first argument or a scratch register. It's data, and often useful data, but it isn't a location in the program.",
           },
         ],
       },

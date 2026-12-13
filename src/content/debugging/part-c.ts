@@ -1418,7 +1418,7 @@ A **cross-reference** is Ghidra's record of which code refers to a given address
 
 1. **Window → Defined Strings** lists every string with its address.
 2. Double-click one, then use **References → Show References to Address** on it. Each reference is a piece of code that uses the string.
-3. That's the fastest route into unknown firmware. Find the string \`"ACCESS DENIED"\` and jump to the code that prints it. The branch a few lines above is the decision. The other side of that branch is what happens on success, and the condition is the check.
+3. That's the fastest route into unknown firmware. Find the string \`"ACCESS DENIED"\` and jump to the code that prints it. The branch right above it is the decision. The other side of that branch is what happens on success, and the condition is the check.
 4. Rename functions and variables as you come to understand them (\`L\`). The decompiler view updates everywhere. Analysis is the gradual replacement of names like \`FUN_08004084\` with meaningful ones.
 
 For peripheral registers, compare the addresses with the chip's reference manual or its SVD file. Community loaders exist that apply SVD names automatically.`,

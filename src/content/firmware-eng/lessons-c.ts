@@ -983,7 +983,8 @@ _sdata = 0x20000000   _edata = 0x20000008   _sidata = 0x10000098
 3. At every reset the startup loop copies \`_edata − _sdata\` = 8 bytes from \`_sidata\` (flash) to \`_sdata\` (RAM). Only now does a read of \`0x20000000\` return 1234.
 
 For \`.text\` and \`.rodata\` the two addresses are equal. That's why nobody notices there are two until \`.data\` goes wrong.
-- One more thing to recognise: when an image must coexist with a bootloader, the team's \`FLASH\` region doesn't start at the beginning of flash. In the 2024 and 2025 eCTF designs the MITRE bootloader occupied \`0x10000000\` to \`0x1000E000\` and team firmware started at \`0x1000E000\`. In 2026 the team region starts at \`0x00006000\` (docs/FACTS, from each year's \`firmware.ld\`).
+
+There's one more thing to recognise in a linker script. When an image must coexist with a bootloader, the team's \`FLASH\` region doesn't start at the beginning of flash. In the 2024 and 2025 eCTF designs the MITRE bootloader occupied \`0x10000000\` to \`0x1000E000\` and team firmware started at \`0x1000E000\`. In 2026 the team region starts at \`0x00006000\` (docs/FACTS, from each year's \`firmware.ld\`).
 
 TI's own linker uses **linker command files** (\`.cmd\`), which express the same ideas in a different syntax. The MSPM0 SDK ships them per device and compiler.`,
     {

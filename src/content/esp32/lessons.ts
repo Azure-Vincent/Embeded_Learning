@@ -6382,13 +6382,13 @@ const refs: Reference[] = [
     org: 'Espressif',
     title: 'ESP-IDF Programming Guide (stable, ESP32)',
     url: 'https://docs.espressif.com/projects/esp-idf/en/stable/esp32/',
-    note: 'Switch the chip selector at the top left for S3, C3 or C6',
+    note: 'Use the chip selector at the top left to switch to the S3, C3 or C6',
   },
   {
     org: 'Espressif',
     title: 'ESP-IDF source and examples',
     url: 'https://github.com/espressif/esp-idf',
-    note: 'The examples/ directory matches the API of each release tag',
+    note: 'The examples/ directory of each release tag matches the API of that release',
   },
   {
     org: 'Espressif',
@@ -6404,7 +6404,7 @@ const refs: Reference[] = [
     org: 'Espressif',
     title: 'ESP-IDF Migration Guides',
     url: 'https://docs.espressif.com/projects/esp-idf/en/stable/esp32/migration-guides/index.html',
-    note: 'What changed between major versions, per driver',
+    note: 'This lists what changed between major versions, driver by driver',
   },
   {
     org: 'Espressif',
@@ -6526,13 +6526,13 @@ const refs: Reference[] = [
     org: 'Espressif',
     title: 'ESP32 Series Datasheet',
     url: 'https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf',
-    note: 'Pin definitions, strapping pins, electrical and ADC characteristics',
+    note: 'Look here for pin definitions, strapping pins, and the electrical and ADC characteristics',
   },
   {
     org: 'Espressif',
     title: 'ESP32 Technical Reference Manual',
     url: 'https://www.espressif.com/sites/default/files/documentation/esp32_technical_reference_manual_en.pdf',
-    note: 'Register-level description of every peripheral',
+    note: 'This describes every peripheral at register level',
   },
   {
     org: 'Espressif',

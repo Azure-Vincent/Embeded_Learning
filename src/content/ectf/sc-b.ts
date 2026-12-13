@@ -912,8 +912,7 @@ Then estimate what your redesign costs in time per session on a small microcontr
     {
       criterion: 'Security arguments and residual risk',
       points: 10,
-      evidence:
-        'Argument per requirement; jamming, controller extraction and the F6 replacement trade-off stated plainly.',
+      evidence: `An argument for each requirement. Jamming, controller extraction and the F6 replacement trade-off are each stated plainly as risks you accept.`,
     },
   ],
   quiz: [
@@ -923,16 +922,16 @@ Then estimate what your redesign costs in time per session on a small microcontr
       choices: [
         {
           t: 'To hide from an observer of the bus which nodes are communicating.',
-          why: 'Associated data is sent in clear; it is authenticated, not hidden.',
+          why: `Associated data is sent in clear. The AEAD authenticates it, but it doesn't hide it.`,
         },
         {
           t: 'So a valid frame cannot be re-addressed to another device or attributed to another sender.',
           ok: true,
-          why: 'Changing either field invalidates the tag, which ties the frame to one sender, one receiver and one direction.',
+          why: `If anyone changes either field, the tag no longer verifies. That ties the frame to one sender, one receiver and one direction.`,
         },
         {
           t: 'Because an AEAD refuses to encrypt unless some associated data is supplied.',
-          why: 'Associated data is optional in an AEAD. It is used here for a specific protocol property.',
+          why: `Associated data is optional in an AEAD, so nothing forces you to supply it. It's used here to get a specific protocol property.`,
         },
       ],
     },

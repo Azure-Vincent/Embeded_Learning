@@ -860,19 +860,21 @@ A plan like this only holds if you keep to three rules:
       choices: [
         {
           t: 'Adopt it: a stronger mechanism is worth having even without time to review it.',
-          why: 'A new protocol brings new code at a trust boundary and no review history. Whether it is more secure in practice depends on an implementation that does not yet exist.',
+          why: `A new protocol brings new code at a trust boundary, and no review history. Whether it's more secure in practice depends on an implementation that doesn't exist yet.`,
         },
         {
           t: 'Keep the tested scheme unless the proposal fixes a specific finding.',
           ok: true,
-          why: 'The existing design is demonstrated; the replacement is not. A change this late is justified only by an identified failure, with the test that shows it.',
+          why: `The existing design has been demonstrated, and the replacement hasn't. A change this late is justified only by an identified failure, with the test that shows it.`,
         },
         {
           t: 'Implement both and select one with a build flag on the last day.',
-          why: 'That doubles the code at the trust boundary and creates a configuration that may never be tested as delivered.',
+          why: `That doubles the code at the trust boundary. It also creates a configuration that may never be tested in the form you deliver.`,
         },
       ],
-      reveal: `Ask the review question: *which requirement does the current design fail, and what test shows it?* If there is an answer, it is a finding and gets fixed. If there is none, the proposal is a preference, and it goes in the notes for next time.`,
+      reveal: `You already have a tool for this from lesson 5. Ask the review question: *which requirement does the current design fail, and what test shows it?*
+
+If there's an answer, it's a finding and it gets fixed. If there's none, the proposal is a preference, and it goes in the notes for next time.`,
     },
     {
       t: 'callout',

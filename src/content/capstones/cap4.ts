@@ -267,34 +267,37 @@ Then run the **mutation check**, which tests your tests. Temporarily disable eac
   ],
   troubleshooting: [
     {
-      symptom: 'Valid images are rejected on the device but verify on the host',
+      symptom: 'Valid images are rejected on the device, but verify on the host',
       cause:
-        'Host and device hash different bytes (padding, header included or not) or disagree on signature encoding (raw r||s versus DER) or byte order.',
-      fix: 'Print the digest on both sides for the same package; once digests match, compare the signature format each library expects.',
+        'The host and the device are not checking the same thing. Either they hash different bytes (padding, or the header included on one side and not the other), or they disagree on the signature encoding (raw r||s versus DER) or on byte order.',
+      fix: 'Print the digest on both sides for the same package. Once the digests match, compare the signature format that each library expects.',
     },
     {
-      symptom: 'Tampered image is accepted',
+      symptom: 'A tampered image is accepted',
       cause:
-        'Return value misread, digest computed over the wrong region, or the boot partition switched before the check.',
-      fix: 'Unit-test the verifier on the host with the tampered package and step through; inspect the order of calls in the update path.',
+        'One of three things: the return value is being misread, the digest is computed over the wrong region, or the boot partition is switched before the check runs.',
+      fix: 'Unit-test the verifier on the host with the tampered package and step through it. Then inspect the order of the calls in the update path.',
     },
     {
-      symptom: 'Device will not boot after an interrupted update',
+      symptom: `The device won't boot after an interrupted update`,
       cause: 'The boot selection was changed before the image was complete and verified.',
       fix: 'Switch the boot partition only as the final step, and add test T7 to the automated set.',
     },
     {
-      symptom: 'Rollback test passes once, then old images are accepted after a factory reset or config wipe',
+      symptom:
+        'The rollback test passes once, but old images are accepted after a factory reset or a config wipe',
       cause: 'The minimum version is stored inside the region that the wipe erases.',
-      fix: 'Store it separately and treat a missing value as "reject", not as zero.',
+      fix: 'Store it separately, and treat a missing value as "reject", not as zero.',
     },
     {
       symptom: 'Signature verification overflows a task stack',
-      cause: 'Public-key operations in mbedTLS need far more stack than typical tasks have.',
-      fix: 'Measure the high-water mark of the verifying task and size its stack from the measurement.',
+      cause: 'Public-key operations in mbedTLS need far more stack than a typical task has.',
+      fix: 'Measure the high-water mark of the task that does the verifying, and size its stack from that measurement.',
     },
   ],
-  challenge: `Write a one-page residual-risk statement: the three strongest attacks your design does **not** stop (for example reading the MAC key out of unencrypted flash, a debugger attached to the running device, a fault injected at the signature branch), what each would require of an attacker, and the platform feature or design change that would address it. Implement one of them on your own board if it is reversible.`,
+  challenge: `Write a one-page residual-risk statement. It covers the three strongest attacks your design does **not** stop. Examples are reading the MAC key out of unencrypted flash, a debugger attached to the running device, and a fault injected at the signature branch.
+
+For each attack, say what it would require of an attacker, and name the platform feature or design change that would address it. Then implement one of those fixes on your own board, if it is reversible.`,
   quiz: [
     {
       q: 'Why does the device hold a public key and not a shared secret for update verification?',

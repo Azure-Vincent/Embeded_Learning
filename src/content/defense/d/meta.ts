@@ -77,15 +77,15 @@ export const glossary: GlossaryTerm[] = [
   },
   {
     term: 'Version pinning',
-    def: 'Fixing a build input to one immutable identity (a full commit hash, or an exact version with a recorded digest) so that the input changes only when someone changes the repository. A branch name is not a pin.',
+    def: "Fixing a build input to one immutable identity (a full commit hash, or an exact version with a recorded digest). The input then changes only when someone changes the repository. A branch name isn't a pin, because a branch moves with every push.",
   },
   {
     term: 'Vendoring',
-    def: 'Committing a copy of third-party source into your own repository or a mirror you control, so that builds do not depend on an upstream server. Local edits to the copy should be kept as separate patches.',
+    def: "Committing a copy of third-party source into your own repository, or into a mirror you control, so that your builds don't depend on an upstream server. If you edit the copy locally, keep those edits as separate patches.",
   },
   {
     term: 'Dual control',
-    def: 'A rule that a sensitive operation, such as a production signature, needs approval from two authorised people. One password known to two people is not dual control.',
+    def: "A rule that a sensitive operation, such as a production signature, needs approval from two authorised people. One password that two people know isn't dual control, because either of them can act alone.",
   },
   {
     term: 'CVSS',

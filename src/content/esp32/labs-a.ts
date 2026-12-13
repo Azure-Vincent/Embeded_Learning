@@ -2654,11 +2654,11 @@ ledc_update_duty(PWM_MODE, MOTOR_CHANNEL);`,
         {
           t: 'It goes to about 25 %; the 50 % value is never output',
           ok: true,
-          why: 'Each set call overwrites the pending value. Only the update call loads a value into the hardware, and by then the pending value is 256 of 1023.',
+          why: 'Each set call overwrites the value that is waiting. Only the update call loads a value into the hardware, and by then the waiting value is 256 of 1023.',
         },
         {
           t: 'It runs briefly at 50 % and then settles at 25 %',
-          why: 'A stored duty value has no effect on the output until the update call, and by then the first value has been overwritten.',
+          why: 'A stored duty value has no effect on the output until the update call. By the time that call runs, the first value has been overwritten.',
         },
         {
           t: 'It keeps its previous speed, because the two sets cancel out',
@@ -2673,15 +2673,15 @@ ledc_update_duty(PWM_MODE, MOTOR_CHANNEL);`,
         {
           t: 'Resolution drops to 8 bits, and the MOSFET runs hotter because switching losses rise',
           ok: true,
-          why: '80 MHz / 300 kHz ≈ 266 ticks, so 8 bits at most. The gate, charged through 220 Ω from a GPIO, takes a fixed time to switch; at 300 kHz that time is a significant part of the 3.3 µs period.',
+          why: "80 MHz / 300 kHz ≈ 266 ticks per period, so you get 8 bits at most. The heat comes from the gate. Charged through 220 Ω from a GPIO, it takes a fixed time to switch, and at 300 kHz that time is a significant part of the 3.3 µs period.",
         },
         {
           t: 'The motor spins proportionally faster, because it gets fifteen times as many pulses',
-          why: 'Speed follows the average voltage, which is set by duty, not by how often the switching repeats.',
+          why: 'Speed follows the average voltage, and the duty sets that. How often the switching repeats has no part in it.',
         },
         {
           t: 'Nothing changes except that the whine moves further above the range of hearing',
-          why: 'It is already inaudible at 20 kHz. Going higher has costs in resolution and switching loss.',
+          why: "You already can't hear it at 20 kHz. Going higher has costs of its own.",
         },
       ],
     },
@@ -2692,15 +2692,15 @@ ledc_update_duty(PWM_MODE, MOTOR_CHANNEL);`,
         {
           t: 'About 72 mW',
           ok: true,
-          why: 'P = I² × R = 1.2² × 0.05 = 0.072 W. That is why a fully-on MOSFET stays cool, and why a partly-on one, with a much larger effective resistance, does not.',
+          why: "P = I² × R = 1.2² × 0.05 = 0.072 W. That's why a MOSFET that is fully on stays cool. A partly-on one has a much larger effective resistance, and it doesn't stay cool.",
         },
         {
           t: 'About 7.2 W',
-          why: 'That is 1.2 A × 6 V, the power drawn from the supply. Nearly all of it is dissipated in the motor, not in the switch.',
+          why: "That's 1.2 A × 6 V, which is the power drawn from the supply. Nearly all of that is dissipated in the motor, and very little of it in the switch.",
         },
         {
           t: 'About 60 mW',
-          why: 'That is I × R, which is the voltage drop in volts (0.06 V), not a power. Multiply by the current once more.',
+          why: "That's I × R, which gives the voltage drop (0.06 V). A voltage isn't a power yet. Multiply by the current once more.",
         },
       ],
     },
@@ -2920,15 +2920,15 @@ const p4: Lab = {
   kind: 'Project',
   minutes: 180,
   summary:
-    'Measure temperature with an analog sensor on the ADC: look at the raw noise, average it, calibrate it into millivolts, convert to degrees, and check the result against a multimeter.',
+    "You'll measure temperature with an analog sensor on the ADC. You look at the raw noise, average it, calibrate the result into millivolts, convert that to degrees, and check the answer against a multimeter.",
   skills: ['esp-pa-adc-measure'],
   objectives: [
-    'Explain what an ADC conversion result means in terms of reference voltage, resolution and attenuation.',
-    'Configure the ESP-IDF oneshot ADC driver and the calibration scheme your chip supports.',
-    'Measure the noise of a real ADC input and reduce it by averaging, knowing what averaging costs.',
+    'Explain what an ADC conversion result means, in terms of reference voltage, resolution and attenuation.',
+    'Configure the ESP-IDF oneshot ADC driver and whichever calibration scheme your chip supports.',
+    'Measure the noise of a real ADC input and reduce it by averaging, knowing what the averaging costs you.',
     'Convert a voltage to a temperature for a linear sensor (TMP36) and for a thermistor divider.',
-    'Validate a measurement chain stage by stage against an independent instrument.',
-    'Describe how single-wire digital temperature sensors differ and when to choose one.',
+    'Validate a measurement chain one stage at a time against an independent instrument.',
+    'Describe how single-wire digital temperature sensors differ, and say when you would choose one.',
   ],
   hardware: [
     'ESP32 DevKit and breadboard.',
@@ -2942,38 +2942,55 @@ const p4: Lab = {
   background: [
     `## What the ADC gives you
 
-An analog-to-digital converter compares the pin voltage with a reference and returns an integer. A 12-bit ADC returns 0–4095. In an ideal converter, \`code = V_in / V_fullscale × 4095\`. The ESP32's converter is not ideal in three ways that this project deals with:
+So far every pin has been a 0 or a 1. A temperature sensor gives you a voltage that can be anywhere in between, and to read it you need an **analog-to-digital converter** (ADC). It compares the pin voltage with a reference voltage and returns an integer.
 
-- **Range.** The ADC's own reference is 1100 mV by design. To measure higher voltages an input **attenuator** is switched in. The attenuation setting (0, 2.5, 6 or 12 dB) selects the usable input range. For the original ESP32 the datasheet (v5.3, Table 4-4) gives these *effective measurement ranges*: 100–950 mV at 0 dB, 100–1250 mV at 2.5 dB, 150–1750 mV at 6 dB and 150–2450 mV at 12 dB. So even the widest setting does not reach the top 850 mV of a 3.3 V signal, and no setting is accurate in the bottom 100–150 mV. Other chips have other ranges; the ESP-IDF ADC calibration documentation lists them.
-- **Chip-to-chip variation.** The reference differs between individual chips. Espressif measures it at the factory and stores correction data in eFuse. The **calibration** driver (\`adc_cali\`) uses that data to turn a raw code into millivolts. The original ESP32 uses a "line fitting" scheme; the S3 and C3 use "curve fitting". The code below selects whichever exists.
-- **Noise.** Successive conversions of a steady voltage differ by several counts, more when the radio is active. You will measure this.`,
+A 12-bit ADC returns a number from 0 to 4095, which we call the **code** or the **count**. In an ideal converter, \`code = V_in / V_fullscale × 4095\`.
+
+The ESP32's converter falls short of that ideal in three ways, and this project deals with each of them:
+
+- **Range.** The ADC's own reference is 1100 mV by design. To measure higher voltages, an input **attenuator** is switched in, which scales the signal down before it's converted. The attenuation setting (0, 2.5, 6 or 12 dB) selects the usable input range. For the original ESP32 the datasheet (v5.3, Table 4-4) gives these *effective measurement ranges*: 100 to 950 mV at 0 dB, 100 to 1250 mV at 2.5 dB, 150 to 1750 mV at 6 dB and 150 to 2450 mV at 12 dB. Look at what that means: even the widest setting doesn't reach the top 850 mV of a 3.3 V signal, and no setting is accurate in the bottom 100 to 150 mV. Other chips have other ranges, and the ESP-IDF ADC calibration documentation lists them.
+- **Chip-to-chip variation.** The reference differs from one individual chip to the next. Espressif measures it at the factory and stores correction data in **eFuse** (one-time-programmable memory inside the chip). The **calibration** driver (\`adc_cali\`) uses that data to turn a raw code into millivolts. The original ESP32 uses a "line fitting" scheme, and the S3 and C3 use "curve fitting". The code below selects whichever one exists.
+- **Noise.** Convert a steady voltage several times in a row and the results differ by several counts, and by more when the radio is active. You'll measure this yourself.`,
     {
       t: 'widget',
       name: 'adc-lab',
       props: { bits: 12, vref: 3.3 },
-      caption: 'Quantisation in an ideal ADC: how a voltage becomes a code, and how big one step is.',
+      caption:
+        'This shows quantisation in an ideal ADC: how a voltage becomes a code, and how big one step is.',
     },
     `## Two kinds of analog temperature sensor
 
-A **TMP36** is an integrated circuit that outputs a voltage proportional to temperature: 500 mV at 0 °C plus 10 mV per degree (750 mV at 25 °C). The conversion is one subtraction. Confirm the scale factor, the offset and the accuracy in the specifications table of the Analog Devices TMP35/TMP36/TMP37 datasheet, and the pin order in its pin-configuration drawing, before you rely on them.
+A **TMP36** is an integrated circuit whose output voltage rises in a straight line with temperature: 500 mV at 0 °C, plus 10 mV per degree. At 25 °C, for example, that's 750 mV. Turning the voltage back into a temperature takes one subtraction.
 
-A **thermistor** is a resistor whose value falls steeply as temperature rises (NTC). You put it in a voltage divider and measure the junction. It is cheap and sensitive but non-linear: you convert with the B-parameter equation, \`1/T = 1/T₀ + ln(R/R₀)/B\`, with T in kelvin.`,
+Before you rely on those figures, confirm them. The scale factor, the offset and the accuracy are in the specifications table of the Analog Devices TMP35/TMP36/TMP37 datasheet, and the pin order is in its pin-configuration drawing.
+
+A **thermistor** is a resistor whose value changes steeply with temperature. The kind used here is an **NTC** (negative temperature coefficient), which means its resistance falls as the temperature rises. You put it in a voltage divider and measure the voltage at the junction.
+
+A thermistor is cheap and sensitive, but it's non-linear, so the conversion is harder. You use the B-parameter equation, \`1/T = 1/T₀ + ln(R/R₀)/B\`, with T in kelvin.`,
     {
       t: 'callout',
       kind: 'decision',
-      md: `**Why GPIO34?** It belongs to ADC1. On the original ESP32, ADC2 is shared with Wi-Fi, so ADC2 pins stop being usable for measurements when Wi-Fi is on; use ADC1 for anything you will keep. GPIO34 is also input-only, which is no loss for an analog input and removes the chance of driving the sensor by mistake. On an ESP32-S3 or C3, choose a pin from the ADC1 list in the chip's datasheet; the code finds the channel from the GPIO number with \`adc_oneshot_io_to_channel\`, so only the \`#define\` changes.`,
+      md: `**Why GPIO34?** There are two reasons.
+
+First, it belongs to ADC1. On the original ESP32, ADC2 is shared with Wi-Fi, so ADC2 pins stop being usable for measurements when Wi-Fi is on. Use ADC1 for anything you intend to keep.
+
+Second, GPIO34 is input-only. That's no loss for an analog input, and it removes the chance of driving the sensor by mistake.
+
+On an ESP32-S3 or C3, choose a pin from the ADC1 list in the chip's datasheet. The code finds the channel from the GPIO number with \`adc_oneshot_io_to_channel\`, so only the \`#define\` changes.`,
     },
     {
       t: 'callout',
       kind: 'warn',
-      md: `Never apply more than the 3.3 V supply to an ADC pin. A sensor or divider powered from 5 V can exceed it. Check the pin's absolute maximum in the datasheet. ${CURRENT_NOTE}`,
+      md: `Never apply more than the 3.3 V supply to an ADC pin. A sensor or divider powered from 5 V can exceed it. Check the pin's absolute maximum in the datasheet.
+
+${CURRENT_NOTE}`,
     },
   ],
   diagram: [
     {
       t: 'ascii',
       caption:
-        'Wiring, variant A (TMP36). Check the pin order against the datasheet drawing: it is given looking at the flat face with the leads down, and getting it backwards makes the part very hot.',
+        'The wiring for variant A (TMP36). Check the pin order against the datasheet drawing. The drawing shows the part looking at the flat face with the leads down, and getting it backwards makes the part very hot.',
       text: String.raw`
 From                         To                       Why
 ---------------------------  -----------------------  ----------------------------------------
@@ -2992,40 +3009,50 @@ NTC lead B                   DevKit GND               bottom of the divider
       t: 'figure',
       svg: P4_FIG,
       caption:
-        'Left: the TMP36 drives GPIO34 directly. Right: the thermistor alternative, a divider whose junction voltage falls as temperature rises.',
+        'On the left, the TMP36 drives GPIO34 directly. On the right is the thermistor alternative: a divider whose junction voltage falls as the temperature rises.',
     },
     {
       t: 'widget',
       name: 'voltage-divider',
       props: { vin: 3.3, r1: 10000, r2: 10000 },
       caption:
-        'The thermistor is R2. Lower it (hotter) and raise it (colder) and watch the junction voltage and the ADC reading.',
+        'Here the thermistor is R2. Lower it (as if it were hotter) and raise it (colder), and watch the junction voltage and the ADC reading.',
     },
   ],
   steps: [
     {
       title: 'Check the sensor with a multimeter before any code',
       blocks: [
-        `Wire variant A with the Vout wire **not yet** connected to GPIO34. Power the board. Measure DC volts from TMP36 Vout to GND.`,
+        `As in the earlier projects, check the hardware before any code is involved. Wire variant A with the Vout wire **not yet** connected to GPIO34. Power the board, and measure DC volts from TMP36 Vout to GND.`,
         {
           t: 'exercise',
           prompt: 'The room is at 22 °C. What voltage should the multimeter show on Vout, in mV?',
           hints: [
-            'Which two numbers describe a linear sensor: where it starts, and how fast it rises?',
-            '500 mV at 0 °C, plus 10 mV for each degree.',
+            'Two numbers describe a linear sensor: where it starts, and how fast it rises. What are they for this sensor?',
+            'The sensor gives 500 mV at 0 °C, plus 10 mV for each degree above that.',
           ],
           answer: { type: 'number', value: 720, tol: 5, unit: 'mV' },
-          solution: `500 + 22 × 10 = **720 mV**. Allow for the sensor's stated accuracy and your meter's: anything from roughly 700 to 740 mV is believable. Pinch the sensor between two fingers and the reading should climb towards 0.8 V over half a minute.`,
+          solution: `Start from the 500 mV offset and add 10 mV for each of the 22 degrees: 500 + 22 × 10 = **720 mV**.
+
+Don't expect exactly that on the meter. Allow for the sensor's stated accuracy and your meter's, and anything from roughly 700 to 740 mV is believable.
+
+To check that the sensor responds, pinch it between two fingers. The reading should climb towards 0.8 V over half a minute.`,
         },
-        `**You should see** a voltage between about 0.68 and 0.78 V at ordinary room temperatures, rising when you warm the sensor. Write it down: this number is the reference for everything the firmware reports. Then connect Vout to GPIO34.`,
+        `**You should see** a voltage between about 0.68 and 0.78 V at ordinary room temperatures, and it should rise when you warm the sensor.
+
+Write the number down. It's the reference for everything the firmware reports from here on. Then connect Vout to GPIO34.`,
         {
           t: 'exercise',
           prompt: `**Debugging exercise A.** On another bench, Vout reads far above the expected 0.7 V and the sensor is too hot to touch a few seconds after power-up. What has happened and what should you do first?`,
           hints: [
-            'A healthy TMP36 draws microamps and cannot heat itself noticeably.',
-            'The part is symmetrical-looking: which pins could be exchanged?',
+            "A healthy TMP36 draws microamps, and that can't heat it noticeably. So where is the current coming from?",
+            'The part looks nearly symmetrical. Which two pins could have been exchanged?',
           ],
-          solution: `The sensor is inserted **backwards**, so +Vs and GND are swapped and the chip conducts heavily through its internal protection structures. Remove power immediately. Let it cool, refit it using the datasheet's pin drawing, and re-check the 0.7 V reading. A part that has been reversed may survive but can no longer be trusted for accuracy; mark it.`,
+          solution: `The sensor is in **backwards**. That swaps +Vs and GND, and the chip conducts heavily through its internal protection structures. The heat comes from that current.
+
+The first thing to do is remove power, immediately. Then let the part cool, refit it using the datasheet's pin drawing, and re-check the 0.7 V reading.
+
+A part that has been reversed may survive, but you can no longer trust its accuracy. Mark it so that you know which one it is.`,
         },
       ],
     },
@@ -3039,19 +3066,19 @@ NTC lead B                   DevKit GND               bottom of the divider
             {
               t: 'Several counts to a few tens of counts',
               ok: true,
-              why: 'Real converters have noise from the reference, the sampling switch and digital activity on the chip. A spread of a handful to a few dozen codes at 12 bits is normal for this ADC.',
+              why: 'A real converter picks up noise from its reference, from the sampling switch and from digital activity on the chip. At 12 bits, a spread of a handful to a few dozen codes is normal for this ADC.',
             },
             {
               t: 'Zero: the same voltage always gives the same code',
-              why: 'That is the ideal model in the simulation. A real converter adds random noise of its own to every sample.',
+              why: "That's the ideal model you saw in the simulation. A real converter adds random noise of its own to every sample.",
             },
             {
               t: 'Hundreds of counts, so single readings are useless',
-              why: 'That would indicate a fault such as a floating input or a missing ground. A correctly wired low-impedance source is far quieter.',
+              why: 'A spread that large would point to a fault, such as a floating input or a missing ground. A correctly wired low-impedance source is far quieter.',
             },
           ],
           reveal:
-            'One count at 12 bits and 12 dB attenuation is a little under 1 mV, which for the TMP36 is about 0.1 °C. A spread of 20 counts is therefore a 2 °C jitter in single readings. That is why the next step averages.',
+            "Let's turn the spread into degrees. At 12 bits and 12 dB attenuation, one count is a little under 1 mV, and for the TMP36 that's about 0.1 °C. So a spread of 20 counts is a 2 °C jitter in single readings. That's why the next step averages.",
         },
         {
           t: 'code',
@@ -3060,15 +3087,15 @@ NTC lead B                   DevKit GND               bottom of the divider
           code: P4_RAW,
           caption: 'main/main.c, version 1: raw codes and their spread',
         },
-        `**You should see** a first line naming the ADC unit and channel for your pin (unit 1, channel 6 for GPIO34 on the original ESP32), then once a second something like \`raw min 842  max 861  mean 851  spread 19\`. Your numbers will differ. Record the typical spread.
+        `**You should see** a first line that names the ADC unit and channel for your pin (unit 1, channel 6 for GPIO34 on the original ESP32). After that, once a second, you should see something like \`raw min 842  max 861  mean 851  spread 19\`. Your numbers will differ. Record the typical spread.
 
-Now pull the Vout wire out of GPIO34 and watch. **You should see** the readings wander and the spread grow: a floating ADC input, the analog version of project 2's floating button. Put it back.`,
+Now pull the Vout wire out of GPIO34 and watch. **You should see** the readings wander and the spread grow. This is a floating ADC input, the analog version of the floating button from project 2. Put the wire back.`,
       ],
     },
     {
       title: 'Average, and count the cost',
       blocks: [
-        `The mean of N samples of random noise is quieter than one sample by about √N. Sixty-four samples reduce the jitter roughly eightfold.
+        `How do you get a steady number out of noisy samples? You average them. Random noise is as likely to push a sample up as down, so in a mean much of it cancels. The mean of N samples is quieter than one sample by about √N. With sixty-four samples, the jitter drops roughly eightfold.
 
 Modify version 1 to print the **mean** only, and watch how much it moves from line to line. **You should see** successive means differ by only one or two counts.`,
         {
@@ -3082,13 +3109,21 @@ for (int i = 0; i < 64; i++) {
 }
 int mean = sum / 64;`,
           hints: [
-            'What is the largest value an `int16_t` can hold?',
-            'What is the largest possible sum of 64 samples?',
+            "What's the largest value an `int16_t` can hold?",
+            "Each sample can be as large as 4095. What's the largest possible sum of 64 of them, and does it fit?",
           ],
           answer: { type: 'number', value: 8, tol: 0, unit: 'samples' },
-          solution: `An \`int16_t\` holds at most 32 767. Sixty-four samples of up to 4095 can sum to 262 080, so the accumulator wraps around and the result is garbage. The largest safe count is ⌊32 767 / 4095⌋ = **8** samples. Size an accumulator for the worst case: N × maximum sample. A plain \`int\` (32 bits here) is safe for over half a million 12-bit samples.`,
+          solution: `An \`int16_t\` holds at most 32 767. Sixty-four samples of up to 4095 each can sum to 262 080. That doesn't fit, so the accumulator wraps around and the result is garbage.
+
+The largest safe count is ⌊32 767 / 4095⌋ = **8** samples.
+
+The general rule: size an accumulator for the worst case, which is N × the maximum sample. A plain \`int\` (32 bits here) is safe for over half a million 12-bit samples.`,
         },
-        `Averaging is not free. Each conversion takes time, so 64 of them delay the result and cannot follow a fast-changing signal. Averaging also removes only *random* noise: an offset or a gain error in the converter passes straight through, which is what calibration is for.`,
+        `Averaging has costs, and you should know them before you rely on it.
+
+Each conversion takes time. So 64 of them delay the result, and the average can't follow a signal that changes quickly.
+
+Averaging also removes only *random* noise. An offset or a gain error in the converter is the same in every sample, so it passes straight through the mean. Dealing with those is the job of calibration, which comes next.`,
       ],
     },
     {
@@ -3097,9 +3132,13 @@ int mean = sum / 64;`,
         {
           t: 'predict',
           q: 'Using the naive formula mV = raw × 3300 / 4095 on an original ESP32 at 12 dB attenuation, how will the result compare with your multimeter reading of about 720 mV?',
-          reveal: `It will usually be off by tens of millivolts, and the error is different on every chip. The formula assumes the full-scale voltage is exactly 3.3 V and the response is a straight line through zero, and neither is true for this converter. Tens of millivolts is several degrees for a TMP36. The calibration driver replaces the naive formula with a correction built from factory-measured values stored in that chip's eFuse.`,
+          reveal: `It will usually be off by tens of millivolts, and the error is different on every chip.
+
+The formula makes two assumptions: that the full-scale voltage is exactly 3.3 V, and that the response is a straight line through zero. Neither is true for this converter. And tens of millivolts isn't a small error here, because for a TMP36 it's several degrees.
+
+The calibration driver replaces the naive formula with a correction built from the factory-measured values stored in that chip's eFuse.`,
         },
-        `Add the calibration code. Print both the naive conversion and the calibrated one next to each other for a minute and compare both with the multimeter.`,
+        `Add the calibration code. For a minute, print the naive conversion and the calibrated one next to each other, and compare both with the multimeter.`,
         {
           t: 'code',
           lang: 'c',
@@ -3107,19 +3146,19 @@ int mean = sum / 64;`,
           code: P4_FINAL,
           caption: 'main/main.c, version 2: averaged, calibrated, converted to temperature',
         },
-        `**You should see** lines such as \`722 mV  ->  22.2 C\`. The millivolt figure should now be much closer to your multimeter than the naive one was, typically within a few tens of millivolts. Write down both and the difference.
+        `**You should see** lines such as \`722 mV  ->  22.2 C\`. The millivolt figure should now be much closer to your multimeter than the naive one was, typically within a few tens of millivolts. Write down both figures and the difference between them.
 
-If you see the warning that no calibration is available, the chip has no calibration data in eFuse (possible on very old or unusual modules). On the original ESP32 the line-fitting scheme then needs a \`default_vref\` value in its configuration (the design value is 1100 mV) and returns an error without one; this program then falls back to the rough formula.`,
+What if you see the warning that no calibration is available? Then the chip has no calibration data in eFuse, which is possible on very old or unusual modules. On the original ESP32, the line-fitting scheme then needs a \`default_vref\` value in its configuration (the design value is 1100 mV), and it returns an error without one. When that happens, this program falls back to the rough formula.`,
       ],
     },
     {
       title: 'Validate the whole chain',
       blocks: [
-        `A reading that looks plausible is not a verified measurement. Check each stage separately:
+        `The log now shows a temperature that looks about right. But a reading that looks plausible hasn't been verified yet. The number passes through three stages on its way to the log, so check each stage separately:
 
-1. **Sensor → voltage.** Multimeter on Vout, compared with a room thermometer if you have one.
-2. **Voltage → code → millivolts.** Compare the logged mV with the multimeter at room temperature, then with the sensor warmed between your fingers (about 30 °C at the surface), then cooled with a wrapped ice cube or a cold drink can. Three points show whether the error is an offset (constant difference) or a gain error (difference grows with voltage).
-3. **Millivolts → degrees.** Check the arithmetic by hand for one line of log.`,
+1. **Sensor → voltage.** Put the multimeter on Vout, and compare with a room thermometer if you have one.
+2. **Voltage → code → millivolts.** Compare the logged mV with the multimeter at three temperatures: at room temperature, then with the sensor warmed between your fingers (about 30 °C at the surface), then cooled with a wrapped ice cube or a cold drink can. Why three points? They show you what kind of error you have. A constant difference is an offset. A difference that grows with voltage is a gain error.
+3. **Millivolts → degrees.** Check the arithmetic by hand for one line of the log.`,
         {
           t: 'exercise',
           prompt: `**Debugging exercise C.** A colleague writes the conversion with unsigned types. On the bench it works. In a freezer test at −5 °C it reports a temperature of about 429 496 700 °C. Find the bug.`,
@@ -3127,80 +3166,112 @@ If you see the warning that no calibration is available, the chip has no calibra
 uint32_t t10 = mv - 500;                        /* tenths of a degree */
 printf("%u.%u C\n", (unsigned)(t10 / 10), (unsigned)(t10 % 10));`,
           hints: [
-            'Which temperatures did the bench test never produce?',
-            'What is 450 − 500 in unsigned 32-bit arithmetic?',
+            'The bench test passed. Which temperatures did the bench never produce?',
+            "What's 450 − 500 in unsigned 32-bit arithmetic?",
           ],
           answer: {
             type: 'text',
             accept: ['unsigned', 'underflow', 'wrap', 'signed'],
             nudge: 'Think about the type of the subtraction result when the sensor is below 0 °C.',
           },
-          solution: `Below 0 °C the output is under 500 mV, and \`450u − 500u\` **wraps** to 4 294 967 246 in unsigned arithmetic; divided by 10 that prints as roughly 429 496 724. Temperatures can be negative, so the value must be a signed type. The final program uses \`int\` and also handles the display of values between −0.9 and −0.1, where integer division gives 0 and would lose the minus sign. Test conversions at the edges of the range on a PC, not only at room temperature on the bench.`,
+          solution: `Below 0 °C the sensor's output is under 500 mV. An unsigned type can't hold a negative number, so \`450u − 500u\` **wraps** round to 4 294 967 246. Divided by 10, that prints as roughly 429 496 724.
+
+Temperatures can be negative, so the value has to be a signed type. The final program uses \`int\`. It also takes care over displaying values between −0.9 and −0.1, where integer division gives 0 and would lose the minus sign.
+
+The wider lesson is about testing. The bench at room temperature never exercised this path. Test conversions at the edges of the range on a PC as well, and don't rely on the bench alone.`,
         },
       ],
     },
     {
       title: 'Explore attenuation',
       blocks: [
-        `The TMP36 never exceeds about 1 V in normal conditions, yet 12 dB attenuation spreads the 12-bit codes over an input range about three times wider than 2.5 dB does (the two attenuations differ by 9.5 dB, a voltage ratio of 3). Change \`SENSOR_ATTEN\` to \`ADC_ATTEN_DB_2_5\`, re-flash, and compare.
+        `So far we've used 12 dB attenuation. Is that the right choice for this sensor? In normal conditions the TMP36 never exceeds about 1 V. Yet 12 dB attenuation spreads the 12-bit codes over an input range about three times wider than 2.5 dB does. (The two attenuations differ by 9.5 dB, which is a voltage ratio of 3.) Most of those codes cover voltages the sensor never produces.
 
-**You should see** the same millivolt value (calibration accounts for the attenuation) but, if you print raw codes, roughly three times as many counts for the same voltage, and a steadier temperature.`,
+Change \`SENSOR_ATTEN\` to \`ADC_ATTEN_DB_2_5\`, re-flash, and compare.
+
+**You should see** the same millivolt value, because calibration accounts for the attenuation. But if you print raw codes, you should see roughly three times as many counts for the same voltage, and a steadier temperature.`,
         {
           t: 'exercise',
           prompt:
             'The ESP32 datasheet gives 100–1250 mV as the effective measurement range at 2.5 dB. What is the highest temperature, in °C, that a TMP36 can report before its output leaves that range?',
           hints: [
-            'Which end of the range does a rising temperature approach?',
-            "Turn the top of the range back into a temperature with the sensor's own formula.",
-            'T = (V − 500 mV) / (10 mV per °C).',
+            'As the temperature rises, the output voltage rises. Which end of the range does it approach?',
+            "Take the voltage at the top of the range and turn it back into a temperature with the sensor's own formula.",
+            'T = (V − 500 mV) / (10 mV per °C), with V = 1250 mV.',
           ],
           answer: { type: 'number', value: 75, tol: 0.5, unit: '°C' },
-          solution: `(1250 − 500) mV / 10 mV per °C = **75 °C**. The bottom of the range, 100 mV, corresponds to −40 °C, the sensor's own lower limit, so 2.5 dB suits a TMP36 unless it must read above 75 °C. At 0 dB (100–950 mV) the limit would be 45 °C.`,
+          solution: `The top of the range is 1250 mV. Take off the 500 mV offset and divide by the slope: (1250 − 500) mV / 10 mV per °C = **75 °C**.
+
+What about the other end? The bottom of the range, 100 mV, corresponds to −40 °C, which is the sensor's own lower limit. So 2.5 dB suits a TMP36, unless it has to read above 75 °C.
+
+At 0 dB (100 to 950 mV) the limit would be 45 °C.`,
         },
         {
           t: 'callout',
           kind: 'mistake',
-          md: `**Choosing 12 dB "to be safe" for every signal.** The widest range gives the coarsest resolution and, on the original ESP32, the worst linearity. Choose the smallest attenuation whose range covers your signal with margin.`,
+          md: `**Choosing 12 dB "to be safe" for every signal.** The widest range isn't the safe choice it looks like. It gives the coarsest resolution and, on the original ESP32, the worst linearity. Choose the smallest attenuation whose range covers your signal with some margin.`,
         },
       ],
     },
     {
       title: 'Variant B: a thermistor divider',
       blocks: [
-        `Replace the TMP36 with the divider (wiring table, variant B) and set the attenuation back to 12 dB: at 25 °C the junction sits near 1.65 V. The 150–2450 mV range also limits this divider: the junction reaches 2450 mV when the thermistor is 10 kΩ × 2450 / 850 ≈ 28.8 kΩ, which for a B = 3950 part is about 3 °C. Below that the reading is outside the range the ADC is specified for.`,
+        `Replace the TMP36 with the divider (variant B in the wiring table). Set the attenuation back to 12 dB, because at 25 °C the junction sits near 1.65 V, which is above the 2.5 dB range.
+
+The 150 to 2450 mV range limits this divider too. Let's work out where. As the thermistor gets colder its resistance rises, and the junction voltage rises with it. The junction reaches 2450 mV when the thermistor is 10 kΩ × 2450 / 850 ≈ 28.8 kΩ. For a B = 3950 part, that's about 3 °C. Below that temperature, the reading is outside the range the ADC is specified for.`,
         {
           t: 'exercise',
           prompt:
             'At 25 °C the 10 kΩ thermistor and the 10 kΩ fixed resistor are in series across 3.3 V. How much power is dissipated **in the thermistor**, in mW? (This self-heating is an error source.)',
-          hints: ['Find the current through the series pair first.', 'I = 3.3 V / 20 kΩ; P = I² × R.'],
+          hints: [
+            'The two resistors are in series, so the same current flows through both. Find that current first.',
+            'I = 3.3 V / 20 kΩ. Then the power in the thermistor alone is P = I² × R, with R = 10 kΩ.',
+          ],
           answer: { type: 'number', value: 0.27, tol: 0.02, unit: 'mW' },
-          solution: `I = 3.3 / 20 000 = 165 µA. P = (165 µA)² × 10 kΩ ≈ **0.27 mW**. The thermistor's datasheet gives a dissipation constant in mW per °C; divide to get the self-heating error. With typical values it is a small fraction of a degree, which is one reason for choosing 10 kΩ rather than 100 Ω parts.`,
+          solution: `The two 10 kΩ resistors in series make 20 kΩ, so the current is I = 3.3 / 20 000 = 165 µA. The power in the thermistor alone is P = (165 µA)² × 10 kΩ ≈ **0.27 mW**.
+
+To turn that into a temperature error, look in the thermistor's datasheet for the dissipation constant, given in mW per °C, and divide the power by it. With typical values the self-heating error is a small fraction of a degree. That's one reason for choosing 10 kΩ parts and not 100 Ω ones.`,
         },
         {
           t: 'code',
           lang: 'c',
           status: 'idf-checked',
           code: P4_NTC,
-          caption: 'Thermistor conversion: add this function and call it with the result of read_millivolts()',
+          caption:
+            'The thermistor conversion. Add this function and call it with the result of read_millivolts().',
         },
-        `Print the result with \`ESP_LOGI(TAG, "%d mV -> %.1f C", mv, ntc_celsius(mv));\`. **You should see** a temperature close to the TMP36's earlier reading, falling junction voltage when you warm the thermistor, and a much larger change in millivolts per degree than the TMP36 gave.
+        `Print the result with \`ESP_LOGI(TAG, "%d mV -> %.1f C", mv, ntc_celsius(mv));\`.
 
-Two things to notice. First, the result depends on \`VSUPPLY_MV\`: the divider is powered from the 3.3 V rail but the ADC measures against its own internal reference, so a rail that is really 3.25 V produces an error unless you put the measured value in. Second, the B equation is an approximation that is good near 25 °C and drifts further away; the thermistor datasheet says how far.`,
+**You should see** three things: a temperature close to the reading the TMP36 gave earlier, a junction voltage that falls when you warm the thermistor, and a much larger change in millivolts per degree than the TMP36 gave.
+
+There are two things to notice about this conversion.
+
+First, the result depends on \`VSUPPLY_MV\`. The divider is powered from the 3.3 V rail, but the ADC measures against its own internal reference. So if the rail is really 3.25 V, you get an error unless you put the measured value in.
+
+Second, the B equation is an approximation. It's good near 25 °C and drifts as you move further away. The thermistor datasheet says how far.`,
       ],
     },
     {
       title: 'Discussion: single-wire digital sensors',
       blocks: [
-        `Analog sensors put the burden of accuracy on your ADC, your reference and your wiring. A digital sensor does the conversion inside the package with its own calibrated reference and sends you a number, so a noisy or inaccurate MCU ADC no longer matters. Two families use a single data wire:
+        `You've now seen how much work an analog sensor leaves to you. The accuracy depends on your ADC, your reference and your wiring.
 
-- **1-Wire devices such as the DS18B20.** One open-drain data line with a pull-up resistor, shared by many sensors, each with a unique 64-bit ROM code and a CRC on every reading. The bus master creates precisely timed low pulses ("time slots") to write and read each bit.
-- **DHT-style humidity and temperature sensors.** A proprietary single-wire protocol in which the sensor answers a start pulse with 40 bits encoded as pulse widths of tens of microseconds, with a simple checksum.
+A digital sensor takes that work away. It does the conversion inside its own package, with its own calibrated reference, and sends you a number. A noisy or inaccurate ADC in the microcontroller no longer matters. Two families of digital sensor use a single data wire:
 
-Both need microsecond timing that a FreeRTOS task with a 10 ms tick cannot produce by delay calls, and that interrupts disturb. On the ESP32 the usual solution is to let a hardware peripheral generate and capture the waveform; Espressif's RMT peripheral is designed for this. Espressif also publishes 1-Wire bus and DS18B20 driver components in its component registry. This project does not reproduce that code: if you fit one of these sensors, start from the sensor's datasheet timing diagram and the README of the component version you actually install, and verify the waveform with a logic analyser.`,
+- **1-Wire devices such as the DS18B20.** There's one open-drain data line with a pull-up resistor, and many sensors can share it. Each sensor has a unique 64-bit ROM code, and every reading carries a CRC (a check value that lets you detect a corrupted reading). The bus master creates precisely timed low pulses, called "time slots", to write and read each bit.
+- **DHT-style humidity and temperature sensors.** These use a proprietary single-wire protocol. The sensor answers a start pulse with 40 bits, encoded as pulse widths of tens of microseconds, with a simple checksum.
+
+Both need timing at the microsecond level. A FreeRTOS task with a 10 ms tick can't produce that with delay calls, and interrupts disturb it.
+
+On the ESP32, the usual solution is to let a hardware peripheral generate and capture the waveform. Espressif's RMT peripheral is designed for this. Espressif also publishes 1-Wire bus and DS18B20 driver components in its component registry.
+
+This project doesn't reproduce that code. If you fit one of these sensors, start from the timing diagram in the sensor's datasheet and the README of the component version you actually install, and verify the waveform with a logic analyser.`,
         {
           t: 'callout',
           kind: 'decision',
-          md: `**Analog or digital?** Choose analog when you need a fast response, the lowest cost, or you already have a good ADC. Choose a digital sensor when accuracy matters more than speed, when the sensor is at the end of a long cable, or when several sensors must share one pin. Project 5 uses a digital sensor on I2C for exactly these reasons.`,
+          md: `**Analog or digital?** Choose analog when you need a fast response or the lowest cost, or when you already have a good ADC.
+
+Choose a digital sensor when accuracy matters more than speed, when the sensor is at the end of a long cable, or when several sensors must share one pin. Project 5 uses a digital sensor on I2C for exactly these reasons.`,
         },
       ],
     },
@@ -3211,116 +3282,125 @@ Both need microsecond timing that a FreeRTOS task with a 10 ms tick cannot produ
       lang: 'c',
       status: 'idf-built',
       code: P4_FINAL,
-      caption: 'Version 2, annotated',
+      caption: 'Version 2 again, with a note on each part',
       explain: [
         {
           lines: at(P4_FINAL, 'static bool cali_init', /^}$/),
-          md: 'The `#if` picks the scheme at compile time from capability macros that the calibration header defines per chip. Curve fitting needs the channel because its correction is per channel; line fitting does not. Both read factory values from eFuse and build a conversion function.',
+          md: "The `#if` picks the calibration scheme at compile time. It tests capability macros that the calibration header defines for each chip.\n\nCurve fitting needs the channel because its correction is per channel, and line fitting doesn't. Both schemes read factory values from eFuse and build a conversion function from them.",
         },
         {
           lines: at(P4_FINAL, 'for (int i = 0; i < SAMPLES', /^ {4}}$/),
-          md: "`adc_oneshot_read` selects the channel in the SAR ADC's multiplexer, starts one conversion, waits for the done flag and returns the code. On chips where ADC2 is shared with Wi-Fi, the driver takes a lock here, which is why a read can fail with a timeout on ADC2 while Wi-Fi is busy.",
+          md: "Each call to `adc_oneshot_read` selects the channel in the SAR ADC's multiplexer, starts one conversion, waits for the done flag and returns the code.\n\nOn chips where ADC2 is shared with Wi-Fi, the driver takes a lock here. That's why a read on ADC2 can fail with a timeout while Wi-Fi is busy.",
         },
         {
           lines: at(P4_FINAL, 'int raw_mean'),
-          md: 'Averaging in the raw domain before conversion is deliberate: the calibration function is applied once, to the best estimate of the code.',
+          md: 'We average the raw codes first and convert afterwards, and that order is deliberate. The calibration function is applied once, to the best estimate of the code.',
         },
         {
           lines: at(P4_FINAL, 'if (s_cali != NULL)', /^ {4}}$/),
-          md: 'With a calibration handle the result is in millivolts at the pin. The fallback is labelled rough because it assumes an ideal converter.',
+          md: 'If there is a calibration handle, the result is in millivolts at the pin. The fallback is labelled rough because it assumes an ideal converter.',
         },
         {
           lines: at(P4_FINAL, 'static int tmp36_decidegrees', /^}$/),
-          md: 'All integer arithmetic: 10 mV per degree means 1 mV is a tenth of a degree, so subtracting the 500 mV offset gives tenths directly. No floating point, and the value is signed.',
+          md: 'This is all integer arithmetic. The sensor gives 10 mV per degree, so 1 mV is a tenth of a degree, and subtracting the 500 mV offset gives you tenths of a degree directly. There is no floating point, and the value is signed so that it can go below zero.',
         },
         {
           lines: at(P4_FINAL, 'adc_oneshot_io_to_channel'),
-          md: "Translates a GPIO number into (unit, channel) using the chip's pin table, so the program is not tied to one chip's channel numbering. It returns an error if the pin has no ADC function.",
+          md: "This translates a GPIO number into a (unit, channel) pair using the chip's pin table. Because of it, the program isn't tied to one chip's channel numbering. It returns an error if the pin has no ADC function.",
         },
         {
           lines: at(P4_FINAL, 'const adc_oneshot_unit_init_cfg_t', 'adc_oneshot_new_unit'),
-          md: 'Creates the driver instance for that ADC unit and powers up the converter. Only one instance per unit may exist.',
+          md: 'This creates the driver instance for that ADC unit and powers up the converter. Only one instance may exist per unit.',
         },
         {
           lines: at(P4_FINAL, 'const adc_oneshot_chan_cfg_t', 'adc_oneshot_config_channel'),
-          md: "Stores the attenuation for this channel; the driver writes it to the attenuation field for that pad when it converts. `ADC_BITWIDTH_DEFAULT` selects the chip's maximum width (12 bits on the ESP32, S3 and C3).",
+          md: "This stores the attenuation for the channel. The driver writes it to the attenuation field for that pad when it converts.\n\n`ADC_BITWIDTH_DEFAULT` selects the chip's maximum width, which is 12 bits on the ESP32, S3 and C3.",
         },
         {
           lines: at(P4_FINAL, 'int t10 = tmp36', 'ESP_LOGI(TAG, "%d mV'),
-          md: 'Splits tenths of a degree into whole and fractional parts by hand. The extra minus sign handles values such as −0.4 °C, where the whole part is 0.',
+          md: 'This splits tenths of a degree into a whole part and a fractional part by hand. The extra minus sign is for values such as −0.4 °C, where the whole part is 0 and would otherwise print without a sign.',
         },
       ],
     },
-    `**What happens on the pin.** Configuring the channel also puts the pad into analog mode: its digital input buffer and pull resistors are disconnected so they do not load the signal. During a conversion a small sampling capacitor is connected to the pin for a short time. A source with high output impedance cannot charge it fully in that time, which shows up as low or noisy readings; this is why a 10 kΩ divider works and a 1 MΩ divider needs a buffer amplifier or a capacitor at the pin.`,
+    `**What happens on the pin.** Configuring the channel also puts the pad into analog mode. Its digital input buffer and pull resistors are disconnected, so that they don't load the signal.
+
+During a conversion, a small sampling capacitor is connected to the pin for a short time, and the source has to charge it. A source with high output impedance can't charge it fully in that time, and you see that as low or noisy readings.
+
+This is why a 10 kΩ divider works, and why a 1 MΩ divider needs a buffer amplifier or a capacitor at the pin.`,
   ],
   testing: [
-    `| Check | How | You should see |
+    `Work through these checks in order. Each one says how to make the observation and what you should see.
+
+| Check | How | You should see |
 |---|---|---|
-| Sensor alone | DC volts Vout–GND, GPIO34 disconnected | 0.68–0.78 V at room temperature |
-| Sensor loaded | Same, with GPIO34 connected and the program running | no change (within 1–2 mV); a drop means the pin is not in analog mode or is the wrong pin |
+| Sensor alone | DC volts from Vout to GND, GPIO34 disconnected | 0.68 to 0.78 V at room temperature |
+| Sensor loaded | Same, with GPIO34 connected and the program running | no change (within 1 to 2 mV); a drop means the pin is not in analog mode or is the wrong pin |
 | Noise | Version 1 | spread of several to a few tens of counts |
-| Averaging | Mean of 64 | line-to-line change of 1–2 counts |
+| Averaging | Mean of 64 | line-to-line change of 1 to 2 counts |
 | Calibration | Logged mV against the multimeter at three temperatures | agreement within a few tens of mV (the datasheet quotes about ±6 % chip-to-chip spread before calibration); note whether the difference is constant |
 | Direction | Warm the sensor | TMP36: mV and °C rise. Thermistor: mV fall, °C rise |
 | Floating input | Pull the signal wire | readings wander; spread grows |
-| Supply | DC volts 3V3–GND | your actual rail voltage; use it for \`VSUPPLY_MV\` in variant B |
+| Supply | DC volts from 3V3 to GND | your actual rail voltage; use it for \`VSUPPLY_MV\` in variant B |
 
-There is nothing digital to capture here, so a logic analyser does not help; the multimeter is the right instrument. If you have an oscilloscope, look at Vout with AC coupling at a few mV per division to see noise the meter averages away.`,
+There's nothing digital to capture here, so a logic analyser doesn't help. The multimeter is the right instrument for this project.
+
+If you have an oscilloscope, look at Vout with AC coupling at a few mV per division. You'll see noise that the meter averages away.`,
     {
       t: 'callout',
       kind: 'hw',
-      md: `State your result honestly: "22.2 °C, with a combined uncertainty I estimate at about ±2 °C from the sensor's datasheet accuracy plus my measured ADC error". A number without an uncertainty is not a measurement.`,
+      md: `When you report a result, state it honestly: "22.2 °C, with a combined uncertainty I estimate at about ±2 °C from the sensor's datasheet accuracy plus my measured ADC error". A number with no uncertainty attached isn't a measurement.`,
     },
   ],
   troubleshooting: [
     {
-      symptom: 'Reading is 0 or a few counts',
-      cause: 'Signal wire on the wrong pin, sensor not powered, or sensor ground missing.',
-      fix: 'Measure Vout with the multimeter at the DevKit pin, not at the sensor, to include the wire.',
+      symptom: 'The reading is 0 or a few counts',
+      cause: "The signal wire is on the wrong pin, the sensor isn't powered, or the sensor's ground is missing.",
+      fix: 'Measure Vout with the multimeter at the DevKit pin and not at the sensor, so that the measurement includes the wire.',
     },
     {
-      symptom: 'Reading stuck at 4095',
+      symptom: 'The reading is stuck at 4095',
       cause:
-        'Input above the range for the chosen attenuation: sensor or divider powered from 5 V, or 0 dB attenuation with a signal above about 1 V.',
-      fix: 'Power the sensor from 3.3 V; choose an attenuation whose range covers the signal.',
+        'The input is above the range for the attenuation you chose. Either the sensor or divider is powered from 5 V, or you are using 0 dB attenuation with a signal above about 1 V.',
+      fix: 'Power the sensor from 3.3 V, and choose an attenuation whose range covers the signal.',
     },
     {
-      symptom: 'Temperature several degrees wrong but stable',
+      symptom: 'The temperature is several degrees wrong, but stable',
       cause:
-        'Naive raw-to-voltage formula, missing calibration, or `VSUPPLY_MV`/resistor values not matching reality in the thermistor variant.',
-      fix: 'Use `adc_cali`; compare logged mV with the multimeter to find which stage is wrong.',
+        "You are using the naive raw-to-voltage formula, or calibration is missing, or (in the thermistor variant) `VSUPPLY_MV` or the resistor values don't match reality.",
+      fix: 'Use `adc_cali`. Then compare the logged mV with the multimeter to find which stage is wrong.',
     },
     {
       symptom: 'Readings jump by tens of millivolts',
-      cause: 'Long unshielded signal wire, missing decoupling capacitor, or Wi-Fi transmissions.',
-      fix: 'Shorten the wire; fit C1 at the sensor; average more; sample between radio bursts if it matters.',
+      cause:
+        'The signal wire is long and unshielded, the decoupling capacitor is missing, or Wi-Fi transmissions are getting in.',
+      fix: 'Shorten the wire and fit C1 at the sensor. Average more samples. If it matters, sample between radio bursts.',
     },
     {
       symptom: '`adc_oneshot_read` returns a timeout error',
-      cause: 'An ADC2 pin is being read while Wi-Fi is using ADC2.',
+      cause: 'You are reading an ADC2 pin while Wi-Fi is using ADC2.',
       fix: 'Move the signal to an ADC1 pin.',
     },
     {
       symptom: '`adc_oneshot_io_to_channel` fails',
-      cause: 'The chosen GPIO has no ADC function on this chip.',
-      fix: 'Pick a pin from the ADC channel table in the chip datasheet.',
+      cause: 'The GPIO you chose has no ADC function on this chip.',
+      fix: "Pick a pin from the ADC channel table in the chip's datasheet.",
     },
     {
-      symptom: 'Sensor is hot',
-      cause: 'TMP36 inserted backwards.',
-      fix: 'Power off at once; refit using the datasheet pin drawing.',
+      symptom: 'The sensor is hot',
+      cause: 'The TMP36 is in backwards.',
+      fix: 'Power off at once, then refit it using the pin drawing in the datasheet.',
     },
     {
-      symptom: 'Thermistor result drifts upward over the first minute',
-      cause: 'Self-heating, or heat from the nearby regulator and ESP32 module.',
-      fix: 'Use higher resistances, power the divider only while measuring, and move the sensor away from the board.',
+      symptom: 'The thermistor result drifts upward over the first minute',
+      cause: 'The thermistor is heating itself, or it is picking up heat from the nearby regulator and ESP32 module.',
+      fix: 'Use higher resistances, power the divider only while you measure, and move the sensor away from the board.',
     },
   ],
-  challenge: `**A thermostat you would trust.** No solution is given.
+  challenge: `**A thermostat you would trust.** This one is yours to work out, and no solution is given.
 
-1. Read the temperature once a second and switch the LED on GPIO18 (standing in for a heater) on below a set-point and off above it, with **hysteresis** so that noise near the set-point cannot make the output chatter. Choose the hysteresis width from the noise you measured, and justify it.
-2. Detect and report sensor faults: an open circuit, a short to ground and a short to 3.3 V each produce a voltage outside the plausible range. Decide what the "heater" must do in each case and why.
-3. Replace the simple mean with a method that also rejects a single wild sample (for example a median of several means). Demonstrate it by touching the input briefly with a jumper to 3V3 through a 10 kΩ resistor.
+1. Read the temperature once a second. Switch the LED on GPIO18 (standing in for a heater) on below a set-point and off above it, with **hysteresis** so that noise near the set-point can't make the output chatter. Hysteresis here means separate switch-on and switch-off temperatures with a gap between them. Choose the width of that gap from the noise you measured, and justify it.
+2. Detect and report sensor faults. An open circuit, a short to ground and a short to 3.3 V each produce a voltage outside the plausible range. Decide what the "heater" must do in each case, and why.
+3. Replace the simple mean with a method that also rejects a single wild sample (a median of several means, for example). Demonstrate it by touching the input briefly with a jumper to 3V3 through a 10 kΩ resistor.
 4. In your notebook, list every error source between the air temperature and the number in your log, with an estimate for each, and say which one dominates.`,
   quiz: [
     {
@@ -3330,15 +3410,15 @@ There is nothing digital to capture here, so a logic analyser does not help; the
         {
           t: 'About 0.08 °C',
           ok: true,
-          why: '3300 mV / 4095 ≈ 0.81 mV per count, and the sensor gives 10 mV per degree, so one count is about 0.08 °C. Resolution is not the limit here; noise and accuracy are.',
+          why: "One count is 3300 mV / 4095 ≈ 0.81 mV. The sensor gives 10 mV per degree, so one count is about 0.08 °C. That tells you resolution isn't what limits this measurement. Noise and accuracy are.",
         },
         {
           t: 'About 0.80 °C',
-          why: 'One count is about 0.8 mV, and the sensor moves 10 mV for each degree, so a single count is a much smaller temperature step than that.',
+          why: 'One count is about 0.8 mV, and the sensor moves 10 mV for each degree. So a single count is a much smaller temperature step than that.',
         },
         {
           t: 'About 8.0 °C',
-          why: "That would make a 12-bit converter useless for temperature. Work out millivolts per count first, then divide by the sensor's millivolts per degree.",
+          why: "That would make a 12-bit converter useless for temperature. Work out the millivolts per count first, then divide by the sensor's millivolts per degree.",
         },
       ],
     },
@@ -3352,15 +3432,15 @@ int mean = sum / 32;`,
         {
           t: 'The sum can reach 131 040, which overflows the 16-bit accumulator',
           ok: true,
-          why: '32 × 4095 = 131 040, but a `uint16_t` holds at most 65 535. It works for low readings and fails for high ones, which makes the bug easy to miss on the bench.',
+          why: '32 × 4095 = 131 040, but a `uint16_t` holds at most 65 535. The code works for low readings and fails for high ones, which makes the bug easy to miss on the bench.',
         },
         {
           t: 'Dividing by 32 with integer arithmetic throws away too much of the precision',
-          why: 'Dividing by 32 loses a fraction of one count, far below the noise. Look at the range the accumulator must cover.',
+          why: 'Dividing by 32 loses a fraction of one count, which is far below the noise. Look at the range the accumulator has to cover.',
         },
         {
           t: 'The ADC cannot be read 32 times in a row without a pause',
-          why: 'It can be read as often as you like. The problem is in the arithmetic afterwards.',
+          why: 'You can read it as often as you like. The problem is in the arithmetic that follows.',
         },
       ],
     },
@@ -3371,15 +3451,15 @@ int mean = sum / 32;`,
         {
           t: '5 kΩ',
           ok: true,
-          why: 'R = R_fixed × V / (V_s − V) = 10 kΩ × 1.10 / 2.20 = 5 kΩ. Lower than its 25 °C value, so it is warmer than 25 °C.',
+          why: "R = R_fixed × V / (V_s − V) = 10 kΩ × 1.10 / 2.20 = 5 kΩ. That's lower than its value at 25 °C, so the thermistor is warmer than 25 °C.",
         },
         {
           t: '20 kΩ',
-          why: 'That is the ratio inverted. Check which resistor the measured voltage is across: the junction voltage is across the thermistor.',
+          why: "That's the ratio upside down. Check which resistor the measured voltage is across: the junction voltage is the voltage across the thermistor.",
         },
         {
           t: '3.3 kΩ',
-          why: 'That is 10 kΩ × 1.1 / 3.3, which uses the whole supply instead of the voltage across the fixed resistor in the denominator.',
+          why: "That's 10 kΩ × 1.1 / 3.3, which puts the whole supply in the denominator. The denominator should be the voltage across the fixed resistor.",
         },
       ],
     },
@@ -3390,15 +3470,15 @@ int mean = sum / 32;`,
         {
           t: 'ADC reads could fail or time out, because the Wi-Fi driver also uses that converter',
           ok: true,
-          why: 'On the original ESP32 the Wi-Fi driver needs ADC2, and the oneshot driver arbitrates between them. A design that will ever use the radio should put its analog inputs on ADC1.',
+          why: 'On the original ESP32 the Wi-Fi driver needs ADC2, and the oneshot driver arbitrates between the two users. If a design will ever use the radio, put its analog inputs on ADC1.',
         },
         {
           t: 'Nothing would change, because the ADC and the radio are independent peripherals',
-          why: 'They share hardware on this chip. The GPIO documentation for the original ESP32 says so explicitly.',
+          why: 'On this chip they share hardware. The GPIO documentation for the original ESP32 says so explicitly.',
         },
         {
           t: 'Wi-Fi would fail to start, because the application already owns the converter',
-          why: 'Wi-Fi takes priority over application reads of that converter. It is the measurement that loses.',
+          why: "Wi-Fi takes priority over the application's reads of that converter. Think about which side loses.",
         },
       ],
     },
@@ -3409,15 +3489,15 @@ int mean = sum / 32;`,
         {
           t: 'There is a systematic offset, which averaging cannot remove',
           ok: true,
-          why: "Averaging reduces random scatter only. A constant difference comes from the sensor's offset, the ADC's offset, or self-heating, and must be found stage by stage and corrected.",
+          why: "Averaging only reduces random scatter. A constant difference comes from the sensor's offset, the ADC's offset, or self-heating. You have to find it stage by stage and correct it.",
         },
         {
           t: 'More samples are needed: averaging 256 instead of 64 would close the gap',
-          why: 'More samples narrow the scatter around the same wrong value. The mean would not move.',
+          why: "More samples narrow the scatter around the same wrong value. The mean itself wouldn't move.",
         },
         {
           t: 'The ADC resolution is too low to resolve the last few degrees',
-          why: 'One count is under a tenth of a degree. A 3 °C error is about 40 counts and is not a resolution effect.',
+          why: "One count is under a tenth of a degree. A 3 °C error is about 40 counts, which is far too big to be a resolution effect.",
         },
       ],
     },
@@ -3428,15 +3508,15 @@ int mean = sum / 32;`,
         {
           t: 'A digital sensor that converts at the sensing point and sends numbers with a checksum',
           ok: true,
-          why: "Millivolt-level analog signals pick up noise and lose accuracy over a long cable. A digital sensor's reading is unaffected by cable noise as long as the bits arrive, and a CRC tells you when they do not.",
+          why: "Analog signals at the millivolt level pick up noise and lose accuracy over a long cable. A digital sensor's reading isn't affected by cable noise as long as the bits arrive, and a CRC tells you when they don't.",
         },
         {
           t: 'A TMP36 on the cable, with much heavier averaging of the ADC readings in firmware',
-          why: "Averaging helps with random noise but not with mains pickup, ground offsets along the cable, or the ADC's own inaccuracy.",
+          why: "Averaging helps with random noise. It doesn't help with mains pickup, ground offsets along the cable, or the ADC's own inaccuracy.",
         },
         {
           t: 'A thermistor on the cable, with a larger fixed resistor to raise the signal level',
-          why: "A higher-impedance node is more sensitive to picked-up noise, not less, and the conversion still depends on the MCU's ADC.",
+          why: "A node with higher impedance picks up more noise, and the conversion still depends on the MCU's ADC.",
         },
       ],
     },
@@ -3718,15 +3798,15 @@ const p5: Lab = {
   kind: 'Project',
   minutes: 240,
   summary:
-    'Bring up a BME280 in stages: scan the bus, read its identity register, then write a register-level driver from the datasheet and prove the arithmetic on your PC before trusting a reading.',
+    "You'll bring up a BME280 in stages. You scan the bus, read the sensor's identity register, then write a register-level driver from the datasheet, and you prove the arithmetic on your PC before you trust a reading.",
   skills: ['esp-pa-i2c-bringup', 'esp-pa-datasheet-driver'],
   objectives: [
-    'Wire an I2C device with correct pull-ups and explain what the pull-ups do.',
-    'Bring up a new device in stages (bus scan, identity register, configuration, data), each of which proves something specific.',
-    'Read a datasheet register map and turn it into named constants and two small access functions.',
-    'Explain a register read on the wire: start, address + write, register pointer, repeated start, address + read, data, NACK, stop.',
-    'Assemble multi-byte raw values with the correct byte order and signedness, and apply a compensation formula.',
-    'Test conversion code on a PC with known inputs before running it on the target.',
+    'Wire an I2C device with correct pull-ups, and explain what the pull-ups do.',
+    'Bring up a new device in stages (bus scan, identity register, configuration, data), where each stage proves something specific.',
+    "Read a datasheet's register map and turn it into named constants and two small access functions.",
+    'Explain what a register read looks like on the wire: start, address + write, register pointer, repeated start, address + read, data, NACK, stop.',
+    'Assemble multi-byte raw values with the correct byte order and signedness, and apply a compensation formula to them.',
+    'Test conversion code on a PC with known inputs before you run it on the target.',
   ],
   hardware: [
     'ESP32 DevKit and breadboard.',
@@ -3742,23 +3822,33 @@ const p5: Lab = {
     "PulseView (sigrok) or your analyser's software, if you have a logic analyser.",
   ],
   background: [
-    `## The bus in one paragraph
+    `## How the I2C bus works, briefly
 
-I2C uses two wires, **SDA** (data) and **SCL** (clock), shared by every device on the bus. No device ever drives a line high: each can only pull it low or let go, and a **pull-up resistor** on each line returns it to 3.3 V. That makes it safe for several devices to share a wire and is why a missing pull-up means a dead bus. The controller starts a transaction with a START condition, sends a 7-bit device address and a read/write bit, and the addressed device answers by pulling SDA low for one clock (**ACK**). Bytes follow, each acknowledged, until a STOP.
+I2C uses two wires, **SDA** (data) and **SCL** (clock), and every device on the bus shares them.
 
-## Registers
+How can several devices share one wire without fighting over it? No device ever drives a line high. Each one can only pull the line low or let go of it, and a **pull-up resistor** on each line returns it to 3.3 V when everyone has let go. That's what makes sharing safe. It's also why a missing pull-up means a dead bus: with no pull-up, nothing ever makes the line high.
 
-Almost every I2C sensor presents itself as a small array of 8-bit **registers**, each with an address. To write a register you send \`[register address, value]\`. To read, you first write the register address (setting the device's internal pointer), then issue a **repeated start** and read; the pointer increments after each byte, so several consecutive registers can be read in one burst. The datasheet's memory map is the list of those registers. Writing a driver means turning that table into code.`,
+A transaction goes like this. The **controller** (here the ESP32) starts with a START condition, then sends a 7-bit device address and a read/write bit. The device that has that address answers by pulling SDA low for one clock, which is called an **ACK** (acknowledge). Bytes follow, each one acknowledged, until the controller ends with a STOP.
+
+## How a sensor presents itself: registers
+
+Almost every I2C sensor presents itself as a small array of 8-bit **registers**, each with its own address. Talking to the sensor means reading and writing those registers.
+
+To write a register, you send \`[register address, value]\`.
+
+Reading takes two phases. First you write the register address, which sets the device's internal pointer. Then you issue a **repeated start** (a new START without a STOP in between) and read. The pointer increments after each byte, so you can read several consecutive registers in one burst.
+
+The datasheet's memory map is the list of those registers. Writing a driver means turning that table into code.`,
     {
       t: 'widget',
       name: 'i2c-visualizer',
       props: { device: 'tmp102' },
       caption:
-        'Step through a register read on a simulated sensor: start, address, ACK, register pointer, repeated start, data, NACK, stop. Then switch on the missing-pull-up fault.',
+        'Step through a register read on a simulated sensor: start, address, ACK, register pointer, repeated start, data, NACK, stop. When you have followed that, switch on the missing-pull-up fault and see what changes.',
     },
-    `## What this project takes as given, and what you must look up
+    `## What this project gives you, and what you have to look up
 
-The following BME280 facts are used in the code. Confirm each one in your copy of the datasheet as you meet it; finding them is part of the exercise.
+The code uses the BME280 facts in the table below. Confirm each one in your own copy of the datasheet as you meet it. Finding them is part of the exercise.
 
 | Fact | Value | Datasheet section |
 |---|---|---|
@@ -3768,26 +3858,33 @@ The following BME280 facts are used in the code. Confirm each one in your copy o
 | \`ctrl_hum\` | 0xF2; humidity oversampling in bits 2:0; applied on the next write to \`ctrl_meas\` | Register description |
 | \`status\` | 0xF3; bit 3 = measuring, bit 0 = im_update | Register description |
 | \`ctrl_meas\` | 0xF4; osrs_t bits 7:5, osrs_p bits 4:2, mode bits 1:0 (00 sleep, 01 forced, 11 normal) | Register description |
-| Data | 0xF7–0xFE: pressure msb/lsb/xlsb, temperature msb/lsb/xlsb, humidity msb/lsb | Memory map |
+| Data | 0xF7 to 0xFE: pressure msb/lsb/xlsb, temperature msb/lsb/xlsb, humidity msb/lsb | Memory map |
 | Temperature trimming | dig_T1 (unsigned 16-bit) at 0x88, dig_T2 and dig_T3 (signed 16-bit) at 0x8A and 0x8C, least significant byte first | Trimming parameter readout |
 
-Everything else is deliberately left for you to take from the datasheet: the pressure and humidity trimming addresses and formulas, measurement times, the IIR filter and standby settings, and the electrical limits.`,
+Everything else is left for you to take from the datasheet, on purpose: the pressure and humidity trimming addresses and formulas, the measurement times, the IIR filter and standby settings, and the electrical limits.`,
     {
       t: 'callout',
       kind: 'decision',
-      md: `**Why write the driver by hand when libraries exist?** Because in security and competition work you will meet devices with no library, libraries with bugs, and code you must audit. Reading a register map and checking a transaction on the wire are the skills that transfer. Once you can do that, using a vendor driver is an informed choice; Bosch publishes one, and it is a good reference to compare yours against.`,
+      md: `**Why write the driver by hand when libraries exist?** Because in security and competition work you'll meet devices with no library, libraries with bugs, and code you have to audit. Reading a register map and checking a transaction on the wire are the skills that carry over to all of those.
+
+Once you can do that, using a vendor driver becomes an informed choice. Bosch publishes one, and it's a good reference to compare yours against.`,
     },
     {
       t: 'callout',
       kind: 'decision',
-      md: `**Why these pins and this speed?** GPIO21 and GPIO22 are the conventional I2C pins on ESP32 DevKits, are not strapping pins, and are free. Any two free GPIOs work because the I2C signals are routed through the GPIO matrix. 100 kHz (standard mode) is the most forgiving speed for breadboard wiring; move to 400 kHz only after everything works and your pull-ups are strong enough.`,
+      md: `**Why these pins and this speed?** GPIO21 and GPIO22 are the conventional I2C pins on ESP32 DevKits. They aren't strapping pins, and they're free. In fact any two free GPIOs work, because the I2C signals are routed through the GPIO matrix.
+
+100 kHz (standard mode) is the most forgiving speed for breadboard wiring. Move to 400 kHz only after everything works and your pull-ups are strong enough.`,
     },
-    `${PORTING} For I2C, any two free pins that are not strapping, flash or USB pins will do.`,
+    `${PORTING}
+
+For I2C, any two free pins that are not strapping, flash or USB pins will do.`,
   ],
   diagram: [
     {
       t: 'ascii',
-      caption: 'Wiring. Breakout pin names vary: VIN may be labelled VCC or 3V3, and SCL/SDA may be labelled SCK/SDI.',
+      caption:
+        'The wiring. Pin names vary from one breakout to another: VIN may be labelled VCC or 3V3, and SCL/SDA may be labelled SCK/SDI.',
       text: String.raw`
 From                    To                       Why
 ----------------------  -----------------------  ---------------------------------------------
@@ -3805,24 +3902,26 @@ Rp 4.7 kohm             SCL to 3V3               pull-up  } already has pull-ups
       t: 'figure',
       svg: P5_FIG,
       caption:
-        "Both lines idle high through the pull-ups. Either end can only pull a line low. The breakout's CSB and SDO pins, where present, are not drawn: see the last two rows of the table.",
+        "Both lines idle high through the pull-ups, and either end can only pull a line low. The breakout's CSB and SDO pins, where it has them, aren't drawn. See the last two rows of the table for those.",
     },
     {
       t: 'widget',
       name: 'i2c-visualizer',
       props: { device: 'scan' },
       caption:
-        'What a bus scan looks like on the wire: an address byte, then ACK from a device that exists or NACK from silence.',
+        'This is what a bus scan looks like on the wire: an address byte, and then either an ACK from a device that exists or a NACK, which is what silence looks like.',
     },
   ],
   steps: [
     {
       title: 'Wire it and check the idle bus with a multimeter',
       blocks: [
-        `Wire the four connections with USB unplugged. Then power up with **no firmware change** (whatever is on the board is fine, as long as it does not drive GPIO21/22) and measure:
+        `Wire the four connections with USB unplugged. Then power up with **no firmware change**. Whatever is on the board is fine, as long as it doesn't drive GPIO21/22. Now measure:
 
 - VIN to GND at the sensor header: 3.3 V.
-- SDA to GND and SCL to GND: **both close to 3.3 V**.`,
+- SDA to GND and SCL to GND: **both close to 3.3 V**.
+
+The second check is the pull-ups at work. With nothing transmitting, both lines should rest high.`,
         {
           t: 'predict',
           q: 'You measure SDA at 3.3 V but SCL at about 0.3 V and drifting. Nothing is transmitting. What is the most likely cause?',
@@ -3830,59 +3929,75 @@ Rp 4.7 kohm             SCL to 3V3               pull-up  } already has pull-ups
             {
               t: 'SCL has no working pull-up, so nothing is holding the line high',
               ok: true,
-              why: 'Either the breakout lacks one or the external resistor is in the wrong row. An idle I2C line is held high only by its pull-up. A low, drifting voltage means nothing is pulling it anywhere. No communication is possible until both lines idle high.',
+              why: "An idle I2C line is held high only by its pull-up. A low, drifting voltage means nothing is pulling the line anywhere, so either the breakout has no pull-up or the external resistor is in the wrong row. Until both lines idle high, no communication is possible.",
             },
             {
               t: 'The sensor is stretching the clock, holding SCL low while it finishes a conversion',
-              why: 'A device stretching the clock holds SCL firmly at 0 V, and only during a transaction. Here nothing has addressed it, and the voltage is drifting rather than held.',
+              why: 'A device that stretches the clock holds SCL firmly at 0 V, and only during a transaction. Here nothing has addressed the sensor, and the voltage is drifting, which a held line would not do.',
             },
             {
               t: 'This is normal: SCL rests low and goes high only while a transfer is in progress',
-              why: 'It is the reverse: both lines rest high and are pulled low to signal. The START condition is defined as SDA falling while SCL is high.',
+              why: "It's the other way round. Both lines rest high and are pulled low to signal. The START condition is defined as SDA falling while SCL is high.",
             },
           ],
           reveal:
-            'Checking the idle levels takes ten seconds and rules out the most common I2C fault before any code runs.',
+            'Checking the idle levels takes ten seconds, and it rules out the most common I2C fault before any code runs.',
         },
         {
           t: 'exercise',
           prompt:
             'With VDD = 3.3 V and a 4.7 kΩ pull-up, how much current flows through the resistor while a device holds the line low (assume the low level is 0 V)? Answer in mA.',
           hints: [
-            'What is the voltage across the resistor while the line is held low?',
-            "Ohm's law across the pull-up.",
+            'One end of the resistor is at 3.3 V and the other is held at 0 V. What is the voltage across it?',
+            "Apply Ohm's law across the pull-up: I = 3.3 V / 4.7 kΩ.",
           ],
           answer: { type: 'number', value: 0.7, tol: 0.03, unit: 'mA' },
-          solution: `3.3 V / 4700 Ω ≈ **0.70 mA**. The I2C specification requires every device to sink at least 3 mA in standard mode, so 4.7 kΩ is comfortably within reach. It also explains the lower bound on pull-ups: about (3.3 − 0.4) V / 3 mA ≈ 1 kΩ. The upper bound is set by speed: the pull-up must charge the bus capacitance within the allowed rise time.`,
+          solution: `The full supply is across the resistor, so the current is 3.3 V / 4700 Ω ≈ **0.70 mA**.
+
+Is that a current a device can handle? The I2C specification requires every device to sink at least 3 mA in standard mode, so 4.7 kΩ is comfortably within reach.
+
+The same 3 mA figure explains how small a pull-up can be: about (3.3 − 0.4) V / 3 mA ≈ 1 kΩ. How large it can be is set by speed, because the pull-up has to charge the bus capacitance within the allowed rise time.`,
         },
       ],
     },
     {
       title: 'Scan the bus',
       blocks: [
-        `A scan addresses every possible device and records which addresses are acknowledged. It needs no knowledge of the sensor, so it tests only wiring, power and pull-ups.`,
+        `The first thing to ask a new bus is "is anybody there?". A **scan** does that. It addresses every possible device in turn and records which addresses are acknowledged.
+
+A scan needs no knowledge of the sensor at all. So if it fails, the cause can only be wiring, power or pull-ups, and that's what makes it a good first stage.`,
         { t: 'code', lang: 'c', status: 'idf-built', code: P5_SCAN, caption: 'main/main.c, version 1: bus scan' },
-        `**You should see** \`device answers at 0x76\` (or \`0x77\`) and \`scan complete: 1 device(s)\`, repeated every three seconds. Note the address. Unplug the SDA jumper: the next scan should find nothing, and the driver may log timeout errors. Plug it back in.`,
+        `**You should see** \`device answers at 0x76\` (or \`0x77\`) and \`scan complete: 1 device(s)\`, repeated every three seconds. Note the address.
+
+Now check that the scan can fail. Unplug the SDA jumper. The next scan should find nothing, and the driver may log timeout errors. Plug the jumper back in.`,
         {
           t: 'exercise',
           prompt: `**Debugging exercise A.** A scan finds no devices. The multimeter shows VIN = 3.3 V, SDA idle at 3.3 V, SCL idle at 3.3 V, and continuity from each DevKit pin to the breakout header. A logic analyser shows clock pulses on the wire connected to the breakout's **SDA** pin and data on the wire to its **SCL** pin. What is wrong?`,
           hints: [
-            'What can a multimeter not tell apart about two lines that both idle high?',
-            'Which signal should have regular pulses?',
+            "Both lines idle high. What is it about them that a multimeter can't tell apart?",
+            'Which of the two signals should have the regular pulses, and which pin is it arriving at?',
           ],
           answer: {
             type: 'text',
             accept: ['swap', 'cross', 'revers', 'exchang'],
             nudge: 'Compare which signal is on which sensor pin with the wiring table.',
           },
-          solution: `SDA and SCL are **swapped**. Everything a multimeter can check is fine, since both lines idle high and are continuous, which is why this fault survives a static inspection. The sensor sees a "clock" that changes at irregular times and never recognises its address. Swap the two jumpers at one end. Without an analyser, swapping the wires is a legitimate 20-second experiment once the static checks pass.`,
+          solution: `SDA and SCL are **swapped**.
+
+Everything a multimeter can check is fine. Both lines idle high and both are continuous, and that's why this fault survives a static inspection. A meter can't tell you which signal is on which wire.
+
+From the sensor's side, the "clock" it sees changes at irregular times, so it never recognises its address. The fix is to swap the two jumpers at one end.
+
+What if you have no analyser? Once the static checks pass, swapping the two wires is a legitimate 20-second experiment.`,
         },
       ],
     },
     {
       title: 'Read the identity register',
       blocks: [
-        `An ACK proves that *something* is at 0x76. The identity register proves *what*. Open the datasheet's memory map and find the register named \`id\`. Confirm its address and the value it should contain.`,
+        `An ACK proves that *something* is at 0x76. It doesn't say what. The identity register does: it's a register that holds a fixed value identifying the chip.
+
+Open the datasheet's memory map and find the register named \`id\`. Confirm its address and the value it should contain.`,
         {
           t: 'predict',
           q: 'To read register 0xD0 the controller must first tell the sensor which register it wants. How many bytes does the ESP32 put on the bus before the sensor sends the ID byte back, counting address bytes?',
@@ -3890,7 +4005,7 @@ Rp 4.7 kohm             SCL to 3V3               pull-up  } already has pull-ups
             {
               t: 'Three: address+write, register number 0xD0, then address+read',
               ok: true,
-              why: 'The register pointer can only be set by a write, so the read is two phases joined by a repeated start: [0xEC] [0xD0] then [0xED], after which the sensor sends the data byte. 0xEC and 0xED are the 7-bit address 0x76 shifted left with the R/W bit appended.',
+              why: 'The register pointer can only be set by a write. So the read is two phases joined by a repeated start: [0xEC] [0xD0], then [0xED], and after that the sensor sends the data byte. 0xEC and 0xED are the 7-bit address 0x76 shifted left with the R/W bit appended.',
             },
             {
               t: 'One: address+read, after which the sensor sends its ID register',
@@ -3898,20 +4013,22 @@ Rp 4.7 kohm             SCL to 3V3               pull-up  } already has pull-ups
             },
             {
               t: 'Two: address+read, followed by the register number 0xD0',
-              why: 'After address+read the controller is the receiver; it cannot send the register number in that direction.',
+              why: "After address+read, the controller is the receiver. It can't send the register number in that direction.",
             },
           ],
           reveal:
-            '`i2c_master_transmit_receive` performs exactly this sequence. The controller ends the read by sending NACK after the last byte it wants, then STOP.',
+            '`i2c_master_transmit_receive` performs exactly this sequence for you. The controller ends the read by sending a NACK after the last byte it wants, and then a STOP.',
         },
         {
           t: 'code',
           lang: 'c',
           status: 'idf-checked',
           code: P5_ID,
-          caption: 'Version 2 (fragment): add a device handle and read one register',
+          caption: 'Version 2 (a fragment): add a device handle and read one register',
         },
-        `**You should see** \`chip id 0x60\`. If you see \`0x58\`, your board carries a BMP280: temperature and pressure work with the same registers, but there is no humidity. Any other value means you are talking to a different device, or the read is malformed.`,
+        `**You should see** \`chip id 0x60\`.
+
+If you see \`0x58\`, your board carries a BMP280. Temperature and pressure work with the same registers, but there's no humidity. Any other value means you're talking to a different device, or the read is malformed.`,
         {
           t: 'exercise',
           prompt: `**Debugging exercise B.** A colleague copies the address from a different vendor's library and gets a NACK on every transaction, though the scan found the device. Their configuration is below. What is the mistake?`,

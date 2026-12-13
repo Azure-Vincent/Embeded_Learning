@@ -1205,36 +1205,38 @@ Datasheets and logic analysers quote either form, so you need to tell which one 
           {
             t: 'A read from the device at 7-bit address 0x50',
             ok: true,
-            why: '0xA1 = 1010 0001. The top seven bits are 101 0000 = 0x50 and the last bit is 1, which means read.',
+            why: 'Write the byte in binary: 0xA1 = 1010 0001. The top seven bits are 101 0000 = 0x50, and the last bit is 1, which means read.',
           },
           {
             t: 'A write to the device at address 0xA1',
-            why: 'An address byte holds only seven bits of address. The lowest bit is the direction, so an 8-bit value is never the address itself.',
+            why: 'An address byte holds only seven bits of address. Its lowest bit is the direction, so the 8-bit value on the wire is never the address itself.',
           },
           {
             t: 'A write to the device at 7-bit address 0x50',
-            why: 'The address is right, but the least significant bit of the byte is 1, and 1 selects the read direction.',
+            why: 'The address is right. The direction is where this goes wrong: the least significant bit of the byte is 1, and 1 selects reading.',
           },
           {
             t: 'A read from the device at address 0x21',
-            why: 'That takes the low seven bits. The address is in the high seven, with the direction bit at the bottom.',
+            why: 'That takes the low seven bits of the byte. The address is in the high seven, with the direction bit at the bottom.',
           },
         ],
         reveal:
-          'Shift right by one for the address, look at bit 0 for the direction: 0xA1 >> 1 = 0x50, bit 0 = 1 = read. 0x50 is the usual base address of 24-series serial EEPROMs.',
+          'To split an address byte, shift right by one for the address and look at bit 0 for the direction. Here 0xA1 >> 1 = 0x50, and bit 0 = 1 = read. 0x50 is the usual base address of 24-series serial EEPROMs.',
       },
-      `## The register-pointer convention
-The I2C specification says nothing about what data bytes mean. Nearly every sensor uses the same convention on top:
+      `## What the data bytes mean: the register-pointer convention
+The I2C specification says nothing about what the data bytes mean. That's left to each device. In practice nearly every sensor uses the same convention on top:
 
-- The device contains numbered **registers** and an internal **register pointer**.
+- The device contains numbered **registers** and an internal **register pointer** that remembers which register comes next.
 - The first data byte of a **write** sets the pointer. Further bytes in the same write are stored at the pointer, which then usually increments.
 - A **read** returns bytes starting at the current pointer.
 
-So reading register 0x00 of a temperature sensor at address 0x48 takes two phases: a write of one byte (the pointer), then a read. Between them you do not want a STOP, because a STOP releases the bus and, on a bus with more than one controller, lets another controller in. Instead the controller issues a second START without a STOP: a **repeated start (Sr)**.`,
+So reading register 0x00 of a temperature sensor at address 0x48 takes two phases: a write of one byte (the pointer), then a read.
+
+What goes between the two phases? You don't want a STOP there. A STOP releases the bus, and on a bus with more than one controller that lets another controller in before you've done your read. So the controller issues a second START without a STOP first. That's a **repeated start (Sr)**.`,
       {
         t: 'ascii',
         caption:
-          'Reading two bytes from register 0x00 of a device at 0x48. Upper case: driven by the controller. Lower case: driven by the target.',
+          'Reading two bytes from register 0x00 of a device at 0x48. Upper-case letters are driven by the controller, and lower-case letters by the target.',
         text: `S  1001000 0  a   00000000  a   Sr  1001000 1  a   dddddddd  A   dddddddd  N   P
 |  addr 0x48 W ack  pointer  ack  |  addr 0x48 R ack  byte 1   ACK  byte 2   NACK |
 START         = 0x90 = 0x00       repeated     = 0x91       controller      last  STOP
@@ -1244,24 +1246,27 @@ START         = 0x90 = 0x00       repeated     = 0x91       controller      last
         t: 'widget',
         name: 'i2c-visualizer',
         props: { device: 'tmp102' },
-        caption: 'Step through a temperature read. At each ninth clock, say who is driving SDA before you look.',
+        caption:
+          'Step through a temperature read. At each ninth clock, say who is driving SDA before you look.',
       },
       `### Worked example: a TMP102-style temperature sensor
-Texas Instruments' TMP102 is a typical small I2C sensor. With its address pin tied to ground it answers at 0x48, and its temperature register is at pointer 0x00. In its default mode the reading is a 12-bit two's-complement number, left-justified in two bytes, most significant byte first, with one count equal to 0.0625 °C. (Confirm these against the current datasheet before designing with the part.)
+Texas Instruments' TMP102 is a typical small I2C sensor. With its address pin tied to ground it answers at 0x48, and its temperature register is at pointer 0x00.
 
-Take the two bytes read back to be 0x19 and 0x80.
+In its default mode the reading is a 12-bit two's-complement number. It's left-justified in two bytes, most significant byte first, and one count equals 0.0625 °C. (Confirm these against the current datasheet before designing with the part.)
 
-- Combine, MSB first: 0x1980.
-- The value is left-justified in 16 bits, so shift right by 4: 0x198 = 408.
-- 408 × 0.0625 °C = **25.5 °C**.
+Suppose the two bytes you read back are 0x19 and 0x80. Let's turn them into a temperature.
 
-Those lines contain three decisions: byte order, alignment and scale. I2C defines none of them. All come from the datasheet's register description, and getting one wrong gives a plausible-looking wrong temperature.`,
+- Combine them, MSB first: 0x1980.
+- The 12-bit value is left-justified in 16 bits, so the bottom four bits aren't part of it. Shift right by 4: 0x198 = 408.
+- Multiply by the size of one count: 408 × 0.0625 °C = **25.5 °C**.
+
+Those three steps contain three decisions: byte order, alignment and scale. I2C defines none of them. They all come from the datasheet's register description, and if you get one wrong you get a wrong temperature that still looks plausible.`,
       {
         t: 'code',
         lang: 'c',
         status: 'idf-checked',
         caption:
-          "The same read with ESP-IDF's I2C controller driver (every call, type and field checked against the ESP-IDF v6.1 headers; not compiled as a whole and not run on a board)",
+          "Here is the same read done with ESP-IDF's I2C controller driver (every call, type and field checked against the ESP-IDF v6.1 headers; not compiled as a whole and not run on a board)",
         code: String.raw`#include "driver/i2c_master.h"
 
 static i2c_master_dev_handle_t tmp;
@@ -1299,23 +1304,23 @@ esp_err_t tmp_read(int16_t *sixteenths)
         explain: [
           {
             lines: '7-13',
-            md: 'Selects the I2C peripheral and its pins. The driver configures both pins as open-drain. External pull-up resistors are assumed; the driver can switch on the internal ones (`.flags.enable_internal_pullup`), but they are too weak to rely on at anything but short, slow buses. `glitch_ignore_cnt` is the width, in peripheral clock cycles, of spikes the input filter removes.',
+            md: "This struct selects the I2C peripheral and its pins. The driver configures both pins as open-drain. The code assumes you've fitted external pull-up resistors. The driver can switch on the internal ones (`.flags.enable_internal_pullup`), but they are too weak to rely on at anything but short, slow buses. `glitch_ignore_cnt` is the width, in peripheral clock cycles, of the spikes the input filter removes.",
           },
           {
             lines: '17-21',
-            md: 'The address is given in 7-bit form; the driver shifts it and appends the R/W bit. `scl_speed_hz` sets the SCL frequency for this device.',
+            md: 'You give the address in 7-bit form. The driver does the address-byte arithmetic for you: it shifts the address and appends the R/W bit. `scl_speed_hz` sets the SCL frequency for this device.',
           },
           {
             lines: '30',
-            md: 'One call produces the whole sequence in the diagram above: START, address+W, pointer byte, repeated START, address+R, two data bytes with ACK then NACK, STOP. The last argument is a timeout in milliseconds.',
+            md: 'This one call produces the whole sequence in the diagram above: START, address+W, pointer byte, repeated START, address+R, two data bytes with ACK then NACK, STOP. The last argument is a timeout in milliseconds.',
           },
           {
             lines: '31',
-            md: 'An error here usually means the address byte was not acknowledged. Treat that as a normal run-time condition: sensors get unplugged.',
+            md: "An error here usually means the address byte wasn't acknowledged. Treat that as a normal run-time condition, because sensors get unplugged.",
           },
           {
             lines: '32',
-            md: 'Assemble MSB first, cast to a signed 16-bit type, then shift right by 4. The shift of a negative signed value is arithmetic on the compilers used for these chips (implementation-defined in C), which preserves the sign for temperatures below zero.',
+            md: "This is the worked example in one line: assemble the bytes MSB first, cast to a signed 16-bit type, then shift right by 4. The cast matters for temperatures below zero. Shifting a negative signed value right is implementation-defined in C, and on the compilers used for these chips it's an arithmetic shift, which preserves the sign.",
           },
         ],
       },
@@ -1324,24 +1329,28 @@ esp_err_t tmp_read(int16_t *sixteenths)
         name: 'i2c-visualizer',
         props: { device: 'eeprom' },
         caption:
-          'An EEPROM write followed by a read-back. Find the repeated start, and watch what the device does if you address it again immediately after the write.',
+          'This is an EEPROM write followed by a read-back. Find the repeated start. Then watch what the device does if you address it again immediately after the write.',
       },
       {
         t: 'callout',
         kind: 'note',
         title: 'Why an EEPROM stops answering after a write',
-        md: 'After the STOP that ends a write, a serial EEPROM spends some milliseconds programming its cells (the write-cycle time in its datasheet). During that time it does not acknowledge its address. That NACK is not a fault. The standard technique is **acknowledge polling**: keep sending START + address until the device ACKs again.',
+        md: "After the STOP that ends a write, a serial EEPROM spends some milliseconds programming its cells. That's the write-cycle time in its datasheet. During that time it doesn't acknowledge its address.\n\nThat NACK is not a fault. The standard way to handle it is **acknowledge polling**: keep sending START + address until the device ACKs again.",
       },
       `## Electrical design: sizing the pull-ups
-The pull-up resistor is a design decision with a lower and an upper limit. Both come from the I2C specification (NXP UM10204).
+Every I2C bus needs pull-up resistors, and you have to choose their value. It's a design decision with a lower limit and an upper limit, and both come from the I2C specification (NXP UM10204).
 
-**Lower limit: do not ask a device to sink more than it can.** When a device pulls the line low, the current through the resistor is (V_DD − V_OL) / R_p. Standard-mode and Fast-mode devices are specified to sink 3 mA while keeping the line at or below 0.4 V:
+**Lower limit: do not ask a device to sink more than it can.** When a device pulls the line low, current flows from the supply through the resistor and into that device. The current is (V_DD − V_OL) / R_p, so a smaller resistor means more current. Standard-mode and Fast-mode devices are specified to sink 3 mA while keeping the line at or below 0.4 V. That fixes the smallest resistor you may use:
 
 **R_p(min) = (V_DD − V_OL(max)) / I_OL = (3.3 V − 0.4 V) / 3 mA ≈ 967 Ω**
 
-**Upper limit: the line must rise fast enough.** The rising edge is the pull-up charging the bus capacitance C_b, which is the sum of every pin, pad, trace and centimetre of cable. The specification's rise time is measured from 30 % to 70 % of V_DD, and an RC curve takes 0.8473 × R × C to cover that span, so
+**Upper limit: the line must rise fast enough.** Remember that nothing drives an open-drain line high. The rising edge is the pull-up charging the bus capacitance C_b, which is the sum of every pin, pad, trace and centimetre of cable. A bigger resistor charges it more slowly.
+
+The specification measures rise time from 30 % to 70 % of V_DD, and an RC curve takes 0.8473 × R × C to cover that span. Setting that equal to the longest rise time allowed gives the largest resistor you may use:
 
 **R_p(max) = t_r(max) / (0.8473 × C_b)**
+
+The limits for each mode are in this table.
 
 | Mode | Bit rate | t_r(max) | Sink current | C_b(max) |
 |---|---|---|---|---|
@@ -1349,26 +1358,30 @@ The pull-up resistor is a design decision with a lower and an upper limit. Both 
 | Fast-mode | 400 kbit/s | 300 ns | 3 mA | 400 pF |
 | Fast-mode Plus | 1 Mbit/s | 120 ns | 20 mA | 550 pF |
 
-### Worked example
-A 3.3 V Fast-mode bus with an estimated 100 pF of capacitance:
+### Worked example: pull-ups for a 3.3 V Fast-mode bus
+Take a 3.3 V Fast-mode bus with an estimated 100 pF of capacitance. We need both limits:
 
 - R_p(min) = 2.9 V / 3 mA = 967 Ω
 - R_p(max) = 300 ns / (0.8473 × 100 pF) = 3.54 kΩ
 
-Any value in between satisfies the specification; 2.2 kΩ is a comfortable standard value. The familiar 4.7 kΩ is fine on this bus at 100 kbit/s (limit 1000 ns / (0.8473 × 100 pF) = 11.8 kΩ) but out of specification at 400 kbit/s: it gives a rise time of 0.8473 × 4.7 kΩ × 100 pF ≈ 400 ns against a 300 ns limit. Such a bus often still works on the bench, which is why the mistake survives until a cable or a second device is added. At 400 pF, the Fast-mode upper limit is 885 Ω, which is below the lower limit. No resistor works: that bus needs less capacitance, a lower speed, or a bus buffer.
+Any value between those two satisfies the specification, and 2.2 kΩ is a comfortable standard value.
 
-There is exactly **one** pull-up per line for the whole bus. Breakout boards often each carry their own; plug in four and you have four resistors in parallel, which may fall below the lower limit.`,
+What about the familiar 4.7 kΩ? On this bus at 100 kbit/s it's fine, because the limit there is 1000 ns / (0.8473 × 100 pF) = 11.8 kΩ. At 400 kbit/s it's out of specification: it gives a rise time of 0.8473 × 4.7 kΩ × 100 pF ≈ 400 ns against a 300 ns limit. A bus like that often still works on the bench, which is why the mistake survives until a cable or a second device is added.
+
+Now push the capacitance up. At 400 pF, the Fast-mode upper limit is 885 Ω, which is below the lower limit of 967 Ω. No resistor works. That bus needs less capacitance, a lower speed, or a bus buffer.
+
+One more thing to watch: there is exactly **one** pull-up per line for the whole bus. Breakout boards often each carry their own. Plug in four and you have four resistors in parallel, and the combined value may fall below the lower limit.`,
       {
         t: 'exercise',
         prompt:
           'A 3.3 V I2C bus must run in Fast-mode (400 kbit/s, t_r ≤ 300 ns). You estimate the bus capacitance at 200 pF. What is the **largest** pull-up resistance that meets the rise-time limit, in ohms?',
         hints: [
-          'Which of the two limits does a *large* resistor threaten: the current a device must sink, or the time the line takes to rise?',
-          'It is the rise time: R_p(max) = t_r / (0.8473 × C_b). Keep the units straight: 300 ns = 300 × 10⁻⁹ s, 200 pF = 200 × 10⁻¹² F.',
-          '300e-9 / (0.8473 × 200e-12) = 300e-9 / 169.5e-12.',
+          'Start by asking which of the two limits a *large* resistor threatens: the current a device must sink, or the time the line takes to rise?',
+          "It's the rise time, so use R_p(max) = t_r / (0.8473 × C_b). Keep the units straight: 300 ns = 300 × 10⁻⁹ s, and 200 pF = 200 × 10⁻¹² F.",
+          'Putting the numbers in: 300e-9 / (0.8473 × 200e-12) = 300e-9 / 169.5e-12.',
         ],
         solution:
-          'R_p(max) = 300 ns / (0.8473 × 200 pF) ≈ **1770 Ω**. With R_p(min) ≈ 967 Ω at 3.3 V, the usable window is roughly 1.0 kΩ to 1.7 kΩ; 1.5 kΩ is a standard value inside it. Doubling the capacitance halved the upper limit: this is why long I2C cables do not work at speed.',
+          "R_p(max) = 300 ns / (0.8473 × 200 pF) ≈ **1770 Ω**. The lower limit at 3.3 V is still R_p(min) ≈ 967 Ω, so the usable window is roughly 1.0 kΩ to 1.7 kΩ, and 1.5 kΩ is a standard value inside it. Compare this with the worked example: doubling the capacitance halved the upper limit. That's why long I2C cables don't work at speed.",
         answer: { type: 'number', value: 1770, tol: 30, unit: 'Ω' },
       },
       {
@@ -1376,78 +1389,104 @@ There is exactly **one** pull-up per line for the whole bus. Breakout boards oft
         prompt:
           'On a 5 V Standard-mode bus, what is the **smallest** allowed pull-up resistance, in ohms? (Devices sink 3 mA at V_OL = 0.4 V.)',
         hints: [
-          'A *small* resistor lets more current flow into the device that is pulling low. What limits that current?',
-          'The resistor has V_DD − V_OL across it when a device pulls low, and the device is only specified to sink 3 mA.',
-          '(5.0 − 0.4) V / 0.003 A.',
+          'A *small* resistor lets more current flow into the device that is pulling low. What sets a limit on that current?',
+          'When a device pulls low, the resistor has V_DD − V_OL across it, and the device is only specified to sink 3 mA.',
+          "That's (5.0 − 0.4) V / 0.003 A.",
         ],
         solution:
-          'R_p(min) = 4.6 V / 3 mA ≈ **1533 Ω**. Anything smaller would force a device to sink more than the 3 mA it is specified for, and its low level could rise above the valid threshold.',
+          "R_p(min) = 4.6 V / 3 mA ≈ **1533 Ω**. Anything smaller would force a device to sink more than the 3 mA it's specified for, and then its low level could rise above the valid threshold.",
         answer: { type: 'number', value: 1533, tol: 20, unit: 'Ω' },
       },
       {
         t: 'widget',
         name: 'protocol-debug',
         props: { scenario: 'no-pullups' },
-        caption: 'A bus where every address is NACKed. Look at the shape of the edges, not just the decoded bytes.',
+        caption:
+          'On this bus every address is NACKed. Look at the shape of the edges as well as the decoded bytes.',
       },
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Relying on internal pull-ups',
-        md: "A microcontroller's internal pull-ups are typically tens of kilohms. With even 50 pF of bus capacitance that gives rise times of microseconds, far beyond the 300 ns Fast-mode limit, and the waveform turns into shark fins that never reach a clean high level. It may work at 100 kHz on a short bench set-up and fail when a second device or a longer wire is added. Fit external resistors and look at the rising edge on a scope at least once per design.",
+        md: "A microcontroller's internal pull-ups are typically tens of kilohms. Put that into the rise-time formula with even 50 pF of bus capacitance and you get rise times of microseconds, far beyond the 300 ns Fast-mode limit. The waveform turns into shark fins that never reach a clean high level.\n\nA bus like that may work at 100 kHz on a short bench set-up and fail when a second device or a longer wire is added. Fit external resistors, and look at the rising edge on a scope at least once per design.",
       },
-      `## Finding devices, and when two share an address
-A **bus scan** sends START + address + STOP for each address in turn and records which ones ACK. Addresses 0x00 to 0x07 and 0x78 to 0x7F are reserved by the specification, leaving 112 usable 7-bit addresses.`,
+      `## Finding devices, and what happens when two share an address
+How do you find out what's on a bus? Use the ACK. A **bus scan** sends START + address + STOP for each address in turn and records which ones ACK. The specification reserves addresses 0x00 to 0x07 and 0x78 to 0x7F, which leaves 112 usable 7-bit addresses.`,
       {
         t: 'widget',
         name: 'i2c-visualizer',
         props: { device: 'scan' },
         caption:
-          'A scan in progress. Compare an address that is acknowledged with one that is not, on the ninth clock.',
+          'This is a scan in progress. On the ninth clock, compare an address that is acknowledged with one that is not.',
       },
-      `A device's address is fixed by its manufacturer, usually with one to three pins that set the lowest bits. Two identical sensors with the same pin setting will both acknowledge and both drive data, and you read garbage that still looks like valid I2C. This is an **address conflict**. The fixes are: set the address pins differently; use a second I2C port; put an I2C multiplexer (such as a TCA9548A-type part) between the controller and the conflicting devices; or choose a different part.
+      `A device's address is fixed by its manufacturer, usually with one to three pins that set the lowest bits. So what if you fit two identical sensors with the same pin setting? Both acknowledge and both drive data, and you read garbage that still looks like valid I2C. This is an **address conflict**.
 
-The specification also defines **10-bit addressing**: a first byte of the form 11110xx plus R/W, carrying the top two address bits, followed by a second byte with the remaining eight. It is rare in practice. You should recognise it in a capture; you will seldom need it.
+You have four ways to fix one:
+
+- Set the address pins differently.
+- Use a second I2C port.
+- Put an I2C multiplexer (such as a TCA9548A-type part) between the controller and the conflicting devices.
+- Choose a different part.
+
+The specification also defines **10-bit addressing**. The first byte has the form 11110xx plus R/W and carries the top two address bits. A second byte follows with the remaining eight. It's rare in practice: you should recognise it in a capture, and you'll seldom need it.
 
 ## When the bus hangs
-A peripheral drives SDA during a read. If the controller is reset in the middle of that byte, the peripheral is left waiting for more clocks, possibly holding SDA low. The restarted controller sees SDA low, cannot generate a START (which needs SDA to *fall*), and reports the bus as busy forever.
+During a read, a peripheral drives SDA. Suppose the controller is reset in the middle of that byte. The peripheral is left waiting for more clocks, possibly holding SDA low.
 
-The recovery procedure from the specification: the controller sends up to **nine clock pulses** on SCL (as a GPIO if necessary) while leaving SDA released. The stuck device shifts out its remaining bits, eventually releases SDA at an acknowledge position, and the controller can then issue a STOP. If a device has a reset pin, using it is the more certain fix. Firmware that talks to I2C devices should run this recovery at start-up, because a watchdog reset in mid-transfer is exactly when you need it. ESP-IDF's controller driver provides it as \`i2c_master_bus_reset(bus)\`.
+Now the controller restarts and sees SDA low. It can't generate a START, because a START needs SDA to *fall* and it's already down. So the controller reports the bus as busy, forever.
+
+The specification gives a recovery procedure. The controller sends up to **nine clock pulses** on SCL (driving the pin as a GPIO if necessary) while leaving SDA released. The stuck device shifts out its remaining bits and eventually releases SDA at an acknowledge position. The controller can then issue a STOP. If a device has a reset pin, using it is the more certain fix.
+
+Firmware that talks to I2C devices should run this recovery at start-up, because a watchdog reset in mid-transfer is exactly when you need it. ESP-IDF's controller driver provides it as \`i2c_master_bus_reset(bus)\`.
 
 ## Clock stretching and multiple controllers, briefly
-- A target may hold SCL low to make the controller wait (**clock stretching**, from the previous lesson). Controllers must tolerate it, and should enforce a timeout so one faulty device cannot freeze the bus for ever.
+Two more features of the bus come up in later lessons, so here's what they mean for now:
+
+- A target may hold SCL low to make the controller wait. This is **clock stretching**, from the previous lesson. Controllers must tolerate it, and they should enforce a timeout so that one faulty device can't freeze the bus for ever.
 - More than one controller may share the bus. If two start at the same time, **arbitration** on SDA picks a winner without corrupting the message. The arbitration lesson shows how.`,
       {
         t: 'widget',
         name: 'logic-analyzer',
         props: { capture: 'i2c-read' },
         caption:
-          'Decode this capture by hand: mark START, read the address byte, identify each ACK and who sent it, then check yourself with the decoder.',
+          'Decode this capture by hand. Mark START, read the address byte, and identify each ACK and who sent it. Then check yourself with the decoder.',
       },
       {
         t: 'widget',
         name: 'i2c-visualizer',
         props: { device: 'decode' },
         caption:
-          'No decoder this time. Read the address, the direction and the data byte straight off SDA at the SCL high periods, and check your answer. Use "New capture" until you can do it without counting on your fingers.',
+          'There is no decoder this time. Read the address, the direction and the data byte straight off SDA at the SCL high periods, and check your answer. Use "New capture" until you can do it without counting on your fingers.',
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Why use I2C here and not SPI?',
-        md: 'I2C wins when there are several slow devices and few pins: sensors, clocks, small EEPROMs, power-management chips. Two wires serve all of them and the ACK tells you whether a device is present. It loses when you need speed (the pull-up edge limits it to roughly 1 Mbit/s in ordinary modes), long wires (capacitance), or strict timing. For a display, an SD card or a fast ADC, use SPI.',
+        md: "I2C wins when there are several slow devices and few pins: sensors, clocks, small EEPROMs, power-management chips. Two wires serve all of them, and the ACK tells you whether a device is present.\n\nIt loses when you need speed (the pull-up edge limits it to roughly 1 Mbit/s in ordinary modes), long wires (because of capacitance), or strict timing. For a display, an SD card or a fast ADC, use SPI.",
       },
-      `## A harder case
-Example: a scan of a working board finds devices at 0x48 and 0x68. After a second board with a display is added on a 40 cm cable, the scan shows devices at *every* address, or sometimes at none. The software is unchanged.
+      `## A harder case: a scan that finds everything, or nothing
+A scan of a working board finds devices at 0x48 and 0x68. Then a second board with a display is added on a 40 cm cable. Now the scan shows devices at *every* address, or sometimes at none. The software is unchanged.
 
-Work out the likely causes before reading on. "Every address ACKs" means SDA is low at every ninth clock, which a line stuck low would produce. "Sometimes none" suggests a marginal signal rather than a hard short. The new cable added perhaps 50 to 100 pF, and the display board added a second set of pull-ups (lowering R_p) and possibly a different supply voltage. The checks, in order: idle voltage of both lines with a multimeter; the display board's supply and whether its pull-ups go to 5 V while the controller is 3.3 V; then the rising edge on a scope against the rise-time limit. The method lesson at the end of this section generalises this.`,
+Work out the likely causes before reading on.
+
+Take the two symptoms one at a time. "Every address ACKs" means SDA is low at every ninth clock, which is what a line stuck low would produce. "Sometimes none" points to a marginal signal more than to a hard short.
+
+Next, ask what changed electrically. The new cable added perhaps 50 to 100 pF. The display board added a second set of pull-ups, which lowers R_p, and possibly a different supply voltage.
+
+That gives you the checks, in this order:
+
+1. The idle voltage of both lines, with a multimeter.
+2. The display board's supply, and whether its pull-ups go to 5 V while the controller is 3.3 V.
+3. The rising edge on a scope, against the rise-time limit.
+
+The method lesson at the end of this section turns this into a general procedure.`,
       {
         t: 'refs',
         items: [
           {
             title: 'NXP UM10204: I2C-bus specification and user manual',
             url: 'https://www.nxp.com/docs/en/user-guide/UM10204.pdf',
-            note: 'START/STOP, ACK, arbitration, clock stretching, bus clear, pull-up sizing, mode tables. URL not load-tested from this environment.',
+            note: 'Covers START/STOP, ACK, arbitration, clock stretching, bus clear, pull-up sizing and the mode tables. URL not load-tested from this environment.',
           },
           {
             title: 'ESP-IDF: I2C driver (docs source)',
@@ -1464,15 +1503,15 @@ Work out the likely causes before reading on. "Every address ACKs" means SDA is 
           {
             t: 'No device pulled SDA low: a NACK, nothing answered at that address',
             ok: true,
-            why: 'An acknowledge is an active pull to low. With nobody pulling, the pull-up leaves the line high.',
+            why: 'An acknowledge is an active pull to low. When nobody pulls, the pull-up leaves the line high, and the controller reads that as a NACK.',
           },
           {
             t: 'The addressed device acknowledged by driving SDA high for one clock',
-            why: 'No I2C device can drive a line high. High is simply the state when every device has let go.',
+            why: 'No I2C device can drive a line high. High is the state the line is in when every device has let go.',
           },
           {
             t: 'The controller acknowledged its own address byte before the target could respond',
-            why: 'The acknowledge after an address comes from the addressed target. The controller releases SDA on that clock and listens.',
+            why: 'The acknowledge after an address comes from the addressed target. On that clock the controller releases SDA and listens.',
           },
         ],
       },
@@ -1483,15 +1522,15 @@ Work out the likely causes before reading on. "Every address ACKs" means SDA is 
           {
             t: 'Address 0x68: pointer set to 0x75, then one byte (0x68) read back',
             ok: true,
-            why: '0xD0 >> 1 = 0x68 with W; 0x75 is the pointer; after the repeated start 0xD1 is the same address with R; one byte is read and NACKed as the last.',
+            why: 'Read it piece by piece. 0xD0 >> 1 = 0x68 with the W bit, and 0x75 is the pointer. After the repeated start, 0xD1 is the same address with the R bit. Then one byte is read and NACKed, because it is the last.',
           },
           {
             t: 'Address 0xD0: the bytes 0x75 and 0xD1 were written, then 0x68 was read',
-            why: 'The byte after a repeated start is always a new address byte with its direction bit, not data.',
+            why: 'The byte after a repeated start is never data. It is always a new address byte with its own direction bit.',
           },
           {
             t: 'Address 0x68: the value 0x68 was written to register 0x75',
-            why: "The second phase has its direction bit set to read, and the final byte is followed by the controller's NACK, which marks the last byte of a read.",
+            why: "Look at the second phase: its direction bit is set to read. The final byte is also followed by the controller's NACK, which marks the last byte of a read.",
           },
         ],
       },
@@ -1502,15 +1541,15 @@ Work out the likely causes before reading on. "Every address ACKs" means SDA is 
           {
             t: 'The controller; it ACKs every byte except the last, which it NACKs',
             ok: true,
-            why: 'The receiver of a byte acknowledges it. The NACK tells the target not to drive another byte, leaving SDA free for the STOP.',
+            why: 'Whoever receives a byte acknowledges it, and in a read that is the controller. The final NACK tells the target not to drive another byte, which leaves SDA free for the STOP.',
           },
           {
             t: 'The target; it ACKs each byte it sends so the controller knows the byte is complete',
-            why: 'A device does not acknowledge its own data. The acknowledge always comes from the receiving side.',
+            why: "A device doesn't acknowledge its own data. The acknowledge always comes from the receiving side.",
           },
           {
             t: 'The controller; it ACKs every byte including the last, then sends STOP',
-            why: 'If the last byte were ACKed, the target would start driving the next byte and could hold SDA low when the controller tries to send STOP.',
+            why: 'If the last byte were ACKed, the target would start driving the next byte. It could then be holding SDA low when the controller tries to send STOP.',
           },
         ],
       },
@@ -1521,15 +1560,15 @@ Work out the likely causes before reading on. "Every address ACKs" means SDA is 
           {
             t: 'No: the limit for a 300 ns rise is about 2.4 kΩ, so the edges are too slow',
             ok: true,
-            why: '300 ns / (0.8473 × 150 pF) ≈ 2.36 kΩ. A 4.7 kΩ resistor gives roughly twice the allowed rise time.',
+            why: 'Work out the upper limit: 300 ns / (0.8473 × 150 pF) ≈ 2.36 kΩ. A 4.7 kΩ resistor is about twice that, so it gives roughly twice the allowed rise time.',
           },
           {
             t: 'Yes: 4.7 kΩ is the standard I2C value and suits every bus at 3.3 V',
-            why: '4.7 kΩ is common because it suits short Standard-mode buses. The right value depends on speed and capacitance and has to be calculated.',
+            why: '4.7 kΩ is common because it suits short Standard-mode buses. The right value depends on speed and capacitance, so you have to calculate it for each bus.',
           },
           {
             t: 'No: 4.7 kΩ is below the minimum, so devices would have to sink too much current',
-            why: 'The minimum at 3.3 V is under 1 kΩ. The problem with a larger resistor is the slow rising edge, not the current.',
+            why: 'The minimum at 3.3 V is under 1 kΩ, and 4.7 kΩ is well above that. A larger resistor reduces the current a device has to sink.',
           },
         ],
       },
@@ -1540,11 +1579,11 @@ Work out the likely causes before reading on. "Every address ACKs" means SDA is 
           {
             t: 'About 1.2 kΩ: still above the 967 Ω minimum, but a fifth board would not be',
             ok: true,
-            why: 'Four equal resistors in parallel give a quarter of the value: 1175 Ω. A fifth brings it to 940 Ω, below the minimum for 3 mA devices.',
+            why: 'Four equal resistors in parallel give a quarter of the value: 4.7 kΩ / 4 = 1175 Ω. A fifth board brings it to 940 Ω, which is below the minimum for 3 mA devices.',
           },
           {
             t: '18.8 kΩ: the resistances add up, so the edges become too slow for the bus',
-            why: 'Resistors to the same rail on the same line are in parallel, so the value goes down, not up.',
+            why: 'Resistances add when they are in series. Resistors from the same rail to the same line are in parallel, so the combined value goes down.',
           },
           {
             t: '4.7 kΩ: identical pull-ups to the same rail do not combine, so nothing changes',
@@ -1559,19 +1598,19 @@ Work out the likely causes before reading on. "Every address ACKs" means SDA is 
           {
             t: 'Toggle SCL up to nine times with SDA released, then send a STOP',
             ok: true,
-            why: 'A target interrupted in the middle of sending a byte is waiting for clocks. Clocking it lets it finish and release SDA.',
+            why: 'A target that was interrupted in the middle of sending a byte is waiting for clocks. Give it the clocks and it finishes the byte and releases SDA.',
           },
           {
             t: 'Drive SDA high as a push-pull output for a moment to force the line back up',
-            why: 'That fights the device holding the line low: bus contention, with a short-circuit current through both pins and no guarantee the device lets go.',
+            why: "That fights the device holding the line low. It's bus contention, with a short-circuit current through both pins, and there's no guarantee the device lets go afterwards.",
           },
           {
             t: 'Increase the I2C timeout so the stuck transfer has time to finish',
-            why: 'A longer timeout only waits longer. The target will hold SDA indefinitely until it receives clock pulses or is reset.',
+            why: 'A longer timeout only waits longer. The target will hold SDA indefinitely, until it receives clock pulses or is reset.',
           },
           {
             t: 'Send the START condition repeatedly until the target responds',
-            why: 'A START needs SDA to fall while SCL is high. With SDA already held low by another device, the controller cannot produce that edge.',
+            why: "A START needs SDA to fall while SCL is high. Another device is already holding SDA low, so the controller can't produce that edge.",
           },
         ],
       },
@@ -1582,15 +1621,15 @@ Work out the likely causes before reading on. "Every address ACKs" means SDA is 
           {
             t: 'A bitwise AND of what the two would send, with no error indicated',
             ok: true,
-            why: 'Both acknowledge and both drive SDA. On a wired-AND line any 0 wins, so the result is a mix that still looks like a normal transaction.',
+            why: 'Both sensors acknowledge and both drive SDA. On a wired-AND line any 0 wins, so you get a mix of the two that still looks like a normal transaction.',
           },
           {
             t: 'The data from whichever sensor is electrically closer to the controller',
-            why: 'Position on the bus gives no priority. Both devices respond and their outputs combine on the shared line.',
+            why: 'Position on the bus gives no priority. Both devices respond, and their outputs combine on the shared line.',
           },
           {
             t: 'A NACK, because the bus detects that two devices answered the same address',
-            why: 'Both devices pull the acknowledge low together, which is indistinguishable from one device acknowledging.',
+            why: "Both devices pull the acknowledge low together, and on the wire that looks identical to one device acknowledging. The bus has no way to tell the difference.",
           },
         ],
       },

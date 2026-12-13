@@ -19,8 +19,13 @@ const section: Section = {
   title: 'Communication Protocols',
   track: 'hardware',
   requires: ['esp32'],
-  tagline: 'UART, I2C, SPI, CAN and USB from the voltage on the wire up to framed, checked, retried messages.',
-  intro: `Every embedded system is a set of chips talking to each other, and most bugs you will chase live on the wires between them. This section teaches each bus at two levels at once: what the voltages are doing, and what the bits mean. Then it builds upward: how to frame bytes into messages, protect them with a CRC, decide who may talk, and find the fault when a link is silent. Nothing here was measured on physical hardware; the interactive tools are simulations, and the two labs tell you what you should see on a real bench and how to check it.`,
+  tagline:
+    'UART, I2C, SPI, CAN and USB, starting from the voltage on the wire and working up to messages that are framed, checked and retried.',
+  intro: `Every embedded system is a set of chips talking to each other, and most of the bugs you'll chase live on the wires between them. So in this section you'll learn each bus at two levels at once: what the voltages are doing, and what the bits mean.
+
+From there we build upward. You'll see how to frame bytes into messages, how to protect them with a CRC, how a bus decides who may talk, and how to find the fault when a link is silent.
+
+One thing to know before you start: nothing here was measured on physical hardware. The interactive tools are simulations, and the two labs tell you what you should see on a real bench and how to check it.`,
   skills: cat('skills'),
   lessons: cat('lessons'),
   labs: cat('labs'),

@@ -455,16 +455,23 @@ void logger_write_block(const uint8_t *data, size_t len)   /* priority 2 */
     blocks: [
       `## Why deadlocks need to be designed out
 
-A deadlock occurs when tasks wait for each other in a cycle, so that none of them can ever continue. It can arise in any design where a task holds one lock while waiting for another, or blocks on a queue that only another blocked task can service. It depends on timing, so each code path can pass its tests on its own, and it does not announce itself: the affected tasks stop while the rest of the system keeps running.
+In the last lesson a task waited too long for a lock. This lesson is about tasks that wait forever. A **deadlock** happens when tasks wait for each other in a cycle, so that none of them can ever continue.
 
-For example, a handheld device has two buttons. "Save" copies settings from RAM to flash: it locks the settings, then locks the flash. "Restore" copies them back: it locks the flash, then locks the settings. Each works on its own. Pressing both at once freezes the device about one time in twenty. There is no crash and no watchdog message from the idle task, and the heartbeat LED keeps blinking, but the two tasks never run again.`,
+It can arise in any design where a task holds one lock while waiting for another, or blocks on a queue that only another blocked task can service. Two things make it hard to catch. It depends on timing, so each code path can pass its tests on its own. And it doesn't announce itself: the affected tasks stop while the rest of the system keeps running.
+
+Here's an example. A handheld device has two buttons. "Save" copies settings from RAM to flash: it locks the settings, then locks the flash. "Restore" copies them back: it locks the flash, then locks the settings.
+
+Each button works on its own. Pressing both at once freezes the device about one time in twenty. There's no crash and no watchdog message from the idle task, and the heartbeat LED keeps blinking, but the two tasks never run again.`,
 
       `## What a deadlock is
 
-A [[Deadlock]] is a set of tasks each waiting for something that only another task in the set can provide. None can proceed, so none ever releases what the others need. Unlike starvation, nobody in the set is running; unlike a crash, the rest of the system carries on.`,
+A [[Deadlock]] is a set of tasks where each one is waiting for something that only another task in the set can provide. None of them can proceed, so none ever releases what the others need.
+
+It helps to compare it with two failures that look similar. In starvation, some task is running and hogging the CPU. In a deadlock, nobody in the set is running. And in a crash everything stops, whereas here the rest of the system carries on.`,
       {
         t: 'ascii',
-        caption: 'The two-lock deadlock. Each task holds one mutex and waits for the other.',
+        caption:
+          'The two-lock deadlock from the save/restore example. Each task holds one mutex and waits for the other one.',
         text: `save_task                         restore_task
   take(settings)  ✔                 take(flash)     ✔
   ── preempted ──────────────────►
@@ -479,14 +486,16 @@ A [[Deadlock]] is a set of tasks each waiting for something that only another ta
 
       `## The four Coffman conditions
 
-A deadlock is possible only if **all four** hold at once:
+So what does it take for a deadlock to be possible? There are four conditions, known as the Coffman conditions, and a deadlock is possible only if **all four** hold at once:
 
-1. **Mutual exclusion** — a resource can be held by one task at a time.
-2. **Hold and wait** — a task holds one resource while waiting for another.
-3. **No preemption** — a resource cannot be taken away from its holder.
-4. **Circular wait** — there is a cycle: T1 waits for T2 waits for … waits for T1.
+1. **Mutual exclusion**: a resource can be held by one task at a time.
+2. **Hold and wait**: a task holds one resource while waiting for another.
+3. **No preemption**: a resource can't be taken away from its holder.
+4. **Circular wait**: there is a cycle, where T1 waits for T2, which waits for … which waits for T1.
 
-Break any one and deadlock is impossible. In firmware, 1 and 3 are usually inherent in what a mutex is, so you attack **2** or **4**.`,
+That gives you a way to design deadlock out. Break any one of the four and deadlock is impossible.
+
+Which one should you break? In firmware, conditions 1 and 3 are usually built into what a mutex is. So you go after **2** or **4**.`,
       {
         t: 'predict',
         q: 'Task A runs `take(X); take(Y); …; give(Y); give(X);`. Task B runs `take(Y); take(X); …; give(X); give(Y);`. A has higher priority than B, single core. When does this pair deadlock?',
@@ -494,24 +503,24 @@ Break any one and deadlock is impossible. In firmware, 1 and 3 are usually inher
           {
             t: 'Only if A becomes ready while B holds Y and has not yet taken X.',
             ok: true,
-            why: 'A cycle forms when each holds the lock the other needs: B takes Y, A preempts and takes X, A blocks on Y, B resumes and blocks on X. That needs A to become ready while B is between its two takes.',
+            why: 'A cycle forms when each task holds the lock the other needs. B takes Y, A preempts and takes X, A blocks on Y, then B resumes and blocks on X. For that to happen, A has to become ready while B is between its two takes.',
           },
           {
             t: 'Every time both run, because they take the locks in opposite orders.',
-            why: 'If either task completes both takes before the other starts, there is no cycle. It depends on the interleaving, which is why it is intermittent.',
+            why: "If either task completes both of its takes before the other starts, no cycle forms. Whether it deadlocks depends on how the two interleave, which is why the fault is intermittent.",
           },
           {
             t: 'Never, because the higher-priority task always gets the lock it asks for.',
-            why: 'Priority decides who runs, not who holds a lock. A high-priority task still blocks on a mutex held by a lower one.',
+            why: 'Priority decides who runs. It has no say in who holds a lock, so a high-priority task still blocks on a mutex held by a lower one.',
           },
         ],
         reveal:
-          'The window is "B holds Y but has not yet taken X". If A becomes ready inside that window, the cycle closes. One in twenty is plausible for two button presses; one in ten million is plausible for other code — and equally fatal.',
+          'The window is "B holds Y but has not yet taken X". If A becomes ready inside that window, the cycle closes. One in twenty is plausible for two button presses. For other code one in ten million is plausible, and it is equally fatal when it happens.',
       },
       {
         t: 'ascii',
         caption:
-          "The simulator's starting schedule, tick by tick. A (priority 2) takes M1 then M2; B (priority 1) takes M2 then M1. Each works 2 ticks between its two takes. B starts at tick 0, A is released at tick 1.",
+          "This is the simulator's starting schedule, tick by tick. A (priority 2) takes M1 then M2, and B (priority 1) takes M2 then M1. Each works for 2 ticks between its two takes. B starts at tick 0 and A is released at tick 1.",
         text: `tick:   0  1  2  3  4  5  6 ...
 runs:   B  A  A  B  -  -  -        - = only the idle task runs
 M1:     -  A  A  A  A  A  A        (holder)
@@ -535,22 +544,42 @@ both) or at tick 2 or later (B already holds both, A just waits) and both tasks 
         props: { scenario: 'deadlock' },
         title: 'Step into the deadlock',
         caption:
-          'It deadlocks at tick 4 with the starting values. Move A\'s release time and see it "fixed" by timing alone, then put it back. Then make both tasks take the locks in the same order and try every release time again.',
+          'With the starting values it deadlocks at tick 4. Move A\'s release time and watch it get "fixed" by timing alone, then put it back. After that, make both tasks take the locks in the same order and try every release time again.',
       },
 
-      `## Prevention by design
+      `## Preventing deadlock by design
 
-**Lock ordering (breaks circular wait).** Give every mutex in the system a rank and require that a task holding a lock may only take locks of *higher* rank. A cycle would need someone to take a lower-ranked lock while holding a higher one, which the rule forbids. Write the order down in one header comment. It is the most effective single rule, and it is checkable in code review.
+You have three tools. The first two each break one of the Coffman conditions. The third doesn't prevent anything, but it lets you recover.
 
-**Do not nest (breaks hold and wait).** If no task ever holds two locks, no cycle can exist. Copy what you need out from under the first lock, release it, then take the second. Or put both resources behind one lock. Or give each resource an owner task and send it messages — a task blocked on its own queue holds nothing.
+### Lock ordering (breaks circular wait)
 
-**Timeouts with back-off (recovery, not prevention).** Take the second lock with a finite timeout. On failure, **release the first lock**, wait a short, preferably randomised, time and retry. Releasing is the essential step: a timeout that leaves the first lock held changes a deadlock into repeated failure. Without randomisation two tasks can retry in step forever — a *livelock*, where both are busy and neither progresses.`,
+Give every mutex in the system a rank, and require that a task holding a lock may only take locks of *higher* rank.
+
+Why does that work? A cycle would need someone to take a lower-ranked lock while holding a higher one, and the rule forbids exactly that.
+
+Write the order down in one header comment. This is the most effective single rule, and you can check it in code review.
+
+### Don't nest (breaks hold and wait)
+
+If no task ever holds two locks, no cycle can exist. There are a few ways to get there:
+
+- Copy what you need out from under the first lock, release it, then take the second.
+- Put both resources behind one lock.
+- Give each resource an owner task and send it messages. A task blocked on its own queue holds nothing.
+
+### Timeouts with back-off (recovery, not prevention)
+
+Take the second lock with a finite timeout. If it fails, **release the first lock**, wait a short time (preferably randomised) and retry.
+
+Releasing is the essential step. A timeout that leaves the first lock held turns a deadlock into repeated failure and fixes nothing.
+
+The randomisation matters too. Without it, two tasks can retry in step forever. That's called a *livelock*: both tasks are busy and neither makes progress.`,
       {
         t: 'code',
         lang: 'c',
         status: 'idf-checked',
         caption:
-          'The save/restore pair made safe by a global lock order: settings before flash, always. The semaphore calls were checked against the ESP-IDF v6.1 headers; the flash and report functions are your own.',
+          'Here is the save/restore pair made safe by a global lock order: settings before flash, always. The semaphore calls were checked against the ESP-IDF v6.1 headers. The flash and report functions are ones you would write yourself.',
         code: C`/* LOCK ORDER (lowest rank first): s_settings_mutex, then s_flash_mutex. */
 static SemaphoreHandle_t s_settings_mutex;
 static SemaphoreHandle_t s_flash_mutex;
@@ -589,15 +618,15 @@ void restore_settings(void)
         explain: [
           {
             lines: '1',
-            md: 'The order is a property of the whole program, so it is documented once where the locks are declared.',
+            md: `The lock order is a property of the whole program, so it's documented once, where the locks are declared.`,
           },
           {
             lines: '5-15',
-            md: 'Both operations acquire through one helper. There is now exactly one place where the order is encoded, and nobody can get it backwards.',
+            md: `Both operations acquire the locks through one helper. That leaves exactly one place where the order is encoded, so nobody can get it backwards.`,
           },
           {
             lines: '10-13',
-            md: 'On failure the helper returns holding nothing. The caller is never left in a "half-locked" state.',
+            md: 'If the second take fails, the helper gives the first lock back and returns holding nothing. The caller is never left in a "half-locked" state.',
           },
         ],
       },
@@ -605,13 +634,21 @@ void restore_settings(void)
         t: 'callout',
         kind: 'mistake',
         title: 'Hidden nesting',
-        md: `Most real deadlocks are not two visible \`take\` calls. They are a call made while holding a lock, into a module that takes its own lock: logging while holding the settings mutex (the logger locks the UART), or invoking a callback with a lock held (the callback calls back into you). Rule: **do not call out of your module while holding your module's lock.** The same applies to blocking on a queue while holding a mutex that the task which would service the queue needs.`,
+        md: `Most real deadlocks don't look like two visible \`take\` calls. They come from a call made while holding a lock, into a module that takes its own lock.
+
+Two common cases: logging while holding the settings mutex (the logger locks the UART), and invoking a callback with a lock held (the callback calls back into you).
+
+The rule: **do not call out of your module while holding your module's lock.** The same applies to blocking on a queue while you hold a mutex that the task which would service the queue needs.`,
       },
       {
         t: 'callout',
         kind: 'decision',
-        title: 'Which defence?',
-        md: `Use **no nesting** wherever you can — it needs no global knowledge. Where two locks really must be held together, use a **documented global order** and acquire through a helper. Add **finite timeouts** everywhere as detection: a logged timeout tells you which lock and which task, and a task-level watchdog (last lesson) turns an undetected deadlock into a controlled restart. Do not rely on timeouts alone as the design.`,
+        title: 'Which defence should you use?',
+        md: `Use **no nesting** wherever you can, because it needs no global knowledge. Where two locks really must be held together, use a **documented global order** and acquire them through a helper.
+
+Then add **finite timeouts** everywhere as detection. A logged timeout tells you which lock and which task. A task-level watchdog (covered in the last lesson) turns an undetected deadlock into a controlled restart.
+
+Do not rely on timeouts alone as the design.`,
       },
 
       {
@@ -638,12 +675,12 @@ void sensor_task_poll(void)              /* sensor task, priority 6 */
     xSemaphoreGive(i2c_mutex);
 }`,
         hints: [
-          'Write down, for each function, the order in which the two mutexes are acquired (including inside the called functions).',
-          'Find a point where UI holds one and sensor holds the other.',
-          'Can either function do its second operation after releasing its first lock?',
+          'For each function, write down the order in which the two mutexes are acquired. Include the ones taken inside the called functions.',
+          'Look for a point where the UI task holds one mutex and the sensor task holds the other.',
+          'Could either function do its second operation after it has released its first lock?',
         ],
         solution:
-          'UI order: `lcd` then `i2c`. Sensor order: `i2c` then `lcd`. Interleaving: UI takes `lcd_mutex`; the sensor task (higher priority) preempts, takes `i2c_mutex`, reads over the limit, and blocks on `lcd_mutex`. UI resumes, calls `sensor_read_temp()`, and blocks on `i2c_mutex`. Cycle. It only happens when the temperature is over the limit at that moment — a fault that appears precisely when the warning matters.\n\nBreak **hold and wait** — neither function needs both at once:\n```c\nvoid ui_task_draw_temp(void)\n{\n    int t = sensor_read_temp();          /* i2c lock taken and released inside */\n    xSemaphoreTake(lcd_mutex, portMAX_DELAY);\n    lcd_printf("T=%d", t);\n    xSemaphoreGive(lcd_mutex);\n}\n\nvoid sensor_task_poll(void)\n{\n    xSemaphoreTake(i2c_mutex, portMAX_DELAY);\n    int t = i2c_read_temp_raw();\n    xSemaphoreGive(i2c_mutex);\n    if (t > LIMIT) lcd_show_warning();   /* lcd lock taken with nothing else held */\n}\n```\nNo task now holds two locks, so no cycle can form. (Finite timeouts should still replace `portMAX_DELAY`.)',
+          'Start with the orders. The UI task takes `lcd` then `i2c`. The sensor task takes `i2c` then `lcd`. They are opposite, so a cycle is possible.\n\nHere is the interleaving. The UI task takes `lcd_mutex`. The sensor task (higher priority) preempts it, takes `i2c_mutex`, reads a value over the limit, and blocks on `lcd_mutex`. The UI task resumes, calls `sensor_read_temp()`, and blocks on `i2c_mutex`. That closes the cycle.\n\nNotice it only happens when the temperature is over the limit at that moment. So the fault appears precisely when the warning matters.\n\nBreak **hold and wait**, because neither function needs both locks at once:\n```c\nvoid ui_task_draw_temp(void)\n{\n    int t = sensor_read_temp();          /* i2c lock taken and released inside */\n    xSemaphoreTake(lcd_mutex, portMAX_DELAY);\n    lcd_printf("T=%d", t);\n    xSemaphoreGive(lcd_mutex);\n}\n\nvoid sensor_task_poll(void)\n{\n    xSemaphoreTake(i2c_mutex, portMAX_DELAY);\n    int t = i2c_read_temp_raw();\n    xSemaphoreGive(i2c_mutex);\n    if (t > LIMIT) lcd_show_warning();   /* lcd lock taken with nothing else held */\n}\n```\nNow no task holds two locks, so no cycle can form. (You should still replace `portMAX_DELAY` with finite timeouts.)',
       },
 
       {
@@ -651,8 +688,8 @@ void sensor_task_poll(void)              /* sensor task, priority 6 */
         prompt:
           'A system has 4 mutexes, ranked 1–4. A code review finds these acquisition sequences in different tasks: (a) 1→3, (b) 2→4, (c) 3→4, (d) 4→2, (e) 1→2→3. Which sequence violates the ordering rule (answer with its letter), and which other sequence could it deadlock with?',
         hints: [
-          'The rule: while holding rank r, only take ranks greater than r.',
-          'For the violator, find a sequence that takes the same two locks in the opposite order.',
+          'Recall the rule: while you hold rank r, you may only take ranks greater than r.',
+          'Once you have the violator, look for a sequence that takes the same two locks in the opposite order.',
         ],
         answer: {
           type: 'text',
@@ -660,20 +697,20 @@ void sensor_task_poll(void)              /* sensor task, priority 6 */
           nudge: 'Look for a sequence that goes from a higher rank to a lower one.',
         },
         solution:
-          '**(d)** takes 2 while holding 4. It can deadlock with **(b)**, which takes 4 while holding 2: (b) holds 2 and wants 4, (d) holds 4 and wants 2. All the others only go upward and cannot form a cycle among themselves.\n\nThere is a second, less obvious cycle through (d), with three tasks: (e) holds 1 and 2 and wants 3; (c) holds 3 and wants 4; (d) holds 4 and wants 2. No two of them take the same pair in opposite orders, which is why comparing sequences pair by pair is not a sufficient review. Checking each sequence against the rank rule is: one violation is enough to make a cycle possible, and none makes it impossible.',
+          "**(d)** takes 2 while holding 4. It can deadlock with **(b)**, which takes 4 while holding 2: (b) holds 2 and wants 4, while (d) holds 4 and wants 2. All the others only go upward, so they can't form a cycle among themselves.\n\nThere is a second, less obvious cycle through (d), and it involves three tasks. (e) holds 1 and 2 and wants 3. (c) holds 3 and wants 4. (d) holds 4 and wants 2. No two of them take the same pair in opposite orders, which is why comparing sequences pair by pair isn't a sufficient review.\n\nChecking each sequence against the rank rule is sufficient. One violation is enough to make a cycle possible, and with no violations a cycle is impossible.",
       },
 
-      `## A harder case`,
+      `## A harder case: a deadlock with no mutexes`,
       {
         t: 'exercise',
         prompt:
           'Two tasks communicate with two queues of length 4: A sends requests to B on Q1 and B sends replies to A on Q2, both with `portMAX_DELAY`. There are no mutexes anywhere. Under a burst, the two tasks freeze. Explain how this is a deadlock in terms of the four conditions, and give two fixes.',
         hints: [
-          'What is the "resource" each task is waiting for?',
-          'What is A doing when Q1 is full? What is B doing when Q2 is full?',
+          'There are no locks here, so what is the "resource" each task is waiting for?',
+          'What is A doing when Q1 is full? And what is B doing when Q2 is full?',
         ],
         solution:
-          'The resources are **free slots** in the queues. A is blocked sending on a full Q1 (waiting for B to receive); B is blocked sending a reply on a full Q2 (waiting for A to receive). Each is waiting for the other to do something it cannot do while blocked: mutual exclusion (a slot holds one item), hold and wait (each holds its pending work while waiting), no preemption (queued items are not discarded), circular wait (A→B→A).\n\nFixes: (1) **A never blocks on send without also servicing replies** — e.g. A limits outstanding requests to Q2\'s capacity (a counting semaphore as "credits"), so B\'s reply always has room. (2) **Finite send timeouts with a defined overflow policy** (drop, coalesce or report), so one side always goes back to receiving. More generally: cyclic blocking message paths need flow control designed in, the same way cyclic lock graphs need an order.',
+          'The resources are **free slots** in the queues. A is blocked sending on a full Q1, waiting for B to receive. B is blocked sending a reply on a full Q2, waiting for A to receive. Each is waiting for the other to do something it can\'t do while it is blocked.\n\nNow check the four conditions:\n\n- Mutual exclusion: a slot holds one item.\n- Hold and wait: each task holds its pending work while it waits.\n- No preemption: queued items are not discarded.\n- Circular wait: A→B→A.\n\nTwo fixes:\n\n1. **A never blocks on send without also servicing replies.** For example, A limits its outstanding requests to Q2\'s capacity (a counting semaphore used as "credits"), so B\'s reply always has room.\n2. **Finite send timeouts with a defined overflow policy** (drop, coalesce or report), so one side always goes back to receiving.\n\nThe general point is that cyclic blocking message paths need flow control designed in, in the same way that cyclic lock graphs need an order.',
       },
 
       {
@@ -700,15 +737,15 @@ void sensor_task_poll(void)              /* sensor task, priority 6 */
           {
             t: 'Both operations take the two mutexes in the same fixed order.',
             ok: true,
-            why: 'With one global order a cycle of waits cannot form, whatever the timing.',
+            why: "With one global order, a cycle of waits can't form, whatever the timing.",
           },
           {
             t: 'Raising the priority of the save task.',
-            why: 'Priority changes who runs first but a high-priority task still blocks on a lock held by a lower one, so the cycle can still close.',
+            why: 'Priority changes who runs first. A high-priority task still blocks on a lock held by a lower one, so the cycle can still close.',
           },
           {
             t: 'Debouncing the buttons so that two presses are always at least 50 ms apart.',
-            why: 'That narrows the window in one usage pattern. Any other way of triggering both operations close together still deadlocks.',
+            why: 'That narrows the window for one usage pattern. Any other way of triggering both operations close together still deadlocks.',
           },
         ],
       },
@@ -719,7 +756,7 @@ void sensor_task_poll(void)              /* sensor task, priority 6 */
           {
             t: 'Nothing: the deadlock persists because A is never released; it is now a logged deadlock.',
             ok: true,
-            why: 'Recovery by timeout only works if the task backs off completely, releasing what it holds so the other task can finish.',
+            why: 'Recovery by timeout only works if the task backs off completely. It has to release what it holds so that the other task can finish.',
           },
           {
             t: 'The deadlock is resolved by the first timeout, because the wait for B was abandoned.',
@@ -727,7 +764,7 @@ void sensor_task_poll(void)              /* sensor task, priority 6 */
           },
           {
             t: 'The kernel breaks the deadlock by releasing B from the other task.',
-            why: 'FreeRTOS never revokes a mutex. Only the holder can give it.',
+            why: 'FreeRTOS never takes a mutex back from a task. Only the holder can give it.',
           },
         ],
       },
@@ -738,15 +775,15 @@ void sensor_task_poll(void)              /* sensor task, priority 6 */
           {
             t: "Calling a logging function, which locks the UART, while holding your own module's mutex.",
             ok: true,
-            why: 'Two locks are held at once, but only one `take` is visible in your code; the order is decided by whoever wrote the other module.',
+            why: 'Two locks are held at once, but only one `take` is visible in your code. The order is decided by whoever wrote the other module.',
           },
           {
             t: 'Taking the same mutex in two different functions that never call each other, in two tasks.',
-            why: 'If each function gives the mutex before returning, only one lock is ever held at a time.',
+            why: 'If each function gives the mutex before it returns, only one lock is ever held at a time, so nothing is nested.',
           },
           {
             t: 'Using two mutexes in two unrelated tasks, one each.',
-            why: 'A cycle needs some task to hold one lock while waiting for another. Here no task ever holds two.',
+            why: 'Nesting means some task holds one lock while it waits for another. Here no task ever holds two.',
           },
         ],
       },
@@ -757,15 +794,15 @@ void sensor_task_poll(void)              /* sensor task, priority 6 */
           {
             t: 'Both stuck tasks are in the Blocked state, each on a mutex the other holds.',
             ok: true,
-            why: "Deadlocked tasks are not runnable and use no CPU. A task list showing them Blocked on each other's locks is the signature.",
+            why: "Deadlocked tasks aren't runnable and use no CPU. A task list that shows them Blocked on each other's locks is the signature.",
           },
           {
             t: 'One of the two is in the Running state continuously and the other is Ready behind it.',
-            why: 'That is the picture of starvation or a busy loop: something is consuming the CPU and the others are Ready but not chosen.',
+            why: "That's the picture of starvation or a busy loop: something is consuming the CPU, and the others are Ready but never chosen.",
           },
           {
             t: 'The idle task never runs.',
-            why: 'In a deadlock the stuck tasks consume nothing, so idle gets more time, not less.',
+            why: 'In a deadlock the stuck tasks consume nothing, so the idle task gets more time, and the low CPU load in the question says the same.',
           },
         ],
       },
@@ -776,15 +813,15 @@ void sensor_task_poll(void)              /* sensor task, priority 6 */
           {
             t: 'No task ever holds a resource while waiting for another, so hold-and-wait cannot occur.',
             ok: true,
-            why: 'Requesters hold nothing while they wait for a reply, and the owner works through requests one at a time.',
+            why: 'A requester holds nothing while it waits for a reply, and the owner works through the requests one at a time.',
           },
           {
             t: 'A queue hand-off is faster than a mutex, so the window for a deadlock closes.',
-            why: 'Speed is not the reason, and a queue hand-off usually costs more than an uncontended mutex.',
+            why: "Speed isn't the reason, and a queue hand-off usually costs more than an uncontended mutex.",
           },
           {
             t: 'Owner tasks run at the highest priority, so nothing can interleave with them.',
-            why: 'The owner can be at any priority. The property comes from the absence of nested holding, not from priority.',
+            why: 'The owner can be at any priority, and other tasks can interleave with it freely. Priority plays no part in why the pattern is safe.',
           },
         ],
       },
@@ -797,16 +834,22 @@ void sensor_task_poll(void)              /* sensor task, priority 6 */
     title: 'Timing constraints and real-time scheduling',
     minutes: 60,
     summary:
-      'Deadlines, latency and jitter; the periodic task model; rate-monotonic priorities and the Liu–Layland bound; response-time analysis; measuring with a GPIO and a logic analyser; sizing stacks.',
+      `What deadlines, latency and jitter mean, and how to describe tasks with the periodic task model. From there: rate-monotonic priorities and the Liu-Layland bound, response-time analysis, measuring with a GPIO and a logic analyser, and sizing stacks.`,
     skills: ['rtos-sk-rma', 'rtos-sk-measure', 'rtos-sk-periodic'],
     blocks: [
       `## What a real-time claim requires
 
-A real-time system is one in which a result that arrives after its deadline is a failure. Control loops, protocol timing and safety functions are all of this kind. Testing alone cannot establish that deadlines are met, because a test covers only the runs that were observed. For example, a drone's attitude loop that meets its 2 ms deadline 99.99 % of the time fails once every 20 seconds of flight. A claim that a system is real-time needs an **argument** that the deadline is met in the worst case, and a **measurement** that checks the argument's assumptions. This lesson covers both.`,
+A **real-time system** is one where a result that arrives after its deadline counts as a failure. Control loops, protocol timing and safety functions are all of this kind.
 
-      `## Vocabulary
+How do you know the deadlines are met? Testing alone can't establish it, because a test only covers the runs you observed. For example, a drone's attitude loop that meets its 2 ms deadline 99.99 % of the time fails once every 20 seconds of flight.
 
-"Real-time" does not mean fast. It means **correctness depends on when**, not only on what.
+So a claim that a system is real-time needs two things. It needs an **argument** that the deadline is met in the worst case, and a **measurement** that checks the argument's assumptions. This lesson covers both.`,
+
+      `## The vocabulary you need first
+
+A common belief is that "real-time" means fast. It doesn't. It means **correctness depends on when** the result arrives, as well as on what the result is.
+
+How bad a late result is depends on the system, and there are three classes:
 
 | Class | A missed deadline means | Example |
 |---|---|---|
@@ -814,27 +857,33 @@ A real-time system is one in which a result that arrives after its deadline is a
 | **Firm** | the result is worthless but nothing breaks; occasional misses tolerated | a video frame, a sensor sample that is simply skipped |
 | **Soft** | value degrades with lateness | UI response, logging |
 
-Three measures that people confuse:
+Next, three measures that people often confuse:
 
-- **[[Latency]]** — the delay from an event to the response to it.
-- **[[Jitter]]** — the *variation* in that delay (or in a period) from one occurrence to the next. A control loop often tolerates a constant 300 µs latency better than a latency that wanders between 50 and 300 µs.
-- **Throughput** — work completed per second. Optimising throughput (batching, long critical sections, big buffers) often makes latency and jitter worse.
+- **[[Latency]]** is the delay from an event to the response to it.
+- **[[Jitter]]** is the *variation* in that delay (or in a period) from one occurrence to the next. A control loop often tolerates a constant 300 µs latency better than a latency that wanders between 50 and 300 µs.
+- **Throughput** is the work completed per second. Optimising for throughput (batching, long critical sections, big buffers) often makes latency and jitter worse.
 
-**[[WCET]]** (worst-case execution time) is the longest a piece of code can take to run *uninterrupted* on the target. **Response time** is how long it takes from release to completion, including time spent preempted or blocked. Deadlines are about response time; WCET is an input to computing it.`,
+Finally, two times that sound alike. **[[WCET]]** (worst-case execution time) is the longest a piece of code can take to run *uninterrupted* on the target. **Response time** is how long it takes from release to completion, including any time the task spends preempted or blocked.
+
+Deadlines are about response time. WCET is one of the inputs you need to compute it.`,
 
       `## The periodic task model
 
-Describe each task *i* by three numbers:
+To reason about deadlines we need a compact description of each task. The usual one describes task *i* by three numbers:
 
-- **T** — period (or minimum time between activations for event-driven tasks),
-- **C** — worst-case execution time per activation,
-- **D** — relative deadline (often D = T: "finish before the next activation").
+- **T** is the period (or, for event-driven tasks, the minimum time between activations).
+- **C** is the worst-case execution time per activation.
+- **D** is the relative deadline. Often D = T, meaning "finish before the next activation".
 
-Its **utilisation** is U = C/T, the fraction of one CPU it needs. Total utilisation is the sum. If the total exceeds 1 (per core), no scheduler can help.`,
+From these you get the task's **utilisation**, U = C/T. That's the fraction of one CPU the task needs. Total utilisation is the sum over all tasks.
 
-      `## Rate-monotonic priorities and the Liu–Layland bound
+If the total exceeds 1 (per core), the tasks need more CPU time than exists, and no scheduler can help.`,
 
-**Rate-monotonic (RM) assignment:** the shorter the period, the higher the priority. Liu and Layland proved in 1973 that for independent periodic tasks with D = T on one processor, RM is the *optimal* fixed-priority assignment: if any fixed assignment meets all deadlines, RM does.
+      `## Rate-monotonic priorities and the Liu-Layland bound
+
+Now the question you actually face in a design: which task gets which priority?
+
+**Rate-monotonic (RM) assignment** gives a rule: the shorter the period, the higher the priority. Liu and Layland proved in 1973 that for independent periodic tasks with D = T on one processor, RM is the *optimal* fixed-priority assignment. That means if any fixed assignment meets all deadlines, RM does too.
 
 They also gave a sufficient test. *n* tasks under RM always meet their deadlines if
 
@@ -844,32 +893,71 @@ They also gave a sufficient test. *n* tasks under RM always meet their deadlines
 |---|---|---|---|---|---|---|
 | bound | 1.000 | 0.828 | 0.780 | 0.757 | 0.743 | ln 2 ≈ 0.693 |
 
-**Worked check.** Three tasks: sampling (C = 2 ms, T = 10 ms), control (C = 5 ms, T = 25 ms), telemetry (C = 10 ms, T = 50 ms). U = 0.2 + 0.2 + 0.2 = 0.60. The bound for n = 3 is 3 × (2^(1/3) − 1) = 3 × 0.2599 = 0.780. Since 0.60 ≤ 0.780, all deadlines are guaranteed under RM priorities (sampling highest, telemetry lowest).
+### Worked check: three tasks against the bound
 
-The test is **sufficient, not necessary**. Below the bound: guaranteed. Above 1: impossible. In between: *unknown* — many task sets up to U = 1 are schedulable (always, when the periods are harmonic, each a multiple of the next shorter), and you need the exact test below.`,
+Take three tasks: sampling (C = 2 ms, T = 10 ms), control (C = 5 ms, T = 25 ms) and telemetry (C = 10 ms, T = 50 ms).
+
+First add up the utilisation. Each task works out to 0.2, so U = 0.2 + 0.2 + 0.2 = 0.60.
+
+Then find the bound for n = 3: 3 × (2^(1/3) − 1) = 3 × 0.2599 = 0.780.
+
+Since 0.60 ≤ 0.780, all deadlines are guaranteed under RM priorities (sampling highest, telemetry lowest).
+
+### What the test can and can't tell you
+
+The test is **sufficient, not necessary**. That gives three regions:
+
+- Below the bound, the deadlines are guaranteed.
+- Above 1, meeting them is impossible.
+- In between, the result is *unknown*.
+
+Many task sets in that middle region, up to U = 1, are schedulable. They always are when the periods are harmonic, meaning each period is a multiple of the next shorter one. To find out for a particular set, you need the exact test that comes next.`,
 
       `## Response-time analysis
 
-The intuition: a task's response time is its own execution, plus any blocking by lower-priority tasks holding a lock it needs, plus the execution of every higher-priority activation that arrives while it is trying to finish.
+The exact test computes each task's worst-case response time directly. Here's the intuition. A task's response time is made of three parts:
+
+- its own execution,
+- any blocking by lower-priority tasks that hold a lock it needs,
+- the execution of every higher-priority activation that arrives while it's trying to finish.
+
+As a formula:
 
 **Rᵢ = Cᵢ + Bᵢ + Σ over higher-priority j of ⌈Rᵢ / Tⱼ⌉ × Cⱼ**
 
-R appears on both sides, so iterate: start with R = Cᵢ + Bᵢ, plug in, repeat until it stops changing (meets the deadline if R ≤ Dᵢ) or exceeds the deadline (fails).
+Notice that R appears on both sides, so you can't solve it in one step. You iterate. Start with R = Cᵢ + Bᵢ, plug that into the right-hand side, and repeat. Stop when the value stops changing (the task meets its deadline if R ≤ Dᵢ) or when it exceeds the deadline (the task fails).
 
-**Worked example.** RM priorities, no blocking: τ1 (C = 1, T = 4), τ2 (C = 2, T = 6), τ3 (C = 3, T = 10). U = 0.25 + 0.333 + 0.30 = 0.883, above the 0.780 bound — the simple test is inconclusive.
+### Worked example: a set that fails the simple test
 
-- R₁ = 1. ✔ (≤ 4)
-- R₂: start 2 → 2 + ⌈2/4⌉×1 = 3 → 2 + ⌈3/4⌉×1 = 3. R₂ = 3. ✔ (≤ 6)
-- R₃: start 3 → 3 + ⌈3/4⌉×1 + ⌈3/6⌉×2 = 6 → 3 + 2×1 + 1×2 = 7 → 3 + 2 + 2×2 = 9 → 3 + 3 + 4 = 10 → 3 + ⌈10/4⌉×1 + ⌈10/6⌉×2 = 3 + 3 + 4 = 10. R₃ = 10. ✔ (≤ 10, with nothing to spare)
+Use RM priorities and no blocking, with τ1 (C = 1, T = 4), τ2 (C = 2, T = 6) and τ3 (C = 3, T = 10).
 
-So the set is schedulable although it fails the utilisation bound — and it has zero margin: add 1 ms of blocking from a mutex and τ3 misses.
+The utilisation is U = 0.25 + 0.333 + 0.30 = 0.883. That's above the 0.780 bound, so the simple test is inconclusive and we need the iteration. Take the tasks from highest priority down:
 
-Other policies you will see named: **deadline-monotonic** (priority by shortest deadline; the optimal fixed assignment when D < T) and **EDF**, earliest deadline first (dynamic priorities; can use up to 100 % of one CPU, but behaves less predictably in overload and is not what FreeRTOS provides).`,
+- R₁ = 1. Nothing is above τ1, so its response time is its own execution. ✔ (≤ 4)
+- R₂: start 2 → 2 + ⌈2/4⌉×1 = 3 → 2 + ⌈3/4⌉×1 = 3. The value repeats, so R₂ = 3. ✔ (≤ 6)
+- R₃: start 3 → 3 + ⌈3/4⌉×1 + ⌈3/6⌉×2 = 6 → 3 + 2×1 + 1×2 = 7 → 3 + 2 + 2×2 = 9 → 3 + 3 + 4 = 10 → 3 + ⌈10/4⌉×1 + ⌈10/6⌉×2 = 3 + 3 + 4 = 10. The value repeats, so R₃ = 10. ✔ (≤ 10, with nothing to spare)
+
+So the set is schedulable even though it fails the utilisation bound. It also has zero margin: add 1 ms of blocking from a mutex and τ3 misses.
+
+### Other policies you'll see named
+
+- **Deadline-monotonic** assigns priority by shortest deadline. It's the optimal fixed assignment when D < T.
+- **EDF** (earliest deadline first) uses dynamic priorities. It can use up to 100 % of one CPU, but it behaves less predictably in overload, and it isn't what FreeRTOS provides.`,
       {
         t: 'callout',
         kind: 'warn',
         title: 'What the model leaves out',
-        md: `The analysis assumes independent tasks, known C, one core, and zero-cost switching. Real systems add: ISR time (treat each ISR as a highest-priority "task"), critical-section and mutex blocking (the B term), context-switch overhead, tick granularity, and caches. On ESP32 the Wi-Fi and Bluetooth stacks run their own high-priority tasks and interrupts that you did not write. Treat analysis as the design argument and measurement as its check. Neither replaces the other.`,
+        md: `The analysis assumes independent tasks, a known C, one core, and switching that costs nothing. Real systems add:
+
+- ISR time (treat each ISR as a highest-priority "task"),
+- critical-section and mutex blocking (the B term),
+- context-switch overhead,
+- tick granularity,
+- caches.
+
+On ESP32, the Wi-Fi and Bluetooth stacks also run their own high-priority tasks and interrupts that you did not write.
+
+Treat the analysis as the design argument and the measurement as its check. Neither replaces the other.`,
       },
       {
         t: 'widget',
@@ -877,7 +965,7 @@ Other policies you will see named: **deadline-monotonic** (priority by shortest 
         props: { scenario: 'preemptive' },
         title: 'Try the worked example',
         caption:
-          'Enter periods 4, 6, 10 and run times 1, 2, 3. First assign priorities "by importance" with the longest-period task highest and find the missed deadline; then assign rate-monotonically and check that the lowest-priority task finishes exactly at t = 10.',
+          'Enter periods 4, 6, 10 and run times 1, 2, 3. First assign priorities "by importance", with the longest-period task highest, and find the missed deadline. Then assign them rate-monotonically and check that the lowest-priority task finishes exactly at t = 10.',
       },
       {
         t: 'predict',
@@ -886,37 +974,43 @@ Other policies you will see named: **deadline-monotonic** (priority by shortest 
           {
             t: 'A misses its first deadline: it starts at t = 4 and finishes at t = 6.',
             ok: true,
-            why: 'B runs 0–4 unpreempted. A then needs 2 ticks but only 1 remains before its deadline at t = 5.',
+            why: 'B runs from 0 to 4 without being preempted. A then needs 2 ticks, but only 1 is left before its deadline at t = 5.',
           },
           {
             t: 'Both meet their deadlines, since utilisation is 0.8, below the two-task bound of 0.828.',
-            why: 'The 0.828 guarantee is for rate-monotonic priorities, and these are the reverse. Utilisation below 1 only says there is enough total CPU time; whether each deadline is met depends on the order in which that time is given out.',
+            why: 'The 0.828 guarantee applies to rate-monotonic priorities, and these are the reverse. Utilisation below 1 only says there is enough CPU time in total. Whether each deadline is met depends on the order in which that time is handed out.',
           },
           {
             t: 'B misses its deadline because A preempts it.',
-            why: 'With B at the higher priority, A cannot preempt it at all.',
+            why: "With B at the higher priority, A can't preempt it at all.",
           },
         ],
         reveal:
-          'With rate-monotonic priorities (A higher): A runs 0–2, B 2–5, A 5–7, B 7–8 (done at 8 ≤ 10). Everything meets its deadline with the same code and the same CPU. Priority assignment alone made the difference.',
+          'Now try rate-monotonic priorities, with A higher. A runs 0 to 2, B runs 2 to 5, A runs 5 to 7, and B runs 7 to 8 (done at 8 ≤ 10). Everything meets its deadline with the same code and the same CPU. The priority assignment alone made the difference.',
       },
 
-      `## Measuring: a GPIO and a logic analyser
+      `## Measuring with a GPIO and a logic analyser
 
-A \`printf\` timestamp disturbs what it measures: formatting takes tens of microseconds and the UART may block. A GPIO write takes well under a microsecond and a logic analyser records it without affecting the firmware.
+That's the argument. Now for the measurement that checks it.
 
-- **Execution time:** set a pin high at the start of the task body, low at the end. Pulse width = execution time *plus* any preemption during it.
-- **Period and jitter:** measure rising edge to rising edge. Jitter is the spread: record max − min over thousands of cycles, not the average.
-- **Latency:** put the stimulus (the button or a signal-generator edge) on one channel and the response pin on another; measure the gap.
-- **Preemption:** give each task and ISR its own pin; the stacked traces are a Gantt chart of the real schedule.
+The first instinct is to print a timestamp, but a \`printf\` timestamp disturbs what it measures: formatting takes tens of microseconds, and the UART may block. A GPIO write takes well under a microsecond, and a logic analyser records it without affecting the firmware.
 
-Sample at least ten times faster than the smallest interval you care about, and run the measurement **under worst-case load** (radio on, flash writes happening, all buttons mashed). Use the analyser's statistics or export the edges and compute the histogram.`,
+Here's what you can measure with pins:
+
+- **Execution time.** Set a pin high at the start of the task body and low at the end. The pulse width is the execution time *plus* any preemption during it.
+- **Period and jitter.** Measure from rising edge to rising edge. Jitter is the spread, so record max − min over thousands of cycles. The average won't show it.
+- **Latency.** Put the stimulus (the button, or a signal-generator edge) on one channel and the response pin on another, then measure the gap.
+- **Preemption.** Give each task and ISR its own pin. The stacked traces form a Gantt chart of the real schedule.
+
+Two rules for a measurement you can trust. Sample at least ten times faster than the smallest interval you care about. And run the measurement **under worst-case load** (radio on, flash writes happening, all buttons mashed).
+
+To get the numbers out, use the analyser's statistics, or export the edges and compute the histogram.`,
       {
         t: 'code',
         lang: 'c',
         status: 'hw',
         caption:
-          'Instrumenting a periodic task. Only meaningful with a logic analyser on GPIO 25; nothing here has measured it for you.',
+          'This is how you instrument a periodic task. It only means something with a logic analyser on GPIO 25. Nothing here has measured it for you.',
         code: C`#define DBG_SAMPLE_GPIO 25
 
 static void sample_task(void *arg)
@@ -932,46 +1026,57 @@ static void sample_task(void *arg)
         explain: [
           {
             lines: '7',
-            md: "One register write. Rising-edge-to-rising-edge on the analyser is the real period; its spread is the task's release jitter.",
+            md: "This is one register write. On the analyser, the time from rising edge to rising edge is the real period, and its spread is the task's release jitter.",
           },
           {
             lines: '9',
-            md: 'High time is the response time of this activation. If it is sometimes much longer than usual, something preempted or blocked the task — add a pin to the suspect and look for the overlap.',
+            md: `The high time is the response time of this activation. If it's sometimes much longer than usual, something preempted or blocked the task. Add a pin to the suspect and look for the overlap.`,
           },
         ],
       },
 
-      `## Stack sizing per task
+      `## Sizing the stack of each task
 
-A deadline argument is void if a task overflows its stack. For each task:
+A deadline argument is void if a task overflows its stack, so stack sizing belongs in the same piece of work. For each task, go through four steps:
 
-1. **Estimate:** deepest call chain (sum of frames) + largest local buffers + saved context + anything library calls need (formatted printing is the usual surprise).
+1. **Estimate.** Add the deepest call chain (the sum of its frames), the largest local buffers, the saved context, and anything library calls need. Formatted printing is the usual surprise.
 2. **Over-allocate** at first, generously.
-3. **Measure** with \`uxTaskGetStackHighWaterMark()\` after exercising the worst paths — error handlers, the longest log line, the deepest recursion.
-4. **Set** the size to peak usage plus a margin (25–50 % is common practice), and keep overflow checking enabled in development builds.
+3. **Measure** with \`uxTaskGetStackHighWaterMark()\` after you've exercised the worst paths: error handlers, the longest log line, the deepest recursion.
+4. **Set** the size to the peak usage plus a margin (25 to 50 % is common practice), and keep overflow checking enabled in development builds.
 
-On ESP-IDF the high-water mark is reported in bytes; on upstream FreeRTOS, in words.`,
+Watch the units. On ESP-IDF the high-water mark is reported in bytes. On upstream FreeRTOS it's in words.`,
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Reading the high-water mark too early',
-        md: `The high-water mark only reflects paths that have **already run**. Checked after ten seconds of idle operation it says nothing about the error path that formats a 200-character message, or the once-a-day flash compaction. Drive every worst-case path first, then read it. And remember it measures the past: a stack that was 80 % used with one firmware version may overflow after a library update.`,
+        md: `The high-water mark only reflects paths that have **already run**. If you check it after ten seconds of idle operation, it says nothing about the error path that formats a 200-character message, or the once-a-day flash compaction.
+
+Drive every worst-case path first, then read it.
+
+Remember too that it measures the past. A stack that was 80 % used with one firmware version may overflow after a library update.`,
       },
       {
         t: 'callout',
         kind: 'decision',
-        title: 'How much margin on the CPU?',
-        md: `Aim well below the theoretical limit. Below the Liu–Layland bound (about 70 %) the timing argument is trivial and survives small changes. Designs that pass only by exact response-time analysis with no slack (like the worked example) are correct on paper and fragile in practice: one new interrupt source breaks them. If you need the last 20 % of the CPU, make the periods harmonic or buy a faster part.`,
+        title: 'How much margin should you leave on the CPU?',
+        md: `Aim well below the theoretical limit. Below the Liu-Layland bound (about 70 %), the timing argument is trivial and it survives small changes.
+
+Designs that pass only by exact response-time analysis with no slack (like the worked example) are correct on paper and fragile in practice: one new interrupt source breaks them.
+
+If you need the last 20 % of the CPU, make the periods harmonic or buy a faster part.`,
       },
 
       {
         t: 'exercise',
         prompt:
           'Utilisation check. Four periodic tasks under rate-monotonic priorities: (C = 1 ms, T = 5 ms), (C = 2 ms, T = 20 ms), (C = 6 ms, T = 40 ms), (C = 20 ms, T = 100 ms). Compute the total utilisation as a decimal.',
-        hints: ['U = C/T for each, then add.', '0.2 + 0.1 + 0.15 + 0.2'],
+        hints: [
+          'Work out U = C/T for each task, then add the four values.',
+          'The four values are 0.2 + 0.1 + 0.15 + 0.2.',
+        ],
         answer: { type: 'number', value: 0.65, tol: 0.005 },
         solution:
-          'U = 0.20 + 0.10 + 0.15 + 0.20 = **0.65**. The bound for n = 4 is 4 × (2^(1/4) − 1) = 0.757. Since 0.65 ≤ 0.757, the set is guaranteed schedulable under RM. (The periods 5, 20, 40, 100 are not fully harmonic — 100 is not a multiple of 40 — so you could not have relied on the harmonic shortcut.)',
+          "Divide each C by its T and add: U = 0.20 + 0.10 + 0.15 + 0.20 = **0.65**.\n\nNow compare with the bound for n = 4, which is 4 × (2^(1/4) − 1) = 0.757. Since 0.65 ≤ 0.757, the set is guaranteed schedulable under RM.\n\n(The periods 5, 20, 40, 100 are not fully harmonic, because 100 is not a multiple of 40. So you couldn't have relied on the harmonic shortcut.)",
       },
 
       {
@@ -979,23 +1084,26 @@ On ESP-IDF the high-water mark is reported in bytes; on upstream FreeRTOS, in wo
         prompt:
           "Response-time analysis with blocking. Take the worked example (τ1: C=1, T=4; τ2: C=2, T=6; τ3: C=3, T=10). Now τ2 shares a mutex with τ3, and τ3 can hold it for up to 1 time unit. What is τ2's worst-case response time, and does it still meet its deadline of 6?",
         hints: [
-          'Blocking B₂ = longest critical section of a lower-priority task on a mutex τ2 uses = 1.',
-          'Start the iteration at C₂ + B₂ = 3, then add interference from τ1: ⌈R/4⌉ × 1.',
-          'Iterate until the value repeats.',
+          'The blocking term B₂ is the longest critical section of a lower-priority task on a mutex that τ2 uses. Here that is 1.',
+          'Start the iteration at C₂ + B₂ = 3, then add the interference from τ1, which is ⌈R/4⌉ × 1.',
+          'Keep iterating until the value repeats.',
         ],
         answer: { type: 'number', value: 4, tol: 0 },
         solution:
-          'R₂ = C₂ + B₂ + ⌈R₂/4⌉×1. Start 3 → 2 + 1 + ⌈3/4⌉ = 4 → 2 + 1 + ⌈4/4⌉ = 4. **R₂ = 4 ≤ 6**: met. Note that τ1 can also be delayed if it ever uses that mutex, and that τ3 already had zero slack — any blocking term for τ3, or any ISR time not in the model, breaks it.',
+          "The equation for τ2 is R₂ = C₂ + B₂ + ⌈R₂/4⌉×1. Start at 3 → 2 + 1 + ⌈3/4⌉ = 4 → 2 + 1 + ⌈4/4⌉ = 4. The value repeats, so **R₂ = 4 ≤ 6** and the deadline is met.\n\nTwo things to notice. τ1 can also be delayed if it ever uses that mutex. And τ3 already had zero slack, so any blocking term for τ3, or any ISR time that isn't in the model, breaks it.",
       },
 
       {
         t: 'exercise',
         prompt:
           'A task was created on ESP-IDF with a 4096-byte stack. After a full worst-case test run, `uxTaskGetStackHighWaterMark()` for it returns 312. How many bytes did the task use at its peak?',
-        hints: ['The high-water mark is the minimum amount that was ever *free*.', 'On ESP-IDF it is in bytes.'],
+        hints: [
+          'The high-water mark is the smallest amount of stack that was ever *free*.',
+          'On ESP-IDF the value is in bytes, so you can subtract it from the stack size directly.',
+        ],
         answer: { type: 'number', value: 3784, tol: 0, unit: 'bytes' },
         solution:
-          '4096 − 312 = **3784 bytes** used at peak — 92 % of the stack. That is too close: for a 25 % margin on the total, allocate at least 3784 / 0.75 ≈ 5045, so round up to 5120 or 6144 bytes, then re-measure.',
+          "The mark is the least free space there ever was, so peak use is the rest: 4096 − 312 = **3784 bytes**. That's 92 % of the stack, which is too close.\n\nFor a 25 % margin on the total, allocate at least 3784 / 0.75 ≈ 5045. Round that up to 5120 or 6144 bytes, then measure again.",
       },
 
       {
@@ -1004,21 +1112,21 @@ On ESP-IDF the high-water mark is reported in bytes; on upstream FreeRTOS, in wo
         props: { mode: 'timer' },
         title: 'Timer resolution and your measurement',
         caption:
-          "A periodic task's release time can be no finer than the timer behind it. Work out the tick period for a given prescaler and compare it with the jitter you intend to measure.",
+          "A periodic task's release time can't be any finer than the timer behind it. Work out the tick period for a given prescaler, then compare it with the jitter you intend to measure.",
       },
 
-      `## A harder case`,
+      `## A harder case: reading a jitter measurement`,
       {
         t: 'exercise',
         prompt:
           'You measure a 10 ms `vTaskDelayUntil` task on an ESP32 with a logic analyser over 10 000 periods: mean 10.000 ms, min 9.62 ms, max 10.41 ms, and three periods of about 20 ms. List the likely source of (a) the ±0.4 ms spread, (b) the 20 ms periods, and what you would measure next to confirm each.',
         hints: [
-          'What runs at higher priority than your task, or with interrupts masked?',
-          'What does `vTaskDelayUntil` do if the task was still running or blocked when its next release came?',
-          'A second GPIO on a suspect makes the cause visible as an overlap.',
+          'Think about what runs at a higher priority than your task, or runs with interrupts masked.',
+          'What does `vTaskDelayUntil` do if the task was still running or blocked when its next release time came?',
+          'If you put a second GPIO on a suspect, the cause shows up as an overlap between the two traces.',
         ],
         solution:
-          "**(a) Spread:** release jitter from things that delay the task after its tick: higher-priority tasks and ISRs (Wi-Fi/Bluetooth if enabled), critical sections elsewhere that mask the tick, and flash operations that suspend code execution. Note that one late release makes that period long and the next one short, which is why min and max are roughly symmetric about the mean. Confirm by toggling a pin in suspected tasks/ISRs and looking for overlap with the late edges, and by repeating with the radio off.\n\n**(b) ~20 ms periods:** a whole activation was skipped or merged: the task overran or was blocked (a mutex held by something slow, a blocking log call) past its next release, or was kept off the CPU for more than 10 ms. Confirm with the *high time* of the same pin (was the previous activation abnormally long?) and by checking `xTaskDelayUntil`'s return value in firmware and counting overruns. Three in 10 000 is exactly the kind of rate that an average hides and a hard deadline cannot accept.",
+          "**(a) The spread.** This is release jitter. It comes from things that delay the task after its tick: higher-priority tasks and ISRs (Wi-Fi/Bluetooth if enabled), critical sections elsewhere that mask the tick, and flash operations that suspend code execution.\n\nNotice that one late release makes that period long and the next one short. That's why the min and max are roughly symmetric about the mean.\n\nTo confirm, toggle a pin in the suspected tasks and ISRs and look for overlap with the late edges. Also repeat the run with the radio off.\n\n**(b) The periods of about 20 ms.** Here a whole activation was skipped or merged. Either the task overran or was blocked past its next release (a mutex held by something slow, a blocking log call), or it was kept off the CPU for more than 10 ms.\n\nTo confirm, look at the *high time* of the same pin: was the previous activation abnormally long? In firmware, check the return value of `xTaskDelayUntil` and count the overruns.\n\nThree in 10 000 is exactly the kind of rate that an average hides and a hard deadline can't accept.",
       },
 
       {
@@ -1055,15 +1163,15 @@ On ESP-IDF the high-water mark is reported in bytes; on upstream FreeRTOS, in wo
           {
             t: 'Nothing yet: the bound is only sufficient, so an exact response-time analysis is needed.',
             ok: true,
-            why: 'Between the bound and 1.0 a task set may or may not be schedulable; the simple test cannot tell, so an exact response-time analysis is needed.',
+            why: "Between the bound and 1.0, a task set may or may not be schedulable. The simple test can't tell you which, so you need an exact response-time analysis.",
           },
           {
             t: 'At least one task will miss a deadline, because 0.85 is above the bound.',
-            why: 'Failing a sufficient test does not prove failure. Sets with harmonic periods, for instance, are schedulable up to full utilisation.',
+            why: "Failing a sufficient test doesn't prove failure. Sets with harmonic periods, for instance, are schedulable up to full utilisation.",
           },
           {
             t: 'The tasks meet all deadlines because 0.85 < 1.',
-            why: 'Below 1 means only that enough CPU exists in total. Fixed priorities may still serve it in an order that makes someone late.',
+            why: 'Below 1 only means that enough CPU time exists in total. Fixed priorities may still hand it out in an order that makes some task late.',
           },
         ],
       },
@@ -1074,15 +1182,15 @@ On ESP-IDF the high-water mark is reported in bytes; on upstream FreeRTOS, in wo
           {
             t: 'The one with the shortest period.',
             ok: true,
-            why: 'It has the least time to finish each activation, so it can least afford to be kept waiting.',
+            why: "It has the least time to finish each activation, so it's the task that can least afford to be kept waiting.",
           },
           {
             t: 'The one with the longest execution time.',
-            why: 'Long-running work at high priority delays everything else for longest. Execution time does not set priority under RM.',
+            why: "Long-running work at high priority delays everything else for the longest. Under RM, execution time doesn't set the priority.",
           },
           {
             t: 'The one that is most important to the product.',
-            why: 'Importance is not a timing property. An important task with a slack deadline loses nothing by waiting.',
+            why: "Importance isn't a timing property. An important task with a slack deadline loses nothing by waiting.",
           },
         ],
       },
@@ -1093,15 +1201,15 @@ On ESP-IDF the high-water mark is reported in bytes; on upstream FreeRTOS, in wo
           {
             t: 'The first has higher latency but lower jitter, and is often the easier to control.',
             ok: true,
-            why: 'A fixed delay is a known quantity in the loop model, and the controller can be tuned for it. A varying one acts as noise.',
+            why: 'A fixed delay is a known quantity in the loop model, so you can tune the controller for it. A varying delay acts as noise.',
           },
           {
             t: 'The second is strictly better, because both its average and its worst-case delay are smaller.',
-            why: 'Its worst case is smaller, but the variation changes the effective sample timing from cycle to cycle, which the controller cannot compensate.',
+            why: "Its worst case is smaller, but the variation changes the effective sample timing from cycle to cycle, and the controller can't compensate for that.",
           },
           {
             t: 'They are equivalent because both are under 1 ms.',
-            why: 'Meeting a deadline is one requirement. Regularity is a separate one that many signal and control algorithms depend on.',
+            why: 'Meeting a deadline is one requirement. Regularity is a separate one, and many signal and control algorithms depend on it.',
           },
         ],
       },
@@ -1112,11 +1220,11 @@ On ESP-IDF the high-water mark is reported in bytes; on upstream FreeRTOS, in wo
           {
             t: 'It costs well under a microsecond and never blocks, so it barely changes the timing being measured.',
             ok: true,
-            why: 'So it barely changes the timing being measured. Formatted output takes far longer, may take a lock, and can itself reorder the schedule.',
+            why: "That's why it barely changes the timing you're measuring. Formatted output takes far longer, may take a lock, and can itself reorder the schedule.",
           },
           {
             t: 'A GPIO write has a higher interrupt priority than the UART, so it is never delayed.',
-            why: 'A register write is not an interrupt and has no priority. The point is how little processor time the instrumentation consumes.',
+            why: "A register write isn't an interrupt and has no priority. What matters is how little processor time the instrumentation uses.",
           },
           {
             t: 'Logic analysers cannot decode UART.',
@@ -1131,15 +1239,15 @@ On ESP-IDF the high-water mark is reported in bytes; on upstream FreeRTOS, in wo
           {
             t: 'CPU time taken by the releases of higher-priority task j during the response window.',
             ok: true,
-            why: 'In a window of length R, task j can be released up to ⌈R/Tⱼ⌉ times, each costing Cⱼ.',
+            why: 'In a window of length R, task j can be released up to ⌈R/Tⱼ⌉ times, and each release costs Cⱼ.',
           },
           {
             t: 'The time the task spends blocked on a mutex held by lower-priority task j.',
-            why: 'Blocking by lower-priority lock holders is the separate B term, and j in this sum ranges over higher-priority tasks. This term is interference from above.',
+            why: 'Blocking by lower-priority lock holders is the separate B term. In this sum, j ranges over higher-priority tasks, so the term is interference from above.',
           },
           {
             t: 'The context-switch overhead of every switch to and from task j, at Cⱼ per switch.',
-            why: 'Switch overhead is not in the basic equation; it is usually folded into the C values.',
+            why: "Switch overhead isn't in the basic equation. It's usually folded into the C values.",
           },
         ],
       },
@@ -1150,15 +1258,15 @@ On ESP-IDF the high-water mark is reported in bytes; on upstream FreeRTOS, in wo
           {
             t: 'It only covers code paths that have run so far.',
             ok: true,
-            why: 'The mark records the deepest use up to now. Rarely taken paths such as error handling may go deeper, so the worst-case paths must be driven before it means anything.',
+            why: 'The mark records the deepest use up to now. Rarely taken paths such as error handling may go deeper, so you have to drive the worst-case paths before the number means anything.',
           },
           {
             t: 'The kernel only refreshes the value at long intervals, so 5 s is too soon.',
-            why: 'It is computed on demand by scanning the stack for the untouched fill pattern.',
+            why: "There's no refresh interval. The value is computed on demand by scanning the stack for the untouched fill pattern.",
           },
           {
             t: 'It reports the free heap, not the free stack of the task.',
-            why: "It is specifically the minimum free space of that task's stack.",
+            why: "It's specifically the minimum free space of that task's stack.",
           },
         ],
       },
@@ -1171,24 +1279,32 @@ On ESP-IDF the high-water mark is reported in bytes; on upstream FreeRTOS, in wo
     title: 'Designing inter-task communication',
     minutes: 50,
     summary:
-      'Data ownership, message passing versus shared memory, pipelines and back-pressure, drawing a task diagram, one owner per peripheral, and supervising tasks with a watchdog.',
+      `How to decide who owns each piece of data, and when to pass messages or share memory. We also cover pipelines and back-pressure, drawing a task diagram, giving each peripheral one owner, and supervising tasks with a watchdog.`,
     skills: ['rtos-sk-design', 'rtos-sk-ipc-choose'],
     blocks: [
       `## Why the communication between tasks needs a design
 
-Inter-task communication design decides which task owns each piece of data and each peripheral, and how the other tasks reach it. The earlier lessons covered the mechanisms (queues, semaphores, mutexes, critical sections). This lesson covers arranging them so that most concurrency bugs cannot be written in the first place.
+The earlier lessons gave you the mechanisms: queues, semaphores, mutexes and critical sections. This lesson is about arranging them. Designing inter-task communication means deciding which task owns each piece of data and each peripheral, and how the other tasks reach it. Done well, it means most concurrency bugs can't be written in the first place.
 
-Without such a design, sharing grows one feature at a time. For example, consider a firmware that has grown to eleven tasks. Seven of them call \`uart_write\`, five touch the I2C bus, and a 40-field global "state" struct is read and written from everywhere, guarded by one mutex that is held for anything from 2 µs to 30 ms. Each piece of code can be correct on its own, yet each new feature produces a new timing bug, and the behaviour when the SD card stalls is unknown.`,
+What happens without such a design? Sharing grows one feature at a time. Picture a firmware that has grown to eleven tasks. Seven of them call \`uart_write\`, and five touch the I2C bus. A 40-field global "state" struct is read and written from everywhere, guarded by one mutex that's held for anything from 2 µs to 30 ms.
+
+Each piece of that code can be correct on its own. Yet each new feature produces a new timing bug, and nobody knows what the system does when the SD card stalls.`,
 
       `## Start from ownership
 
-For every piece of mutable data and every peripheral, decide **which single task owns it**. The owner is the only code that reads or writes it. Everyone else asks the owner, by message.
+The first design step is a question you ask about every piece of mutable data and every peripheral: **which single task owns it?**
 
-- Data with one owner needs **no lock**. There is nothing to race on.
-- A queue transfers **a copy** (or transfers ownership of a buffer). After sending, the sender has no claim on it.
-- A peripheral with one owner cannot have interleaved transactions, and its error handling, retries and timeouts live in one place.
+The owner is the only code that reads or writes it. Everyone else asks the owner, by message. Three things follow from that:
 
-**Shared memory with locks** is still right for a small amount of state that many tasks read often and that changes rarely (configuration, a status snapshot) — keep it small, protect it with one short lock, and always copy out a consistent snapshot.
+- Data with one owner needs **no lock**, because there's nothing to race on.
+- A queue transfers **a copy** (or transfers ownership of a buffer). Once it has sent, the sender has no claim on the data.
+- A peripheral with one owner can't have interleaved transactions, and its error handling, retries and timeouts live in one place.
+
+### When shared memory is still the right choice
+
+**Shared memory with locks** is still right for a small amount of state that many tasks read often and that changes rarely, such as configuration or a status snapshot. Keep it small, protect it with one short lock, and always copy out a consistent snapshot.
+
+Here's how the two approaches compare:
 
 | | Message passing (queues) | Shared memory + lock |
 |---|---|---|
@@ -1200,25 +1316,39 @@ For every piece of mutable data and every peripheral, decide **which single task
         t: 'callout',
         kind: 'decision',
         title: '"One task owns each peripheral"',
-        md: `Make it a project rule. The UART/log task owns the console; the bus task owns I2C; the storage task owns flash. Other tasks hold a queue handle, not a driver handle. This removes most mutexes from the design (and with them inversion and lock-order deadlock), serialises access naturally, and gives each peripheral a place to implement timeouts and recovery. The cost is one task's stack and a queue hop of latency. For a peripheral used by exactly one task anyway, the rule is already satisfied — do not add a task for its own sake.`,
+        md: `Make this a project rule. The UART/log task owns the console, the bus task owns I2C, and the storage task owns flash. Other tasks hold a queue handle where they would otherwise hold a driver handle.
+
+What you get from it:
+
+- Most mutexes disappear from the design, and inversion and lock-order deadlock go with them.
+- Access is serialised naturally.
+- Each peripheral has one place to implement timeouts and recovery.
+
+The cost is one task's stack and a queue hop of latency.
+
+If a peripheral is used by exactly one task anyway, the rule is already satisfied. Don't add a task for its own sake.`,
       },
 
       `## Pipelines and back-pressure
 
-Most embedded data flows are pipelines: **ISR → acquisition task → processing task → output task**, joined by queues. Three questions settle a pipeline's behaviour:
+Once every piece of data has an owner, data has to move between owners. Most embedded data flows are **pipelines**: **ISR → acquisition task → processing task → output task**, joined by queues.
 
-1. **Rates.** Is the average consumption rate above the average production rate at every stage? If not, no queue length saves you.
-2. **Bursts.** How deep must each queue be to absorb the worst burst? (Burst length × rate difference, as computed in the queues lesson.)
-3. **What happens when a queue is full?** This is [[Back-pressure]], and it must be a decision, not an accident:
+Three questions settle how a pipeline behaves:
+
+1. **Rates.** Is the average consumption rate above the average production rate at every stage? If it isn't, no queue length saves you.
+2. **Bursts.** How deep must each queue be to absorb the worst burst? (That's burst length × rate difference, as we computed in the queues lesson.)
+3. **What happens when a queue is full?** This is [[Back-pressure]]: a full queue pushing back on whatever feeds it. You have to decide what happens here. If you don't, it gets decided by accident.
+
+These are the policies you can choose from:
 
 | Policy | How | Right when |
 |---|---|---|
-| **Block the producer** | send with a timeout | the producer can afford to wait (file reader, batch job) — never a sampling task or an ISR |
+| **Block the producer** | send with a timeout | the producer can afford to wait (file reader, batch job). Never a sampling task or an ISR |
 | **Drop newest** | send with timeout 0, count failures | old data is still valuable in order (a log) |
 | **Drop oldest / overwrite** | length-1 queue with \`xQueueOverwrite\`, or pop-then-push | only the latest value matters (a setpoint, a display value) |
 | **Coalesce** | merge into the pending item | events that add up (encoder counts, "dirty" flags) |
 
-Whatever you choose, **count it**. A \`dropped\` counter that is visible in the status output turns an invisible data loss into a measurable one.`,
+Whatever you choose, **count it**. A \`dropped\` counter that's visible in the status output turns an invisible data loss into one you can measure.`,
       {
         t: 'predict',
         q: 'A 100 Hz sampling task (priority 6) sends each sample with `xQueueSend(q, &s, portMAX_DELAY)`. The consumer (priority 3) writes to an SD card that occasionally stalls for 300 ms. The queue length is 8. What happens to the *sampling* during a stall?',
@@ -1226,36 +1356,42 @@ Whatever you choose, **count it**. A \`dropped\` counter that is visible in the 
           {
             t: 'After 80 ms the queue is full and the sampler blocks in the send until the card recovers.',
             ok: true,
-            why: "A blocking send propagates the stall upstream: about 220 ms of samples are never taken. The sampler's period is now decided by the SD card.",
+            why: "A blocking send passes the stall upstream. The 8 slots fill in 80 ms, and for the other 220 ms or so no samples are taken. The sampler's period is now decided by the SD card.",
           },
           {
             t: 'Sampling continues at 100 Hz; once the queue is full the newest samples are discarded.',
-            why: 'Discarding requires a send that does not wait. This one waits forever for space.',
+            why: "Discarding needs a send that doesn't wait. This one waits forever for space.",
           },
           {
             t: 'The kernel enlarges the queue.',
-            why: 'Queue storage is fixed when the queue is created and never grows.',
+            why: 'Queue storage is fixed when the queue is created, and it never grows.',
           },
         ],
         reveal:
-          'Back-pressure travelled all the way to the task with the hard timing requirement. Either size the queue for the stall (300 ms × 100 Hz = 30 items plus margin), or send with timeout 0 and count drops — and decide which loss the product can tolerate.',
+          'The back-pressure travelled all the way up to the task with the hard timing requirement. You have two ways out. Either size the queue for the stall (300 ms × 100 Hz = 30 items plus margin), or send with timeout 0 and count the drops. Either way, decide which loss the product can tolerate.',
       },
 
       `## Drawing the task diagram
 
-Before writing code, draw one page with:
+Before you write code, put the whole design on one page. Draw:
 
-- a box per **task**: name, priority, period or triggering event, stack size;
-- an arrow per **queue / notification / semaphore**, labelled with item type, length and full-policy;
+- a box per **task**, with its name, priority, period or triggering event, and stack size;
+- an arrow per **queue / notification / semaphore**, labelled with the item type, the length and the full-policy;
 - each **ISR** and what it signals;
 - each **peripheral**, attached to exactly one owner;
 - any **shared state**, with the lock that guards it and its maximum hold time.
 
-Then check it: Is every priority justified by a deadline? Does any task hold a lock while blocking? Is there a cycle of blocking sends? For each queue, what happens when it is full? Which task detects that another has died?`,
+Then check the drawing against the earlier lessons:
+
+- Is every priority justified by a deadline?
+- Does any task hold a lock while blocking?
+- Is there a cycle of blocking sends?
+- For each queue, what happens when it's full?
+- Which task detects that another has died?`,
       {
         t: 'ascii',
         caption:
-          'A task diagram for a small data logger. Every peripheral has one owner; every arrow has a length and a full-policy.',
+          'A task diagram for a small data logger. Notice that every peripheral has one owner, and every arrow has a length and a full-policy.',
         text: `  [timer ISR]──notify──►┌───────────────┐  q_samples (32 × sample_t,      ┌───────────────┐
                         │ sample  P6    │   drop newest + count)          │ process  P4   │
    ADC ◄───────────────►│ 10 ms period  │────────────────────────────────►│ event-driven  │
@@ -1274,27 +1410,31 @@ Then check it: Is every priority justified by a deadline? Does any task hold a l
 
       `## Watchdog supervision of tasks
 
-A hardware [[Watchdog]] resets the MCU if it is not fed in time. Feeding it from a timer ISR or the idle task proves only that interrupts or idle still run — a deadlocked application would be kept alive forever. Supervision should prove that **every important task is making progress**:
+The last question on that checklist needs its own mechanism. A hardware [[Watchdog]] is a timer that resets the MCU if it isn't fed in time.
 
-- each supervised task periodically reports in ("checks in") — only from its main loop, after doing real work;
-- a supervisor checks that every task has reported within its own allowed interval, and only then feeds the hardware watchdog;
-- if any task is late, the supervisor stops feeding (and, if possible, records which task) so the system resets into a known state.
+Where should the feed come from? If you feed it from a timer ISR or the idle task, you prove only that interrupts or the idle task still run. A deadlocked application would be kept alive forever.
 
-ESP-IDF provides this as the **task watchdog (TWDT)**: a task subscribes with \`esp_task_wdt_add(NULL)\` and must call \`esp_task_wdt_reset()\` within the configured timeout; the idle tasks are subscribed by default.`,
+Supervision should prove that **every important task is making progress**. It works like this:
+
+- Each supervised task periodically reports in ("checks in"), and only from its main loop, after doing real work.
+- A supervisor checks that every task has reported within its own allowed interval. Only then does it feed the hardware watchdog.
+- If any task is late, the supervisor stops feeding (and, if possible, records which task), so the system resets into a known state.
+
+ESP-IDF provides this as the **task watchdog (TWDT)**. A task subscribes with \`esp_task_wdt_add(NULL)\` and must then call \`esp_task_wdt_reset()\` within the configured timeout. The idle tasks are subscribed by default.`,
       {
         t: 'widget',
         name: 'timer-lab',
         props: { mode: 'watchdog' },
         title: 'Feed, miss, reset',
         caption:
-          'Choose a timeout and feed interval. Then imagine the feed coming from a task that has deadlocked: the timeline shows what the watchdog does about it.',
+          'Choose a timeout and a feed interval. Then imagine the feed coming from a task that has deadlocked. The timeline shows what the watchdog does about it.',
       },
       {
         t: 'code',
         lang: 'c',
         status: 'idf-checked',
         caption:
-          'A supervised task on ESP-IDF using the task watchdog. `esp_task_wdt_add()` and `esp_task_wdt_reset()` checked against `esp_task_wdt.h` in ESP-IDF v6.1; `s_samples` and `process()` come from the earlier producer/consumer example.',
+          'Here is a supervised task on ESP-IDF that uses the task watchdog. `esp_task_wdt_add()` and `esp_task_wdt_reset()` were checked against `esp_task_wdt.h` in ESP-IDF v6.1. `s_samples` and `process()` come from the earlier producer/consumer example.',
         code: C`#include "esp_task_wdt.h"
 
 static void process_task(void *arg)
@@ -1311,15 +1451,15 @@ static void process_task(void *arg)
         explain: [
           {
             lines: '5',
-            md: 'Registers this task with the task watchdog. From now on, if it does not check in within the timeout, the TWDT reports the task by name (and can be configured to panic and reset).',
+            md: `This registers the calling task with the task watchdog. From now on, if the task doesn't check in within the timeout, the TWDT reports it by name (and can be configured to panic and reset).`,
           },
           {
             lines: '8',
-            md: 'The receive has a finite timeout shorter than the watchdog period, so an idle but healthy task still loops and checks in. With `portMAX_DELAY` a healthy task with no input would be reported as dead.',
+            md: 'The receive has a finite timeout that is shorter than the watchdog period. That way a task that is idle but healthy still loops and checks in. With `portMAX_DELAY`, a healthy task with no input would be reported as dead.',
           },
           {
             lines: '11',
-            md: 'Exactly one check-in, at the bottom of the loop. If the task deadlocks on a mutex inside `process()`, or spins forever, it never reaches this line.',
+            md: 'There is exactly one check-in, at the bottom of the loop. If the task deadlocks on a mutex inside `process()`, or spins forever, it never reaches this line.',
           },
         ],
       },
@@ -1327,13 +1467,23 @@ static void process_task(void *arg)
         t: 'callout',
         kind: 'mistake',
         title: 'Feeding the watchdog to make the message go away',
-        md: `Sprinkling \`esp_task_wdt_reset()\` (or a hardware watchdog feed) inside long loops, in a timer callback, or in an ISR silences the symptom and disables the protection. A watchdog feed should be reachable only when the supervised work has really completed a cycle. If a legitimate operation takes longer than the timeout, break it into steps that each make progress, or change the timeout for a stated reason.`,
+        md: `When the watchdog complains, it's tempting to sprinkle \`esp_task_wdt_reset()\` (or a hardware watchdog feed) inside long loops, in a timer callback, or in an ISR. That silences the symptom and disables the protection.
+
+A watchdog feed should be reachable only when the supervised work has really completed a cycle.
+
+If a legitimate operation takes longer than the timeout, break it into steps that each make progress, or change the timeout for a stated reason.`,
       },
       {
         t: 'callout',
         kind: 'security',
         title: 'Why this matters for secure firmware',
-        md: `Concurrency design is also a security property. A check-then-act race between "verify" and "use" lets an attacker change data in between (a time-of-check-to-time-of-use flaw). A blocking send on an attacker-fed queue is a denial of service that can starve the task enforcing a timeout or a lockout. An unbounded queue or allocation driven by external input exhausts memory. In designs for competitions such as MITRE's eCTF, keep the security-relevant state owned by one task, make validation and use a single step on a private copy, and bound every queue, timeout and retry.`,
+        md: `Concurrency design is also a security property. Here are three ways it goes wrong:
+
+- A check-then-act race between "verify" and "use" lets an attacker change the data in between. This is a time-of-check-to-time-of-use flaw.
+- A blocking send on an attacker-fed queue is a denial of service, and it can starve the task that enforces a timeout or a lockout.
+- An unbounded queue or allocation driven by external input exhausts memory.
+
+In designs for competitions such as MITRE's eCTF, keep the security-relevant state owned by one task, make validation and use a single step on a private copy, and bound every queue, timeout and retry.`,
       },
 
       {
@@ -1341,12 +1491,12 @@ static void process_task(void *arg)
         prompt:
           'An acquisition ISR produces 2000 samples/s continuously. A processing task handles samples in batches and is fast on average, but once per second it is held off for up to 15 ms by a higher-priority radio task. Between those stalls it can process 5000 samples/s. What is the minimum queue length (in samples) so that nothing is dropped during a stall?',
         hints: [
-          'During the stall the consumer processes nothing.',
-          'Items produced during the stall = rate × stall time.',
+          'During the stall the consumer processes nothing, so everything the ISR produces has to sit in the queue.',
+          'The number of items produced during the stall is the production rate × the stall time.',
         ],
         answer: { type: 'number', value: 30, tol: 0, unit: 'samples' },
         solution:
-          'During a 15 ms stall the ISR produces 2000 × 0.015 = **30 samples** while none are consumed. Afterwards the backlog drains at 5000 − 2000 = 3000/s, i.e. in 10 ms, long before the next stall. Use 48 or 64 for margin. A stream buffer or a queue of small blocks would be a better carrier than one queue item per sample at this rate.',
+          'During a 15 ms stall the ISR produces 2000 × 0.015 = **30 samples**, and none are consumed. So the queue has to hold 30.\n\nDoes the backlog clear before the next stall? Afterwards it drains at 5000 − 2000 = 3000/s, which takes 10 ms. That is long before the next stall a second later.\n\nIn practice, use 48 or 64 for margin. At this rate a stream buffer or a queue of small blocks would also be a better carrier than one queue item per sample.',
       },
 
       {
@@ -1354,26 +1504,26 @@ static void process_task(void *arg)
         prompt:
           'Redesign the opening problem. Seven tasks call `uart_write` directly (guarded by a mutex that is sometimes held for 30 ms while a long line drains), and a control task at priority 8 occasionally logs. Describe the new structure, the message type, the full-queue policy, and what you have gained.',
         hints: [
-          'Who should be the only code that touches the UART?',
-          'Should a priority-8 control task ever wait for a UART?',
-          "What goes in the queue: a pointer to the caller's buffer, or a copy?",
+          'Apply the ownership rule. Which code should be the only code that touches the UART?',
+          'Should a priority-8 control task ever have to wait for a UART?',
+          "Think about what goes in the queue: a pointer to the caller's buffer, or a copy of the text?",
         ],
         solution:
-          '**Structure:** one low-priority *log task* owns the UART. Other tasks call `log_post()`, which formats into a small fixed-size message (`typedef struct { uint8_t len; char text[63]; } log_msg_t;`) and sends it **by value** to a queue of, say, 16 messages with **timeout 0**. The log task blocks on the queue and writes each message to the UART at its own pace.\n\n**Full policy:** drop the newest and increment a `log_dropped` counter, which the log task reports when it catches up ("[12 messages lost]"). Logging must never be allowed to block the control task.\n\n**Gained:** the UART mutex is gone (no inversion, no deadlock through logging while holding other locks); lines can never interleave; the priority-8 task spends a bounded few microseconds copying a message instead of up to 30 ms waiting; and the slow drain happens at low priority in leftover CPU time. **Cost:** 16 × 64 bytes of queue storage plus one stack, and log output can lag or be lost under load — an explicit, counted trade.',
+          '**Structure.** One low-priority *log task* owns the UART. Other tasks call `log_post()`, which formats into a small fixed-size message (`typedef struct { uint8_t len; char text[63]; } log_msg_t;`) and sends it **by value** to a queue of, say, 16 messages with **timeout 0**. The log task blocks on the queue and writes each message to the UART at its own pace.\n\n**Full policy.** Drop the newest message and increment a `log_dropped` counter. The log task reports the count when it catches up ("[12 messages lost]"). Logging must never be allowed to block the control task.\n\n**What you gained.**\n\n- The UART mutex is gone. That removes the inversion, and it removes the deadlock you could get by logging while holding other locks.\n- Lines can never interleave.\n- The priority-8 task spends a bounded few microseconds copying a message, where it used to wait up to 30 ms.\n- The slow drain happens at low priority, in leftover CPU time.\n\n**What it cost.** 16 × 64 bytes of queue storage plus one stack. Log output can also lag or be lost under load, but that trade is now explicit and counted.',
       },
 
-      `## A harder case`,
+      `## A harder case: reviewing a whole design`,
       {
         t: 'exercise',
         prompt:
           'Review this design for a battery-powered sensor node and list every concern, most serious first: a 1 kHz sampling task (priority 3); a filter task (priority 5) fed by a queue of length 4 with `portMAX_DELAY` sends; a radio task (priority 7) that takes a "data" mutex, transmits for up to 50 ms, then gives it; the filter task writes results into the same "data" struct under that mutex; the hardware watchdog is fed from a 100 ms software timer callback.',
         hints: [
-          'Check priorities against periods.',
-          'Find every place where something with a deadline can be made to wait for something slow.',
-          'What does the watchdog actually prove?',
+          'Start by checking the priorities against the periods.',
+          'Look for every place where something with a deadline can be made to wait for something slow.',
+          'Ask what the watchdog actually proves when it gets fed.',
         ],
         solution:
-          "1. **The watchdog proves nothing about the application.** It is fed from a timer callback, which keeps running if all three tasks deadlock. Supervise the tasks and feed only when all have checked in.\n2. **The radio holds the data mutex for 50 ms of transmission.** The filter task blocks for up to 50 ms; with a queue of only 4 and a blocking send, the 1 kHz sampler stalls 4 ms later: up to ~46 samples are never taken. Fix: the radio takes a snapshot under the mutex (microseconds) and transmits from its private copy — or the filter sends results to the radio through a queue and the shared struct disappears.\n3. **Priorities are inverted relative to rates.** The 1 kHz sampler has the *lowest* priority of the three; any filter or radio CPU burst delays sampling and adds jitter. Sampling should be highest (or done in a timer ISR), with the radio's slow work lowest.\n4. **`portMAX_DELAY` on the sampler's send** lets downstream stalls stop the acquisition silently. Use timeout 0 and count drops, and size the queue for the worst stall you decide to tolerate.\n5. **1 kHz task period** needs a tick of at least 1 kHz or a hardware timer; with a 100 Hz tick it cannot be scheduled by `vTaskDelayUntil` at all.\n6. Battery: a 1 kHz tick and wake-up may dominate the power budget; consider timer/DMA-driven acquisition with batch hand-off.",
+          "1. **The watchdog proves nothing about the application.** It's fed from a timer callback, which keeps running even if all three tasks deadlock. Supervise the tasks, and feed only when all of them have checked in.\n2. **The radio holds the data mutex for 50 ms of transmission.** The filter task blocks for up to 50 ms. With a queue of only 4 and a blocking send, the 1 kHz sampler stalls 4 ms later, so up to about 46 samples are never taken. The fix: the radio takes a snapshot under the mutex (microseconds) and transmits from its private copy. Or the filter sends its results to the radio through a queue, and the shared struct disappears.\n3. **The priorities are inverted relative to the rates.** The 1 kHz sampler has the *lowest* priority of the three, so any CPU burst in the filter or the radio delays sampling and adds jitter. Sampling should be highest (or done in a timer ISR), with the radio's slow work lowest.\n4. **`portMAX_DELAY` on the sampler's send** lets a downstream stall stop the acquisition silently. Use timeout 0 and count the drops, and size the queue for the worst stall you decide to tolerate.\n5. **A 1 kHz task period** needs a tick of at least 1 kHz or a hardware timer. With a 100 Hz tick, `vTaskDelayUntil` can't schedule it at all.\n6. **Battery.** A 1 kHz tick and wake-up may dominate the power budget. Consider timer/DMA-driven acquisition with a batch hand-off.",
       },
 
       {
@@ -1399,15 +1549,15 @@ static void process_task(void *arg)
           {
             t: 'Only one execution context ever touches it.',
             ok: true,
-            why: 'With no second accessor there is nothing to exclude; ordering comes from the queue.',
+            why: "With no second accessor, there's nothing to exclude. The ordering of requests comes from the queue.",
           },
           {
             t: 'Owner tasks run with interrupts disabled.',
-            why: 'They run as normal tasks. Exclusivity comes from the structure, not from masking anything.',
+            why: 'Owner tasks run as normal tasks, with interrupts enabled. Nothing is masked to protect the peripheral.',
           },
           {
             t: 'Queues contain a hidden mutex that protects the peripheral.',
-            why: 'A queue protects its own storage. The peripheral is safe because only one task uses it.',
+            why: 'A queue protects its own storage and knows nothing about the peripheral behind it.',
           },
         ],
       },
@@ -1418,15 +1568,15 @@ static void process_task(void *arg)
           {
             t: 'A length-1 queue written with `xQueueOverwrite`.',
             ok: true,
-            why: 'The newest value replaces any unread one, so the reader always gets the latest and the writer never blocks.',
+            why: 'The newest value replaces any unread one. So the reader always gets the latest value, and the writer never blocks.',
           },
           {
             t: 'A long queue with a blocking send so nothing is lost.',
-            why: 'Keeping every value makes the display lag further behind whenever it is slower than the producer.',
+            why: "Keeping every value makes the display fall further behind whenever it's slower than the producer.",
           },
           {
             t: 'A counting semaphore.',
-            why: 'A semaphore carries a count, not a value. The display needs the data itself.',
+            why: 'A semaphore only carries a count. The display needs the temperature value itself.',
           },
         ],
       },

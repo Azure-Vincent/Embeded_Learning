@@ -92,7 +92,7 @@ MOSI  -----<  1 ><  0 ><  1 ><  0 ><  0 ><  1 ><  0 ><  1 >--
           {
             t: 'Bytes that look like the right ones shifted by one bit',
             ok: true,
-            why: "The peripheral samples on the edge where the sender is changing the data, so each time it reads either the previous bit or the next one, and it does so consistently. The bytes come out rotated by one position.",
+            why: 'The peripheral samples on the edge where the sender is changing the data, so each time it reads either the previous bit or the next one, and it does so consistently. The bytes come out rotated by one position.',
           },
           {
             t: 'Nothing at all: a mode mismatch stops the peripheral from accepting any clocks',
@@ -220,11 +220,11 @@ esp_err_t flash_read_id(uint8_t id[3])
           },
           {
             lines: '27',
-            md: "A return of `ESP_OK` means the clocks were generated. It tells you nothing about whether a device answered, because SPI has no acknowledge. Check the ID against the value in the datasheet before you trust it.",
+            md: 'A return of `ESP_OK` means the clocks were generated. It tells you nothing about whether a device answered, because SPI has no acknowledge. Check the ID against the value in the datasheet before you trust it.',
           },
           {
             lines: '28',
-            md: "`rx[0]` was clocked in while the command was going out. The peripheral had nothing to say yet, so we throw that byte away and take the ID from `rx[1]` onwards. Forgetting this offset is a common off-by-one error.",
+            md: '`rx[0]` was clocked in while the command was going out. The peripheral had nothing to say yet, so we throw that byte away and take the ID from `rx[1]` onwards. Forgetting this offset is a common off-by-one error.',
           },
         ],
       },
@@ -472,7 +472,7 @@ Notice that the winning frame isn't damaged. The winner never saw anything on th
           {
             t: '0x659 wins. 0x6D0 drops out first, then 0x65A at the second-to-last bit',
             ok: true,
-            why: "Write the identifiers in binary: 0x65A = 110 0101 1010, 0x659 = 110 0101 1001, 0x6D0 = 110 1101 0000. Reading from the left, 0x6D0 is the first to send a 1 where the others send 0, so it drops out. After that, 0x65A and 0x659 stay the same until bit 1, where they differ.",
+            why: 'Write the identifiers in binary: 0x65A = 110 0101 1010, 0x659 = 110 0101 1001, 0x6D0 = 110 1101 0000. Reading from the left, 0x6D0 is the first to send a 1 where the others send 0, so it drops out. After that, 0x65A and 0x659 stay the same until bit 1, where they differ.',
           },
           {
             t: '0x6D0 wins, because its identifier contains the most dominant (0) bits',
@@ -650,7 +650,7 @@ esp_err_t can_send_speed(uint16_t rpm)
         t: 'callout',
         kind: 'security',
         title: 'CAN has no notion of who sent a frame',
-        md: "Any node can transmit any identifier, and receivers have no way to tell who did. The CRC detects accidental corruption only.\n\nSo a node that is compromised, or a device plugged into the bus, can impersonate any message. It can also force another node bus-off by corrupting its frames.\n\nAuthenticity has to be added above CAN, with a message authentication code and a freshness counter. The security section covers how. Experiment only on a bench network you own.",
+        md: 'Any node can transmit any identifier, and receivers have no way to tell who did. The CRC detects accidental corruption only.\n\nSo a node that is compromised, or a device plugged into the bus, can impersonate any message. It can also force another node bus-off by corrupting its frames.\n\nAuthenticity has to be added above CAN, with a message authentication code and a freshness counter. The security section covers how. Experiment only on a bench network you own.',
       },
       `## A harder case: it works on the bench but not in the machine
 Here's a fault that uses most of this lesson. A three-node bus works on the bench with 30 cm of wire and no termination at all. Installed in a machine with 25 m of cable, it produces bursts of error frames at 500 kbit/s, but it runs at 125 kbit/s. Why?
@@ -797,7 +797,7 @@ Running slower hides the fault, but it isn't the fix. The fix is two 120 Ω term
     title: 'USB fundamentals',
     minutes: 40,
     summary:
-      "This lesson gives you enough USB to understand what happens when you plug a board in, and why it shows up under the device name it does.",
+      'This lesson gives you enough USB to understand what happens when you plug a board in, and why it shows up under the device name it does.',
     skills: ['proto-usb-enum'],
     blocks: [
       `## What USB is, at overview depth
@@ -907,7 +907,7 @@ ls -l /dev/serial/by-id/       # stable names that do not change with plug order
         explain: [
           {
             lines: '2',
-            md: "The kernel log shows you enumeration as it happens: the new address, the VID:PID, the strings, and which driver claimed which interface. If nothing at all appears when you plug in, the fault is electrical. Suspect the cable (many are charge-only, with no data wires), the pull-up, or the power.",
+            md: 'The kernel log shows you enumeration as it happens: the new address, the VID:PID, the strings, and which driver claimed which interface. If nothing at all appears when you plug in, the fault is electrical. Suspect the cable (many are charge-only, with no data wires), the pull-up, or the power.',
           },
           {
             lines: '3',
@@ -915,7 +915,7 @@ ls -l /dev/serial/by-id/       # stable names that do not change with plug order
           },
           {
             lines: '5',
-            md: "The names `ttyUSB0` and `ttyACM0` are handed out in plug order, so the same board can get a different name next time. The `by-id` links are derived from the descriptors and the serial number, so they are stable. Use those in your scripts.",
+            md: 'The names `ttyUSB0` and `ttyACM0` are handed out in plug order, so the same board can get a different name next time. The `by-id` links are derived from the descriptors and the serial number, so they are stable. Use those in your scripts.',
           },
         ],
       },
@@ -938,7 +938,7 @@ ls -l /dev/serial/by-id/       # stable names that do not change with plug order
           },
         ],
         reveal:
-          "You see correct text. Try the same test on a board with a bridge chip and you get garbage, because there the setting configures a real UART inside the bridge. So this is a quick way to tell which kind of board you have, alongside the device name.",
+          'You see correct text. Try the same test on a board with a bridge chip and you get garbage, because there the setting configures a real UART inside the bridge. So this is a quick way to tell which kind of board you have, alongside the device name.',
       },
       {
         t: 'exercise',
@@ -1287,7 +1287,7 @@ I2C lets a target stretch the clock to gain time. SPI gives no such help, which 
         t: 'callout',
         kind: 'decision',
         title: 'Which side should be the controller?',
-        md: "Make the controller the device that knows *when* data is needed and has the more flexible timing. That's usually the main processor. Make the peripheral the device with simple, fixed behaviour.\n\nIf both sides have events to report at arbitrary times and neither is obviously in charge, a peer link (a UART with a framed protocol, or CAN) avoids the polling problem altogether.",
+        md: "Make the controller the device that knows *when* data is needed and has the more flexible timing. That's usually the main processor. Make the peripheral the device with simple, fixed behaviour.\n\nIf both sides have events to report at arbitrary times and neither is clearly in charge, a peer link (a UART with a framed protocol, or CAN) avoids the polling problem altogether.",
       },
       `## A harder case: an event deadline with no interrupt wire
 Let's apply this to a real design. In the 2024 eCTF design, the reference code makes the application processor the I2C controller and the two components I2C peripherals (see \`docs/FACTS.md\`). Now take this requirement: a component must tell the application processor about an event within 10 ms, and there is no spare wire for an interrupt.

@@ -2940,15 +2940,15 @@ Then look up the capture feature of the MCPWM peripheral or the RMT peripheral i
         {
           t: 'Each cycle lasts the work time plus the delay, so the period stretches',
           ok: true,
-          why: 'The delay starts when the work ends. A hardware timer, or vTaskDelayUntil, anchors each cycle to an absolute time instead.',
+          why: `The delay starts when the work ends. A hardware timer, or vTaskDelayUntil, anchors each cycle to an absolute time instead.`,
         },
         {
           t: 'The FreeRTOS tick counter loses ticks whenever a task is delayed',
-          why: 'The tick interrupt is reliable. The inaccuracy comes from where the delay is measured from.',
+          why: `The tick interrupt is reliable. The inaccuracy comes from the point the delay is measured from.`,
         },
         {
           t: '`vTaskDelay` rounds every delay up to a whole second of ticks',
-          why: 'Delays are quantised to the tick period (10 ms by default), not to seconds.',
+          why: `Delays are quantised to the tick period (10 ms by default), not to seconds.`,
         },
       ],
     },
@@ -2959,15 +2959,15 @@ Then look up the capture feature of the MCPWM peripheral or the RMT peripheral i
         {
           t: '`esp_timer`, which multiplexes many software timers onto one hardware timer',
           ok: true,
-          why: 'Hardware timers are few; esp_timer keeps a sorted list and needs only memory per timer.',
+          why: `Hardware timers are few. esp_timer keeps a sorted list and needs only memory for each timer.`,
         },
         {
           t: 'Thirty `gptimer` instances, one hardware timer per session for the best precision',
-          why: 'A chip has only a handful of hardware timers, so allocation would fail long before thirty.',
+          why: `A chip has only a handful of hardware timers, so allocation would fail long before you reached thirty.`,
         },
         {
           t: 'Thirty tasks that each call `vTaskDelay` and then report the timeout',
-          why: 'That works in principle but spends a whole stack per timeout, which is a poor use of RAM.',
+          why: `That works in principle, but it spends a whole stack on each timeout, which is a poor use of RAM.`,
         },
       ],
     },
@@ -2978,15 +2978,15 @@ Then look up the capture feature of the MCPWM peripheral or the RMT peripheral i
         {
           t: 'Microseconds since boot as a 64-bit signed integer',
           ok: true,
-          why: 'It is a monotonic microsecond clock, convenient for measuring durations by subtraction.',
+          why: `It's a monotonic microsecond clock, which makes it convenient for measuring durations by subtraction.`,
         },
         {
           t: 'The number of FreeRTOS ticks since boot',
-          why: 'That is xTaskGetTickCount, with 10 ms resolution by default.',
+          why: `That's what xTaskGetTickCount returns, with 10 ms resolution by default.`,
         },
         {
           t: 'Wall-clock time in seconds since 1970, set from the network',
-          why: 'Wall-clock time needs to be set from a network or RTC; this function knows only time since start-up.',
+          why: `Wall-clock time has to be set from a network or an RTC. This function knows only the time since start-up.`,
         },
       ],
     },
@@ -2998,37 +2998,47 @@ lessons.push({
   id: 'esp-l-uart',
   title: 'UART communication',
   minutes: 40,
-  summary: 'Installing the driver on a second port, choosing pins, and leaving the console alone.',
+  summary: `You'll install the driver on a second port, choose its pins, and leave the console alone.`,
   skills: ['esp-uart'],
   blocks: [
     `## Why external devices go on a second UART
 
-A UART is the serial port used both for the ESP32's console and for links to devices such as GPS modules. The pins labelled TX and RX on a dev board are **UART0**, which the board already uses: the USB-UART chip is wired to them for the console, for the ROM boot messages and for flashing. The ESP32 has more than one UART and can route them to almost any pin, so an external device never needs to share UART0.
+A UART is a serial port. You've been using one since the first lesson without setting it up: it carries the ESP32's console. It's also how you connect devices such as GPS modules.
 
-For example, a GPS module connected to the pins labelled TX and RX puts two transmitters on one wire. The module's sentences appear mixed into the log output, the log lines confuse the module, and \`idf.py flash\` fails to connect until the module is unplugged.`,
+The obvious pins to use for a new device are the ones labelled TX and RX on the dev board. Those are **UART0**, and the board already uses them. The USB-UART chip is wired to them for the console, for the ROM boot messages and for flashing.
 
-    `## UART in one paragraph
+You don't have to share. The ESP32 has more than one UART and can route them to almost any pin, so an external device never needs to be on UART0.
 
-A UART sends bytes with no clock wire. Each byte is a start bit (low), data bits least-significant first, an optional parity bit and one or more stop bits (high). Both ends must agree on the bit time in advance: the **baud rate**. The line idles high. TX of one device goes to RX of the other, and the grounds must be joined. The protocols section treats framing and errors in depth.`,
+Here's what sharing looks like. A GPS module connected to the pins labelled TX and RX puts two transmitters on one wire. The module's sentences appear mixed into the log output, the log lines confuse the module, and \`idf.py flash\` fails to connect until the module is unplugged.`,
+
+    `## How a UART works, briefly
+
+A UART sends bytes with no clock wire. Each byte goes out as a start bit (low), then the data bits least-significant first, then an optional parity bit, then one or more stop bits (high).
+
+With no clock to mark the bits, both ends must agree in advance on how long a bit lasts. That agreed speed is the **baud rate**.
+
+Three more facts complete the picture. The line idles high. TX of one device goes to RX of the other. And the grounds must be joined. The protocols section treats framing and errors in depth.`,
 
     {
       t: 'widget',
       name: 'uart-terminal',
       props: { baud: 115200 },
-      caption: 'Send bytes and see each frame. Set a mismatched baud rate and look at what arrives.',
+      caption: `Send bytes and see each frame. Then set a mismatched baud rate and look at what arrives.`,
     },
 
-    `## UARTs on the ESP32
+    `## The UARTs on the ESP32
 
-The classic ESP32 has three UART controllers (UART0–2); smaller chips have fewer, so check \`SOC_UART_NUM\` or the datasheet for yours. UART0 is the console by default (115200 baud, GPIO1 TX and GPIO3 RX on the ESP32). On chips with USB Serial/JTAG the console may be on USB instead, selected in menuconfig.
+The classic ESP32 has three UART controllers (UART0 to UART2). Smaller chips have fewer, so check \`SOC_UART_NUM\` or the datasheet for yours.
 
-Each controller has small hardware FIFOs for transmit and receive. The driver adds an interrupt handler that moves bytes between the hardware FIFO and larger **ring buffers** in RAM, so your task can read and write at its own pace.`,
+UART0 is the console by default (115200 baud, GPIO1 TX and GPIO3 RX on the ESP32). On chips with USB Serial/JTAG the console may be on USB instead, and you select that in menuconfig.
+
+Each controller has small hardware FIFOs for transmit and receive. They fill quickly, so the driver adds an interrupt handler that moves bytes between the hardware FIFO and larger **ring buffers** in RAM. That lets your task read and write at its own pace.`,
 
     {
       t: 'code',
       lang: 'c',
       status: 'idf-built',
-      caption: 'UART1 on chosen pins: echo with a line counter',
+      caption: `UART1 on pins you choose, echoing back whatever it receives`,
       code: R`#include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/uart.h"
@@ -3070,27 +3080,27 @@ void app_main(void)
       explain: [
         {
           lines: '15-22',
-          md: 'The frame format: 9600 baud, 8 data bits, no parity, 1 stop bit ("8N1"). It must match the other device exactly.',
+          md: 'This is the frame format: 9600 baud, 8 data bits, no parity, 1 stop bit (written "8N1"). It must match the other device exactly.',
         },
         {
           lines: '23',
-          md: "Allocates the ring buffers and installs the driver's handler on this UART's interrupt, which the hardware raises when the 128-byte receive FIFO passes a threshold or the line goes quiet. Arguments: port, RX ring buffer size (must be larger than the hardware FIFO), TX ring buffer size (0 means writes block until the bytes are in the FIFO), event queue length and handle (none here), interrupt flags.",
+          md: "This allocates the ring buffers and installs the driver's handler on this UART's interrupt. The hardware raises that interrupt when the 128-byte receive FIFO passes a threshold or the line goes quiet. The arguments, in order: the port, the RX ring buffer size (it must be larger than the hardware FIFO), the TX ring buffer size (0 means writes block until the bytes are in the FIFO), the event queue length and handle (none here), and the interrupt flags.",
         },
         {
           lines: '24',
-          md: "Writes the baud rate divider (source clock ÷ baud, with a fractional part) and the frame settings to this UART's clock-divider and configuration registers.",
+          md: "This writes the baud rate divider (source clock ÷ baud, with a fractional part) and the frame settings to this UART's clock-divider and configuration registers.",
         },
         {
           lines: '25-26',
-          md: 'Routes UART1 TX and RX to the chosen pads through the GPIO matrix. RTS and CTS are not used.',
+          md: 'This routes UART1 TX and RX to the pads you chose, through the GPIO matrix. RTS and CTS are not used.',
         },
         {
           lines: '30',
-          md: 'Returns as soon as the buffer is full **or** after 100 ms, with however many bytes arrived (possibly 0). It does not wait for a line or a message; UART is a byte stream.',
+          md: 'The read returns as soon as the buffer is full **or** after 100 ms, with however many bytes arrived (possibly 0). It does not wait for a line or a message, because UART is a byte stream.',
         },
         {
           lines: '32',
-          md: 'Copies bytes to the transmitter. With no TX buffer this returns when the data has been pushed to the hardware FIFO.',
+          md: 'This copies bytes to the transmitter. With no TX buffer, it returns once the data has been pushed to the hardware FIFO.',
         },
       ],
     },
@@ -3098,19 +3108,32 @@ void app_main(void)
     {
       t: 'callout',
       kind: 'hw',
-      md: `**Pin choice.** On an ESP32 module without PSRAM, GPIO16/17 are the conventional UART2 pins and are free; on PSRAM modules they are taken. Avoid strapping pins for TX in particular: a UART idles **high**, and another device holding a strapping pin at reset can change the boot mode. Remember 3.3 V levels: a 5 V device's TX needs a divider before the ESP32's RX.`,
+      md: `**Choosing the pins.** On an ESP32 module without PSRAM, GPIO16/17 are the conventional UART2 pins and they're free. On PSRAM modules they're taken.
+
+Avoid strapping pins, for TX in particular. A UART idles **high**, and another device holding a strapping pin at reset can change the boot mode.
+
+Remember the 3.3 V levels as well: a 5 V device's TX needs a divider before the ESP32's RX.`,
     },
 
-    `## Events and message boundaries
+    `## Events, and where a message ends
 
-Passing a queue handle to \`uart_driver_install\` makes the driver post \`uart_event_t\` items: \`UART_DATA\` when bytes arrive, \`UART_FIFO_OVF\` and \`UART_BUFFER_FULL\` when your task is not reading fast enough, \`UART_FRAME_ERR\` and \`UART_PARITY_ERR\` for line errors, \`UART_BREAK\` for a break condition. A task that blocks on that queue reacts to data without polling and learns about overruns, which a plain read loop never reports.
+The example polls for data with a timeout. There's a better way to find out what the port is doing. If you pass a queue handle to \`uart_driver_install\`, the driver posts \`uart_event_t\` items to it:
 
-Because UART carries bytes and not messages, **you** define where a message ends: a terminator such as a newline, a length prefix, or a gap in time. Never assume one \`uart_read_bytes\` call returns one whole message.`,
+- \`UART_DATA\` when bytes arrive.
+- \`UART_FIFO_OVF\` and \`UART_BUFFER_FULL\` when your task isn't reading fast enough.
+- \`UART_FRAME_ERR\` and \`UART_PARITY_ERR\` for line errors.
+- \`UART_BREAK\` for a break condition.
+
+A task that blocks on that queue reacts to data without polling. It also learns about overruns, which a plain read loop never reports.
+
+Now the second idea in this section. UART carries bytes, not messages, so **you** define where a message ends: a terminator such as a newline, a length prefix, or a gap in time. Never assume one \`uart_read_bytes\` call returns one whole message.`,
 
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**Reusing UART0 casually.** Installing your own driver on \`UART_NUM_0\`, or wiring a device to its pins, fights the console: log output goes to your device, the device's output corrupts the monitor and auto-reset flashing, and the ROM prints its boot messages on those pins at every reset whatever your firmware does. If a design truly needs UART0's pins, move the console (menuconfig, console output options) and accept that the ROM boot log still appears there unless silenced by the relevant strapping pin.`,
+      md: `**Reusing UART0 casually.** If you install your own driver on \`UART_NUM_0\`, or wire a device to its pins, you're fighting the console. Log output goes to your device. The device's output corrupts the monitor and auto-reset flashing. And the ROM prints its boot messages on those pins at every reset, whatever your firmware does.
+
+If a design truly needs UART0's pins, move the console (menuconfig, console output options). Accept that the ROM boot log still appears there unless it's silenced by the relevant strapping pin.`,
     },
 
     {
@@ -3119,28 +3142,32 @@ Because UART carries bytes and not messages, **you** define where a message ends
       choices: [
         {
           t: 'One read returning all 12 bytes, since they go together',
-          why: 'That would need the whole message to be in the buffer before the read returns. At this speed 12 bytes take over 12 ms to arrive.',
+          why: `For that, the whole message would have to be in the buffer before the read returns. At this speed 12 bytes take over 12 ms to arrive.`,
         },
         {
           t: 'Several reads, each returning a fragment of the message',
           ok: true,
-          why: 'Each byte takes about 1 ms at 9600 baud, and the read returns whatever has arrived when its short timeout expires.',
+          why: `At 9600 baud each byte takes about 1 ms, and the read returns whatever has arrived when its short timeout expires.`,
         },
         {
           t: 'Nothing, because the timeout is shorter than a message',
-          why: 'A timeout does not discard data. Bytes that have arrived are returned, and the rest come out on later calls.',
+          why: `A timeout doesn't discard data. The read returns the bytes that have arrived, and the rest come out on later calls.`,
         },
       ],
-      reveal: `At 9600 baud a 10-bit frame takes 1.04 ms, so the message takes about 12.5 ms to arrive. With a 5 ms timeout (which rounds to 0 ticks at a 10 ms tick, returning immediately) the reads slice it into pieces. The fix is not a longer timeout but a parser: accumulate bytes into a line buffer until you see the terminator, and only then treat it as a message.`,
+      reveal: `Let's work out the timing. At 9600 baud a 10-bit frame takes 1.04 ms, so the 12-byte message takes about 12.5 ms to arrive.
+
+The read has a 5 ms timeout, which rounds to 0 ticks at a 10 ms tick, so it returns immediately. The reads slice the message into pieces.
+
+A longer timeout isn't the fix, because you'd still be guessing where the message ends. The fix is a parser: accumulate bytes into a line buffer until you see the terminator, and only then treat it as a message.`,
     },
 
     {
       t: 'exercise',
       prompt: `Modify the worked example so that it assembles incoming bytes into lines: accumulate until \`'\\n'\`, then log the complete line (without the line ending) and start again. Lines longer than 80 characters must be dropped without overflowing anything.`,
       hints: [
-        `Keep a second buffer and an index that persist across reads. Process the bytes returned by each read one at a time.`,
-        `On \`'\\n'\`: terminate the string, log it, reset the index. Ignore \`'\\r'\`.`,
-        `For over-long lines you need to remember that you are discarding until the next newline: a boolean \`overflow\` flag.`,
+        `Keep a second buffer and an index that persist across reads. Process the bytes each read returns one at a time.`,
+        `When you see \`'\\n'\`, terminate the string, log it and reset the index. Ignore \`'\\r'\`.`,
+        `For over-long lines you need to remember that you're discarding until the next newline. A boolean \`overflow\` flag does that.`,
       ],
       solution: `\`\`\`c
 char line[81];
@@ -3172,7 +3199,7 @@ while (1) {
 }
 \`\`\`
 
-The bound check \`len < sizeof(line) - 1\` is what stands between a noisy or malicious serial peer and a stack buffer overflow. Input from a wire is untrusted input; the security section returns to exactly this pattern.`,
+Look closely at the bound check \`len < sizeof(line) - 1\`. It's the only thing standing between a noisy or malicious serial peer and a stack buffer overflow. Input from a wire is untrusted input, and the security section returns to exactly this pattern.`,
     },
 
     {
@@ -3186,13 +3213,15 @@ while (1) {
 }`,
       hints: [
         `List every value \`uart_read_bytes\` can return, not only the ones you saw on the bench.`,
-        `It returns the number of bytes read, which can be as large as the length you asked for, or −1 on error.`,
-        `If 64 bytes arrive, where does \`buf[64]\` point? If the call fails, where does \`buf[-1]\` point? Leave one byte for the terminator, and test \`n\` before using it as an index.`,
+        `It returns the number of bytes read, which can be as large as the length you asked for. On error it returns −1.`,
+        `If 64 bytes arrive, where does \`buf[64]\` point? If the call fails, where does \`buf[-1]\` point? Leave one byte for the terminator, and test \`n\` before you use it as an index.`,
       ],
-      solution: `- When a burst fills the buffer, \`n\` is 64 and \`buf[64]\` is one byte **past the end** of the array: a stack overwrite triggered by whoever is on the other end of the wire.
-- When the call fails, \`n\` is −1 and \`buf[-1]\` is one byte **before** the array.
+      solution: `Here are the two inputs:
 
-Read at most **63** bytes and check the result:
+- When a burst fills the buffer, \`n\` is 64, and \`buf[64]\` is one byte **past the end** of the array. That's a stack overwrite triggered by whoever is on the other end of the wire.
+- When the call fails, \`n\` is −1, and \`buf[-1]\` is one byte **before** the array.
+
+The fix is to read at most **63** bytes and check the result:
 
 \`\`\`c
 int n = uart_read_bytes(PORT, buf, sizeof(buf) - 1, pdMS_TO_TICKS(100));
@@ -3202,13 +3231,17 @@ if (n > 0) {
 }
 \`\`\`
 
-Short bench messages never reach 64 bytes in one read, which is why testing did not find it. The data may also contain a zero byte or half a message; that is the parser's job, as in the previous exercise.`,
+Why didn't testing find it? Short bench messages never reach 64 bytes in one read. The data may also contain a zero byte or half a message. Dealing with that is the parser's job, as in the previous exercise.`,
       answer: { type: 'number', value: 63, tol: 0, unit: 'bytes' },
     },
 
-    `## Harder: two boards, one link
+    `## A harder case: two boards on one link
 
-Connect UART1 of two ESP32 boards (TX to RX both ways, grounds joined). Design a small framed protocol so that one board can send a command with a payload of up to 32 bytes and know whether the other received it intact: choose a start byte, a length field, a check value and an acknowledgement, and decide what the sender does after no reply for 200 ms. Then list what goes wrong if the receiving board's task is busy for 300 ms while a burst arrives at 115200 baud (count the bytes against the ring buffer size) and which UART event would tell you.`,
+Connect UART1 of two ESP32 boards (TX to RX both ways, grounds joined). Design a small framed protocol so that one board can send a command with a payload of up to 32 bytes and know whether the other received it intact.
+
+You'll need to choose a start byte, a length field, a check value and an acknowledgement. You also need to decide what the sender does after no reply for 200 ms.
+
+Then list what goes wrong if the receiving board's task is busy for 300 ms while a burst arrives at 115200 baud. Count the bytes against the ring buffer size, and say which UART event would tell you.`,
 
     {
       t: 'refs',
@@ -3232,15 +3265,15 @@ Connect UART1 of two ESP32 boards (TX to RX both ways, grounds joined). Design a
         {
           t: 'They are the console and flashing UART, already driven by the USB-UART chip',
           ok: true,
-          why: 'A second transmitter on those lines collides with the console and can block auto-reset flashing.',
+          why: `A second transmitter on those lines collides with the console and can block auto-reset flashing.`,
         },
         {
           t: 'UART0 runs at a baud rate fixed by the ROM, which few peripherals match',
-          why: 'Its baud rate is configurable like any other port. The conflict is about who else is already using the wires.',
+          why: `You can configure its baud rate like any other port's. Think about who else is already using those wires.`,
         },
         {
           t: 'The UART0 pins are input-only pads, so the peripheral could never receive',
-          why: 'GPIO1 and GPIO3 on the ESP32 are ordinary bidirectional pads; the input-only group is GPIO34–39.',
+          why: `GPIO1 and GPIO3 on the ESP32 are ordinary bidirectional pads. The input-only group is GPIO34 to 39.`,
         },
       ],
     },
@@ -3251,15 +3284,15 @@ Connect UART1 of two ESP32 boards (TX to RX both ways, grounds joined). Design a
         {
           t: 'The UART interrupt moves bytes from the hardware FIFO into it for the task to read',
           ok: true,
-          why: "The hardware FIFO holds only a little data. The driver's ISR drains it into RAM so nothing is lost while the task is busy.",
+          why: `The hardware FIFO holds only a little data. The driver's ISR drains it into RAM so that nothing is lost while the task is busy.`,
         },
         {
           t: 'It stores the baud rate and frame configuration that `uart_param_config` later applies',
-          why: "Those live in the UART's configuration registers. The ring buffer holds received data bytes.",
+          why: `Those settings live in the UART's configuration registers. A ring buffer holds data, not configuration.`,
         },
         {
           t: 'It is where log output is formatted before the driver sends it to the console',
-          why: "Logging has its own path. This buffer belongs to the driver instance for one port's received data.",
+          why: `Logging has its own path. This buffer belongs to the driver instance for one port.`,
         },
       ],
     },
@@ -3270,15 +3303,15 @@ Connect UART1 of two ESP32 boards (TX to RX both ways, grounds joined). Design a
         {
           t: 'Garbage bytes and framing errors',
           ok: true,
-          why: 'The receiver samples twelve times too fast, reading one long transmitted bit as many bits, so start and stop bits fall in the wrong places.',
+          why: `The receiver samples twelve times too fast, so it reads one long transmitted bit as many bits. Start and stop bits then fall in the wrong places.`,
         },
         {
           t: 'The correct bytes, twelve times slower',
-          why: 'There is no clock wire to adapt to. A receiver samples at its own configured bit time, right or wrong.',
+          why: `The receiver has no clock wire to adapt to. It samples at its own configured bit time, right or wrong.`,
         },
         {
           t: 'Nothing at all',
-          why: 'The line still toggles, so the receiver still detects start bits. It decodes them wrongly rather than staying silent.',
+          why: `The line still toggles, so the receiver still detects start bits. It doesn't stay silent.`,
         },
       ],
     },
@@ -3289,15 +3322,15 @@ Connect UART1 of two ESP32 boards (TX to RX both ways, grounds joined). Design a
         {
           t: '37 bytes had arrived when the 50 ms timeout expired',
           ok: true,
-          why: 'The call returns early only when the requested length is reached; otherwise it returns what is available at timeout.',
+          why: `The call returns early only when it reaches the requested length. Otherwise it returns whatever is available at the timeout.`,
         },
         {
           t: 'An error occurred after 37 bytes had been received',
-          why: 'An error is reported by a negative return value. A positive count is a normal partial read.',
+          why: `The driver reports an error with a negative return value. A positive count is a normal partial read.`,
         },
         {
           t: "The device's message was exactly 37 bytes long",
-          why: 'The driver has no notion of messages. A count only says how many bytes had arrived by then.',
+          why: `The driver has no notion of messages. A count only tells you how many bytes had arrived by then.`,
         },
       ],
     },
@@ -3308,15 +3341,15 @@ Connect UART1 of two ESP32 boards (TX to RX both ways, grounds joined). Design a
         {
           t: 'A level shifter or divider on that line, plus a common ground',
           ok: true,
-          why: 'The datasheet limits an input to VDD + 0.3 V. The idle-high UART line would sit at 5 V on the pin.',
+          why: `The datasheet limits an input to VDD + 0.3 V, and the idle-high UART line would sit at 5 V on the pin.`,
         },
         {
           t: 'Nothing, because a UART line idles low and so rests at 0 V most of the time',
-          why: 'UART idles high, so the pin would see 5 V almost all the time.',
+          why: `UART idles high, so the pin would see 5 V almost all the time.`,
         },
         {
           t: 'Only matching baud rates and frame format on both sides',
-          why: 'Matching baud is necessary for decoding, but it does nothing about the voltage on the pin.',
+          why: `You do need matching baud to decode the bytes, but it does nothing about the voltage on the pin.`,
         },
       ],
     },
@@ -3328,44 +3361,50 @@ lessons.push({
   id: 'esp-l-i2c',
   title: 'I2C with the master driver',
   minutes: 45,
-  summary: 'Bus and device handles, probing, register reads with a repeated start, and pull-ups.',
+  summary: `You'll work with bus and device handles, probe for a device, read a register with a repeated start, and size the pull-ups.`,
   skills: ['esp-i2c'],
   blocks: [
     `## Why I2C failures look alike
 
-I2C is a two-wire bus that connects a controller to sensors and other devices. Its failures all look alike from software, because the only feedback the bus gives is one bit: acknowledged or not. Reasoning backwards from that bit requires knowing what is on the wires.
+I2C is a two-wire bus that connects a controller to sensors and other devices. It's convenient, and it has one property that makes it hard to debug: its failures all look alike from software. The only feedback the bus gives you is one bit, acknowledged or not. To reason backwards from that bit, you need to know what's on the wires.
 
-For example, a temperature sensor is wired with SDA, SCL, 3.3 V and ground, and the address in the code matches the breakout board's silkscreen, yet the first transaction fails with a timeout or "not found" error. The cause could be the wiring, the address, the pull-ups, the pins or the code, and the error alone does not say which.`,
+Here's the situation you'll probably meet first. A temperature sensor is wired with SDA, SCL, 3.3 V and ground, and the address in the code matches the breakout board's silkscreen. The first transaction still fails with a timeout or "not found" error.
 
-    `## The bus in brief
+The cause could be the wiring, the address, the pull-ups, the pins or the code. The error alone doesn't say which, so let's look at how the bus works.`,
 
-Two lines, **SDA** (data) and **SCL** (clock), shared by every device. All outputs are **open-drain**: a device can pull a line low or release it, and **pull-up resistors** take released lines high. Without pull-ups the lines never go high and nothing works.
+    `## How the bus works, briefly
 
-A transaction: the controller issues a **start**, sends a 7-bit **address** plus a read/write bit, and the addressed device pulls SDA low for one clock to **ACK**. Data bytes follow, each acknowledged by the receiver. A **stop** ends it. If no device has that address, nobody pulls SDA low: a **NACK**.
+There are two lines, **SDA** (data) and **SCL** (clock), and every device shares them.
 
-To read a register, most sensors want: start, address+write, register number, **repeated start**, address+read, data bytes, stop. The repeated start keeps the bus claimed between the two halves.`,
+All outputs are **open-drain**, the arrangement from the end of the GPIO lesson: a device can pull a line low or release it. **Pull-up resistors** take the released lines high. Without pull-ups the lines never go high and nothing works.
+
+A transaction goes like this. The controller issues a **start**, then sends a 7-bit **address** plus a read/write bit. The addressed device pulls SDA low for one clock to acknowledge, which is called an **ACK**. Data bytes follow, each acknowledged by the receiver, and a **stop** ends the transaction.
+
+What if no device has that address? Then nobody pulls SDA low. That's a **NACK**.
+
+To read a register, most sensors want this sequence: start, address+write, register number, **repeated start**, address+read, data bytes, stop. The repeated start keeps the bus claimed between the two halves.`,
 
     {
       t: 'widget',
       name: 'i2c-visualizer',
       props: { device: 'tmp102' },
-      caption: 'A register read from a TMP102-style sensor, bit by bit. Remove the pull-ups and see what the lines do.',
+      caption: `A register read from a TMP102-style sensor, shown bit by bit. Remove the pull-ups and see what the lines do.`,
     },
 
-    `## The ESP-IDF master driver
+    `## How the ESP-IDF master driver models the bus
 
 The driver models the bus and each device on it as separate handles:
 
 - A **bus handle** owns the I2C controller, the two pins and the lock that serialises access.
-- A **device handle** records one target's address and clock speed. All transfers are made on a device handle.
+- A **device handle** records one target's address and clock speed. You make every transfer on a device handle.
 
-On the ESP32 the I2C signals go through the GPIO matrix, so any two free bidirectional pins work. GPIO21/22 are conventional on ESP32 dev boards.`,
+On the ESP32 the I2C signals go through the GPIO matrix, so any two free bidirectional pins work. GPIO21/22 are the conventional choice on ESP32 dev boards.`,
 
     {
       t: 'code',
       lang: 'c',
       status: 'idf-built',
-      caption: 'Probe, then read a 16-bit register (TMP102-style sensor at 0x48)',
+      caption: `Probe for the device first, then read a 16-bit register (a TMP102-style sensor at 0x48)`,
       code: R`#include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/i2c_master.h"
@@ -3421,19 +3460,19 @@ void app_main(void)
       explain: [
         {
           lines: '15-24',
-          md: "`i2c_new_master_bus` claims controller 0 (the ESP32 has two), configures both pads as open-drain with their inputs enabled, routes SDA and SCL to them through the GPIO matrix and installs the driver's handler on the controller's interrupt. A transfer is then run by the hardware and that interrupt while the calling task blocks.",
+          md: "`i2c_new_master_bus` does four things. It claims controller 0 (the ESP32 has two). It configures both pads as open-drain with their inputs enabled. It routes SDA and SCL to them through the GPIO matrix. And it installs the driver's handler on the controller's interrupt. From then on, a transfer is run by the hardware and that interrupt while the calling task blocks.",
         },
         {
           lines: '15-22',
-          md: 'The bus settings. `glitch_ignore_cnt` is the width of the input glitch filter (7 is the documented typical value). `enable_internal_pullup` turns on the weak internal pull-ups, which is only a stopgap.',
+          md: 'These are the bus settings. `glitch_ignore_cnt` is the width of the input glitch filter (7 is the documented typical value). `enable_internal_pullup` turns on the weak internal pull-ups, which is only a stopgap.',
         },
         {
           lines: '26-30',
-          md: '`i2c_master_probe` sends just the address and reports whether anything ACKed. Doing this first separates "nothing is there" from "my register code is wrong". The last argument is a timeout in milliseconds. A NACK gives `ESP_ERR_NOT_FOUND`; `ESP_ERR_TIMEOUT` from a probe usually means the lines cannot go high, so check the pull-ups.',
+          md: '`i2c_master_probe` sends only the address and reports whether anything ACKed. Doing this first separates "nothing is there" from "my register code is wrong". The last argument is a timeout in milliseconds. A NACK gives `ESP_ERR_NOT_FOUND`. `ESP_ERR_TIMEOUT` from a probe usually means the lines cannot go high, so check the pull-ups.',
         },
         {
           lines: '32-36',
-          md: 'The device: a 7-bit address (**not** shifted left; the driver adds the R/W bit) and its SCL frequency. 100 kHz is standard mode.',
+          md: 'This describes the device: a 7-bit address (**not** shifted left, because the driver adds the R/W bit) and its SCL frequency. 100 kHz is standard mode.',
         },
         {
           lines: '43',
@@ -3441,32 +3480,43 @@ void app_main(void)
         },
         {
           lines: '45',
-          md: 'The sensor sends the high byte first. Its 12-bit reading is left-justified in 16 bits, so combine and shift right by 4. Casting to `int16_t` before shifting keeps the sign for temperatures below zero.',
+          md: 'The sensor sends the high byte first. Its 12-bit reading is left-justified in 16 bits, so we combine the two bytes and shift right by 4. Casting to `int16_t` before shifting keeps the sign for temperatures below zero.',
         },
         {
           lines: '46',
-          md: 'One count is 0.0625 °C, which is 62.5 thousandths of a degree, so `raw * 625 / 10` is the temperature in milli-degrees with no floating point and the right sign: 25 °C is raw 400 and prints 25000.',
+          md: 'One count is 0.0625 °C, which is 62.5 thousandths of a degree. So `raw * 625 / 10` is the temperature in milli-degrees, with no floating point and the right sign. As a check, 25 °C is raw 400 and prints 25000.',
         },
-        { lines: '48', md: 'A failed read is reported and retried next second. One NACK should not reboot a product.' },
+        {
+          lines: '48',
+          md: 'A failed read is reported and retried next second. One NACK should not reboot a product.',
+        },
       ],
     },
 
     {
       t: 'callout',
       kind: 'note',
-      md: `**Old tutorials.** The previous I2C API (\`driver/i2c.h\`: \`i2c_param_config\`, \`i2c_driver_install\`, \`i2c_cmd_link_create\`, \`i2c_master_write_byte\` ...) built each transaction from commands by hand. \`driver/i2c_master.h\`, shown here, replaced it in ESP-IDF v5.2. The legacy driver still ships in v6.1 but was declared end-of-life in v6.0 and is scheduled for removal in v7.0; the two cannot be used together in one program. Old code also often writes the address as \`(0x48 << 1) | READ_BIT\`. With the new driver you give the plain 7-bit address.`,
+      md: `**Reading old tutorials.** The previous I2C API (\`driver/i2c.h\`: \`i2c_param_config\`, \`i2c_driver_install\`, \`i2c_cmd_link_create\`, \`i2c_master_write_byte\` ...) built each transaction from commands by hand. \`driver/i2c_master.h\`, shown here, replaced it in ESP-IDF v5.2.
+
+The legacy driver still ships in v6.1, but it was declared end-of-life in v6.0 and is scheduled for removal in v7.0. You can't use the two together in one program.
+
+Old code also often writes the address as \`(0x48 << 1) | READ_BIT\`. With the new driver you give the plain 7-bit address.`,
     },
 
-    `## Pull-ups
+    `## Sizing the pull-ups
 
-The rising edge on an open-drain line is the pull-up resistor charging the bus capacitance (wires, pins, every device). Too weak a pull-up and the line rises too slowly to reach a valid high in time; too strong and devices cannot pull it low enough. Typical external values are 2.2 kΩ to 10 kΩ to 3.3 V, lower for faster or longer buses; the I2C specification gives the calculation.
+What makes the line rise? On an open-drain line, the rising edge is the pull-up resistor charging the bus capacitance (the wires, the pins, every device). That puts limits on the resistor in both directions.
 
-The ESP32's internal pull-ups are tens of kilohms. They may get a single sensor on short wires working at 100 kHz and should not be relied on beyond the bench. Many breakout boards already carry pull-ups; several such boards in parallel can add up to a pull-up that is too strong.`,
+If the pull-up is too weak, the line rises too slowly to reach a valid high in time. If it's too strong, devices can't pull the line low enough. Typical external values are 2.2 kΩ to 10 kΩ to 3.3 V, lower for faster or longer buses. The I2C specification gives the calculation.
+
+The ESP32's internal pull-ups are tens of kilohms. They may get a single sensor on short wires working at 100 kHz, and you shouldn't rely on them beyond the bench.
+
+One more thing to check: many breakout boards already carry pull-ups. Several such boards in parallel can add up to a pull-up that's too strong.`,
 
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**Using the 8-bit address from a datasheet.** Some datasheets give "write address 0x90, read address 0x91". Those are the 7-bit address 0x48 shifted left with the R/W bit appended. Putting 0x90 in \`device_address\` addresses a device that does not exist, and every transfer NACKs. If a documented address is above 0x7F, it is in 8-bit form: shift it right by one.`,
+      md: `**Using the 8-bit address from a datasheet.** Some datasheets give "write address 0x90, read address 0x91". Those are the 7-bit address 0x48 shifted left with the R/W bit appended. If you put 0x90 in \`device_address\`, you're addressing a device that doesn't exist, and every transfer NACKs. The test is this: if a documented address is above 0x7F, it's in 8-bit form, so shift it right by one.`,
     },
 
     {
@@ -3475,26 +3525,33 @@ The ESP32's internal pull-ups are tens of kilohms. They may get a single sensor 
       choices: [
         {
           t: 'It succeeds, because both lines are open-drain and electrically equivalent',
-          why: 'Electrically similar is not logically equivalent. The device looks for a specific pattern of one line changing while the other is high.',
+          why: `Being electrically similar doesn't make the lines logically equivalent. The device looks for a specific pattern of one line changing while the other is high.`,
         },
         {
           t: 'It fails with a NACK or timeout: the device never sees a valid start',
           ok: true,
-          why: "The device treats the controller's clock as data and vice versa, so it does not recognise its address and never acknowledges.",
+          why: `The device treats the controller's clock as data and the data as clock. It doesn't recognise its address, so it never acknowledges.`,
         },
         {
           t: 'The sensor is damaged, because its clock input is driven as a data line',
-          why: 'Both lines are open-drain at the same voltage, so swapping them stresses nothing. The fault is purely logical.',
+          why: `Both lines are open-drain at the same voltage, so swapping them stresses nothing. The fault is purely logical.`,
         },
       ],
-      reveal: `No damage, no ACK. A swapped pair, a wrong address, a missing ground, an unpowered sensor and a missing pull-up all produce the same software symptom. That is why the troubleshooting order is physical first: power at the sensor's pins, both lines idle **high** on a multimeter (if not: pull-ups or a short), then a probe of every address to see whether anything answers anywhere, and only then the register code.`,
+      reveal: `Nothing is damaged, and nothing acknowledges.
+
+The wider point is that a swapped pair, a wrong address, a missing ground, an unpowered sensor and a missing pull-up all produce the same software symptom. That's why you troubleshoot the physical side first, in this order:
+
+1. Check for power at the sensor's pins.
+2. Check that both lines idle **high** on a multimeter. If they don't, suspect the pull-ups or a short.
+3. Probe every address to see whether anything answers anywhere.
+4. Only then look at the register code.`,
     },
 
     {
       t: 'exercise',
       prompt: `Write a bus scanner: after creating the bus in the worked example, probe every valid 7-bit address and log the ones that acknowledge. Which address range should the loop cover, and what timeout is sensible?`,
       hints: [
-        `7-bit addresses run from 0x00 to 0x7F, but a few at each end are reserved by the I2C specification.`,
+        `7-bit addresses run from 0x00 to 0x7F, but the I2C specification reserves a few at each end.`,
         `Scan 0x08 to 0x77 inclusive.`,
         `\`i2c_master_probe(bus, addr, timeout_ms)\` returns \`ESP_OK\` on ACK. A short timeout such as 50 ms keeps a scan of 112 addresses reasonable even when something is wrong.`,
       ],
@@ -3509,7 +3566,12 @@ for (uint16_t addr = 0x08; addr <= 0x77; addr++) {
 ESP_LOGI(TAG, "%d device(s) found", found);
 \`\`\`
 
-Interpreting the result is the useful part. **Nothing found:** wiring, power, pull-ups or pins. **Found at an unexpected address:** an address-select pin is strapped differently from what you assumed, or you had the 8-bit form. **Every address "found":** SDA is stuck low (short, or a device holding it), so every address appears acknowledged. **Each probe times out slowly:** SCL is stuck low or there are no pull-ups.`,
+The code is short. The useful part is interpreting what it prints:
+
+- **Nothing found:** look at the wiring, power, pull-ups or pins.
+- **Found at an unexpected address:** an address-select pin is strapped differently from what you assumed, or you had the 8-bit form.
+- **Every address "found":** SDA is stuck low (a short, or a device holding it), so every address appears acknowledged.
+- **Each probe times out slowly:** SCL is stuck low, or there are no pull-ups.`,
     },
 
     {
@@ -3518,23 +3580,31 @@ Interpreting the result is the useful part. **Nothing found:** wiring, power, pu
       code: R`uint8_t rx[2];                               /* rx[0] = 0x19, rx[1] = 0x00 */
 int16_t raw = rx[0] << 8 | rx[1] >> 4;`,
       hints: [
-        `There are no parentheses. In which order does C apply \`<<\`, \`>>\` and \`|\`?`,
+        `The line has no parentheses. In which order does C apply \`<<\`, \`>>\` and \`|\`?`,
         `Both shifts bind more tightly than \`|\`. So the right shift applies to \`rx[1]\` alone.`,
-        `Evaluate \`(0x19 << 8) | (0x00 >> 4)\`, then convert to decimal.`,
+        `Evaluate \`(0x19 << 8) | (0x00 >> 4)\`, then convert the result to decimal.`,
       ],
-      solution: `Shifts have higher precedence than \`|\`, so the line computes \`(rx[0] << 8) | (rx[1] >> 4)\` = \`0x1900\` = **6400**. Multiplied by 0.0625 that is 400 °C. The intended expression combines first and shifts the 16-bit result:
+      solution: `Shifts have higher precedence than \`|\`, so the line computes \`(rx[0] << 8) | (rx[1] >> 4)\` = \`0x1900\` = **6400**. Multiplied by 0.0625, that's 400 °C.
+
+The intended expression combines the bytes first and then shifts the 16-bit result:
 
 \`\`\`c
 int16_t raw = (int16_t)((rx[0] << 8) | rx[1]) >> 4;      /* 0x1900 >> 4 = 0x190 = 400 */
 \`\`\`
 
-The cast matters too: \`rx[0] << 8\` is computed as an \`int\`, so without the cast to \`int16_t\` a reading below zero (top bit of \`rx[0]\` set) would come out as a large positive number. A value that is exactly 16 times too big, or off by 4096 counts below zero, points at this line and not at the bus.`,
+The cast matters too. \`rx[0] << 8\` is computed as an \`int\`, so without the cast to \`int16_t\` a reading below zero (top bit of \`rx[0]\` set) would come out as a large positive number.
+
+This gives you a diagnostic for later. A value that's exactly 16 times too big, or off by 4096 counts below zero, points at this line and not at the bus.`,
       answer: { type: 'number', value: 6400, tol: 0 },
     },
 
-    `## Harder: two tasks, one bus
+    `## A harder case: two tasks on one bus
 
-A display and a sensor share the bus. One task updates the display every 50 ms with a 1 kB transfer; another reads the sensor every 10 ms. The driver's bus lock makes each transaction atomic, so the data is never corrupted. But work out the timing: at 100 kHz each byte takes 9 clock periods, so a 1 kB transfer occupies the bus for roughly 90 ms. What happens to the sensor task's 10 ms period and its 100 ms timeout? Propose two changes (consider bus speed, splitting the display update, a second I2C controller on other pins) and say which you would choose.`,
+A display and a sensor share the bus. One task updates the display every 50 ms with a 1 kB transfer. Another reads the sensor every 10 ms. The driver's bus lock makes each transaction atomic, so the data is never corrupted.
+
+Corruption isn't the problem here. Work out the timing: at 100 kHz each byte takes 9 clock periods, so a 1 kB transfer occupies the bus for roughly 90 ms. What happens to the sensor task's 10 ms period and its 100 ms timeout?
+
+Propose two changes and say which you'd choose. Consider the bus speed, splitting the display update, and a second I2C controller on other pins.`,
 
     {
       t: 'refs',
@@ -3559,15 +3629,15 @@ A display and a sensor share the bus. One task updates the display every 50 ms w
         {
           t: 'Devices only pull the lines low; the resistors provide the high level',
           ok: true,
-          why: 'Open-drain outputs cannot drive high. Without pull-ups a released line floats or stays low and no valid signalling is possible.',
+          why: `Open-drain outputs can't drive high. Without pull-ups a released line floats or stays low, and no valid signalling is possible.`,
         },
         {
           t: 'To limit the current when two devices drive opposite levels',
-          why: 'Open-drain outputs cannot drive opposite levels in the first place; that is the point of the scheme.',
+          why: `Open-drain outputs can't drive opposite levels in the first place. Avoiding that is the point of the scheme.`,
         },
         {
           t: 'To terminate the lines against reflections from the far end of the bus',
-          why: 'Termination matters for fast transmission lines. At I2C speeds the resistors exist to define the high level.',
+          why: `Termination matters for fast transmission lines. I2C is far slower than that, so the resistors are there for a different reason.`,
         },
       ],
     },
@@ -3578,15 +3648,15 @@ A display and a sensor share the bus. One task updates the display every 50 ms w
         {
           t: '`0x68`',
           ok: true,
-          why: '0xD0 is the 7-bit address shifted left with R/W = 0. Shifting right by one gives 0x68; the driver appends the R/W bit itself.',
+          why: `0xD0 is the 7-bit address shifted left with R/W = 0. Shifting right by one gives 0x68, and the driver appends the R/W bit itself.`,
         },
         {
           t: '`0xD0`',
-          why: 'That value does not fit in 7 bits, which is the sign that it already includes the read/write bit.',
+          why: `That value doesn't fit in 7 bits, which is the sign that it already includes the read/write bit.`,
         },
         {
           t: '`0xD1`',
-          why: 'That is the same device with the read bit set. The driver chooses read or write per transfer; you supply the address alone.',
+          why: `That's the same device with the read bit set. The driver chooses read or write for each transfer, and you supply the address alone.`,
         },
       ],
     },
@@ -3597,15 +3667,15 @@ A display and a sensor share the bus. One task updates the display every 50 ms w
         {
           t: 'A repeated start followed by the address with the read bit',
           ok: true,
-          why: 'The direction must change from write to read, which requires re-addressing the device without releasing the bus.',
+          why: `The direction has to change from write to read. That means addressing the device again without releasing the bus.`,
         },
         {
           t: 'A stop, then a 100 ms delay',
-          why: 'The 100 is a timeout for the whole operation, not a delay inserted on the bus.',
+          why: `The 100 is a timeout for the whole operation. It isn't a delay inserted on the bus.`,
         },
         {
           t: 'Nothing; the device starts sending as soon as it has the register number',
-          why: 'A device cannot begin transmitting in a transfer that was addressed as a write. The direction bit must be sent again.',
+          why: `A device can't begin transmitting in a transfer that was addressed as a write. The direction bit has to be sent again.`,
         },
       ],
     },
@@ -3616,15 +3686,15 @@ A display and a sensor share the bus. One task updates the display every 50 ms w
         {
           t: 'SDA is stuck low, so every address byte appears to be acknowledged',
           ok: true,
-          why: 'An ACK is just SDA low during the ninth clock. A line that is always low looks like a permanent ACK.',
+          why: `An ACK is nothing more than SDA low during the ninth clock. A line that's always low looks like a permanent ACK.`,
         },
         {
           t: 'There really are 112 devices on the bus, one per valid address',
-          why: 'Possible in theory, but a stuck line is a far more likely explanation than a full address space.',
+          why: `That's possible in theory, but a fault on the bus is a far more likely explanation than a full address space.`,
         },
         {
           t: 'The pull-ups are too weak, so every address looks acknowledged',
-          why: 'Weak pull-ups make lines slow to rise, which tends to cause timeouts and corrupted data, not a clean ACK everywhere.',
+          why: `Weak pull-ups make the lines slow to rise. That tends to cause timeouts and corrupted data, not a clean ACK everywhere.`,
         },
       ],
     },
@@ -3635,15 +3705,15 @@ A display and a sensor share the bus. One task updates the display every 50 ms w
         {
           t: 'About 1.6 kΩ, because the resistors are in parallel',
           ok: true,
-          why: 'Three equal resistors in parallel give one third of the value. Stack enough boards and the pull-up becomes stronger than devices are specified to sink.',
+          why: `Three equal resistors in parallel give one third of the value. Stack enough boards and the pull-up becomes stronger than the devices are specified to sink.`,
         },
         {
           t: '14.1 kΩ, because they add up',
-          why: 'Each resistor goes from the line to the supply, side by side. That is a parallel connection, which reduces resistance.',
+          why: `Each resistor goes from the line to the supply, side by side. Resistors connected that way don't add.`,
         },
         {
           t: '4.7 kΩ, because only the pull-up nearest the controller matters',
-          why: 'All of them are connected to the same wire, so all conduct at once.',
+          why: `All three are connected to the same wire, so all of them conduct at once.`,
         },
       ],
     },
@@ -3655,20 +3725,24 @@ lessons.push({
   id: 'esp-l-spi',
   title: 'SPI: bus, device, transaction',
   minutes: 45,
-  summary: 'Clock modes, the three ESP-IDF structures, chip select, and where DMA comes in.',
+  summary: `We'll cover clock modes, the three ESP-IDF structures, chip select, and where DMA comes in.`,
   skills: ['esp-spi'],
   blocks: [
     `## Why the clock mode matters
 
-SPI is a clocked serial bus with no start bit, no address and no acknowledge. Both sides shift on clock edges, and if they disagree about **which** edge, every bit is sampled half a cycle early or late. The link then appears to work and the data is wrong.
+SPI is a clocked serial bus, and it's simpler than I2C in one way: it has no start bit, no address and no acknowledge. That simplicity has a cost. Nothing on the bus tells you when something is wrong.
 
-For example, the ID register of an SPI sensor returns 0xD1 according to its datasheet, but the value read is consistently 0x68, or 0xA2. The wiring is right and the chip responds. The error is regular: 0xD1 shifted right by one bit is 0x68.`,
+Both sides shift data on clock edges. If they disagree about **which** edge, every bit is sampled half a cycle early or late. The link then appears to work, and the data is wrong.
 
-    `## SPI in brief
+Here's what that looks like. According to its datasheet, the ID register of an SPI sensor returns 0xD1, but the value you read is consistently 0x68, or 0xA2. The wiring is right and the chip responds. The error has a pattern, though: 0xD1 shifted right by one bit is 0x68.`,
 
-Four signals: **SCLK** from the controller, **MOSI** (controller out), **MISO** (controller in) and one **CS** (chip select, active low) per device. While CS is low, each clock cycle moves one bit in each direction at once: SPI is always full duplex, even when you only care about one direction.
+    `## How SPI works, briefly
 
-The **mode** fixes clock polarity and phase:
+SPI uses four signals: **SCLK** (the clock, from the controller), **MOSI** (controller out), **MISO** (controller in) and one **CS** (chip select, active low) per device.
+
+While CS is low, each clock cycle moves one bit in each direction at once. So SPI is always full duplex, even when you only care about one direction.
+
+The **mode** fixes two things about the clock: its polarity (the level it idles at) and its phase (which edge samples the data).
 
 | Mode | Clock idle (CPOL) | Data sampled on (CPHA) |
 |---|---|---|
@@ -3683,18 +3757,20 @@ The device's datasheet states the mode, often only as a timing diagram. Bits are
       t: 'widget',
       name: 'spi-analyzer',
       props: { mode: 0 },
-      caption: 'One transaction in each mode. Select the wrong mode for the device and see the shifted data.',
+      caption: `One transaction in each mode. Select the wrong mode for the device and see how the data shifts.`,
     },
 
-    `## Three structures
+    `## The three structures the driver uses
 
-ESP-IDF's SPI master driver separates what is shared from what is per device:
+ESP-IDF's SPI master driver separates what's shared from what belongs to one device. You fill in three structures:
 
-1. **Bus** (\`spi_bus_config_t\`): which SPI controller and which pins for SCLK, MOSI, MISO.
+1. **Bus** (\`spi_bus_config_t\`): which SPI controller, and which pins for SCLK, MOSI, MISO.
 2. **Device** (\`spi_device_interface_config_t\`): one device's CS pin, mode and clock speed. Several devices share one bus.
-3. **Transaction** (\`spi_transaction_t\`): one exchange: how many bits, what to send, where to put what comes back.
+3. **Transaction** (\`spi_transaction_t\`): one exchange. It says how many bits, what to send, and where to put what comes back.
 
-The general-purpose controllers are \`SPI2_HOST\` and, where present, \`SPI3_HOST\`. (\`SPI0\`/\`SPI1\` serve the flash chip.) Each has a set of **IO MUX** pins with a direct, fast connection; any other pins are routed through the GPIO matrix, which limits the maximum clock. The SPI master documentation tabulates the native pins and speed limits per chip. For a sensor at 1 MHz it makes no difference.`,
+Which controller do you name in the bus structure? The general-purpose controllers are \`SPI2_HOST\` and, where present, \`SPI3_HOST\`. (\`SPI0\`/\`SPI1\` serve the flash chip.)
+
+Each controller has a set of **IO MUX** pins with a direct, fast connection. Any other pins are routed through the GPIO matrix, which limits the maximum clock. The SPI master documentation tabulates the native pins and speed limits per chip. For a sensor at 1 MHz it makes no difference.`,
 
     {
       t: 'code',
@@ -3755,45 +3831,51 @@ void app_main(void)
       explain: [
         {
           lines: '15-19',
-          md: 'A 16-bit transaction: 8 bits of command out, then 8 clocks during which the device answers. `length` is in **bits**. For transfers of up to four bytes the data can live inside the struct (`tx_data`/`rx_data`) with the two flags, avoiding separate buffers.',
+          md: 'This is a 16-bit transaction: 8 bits of command go out, then come 8 clocks during which the device answers. `length` is in **bits**. For transfers of up to four bytes the data can live inside the struct (`tx_data`/`rx_data`) with the two flags, which avoids separate buffers.',
         },
         {
           lines: '18',
-          md: "The read/write convention (here: top bit set means read) is the **device's**, taken from its datasheet. SPI itself defines no such thing. Register 0x0F is only an example.",
+          md: "The read/write convention (here, top bit set means read) is the **device's**, taken from its datasheet. SPI itself defines no such thing. Register 0x0F is only an example.",
         },
         {
           lines: '20',
-          md: 'Asserts CS, clocks 16 bits, releases CS, and waits by polling. `spi_device_transmit` does the same using an interrupt and blocks the task instead: better for long transfers, slower for short ones.',
+          md: 'This asserts CS, clocks 16 bits, releases CS, and waits by polling. `spi_device_transmit` does the same using an interrupt and blocks the task instead. That is better for long transfers and slower for short ones.',
         },
         {
           lines: '22',
-          md: 'Full duplex: byte 0 of the reply was clocked in while the command went out and is meaningless. The answer is byte 1.',
+          md: 'This is full duplex at work. Byte 0 of the reply was clocked in while the command went out, so it is meaningless. The answer is byte 1.',
         },
         {
           lines: '29-35',
-          md: 'The bus. Unused signals are set to −1. Leaving the quad pins at their zero default would claim GPIO0.',
+          md: 'This describes the bus. Unused signals are set to −1. If you left the quad pins at their zero default, the driver would claim GPIO0.',
         },
         {
           lines: '36',
-          md: "Initialises controller SPI2, lets the driver pick a DMA channel and connects the three signals to the pads. On the ESP32 these particular pins are not SPI2's IO MUX pins (those are GPIO14, 13 and 12), so the driver routes them through the GPIO matrix: fine at 1 MHz, a limit at tens of megahertz.",
+          md: "This initialises controller SPI2, lets the driver pick a DMA channel and connects the three signals to the pads. On the ESP32 these particular pins are not SPI2's IO MUX pins (those are GPIO14, 13 and 12), so the driver routes them through the GPIO matrix. That is fine at 1 MHz and a limit at tens of megahertz.",
         },
         {
           lines: '38-43',
-          md: "The device: 1 MHz, mode 0, CS on `PIN_CS` driven automatically by the driver around each transaction. `spi_bus_add_device` computes the clock divider for 1 MHz and stores it with the mode; the controller's registers are rewritten from that record whenever a transaction addresses a different device. GPIO5 is a strapping pin that must be high at reset; a chip select idles high, so it is compatible, but do not hang anything on it that pulls low.",
+          md: "This describes the device: 1 MHz, mode 0, with CS on `PIN_CS` driven automatically by the driver around each transaction. `spi_bus_add_device` computes the clock divider for 1 MHz and stores it with the mode. The controller's registers are rewritten from that record whenever a transaction addresses a different device. One caution about the pin: GPIO5 is a strapping pin that must be high at reset. A chip select idles high, so it is compatible, but do not hang anything on it that pulls low.",
         },
       ],
     },
 
-    `## DMA and buffers
+    `## DMA and where your buffers live
 
-Without DMA the controller transfers data through a small internal buffer (64 bytes per transaction on these chips). With DMA enabled (\`SPI_DMA_CH_AUTO\`), the hardware reads and writes your buffers directly, so transactions can be kilobytes long: displays, SD cards, flash chips.
+Without DMA, the controller transfers data through a small internal buffer (64 bytes per transaction on these chips). That's enough for a sensor register and not enough for a display.
 
-DMA imposes a condition: the buffers must be in memory the DMA hardware can reach, and it is best that they are word-aligned. A buffer in external PSRAM or a \`const\` array in flash may not qualify; the driver then allocates a temporary copy, or fails. Allocate large SPI buffers with \`heap_caps_malloc(size, MALLOC_CAP_DMA)\`.`,
+**DMA** (direct memory access) removes the limit. With it enabled (\`SPI_DMA_CH_AUTO\`), the hardware reads and writes your buffers directly, so transactions can be kilobytes long. That's what displays, SD cards and flash chips need.
+
+DMA imposes a condition in return. The buffers must be in memory the DMA hardware can reach, and it's best that they're word-aligned. A buffer in external PSRAM or a \`const\` array in flash may not qualify. When that happens the driver allocates a temporary copy, or fails.
+
+So allocate large SPI buffers with \`heap_caps_malloc(size, MALLOC_CAP_DMA)\`.`,
 
     {
       t: 'callout',
       kind: 'decision',
-      md: `**Let the driver own CS unless the device forbids it.** Giving \`spics_io_num\` makes CS frame every transaction exactly, and the driver's bus lock keeps two devices from being selected at once. Drive CS yourself as a GPIO (set \`spics_io_num = -1\`) only when a device needs CS held low across several transactions or needs unusual timing; the flag \`SPI_TRANS_CS_KEEP_ACTIVE\` covers some of those cases while keeping the driver in charge (the bus must first be claimed with \`spi_device_acquire_bus\`, or the transaction is rejected).`,
+      md: `**Let the driver own CS unless the device forbids it.** When you give \`spics_io_num\`, CS frames every transaction exactly, and the driver's bus lock keeps two devices from being selected at once.
+
+Drive CS yourself as a GPIO (set \`spics_io_num = -1\`) only when a device needs CS held low across several transactions or needs unusual timing. The flag \`SPI_TRANS_CS_KEEP_ACTIVE\` covers some of those cases while keeping the driver in charge. To use it, the bus must first be claimed with \`spi_device_acquire_bus\`, or the transaction is rejected.`,
     },
 
     {
@@ -3805,7 +3887,7 @@ DMA imposes a condition: the buffers must be in memory the DMA hardware can reac
     {
       t: 'callout',
       kind: 'note',
-      md: `**Old tutorials.** Older code uses the host names \`HSPI_HOST\` and \`VSPI_HOST\` (now \`SPI2_HOST\` and \`SPI3_HOST\`) and passes a fixed DMA channel number 1 or 2 to \`spi_bus_initialize\` instead of \`SPI_DMA_CH_AUTO\`.`,
+      md: `**Reading old tutorials.** Older code uses the host names \`HSPI_HOST\` and \`VSPI_HOST\` (now \`SPI2_HOST\` and \`SPI3_HOST\`). It also passes a fixed DMA channel number 1 or 2 to \`spi_bus_initialize\` instead of \`SPI_DMA_CH_AUTO\`.`,
     },
 
     {
@@ -3814,28 +3896,32 @@ DMA imposes a condition: the buffers must be in memory the DMA hardware can reac
       choices: [
         {
           t: 'A timeout error from the driver, since the device never answers',
-          why: 'SPI has no acknowledgement, so the controller cannot tell that the device disagreed. The transaction completes normally.',
+          why: `SPI has no acknowledgement, so the controller can't tell that the device disagreed. The transaction completes normally.`,
         },
         {
           t: 'A wrong but repeatable value, often the right bits shifted by one',
           ok: true,
-          why: 'Sampling on the wrong edge catches each bit half a cycle off, which usually shows up as a one-bit shift.',
+          why: `Sampling on the wrong edge catches each bit half a cycle off, and that usually shows up as a one-bit shift.`,
         },
         {
           t: '0xD1, because the mode only matters above about 10 MHz',
-          why: 'Mode defines which edge carries valid data at any speed. Lower speed does not make the wrong edge right.',
+          why: `The mode defines which edge carries valid data at any speed. A lower speed doesn't make the wrong edge right.`,
         },
       ],
-      reveal: `\`spi_device_polling_transmit\` returns \`ESP_OK\` whatever comes back, because the controller generates the clock and simply records MISO. Mode errors therefore appear as plausible-looking wrong data: often shifted by a bit, sometimes correct for some values and wrong for others. A constant 0x00 or 0xFF points elsewhere: MISO not connected, CS not reaching the device, or the device not powered.`,
+      reveal: `\`spi_device_polling_transmit\` returns \`ESP_OK\` whatever comes back, because the controller generates the clock and records whatever is on MISO.
+
+So mode errors appear as plausible-looking wrong data. It's often shifted by a bit, and sometimes correct for some values and wrong for others.
+
+A constant 0x00 or 0xFF points somewhere else: MISO not connected, CS not reaching the device, or the device not powered.`,
     },
 
     {
       t: 'exercise',
       prompt: `Add a \`write_reg(dev, reg, value)\` function to the worked example for the same sensor, where a write has bit 7 of the first byte **clear** and the second byte is the value. Then say what \`rx_data\` contains afterwards and whether you need it.`,
       hints: [
-        `It is the same 16-bit transaction shape as \`read_reg\`.`,
-        `Clear the top bit with \`reg & 0x7F\` so that a caller cannot accidentally turn a write into a read.`,
-        `If you do not want the received bytes, you can leave out \`SPI_TRANS_USE_RXDATA\` and leave \`rx_buffer\` NULL: the driver then discards MISO.`,
+        `The transaction has the same 16-bit shape as the one in \`read_reg\`.`,
+        `Clear the top bit with \`reg & 0x7F\`, so that a caller can't accidentally turn a write into a read.`,
+        `If you don't want the received bytes, leave out \`SPI_TRANS_USE_RXDATA\` and leave \`rx_buffer\` NULL. The driver then discards MISO.`,
       ],
       solution: `\`\`\`c
 static esp_err_t write_reg(spi_device_handle_t dev, uint8_t reg, uint8_t value)
@@ -3849,7 +3935,9 @@ static esp_err_t write_reg(spi_device_handle_t dev, uint8_t reg, uint8_t value)
 }
 \`\`\`
 
-During a write the device drives nothing meaningful on MISO, so the received bytes are ignored by omitting the RX flag. There is no acknowledgement in SPI: a successful return means sixteen clocks were generated, not that the device accepted the value. The only verification is to read the register back.`,
+During a write the device drives nothing meaningful on MISO, so we ignore the received bytes by leaving out the RX flag.
+
+Remember that SPI has no acknowledgement. A successful return means sixteen clocks were generated. It doesn't mean the device accepted the value. The only way to verify the write is to read the register back.`,
     },
 
     {
@@ -3873,17 +3961,25 @@ During a write the device drives nothing meaningful on MISO, so the received byt
       hints: [
         `How many clock pulses does the device need to see for one command byte and three reply bytes?`,
         `Check the unit of every number in the structure against the driver documentation.`,
-        `\`length\` is in bits. Four bytes are 4 × 8 clocks.`,
+        `\`length\` is in bits, and four bytes need 4 × 8 clocks.`,
       ],
-      solution: `**\`.length\` must be 32.** As written the controller generates four clock pulses: the device receives half a command byte, CS rises, and it discards the fragment. The controller has no way to know, because SPI has no acknowledge, so the call succeeds and \`rx_data\` holds whatever MISO did during four clocks.
+      solution: `**\`.length\` must be 32.**
+
+As written, the controller generates four clock pulses. The device receives half a command byte, CS rises, and it discards the fragment. The controller has no way to know, because SPI has no acknowledge. So the call succeeds, and \`rx_data\` holds whatever MISO did during four clocks.
 
 On a logic analyser this is unmistakable: count the SCLK pulses between CS falling and rising. Counting clocks is the first check for any SPI transfer that "returns OK but reads rubbish".`,
       answer: { type: 'number', value: 32, tol: 0, unit: 'bits' },
     },
 
-    `## Harder: display and touch controller on one bus
+    `## A harder case: a display and a touch controller on one bus
 
-A 320×240 display (wants 40 MHz, mode 0) and a touch controller (maximum 2 MHz, mode 0) share SCLK, MOSI and MISO with separate CS pins. Explain how the device structure lets them coexist at different speeds. Then consider a full-screen update of 153 600 bytes: why must it use DMA, what limits the size of a single transaction (\`max_transfer_sz\`), and what happens to touch latency if the update is sent as one transaction versus 16 smaller ones? Finally, decide whether the display pins must be the controller's IO MUX pins and where you would look up the answer.`,
+A 320×240 display (wants 40 MHz, mode 0) and a touch controller (maximum 2 MHz, mode 0) share SCLK, MOSI and MISO with separate CS pins.
+
+Start by explaining how the device structure lets them coexist at different speeds.
+
+Then consider a full-screen update of 153 600 bytes. Why must it use DMA? What limits the size of a single transaction (\`max_transfer_sz\`)? And what happens to touch latency if the update is sent as one transaction versus 16 smaller ones?
+
+Finally, decide whether the display pins must be the controller's IO MUX pins, and where you'd look up the answer.`,
 
     {
       t: 'refs',
@@ -3904,15 +4000,15 @@ A 320×240 display (wants 40 MHz, mode 0) and a touch controller (maximum 2 MHz,
         {
           t: '24 bits (three bytes) are clocked',
           ok: true,
-          why: 'Transaction lengths are given in bits, which also allows transfers that are not whole bytes.',
+          why: `Transaction lengths are given in bits, which also allows transfers that aren't a whole number of bytes.`,
         },
         {
           t: '24 bytes are clocked',
-          why: 'The unit is bits. Treating it as bytes is the most common cause of truncated transfers.',
+          why: `Check the unit of this field in the driver documentation. Getting it wrong is the most common cause of truncated transfers.`,
         },
         {
           t: 'The clock runs at 24 MHz for this transaction',
-          why: 'Clock speed belongs to the device configuration, not to an individual transaction.',
+          why: `Clock speed belongs to the device configuration, not to an individual transaction.`,
         },
       ],
     },
@@ -3923,15 +4019,15 @@ A 320×240 display (wants 40 MHz, mode 0) and a touch controller (maximum 2 MHz,
         {
           t: 'MISO is not connected or the device is not selected',
           ok: true,
-          why: 'A constant all-ones pattern means nothing is driving MISO low. Check CS, power and the MISO wire.',
+          why: `A constant all-ones pattern means nothing is driving MISO low. Check CS, power and the MISO wire.`,
         },
         {
           t: 'The SPI mode is wrong, so every bit is sampled on the wrong edge',
-          why: 'A wrong mode gives shifted or scrambled data that still varies with the register, not a constant value.',
+          why: `A wrong mode gives shifted or scrambled data that still varies with the register. It doesn't give a constant value.`,
         },
         {
           t: 'The clock is too slow for the device to respond',
-          why: 'SPI devices generally have no minimum clock rate; slow clocks are the safe direction.',
+          why: `SPI devices generally have no minimum clock rate. Slow clocks are the safe direction.`,
         },
       ],
     },
@@ -3942,15 +4038,15 @@ A 320×240 display (wants 40 MHz, mode 0) and a touch controller (maximum 2 MHz,
         {
           t: 'Speed, mode and CS are per device; the driver switches them per transaction',
           ok: true,
-          why: 'Only the selected device listens, so the bus can change its timing between transactions.',
+          why: `Only the selected device listens, so the bus can change its timing between transactions.`,
         },
         {
           t: "The driver always runs the whole bus at the slowest device's speed",
-          why: 'Each device handle carries its own clock setting, and the controller is switched per transaction.',
+          why: `Each device handle carries its own clock setting, so the bus isn't held to one speed.`,
         },
         {
           t: 'They cannot; each device with a different mode needs its own controller',
-          why: 'Sharing a bus with one chip-select per device is the normal SPI arrangement and the reason the driver separates bus from device.',
+          why: `Sharing a bus with one chip select per device is the normal SPI arrangement, and it's the reason the driver separates bus from device.`,
         },
       ],
     },
@@ -3961,15 +4057,15 @@ A 320×240 display (wants 40 MHz, mode 0) and a touch controller (maximum 2 MHz,
         {
           t: 'It was clocked in while the command byte was still going out',
           ok: true,
-          why: 'SPI shifts in both directions simultaneously. The reply can only begin after the command byte has been received by the device.',
+          why: `SPI shifts in both directions at the same time. The reply can only begin after the device has received the command byte.`,
         },
         {
           t: 'SPI sends the least significant byte first, so the reply is the second byte',
-          why: 'Byte order is not the issue; the first byte is simply not a reply to anything yet.',
+          why: `Byte order isn't the issue. Think about what the device could possibly know while the first byte is being clocked.`,
         },
         {
           t: 'The driver stores a status code for the transaction in the first byte',
-          why: 'The driver stores exactly what was on MISO. Nothing is added by software.',
+          why: `The driver stores exactly what was on MISO. Software adds nothing to it.`,
         },
       ],
     },
@@ -3980,15 +4076,15 @@ A 320×240 display (wants 40 MHz, mode 0) and a touch controller (maximum 2 MHz,
         {
           t: 'The array lives in flash, outside the memory DMA can read directly',
           ok: true,
-          why: 'DMA needs buffers in DMA-capable internal RAM. Allocating with MALLOC_CAP_DMA guarantees that.',
+          why: `DMA needs buffers in DMA-capable internal RAM. Allocating with MALLOC_CAP_DMA guarantees that.`,
         },
         {
           t: 'SPI cannot send more than 64 bytes in one transaction, even with DMA enabled',
-          why: 'That limit applies only without DMA. With DMA enabled, much larger transactions are normal.',
+          why: `That limit applies only without DMA. With DMA enabled, much larger transactions are normal.`,
         },
         {
           t: 'Data declared `const` cannot be passed as a transmit buffer to the driver',
-          why: 'The qualifier is a C-level promise and does not stop transmission. What matters is which memory region the linker placed the array in.',
+          why: `The qualifier is a C-level promise and doesn't stop transmission. What matters is which memory region the linker placed the array in.`,
         },
       ],
     },
@@ -4000,39 +4096,45 @@ lessons.push({
   id: 'esp-l-freertos',
   title: 'FreeRTOS fundamentals on ESP-IDF',
   minutes: 55,
-  summary: 'Tasks, stacks, priorities, blocking, queues and mutexes, and what two cores change.',
+  summary: `We'll cover tasks, stacks and priorities, blocking, queues and mutexes, and what having two cores changes.`,
   skills: ['esp-freertos-tasks', 'esp-freertos-sync'],
   blocks: [
     `## Why firmware is split into tasks
 
-A FreeRTOS **task** is a function with its own stack and priority that the scheduler runs alongside other tasks. Every ESP-IDF program already uses tasks: Wi-Fi, timers and \`app_main\` itself all run as tasks. They are the usual way to give several jobs with different timing their own flow of control.
+You've been using tasks since the frameworks lesson, where we saw that \`app_main\` is one. A FreeRTOS **task** is a function with its own stack and priority that the scheduler runs alongside other tasks. Every ESP-IDF program already uses them: Wi-Fi, timers and \`app_main\` itself all run as tasks.
 
-For example, a device must blink a status LED twice a second, read a sensor every 100 ms, and answer commands on a UART whenever they arrive. Written as one loop, each job waits for the others: while the sensor read blocks for 20 ms, command bytes pile up, and a network request that takes two seconds freezes the LED. The alternative to tasks is a careful state machine that never blocks. This lesson covers what you need to use tasks correctly on an ESP32. The theory of scheduling, priority inversion and deadlock is the subject of the RTOS section.`,
+Why would you create more? Tasks are the usual way to give several jobs with different timing their own flow of control.
+
+Take a device that must blink a status LED twice a second, read a sensor every 100 ms, and answer commands on a UART whenever they arrive. If you write that as one loop, each job waits for the others. While the sensor read blocks for 20 ms, command bytes pile up. A network request that takes two seconds freezes the LED.
+
+The alternative to tasks is a careful state machine that never blocks. This lesson covers what you need to use tasks correctly on an ESP32. The theory of scheduling, priority inversion and deadlock is the subject of the RTOS section.`,
 
     `## Tasks and the scheduler
 
-A task is a function that never returns, with its **own stack** and a **priority**. The scheduler decides which task runs, with one rule: **the highest-priority task that is ready to run, runs.** A task is not ready while it is **blocked**: sleeping in \`vTaskDelay\`, or waiting for a queue, semaphore or notification.
+A task is a function that never returns, with its **own stack** and a **priority**. The **scheduler** decides which task runs, and it follows one rule: **the highest-priority task that is ready to run, runs.**
 
-That rule has a sharp consequence. A task that never blocks prevents every lower-priority task on its core from ever running. Well-behaved tasks spend nearly all their time blocked, waiting for something to do.
+When is a task not ready? While it's **blocked**: sleeping in \`vTaskDelay\`, or waiting for a queue, semaphore or notification.
 
-Tasks of equal priority share the CPU in turns, switching on the **tick** interrupt (100 Hz by default: every 10 ms). When a higher-priority task becomes ready, for example because an ISR posted to its queue, it **preempts** the running task immediately.`,
+That rule has a sharp consequence. A task that never blocks prevents every lower-priority task on its core from ever running. So well-behaved tasks spend nearly all their time blocked, waiting for something to do.
+
+Two more details complete the picture. Tasks of equal priority share the CPU in turns, switching on the **tick** interrupt (100 Hz by default, so every 10 ms). And when a higher-priority task becomes ready, for example because an ISR posted to its queue, it **preempts** the running task immediately.`,
 
     {
       t: 'widget',
       name: 'rtos-scheduler',
       props: { scenario: 'preemptive' },
-      caption: 'Three tasks under a preemptive scheduler. Change priorities and periods and see who runs.',
+      caption: `Three tasks under a preemptive scheduler. Change the priorities and periods and see which task runs.`,
     },
 
     `## What is different on ESP-IDF
 
-ESP-IDF uses its own FreeRTOS port. If you have used FreeRTOS elsewhere, note:
+ESP-IDF uses its own FreeRTOS port. If you've used FreeRTOS elsewhere, these are the differences to know:
 
 - **Stack sizes are in bytes**, not words. \`xTaskCreate(..., 4096, ...)\` allocates 4096 bytes.
 - Priorities run from 0 (lowest, the idle task) to \`configMAX_PRIORITIES − 1\` (24 with the default configuration). A larger number is a higher priority. The main task has priority 1.
-- On dual-core chips (ESP32, S3) the scheduler is **SMP**: both cores schedule from one set of tasks. A task either has **no affinity** (may run on either core) or is **pinned** to one with \`xTaskCreatePinnedToCore\`.
-- With two cores, two tasks truly run **at the same time**. Disabling interrupts on one core does not stop the other, so critical sections take a spinlock: \`portENTER_CRITICAL(&lock)\`.
-- Each core has its own idle task. The idle tasks free the memory of deleted tasks and feed the task watchdog, so they must get to run.`,
+- On dual-core chips (ESP32, S3) the scheduler is **SMP**, which means both cores schedule from one set of tasks. A task either has **no affinity** (it may run on either core) or is **pinned** to one core with \`xTaskCreatePinnedToCore\`.
+- With two cores, two tasks truly run **at the same time**. Disabling interrupts on one core doesn't stop the other, so critical sections take a spinlock: \`portENTER_CRITICAL(&lock)\`.
+- Each core has its own idle task. The idle tasks free the memory of deleted tasks and feed the task watchdog, so they must get a chance to run.`,
 
     `## Worked example: producer, consumer and a shared counter`,
 
@@ -4040,7 +4142,7 @@ ESP-IDF uses its own FreeRTOS port. If you have used FreeRTOS elsewhere, note:
       t: 'code',
       lang: 'c',
       status: 'idf-built',
-      caption: 'Two tasks, a queue and a mutex',
+      caption: `Two tasks that pass samples through a queue and guard a shared total with a mutex`,
       code: R`#include <inttypes.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"

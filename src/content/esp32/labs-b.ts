@@ -2664,19 +2664,25 @@ You can also ask for the raw data from a terminal:
 curl -i http://<address>/api/status
 \`\`\`
 
-You should see \`HTTP/1.1 200 OK\`, a \`Content-Type: application/json\` header and a body like \`{"uptime_s":42,"free_heap":…,"rssi_dbm":-55}\`. Walk away from the access point with the board on a USB battery, or cup your hand around the antenna, and watch \`rssi_dbm\` fall: more negative means weaker.`,
+You should see \`HTTP/1.1 200 OK\`, a \`Content-Type: application/json\` header and a body like \`{"uptime_s":42,"free_heap":…,"rssi_dbm":-55}\`.
+
+Now watch the signal strength change. Walk away from the access point with the board on a USB battery, or cup your hand around the antenna, and \`rssi_dbm\` falls. More negative means a weaker signal.`,
         {
           t: 'callout',
           kind: 'security',
           title: 'What you have just exposed',
-          md: `Any device on that network can now read this page: there is no login and no encryption. For uptime and signal strength that is tolerable on a network you control. It would not be for a door lock's state or a camera image, and it would never be acceptable for an endpoint that *changes* something. Before adding any control to this page, decide who is allowed to use it and how the device will know it is them.`,
+          md: `Any device on that network can now read this page. There's no login and no encryption.
+
+For uptime and signal strength, that's tolerable on a network you control. It wouldn't be tolerable for a door lock's state or a camera image, and it would never be acceptable for an endpoint that *changes* something.
+
+Before you add any control to this page, decide who is allowed to use it and how the device will know it's them.`,
         },
       ],
     },
     {
       title: 'Break the connection and watch it recover',
       blocks: [
-        `With the monitor open, switch the access point off (or disable its 2.4 GHz radio, or block the device in its admin page).`,
+        `Joining once is the part that works on your desk. Now test the part that matters in the field. With the monitor open, switch the access point off. If that's awkward, disable its 2.4 GHz radio or block the device in its admin page.`,
         {
           t: 'predict',
           q: 'The access point stays off for five minutes. Roughly how many reconnect attempts does the device make with this backoff, compared with retrying once a second?',
@@ -2684,26 +2690,28 @@ You should see \`HTTP/1.1 200 OK\`, a \`Content-Type: application/json\` header 
             {
               t: 'About 13 instead of about 300',
               ok: true,
-              why: 'The waits are 1, 2, 4, 8 and 16 s (five attempts in the first 31 s), then 30 s each: the remaining 269 s hold eight more. Each attempt powers the transmitter and occupies air time, so this is a real saving in energy and in load on a recovering access point.',
+              why: "Let's add it up. The waits are 1, 2, 4, 8 and 16 s, which is five attempts in the first 31 s. After that each wait is 30 s, and the remaining 269 s hold eight more. Each attempt powers the transmitter and occupies air time, so this is a real saving in energy and in load on a recovering access point.",
             },
             {
               t: 'About 300 in both cases; backoff only changes the log',
-              why: 'The delay is real time during which the radio is not attempting to join. Add up the waits for the first few attempts and see how quickly they pass a minute.',
+              why: "The delay is real time, and during it the radio isn't trying to join. Add up the waits for the first few attempts and see how quickly they pass a minute.",
             },
             {
               t: 'About 5, because it stops at the 30 s cap',
-              why: 'The cap limits how long each wait can grow, it does not stop the retries. The device keeps trying every 30 s for as long as the outage lasts.',
+              why: "The cap limits how long each wait can grow. It doesn't stop the retries. The device keeps trying every 30 s for as long as the outage lasts.",
             },
           ],
           reveal:
-            'You should see the retry interval double up to 30000 ms and stay there. Switch the access point back on: within one retry interval you should see `got ip` again, and the status page should respond. Note that `uptime_s` kept counting: the device did not reset to recover, and the HTTP server was never stopped.',
+            "You should see the retry interval double up to 30000 ms and stay there. Now switch the access point back on. Within one retry interval you should see `got ip` again, and the status page should respond. Notice that `uptime_s` kept counting. The device didn't reset in order to recover, and the HTTP server was never stopped.",
         },
       ],
     },
     {
       title: 'Report over HTTPS with certificate verification',
       blocks: [
-        `Now the device becomes a client. Set *HTTPS URL to POST readings to* in menuconfig to an endpoint **you own or are permitted to use**, starting with \`https://\`. Add \`esp_http_client\` and \`mbedtls\` to \`PRIV_REQUIRES\` (the certificate bundle is part of the mbedtls component), then add this code.`,
+        `So far the device has been a server. Now it becomes a client, the second of the two ways to move data.
+
+In menuconfig, set *HTTPS URL to POST readings to* to an endpoint **you own or are permitted to use**, starting with \`https://\`. Add \`esp_http_client\` and \`mbedtls\` to \`PRIV_REQUIRES\` (the certificate bundle is part of the mbedtls component), then add this code.`,
         {
           t: 'code',
           lang: 'c',
@@ -2754,28 +2762,42 @@ static void report_task(void *arg)
           explain: [
             {
               lines: '5-10',
-              md: "`crt_bundle_attach` gives the TLS layer a bundle of root certificates compiled into the firmware. During the handshake the server's certificate chain is checked against them and the host name in the URL is checked against the certificate. If either check fails, the connection is refused before any of your data is sent.",
+              md: "`crt_bundle_attach` gives the TLS layer a bundle of root certificates that is compiled into the firmware. During the handshake, two things are checked: the server's certificate chain against those roots, and the host name in the URL against the certificate. If either check fails, the connection is refused before any of your data is sent.",
             },
             {
               lines: '17',
-              md: 'This call does everything: DNS lookup, TCP connect, TLS handshake, request, response. It can take seconds. It must run in a task that is allowed to wait, never in an event handler.',
+              md: 'This one call does everything: DNS lookup, TCP connect, TLS handshake, request and response. It can take seconds. So it must run in a task that is allowed to wait, never in an event handler.',
             },
             {
               lines: '31-32',
-              md: 'The task waits for the connected bit before each report, so an outage costs nothing: it simply sleeps until the network is back.',
+              md: 'The task waits for the connected bit before each report. That means an outage costs nothing, because the task sleeps until the network is back.',
             },
           ],
         },
         `You should see \`POST -> HTTP 200\` (or whatever status your endpoint returns) once a minute, and the request arriving at your server.
 
-Then test that verification is real. Change the URL to an HTTPS host with a known-bad certificate that you control, such as a local server with a self-signed certificate, and rebuild. You should see \`POST failed\` with a TLS or connection error and **no** request arriving at that server. A device that still posts in this test is not verifying anything.`,
+A working POST doesn't tell you the certificate was checked, so test that verification is real. Change the URL to an HTTPS host with a known-bad certificate that you control, such as a local server with a self-signed certificate, and rebuild.
+
+You should see \`POST failed\` with a TLS or connection error, and **no** request arriving at that server. A device that still posts in this test is not verifying anything.`,
         {
           t: 'callout',
           kind: 'mistake',
           title: '"It only works if I turn verification off"',
-          md: `When a TLS connection fails, the quick fix found in forum posts is to skip the certificate check. The connection then succeeds — with anyone. The actual causes are usually: the server uses a private or self-signed certificate (embed that certificate, or its root, in the firmware and point the client configuration at it), the root is not in the bundle, or certificate dates are being checked and the device does not know the time (run SNTP first). Fix the cause; verification is the property you were using TLS for.
+          md: `When a TLS connection fails, the quick fix you'll find in forum posts is to skip the certificate check. The connection then succeeds, and it succeeds with anyone at all.
 
-Two ESP-IDF v6.1 defaults are worth knowing. First, the TLS client refuses to connect at all when no verification method is configured; skipping verification needs two menuconfig options to be switched on deliberately (\`CONFIG_ESP_TLS_INSECURE\` and \`CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY\`), so if you find them set in a project, someone chose that. Second, \`CONFIG_MBEDTLS_HAVE_TIME_DATE\` is **off** by default, which means the "valid from" and "valid to" dates of certificates are ignored: an expired certificate is accepted. A product should set the clock by SNTP and turn that option on.`,
+The actual cause is usually one of three things:
+
+- The server uses a private or self-signed certificate. Embed that certificate, or its root, in the firmware and point the client configuration at it.
+- The root isn't in the bundle.
+- Certificate dates are being checked and the device doesn't know the time. Run SNTP first.
+
+Fix the cause. Verification is the property you were using TLS for.
+
+Two ESP-IDF v6.1 defaults are worth knowing.
+
+First, the TLS client refuses to connect at all when no verification method is configured. Skipping verification needs two menuconfig options to be switched on deliberately (\`CONFIG_ESP_TLS_INSECURE\` and \`CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY\`). So if you find them set in a project, someone chose that.
+
+Second, \`CONFIG_MBEDTLS_HAVE_TIME_DATE\` is **off** by default. That means the "valid from" and "valid to" dates of certificates are ignored, and an expired certificate is accepted. A product should set the clock by SNTP and turn that option on.`,
         },
       ],
     },
@@ -2796,16 +2818,20 @@ Two ESP-IDF v6.1 defaults are worth knowing. First, the TLS client refuses to co
     }
 }`,
           hints: [
-            'Which task is executing this function?',
+            'Start by asking which task is executing this function.',
             'How many handlers can that task run at the same time?',
-            'What can wait for 30 s without holding a task hostage?',
+            'What can wait for 30 s without keeping a task tied up for the whole wait?',
           ],
           answer: {
             type: 'text',
             accept: ['block', 'delay', 'event loop', 'timer', 'sleep'],
             nudge: 'Think about which task runs handlers and what it cannot do while this one is sleeping.',
           },
-          solution: `The handler sleeps for 30 s **in the event loop task**. That task delivers every event posted to the default loop, one at a time; while it sleeps, nothing is delivered. Events queue up, and if the queue fills, posts start to fail. A handler must return quickly: record the fact, then hand the waiting to something else. Here that is a one-shot \`esp_timer\` armed with the backoff delay whose callback calls \`esp_wifi_connect()\`, as in the project code; a dedicated task waiting on a queue would also do.`,
+          solution: `The handler sleeps for 30 s **in the event loop task**.
+
+That task delivers every event posted to the default loop, one at a time. While it sleeps, nothing is delivered. Events queue up, and if the queue fills, posts start to fail. That's why the rest of the firmware stops responding too.
+
+A handler must return quickly. It should record the fact, then hand the waiting to something else. Here that something is a one-shot \`esp_timer\`, armed with the backoff delay, whose callback calls \`esp_wifi_connect()\`, as in the project code. A dedicated task waiting on a queue would also do.`,
         },
         {
           t: 'exercise',
@@ -2819,26 +2845,39 @@ Two ESP-IDF v6.1 defaults are worth knowing. First, the TLS client refuses to co
     return httpd_resp_send(req, body, n);
 }`,
           hints: [
-            'What does `snprintf` return when the text does not fit?',
-            'How many bytes does `httpd_resp_send` transmit, and from where?',
+            "What does `snprintf` return when the text doesn't fit in the buffer?",
+            'How many bytes does `httpd_resp_send` transmit, and where does it start reading them?',
           ],
           answer: {
             type: 'text',
             accept: ['return', 'truncat', 'over-?read', 'past', 'beyond', 'length', 'stack'],
             nudge: 'Compare the number `snprintf` returns with the number of bytes it actually wrote.',
           },
-          solution: `\`snprintf\` writes at most 48 bytes but **returns the length the full text would have had**. With a long name \`n\` is, say, 90. \`httpd_resp_send(req, body, 90)\` then transmits 90 bytes starting at \`body\`: the 48 bytes of the buffer and 42 bytes of whatever lies above it on the stack — saved registers, return addresses, pieces of other variables. This is an over-read, the same class of bug as Heartbleed, and return addresses leaked this way help an attacker defeat other protections. The fix is in \`status_json\`: check \`n < 0 || n >= sizeof body\` and send an error instead. The developer was right that nothing was overwritten, and wrong that this makes the code safe.`,
+          solution: `\`snprintf\` writes at most 48 bytes, but it **returns the length the full text would have had**.
+
+Let's follow a long name through. Say \`n\` comes back as 90. \`httpd_resp_send(req, body, 90)\` then transmits 90 bytes starting at \`body\`. That's the 48 bytes of the buffer, plus 42 bytes of whatever lies above it on the stack: saved registers, return addresses, pieces of other variables.
+
+This is called an **over-read**. It's the same class of bug as Heartbleed, and return addresses leaked this way help an attacker defeat other protections.
+
+The fix is the one in \`status_json\`: check \`n < 0 || n >= sizeof body\` and send an error instead. The developer was right that nothing was overwritten, and wrong that this makes the code safe.`,
         },
         {
           t: 'exercise',
           prompt: `**Exercise C.** A soil-moisture probe on GPIO25 worked in project 4. After Wi-Fi was added, \`adc_oneshot_read\` returns an error or a timeout on most calls, and works again whenever Wi-Fi is not started. Nothing is wrong with the probe. What is the cause and the fix?`,
-          hints: ['Which ADC unit does GPIO25 belong to on the original ESP32?', 'What else uses that unit?'],
+          hints: [
+            'On the original ESP32, which ADC unit does GPIO25 belong to?',
+            'What else in this firmware uses that same unit?',
+          ],
           answer: {
             type: 'text',
             accept: ['adc\\s*2', 'adc1', 'gpio\\s*3[2-9]'],
             nudge: 'Look up which ADC unit the pin is on.',
           },
-          solution: `On the original ESP32, GPIO25 is an **ADC2** input, and ADC2 is also used by the Wi-Fi driver; the pins cannot be used for conversions while Wi-Fi is in use. Move the probe to an **ADC1** pin (GPIO32 to GPIO39) and change the unit and channel in the code. Since several of those pins are input-only, that suits a sensor. This is a pin-budget error: the conflict is visible on paper before any wire is placed, which is why project 10 starts with a pin table.`,
+          solution: `On the original ESP32, GPIO25 is an **ADC2** input, and the Wi-Fi driver also uses ADC2. The ADC2 pins can't be used for conversions while Wi-Fi is in use.
+
+The fix is to move the probe to an **ADC1** pin (GPIO32 to GPIO39) and change the unit and channel in the code. Several of those pins are input-only, which suits a sensor.
+
+This is a pin-budget error. The conflict is visible on paper before any wire is placed, and that's why project 10 starts with a pin table.`,
         },
       ],
     },
@@ -2846,108 +2885,144 @@ Two ESP-IDF v6.1 defaults are worth knowing. First, the TLS client refuses to co
   walkthrough: [
     `### Start-up order, and what each call creates
 
-**\`nvs_flash_init()\`** mounts the non-volatile storage partition. The Wi-Fi driver keeps radio calibration data there; without it, \`esp_wifi_init\` fails. The erase-and-retry branch handles a partition that is full or was written by an incompatible version.
+The start-up calls have to come in a particular order, because each one builds something the next one needs. Let's go through them.
 
-**\`esp_netif_init()\`** starts the TCP/IP stack, which runs in its own task. **\`esp_event_loop_create_default()\`** creates the default event loop: a queue and a task that takes events off it and calls the registered handlers. **\`esp_netif_create_default_wifi_sta()\`** creates the network interface object that glues the Wi-Fi driver to the IP stack and owns the DHCP client.
+**\`nvs_flash_init()\`** mounts the non-volatile storage partition. The Wi-Fi driver keeps radio calibration data there, and without it \`esp_wifi_init\` fails. The erase-and-retry branch handles a partition that is full or was written by an incompatible version.
 
-**\`esp_wifi_init(&init)\`** allocates the driver's buffers and starts the Wi-Fi task. The radio is still off. **\`esp_wifi_set_config\`** stores the SSID, passphrase and the minimum security level; \`threshold.authmode = WIFI_AUTH_WPA2_PSK\` makes the station ignore any access point offering only open, WEP or WPA1 security, so someone who sets up a fake open network with the same name does not get your device to join it. **\`esp_wifi_start()\`** powers the radio and causes \`WIFI_EVENT_STA_START\`.
+**\`esp_netif_init()\`** starts the TCP/IP stack, which runs in its own task.
+
+**\`esp_event_loop_create_default()\`** creates the default event loop: a queue, plus a task that takes events off the queue and calls the registered handlers.
+
+**\`esp_netif_create_default_wifi_sta()\`** creates the network interface object. It glues the Wi-Fi driver to the IP stack, and it owns the DHCP client.
+
+**\`esp_wifi_init(&init)\`** allocates the driver's buffers and starts the Wi-Fi task. The radio is still off at this point.
+
+**\`esp_wifi_set_config\`** stores the SSID, the passphrase and the minimum security level. \`threshold.authmode = WIFI_AUTH_WPA2_PSK\` makes the station ignore any access point that offers only open, WEP or WPA1 security. So if someone sets up a fake open network with the same name, your device won't join it.
+
+**\`esp_wifi_start()\`** powers the radio and causes \`WIFI_EVENT_STA_START\`.
 
 ### Four contexts, one flag
 
-After start-up your code runs in four places, and it matters which is which:
+After start-up, your code runs in four places, and it matters which is which:
 
-- **The event loop task** runs \`on_event\`. It may set flags, post to queues, arm timers. It must not wait.
-- **The esp_timer task** runs \`retry_cb\`. Same rule: short, non-blocking. \`esp_wifi_connect()\` only asks the Wi-Fi task to start and returns.
-- **The HTTP server task** runs \`root_get\` and \`status_get\`. These may take a little time, but while one runs no other request is served.
+- **The event loop task** runs \`on_event\`. It may set flags, post to queues and arm timers. It must not wait.
+- **The esp_timer task** runs \`retry_cb\`. The same rule applies: keep it short and non-blocking. \`esp_wifi_connect()\` only asks the Wi-Fi task to start and then returns.
+- **The HTTP server task** runs \`root_get\` and \`status_get\`. These may take a little time, but while one of them runs no other request is served.
 - **Your own tasks** (\`app_main\`, \`report_task\`) are the only places where long waits belong.
 
-They are coordinated by a single bit in an **event group**. \`xEventGroupWaitBits\` blocks a task, using no CPU, until the bit is set. The handler sets the bit on got-IP and clears it on disconnect. \`s_attempt\` is touched only by the event loop task, so it needs no lock.
+How do four contexts stay coordinated? Through a single bit in an **event group**, which is a set of flags that tasks can wait on. \`xEventGroupWaitBits\` blocks a task, using no CPU, until the bit is set. The handler sets the bit on got-IP and clears it on disconnect.
+
+\`s_attempt\` is touched only by the event loop task, so it needs no lock.
 
 ### An HTTP request, end to end
 
-\`httpd_start\` opens a listening TCP socket on port 80 and starts the server task. When a browser connects, the server parses the request line, finds the handler whose URI and method match, and calls it. \`status_get\` gathers three numbers — \`esp_timer_get_time()\` is a 64-bit microsecond counter driven by a hardware timer; \`esp_get_free_heap_size()\` asks the allocator; \`esp_wifi_sta_get_ap_info\` reads the signal strength the radio measured — formats them into a buffer on the server task's stack, and \`httpd_resp_send\` writes the status line, the headers and the body to the socket. The \`Cache-Control: no-store\` header stops a browser from showing a stale reading.
+\`httpd_start\` opens a listening TCP socket on port 80 and starts the server task. When a browser connects, the server parses the request line, finds the handler whose URI and method match, and calls it.
+
+\`status_get\` gathers three numbers:
+
+- \`esp_timer_get_time()\` is a 64-bit microsecond counter driven by a hardware timer.
+- \`esp_get_free_heap_size()\` asks the allocator.
+- \`esp_wifi_sta_get_ap_info\` reads the signal strength the radio measured.
+
+It formats them into a buffer on the server task's stack. Then \`httpd_resp_send\` writes the status line, the headers and the body to the socket. The \`Cache-Control: no-store\` header stops a browser from showing a stale reading.
 
 ### What TLS adds to the POST
 
-Before the HTTP request, the client and server perform a handshake. The server sends a certificate chain; the client checks that the chain leads to a root it already trusts (the bundle), that the certificate names the host it meant to reach, and that the server holds the private key matching the certificate. (Validity dates are checked only if \`CONFIG_MBEDTLS_HAVE_TIME_DATE\` is enabled and the clock is set; it is off by default in v6.1.) Only then are session keys agreed and the request sent, encrypted and integrity-protected. The handshake needs tens of kilobytes of heap and a deep stack, which is why \`report_task\` is given 8192 bytes; measure the real requirement with the stack high-water mark from project 9.`,
+Before the HTTP request goes out, the client and server perform a handshake. The server sends a certificate chain, and the client checks three things:
+
+- that the chain leads to a root it already trusts (the bundle),
+- that the certificate names the host it meant to reach,
+- that the server holds the private key matching the certificate.
+
+Together those checks are **certificate verification**. (Validity dates are checked only if \`CONFIG_MBEDTLS_HAVE_TIME_DATE\` is enabled and the clock is set. It is off by default in v6.1.)
+
+Only then are session keys agreed and the request sent, encrypted and integrity-protected.
+
+The handshake needs tens of kilobytes of heap and a deep stack, which is why \`report_task\` is given 8192 bytes. Measure the real requirement with the stack high-water mark from project 9.`,
   ],
   testing: [
-    `| Test | How | You should see |
+    `Work down the table. The first rows check the secrets and the helpers, the middle rows check joining and serving, and the last rows check recovery and TLS.
+
+| Test | How | You should see |
 |---|---|---|
-| Helpers | \`./net_util_test\` on the PC | \`net_util: all checks passed\` |
-| No credentials in source | Search the repository for your passphrase; \`git status\` | Found only in \`sdkconfig\`, which git ignores |
-| Secret is in the binary | \`strings build/*.bin\` piped to a search for your SSID | It is there. Write down what an attacker with the device could do with it |
-| Empty SSID | Clear the SSID in menuconfig, rebuild | \`no SSID configured\` and no crash |
+| Helpers | Run \`./net_util_test\` on the PC | \`net_util: all checks passed\` |
+| No credentials in source | Search the repository for your passphrase, and run \`git status\` | It's found only in \`sdkconfig\`, which git ignores |
+| Secret is in the binary | Pipe \`strings build/*.bin\` to a search for your SSID | It is there. Write down what an attacker with the device could do with it |
+| Empty SSID | Clear the SSID in menuconfig and rebuild | \`no SSID configured\` and no crash |
 | Wrong passphrase | Set a wrong one | Repeating \`disconnected, reason …\` with intervals 1000, 2000, 4000 … 30000 ms |
-| Join | Correct passphrase | \`got ip a.b.c.d\` then \`status page is up\` |
+| Join | Set the correct passphrase | \`got ip a.b.c.d\` then \`status page is up\` |
 | JSON endpoint | \`curl -i http://a.b.c.d/api/status\` | \`200 OK\`, \`application/json\`, well-formed JSON |
 | Unknown path | \`curl -i http://a.b.c.d/nope\` | \`404\` |
-| Outage | Access point off for 2 minutes, then on | Backoff in the log; \`got ip\` again; page answers; \`uptime_s\` did not restart |
-| Many requests | \`for i in $(seq 200); do curl -s http://a.b.c.d/api/status > /dev/null; done\` then read \`free_heap\` | \`free_heap\` returns to about the value it had before: no leak per request |
+| Outage | Turn the access point off for 2 minutes, then on | Backoff in the log, then \`got ip\` again. The page answers, and \`uptime_s\` did not restart |
+| Many requests | \`for i in $(seq 200); do curl -s http://a.b.c.d/api/status > /dev/null; done\` then read \`free_heap\` | \`free_heap\` returns to about the value it had before, so there's no leak per request |
 | TLS accepts a good server | POST to your endpoint | \`POST -> HTTP 2xx\` and the request in your server's log |
 | TLS rejects a bad server | Point the URL at a host with an untrusted certificate | \`POST failed\` and nothing in that server's log |`,
     {
       t: 'callout',
       kind: 'note',
       title: 'Measuring instead of believing',
-      md: `Two of these tests measure something that cannot be seen by "it works": the heap test catches a leak that would take a deployed device down after days, and the bad-certificate test is the only evidence that verification is on. If you have a second computer, capture the device's traffic on your own network with Wireshark: you should be able to read the status page's HTTP in clear text, and see only a TLS handshake and encrypted records for the POST.`,
+      md: `Two of these tests measure something you can't see from "it works". The heap test catches a leak that would take a deployed device down after days. The bad-certificate test is the only evidence you have that verification is on.
+
+If you have a second computer, capture the device's traffic on your own network with Wireshark. You should be able to read the status page's HTTP in clear text. For the POST, you should see only a TLS handshake and encrypted records.`,
     },
   ],
   troubleshooting: [
     {
       symptom: 'Resets or `Brownout detector was triggered` when Wi-Fi starts',
-      cause: 'The supply cannot deliver the transmit current peaks: weak USB port, long thin cable, or a hub',
-      fix: "Use a short cable on a port that can supply the current; power the board from a proper 5 V supply. Check the peak figure in the module datasheet's power consumption table.",
+      cause:
+        "The supply can't deliver the transmit current peaks. The usual reasons are a weak USB port, a long thin cable, or a hub.",
+      fix: "Use a short cable on a port that can supply the current, or power the board from a proper 5 V supply. Check the peak figure in the module datasheet's power consumption table.",
     },
     {
       symptom: 'Endless `disconnected` with the same reason code',
       cause:
-        'Wrong passphrase, SSID misspelt (it is case-sensitive), a 5 GHz-only network, or the access point offers only security below the configured threshold',
-      fix: 'Look the reason code up in the Wi-Fi documentation. Confirm the network is 2.4 GHz and WPA2 or WPA3.',
+        'The passphrase is wrong, the SSID is misspelt (it is case-sensitive), the network is 5 GHz only, or the access point offers only security below the configured threshold.',
+      fix: 'Look the reason code up in the Wi-Fi documentation. Confirm that the network is 2.4 GHz and uses WPA2 or WPA3.',
     },
     {
       symptom: 'Connects, but never logs `got ip`',
-      cause: 'DHCP is not answering: address pool exhausted, MAC filtering, or a guest network that isolates clients',
-      fix: "Check the access point's client list and DHCP settings.",
+      cause:
+        "DHCP isn't answering. The address pool may be exhausted, MAC filtering may be on, or this may be a guest network that isolates clients.",
+      fix: "Check the access point's client list and its DHCP settings.",
     },
     {
       symptom: 'Device has an IP but the page does not open',
       cause:
-        'Client isolation on the access point, the phone is on mobile data or another network, or the browser forced `https://`',
-      fix: 'Ping the address from a PC on the same network. Type `http://` explicitly.',
+        'The access point isolates clients, the phone is on mobile data or another network, or the browser forced `https://`.',
+      fix: 'Ping the address from a PC on the same network, and type `http://` explicitly in the browser.',
     },
     {
       symptom: 'ADC readings fail once Wi-Fi is started',
-      cause: 'The pin is on ADC2, which the Wi-Fi driver uses on the original ESP32',
-      fix: 'Move the signal to an ADC1 pin (GPIO32–39).',
+      cause: 'The pin is on ADC2, and on the original ESP32 the Wi-Fi driver uses ADC2.',
+      fix: 'Move the signal to an ADC1 pin (GPIO32 to 39).',
     },
     {
       symptom: 'HTTPS POST fails with a certificate or handshake error',
       cause:
-        'Root not in the bundle, private or self-signed server certificate, wrong host name in the URL, or date checks enabled (`CONFIG_MBEDTLS_HAVE_TIME_DATE`) without a valid clock',
+        "The root isn't in the bundle, the server certificate is private or self-signed, the host name in the URL is wrong, or date checks are enabled (`CONFIG_MBEDTLS_HAVE_TIME_DATE`) without a valid clock.",
       fix: 'Embed the right root certificate, fix the URL, or set the time by SNTP first. Do not disable verification.',
     },
     {
       symptom: 'Stack overflow panic in the task that does the POST',
-      cause: 'TLS handshakes need far more stack than ordinary code',
-      fix: "Raise the task's stack size, then measure the high-water mark and trim.",
+      cause: 'A TLS handshake needs far more stack than ordinary code does.',
+      fix: "Raise the task's stack size first. Then measure the high-water mark and trim it back.",
     },
     {
       symptom: 'Device goes offline after hours and never returns',
       cause:
-        'A blocking call inside an event handler, a handler that ignores the disconnected event, or a retry timer that is not re-armed',
-      fix: 'Review every handler for calls that wait. Test with a deliberate five-minute access point outage.',
+        "There's a blocking call inside an event handler, a handler ignores the disconnected event, or a retry timer isn't being re-armed.",
+      fix: 'Review every handler for calls that wait. Then test with a deliberate five-minute access point outage.',
     },
   ],
-  challenge: `Remove the build-time passphrase altogether by adding **provisioning**.
+  challenge: `Remove the build-time passphrase altogether by adding **provisioning**, which means giving each device its credentials after it has been built.
 
-- On first boot, or when a button is held during reset, the device has no credentials. Design how it receives them. One common approach is to start a temporary access point with a setup page; ESP-IDF also provides a provisioning component. Read the options and pick one.
+- On first boot, or when a button is held during reset, the device has no credentials. Design how it receives them. One common approach is to start a temporary access point with a setup page, and ESP-IDF also provides a provisioning component. Read the options and pick one.
 - Store the credentials in NVS, not in the image. Add a factory-reset action that erases them.
-- The setup mode itself must not be a hole. Write down: who can reach the setup page, for how long, what stops a neighbour from configuring your device before you do, and whether the passphrase crosses the air unencrypted during setup.
+- The setup mode itself must not be a hole. Write down who can reach the setup page, for how long, what stops a neighbour from configuring your device before you do, and whether the passphrase crosses the air unencrypted during setup.
 - Each device's setup secret must differ from every other device's. Decide where it comes from.
-- Use the threat-model worksheet in the Workbench to list assets, adversaries and entry points for this device, and state which threats you accept and why.
+- Use the threat-model worksheet in the Workbench to list assets, adversaries and entry points for this device. State which threats you accept and why.
 
-No solution is given. A good answer includes the threat model, the state machine of the provisioning flow, and a test for each way the flow can be interrupted.`,
+There's no solution given for this one. A good answer includes the threat model, the state machine of the provisioning flow, and a test for each way the flow can be interrupted.`,
   quiz: [
     {
       kind: 'arch',
@@ -2956,15 +3031,15 @@ No solution is given. A good answer includes the threat model, the state machine
         {
           t: 'Association gives a link, but sockets need an IP address, which arrives only after DHCP',
           ok: true,
-          why: 'They are different layers. A station can be associated for a long time with no address if DHCP fails, and any socket call in that window fails.',
+          why: 'These are two different layers. If DHCP fails, a station can stay associated for a long time with no address, and any socket call made in that window fails.',
         },
         {
           t: 'The connected event is never delivered in station mode, so got-IP is the only one available',
-          why: 'It is delivered. It simply marks an earlier stage than the one the application needs.',
+          why: 'The connected event is delivered. It marks an earlier stage than the one the application needs.',
         },
         {
           t: 'Because the got-IP event is the one that carries the result of the passphrase check',
-          why: 'The passphrase is checked during the WPA handshake, before DHCP starts. A failure there shows up as a disconnect with a reason code.',
+          why: 'The passphrase is checked during the WPA handshake, which happens before DHCP starts. If it fails there, you see a disconnect with a reason code.',
         },
       ],
     },
@@ -2975,15 +3050,15 @@ No solution is given. A good answer includes the threat model, the state machine
         {
           t: 'No event of any kind is delivered from the default loop for 10 s',
           ok: true,
-          why: 'All handlers share one task: the handler runs in the event loop task. Sleeping there stalls the delivery of every queued event, not just Wi-Fi ones.',
+          why: 'The handler runs in the event loop task, and all handlers share that one task. Sleeping there stalls the delivery of every queued event, whether or not it has anything to do with Wi-Fi.',
         },
         {
           t: 'Only this handler is delayed; the loop runs other handlers in parallel meanwhile',
-          why: 'Handlers on one event loop are called one after another by a single task. There is no parallelism to fall back on.',
+          why: "A single task calls the handlers on one event loop, one after another. There's no parallelism for the other handlers to fall back on.",
         },
         {
           t: 'The delay is ignored, because FreeRTOS delays have no effect inside event handlers',
-          why: '`vTaskDelay` works in any task context, including the event loop task. That is exactly why it is harmful here.',
+          why: "`vTaskDelay` works in any task context, and the event loop task is one. That's the reason it does harm here.",
         },
       ],
     },
@@ -2994,15 +3069,15 @@ No solution is given. A good answer includes the threat model, the state machine
         {
           t: "It is in every unit's flash as plain text unless flash encryption is enabled",
           ok: true,
-          why: 'Kconfig solved the repository problem only, and the same passphrase is built into every unit. Physical access to one device reveals a secret shared by the fleet.',
+          why: 'Kconfig only solved the repository problem, and the same passphrase is built into every unit. Someone with physical access to one device can recover a secret that the whole fleet shares.',
         },
         {
           t: 'The passphrase cannot be recovered from a device because it is not in the source code',
-          why: 'The compiled image contains the string. Where the value was typed has no effect on where it ends up.',
+          why: "The compiled image contains the string. Where you typed the value doesn't change where it ends up.",
         },
         {
           t: 'The passphrase is protected because firmware binaries are not human-readable',
-          why: 'A tool such as `strings` lists every text literal in a binary in seconds. Unreadable to a person is not the same as protected.',
+          why: "A tool such as `strings` lists every text literal in a binary in seconds. A file that a person can't read by eye is not a protected file.",
         },
       ],
     },
@@ -3013,15 +3088,15 @@ No solution is given. A good answer includes the threat model, the state machine
         {
           t: 'Answer the connection with their own certificate, then read and alter the traffic',
           ok: true,
-          why: 'Encryption protects the channel to whoever is at the other end. Without verification the device cannot tell the real server from an impostor, so the attacker simply becomes the other end.',
+          why: "Encryption protects the channel to whoever is at the other end. Without verification, the device can't tell the real server from an impostor, so the attacker becomes the other end.",
         },
         {
           t: 'Nothing useful, because the traffic is still encrypted with TLS session keys',
-          why: 'It is encrypted — to the attacker, if the attacker is who the device completed the handshake with. Think about who chose the key.',
+          why: 'It is encrypted, but encrypted to whom? If the device completed the handshake with the attacker, the traffic is encrypted to the attacker. Think about who chose the key.',
         },
         {
           t: 'Only observe the size and timing of messages, as with any encrypted connection',
-          why: 'That is what a passive observer of a properly verified connection learns. An active attacker facing no verification gets far more.',
+          why: "That's what a passive observer of a properly verified connection learns. An active attacker who faces no verification gets far more.",
         },
       ],
     },
@@ -3032,15 +3107,15 @@ No solution is given. A good answer includes the threat model, the state machine
         {
           t: '`b` holds the first 31 characters and a terminator; `n` is 50',
           ok: true,
-          why: '`snprintf` truncates safely but reports the untruncated length, so that the caller can detect truncation. Using `n` as a byte count for sending reads past the buffer.',
+          why: '`snprintf` truncates safely, but it reports the untruncated length so that the caller can detect the truncation. If you then use `n` as a byte count for sending, you read past the end of the buffer.',
         },
         {
           t: '`b` holds the first 31 characters and a terminator; `n` is 31',
-          why: 'That would make truncation undetectable. The return value is defined as the length that was needed, and it must be compared with the buffer size.',
+          why: "If that were so, you couldn't detect truncation at all. The return value is defined as the length that was needed, and you have to compare it with the buffer size.",
         },
         {
           t: '`b` overflows by 18 bytes; `n` is 50',
-          why: 'The size argument is the whole point of the `n` variant: it never writes past it. The hazard lies in how the return value is used afterwards.',
+          why: 'The size argument is the reason the `n` variant exists, and the function never writes past it. The hazard is in how the return value gets used afterwards.',
         },
       ],
     },
@@ -3051,15 +3126,15 @@ No solution is given. A good answer includes the threat model, the state machine
         {
           t: 'Short outages still recover quickly, and long outages cause few attempts',
           ok: true,
-          why: 'The first retries are fast; later ones are spaced out, which saves energy and lets a restarting access point recover. The cap keeps the worst-case recovery delay bounded.',
+          why: 'The first retries come quickly. Later ones are spaced out, which saves energy and gives a restarting access point room to recover. The cap keeps the worst-case recovery delay bounded.',
         },
         {
           t: 'It guarantees that every device reconnects within one second of the network returning',
-          why: 'After several failures the wait is up to the cap, 30 s here. Backoff trades worst-case recovery time for lower load.',
+          why: 'After several failures the wait has grown to the cap, which is 30 s here. Backoff gives up some worst-case recovery time in exchange for lower load.',
         },
         {
           t: 'It shortens the WPA handshake itself, because each attempt reuses the previous keys',
-          why: 'Each attempt performs a complete handshake and takes the time it takes. Backoff only decides how long to wait between attempts.',
+          why: 'Each attempt performs a complete handshake, and that takes as long as it takes. Backoff only decides how long to wait between attempts.',
         },
       ],
     },
@@ -3110,15 +3185,15 @@ const p9: Lab = {
   kind: 'Project',
   minutes: 210,
   summary:
-    'Split a measurement application into three tasks joined by a queue, wake a task from a button interrupt with a semaphore, protect shared data with a mutex, and instrument it with stack high-water marks and the task watchdog.',
+    "You'll split a measurement application into three tasks joined by a queue, wake a task from a button interrupt with a semaphore, protect shared data with a mutex, and instrument the whole thing with stack high-water marks and the task watchdog.",
   skills: ['esp-pb-rtos-pipeline', 'esp-pb-rtos-health', 'esp-pb-debug-link'],
   objectives: [
-    'Decide how to divide work into tasks and assign priorities from deadlines, not from importance.',
-    'Pass data between tasks by value through a queue and explain why that removes most sharing problems.',
-    'Signal a task from an interrupt with the `FromISR` API and explain why the ordinary API must not be used there.',
+    'Decide how to divide work into tasks, and assign priorities from deadlines, not from importance.',
+    'Pass data between tasks by value through a queue, and explain why that removes most sharing problems.',
+    "Signal a task from an interrupt with the `FromISR` API, and explain why you must not use the ordinary API there.",
     'Protect a shared structure with a mutex, keep the locked region short, and say what priority inheritance does.',
-    "Measure each task's stack headroom and size stacks from measurements.",
-    'Use the task watchdog to turn a silent hang into a diagnosable reset.',
+    "Measure each task's stack headroom, and size the stacks from those measurements.",
+    'Use the task watchdog to turn a silent hang into a reset you can diagnose.',
   ],
   hardware: [
     'ESP32 DevKit and a USB cable',
@@ -3129,13 +3204,17 @@ const p9: Lab = {
   ],
   software: ['ESP-IDF v6.1', 'gcc on your PC for the filter test'],
   background: [
-    `### The problem
+    `### The problem: several jobs in one loop
 
-A device samples a sensor ten times a second, filters the data, prints a report every two seconds and must react to a button at once. Written as one loop, each job waits for the others: while the report is being printed, samples are late; while the loop sleeps until the next sample, the button is ignored. You can patch this with flags and timestamps, and for three jobs it is manageable. For ten it is the main source of bugs.
+Picture a device that samples a sensor ten times a second, filters the data, prints a report every two seconds and must react to a button at once.
 
-An RTOS lets you write each job as its own loop — a **task** — that blocks when it has nothing to do. The scheduler always runs the highest-priority task that is ready. The cost is that tasks now interleave, and anything they share needs a rule.
+If you write that as one loop, each job waits for the others. While the report is being printed, samples are late. While the loop sleeps until the next sample, the button is ignored. You can patch this with flags and timestamps, and for three jobs it's manageable. For ten it's the main source of bugs.
+
+An RTOS lets you write each job as its own loop, called a **task**, that blocks when it has nothing to do. The **scheduler** always runs the highest-priority task that is ready. The cost is that tasks now interleave, and anything they share needs a rule.
 
 ### Four tools and what each is for
+
+FreeRTOS gives you four ways for tasks to work together. They carry different things, so each has its own use:
 
 | Tool | Carries | Use it when |
 |---|---|---|
@@ -3144,48 +3223,70 @@ An RTOS lets you write each job as its own loop — a **task** — that blocks w
 | **Mutex** | ownership of a resource | two tasks must not use a thing at the same moment |
 | **Task notification** | a wake-up or a small value to one specific task | a lighter replacement for a semaphore when there is one known receiver |
 
-A semaphore and a mutex look alike in code and are not interchangeable. A mutex has an **owner**: only the task that took it may give it, and while a low-priority task holds it, the kernel temporarily raises that task to the priority of the highest task waiting (**priority inheritance**), so a medium-priority task cannot keep a high-priority one waiting indefinitely. A binary semaphore has no owner, which is why an interrupt can give it — and why it must not be used to guard data.
+A semaphore and a mutex look alike in code, but you can't swap one for the other. The difference is ownership.
+
+A mutex has an **owner**: only the task that took it may give it back. That ownership lets the kernel do something useful. While a low-priority task holds the mutex, the kernel temporarily raises that task to the priority of the highest task waiting for it. This is **priority inheritance**, and it means a medium-priority task can't keep a high-priority one waiting indefinitely.
+
+A binary semaphore has no owner. That's why an interrupt can give it, and it's also why you must not use it to guard data.
 
 ### Priorities are about deadlines
 
-The sampler has the tightest timing requirement: 100 ms periods with little jitter. Printing a report can be a few hundred milliseconds late and nobody notices. So the sampler gets the highest priority and the reporter the lowest of the three, even though the report is what the user sees. A high-priority task must block most of the time; if it never blocks, nothing below it ever runs.`,
+Which task should get the highest priority? The one with the tightest timing requirement, and here that's the sampler: 100 ms periods with little jitter. Printing a report can be a few hundred milliseconds late and nobody notices.
+
+So the sampler gets the highest priority and the reporter the lowest of the three, even though the report is what the user sees.
+
+One condition comes with a high priority. The task must block most of the time. If it never blocks, nothing below it ever runs.`,
     {
       t: 'widget',
       name: 'rtos-scheduler',
       props: { scenario: 'preemptive' },
       caption:
-        'Change priorities and periods and watch who runs. Give the busiest task the highest priority and see what happens to the others.',
+        'Change the priorities and periods and watch which task runs. Then give the busiest task the highest priority and see what happens to the others.',
     },
     `### Interrupts are not tasks
 
-An interrupt service routine (ISR) runs outside the scheduler, above every task. It cannot block, because there is no task to put to sleep. That gives two rules:
+An **interrupt service routine** (ISR) is the function that runs when an interrupt fires. It runs outside the scheduler, above every task. It can't block, because there's no task to put to sleep. Two rules follow from that:
 
-1. An ISR does the minimum — capture the event — and **defers** the real work to a task.
-2. An ISR may only call the kernel functions whose names end in \`FromISR\`. They never block, and they report through a flag whether they made a higher-priority task ready, so that the scheduler can switch to it as the ISR returns.`,
+1. An ISR does the minimum, which is to capture the event, and **defers** the real work to a task.
+2. An ISR may only call the kernel functions whose names end in \`FromISR\`. They never block. They also report through a flag whether they made a higher-priority task ready, so that the scheduler can switch to it as the ISR returns.`,
     {
       t: 'widget',
       name: 'rtos-scheduler',
       props: { scenario: 'isr-defer' },
-      caption: 'An interrupt gives a semaphore; the waiting task runs as soon as the ISR returns.',
+      caption: 'Here an interrupt gives a semaphore, and the waiting task runs as soon as the ISR returns.',
     },
     `### Stacks are finite, and you choose their size
 
-Every task has its own stack, allocated when it is created, for its local variables, call chain and saved registers. Too small and the task writes beyond it, corrupting whatever lies next in memory; the symptoms appear somewhere else, later. Too large and you waste RAM that ten tasks multiply. The kernel records the lowest amount of free stack each task has ever had — the **high-water mark** — so you can size stacks from measurements instead of guesses.
+Every task has its own stack, allocated when the task is created. It holds the task's local variables, its call chain and its saved registers. You choose the size, and both mistakes cost you.
+
+If the stack is too small, the task writes beyond it and corrupts whatever lies next in memory. The symptoms appear somewhere else, later. If it's too large, you waste RAM, and ten tasks multiply the waste.
+
+You don't have to guess. The kernel records the lowest amount of free stack each task has ever had, called the **high-water mark**, so you can size stacks from measurements.
 
 ### A watchdog for tasks
 
-A hung task is silent: the rest of the system carries on and the device looks alive. The ESP-IDF **task watchdog** (TWDT) is a timer that each subscribed task must reset regularly. If one does not within the timeout, the watchdog prints which task failed and, if configured, resets the chip. A reset that names the culprit is far better than a device that quietly stops measuring.`,
+A hung task is silent. The rest of the system carries on, and the device looks alive.
+
+The ESP-IDF **task watchdog** (TWDT) deals with that. It's a timer that each subscribed task must reset regularly. If a task doesn't reset it within the timeout, the watchdog prints which task failed and, if configured, resets the chip.
+
+A reset that names the culprit is far better than a device that quietly stops measuring.`,
     {
       t: 'callout',
       kind: 'decision',
       title: 'Why a queue between sensor and processing instead of a shared variable',
-      md: `A shared "latest sample" variable with a mutex would work for one value. A queue is better here for three reasons. It **decouples timing**: the sampler never waits for the filter, and short bursts are absorbed. It **keeps order and count**: every sample is processed once, or its loss is detected because the send fails. And it **copies**: after the send, the sampler and the processor hold separate copies, so there is nothing to lock. The mutex is kept for the one thing that really is shared state read by a different task at its own pace: the statistics.`,
+      md: `A shared "latest sample" variable with a mutex would work for one value. A queue is better here, for three reasons.
+
+- It **decouples timing**. The sampler never waits for the filter, and short bursts are absorbed.
+- It **keeps order and count**. Every sample is processed once, or its loss is detected because the send fails.
+- It **copies**. After the send, the sampler and the processor hold separate copies, so there's nothing to lock.
+
+The mutex is kept for the one thing that really is shared state, read by a different task at its own pace: the statistics.`,
     },
   ],
   diagram: [
     {
       t: 'ascii',
-      caption: 'Pin-by-pin wiring.',
+      caption: 'The wiring, pin by pin.',
       text: `
 ESP32 DevKit        Part                    Notes
 ------------        --------------------    ----------------------------------------------
@@ -3205,20 +3306,22 @@ GND                 GND
       t: 'figure',
       svg: p9Figure,
       caption:
-        'Tasks, the queue between them, the mutex-guarded statistics and the interrupt path. Arrows show the direction data or a signal travels.',
+        'The tasks, the queue between them, the statistics guarded by the mutex, and the interrupt path. Each arrow shows the direction data or a signal travels.',
     },
     {
       t: 'callout',
       kind: 'note',
       title: 'Adapting to other chips',
-      md: `ADC channel numbers map to different GPIOs on each chip: on the ESP32-C3, ADC1 is on GPIO0 to GPIO4. Use \`adc_oneshot_io_to_channel()\` to look up the unit and channel for a GPIO, and change \`PIN_BUTTON\` to a free non-strapping pin. The original ESP32 and the S3 have two cores and the C3 and C6 one; with two cores, two tasks really can run at the same instant, which makes every sharing rule in this project matter more, not less.`,
+      md: `ADC channel numbers map to different GPIOs on each chip. On the ESP32-C3, for example, ADC1 is on GPIO0 to GPIO4. Use \`adc_oneshot_io_to_channel()\` to look up the unit and channel for a GPIO, and change \`PIN_BUTTON\` to a free pin that isn't a strapping pin.
+
+The number of cores differs too. The original ESP32 and the S3 have two cores, and the C3 and C6 have one. With two cores, two tasks really can run at the same instant, which makes every sharing rule in this project matter more.`,
     },
   ],
   steps: [
     {
       title: 'Test the filter on your PC',
       blocks: [
-        `The moving average is the only arithmetic in the project, so it is separated out and tested first.`,
+        `The filter in this project is a **moving average**: the mean of the most recent few samples, which smooths out noise. It's the only arithmetic in the project, so it lives in its own file and you test it first, on your PC.`,
         {
           t: 'code',
           lang: 'c',
@@ -3269,11 +3372,11 @@ int32_t movavg_push(movavg_t *m, int32_t sample)
           explain: [
             {
               lines: '8-11',
-              md: 'A running sum makes each update O(1): subtract the sample that leaves the window, add the one that enters. Until the window is full there is nothing to subtract, and the divisor is the number of real samples so start-up values are not dragged toward zero.',
+              md: "Keeping a running sum makes each update O(1): you subtract the sample that leaves the window and add the one that enters. Until the window is full there's nothing to subtract. In that period the divisor is the number of real samples, so the start-up values aren't dragged toward zero.",
             },
             {
               lines: '14',
-              md: '`head` wraps around the fixed array: a ring buffer. No memory moves and no allocation happens, so the function takes the same time on every call.',
+              md: '`head` wraps around the fixed array, which makes it a **ring buffer**. No memory moves and nothing is allocated, so the function takes the same time on every call.',
             },
           ],
         },
@@ -3281,7 +3384,8 @@ int32_t movavg_push(movavg_t *m, int32_t sample)
           t: 'code',
           lang: 'c',
           status: 'host-tested',
-          caption: 'movavg_test.c — gcc -Wall -Wextra -std=c11 movavg.c movavg_test.c -o movavg_test && ./movavg_test',
+          caption:
+            'movavg_test.c. Build and run it with: gcc -Wall -Wextra -std=c11 movavg.c movavg_test.c -o movavg_test && ./movavg_test',
           code: String.raw`/* Build: gcc -Wall -Wextra -std=c11 movavg.c movavg_test.c -o movavg_test */
 #include "movavg.h"
 #include <assert.h>
@@ -3318,18 +3422,24 @@ int main(void)
     return 0;
 }`,
         },
-        `You should see \`movavg: all checks passed\`. The last test pushes 100 000 pseudo-random samples and then recomputes the sum from the buffer: a running sum is exactly where an off-by-one would accumulate, so it is checked against a recomputed sum.`,
+        `You should see \`movavg: all checks passed\`.
+
+Look at the last test. It pushes 100 000 pseudo-random samples and then recomputes the sum from the buffer. Why? A running sum is exactly where an off-by-one error would build up over time, so the test compares it against a sum worked out from scratch.`,
       ],
     },
     {
       title: 'Wire the potentiometer and the button',
-      md: `Wire the circuit from the table. Before flashing anything, measure the wiper with a multimeter against ground while turning the knob. You should see the voltage sweep smoothly between 0 V and about 3.3 V. If it reaches 5 V, an end of the potentiometer is on the wrong rail; fix that before connecting it to GPIO34.`,
+      md: `Wire the circuit from the table.
+
+Before you flash anything, put a multimeter between the wiper and ground and turn the knob. You should see the voltage sweep smoothly between 0 V and about 3.3 V.
+
+If it reaches 5 V, one end of the potentiometer is on the wrong rail. Fix that before you connect it to GPIO34.`,
     },
     {
       title: 'Build and run the three tasks',
       blocks: [
         CMAKE_NOTE({ srcs: '"main.c" "movavg.c"', req: 'esp_adc esp_driver_gpio esp_system' }),
-        `\`esp_task_wdt.h\` belongs to the \`esp_system\` component, which is why it is in the list. The task watchdog is initialised at start-up by default (\`CONFIG_ESP_TASK_WDT_INIT\`), so the tasks only have to subscribe.`,
+        `You may wonder why \`esp_system\` is in that list. It's because \`esp_task_wdt.h\` belongs to the \`esp_system\` component. The task watchdog is initialised at start-up by default (\`CONFIG_ESP_TASK_WDT_INIT\`), so the tasks only have to subscribe to it.`,
         {
           t: 'code',
           lang: 'c',
@@ -3492,40 +3602,44 @@ void app_main(void)
             {
               t: 'Because it blocks in `vTaskDelayUntil` for nearly all of each 100 ms period',
               ok: true,
-              why: 'A blocked task is not ready, so the scheduler picks the next highest ready task. The sampler needs the CPU for microseconds every 100 ms. Priority only decides who wins when several tasks are ready at once.',
+              why: "A blocked task isn't ready, so the scheduler picks the next highest task that is. The sampler needs the CPU for microseconds every 100 ms. Priority only decides who wins when several tasks are ready at once.",
             },
             {
               t: 'Because FreeRTOS gives every task an equal time slice regardless of priority',
-              why: 'Time slicing happens only among ready tasks of the *same* priority. A ready higher-priority task always runs before a lower one.',
+              why: 'Time slicing only happens among ready tasks of the *same* priority. A ready task with a higher priority always runs before a lower one.',
             },
             {
               t: 'Because the ESP32 has two cores, one for each remaining task',
-              why: 'A second core helps, but the design must not depend on it: the same code has to behave on a single-core chip. Look for what the task does between samples.',
+              why: "A second core helps, but the design mustn't depend on it, because the same code has to behave on a single-core chip. Look at what the task does between samples.",
             },
           ],
           reveal:
-            'Remove the `vTaskDelayUntil` line as an experiment only if you are ready to see the task watchdog fire for the tasks that no longer run. Put it back afterwards.',
+            "You can remove the `vTaskDelayUntil` line as an experiment, but only if you're ready to see the task watchdog fire for the tasks that no longer run. Put it back afterwards.",
         },
-        `You should see a \`[tick]\` line every 2 s with \`last\`, \`avg\`, \`min\`, \`max\`, a count rising by about 20 per line (ten samples per second) and \`dropped=0\`, followed by a line of free stack bytes for each task. Turn the potentiometer: \`last\` should follow at once and \`avg\` should catch up over the next eight samples.`,
+        `You should see a \`[tick]\` line every 2 s with \`last\`, \`avg\`, \`min\` and \`max\`, a count that rises by about 20 per line (ten samples per second), and \`dropped=0\`. After it comes a line of free stack bytes for each task.
+
+Now turn the potentiometer. \`last\` should follow at once, and \`avg\` should catch up over the next eight samples.`,
       ],
     },
     {
       title: 'React to the button from an interrupt',
       blocks: [
-        `Press the button. You should see a \`[reset]\` line immediately, without waiting for the 2 s tick, and \`min\` and \`max\` restarting from the current reading.`,
+        `Press the button. You should see a \`[reset]\` line immediately, without waiting for the 2 s tick, and \`min\` and \`max\` should restart from the current reading. The report task was asleep, and the interrupt woke it.`,
         {
           t: 'predict',
           q: 'A mechanical button bounces: one press produces several falling edges within a few milliseconds, so the ISR runs several times. How many times is the report task woken?',
           reveal:
-            'The semaphore is binary: giving it when it is already available changes nothing. Edges that arrive before the task has taken it collapse into one. Edges that arrive after the task has taken it and gone back to wait cause another wake-up, and the 200 ms check in the task discards those. So you should see one `[reset]` line per press. Notice where the debounce lives: the ISR stays three lines long and all timing logic is in the task.',
+            "The semaphore is binary, so giving it when it's already available changes nothing. Edges that arrive before the task has taken it collapse into one. Edges that arrive after the task has taken it and gone back to waiting do cause another wake-up, and the 200 ms check in the task discards those. So you should see one `[reset]` line per press. Notice where the debounce lives: the ISR stays three lines long, and all the timing logic is in the task.",
         },
-        `If you have an analyser, toggle a spare GPIO at the point where \`report_task\` returns from \`xSemaphoreTake\`, and measure from the falling edge on GPIO27 to that toggle. You should see a delay far below a millisecond: that is the interrupt latency plus one context switch, and it does not depend on the 2 s report period, the 100 ms sample period or the 10 ms tick (the default tick rate is 100 Hz).`,
+        `If you have an analyser, you can measure how fast the response is. Toggle a spare GPIO at the point where \`report_task\` returns from \`xSemaphoreTake\`, and measure from the falling edge on GPIO27 to that toggle.
+
+You should see a delay far below a millisecond. That delay is the interrupt latency plus one context switch. It doesn't depend on the 2 s report period, the 100 ms sample period or the 10 ms tick (the default tick rate is 100 Hz).`,
       ],
     },
     {
       title: 'Read the stack numbers and size the stacks',
       blocks: [
-        `Let the program run for a few minutes, press the button several times and turn the knob. Write down the smallest \`stack free\` value you see for each task. That value is the least headroom the task has ever had since it started.`,
+        `Let the program run for a few minutes. Press the button several times and turn the knob, so that every code path gets used. Then write down the smallest \`stack free\` value you see for each task. That value is the least headroom the task has had at any time since it started.`,
         {
           t: 'predict',
           q: 'In ESP-IDF, `xTaskCreate(..., 3072, ...)` and a reported high-water mark of 1900. What do those numbers mean?',
@@ -3533,33 +3647,33 @@ void app_main(void)
             {
               t: 'A 3072-byte stack that never had less than 1900 bytes free',
               ok: true,
-              why: 'ESP-IDF measures task stacks in bytes (standard FreeRTOS ports use words). The high-water mark is minimum free space, so used = size − mark, about 1170 bytes here.',
+              why: 'ESP-IDF measures task stacks in bytes (standard FreeRTOS ports use words). The high-water mark is the minimum free space, so used = size − mark, which is about 1170 bytes here.',
             },
             {
               t: 'A 3072-byte stack of which the task has used 1900 bytes at its deepest',
-              why: 'The mark counts what was never touched, not what was used. Reading it the wrong way round leads to shrinking a stack that is nearly full.',
+              why: 'The mark counts the bytes that were never touched. Read it the wrong way round and you end up shrinking a stack that is nearly full.',
             },
             {
               t: 'A stack of 3072 words (12 288 bytes) with 1900 words still free',
-              why: "That is the unit in upstream FreeRTOS on a 32-bit port. ESP-IDF's port takes the size in bytes; check the FreeRTOS page of its documentation.",
+              why: "Words are the unit in upstream FreeRTOS on a 32-bit port. ESP-IDF's port takes the size in bytes. The FreeRTOS page of its documentation says so.",
             },
           ],
           reveal:
-            'A common sizing rule: run every code path, including error paths and the longest log line, take the peak usage, and add a margin of a quarter to a half. Then enable stack overflow checking in menuconfig for development builds. Logging with long format strings is often the deepest call chain in a task, which is why `report_task` was given more.',
+            "Here's a common sizing rule. Run every code path, including the error paths and the longest log line. Take the peak usage and add a margin of a quarter to a half. Then enable stack overflow checking in menuconfig for development builds. Logging with long format strings is often the deepest call chain in a task, which is why `report_task` was given more.",
         },
       ],
     },
     {
       title: 'Make the watchdog fire on purpose',
       blocks: [
-        `The sensor and process tasks are subscribed to the task watchdog and reset it every loop. Simulate a hang: in \`process_task\`, add a counter and, after 50 samples, enter \`while (1) { }\`.`,
+        `The sensor and process tasks are subscribed to the task watchdog and reset it on every pass of their loops. To see what the watchdog does for you, simulate a hang. In \`process_task\`, add a counter, and after 50 samples enter \`while (1) { }\`.`,
         {
           t: 'predict',
           q: 'After `process_task` enters the infinite loop, what do you expect to see, and what happens to `report_task`, which has lower priority?',
           reveal:
-            'About one watchdog timeout later (`CONFIG_ESP_TASK_WDT_TIMEOUT_S` under *ESP System Settings* in menuconfig, 5 s by default) you should see a task-watchdog message naming `process` as a task that did not reset in time, with a backtrace of where it is stuck. The idle task of the core the loop runs on is watched too by default and is starved by the loop, so expect it in the list as well. With the default settings the watchdog only prints, and prints again every timeout; the chip resets only if `CONFIG_ESP_TASK_WDT_PANIC` is enabled. Meanwhile the busy loop never blocks, so on the core it occupies nothing of lower priority runs: `report_task` may stop printing if it shares that core. On a two-core chip it may carry on from the other core, which is a reminder that "it still prints" does not mean "it still works". `dropped` starts rising as the queue fills. Remove the loop afterwards.',
+            'About one watchdog timeout later you should see a task-watchdog message that names `process` as a task that did not reset in time, with a backtrace of where it is stuck. The timeout is `CONFIG_ESP_TASK_WDT_TIMEOUT_S` under *ESP System Settings* in menuconfig, and it is 5 s by default. By default the idle task of the core the loop runs on is watched too, and the loop starves it, so expect it in the list as well. With the default settings the watchdog only prints, and it prints again every timeout. The chip resets only if `CONFIG_ESP_TASK_WDT_PANIC` is enabled. Meanwhile, the busy loop never blocks, so nothing of lower priority runs on the core it occupies, and `report_task` may stop printing if it shares that core. On a two-core chip it may carry on from the other core, which is a reminder that "it still prints" does not mean "it still works". `dropped` starts rising as the queue fills. Remove the loop afterwards.',
         },
-        `Decode the backtrace addresses: the IDF monitor does it for you if it was started with \`idf.py monitor\` from the project directory. You should see the file and line of your \`while (1)\`.`,
+        `The backtrace is a list of addresses, and you need to decode them into source lines. The IDF monitor does that for you if you started it with \`idf.py monitor\` from the project directory. You should see the file and line of your \`while (1)\`.`,
       ],
     },
     {
@@ -3573,13 +3687,20 @@ void app_main(void)
     button_evt_t e = { .pin = PIN_BUTTON };
     xQueueSend(s_button_events, &e, portMAX_DELAY);
 }`,
-          hints: ['Which API family is allowed in an interrupt?', 'What would "wait for ever" mean inside an ISR?'],
+          hints: [
+            'Which family of kernel functions are you allowed to call from an interrupt?',
+            'Think about what "wait for ever" would mean inside an ISR.',
+          ],
           answer: {
             type: 'text',
             accept: ['fromisr', 'from.?isr'],
             nudge: 'Look at the name of the kernel call and at its last argument.',
           },
-          solution: `\`xQueueSend\` is the task-level API. It may try to block the caller (here with \`portMAX_DELAY\`) and it manipulates scheduler state assuming it runs in a task. In an ISR there is no task to block, so when the queue is full, or when the call interrupts the kernel at a bad moment, the kernel's data structures are corrupted or an assertion fires. It works "most of the time" because the queue is usually not full. Correct version:
+          solution: `\`xQueueSend\` is the task-level API. It may try to block the caller (here with \`portMAX_DELAY\`), and it manipulates scheduler state on the assumption that it's running in a task.
+
+In an ISR there's no task to block. So when the queue is full, or when the call interrupts the kernel at a bad moment, the kernel's data structures get corrupted or an assertion fires. It works "most of the time" because the queue usually isn't full.
+
+Here's the corrected version:
 
 \`\`\`c
 BaseType_t woke = pdFALSE;
@@ -3587,7 +3708,7 @@ xQueueSendFromISR(s_button_events, &e, &woke);
 if (woke) portYIELD_FROM_ISR();
 \`\`\`
 
-The \`FromISR\` call never blocks; if the queue is full it returns failure, which you may count.`,
+The \`FromISR\` call never blocks. If the queue is full it returns failure, and you can count those failures if you want to.`,
         },
         {
           t: 'exercise',
@@ -3612,21 +3733,29 @@ void ui_task(void *arg) {
     }
 }`,
           hints: [
-            'Stop each task right after its first take. Who holds what?',
-            'What is each task waiting for at that point?',
+            'Imagine stopping each task right after its first take. Which task holds which lock?',
+            'At that point, what is each task waiting for?',
           ],
           answer: {
             type: 'text',
             accept: ['deadlock', 'order', 'same order', 'circular'],
             nudge: 'Interleave the two tasks by hand, one line at a time.',
           },
-          solution: `A **deadlock**. If \`logger_task\` takes \`sd_lock\` and is then pre-empted, and \`ui_task\` takes \`display_lock\`, each now waits for ever for the mutex the other holds. It takes hours to appear because the pre-emption must land in a window a few instructions wide. Rule: **every task takes multiple locks in the same global order** (say, always \`sd_lock\` before \`display_lock\`), which makes a circular wait impossible. Better still, avoid holding two locks: give each resource one owner task with a queue. Using a timeout instead of \`portMAX_DELAY\` turns the freeze into an error you can log, which helps find it but does not remove it.`,
+          solution: `This is a **deadlock**: each task is waiting for something the other one holds, so neither can ever proceed.
+
+Here's how it happens. \`logger_task\` takes \`sd_lock\` and is then pre-empted. \`ui_task\` takes \`display_lock\`. Now each one waits for ever for the mutex the other holds.
+
+It takes hours to appear because the pre-emption has to land in a window a few instructions wide.
+
+The rule that prevents it: **every task takes multiple locks in the same global order** (say, always \`sd_lock\` before \`display_lock\`). That makes a circular wait impossible.
+
+Better still, avoid holding two locks at all, by giving each resource one owner task with a queue. Using a timeout instead of \`portMAX_DELAY\` turns the freeze into an error you can log. That helps you find the deadlock, but it doesn't remove it.`,
         },
         {
           t: 'widget',
           name: 'rtos-scheduler',
           props: { scenario: 'deadlock' },
-          caption: 'Watch the two-lock deadlock happen, then change the lock order.',
+          caption: 'Watch the two-lock deadlock happen. Then change the lock order and watch again.',
         },
         {
           t: 'exercise',
@@ -3640,23 +3769,36 @@ void ui_task(void *arg) {
     ESP_LOGI(TAG, "%s", line);
 }`,
           hints: [
-            'Where does `line` live?',
-            'Compare its size with the stack the task was given.',
-            "What lies below a task's stack in memory?",
+            'Where in memory does `line` live?',
+            'Compare the size of `line` with the stack the task was given.',
+            "What lies below a task's stack in memory, and what happens to it?",
           ],
           answer: {
             type: 'text',
             accept: ['stack', 'overflow', '4096', '3072'],
             nudge: 'Add up what this function needs and compare with what the task has.',
           },
-          solution: `\`line\` is a 4096-byte local variable, so it is allocated **on the task's stack**, which is 3072 bytes in total. Entering the function moves the stack pointer below the bottom of the stack; writing the text then overwrites whatever the heap placed there: another task's stack, a control block, a driver's buffer. The victim crashes later, which is why the panics look unrelated. Fixes: make the buffer \`static\` (it moves to .bss; the function is then not re-entrant), allocate it from the heap and free it, format and log the readings in small chunks so that no large buffer is needed, or raise the task's stack size. Chunking is usually best. Enable stack overflow detection in menuconfig and watch the high-water mark: both would have pointed at \`report\` straight away. A side remark, not the fault you were asked for: the \`snprintf\` loop also trusts its return value: once \`n\` exceeds the buffer size, \`sizeof line - n\` wraps to a huge unsigned number.`,
+          solution: `\`line\` is a 4096-byte local variable, so it's allocated **on the task's stack**. That stack is 3072 bytes in total.
+
+Entering the function moves the stack pointer below the bottom of the stack. Writing the text then overwrites whatever the heap placed there: another task's stack, a control block, a driver's buffer. The victim crashes later, and that's why the panics look unrelated.
+
+There are several fixes:
+
+- Make the buffer \`static\`. It moves to .bss, and the function is then not re-entrant.
+- Allocate it from the heap and free it.
+- Format and log the readings in small chunks, so that no large buffer is needed.
+- Raise the task's stack size.
+
+Chunking is usually best. Also enable stack overflow detection in menuconfig and watch the high-water mark. Both would have pointed at \`report\` straight away.
+
+A side remark, which isn't the fault you were asked for: the \`snprintf\` loop also trusts its return value. Once \`n\` exceeds the buffer size, \`sizeof line - n\` wraps to a huge unsigned number.`,
         },
         {
           t: 'widget',
           name: 'race-condition',
           props: { scenario: 'counter' },
           caption:
-            "Why s_stats needs the mutex: interleave two tasks' load, add and store steps by hand until an update disappears.",
+            "This shows why s_stats needs the mutex. Interleave two tasks' load, add and store steps by hand until an update disappears.",
         },
       ],
     },
@@ -3664,49 +3806,81 @@ void ui_task(void *arg) {
   walkthrough: [
     `### Creation: what exists after \`app_main\`
 
-\`xQueueCreate(8, sizeof(sample_t))\` allocates one block from the heap holding the queue's control structure and room for eight \`sample_t\` copies. \`xSemaphoreCreateBinary()\` creates a semaphore that starts empty, so the first \`xSemaphoreTake\` blocks until the ISR gives it. \`xSemaphoreCreateMutex()\` creates a mutex that starts available. \`configASSERT\` stops at once if any allocation failed, instead of crashing later on a null handle.
+\`app_main\` creates the three objects the tasks will share, and then the tasks themselves.
 
-\`xTaskCreate\` allocates a stack of the given number of bytes and a task control block, builds an initial stack frame so that the first context switch "returns" into the task function, and puts the task on the ready list. \`app_main\` itself is a task; when it returns, ESP-IDF deletes it and the three tasks carry on.
+\`xQueueCreate(8, sizeof(sample_t))\` allocates one block from the heap. The block holds the queue's control structure and room for eight \`sample_t\` copies.
+
+\`xSemaphoreCreateBinary()\` creates a semaphore that starts empty, so the first \`xSemaphoreTake\` blocks until the ISR gives it. \`xSemaphoreCreateMutex()\` creates a mutex that starts available.
+
+\`configASSERT\` stops at once if any allocation failed. That's better than crashing later on a null handle.
+
+\`xTaskCreate\` does three things. It allocates a stack of the given number of bytes and a task control block. It builds an initial stack frame, so that the first context switch "returns" into the task function. And it puts the task on the ready list.
+
+\`app_main\` is itself a task. When it returns, ESP-IDF deletes it, and the three tasks carry on.
 
 ### The sampling loop and the hardware timer behind it
 
-The tick interrupt fires at the configured tick rate and advances the kernel's tick count. \`vTaskDelayUntil(&next, period)\` puts the task on the delayed list until tick \`next + period\` and updates \`next\`. Because the wake-up time is computed from the previous wake-up time and not from "now", the time spent reading the ADC does not accumulate as drift, as it would with plain \`vTaskDelay\`.
+The tick interrupt fires at the configured tick rate and advances the kernel's tick count. \`vTaskDelayUntil(&next, period)\` puts the task on the delayed list until tick \`next + period\`, and updates \`next\`.
 
-\`adc_oneshot_read\` selects the channel in the ADC's multiplexer, starts one conversion, waits for the done flag and returns the raw code. With 12 dB attenuation the ESP32 datasheet (v5.3, Table 4-4) gives an effective measurement range of 150 mV to 2450 mV: below and above that the raw code still moves but is not accurate, and it reaches 4095 before the input reaches 3.3 V. Calibrated millivolts need the calibration driver.
+Why not plain \`vTaskDelay\`? Because here the wake-up time is computed from the previous wake-up time and not from "now". The time spent reading the ADC therefore doesn't accumulate as drift, as it would with plain \`vTaskDelay\`.
 
-\`xQueueSend(s_samples, &s, 0)\` enters a critical section, copies the 8 bytes of \`s\` into the next free slot, and, if \`process_task\` is blocked waiting on the queue, moves it to the ready list. The timeout of 0 means that a full queue returns failure at once. A sampler that waited for space would lose its timing; dropping and counting keeps the timing and makes the overload visible.
+\`adc_oneshot_read\` selects the channel in the ADC's multiplexer, starts one conversion, waits for the done flag and returns the raw code.
+
+A note on the readings. With 12 dB attenuation, the ESP32 datasheet (v5.3, Table 4-4) gives an effective measurement range of 150 mV to 2450 mV. Below and above that range the raw code still moves, but it isn't accurate, and it reaches 4095 before the input reaches 3.3 V. If you want calibrated millivolts, you need the calibration driver.
+
+\`xQueueSend(s_samples, &s, 0)\` enters a critical section and copies the 8 bytes of \`s\` into the next free slot. If \`process_task\` is blocked waiting on the queue, it moves that task to the ready list.
+
+The timeout of 0 means that a full queue returns failure at once. That's deliberate. A sampler that waited for space would lose its timing. Dropping the sample and counting the drop keeps the timing and makes the overload visible.
 
 ### The interrupt path, instruction by instruction
 
-The falling edge on GPIO27 sets a bit in the GPIO interrupt status register. The CPU finishes its current instruction, saves its context and enters the GPIO driver's common handler, which finds the pin and calls \`button_isr\`. \`xSemaphoreGiveFromISR\` marks the semaphore available and, because \`report_task\` is blocked on it, moves that task to the ready list and sets \`woke\`. \`portYIELD_FROM_ISR()\` requests a context switch so that, as the interrupt returns, execution resumes in \`report_task\` and not in whatever was interrupted. Without the yield the task would still run, but only at the next tick.
+Let's follow one button press from the pin to the task.
+
+The falling edge on GPIO27 sets a bit in the GPIO interrupt status register. The CPU finishes its current instruction, saves its context and enters the GPIO driver's common handler. That handler finds the pin and calls \`button_isr\`.
+
+\`xSemaphoreGiveFromISR\` marks the semaphore available. Because \`report_task\` is blocked on it, the call also moves that task to the ready list and sets \`woke\`.
+
+\`portYIELD_FROM_ISR()\` requests a context switch. As the interrupt returns, execution then resumes in \`report_task\` and not in whatever was interrupted. Without the yield the task would still run, but only at the next tick.
 
 ### The mutex and the copy
 
-\`process_task\` computes the average **before** taking the mutex and holds it only for five assignments. \`report_task\` copies the whole structure to a local \`snap\` and releases the mutex before formatting and printing, which take milliseconds at 115200 baud. Had it logged while holding the lock, \`process_task\` — a higher-priority task — would have been stuck behind a UART for that time, and the queue would have filled. Keep the locked region to memory operations.
+\`process_task\` computes the average **before** it takes the mutex, and holds the mutex only for five assignments.
+
+\`report_task\` copies the whole structure to a local \`snap\` and releases the mutex before it formats and prints. Formatting and printing take milliseconds at 115200 baud.
+
+Suppose it had logged while holding the lock. Then \`process_task\`, which has a higher priority, would have been stuck behind a UART for that time, and the queue would have filled. So keep the locked region to memory operations.
 
 ### The watchdog
 
-\`esp_task_wdt_add(NULL)\` subscribes the calling task. From then on, if the task does not call \`esp_task_wdt_reset()\` within the timeout, the watchdog's handler reports it. \`process_task\` waits on the queue with a 1 s timeout rather than for ever so that it keeps feeding the watchdog even when no samples arrive, and logs that condition itself; the sampler's own subscription covers the case where sampling stops.`,
+\`esp_task_wdt_add(NULL)\` subscribes the calling task. From then on, if the task doesn't call \`esp_task_wdt_reset()\` within the timeout, the watchdog's handler reports it.
+
+\`process_task\` waits on the queue with a 1 s timeout, and not for ever. That way it keeps feeding the watchdog even when no samples arrive, and it logs that condition itself. The sampler's own subscription covers the case where sampling stops.`,
   ],
   testing: [
-    `| Test | How | You should see |
+    `The table starts with normal operation and ends with the two faults you provoke on purpose, overload and a hang.
+
+| Test | How | You should see |
 |---|---|---|
-| Filter | \`./movavg_test\` on the PC | \`movavg: all checks passed\` |
-| Sample rate | Difference in \`n\` between two \`[tick]\` lines 2 s apart | 20, give or take one |
-| Range | Turn the knob end to end | \`last\` from near 0 to 4095, reaching 4095 a little before the end stop (the ADC saturates below 3.3 V); no jumps with the knob still |
+| Filter | Run \`./movavg_test\` on the PC | \`movavg: all checks passed\` |
+| Sample rate | Take the difference in \`n\` between two \`[tick]\` lines 2 s apart | 20, give or take one |
+| Range | Turn the knob from one end to the other | \`last\` goes from near 0 to 4095, and reaches 4095 a little before the end stop (the ADC saturates below 3.3 V). With the knob still there are no jumps |
 | Filter response | Turn the knob quickly and stop | \`avg\` reaches \`last\` within 8 samples (under a second) |
 | No loss | Run for 5 minutes | \`dropped=0\` |
-| Button | Press once | Exactly one \`[reset]\` line, at once; \`min\` and \`max\` restart |
+| Button | Press once | Exactly one \`[reset]\` line, at once, and \`min\` and \`max\` restart |
 | Bounce | Press 20 times at normal speed | 20 \`[reset]\` lines, not more |
-| Latency (optional) | Analyser: GPIO27 falling edge to a toggled spare pin in \`report_task\` | Well under 1 ms, independent of the report period |
-| Stack headroom | Lowest \`stack free\` per task after exercising everything | Every task keeps at least a quarter of its stack free |
-| Overload | Temporarily add \`vTaskDelay(pdMS_TO_TICKS(300))\` in \`process_task\`'s loop | \`dropped\` rises; samples continue at 100 ms; nothing crashes |
-| Watchdog | Infinite loop in \`process_task\` | A task-watchdog report naming \`process\`, with a backtrace into your loop |`,
+| Latency (optional) | With the analyser, measure from the GPIO27 falling edge to a spare pin toggled in \`report_task\` | Well under 1 ms, independent of the report period |
+| Stack headroom | Read the lowest \`stack free\` per task after exercising everything | Every task keeps at least a quarter of its stack free |
+| Overload | Temporarily add \`vTaskDelay(pdMS_TO_TICKS(300))\` in \`process_task\`'s loop | \`dropped\` rises, samples continue at 100 ms, and nothing crashes |
+| Watchdog | Put an infinite loop in \`process_task\` | A task-watchdog report naming \`process\`, with a backtrace into your loop |`,
     {
       t: 'callout',
       kind: 'note',
       title: 'Concurrency bugs do not show up on demand',
-      md: `A test that passes once proves little about a race, because the fault needs a particular interleaving. Raise the odds: run for a long time, add load (the overload test above), and make windows wider on purpose — for example, temporarily add a \`vTaskDelay(1)\` between two steps you believe are safe to separate and see whether anything breaks. And reason about it: for every variable touched by more than one task or ISR, write down the rule that protects it.`,
+      md: `A test that passes once proves little about a race, because the fault needs a particular interleaving of the tasks.
+
+You can raise the odds of seeing it. Run for a long time. Add load (the overload test above). And make the windows wider on purpose: for example, temporarily add a \`vTaskDelay(1)\` between two steps you believe are safe to separate, and see whether anything breaks.
+
+Testing isn't enough by itself, so reason about it as well. For every variable touched by more than one task or ISR, write down the rule that protects it.`,
     },
   ],
   troubleshooting: [

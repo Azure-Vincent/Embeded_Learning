@@ -69,11 +69,11 @@ export const skills: Skill[] = [
 export const glossary: GlossaryTerm[] = [
   {
     term: 'Binary blob',
-    def: "Prebuilt code delivered without source, such as a radio stack or co-processor firmware. It cannot be reviewed, rebuilt or patched by the product team; it is identified by its hash and trusted on the supplier's word.",
+    def: "Prebuilt code that you receive without its source, such as a radio stack or co-processor firmware. Your team can't review it, rebuild it or patch it. All you can do is identify it by its hash and trust it on the supplier's word.",
   },
   {
     term: 'Provenance',
-    def: 'Verifiable information about where an artefact came from and how it was produced: which source revision, which builder, which inputs. An SBOM says what is in a build; provenance says how the build came to be.',
+    def: 'Information you can verify about where an artefact came from and how it was produced: which source revision, which builder, which inputs. An SBOM tells you what is in a build. Provenance tells you how the build came to be.',
   },
   {
     term: 'Version pinning',

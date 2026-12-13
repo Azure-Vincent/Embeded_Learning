@@ -7,25 +7,31 @@ const builds: Lesson = {
   title: 'Reproducible builds, testing and security documentation',
   minutes: 50,
   summary:
-    'A build anyone can repeat, tests for both kinds of requirement, and a written argument for each security requirement.',
+    `You'll set up a build anyone can repeat, plan tests for both kinds of requirement, and write an argument for each security requirement.`,
   skills: ['ectf-prep-repro-build', 'ectf-prep-security-argument', 'ectf-prep-negative-tests'],
   blocks: [
     `## Why a build has to be repeatable
 
-A delivered design is built on a clean machine, by someone else, from the repository alone. A build that works only on the laptop of the team member who set up the toolchain can fail there in two ways. It can stop because a package has moved on. Or, worse, it can succeed and produce different firmware, because a newer compiler laid the code out differently, and then the timing-sensitive comparison that was tested is no longer the code that ships.
+When you deliver a design, it gets built on a clean machine, by someone else, from the repository alone. Now think about a build that only works on the laptop of the team member who set up the toolchain. On that clean machine it can fail in two ways.
 
-A design that cannot be rebuilt identically has not been tested, because what was tested is not what was delivered. This lesson covers the three things that close that gap: a reproducible build, tests for both kinds of requirement, and a written argument for each security requirement.`,
+It can stop, because a package has moved on. That's the better outcome, because at least you find out.
+
+Or it can succeed and produce different firmware, because a newer compiler laid the code out differently. Then the timing-sensitive comparison you tested is no longer the code that ships.
+
+That second case is why this matters for security. If a design can't be rebuilt identically, it hasn't been tested, because what was tested isn't what was delivered. This lesson covers the three things that close that gap: a reproducible build, tests for both kinds of requirement, and a written argument for each security requirement.`,
     FRAMING,
     `## What "reproducible" means
 
-A build is **reproducible** when the same source and the same documented inputs give the same output on any machine. Three things have to be fixed:
+A build is **reproducible** when the same source and the same documented inputs give the same output on any machine. To get there you have to fix three things:
 
 1. **The tools**: compiler, linker, vendor SDK, Python and its packages, each at an exact version.
 2. **The inputs**: source at a known commit, and the provisioning parameters (device ID, secrets file).
 3. **The environment**: no dependence on the builder's home directory, locale, clock or installed software.
 
-The secrets are an input, not part of the tool. Given the same secrets file, two builds for the same device should be byte-identical; that is a property you can test with a hash.`,
+Where do the secrets fit? They're an input, like the source. They aren't part of the tool. So given the same secrets file, two builds for the same device should be byte-identical, and that's a property you can test with a hash.`,
     `## How the example repositories do it
+
+Here's how the three recent public examples fix their tools:
 
 | Year | Build environment in the public example | Pinned components visible in the repository |
 |---|---|---|
@@ -33,13 +39,15 @@ The secrets are an input, not part of the tool. Given the same secrets file, two
 | 2025 | Docker (\`decoder/Dockerfile\`, based on \`ubuntu:24.04\`), plain venv and pip for host Python | MSDK tag \`v2024_02\`; \`gcc-arm-none-eabi\` from the distribution's packages |
 | 2026 | Docker (\`firmware/Dockerfile\`, based on \`ubuntu:24.04\`), \`uv\` for host Python | TI MSPM0 SDK \`mspm0_sdk_2_06_00_05\`; TI Arm Clang \`ti-cgt-armllvm_4.0.3.LTS\` (not arm-none-eabi-gcc) |
 
-In 2025 and 2026 the firmware is built by running the container with the repository and the secrets mounted and the device parameters passed as environment variables (a decoder ID in 2025; a PIN and a permission string in 2026). The whole build is one command that somebody else runs. Whatever your Dockerfile does when that command runs is your build.`,
+In 2025 and 2026 the firmware is built by running the container. The repository and the secrets are mounted into it, and the device parameters are passed as environment variables: a decoder ID in 2025, and a PIN and a permission string in 2026.
+
+So the whole build is one command, and somebody else runs it. Whatever your Dockerfile does when that command runs is your build.`,
     {
       t: 'code',
       lang: 'dockerfile',
       status: 'pseudo',
       caption:
-        'Illustrative Dockerfile showing what to pin. Names and versions are placeholders, not a working recipe for any year.',
+        'An illustrative Dockerfile that shows you what to pin. The names and versions are placeholders, not a working recipe for any year.',
       code: `# Base image: a tag such as "ubuntu:24.04" can be re-published with updates.
 # Pinning the digest fixes the exact image.
 FROM ubuntu:24.04@sha256:<digest-you-recorded>
@@ -63,19 +71,19 @@ ENTRYPOINT ["/work/build.sh"]`,
       explain: [
         {
           lines: '3',
-          md: 'A tag is a moving name. A digest names one image. Whether to pin by digest is a trade-off between exactness and receiving base-image fixes; decide it deliberately and document it.',
+          md: `A tag is a name that can move to a newer image. A digest names exactly one image. Pinning by digest is a trade-off: you get exactness, and you stop receiving base-image fixes. Decide it deliberately and document what you chose.`,
         },
         {
           lines: '6-8',
-          md: 'The compiler version decides code layout, inlining and timing. If it floats, two builds a month apart may differ.',
+          md: `The compiler version decides code layout, inlining and timing. If you let it float, two builds a month apart may differ.`,
         },
         {
           lines: '11-13',
-          md: 'Checking a hash of a downloaded SDK means a changed or corrupted download stops the build instead of silently changing the firmware.',
+          md: `This checks the hash of the downloaded SDK before using it. If the download has changed or been corrupted, the build stops. Without the check, it would carry on and silently change your firmware.`,
         },
         {
           lines: '16-17',
-          md: 'A lock file records every transitive Python dependency. Host tools generate secrets, so their dependencies are part of the security-relevant build.',
+          md: `A lock file records every Python dependency, including the ones your packages pull in themselves (the transitive ones). Why care about host Python? Because host tools generate the secrets, so their dependencies are part of the security-relevant build.`,
         },
       ],
     },
@@ -83,25 +91,31 @@ ENTRYPOINT ["/work/build.sh"]`,
       t: 'callout',
       kind: 'why',
       title: 'Why determinism is a security property',
-      md: `Three reasons. **What you tested is what you ship**: constant-time code, stack layout and the placement of secrets all depend on the compiler. **Reviewability**: a reviewer can rebuild and confirm the binary matches the source, so nothing was added by hand. **Secrets hygiene**: a build that reads secrets only from one declared input makes it possible to check that nothing else (debug keys, a developer's test PIN) reached the image.`,
+      md: `A repeatable build can sound like a convenience for the team. It's a security property too, for three reasons.
+
+- **What you tested is what you ship.** Constant-time code, stack layout and the placement of secrets all depend on the compiler.
+- **Reviewability.** A reviewer can rebuild and confirm the binary matches the source, so nothing was added by hand.
+- **Secrets hygiene.** When a build reads secrets only from one declared input, you can check that nothing else (debug keys, a developer's test PIN) reached the image.`,
     },
     `## Sources of non-determinism to remove
 
+A build is **deterministic** when its output depends only on its declared inputs. These are the usual things that break that:
+
 - Timestamps and build paths embedded in the binary (\`__DATE__\`, \`__TIME__\`, absolute paths in debug strings).
 - Unpinned downloads during the build.
-- File-system ordering: a wildcard that lists source files in a different order on another machine changes link order.
-- Random values generated at build time *outside* the secrets step. Randomness belongs in the secrets file, generated once from the operating system's cryptographic source; the firmware build then consumes it deterministically.
+- File-system ordering. A wildcard that lists source files in a different order on another machine changes the link order.
+- Random values generated at build time *outside* the secrets step. Randomness belongs in the secrets file, generated once from the operating system's cryptographic source. The firmware build then consumes it deterministically.
 - Host-specific tools that happen to be on one developer's PATH.
 
-The check is mechanical: build twice in fresh containers with the same secrets, and compare SHA-256 hashes of the outputs. Build once more on a second machine. Make that a routine job, not a one-off.`,
+How do you know you've removed them all? The check is mechanical. Build twice in fresh containers with the same secrets, and compare the SHA-256 hashes of the outputs. Then build once more on a second machine. Make that a routine job that keeps running, because a single check only tells you about that one day.`,
     `## Worked example: find and remove a difference
 
-You can try the check on any PC with gcc, with no board. Save this as \`stamp.c\`:`,
+You can try the check on any PC with gcc. You don't need a board. Save this as \`stamp.c\`:`,
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
-      caption: 'stamp.c: one source file, built with and without a compiled-in timestamp',
+      caption: 'stamp.c: one source file that you can build with or without a compiled-in timestamp',
       code: String.raw`#include <stdio.h>
 
 int main(void) {
@@ -116,15 +130,15 @@ int main(void) {
       explain: [
         {
           lines: '5',
-          md: '`__DATE__` and `__TIME__` are replaced by the compiler with the moment of compilation, so the string constant placed in the object file is different on every build.',
+          md: 'The compiler replaces `__DATE__` and `__TIME__` with the moment of compilation. So the string constant that ends up in the object file is different on every build.',
         },
         {
           lines: '7',
-          md: 'A version string that comes from the source (or from the commit) is the same on every build of that commit.',
+          md: 'Compare that with a version string that comes from the source (or from the commit). It is the same on every build of that commit.',
         },
       ],
     },
-    `Compile each variant twice, a second apart, and hash the object files:
+    `Now compile each variant twice, a second apart, and hash the object files. The \`a\` files are built with the timestamp and the \`b\` files without:
 
 \`\`\`
 gcc -std=c11 -DSTAMP -c -o a1.o stamp.c; sleep 1; gcc -std=c11 -DSTAMP -c -o a2.o stamp.c
@@ -132,37 +146,41 @@ gcc -std=c11         -c -o b1.o stamp.c; sleep 1; gcc -std=c11         -c -o b2.
 sha256sum a1.o a2.o b1.o b2.o
 \`\`\`
 
-You should see two **different** hashes for \`a1.o\` and \`a2.o\` and two **identical** hashes for \`b1.o\` and \`b2.o\` (that is what gcc 13 on Linux produced when this was checked; the hash values themselves depend on your compiler version, which is the point of pinning it). To find *where* two builds differ, compare them byte by byte with \`cmp -l a1.o a2.o\`, or dump the strings of each and \`diff\` them: the differing bytes are the time.
+You should see two **different** hashes for \`a1.o\` and \`a2.o\`, and two **identical** hashes for \`b1.o\` and \`b2.o\`. That is what gcc 13 on Linux produced when this was checked. The hash values themselves depend on your compiler version, which is the point of pinning it.
 
-Two more causes can be reproduced the same way:
+Knowing that two builds differ is half the job. To find *where* they differ, compare them byte by byte with \`cmp -l a1.o a2.o\`, or dump the strings of each and \`diff\` them. The differing bytes are the time.
 
-- **Build path.** Copy \`stamp.c\` into two different directories and compile with \`-g\` in each: the hashes differ, because debug information records the directory. Adding \`-ffile-prefix-map=$PWD=.\` to both builds makes them equal.
-- **A timestamp you cannot remove from the source.** With the environment variable \`SOURCE_DATE_EPOCH\` set to a fixed number of seconds, gcc uses that instant for \`__DATE__\` and \`__TIME__\`, and the two \`-DSTAMP\` builds become identical. Set it from the commit time, not from the clock.
+You can reproduce two more causes the same way:
 
-Both were checked with gcc 13; other compilers (including the TI Arm Clang used in the 2026 example) have their own options, so test rather than assume.`,
+- **Build path.** Copy \`stamp.c\` into two different directories and compile with \`-g\` in each. The hashes differ, because debug information records the directory. Adding \`-ffile-prefix-map=$PWD=.\` to both builds makes them equal.
+- **A timestamp you cannot remove from the source.** Set the environment variable \`SOURCE_DATE_EPOCH\` to a fixed number of seconds. gcc then uses that instant for \`__DATE__\` and \`__TIME__\`, and the two \`-DSTAMP\` builds become identical. Set it from the commit time, not from the clock.
+
+Both were checked with gcc 13. Other compilers (including the TI Arm Clang used in the 2026 example) have their own options, so test them; don't assume.`,
     {
       t: 'predict',
       q: `A team's secrets generator seeds a pseudo-random generator with the current time in seconds and derives all deployment keys from it. The build is perfectly reproducible given the secrets file. Is there a problem?`,
       choices: [
         {
           t: 'No: reproducibility was the goal, and the build is reproducible.',
-          why: 'Reproducibility concerns the build. This question is about how unpredictable the keys are to someone who was not there.',
+          why: `Reproducibility is about the build. This question is about something else: how unpredictable the keys are to someone who wasn't there when they were made.`,
         },
         {
           t: 'Yes: every key follows from a seed with few plausible values.',
           ok: true,
-          why: 'Anyone who can estimate when the secrets were generated can try each second in that window and regenerate every key. The key length is irrelevant when the seed is guessable.',
+          why: `Anyone who can estimate when the secrets were generated can try each second in that window and regenerate every key. Once the seed is guessable, the length of the keys doesn't matter.`,
         },
         {
           t: 'Yes: a time-based seed makes the firmware build non-deterministic.',
-          why: 'The seed is used once in the secrets step; after that the secrets file is a fixed input and the build is deterministic. The weakness is elsewhere.',
+          why: `The seed is used once, in the secrets step. After that the secrets file is a fixed input and the build is deterministic. The weakness is somewhere else.`,
         },
       ],
-      reveal: `Key material must come from the operating system's cryptographic random source (in Python, the \`secrets\` module or \`os.urandom\`), never from a general-purpose generator or a clock. A reviewer recognises the weakness by reading the secrets generator first: it is short, it is host code, and everything else depends on it.`,
+      reveal: `Key material must come from the operating system's cryptographic random source (in Python, the \`secrets\` module or \`os.urandom\`). It must never come from a general-purpose generator or a clock.
+
+When you review a design, this is why you read the secrets generator first. It's short, it's host code, and everything else depends on it.`,
     },
     `## Testing both kinds of requirement
 
-Build the test plan from the requirements list of lesson 1, one row per requirement.
+With the build fixed, we can turn to what you test on it. Build the test plan from the requirements list you made in lesson 1, with one row per requirement. The style of test depends on the kind of requirement:
 
 | Requirement type | Test style | Runs where |
 |---|---|---|
@@ -171,16 +189,24 @@ Build the test plan from the requirements list of lesson 1, one row per requirem
 | Parsers and decision logic | Unit tests compiled for the host; long randomised input runs under a sanitizer build | Host only: fast, and repeatable |
 | Build | Two clean builds compared by hash; image searched for strings and secrets that must not be present | CI |
 
-Design the firmware so that this is possible: keep protocol parsing and decision logic in plain C files with no hardware dependencies, behind a thin layer that talks to UART and flash. That logic then compiles with \`gcc\` on a PC, where a test takes milliseconds and tools such as AddressSanitizer and UndefinedBehaviorSanitizer catch memory errors the microcontroller would silently survive.`,
+Notice that the third row says "host only". That only works if you design the firmware for it. Keep protocol parsing and decision logic in plain C files with no hardware dependencies, behind a thin layer that talks to UART and flash.
+
+That logic then compiles with \`gcc\` on a PC. There, a test takes milliseconds, and tools such as AddressSanitizer and UndefinedBehaviorSanitizer catch memory errors that the microcontroller would silently survive.`,
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: the test build is not the delivered build',
-      md: `A team tests with debug printing enabled and optimisation off, then delivers a release build. The release build has different timing, a different stack layout and, sometimes, a debug command that was supposed to be compiled out but was guarded by the wrong macro. Run the full test suite, including the search for leftover strings, against the exact image you will hand over.`,
+      md: `Here's how it happens. A team tests with debug printing enabled and optimisation off, then delivers a release build.
+
+The release build has different timing and a different stack layout. Sometimes it also has a debug command that was supposed to be compiled out but was guarded by the wrong macro.
+
+Run the full test suite, including the search for leftover strings, against the exact image you will hand over.`,
     },
     `## Writing a security argument
 
-For each security requirement, the design document contains a short, fixed-form argument. Reviewers read these first, and writing them is the most reliable way to find your own gaps.
+Tests show that particular inputs are refused. They don't explain why every input would be. For that, the design document contains a short, fixed-form **security argument** for each security requirement.
+
+Reviewers read these first. Writing them is also the most reliable way to find your own gaps. Each argument has six parts:
 
 | Part | Content |
 |---|---|
@@ -191,44 +217,57 @@ For each security requirement, the design document contains a short, fixed-form 
 | **Evidence** | Test IDs (negative tests named), and code locations. |
 | **Residual risk** | What is not covered, stated plainly. |
 
-### Worked example
+### Worked example: an argument for a replay requirement
+
+Here is a complete argument for a door reader and its credential. As you read it, check that each part does its job from the table above.
 
 > **S2. A recorded unlock exchange cannot be used to unlock later.**
 > *Assumptions:* the adversary can record and inject all traffic between credential and reader; cannot read either device's flash.
 > *Mechanism:* the reader generates a 16-byte nonce from the hardware random number generator for each attempt (\`reader_begin()\`); the credential returns HMAC-SHA-256 over (reader ID, credential ID, nonce, command) under the pairing key; the reader accepts one response per nonce and discards the nonce on any outcome, including timeout.
 > *Why it holds:* a recorded response is bound to a nonce the reader will not issue again except with negligible probability; a response to a different reader fails because the reader ID is in the MAC.
-> *Evidence:* tests T-S2-1 (same response twice), T-S2-2 (response after timeout), T-S2-3 (response captured from reader B presented to reader A); \`reader.c\` lines 80–140.
+> *Evidence:* tests T-S2-1 (same response twice), T-S2-2 (response after timeout), T-S2-3 (response captured from reader B presented to reader A); \`reader.c\` lines 80 to 140.
 > *Residual risk:* depends on the random number generator's quality; start-up self-test T-RNG-1 only detects gross failure. Relay of a live exchange is out of scope per the specification.
 
-An argument that cannot fill in "Mechanism" or "Evidence" has found a hole in the design. That is its purpose.`,
+Sometimes you'll sit down to write one of these and find you can't fill in "Mechanism" or "Evidence". When that happens, the argument has found a hole in the design. That is its purpose.`,
     {
       t: 'callout',
       kind: 'decision',
       title: 'Why write the argument before the code is finished',
-      md: `Written afterwards, an argument describes the code. Written first, it specifies the code: the mechanism paragraph becomes the function's contract and the evidence line becomes the test list. It also costs an hour, where finding the same gap in the final week costs a redesign.`,
+      md: `If you write the argument afterwards, it describes the code. If you write it first, it specifies the code: the mechanism paragraph becomes the function's contract, and the evidence line becomes the test list.
+
+There's also the cost. Writing it takes an hour. Finding the same gap in the final week costs a redesign.`,
     },
     {
       t: 'exercise',
       prompt: `Write the security argument (all six parts) for this requirement of a storage device: *"S2. No more than 3 PIN guesses can be made between successful unlocks, including across resets and loss of power."* Assume the adversary controls the serial port and the power supply but cannot write the flash directly.`,
       hints: [
-        'The adversary controls power. At which moments during an attempt would losing power help them, in a naive design?',
-        'The mechanism needs: where the counter is stored, when it is changed relative to the comparison, and what happens if storing it fails.',
-        'Evidence means named negative tests. One of them must involve removing power mid-attempt.',
+        `The adversary controls power. Picture a naive design that compares the PIN first and updates the count afterwards. At which moments during an attempt would losing power help the adversary?`,
+        `Your mechanism part needs three things: where the counter is stored, when it's changed relative to the comparison, and what happens if storing it fails.`,
+        `Evidence means named negative tests. One of them has to involve removing power in the middle of an attempt.`,
       ],
-      solution: `**Claim** S2: at most 3 guesses between successful unlocks, across resets and power loss.
-**Assumptions**: adversary sends arbitrary serial input and can cut power at any instant; cannot write flash except through the firmware; flash retains a completed write.
-**Mechanism**: a failed-attempt counter is stored in flash. \`try_unlock()\` refuses if the counter is 3 or more; otherwise it increments and commits the counter **before** comparing the PIN, and resets it only after a successful comparison. If the counter write fails, the attempt is refused. The comparison is constant-time.
-**Why it holds**: every evaluation of a guess is preceded by a committed increment, so cutting power at any later point leaves the attempt charged; cutting power earlier means no guess was evaluated. A reset does not affect flash. The serial port offers no other command that evaluates or reveals the PIN (see S5).
+      solution: `Here is one complete argument. Compare yours with it part by part.
+
+**Claim** S2: at most 3 guesses between successful unlocks, across resets and power loss.
+
+**Assumptions**: the adversary sends arbitrary serial input and can cut power at any instant; cannot write flash except through the firmware; flash retains a completed write.
+
+**Mechanism**: a failed-attempt counter is stored in flash. \`try_unlock()\` refuses if the counter is 3 or more. Otherwise it increments and commits the counter **before** comparing the PIN, and resets it only after a successful comparison. If the counter write fails, the attempt is refused. The comparison is constant-time.
+
+**Why it holds**: every evaluation of a guess is preceded by a committed increment. So cutting power at any later point leaves the attempt charged, and cutting power earlier means no guess was evaluated. A reset does not affect flash. The serial port offers no other command that evaluates or reveals the PIN (see S5).
+
 **Evidence**: T-S2-1 fourth guess refused even when correct; T-S2-2 reset between guesses does not restore attempts; T-S2-3 power removed after each guess, counter still reaches 3; T-S2-4 injected flash-write failure causes refusal; \`auth.c\` \`try_unlock()\`.
+
 **Residual risk**: an honest user who loses power during a correct attempt loses one attempt. Flash wear from the counter is bounded by the lock-out. Fault injection on the comparison itself is not addressed.
 
-Scenario 1 has you implement and test exactly this.`,
+The order in the mechanism is what answers the power question: charge for the attempt first, then evaluate it. Scenario 1 has you implement and test exactly this.`,
     },
-    `## Harder application: a build parameter that is a secret
+    `## A harder case: a build parameter that is a secret
 
-In the 2026 example flow the PIN reaches the firmware build as an environment variable. Consider what that implies in general for any design where a secret is a build input: the value passes through shell history, container logs, CI configuration and any generated header left in the build directory. Your build script decides whether it is echoed, whether the generated header is deleted, and whether the PIN is stored in the image as given or transformed first.
+In the 2026 example flow, the PIN reaches the firmware build as an environment variable. Think about what that implies in general, for any design where a secret is a build input.
 
-Write down the path a secret takes from the secrets step to the flash image, as a list of files and processes, and for each one say who can read it and when it is erased. Then add a test that searches the build output directory and the final image for the literal value.`,
+The value passes through several places on its way: shell history, container logs, CI configuration, and any generated header left in the build directory. Your build script decides three things about it: whether it's echoed, whether the generated header is deleted, and whether the PIN is stored in the image as given or transformed first.
+
+So trace it. Write down the path a secret takes from the secrets step to the flash image, as a list of files and processes. For each one, say who can read it and when it is erased. Then add a test that searches the build output directory and the final image for the literal value.`,
     {
       t: 'refs',
       items: [
@@ -255,15 +294,15 @@ Write down the path a secret takes from the secrets step to the flash image, as 
         {
           t: 'The 2026 example compiles with TI Arm Clang inside Docker.',
           ok: true,
-          why: 'The 2026 Dockerfile installs the TI MSPM0 SDK and the TI Arm Clang toolchain rather than arm-none-eabi-gcc.',
+          why: `The 2026 Dockerfile installs the TI MSPM0 SDK and the TI Arm Clang toolchain. It doesn't use arm-none-eabi-gcc.`,
         },
         {
           t: 'The 2025 example builds with Nix and Poetry.',
-          why: 'Nix and Poetry were the 2024 arrangement; the 2025 repository provides a Dockerfile and uses venv and pip for host Python.',
+          why: `Nix and Poetry were the 2024 arrangement. The 2025 repository provides a Dockerfile, and uses venv and pip for host Python.`,
         },
         {
           t: 'The 2024 example builds in a Docker container based on Ubuntu 24.04.',
-          why: 'That base image appears in the 2025 and 2026 Dockerfiles; the 2024 example used a Nix shell.',
+          why: `That base image appears in the 2025 and 2026 Dockerfiles. The 2024 example used a Nix shell.`,
         },
       ],
     },
@@ -273,16 +312,16 @@ Write down the path a secret takes from the secrets step to the flash image, as 
       choices: [
         {
           t: 'A build timestamp compiled into the image.',
-          why: 'This is one of the most frequent causes: the date and time macros change on every build.',
+          why: `This is one of the most frequent causes, because the date and time macros change on every build.`,
         },
         {
           t: 'An unpinned compiler package that was updated between builds.',
-          why: 'A different compiler version commonly produces different code from identical source.',
+          why: `This is a likely cause. A different compiler version commonly produces different code from identical source.`,
         },
         {
           t: 'The use of a signature scheme in the update format.',
           ok: true,
-          why: 'The firmware containing signature-verification code does not make the build vary. (Signing the output with a randomised scheme changes the signature bytes, which is why hashes are compared before signing.)',
+          why: `Having signature-verification code in the firmware doesn't make the build vary. (Signing the output with a randomised scheme does change the signature bytes, which is why you compare hashes before signing.)`,
         },
       ],
     },
@@ -292,16 +331,16 @@ Write down the path a secret takes from the secrets step to the flash image, as 
       choices: [
         {
           t: 'It makes the firmware image smaller, because the linker can discard unused hardware code.',
-          why: 'Size is not noticeably affected by how files are organised.',
+          why: `How you organise the files doesn't noticeably affect the size of the image.`,
         },
         {
           t: 'It can be compiled and tested on a PC, under sanitizers.',
           ok: true,
-          why: 'Host builds run thousands of malformed inputs per second and report out-of-bounds accesses that a microcontroller would not.',
+          why: `A host build can run thousands of malformed inputs per second, and it reports out-of-bounds accesses that a microcontroller wouldn't.`,
         },
         {
           t: 'The vendor SDK requires protocol code to be kept apart from its drivers.',
-          why: 'No SDK imposes this; it is a design choice made for testability.',
+          why: `No SDK imposes this. It's a design choice you make, and you make it for testability.`,
         },
       ],
     },
@@ -311,16 +350,16 @@ Write down the path a secret takes from the secrets step to the flash image, as 
       choices: [
         {
           t: 'Nothing: a design that meets its requirements has no residual risk left to state.',
-          why: 'Every design rests on assumptions. Claiming none tells a reviewer that the limits were not examined.',
+          why: `Every design rests on assumptions. If you claim there are none, a reviewer concludes that nobody examined the limits.`,
         },
         {
           t: 'What the mechanism does not cover, and the assumptions that might turn out not to hold.',
           ok: true,
-          why: 'Stating limits makes the argument credible and tells the team where further work would go.',
+          why: `Stating the limits makes the argument credible. It also tells your team where further work would go.`,
         },
         {
           t: 'The tests that currently fail, with a plan for fixing each after hand-over.',
-          why: 'Failing tests are defects to fix before hand-over, not accepted risk.',
+          why: `A failing test is a defect, and you fix defects before hand-over. It isn't a risk the team has chosen to accept.`,
         },
       ],
     },
@@ -330,16 +369,16 @@ Write down the path a secret takes from the secrets step to the flash image, as 
       choices: [
         {
           t: 'It is fine as long as each key is 256 bits long, because that length cannot be searched.',
-          why: "Output length does not add unpredictability; the generator's internal state determines every bit it produces.",
+          why: `A longer output doesn't add unpredictability. The generator's internal state determines every bit it produces, however many bits you ask for.`,
         },
         {
           t: 'The keys are predictable in principle; use the OS cryptographic source.',
           ok: true,
-          why: 'General-purpose generators are built for statistical quality and speed, and their state can be reconstructed or guessed from the seed.',
+          why: `General-purpose generators are built for statistical quality and speed. Their state can be reconstructed, or guessed from the seed.`,
         },
         {
           t: 'It is fine because the secrets file is never published, so nobody sees the generator output.',
-          why: 'Predictable keys can be regenerated without ever seeing the file.',
+          why: `If the keys are predictable, someone can regenerate them without ever seeing the file.`,
         },
       ],
     },
@@ -351,24 +390,30 @@ const review: Lesson = {
   title: 'Reviewing a design for weaknesses',
   minutes: 90,
   summary:
-    'A structured method: list the interfaces, check each against a catalogue of weakness classes, and record findings with a defence and a test.',
+    `You'll learn a structured method: list the interfaces, check each one against a catalogue of weakness classes, and record each finding with a defence and a test.`,
   skills: ['ectf-prep-design-review', 'ectf-prep-negative-tests'],
   blocks: [
     `## Why a review needs a method
 
-A design review is a search for the places where a design that passes all its tests still fails a security requirement. It is done before hand-over, because afterwards the design is examined by people whose only job is to find those places. Rereading your own code from top to bottom finds little, because an author reads what they meant to write.
+Your design passes all its tests. Can it still fail a security requirement? Yes, and a **design review** is the search for the places where it does. You do it before hand-over, because afterwards the design is examined by people whose only job is to find those places.
 
-A review therefore needs a method that does not depend on inspiration: a fixed list of places to look and a fixed list of things to look for. The cross product of the two is the work plan.`,
+The obvious way to review is to reread your own code from top to bottom. That finds little, because an author reads what they meant to write.
+
+So a review needs a method that doesn't depend on inspiration. The method here has two fixed lists: places to look, and things to look for. Check every place against every thing (the cross product of the two lists) and you have your work plan.`,
     FRAMING,
     {
       t: 'callout',
       kind: 'security',
       title: 'Scope of this lesson',
-      md: `The method is taught as something a design team applies to **its own** system so that weaknesses are fixed before hand-over. The practice targets are the course's intentionally vulnerable simulations. For each weakness class you get four things: the class, how a reviewer recognises it, the defence, and the test that proves the defence. Apply the method only to systems you built, own, or are explicitly authorised to assess.`,
+      md: `This lesson teaches the method as something a design team applies to **its own** system, so that weaknesses are fixed before hand-over. The practice targets are the course's intentionally vulnerable simulations.
+
+For each weakness class you get four things: the class, how a reviewer recognises it, the defence, and the test that proves the defence.
+
+Apply the method only to systems you built, own, or are explicitly authorised to assess.`,
     },
     `## Step 1: list the interfaces
 
-Take the block diagram and the threat model from lesson 2 and list every interface, whether or not you think it matters.
+The first list is the places to look. Take the block diagram and the threat model from lesson 2 and list every interface, whether or not you think it matters. For each interface, the table gives the questions to answer before you review it.
 
 | Interface | Questions to answer before reviewing it |
 |---|---|
@@ -381,64 +426,109 @@ Take the block diagram and the threat model from lesson 2 and list every interfa
 | **Physical** | Timing, power, reset, and what an owner of the board can do to it. |`,
     `## Step 2: check each interface against the catalogue
 
-Eight classes cover most findings in designs of this size. For each: what it is, how you recognise it, how you defend, how you verify.
+The second list is the things to look for. A **weakness class** is a category of error that you can learn to recognise, such as "missing authentication". Eight classes cover most findings in designs of this size.
+
+Each entry below answers the same four questions: what the class is, how you recognise it, how you defend against it, and how you verify the defence. You've met most of the defences in lessons 2 and 3. What's new here is the recognising.
 
 ### 1. Missing or weak authentication
 **Class.** An operation that should need proof of identity needs none, or needs something guessable or constant.
-**Recognise it.** List the handlers; for each, find the line that checks authentication. Handlers with no such line are findings. Look for constant credentials in the source or image, for secrets shared by every device, and for comparisons that exit at the first mismatch.
+
+**Recognise it.** List the handlers. For each one, find the line that checks authentication. A handler with no such line is a finding. Then look for three more things: constant credentials in the source or image, secrets shared by every device, and comparisons that exit at the first mismatch.
+
 **Defence.** One authentication gate that every sensitive handler passes through; per-device secrets; constant-time comparison; attempt limiting that survives reset.
-**Verify.** Call every sensitive operation without authenticating and require refusal. Measure that response time does not depend on how many leading characters of a guess are right.
+
+**Verify.** Call every sensitive operation without authenticating, and require a refusal each time. Measure the response time, and show it doesn't depend on how many leading characters of a guess are right.
 
 ### 2. Cryptographic implementation flaws
 **Class.** The primitive is sound and its use is not.
-**Recognise it.** Find every call into the crypto library and write down: key, nonce or IV source, what is authenticated. Flags: a constant or reset-to-zero nonce; encryption with no tag; a tag that is computed but not compared, or compared after the plaintext is used; an ignored return value; a hash or CRC standing in for a MAC; keys or seeds from a non-cryptographic generator; home-made constructions.
+
+**Recognise it.** Find every call into the crypto library. For each, write down the key, where the nonce or IV comes from, and what is authenticated. These are the flags to look for:
+- a constant or reset-to-zero nonce;
+- encryption with no tag;
+- a tag that is computed but not compared, or compared after the plaintext is used;
+- an ignored return value;
+- a hash or CRC standing in for a MAC;
+- keys or seeds from a non-cryptographic generator;
+- home-made constructions.
+
 **Defence.** AEAD with a nonce that provably never repeats per key; verify before use; check every return value; keys from a cryptographic source via a KDF.
-**Verify.** Capture two outputs and confirm the nonces differ, including across a reset. Flip one bit of ciphertext, of the tag and of the header in turn; each must be refused.
+
+**Verify.** Capture two outputs and confirm the nonces differ, including across a reset. Then flip one bit of the ciphertext, of the tag and of the header in turn. Each must be refused.
 
 ### 3. Insecure communication protocols
 **Class.** Each message is fine alone, and the conversation is not.
-**Recognise it.** Draw the message sequence. For each message ask: can it be repeated later? Sent to a different device? Reflected back to its sender? Presented as a different message type? Is every field that affects behaviour inside the authenticated data?
-**Defence.** Freshness (counter or verifier nonce); identities, direction and type bound into the authenticated data; separate keys per pair and per direction.
-**Verify.** Replay, redirect, reflect and re-type a valid message; all four refused.
+
+**Recognise it.** Draw the message sequence. Then ask five questions of each message. Can it be repeated later? Sent to a different device? Reflected back to its sender? Presented as a different message type? Is every field that affects behaviour inside the authenticated data?
+
+**Defence.** Freshness (a counter or a verifier nonce); identities, direction and type bound into the authenticated data; separate keys per pair and per direction.
+
+**Verify.** Take a valid message and replay it, redirect it, reflect it and re-type it. All four must be refused.
 
 ### 4. Memory-safety defects
 **Class.** Input causes a read or write outside the intended object.
-**Recognise it.** At every trust boundary, find where a length or index from the message is used. Flags: a copy whose size comes from the message; a fixed buffer filled until a terminator; arithmetic on lengths before the bounds check (it can wrap); an index used before it is range-checked, especially a signed one; \`printf\`-style calls whose format string is input.
-**Defence.** Validate length and index against the destination before use; reject rather than truncate; do the arithmetic in a way that cannot wrap; constant format strings; compiler stack protection as a second line, not the first.
-**Verify.** Boundary tests at maximum, maximum plus one, zero and the largest representable value; a long randomised run of the host-compiled parser under sanitizers.
+
+**Recognise it.** Go to every trust boundary and find where a length or index from the message is used. These are the flags:
+- a copy whose size comes from the message;
+- a fixed buffer filled until a terminator;
+- arithmetic on lengths before the bounds check (it can wrap);
+- an index used before it is range-checked, especially a signed one;
+- \`printf\`-style calls whose format string is input.
+
+**Defence.** Validate the length and index against the destination before use. Reject over-long input; don't truncate it. Do the arithmetic in a way that cannot wrap. Use constant format strings. Compiler stack protection is a second line of defence, not the first.
+
+**Verify.** Boundary tests at maximum, maximum plus one, zero and the largest representable value. Also a long randomised run of the host-compiled parser under sanitizers.
 
 ### 5. Access-control gaps
 **Class.** The requester is authenticated and is allowed more than the policy says.
-**Recognise it.** Write the permission table from the specification. For each handler, find where the table is consulted. Flags: checks present in some handlers only; the permission taken from the request; a check on one field while another field selects the object.
-**Defence.** Default deny; one authorisation function called immediately before the operation on the device that owns the object.
-**Verify.** For each role and each operation it should not have, attempt it and require refusal with no state change.
+
+**Recognise it.** Write out the permission table from the specification. For each handler, find where the table is consulted. The flags: checks present in some handlers only; the permission taken from the request; a check on one field while another field selects the object.
+
+**Defence.** Default deny; one authorisation function, called immediately before the operation, on the device that owns the object.
+
+**Verify.** For each role and each operation it should not have, attempt it. Require a refusal with no state change.
 
 ### 6. Insecure bootloaders and update paths
 **Class.** Unauthorised or outdated code can be installed or run.
-**Recognise it.** Trace an update from first byte to first instruction executed. Flags: integrity by CRC or unkeyed hash; signature checked after writing over the running image; version outside the signed data or compared non-strictly; verification at install only; a recovery or "force" path with weaker checks.
-**Defence.** Signature over header and image, verified by immutable code before use and at every boot; monotonic minimum version; two slots or a resumable loader.
-**Verify.** The negative tests of lesson 3, section 4.
+
+**Recognise it.** Trace an update from its first byte to the first instruction executed. The flags:
+- integrity by CRC or unkeyed hash;
+- the signature checked after writing over the running image;
+- the version outside the signed data, or compared non-strictly;
+- verification at install only;
+- a recovery or "force" path with weaker checks.
+
+**Defence.** A signature over header and image, verified by immutable code before use and at every boot; a monotonic minimum version (one that only ever goes up); two slots or a resumable loader.
+
+**Verify.** Use the negative tests of lesson 3, section 4.
 
 ### 7. Leftover debug features
 **Class.** Something built for development is still reachable.
-**Recognise it.** Search the delivered image, not the source, for strings; look for commands not in the specification, verbose errors, test credentials, conditional compilation that depends on a macro the release build might define.
-**Defence.** Remove rather than disable; a release configuration that is the only one ever tested; an automated check of the image for forbidden strings.
-**Verify.** Every command not in the specification is refused; the string search of the final image is clean.
+
+**Recognise it.** Search the delivered image for strings. Search the image, not the source. Look for commands that aren't in the specification, verbose errors, test credentials, and conditional compilation that depends on a macro the release build might define.
+
+**Defence.** Remove the feature; disabling it isn't enough. Have one release configuration that is the only one ever tested. Run an automated check of the image for forbidden strings.
+
+**Verify.** Every command not in the specification is refused, and the string search of the final image is clean.
 
 ### 8. Physical exposure
 **Class.** The adversary holds the board.
-**Recognise it.** Ask what is readable through the debug port and from the flash; whether secrets are in the image in clear; whether timing, reset or loss of power at a chosen moment changes a security decision; whether a single skipped instruction would turn a refusal into an acceptance.
-**Defence.** Lock or disable debug access as the platform and rules allow; do not store what you can derive or avoid; charge counters before the operation; constant-time handling of secrets; redundant checks on the critical decision where fault injection is in scope.
-**Verify.** Review of the delivered configuration; power-loss tests around every state update; timing measurements. Fault-injection resistance can be argued and partly simulated, and is honestly listed as residual risk if you cannot test it.`,
+
+**Recognise it.** Ask four questions. What is readable through the debug port and from the flash? Are secrets in the image in clear? Does timing, a reset, or loss of power at a chosen moment change a security decision? Would a single skipped instruction turn a refusal into an acceptance?
+
+**Defence.** Lock or disable debug access as the platform and rules allow. Don't store what you can derive or avoid. Charge counters before the operation. Handle secrets in constant time. Where fault injection is in scope, use redundant checks on the critical decision.
+
+**Verify.** Review the delivered configuration. Run power-loss tests around every state update. Take timing measurements. Fault-injection resistance can be argued and partly simulated, and if you cannot test it you list it honestly as residual risk.`,
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: reviewing the source instead of the image',
-      md: `The source says the debug command is inside \`#ifdef DEBUG\`. The image is what is delivered. Inspect the built artefact: its strings, its size, its sections. If the two disagree, the image is right about what you shipped.`,
+      md: `The source says the debug command is inside \`#ifdef DEBUG\`, and it's tempting to stop there. But the image is what you deliver, so inspect the built artefact: its strings, its size, its sections.
+
+If the source and the image disagree, the image is right about what you shipped.`,
     },
     `## Step 3: record findings
 
-A finding nobody can act on is not worth writing down. Use one fixed form:
+Once you've found something, you have to write it down in a way a teammate can use. A finding nobody can act on isn't worth writing down. Use one fixed form for every finding. The table shows the fields, with a sample finding filled in for the first four:
 
 | Field | Content |
 |---|---|
@@ -452,17 +542,19 @@ A finding nobody can act on is not worth writing down. Use one fixed form:
 | **Recommended defence** | The design change. |
 | **Verification** | The test that will fail now and pass after the fix. |
 
-Rank by which security requirement is defeated and how little capability it takes. A finding that defeats a requirement using only the serial port outranks one that needs the board opened.`,
+How do you decide severity? Rank findings by which security requirement is defeated and how little capability it takes. A finding that defeats a requirement using only the serial port outranks one that needs the board opened.`,
     `## Practice on the course simulations
 
-Each widget below is an intentionally vulnerable simulation written for this course. For each one, your task is the same: identify the **interface** and the **class**, then write the finding in the form above, including the defence and the verification test, in your notebook.`,
+Now you can try the method. Each widget below is an intentionally vulnerable simulation written for this course.
+
+Your task is the same for each one. Identify the **interface** and the **class**. Then write the finding in your notebook, in the form above, including the defence and the verification test.`,
     {
       t: 'widget',
       name: 'vuln-device',
       props: { device: 'debug-backdoor' },
       title: 'Practice 1: a serial console',
       caption:
-        'Simulated device. Enumerate its commands the way step 1 says. Which catalogue class applies, and what would the image-inspection test have shown before delivery?',
+        'This is a simulated device. List its commands the way step 1 says. Which catalogue class applies, and what would the image-inspection test have shown before delivery?',
     },
     {
       t: 'widget',
@@ -470,7 +562,7 @@ Each widget below is an intentionally vulnerable simulation written for this cou
       props: { image: 'lockbox' },
       title: 'Practice 2: the delivered image',
       caption:
-        'A synthetic firmware image bundled with the course. Review it as you would your own release artefact: what is in it that a requirement says must not be recoverable?',
+        'This is a synthetic firmware image bundled with the course. Review it as you would your own release artefact. What is in it that a requirement says must not be recoverable?',
     },
     {
       t: 'predict',
@@ -478,19 +570,23 @@ Each widget below is an intentionally vulnerable simulation written for this cou
       choices: [
         {
           t: 'No: the console prints the same text for every wrong PIN, whatever was typed.',
-          why: 'The text is identical. Consider what else about the response differs between a guess whose first digit is right and one whose first digit is wrong.',
+          why: `The text is identical, that's true. But think about what else about the response differs between a guess whose first digit is right and one whose first digit is wrong.`,
         },
         {
           t: 'Yes: response time depends on how many leading bytes match.',
           ok: true,
-          why: 'An early exit does less work the sooner the mismatch occurs, so response time carries information about the position of the first wrong byte.',
+          why: `An early exit does less work the sooner the mismatch occurs. So the response time carries information about the position of the first wrong byte.`,
         },
         {
           t: 'Only if the attacker can read the flash.',
-          why: 'Reading flash would be a different weakness. This one needs nothing beyond the ability to send guesses and measure responses.',
+          why: `Reading flash would be a different weakness. This one needs nothing more than the ability to send guesses and measure the responses.`,
         },
       ],
-      reveal: `This is class 1 seen through class 8: an authentication check whose **duration** is an output. The defence is a comparison that always processes every byte and combines the differences, plus an attempt limit so that few measurements are possible. The test is statistical: time many guesses with the first mismatch at different positions and show the distributions are indistinguishable. Try it below with the defence off, then on.`,
+      reveal: `This is class 1 seen through class 8: an authentication check whose **duration** is an output. The console text says nothing, but the time taken does.
+
+The defence has two parts. The comparison always processes every byte and combines the differences, so it takes the same time wherever the first mismatch is. And an attempt limit means few measurements are possible.
+
+The test is statistical. Time many guesses with the first mismatch at different positions, and show that the distributions are indistinguishable. Try it below with the defence off, then on.`,
     },
     {
       t: 'widget',
@@ -498,7 +594,7 @@ Each widget below is an intentionally vulnerable simulation written for this cou
       props: { defence: 'none' },
       title: 'Practice 3: comparison time as an output',
       caption:
-        'Simulated comparison timing. Observe the signal, then switch the defence to constant-time and confirm it disappears. Record the measurement you would use as the verification test.',
+        'This shows simulated comparison timing. Observe the signal, then switch the defence to constant-time and confirm that it disappears. Record the measurement you would use as the verification test.',
     },
     {
       t: 'widget',
@@ -506,7 +602,7 @@ Each widget below is an intentionally vulnerable simulation written for this cou
       props: { mitigation: 'none' },
       title: 'Practice 4: a fixed buffer at a trust boundary',
       caption:
-        'A simulated stack frame. See what an over-long input overwrites, then enable the bounds-check mitigation and state the boundary test (maximum, maximum plus one) that verifies it.',
+        'This is a simulated stack frame. See what an over-long input overwrites. Then enable the bounds-check mitigation, and state the boundary test (maximum, maximum plus one) that verifies it.',
     },
     {
       t: 'widget',
@@ -514,23 +610,27 @@ Each widget below is an intentionally vulnerable simulation written for this cou
       props: { challenge: 'length-check' },
       title: 'Practice 5: arithmetic before the check',
       caption:
-        'A length check that does arithmetic in a fixed width. Find the input class that passes the check and still exceeds the buffer, then write the check so that it cannot wrap.',
+        'Here a length check does its arithmetic in a fixed width. Find the kind of input that passes the check and still exceeds the buffer, then write the check so that it cannot wrap.',
     },
     {
       t: 'callout',
       kind: 'decision',
       title: 'Why review by interface and class instead of by file',
-      md: `Reading file by file follows the author's structure, and weaknesses sit where the author's mental model was incomplete, which is usually *between* files: a length validated in one and trusted in another. Interfaces follow the adversary's structure instead. The catalogue stops a review from ending when the first interesting issue is found, because every cell of the table still has to be answered.`,
+      md: `Reading file by file follows the author's structure. But weaknesses sit where the author's mental model was incomplete, and that is usually *between* files: a length validated in one and trusted in another.
+
+Interfaces follow the adversary's structure instead, because an interface is where the adversary gets in.
+
+The catalogue does a different job. It stops a review from ending when the first interesting issue is found, because every cell of the table still has to be answered.`,
     },
     {
       t: 'exercise',
       prompt: `You have now reviewed five simulations. Write a short review report: a one-paragraph scope statement, then a findings table with one row per simulation (ID, interface, class, requirement affected, defence, verification test), ordered by severity. Then answer: which two findings would the *same* single test in an automated suite have caught before delivery?`,
       hints: [
-        'Scope statement: what was reviewed (course simulations), by what method (interfaces × catalogue), and what was out of scope.',
-        'Severity: which finding defeats a requirement with the least capability?',
-        'For the last question, think about a test that inspects the delivered image rather than talking to the device.',
+        `Start with the scope statement. It says what was reviewed (course simulations), by what method (interfaces × catalogue), and what was out of scope.`,
+        `For severity, ask of each finding how much capability the adversary needs. Which one defeats a requirement with the least?`,
+        `For the last question, think about a test that never talks to the device at all, and inspects the delivered image instead.`,
       ],
-      solution: `A model answer, abbreviated:
+      solution: `Here is a model answer, abbreviated. Yours will differ in wording; compare the classes and the tests.
 
 **Scope.** Five intentionally vulnerable course simulations, reviewed interface by interface against the eight-class catalogue. No physical hardware. Fault injection out of scope.
 
@@ -542,13 +642,15 @@ Each widget below is an intentionally vulnerable simulation written for this cou
 | R-4 | Serial input buffer | Memory safety | Bounds check before copy; reject over-long input | Max and max+1 tests; sanitizer run on host build |
 | R-5 | Message length field | Memory safety (integer wrap) | Check without wrapping arithmetic | Largest-value and boundary tests |
 
-R-1 and R-2 would both be caught by one automated job that searches the release image for strings and values that must not be there. That job costs minutes to write, which is why it belongs in every build.`,
+Now the last question. R-1 and R-2 would both be caught by one automated job that searches the release image for strings and values that must not be there. That job costs minutes to write, which is why it belongs in every build.`,
     },
-    `## Harder application: a finding that is not in the code
+    `## A harder case: a finding that isn't in the code
 
-A two-device design authenticates every message with a MAC under a pairwise key, with a counter. Every cell of your table passes. Then you look at provisioning: the pairwise key is derived from the two device IDs alone, with no secret input.
+Suppose you review a two-device design. It authenticates every message with a MAC under a pairwise key, with a counter. Every cell of your table passes. Then you look at provisioning, and you see that the pairwise key is derived from the two device IDs alone, with no secret input.
 
-No handler is wrong. The weakness is in a build-time script, and its class is a cryptographic implementation flaw: the "key" is a public function of public values. This is why build and provisioning is a row in the interface list, and why the review covers the host code that generates secrets with the same care as the firmware.`,
+No handler is wrong. The weakness is in a build-time script, and its class is a cryptographic implementation flaw: the "key" is a public function of public values, so anyone who knows the two IDs can compute it.
+
+This is why build and provisioning is a row in the interface list. It's also why the review covers the host code that generates secrets with the same care as the firmware.`,
     {
       t: 'refs',
       items: [
@@ -567,16 +669,16 @@ No handler is wrong. The weakness is in a build-time script, and its class is a 
       choices: [
         {
           t: 'Source files and team members.',
-          why: "That organises who reads what, and follows the author's structure, which is where blind spots are.",
+          why: `That organises who reads what. It also follows the author's structure, and the author's structure is where the blind spots are.`,
         },
         {
           t: 'Interfaces and weakness classes.',
           ok: true,
-          why: 'Every interface is checked against every class, so coverage does not depend on noticing something by chance.',
+          why: `You check every interface against every class. That way your coverage doesn't depend on noticing something by chance.`,
         },
         {
           t: 'Functional requirements and test cases.',
-          why: 'That pairing verifies function. A review looks for behaviour nobody specified.',
+          why: `That pairing verifies that the system does what was specified. A review is looking for behaviour nobody specified.`,
         },
       ],
     },
@@ -586,16 +688,16 @@ No handler is wrong. The weakness is in a build-time script, and its class is a 
       choices: [
         {
           t: 'Nothing: the two checks accept and reject exactly the same lengths.',
-          why: 'The types differ. Work out the value of 255 + 4 when the result must fit in eight bits.',
+          why: `The types differ, and that matters here. Work out the value of 255 + 4 when the result must fit in eight bits.`,
         },
         {
           t: 'The sum can now wrap to a small number, so a large length passes the check.',
           ok: true,
-          why: '255 + 4 is 259, which stored in eight bits is 3. The check passes and 255 bytes are copied into 64. Arithmetic on a length before its bounds check must not be able to wrap.',
+          why: `Take the largest length, 255. 255 + 4 is 259, and 259 stored in eight bits is 3. So the check passes, and 255 bytes are copied into 64. Arithmetic on a length before its bounds check must not be able to wrap.`,
         },
         {
           t: 'The check becomes stricter, because a narrower type rejects large sums.',
-          why: 'A narrower type cannot represent large sums at all, so large inputs appear small rather than being rejected.',
+          why: `A narrower type can't represent large sums at all. So a large input isn't rejected: it shows up looking like a small one.`,
         },
       ],
     },
@@ -605,16 +707,16 @@ No handler is wrong. The weakness is in a build-time script, and its class is a 
       choices: [
         {
           t: 'The PIN is compared with a loop that returns at the first wrong digit.',
-          why: 'That concerns how identity is proven, which is authentication.',
+          why: `That's about how identity is proven, which makes it an authentication problem.`,
         },
         {
           t: 'A logged-in read-only user can issue the write command.',
           ok: true,
-          why: 'Identity was established correctly; the policy for what that identity may do was not enforced.',
+          why: `The device established the user's identity correctly. What it didn't enforce was the policy for what that identity may do.`,
         },
         {
           t: 'The same authentication key is compiled into every device.',
-          why: 'That is a key-management weakness affecting authentication between devices.',
+          why: `That's a key-management weakness, and what it affects is authentication between devices.`,
         },
       ],
     },
@@ -624,16 +726,16 @@ No handler is wrong. The weakness is in a build-time script, and its class is a 
       choices: [
         {
           t: 'It makes the report more convincing to readers who cannot judge the finding itself.',
-          why: 'Length is not the point; the field has a specific engineering use.',
+          why: `A longer report isn't the point. The field is there because it has a specific engineering use.`,
         },
         {
           t: 'It defines a test that fails now and passes after the fix.',
           ok: true,
-          why: 'Without it there is no objective way to show the weakness is gone, or to notice if it returns.',
+          why: `Without that test you have no objective way to show the weakness is gone, or to notice if it comes back.`,
         },
         {
           t: 'Reviewers may not suggest defences, so a test is the only thing they can hand over.',
-          why: 'Recommending a defence is part of the form. Verification is what shows the defence works.',
+          why: `Recommending a defence is part of the form, so reviewers do suggest them. Verification is what shows the defence works.`,
         },
       ],
     },
@@ -643,16 +745,16 @@ No handler is wrong. The weakness is in a build-time script, and its class is a 
       choices: [
         {
           t: 'The ability to observe the serial port while an update is being installed.',
-          why: 'Observation alone changes nothing in flash; consider what must happen between install and boot.',
+          why: `Watching the port changes nothing in flash. Think about what would have to happen between install and boot.`,
         },
         {
           t: 'Any way to change flash after installation: a memory-safety defect, an open debug port.',
           ok: true,
-          why: 'The check guards one moment. If the image can be altered afterwards, nothing looks at it again before it runs.',
+          why: `The check guards one moment, the install. If the image can be altered afterwards, nothing looks at it again before it runs.`,
         },
         {
           t: 'Knowledge of the public key that the device uses to verify images.',
-          why: 'A public key is not secret and does not allow producing signatures.',
+          why: `A public key isn't secret, and knowing it doesn't let anyone produce signatures.`,
         },
       ],
     },
@@ -662,16 +764,16 @@ No handler is wrong. The weakness is in a build-time script, and its class is a 
       choices: [
         {
           t: 'The source places the command inside a conditional-compilation block that release builds do not define.',
-          why: 'That shows intent. Whether the release configuration defines the macro is a separate fact.',
+          why: `That shows what the author intended. Whether the release configuration defines the macro is a separate fact, and you haven't checked it.`,
         },
         {
           t: 'A search of the release image finds no trace of it, and the device refuses it.',
           ok: true,
-          why: 'Evidence comes from the artefact that is shipped and from its behaviour, repeated on every build.',
+          why: `Evidence comes from the artefact you ship and from how it behaves, and you repeat the check on every build.`,
         },
         {
           t: 'The command is not listed in the user documentation or in the specification.',
-          why: 'Documentation describes what users are told, not what the firmware contains.',
+          why: `Documentation describes what users are told. It doesn't tell you what the firmware contains.`,
         },
       ],
     },
@@ -683,18 +785,22 @@ const readiness: Lesson = {
   title: 'Readiness: a checklist and a plan for the design phase',
   minutes: 35,
   summary:
-    'Check yourself against the skills this course tracks, and lay out the weeks of a design phase so the security work is not left to the end.',
+    `You'll check yourself against the skills this course tracks, then lay out the weeks of a design phase so that the security work isn't left to the end.`,
   skills: ['ectf-prep-plan'],
   blocks: [
     `## Why the security work has to be scheduled early
 
-Security properties are architectural, so they have to be decided while the architecture can still change. A design phase that spends its first weeks only on making the reference design's features work on the real board leaves those decisions until the architecture is fixed.
+In the last five lessons you've seen that freshness needs stored counters, per-device keys need a provisioning step, and update protection needs a flash layout to match. Those are all decisions about the shape of the system. In other words, security properties are architectural, so you have to decide them while the architecture can still change.
 
-For example, in a six-week phase where security work starts in week five, a team can find in week six that the protocol it needs requires a persistent counter, that the flash layout has no room for one, and that the host tools must change too. What gets delivered is then the reference design with encryption added on top. That is a scheduling failure, and this lesson gives a checklist and a week-by-week plan to avoid it.`,
+Now picture a design phase that spends its first weeks only on making the reference design's features work on the real board. That leaves the security decisions until the architecture is fixed.
+
+Here's how that plays out. In a six-week phase where security work starts in week five, a team can find in week six that the protocol it needs requires a persistent counter, that the flash layout has no room for one, and that the host tools must change too. What gets delivered is then the reference design with encryption added on top.
+
+That is a scheduling failure. This lesson gives you a checklist and a week-by-week plan to avoid it.`,
     FRAMING,
     `## A readiness checklist
 
-Tick an item only if you could do it today without help. Each line names the part of this course that trains it; the Skills page shows your recorded progress.
+Before you plan the weeks, find out where you stand. Tick an item only if you could do it today without help. Each line names the part of this course that trains it, and the Skills page shows your recorded progress.
 
 **Electronics and bring-up**
 - Power a board safely, find a ground reference, and confirm supply voltage with a multimeter. *(Electronics)*
@@ -724,24 +830,28 @@ Tick an item only if you could do it today without help. Each line names the par
       t: 'callout',
       kind: 'warn',
       title: 'Check the current year yourself',
-      md: `The hardware has changed between years (a MAX78000 board in 2024 and 2025; a TI MSPM0L2228 in 2026) and so has the tooling. For 2026 the rules site names the board as TI's MSP-LITO-L2228, a custom board that is not sold commercially (it describes the LP-MSPM0L2228 LaunchPad as largely interchangeable), debugged through an external XDS110 probe, with the MITRE bootloader installed using TI UniFlash and firmware then loaded with the \`uvx ectf hw\` tools. Some things remain unverified for this course, among them several MAX78000 datasheet figures. Before planning around any platform detail, read the current year's official material; the platform lessons list what was and was not confirmed.`,
+      md: `The last checklist item asks what you've personally confirmed, and there's a reason. The hardware has changed between years (a MAX78000 board in 2024 and 2025; a TI MSPM0L2228 in 2026), and so has the tooling.
+
+For 2026 the rules site names the board as TI's MSP-LITO-L2228, a custom board that is not sold commercially (it describes the LP-MSPM0L2228 LaunchPad as largely interchangeable). The board is debugged through an external XDS110 probe. The MITRE bootloader is installed using TI UniFlash, and firmware is then loaded with the \`uvx ectf hw\` tools.
+
+Some things remain unverified for this course, among them several MAX78000 datasheet figures. Before you plan around any platform detail, read the current year's official material. The platform lessons list what was and was not confirmed.`,
     },
     `## Planning the weeks
 
-The durations below are a template for a design phase of about six weeks; scale them to the real schedule, which you take from the official rules.
+The durations below are a template for a design phase of about six weeks. Scale them to the real schedule, which you take from the official rules. Read the third column closely: each period ends with something that must exist, so you can tell whether you're on plan.
 
 | Period | Goal | Output that must exist at the end |
 |---|---|---|
-| **Days 1–3** | Understand | Reference design built and running unmodified; numbered requirements list; open questions sent |
+| **Days 1 to 3** | Understand | Reference design built and running unmodified; numbered requirements list; open questions sent |
 | **Rest of week 1** | Model | Threat model; trust-boundary diagram; a review of the *reference design* by interface and class (it tells you what the specification's authors expect you to fix) |
 | **Week 2** | Decide | Architecture document: keys and where they live, message formats, storage layout, security argument drafted for every S requirement; reproducible build working in CI |
-| **Weeks 3–4** | Build | Implementation, with host-compiled unit tests for parsers and decision logic; negative tests added as each mechanism lands |
+| **Weeks 3 and 4** | Build | Implementation, with host-compiled unit tests for parsers and decision logic; negative tests added as each mechanism lands |
 | **Week 5** | Review | Feature freeze. Full self-review of your own design by people who did not write each part; fix findings; timing and power-loss tests on hardware |
 | **Week 6** | Harden and hand over | Only fixes with a test. Clean-machine build, hash comparison, image inspection, documentation complete |
 
-Three rules make the plan hold:
+A plan like this only holds if you keep to three rules:
 
-1. **The reference design keeps working at every commit.** Functional tests run in CI from day three, so a security change that breaks a functional requirement is seen the same day.
+1. **The reference design keeps working at every commit.** Functional tests run in CI from day three. So if a security change breaks a functional requirement, you see it the same day.
 2. **Nothing is "done" without its negative test.**
 3. **Freeze before the last week.** New mechanisms introduced in the final days are the ones nobody has reviewed.`,
     {

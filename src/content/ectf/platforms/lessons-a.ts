@@ -947,7 +947,7 @@ The eCTF 2024 and 2025 reference designs don't. Their \`firmware.ld\` divides fl
            │ SRAM         len 0x20000 │  0x20000000
 0x20000000 └──────────────────────────┘`,
       caption:
-        'Region names and lengths are those in the reference linker scripts. Check: 0xE000 + 0x38000 + 0x38000 + 0x2000 = 0x80000, the whole 512 KB.',
+        'The region names and lengths are the ones in the reference linker scripts. You can check that they account for all of flash: 0xE000 + 0x38000 + 0x38000 + 0x2000 = 0x80000, the whole 512 KB.',
     },
 
     {
@@ -955,58 +955,91 @@ The eCTF 2024 and 2025 reference designs don't. Their \`firmware.ld\` divides fl
       name: 'memory-map',
       props: { platform: 'max78000' },
       caption:
-        'Explore the chip-level map, then overlay the eCTF layout above in your head: which chip-level region does each linker region sit inside?',
+        'Explore the chip-level map, then overlay the eCTF layout above in your head. Which chip-level region does each linker region sit inside?',
     },
 
-    `This layout is why an SDK example built outside the reference project does not run under the eCTF bootloader. An example built with the stock linker script is linked to run from \`0x10000000\`. The eCTF bootloader occupies that address and expects a team image linked at \`0x1000E000\`. The C is the same, but the addresses baked into the vector table and into every absolute reference are different, so the image does not run.`,
+    `This layout is why an SDK example built outside the reference project doesn't run under the eCTF bootloader.
+
+An example built with the stock linker script is linked to run from \`0x10000000\`. But the eCTF bootloader occupies that address, and it expects a team image linked at \`0x1000E000\`. The C is the same in both builds. What differs is the addresses baked into the vector table and into every absolute reference, and with the wrong addresses the image doesn't run.`,
 
     {
       t: 'predict',
       q: `The 2025 flashing tool defines \`PAGE_SIZE = 8192\` and \`APP_PAGES = 28\`. Before calculating anything: do you expect 28 × 8192 to equal the length of one of the linker regions above? Which one, and what would it mean if it did not?`,
-      reveal: `28 × 8192 = 229 376 = \`0x38000\`, exactly the length of the team FLASH region${src('flash.py', S.y2025flash, '2025 firmware.ld', S.y2025ld)}. And 8192 = \`0x2000\` is the chip's flash page size from the device header. Three independent files — the vendor header, the linker script and the host flasher — agree, which is how you gain confidence in a layout you cannot yet test on hardware.
+      reveal: `Let's do the multiplication. 28 × 8192 = 229 376 = \`0x38000\`, which is exactly the length of the team FLASH region${src('flash.py', S.y2025flash, '2025 firmware.ld', S.y2025ld)}. And 8192 = \`0x2000\` is the chip's flash page size from the device header.
 
-If they had *disagreed*, that would be a finding: either the tool can write beyond the region the linker uses, or part of the region can never be updated. Cross-checking constants between the host tool and the firmware's linker script is a cheap habit that finds real bugs.`,
+So three independent files agree: the vendor header, the linker script and the host flasher. That agreement is how you gain confidence in a layout you can't yet test on hardware.
+
+If they had *disagreed*, that would be a finding. Either the tool could write beyond the region the linker uses, or part of the region could never be updated. Cross-checking constants between the host tool and the firmware's linker script is a cheap habit, and it finds real bugs.`,
     },
 
     `## Boot process, as far as the sources go
 
-1. Reset. The chip has ROM at \`0x00000000\`${src('max78000.h', S.maxHdr)}. One thing about it is verified: a **serial boot ROM interface** exists. MITRE's procedure for unlocking attack boards enters it by holding the UART0 RX and SWDCLK pads low at power-up and then talks to it at 115200 baud${src('2025 secure-bootloader removal', S.r25sbl)}. What else the ROM does, and whether a part variant's ROM performs a secure-boot check, is **not verified here** (datasheet ordering information; user guide, bootloader chapter). The reference linker script reserves a \`ROM_BL_PAGE\` at the top of flash, which tells you the ROM cares about that page, not what it does with it.
-2. In the 2024 and 2025 systems, the **MITRE eCTF bootloader** sits at the start of flash (\`0x10000000\`, \`0xE000\` bytes = 7 pages) and starts the team image at \`0x1000E000\`. It has two modes. **Update mode** is entered by resetting the board while holding **SW1** (in 2024 also the breakout board's Bootloader Button); the LED blinks blue and the bootloader accepts a new image over serial. Otherwise it starts the installed image${src('2025 bootloader', S.r25boot, '2024 bootloader', S.r24boot)}.
+With the layout in hand, we can follow what runs after reset. Some of this is verified and some isn't, and the steps below say which.
+
+1. Reset. The chip has ROM at \`0x00000000\`${src('max78000.h', S.maxHdr)}. One thing about that ROM is verified: a **serial boot ROM interface** exists. MITRE's procedure for unlocking attack boards enters it by holding the UART0 RX and SWDCLK pads low at power-up, and then talks to it at 115200 baud${src('2025 secure-bootloader removal', S.r25sbl)}. What else the ROM does, and whether a part variant's ROM performs a secure-boot check, is **not verified here** (see the datasheet ordering information and the bootloader chapter of the user guide). The reference linker script reserves a \`ROM_BL_PAGE\` at the top of flash. That tells you the ROM cares about that page. It doesn't tell you what the ROM does with it.
+2. In the 2024 and 2025 systems, the **MITRE eCTF bootloader** sits at the start of flash (\`0x10000000\`, \`0xE000\` bytes = 7 pages) and starts the team image at \`0x1000E000\`. It has two modes. You enter **update mode** by resetting the board while holding **SW1** (in 2024, the breakout board's Bootloader Button does this too). The LED blinks blue and the bootloader accepts a new image over serial. If you don't hold the button, it starts the installed image${src('2025 bootloader', S.r25boot, '2024 bootloader', S.r24boot)}.
 3. Your image's startup code runs, then \`main\`.
 
-There are two builds of that bootloader. Design-phase boards ship **without** any bootloader; you install the unprotected \`insecure.bin\`. Attack-phase boards arrive with a keyed **secure bootloader** preinstalled, "which disables debug functionality"${src('2025 secure-bootloader removal', S.r25sbl)}. What the secure build checks, and how images for it are protected, is not published — only its externally visible behaviour is verified.`,
+There are two builds of that bootloader, and which one a board has depends on the phase. Design-phase boards ship **without** any bootloader, and you install the unprotected \`insecure.bin\` yourself. Attack-phase boards arrive with a keyed **secure bootloader** preinstalled, "which disables debug functionality"${src('2025 secure-bootloader removal', S.r25sbl)}.
+
+What the secure build checks, and how images for it are protected, is not published. Only its externally visible behaviour is verified.`,
 
     {
       t: 'widget',
       name: 'boot-sequence',
       props: { platform: 'max78000' },
       caption:
-        'Step the boot sequence. Mark each stage as "verified from a source" or "check the user guide" — the widget shows which is which.',
+        'Step through the boot sequence. Mark each stage as "verified from a source" or "check the user guide". The widget shows which is which.',
     },
 
     `## The 2024 system and its tooling
 
-**System.** One **Application Processor** (AP) and several **Components**. The AP is the I2C controller (\`MXC_I2C1\`, 100 kHz, messages up to 256 bytes); Components are I2C peripherals. The example AP is provisioned for two components with IDs \`0x11111124\` and \`0x11111125\`. Host tools expose four functions: **list** components, **boot**, **replace** a component using a token, and read **attestation** data using a PIN. In the insecure example the PIN is \`123456\` and the token is \`0123456789abcdef\`${src('2024 README', S.y2024readme, 'simple_i2c_controller.h', S.y2024i2c, 'application_processor.c', S.y2024ap)}.
+The same board carried two quite different systems in its two years. We'll take 2024 first.
 
-**Security requirements (five, summarised).** SR1: the AP boots only if all expected Components are present and valid. SR2: Components boot only when commanded by a valid AP that has confirmed integrity. SR3: the Attestation PIN and Replacement Token stay confidential. SR4: Component Attestation Data stays confidential. SR5: integrity and authenticity of post-boot messages${src('2024 security requirements', S.r24sec)}. Limits from the detailed specification: wake within 1 s, attest/list/boot within 3 s, replace within 5 s${src('2024 detailed specifications', S.r24detail)}.
+**System.** The 2024 system has one **Application Processor** (AP) and several **Components**. The AP is the I2C controller (\`MXC_I2C1\`, 100 kHz, messages up to 256 bytes), and the Components are I2C peripherals. The example AP is provisioned for two components, with IDs \`0x11111124\` and \`0x11111125\`.
 
-**Tooling.** A **Nix** shell (\`shell.nix\` provides gnumake, Python 3.9, \`gcc-arm-embedded\`, Poetry, minicom and a packaged Analog Devices fork of OpenOCD) plus **Poetry** for the \`ectf_tools\` Python package. The MSDK is pinned to tag \`v2023_06\`. Build entry points are \`ectf_build_depl\`, \`ectf_build_ap\` and \`ectf_build_comp\`; build parameters are injected into a generated header, \`ectf_params.h\`${src('shell.nix', S.y2024nix, 'pyproject.toml', S.y2024py)}.
+The host tools expose four functions: **list** the components, **boot**, **replace** a component using a token, and read **attestation** data using a PIN. In the insecure example the PIN is \`123456\` and the token is \`0123456789abcdef\`${src('2024 README', S.y2024readme, 'simple_i2c_controller.h', S.y2024i2c, 'application_processor.c', S.y2024ap)}.
 
-**Flashing.** First install the provided bootloader by dragging it onto the DAPLINK drive (\`insecure.bin\` for the design phase); a flashing blue LED indicates success. After that, put the board in update mode (hold SW1 or the Bootloader Button during reset) and send images through the bootloader: \`ectf_update --infile <img> --port <serial>\`${src('2024 README', S.y2024readme, '2024 bootloader', S.r24boot)}.`,
+**Security requirements (five, summarised).**
+
+- SR1: the AP boots only if all expected Components are present and valid.
+- SR2: Components boot only when commanded by a valid AP that has confirmed integrity.
+- SR3: the Attestation PIN and Replacement Token stay confidential.
+- SR4: Component Attestation Data stays confidential.
+- SR5: integrity and authenticity of post-boot messages${src('2024 security requirements', S.r24sec)}.
+
+The detailed specification also sets time limits: wake within 1 s, attest/list/boot within 3 s, and replace within 5 s${src('2024 detailed specifications', S.r24detail)}.
+
+**Tooling.** The 2024 build runs in a **Nix** shell. Its \`shell.nix\` provides gnumake, Python 3.9, \`gcc-arm-embedded\`, Poetry, minicom and a packaged Analog Devices fork of OpenOCD. **Poetry** then handles the \`ectf_tools\` Python package. The MSDK is pinned to tag \`v2023_06\`.
+
+The build entry points are \`ectf_build_depl\`, \`ectf_build_ap\` and \`ectf_build_comp\`. Build parameters are injected into a generated header, \`ectf_params.h\`${src('shell.nix', S.y2024nix, 'pyproject.toml', S.y2024py)}.
+
+**Flashing.** This takes two stages. First you install the provided bootloader by dragging it onto the DAPLINK drive (\`insecure.bin\` for the design phase). A flashing blue LED indicates success. After that, you put the board in update mode (hold SW1 or the Bootloader Button during reset) and send images through the bootloader: \`ectf_update --infile <img> --port <serial>\`${src('2024 README', S.y2024readme, '2024 bootloader', S.r24boot)}.`,
 
     `## The 2025 system and its tooling
 
-**System.** A **Satellite TV System**. The team's encoder (host Python) encodes frames; the satellite broadcasts them; a TV on the host forwards encoded frames over serial to a **Decoder** — the firmware on the MAX78000 — and gets back decoded frames. Constants in the reference decoder: up to 8 channels, channel 0 is an emergency channel that the reference design always decodes and refuses subscriptions for, frames are 64 bytes, timestamps are 64-bit. Subscriptions carry a device ID, start and end timestamps and a channel. The decoder's commands are: list channels, update subscription, decode frame${src('2025 README', S.y2025readme, 'decoder.c', S.y2025dec)}. The functional requirements add that subscriptions must persist across power loss and that the decoder must keep up with 1,000 64-byte frames per second${src('2025 functional requirements', S.r25func, '2025 detailed specifications', S.r25detail)}.
+**System.** The 2025 design is a **Satellite TV System**. Follow a frame through it. The team's encoder (host Python) encodes frames, and the satellite broadcasts them. A TV on the host forwards the encoded frames over serial to a **Decoder**, which is the firmware on the MAX78000, and gets decoded frames back.
 
-**Security requirements (three, summarised).** SR1: a frame must not be decodable without a Decoder holding a valid, currently active subscription for its channel. SR2: a Decoder decodes only genuine frames from the Satellite System it was provisioned for. SR3: a Decoder decodes only frames with strictly increasing timestamps${src('2025 security requirements', S.r25sec)}. Notice that SR3 is *freshness*, a different property from SR2's authenticity: a recorded genuine frame passes SR2 and must still be refused.
+The reference decoder fixes some constants. There are up to 8 channels. Channel 0 is an emergency channel that the reference design always decodes and refuses subscriptions for. Frames are 64 bytes and timestamps are 64-bit. A subscription carries a device ID, start and end timestamps and a channel. The decoder has three commands: list channels, update subscription and decode frame${src('2025 README', S.y2025readme, 'decoder.c', S.y2025dec)}.
 
-**Tooling.** **Docker**. The decoder's Dockerfile starts from \`ubuntu:24.04\`, installs \`gcc-arm-none-eabi\`, \`gdb-multiarch\` and make, and downloads MSDK tag \`v2024_02\`. Host Python is a plain \`venv\` with \`pip install\`, Python 3.11 or later${src('Dockerfile', S.y2025docker, 'tools pyproject', S.y2025py)}.`,
+The functional requirements add two things: subscriptions must persist across power loss, and the decoder must keep up with 1,000 64-byte frames per second${src('2025 functional requirements', S.r25func, '2025 detailed specifications', S.r25detail)}.
+
+**Security requirements (three, summarised).**
+
+- SR1: a frame must not be decodable without a Decoder holding a valid, currently active subscription for its channel.
+- SR2: a Decoder decodes only genuine frames from the Satellite System it was provisioned for.
+- SR3: a Decoder decodes only frames with strictly increasing timestamps${src('2025 security requirements', S.r25sec)}.
+
+Notice that SR3 is about *freshness*, which is a different property from SR2's authenticity. A recorded genuine frame passes SR2 and must still be refused.
+
+**Tooling.** The 2025 build uses **Docker**. The decoder's Dockerfile starts from \`ubuntu:24.04\`, installs \`gcc-arm-none-eabi\`, \`gdb-multiarch\` and make, and downloads MSDK tag \`v2024_02\`. The host Python is a plain \`venv\` with \`pip install\`, and needs Python 3.11 or later${src('Dockerfile', S.y2025docker, 'tools pyproject', S.y2025py)}.`,
 
     {
       t: 'code',
       lang: 'bash',
       status: 'reviewed',
-      caption: 'eCTF 2025 reference build and flash, as given in the 2025 repository. Not run here.',
+      caption:
+        'The eCTF 2025 reference build and flash, as the 2025 repository gives it. These commands were not run here.',
       code: `# host tools and design package
 python -m venv .venv && . .venv/bin/activate
 pip install ./tools/
@@ -1026,68 +1059,93 @@ python -m ectf25.utils.flash ./build_out/max78000.bin /dev/ttyACM0`,
       explain: [
         {
           lines: '7',
-          md: 'Secrets are generated by the *team’s* Python code and written to a JSON file. Whatever that file contains is what the firmware build and the encoder share, so its design is a security decision.',
+          md: 'The secrets are generated by the *team’s* Python code and written to a JSON file. Whatever that file contains is what the firmware build and the encoder share, so how you design it is a security decision.',
         },
         {
           lines: '11-13',
-          md: 'The container gets three mounts: the source, the secrets, and an output directory. `DECODER_ID` is the per-device identity injected at build time. The build emits `max78000.elf` and `max78000.bin`.',
+          md: 'The container gets three mounts: the source, the secrets and an output directory. `DECODER_ID` is the per-device identity, injected at build time. The build emits `max78000.elf` and `max78000.bin`.',
         },
         {
           lines: '15-16',
-          md: 'The flasher talks to the MITRE bootloader over the serial port at 115200 baud and writes the team region page by page. It only gets an answer if the board is in update mode. The port name is an example; yours will differ.',
+          md: 'The flasher talks to the MITRE bootloader over the serial port at 115200 baud and writes the team region page by page. It only gets an answer if the board is in update mode. The port name here is an example, and yours will differ.',
         },
       ],
     },
 
-    `Source for the commands${src('2025 README', S.y2025readme, 'flash.py', S.y2025flash, '2025 bootloader', S.r25boot)}.
+    `These commands come from the 2025 repository and rules${src('2025 README', S.y2025readme, 'flash.py', S.y2025flash, '2025 bootloader', S.r25boot)}.
 
-**What changed from 2024 to 2025**, all from the two repositories: Nix + Poetry became Docker + pip/venv; MSDK \`v2023_06\` became \`v2024_02\`; \`ectf_*\` console scripts became \`python -m ectf25.*\` modules; a multi-board I2C system became a single board on UART; and a secrets JSON generated by team Python replaced the \`deployment/\` Makefile. The linker layout did not change.`,
+**What changed from 2024 to 2025.** Put the two years side by side, using only the two repositories:
+
+- Nix + Poetry became Docker + pip/venv.
+- MSDK \`v2023_06\` became \`v2024_02\`.
+- The \`ectf_*\` console scripts became \`python -m ectf25.*\` modules.
+- A multi-board I2C system became a single board on UART.
+- A secrets JSON generated by team Python replaced the \`deployment/\` Makefile.
+
+The linker layout did not change.`,
 
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Using whatever MSDK you already have installed',
-      md: `The reference builds pin the SDK: \`v2023_06\` in 2024, \`v2024_02\` in 2025. Building the same source against a different MSDK release can change driver behaviour, startup code or default clock setup. If your image behaves differently from a teammate's, compare the toolchain and SDK versions before you compare the C. The whole purpose of the Nix shell and the Dockerfile is to make that comparison unnecessary — so build inside them.`,
+      md: `The reference builds pin the SDK: \`v2023_06\` in 2024 and \`v2024_02\` in 2025. If you build the same source against a different MSDK release, the driver behaviour, the startup code or the default clock setup can change.
+
+So if your image behaves differently from a teammate's, compare the toolchain and SDK versions before you compare the C. The whole purpose of the Nix shell and the Dockerfile is to make that comparison unnecessary, so build inside them.`,
     },
 
     {
       t: 'callout',
       kind: 'decision',
       title: 'Flash through the bootloader, debug through the probe',
-      md: `There are two ways to put bytes into the MAX78000's flash: the MITRE bootloader over serial, and the on-board debug adapter (drag-and-drop on DAPLINK, or OpenOCD with a debugger). The reference flow uses the bootloader for team images because that is the path the competition infrastructure uses. The debug adapter remains the tool for *understanding* your firmware — the MSDK toolchain includes an OpenOCD build and GDB for this${src('MSDK README', S.msdkReadme)} — but writing the whole flash through it, or mass-erasing with \`erase.act\`, clears the flash that holds the bootloader at \`0x10000000\`, so expect to reinstall it. Whether a debugger may be attached at all in a given phase is a rules question; check that year's rules.`,
+      md: `There are two ways to put bytes into the MAX78000's flash. One is the MITRE bootloader over serial. The other is the on-board debug adapter (drag-and-drop on DAPLINK, or OpenOCD with a debugger).
+
+The reference flow uses the bootloader for team images, because that's the path the competition infrastructure uses.
+
+The debug adapter remains the tool for *understanding* your firmware, and the MSDK toolchain includes an OpenOCD build and GDB for this${src('MSDK README', S.msdkReadme)}. But if you write the whole flash through it, or mass-erase with \`erase.act\`, you clear the flash that holds the bootloader at \`0x10000000\`, so expect to reinstall it.
+
+Whether you may attach a debugger at all in a given phase is a rules question. Check that year's rules.`,
     },
 
     `## Debugging workflow
 
-1. Build inside the pinned environment so the ELF matches what you flash.
-2. Start Analog Devices' fork of OpenOCD (installed with the MSDK; in 2024 packaged by \`shell.nix\`) against the board's DAPLink adapter. The 2025 rules give the command: \`openocd -s scripts/ -f interface/cmsis-dap.cfg -f target/max78000.cfg -c "bindto 0.0.0.0; init"\`, which opens a GDB server on port 3333${src('2025 OpenOCD page', S.r25openocd)}. Upstream OpenOCD is not the documented tool for this part.
-3. Connect GDB (\`arm-none-eabi-gdb\`, or \`gdb-multiarch\` as installed by the 2025 Dockerfile) with the ELF for symbols: \`target remote :3333\`.
-4. Keep a serial terminal on the console UART (115200) open alongside.
-5. Know when this stops working: attack-phase boards carry the secure bootloader, which disables debug. Everything you learn with a debugger, you learn on design-phase boards.
+1. Build inside the pinned environment, so that the ELF matches what you flash.
+2. Start Analog Devices' fork of OpenOCD against the board's DAPLink adapter. (The fork is installed with the MSDK, and in 2024 \`shell.nix\` packages it.) The 2025 rules give the command: \`openocd -s scripts/ -f interface/cmsis-dap.cfg -f target/max78000.cfg -c "bindto 0.0.0.0; init"\`, which opens a GDB server on port 3333${src('2025 OpenOCD page', S.r25openocd)}. Upstream OpenOCD is not the documented tool for this part.
+3. Connect GDB (\`arm-none-eabi-gdb\`, or \`gdb-multiarch\` as the 2025 Dockerfile installs it), giving it the ELF for symbols: \`target remote :3333\`.
+4. Keep a serial terminal open on the console UART (115200) alongside.
+5. Know when this stops working. Attack-phase boards carry the secure bootloader, which disables debug. So everything you learn with a debugger, you learn on design-phase boards.
 
-The RISC-V core is a separate debug target on a separate JTAG port${src('MSDK user guide', S.msdkGuide)}; if your design never starts it, it is not part of your debug session, but it *is* part of your attack-surface inventory.`,
+The RISC-V core is a separate debug target on a separate JTAG port${src('MSDK user guide', S.msdkGuide)}. If your design never starts it, it isn't part of your debug session. It *is* still part of your attack-surface inventory.`,
 
     `## Security capabilities and hardware limits
 
-What the sources establish: the chip has an MPU on the Cortex-M4, an AES engine with dedicated key registers, a TRNG and a CRC unit${src('max78000.h', S.maxHdr)}; the AES driver accepts 128-, 192- and 256-bit keys${src('aes.h', S.maxAes)}; and debug access *can* be disabled, because MITRE's secure bootloader does it on attack boards${src('2025 secure-bootloader removal', S.r25sbl)}. What they do not establish, and you must read before designing around: whether keys in the AES key registers survive reset or can be read back; the TRNG's health tests and throughput; whether flash has read or write protection; and by what mechanism debug is locked. For each, go to the MAX78000 user guide chapter for that peripheral — and remember that a hardware AES engine says nothing about side-channel resistance.
+Start with what the sources establish. The chip has an MPU on the Cortex-M4, an AES engine with dedicated key registers, a TRNG and a CRC unit${src('max78000.h', S.maxHdr)}. The AES driver accepts 128-, 192- and 256-bit keys${src('aes.h', S.maxAes)}. And debug access *can* be disabled, because MITRE's secure bootloader does it on attack boards${src('2025 secure-bootloader removal', S.r25sbl)}.
 
-Limits you can already reason about from verified facts:
+Now what they do not establish. You must read about each of these before you design around it:
 
-- **All flash is internal and uniformly addressed.** There is no separate secure storage visible in the header beyond the AES key registers; anything you store in the team flash region is protected only by whatever access control the chip and bootloader provide.
-- **8 KB flash pages.** Erase granularity is a page, so a single updatable secret costs a whole 8 KB page, and with 28 pages in the team region you cannot scatter many of them.
-- **Two cores, eight shared semaphores.** A second processor that can be started by the first is extra capability and extra attack surface.
-- **A debug adapter on the board.** Physical possession of the board includes a ready-made debug connection unless something disables it.`,
+- whether keys in the AES key registers survive reset, or can be read back;
+- the TRNG's health tests and throughput;
+- whether flash has read or write protection;
+- by what mechanism debug is locked.
+
+For each one, go to the MAX78000 user guide chapter for that peripheral. And remember that having a hardware AES engine says nothing about side-channel resistance.
+
+There are also limits you can already reason about from the verified facts:
+
+- **All flash is internal and uniformly addressed.** The header shows no separate secure storage beyond the AES key registers. Anything you store in the team flash region is protected only by whatever access control the chip and the bootloader provide.
+- **8 KB flash pages.** Flash is erased a page at a time, so a single updatable secret costs you a whole 8 KB page. With 28 pages in the team region, you can't scatter many of them.
+- **Two cores, eight shared semaphores.** A second processor that the first can start is extra capability, and it is extra attack surface too.
+- **A debug adapter on the board.** Whoever physically holds the board also holds a ready-made debug connection, unless something disables it.`,
 
     `## GPIO and peripheral configuration
 
-On the MAX78000 a pin is described by one structure and configured by one call. The LED and button tables below are the ones in the \`FTHR_RevA\` board support package${src('board.c', S.maxBoardC, 'gpio.h', S.maxGpio)}.`,
+Time for some code. On the MAX78000 you describe a pin with one structure and configure it with one call. The LED and button entries below are the ones in the \`FTHR_RevA\` board support package${src('board.c', S.maxBoardC, 'gpio.h', S.maxGpio)}.`,
 
     {
       t: 'code',
       lang: 'c',
       status: 'reviewed',
       caption:
-        'MAX78000FTHR: the red LED (P2.0) and the push-button on P0.2 with the MSDK GPIO driver. Names and fields were checked against gpio.h, uart.h and board.c on the MSDK main branch; the eCTF years pin older tags (v2023_06, v2024_02), so check the same headers at your tag. Not compiled or run here.',
+        'MAX78000FTHR: the red LED (P2.0) and the push-button on P0.2, using the MSDK GPIO driver. The names and fields were checked against gpio.h, uart.h and board.c on the MSDK main branch. The eCTF years pin older tags (v2023_06, v2024_02), so check the same headers at your tag. This code was not compiled or run here.',
       code: String.raw`#include "mxc_device.h"
 #include "gpio.h"
 #include "uart.h"
@@ -1115,46 +1173,54 @@ void board_pins_init(void)
       explain: [
         {
           lines: '5-7',
-          md: 'Port, pin mask, function, pad (pull) setting, I/O supply selection and drive strength — the six fields of `mxc_gpio_cfg_t`. `MXC_GPIO_FUNC_OUT` makes P2.0 a plain output; the `ALT1`–`ALT4` values of the same field hand the pad to a peripheral instead. That one field is this chip’s pin multiplexer.',
+          md: 'These are the six fields of `mxc_gpio_cfg_t`: port, pin mask, function, pad (pull) setting, I/O supply selection and drive strength. `MXC_GPIO_FUNC_OUT` makes P2.0 a plain output. The `ALT1` to `ALT4` values of the same field hand the pad to a peripheral instead, so that one field is this chip’s pin multiplexer.',
         },
         {
           lines: '9-11',
-          md: 'The button input uses the pad’s pull-up, so an open button reads 1 and a pressed one reads 0. `VSSEL` chooses which of the chip’s two I/O supply rails the pad uses: a per-pin electrical decision that has no equivalent on the ESP32 or the MSPM0.',
+          md: 'The button input uses the pad’s pull-up, so an open button reads 1 and a pressed one reads 0. `VSSEL` chooses which of the chip’s two I/O supply rails the pad uses. That is an electrical decision you make per pin, and it has no equivalent on the ESP32 or the MSPM0.',
         },
         {
           lines: '18-20',
-          md: 'The board’s LEDs are **active low**: clearing the output bit drives the pin low and lights the LED. `OutSet` turns it off. Getting this backwards is the commonest first-hour confusion on this board.',
+          md: 'The board’s LEDs are **active low**. Clearing the output bit drives the pin low and lights the LED, and `OutSet` turns it off. Getting this backwards is the commonest first-hour confusion on this board.',
         },
         {
           lines: '23',
-          md: 'The console is UART0 at 115200 baud, clocked here from the 7.3728 MHz IBRO as the BSP does. It reaches your PC through the DAPLink adapter’s serial bridge, not through a USB port on the MAX78000 itself.',
+          md: 'The console is UART0 at 115200 baud, clocked here from the 7.3728 MHz IBRO, as the BSP does it. It reaches your PC through the DAPLink adapter’s serial bridge. There is no USB port on the MAX78000 itself in this path.',
         },
       ],
     },
 
-    `**Communication interfaces as the eCTF designs used them.** 2024: \`MXC_I2C1\` at 100 kHz between the Application Processor (controller) and the Components (peripherals), messages up to 256 bytes — a shared bus that anyone holding the hardware can watch and drive. 2025: UART0 at 115200 baud to the host. The chip also has two more UARTs, a low-power UART, two SPI ports, I2S and a 1-Wire master that neither design uses; unused peripherals still belong on your attack-surface list if their pins are reachable.
+    `**Communication interfaces as the eCTF designs used them.** In 2024 the link was \`MXC_I2C1\` at 100 kHz between the Application Processor (controller) and the Components (peripherals), with messages up to 256 bytes. That is a shared bus, and anyone holding the hardware can watch it and drive it. In 2025 the link was UART0 at 115200 baud to the host.
 
-**Interrupt priorities.** The device header sets \`__NVIC_PRIO_BITS\` to 3, so the Cortex-M4 here has 8 priority levels${src('max78000.h', S.maxHdr)}. Keep the number in mind for lesson 5.`,
+The chip also has two more UARTs, a low-power UART, two SPI ports, I2S and a 1-Wire master that neither design uses. Unused peripherals still belong on your attack-surface list if their pins are reachable.
+
+**Interrupt priorities.** The device header sets \`__NVIC_PRIO_BITS\` to 3. Three bits give 2³ = 8 values, so the Cortex-M4 here has 8 priority levels${src('max78000.h', S.maxHdr)}. Keep that number in mind for lesson 5.`,
 
     {
       t: 'exercise',
       prompt: `Your 2025 decoder firmware has grown. The linker reports the image's flash usage as 232 000 bytes. Using only the layout in this lesson: (a) does it fit in the team FLASH region, and by how many bytes does it fit or overflow? (b) How many whole 8 KB pages does the team region contain? Enter the answer to (b).`,
       hints: [
-        `The team FLASH region has length 0x38000. Convert it to decimal.`,
-        `0x38000 = 3 × 65536 + 8 × 4096 = 196 608 + 32 768.`,
+        `The layout gives the length of the team FLASH region as 0x38000. Start by converting that to decimal.`,
+        `Split the hex number by digit: 0x38000 = 3 × 65536 + 8 × 4096 = 196 608 + 32 768.`,
         `Divide the region length by the page size 0x2000 (8192). Then compare 232 000 with the region length.`,
       ],
-      solution: `(a) \`0x38000\` = 229 376 bytes. 232 000 − 229 376 = 2 624 bytes too large: it does **not** fit. The linker should refuse to place it; if it does not, the flasher — which writes exactly 28 pages — cannot transfer the tail.
+      solution: `(a) First convert the region length: \`0x38000\` = 229 376 bytes. Now compare. 232 000 − 229 376 = 2 624 bytes too large, so the image does **not** fit. The linker should refuse to place it. If it doesn't, the flasher writes exactly 28 pages and can't transfer the tail.
 
-(b) 229 376 / 8 192 = **28** pages, matching \`APP_PAGES = 28\` in the 2025 flasher.
+(b) 229 376 / 8 192 = **28** pages, which matches \`APP_PAGES = 28\` in the 2025 flasher.
 
-Transfer: the RESERVED region above the team region is the same length, but its name tells you it is not yours. Before "fixing" an overflow by enlarging the FLASH region in the linker script, find out from the rules who owns the memory you would be taking.`,
+There's a point here to carry forward. The RESERVED region above the team region is the same length, but its name tells you it isn't yours. Before you "fix" an overflow by enlarging the FLASH region in the linker script, find out from the rules who owns the memory you'd be taking.`,
       answer: { type: 'number', value: 28, tol: 0, unit: 'pages' },
     },
 
-    `## Harder application
+    `## Applying it: mapping secrets and wires in the two systems
 
-In 2024, an Application Processor and two Components were three separate MAX78000 boards on one I2C bus, each with its own DAPLink adapter and its own copy of the bootloader. Draw the system and mark every place a secret could exist (AP flash, each Component's flash, the host's deployment files, RAM at run time) and every wire an attacker with the hardware could reach (I2C, three UARTs, three debug ports). Then do the same for the 2025 single-decoder system. Which system has more trust boundaries, and which of them are created by the *hardware* rather than by the specification? Keep the drawing — the scenarios later in this track use the same technique.`,
+In 2024, an Application Processor and two Components were three separate MAX78000 boards on one I2C bus. Each had its own DAPLink adapter and its own copy of the bootloader.
+
+Draw that system. Mark every place a secret could exist: the AP's flash, each Component's flash, the host's deployment files, and RAM at run time. Then mark every wire an attacker with the hardware could reach: the I2C bus, three UARTs and three debug ports.
+
+Now do the same for the 2025 single-decoder system. Which system has more trust boundaries? And which of those boundaries does the *hardware* create, as opposed to the specification?
+
+Keep the drawing. The scenarios later in this track use the same technique.`,
 
     {
       t: 'refs',
@@ -1186,19 +1252,19 @@ In 2024, an Application Processor and two Components were three separate MAX7800
         {
           t: 'It is linked to run at 0x10000000, but team images must be linked at 0x1000E000',
           ok: true,
-          why: 'The stock script uses flash from its base; the competition layout reserves the first 0xE000 bytes for the bootloader, so the image’s absolute addresses are wrong.',
+          why: 'The stock script uses flash from its base. The competition layout reserves the first 0xE000 bytes for the bootloader, so every absolute address in the image is wrong.',
         },
         {
           t: 'The example uses the FPU, which the bootloader leaves disabled when it starts an image',
-          why: 'Nothing in the sources says the bootloader changes FPU state; look at what differs between the two linker scripts.',
+          why: 'Nothing in the sources says the bootloader changes the FPU state. Look at what differs between the two linker scripts.',
         },
         {
           t: 'Images built inside Docker are big-endian, while the bare board expects little-endian',
-          why: 'Byte order is a property of the target and toolchain configuration, not of building in a container.',
+          why: 'Byte order is set by the target and the toolchain configuration. Building in a container doesn’t change it.',
         },
         {
           t: 'The SRAM base address differs between the stock script and the eCTF script',
-          why: 'Both linker scripts place SRAM at 0x20000000 with the same length; the difference is in flash.',
+          why: 'Both linker scripts place SRAM at 0x20000000 with the same length. The two scripts differ somewhere else.',
         },
       ],
     },
@@ -1209,19 +1275,19 @@ In 2024, an Application Processor and two Components were three separate MAX7800
         {
           t: 'The drive is presented by the on-board MAX32625PICO debug adapter',
           ok: true,
-          why: 'The adapter is a separate microcontroller from the MAX78000; the mass-storage drive, debug connection and serial bridge are all its functions.',
+          why: 'The adapter is a separate microcontroller from the MAX78000. The mass-storage drive, the debug connection and the serial bridge are all its functions.',
         },
         {
           t: 'The drive is the MAX78000’s internal flash, exposed to the host as a small filesystem',
-          why: 'The target’s flash is not a filesystem; files dropped on the drive are interpreted by the adapter, which then programs the target.',
+          why: 'The target’s flash isn’t a filesystem. A file you drop on the drive is interpreted by another device, which then programs the target.',
         },
         {
           t: 'The drive is provided by the MITRE bootloader once it has been installed',
-          why: 'The bootloader communicates over serial; the drive exists even on a blank target because the adapter provides it.',
+          why: 'The bootloader communicates over serial. And the drive exists even on a blank target, so the bootloader can’t be what provides it.',
         },
         {
           t: 'The drive appears only in MAINTENANCE mode, when SW5 is held',
-          why: 'MAINTENANCE mode is the adapter’s own firmware-update mode; normal operation shows DAPLINK.',
+          why: 'MAINTENANCE mode is the firmware-update mode for the debug adapter itself. In normal operation the drive you see is DAPLINK.',
         },
       ],
     },
@@ -1232,19 +1298,19 @@ In 2024, an Application Processor and two Components were three separate MAX7800
         {
           t: 'It is ordinary internal flash; an obscure location adds no protection',
           ok: true,
-          why: 'What matters is whether flash can be read via debug, bootloader or software, and that must be established from the user guide and the rules — not where in the region the bytes sit.',
+          why: 'What matters is whether flash can be read through debug, the bootloader or software, and you have to establish that from the user guide and the rules. Where in the region the bytes sit makes no difference.',
         },
         {
           t: 'The last page of the team region is erased by the bootloader on every boot, so the key would be lost',
-          why: 'Nothing in the sources says any team page is erased at boot; do not invent behaviour for the bootloader.',
+          why: 'Nothing in the sources says any team page is erased at boot. Don’t invent behaviour for the bootloader.',
         },
         {
           t: 'Keys must be stored in the RISC-V core’s private memory, which the Arm core cannot read',
-          why: 'The sources describe no private key storage belonging to the second core.',
+          why: 'The sources don’t describe any private key storage that belongs to the second core.',
         },
         {
           t: 'The AES key registers make it impossible to keep key bytes anywhere in flash',
-          why: 'The key registers are a peripheral you may use; they do not prevent data being written to flash.',
+          why: 'The key registers are a peripheral you may use. They don’t stop data being written to flash.',
         },
       ],
     },
@@ -1255,19 +1321,19 @@ In 2024, an Application Processor and two Components were three separate MAX7800
         {
           t: 'Three boards on a shared I2C bus became one board on a UART to the host',
           ok: true,
-          why: 'The set of devices, the buses between them and who can sit on those buses defines the trust boundaries; that changed completely.',
+          why: 'The trust boundaries are defined by the set of devices, the buses between them and who can sit on those buses. All of that changed completely.',
         },
         {
           t: 'The Nix shell and Poetry environment were replaced by Docker and a plain pip install',
-          why: 'That changes how the build is reproduced, not which parties and channels exist in the deployed system.',
+          why: 'That changes how the build is reproduced. It doesn’t change which parties and channels exist in the deployed system.',
         },
         {
           t: 'The pinned MSDK release moved from tag v2023_06 to tag v2024_02',
-          why: 'An SDK update can fix or introduce bugs, but it does not redefine the system’s assets and adversaries.',
+          why: 'An SDK update can fix bugs or introduce them, but it doesn’t redefine the system’s assets and adversaries.',
         },
         {
           t: 'Host tools were renamed from `ectf_*` console scripts to `python -m ectf25.*` modules',
-          why: 'Invocation syntax is an interface detail for the developer, not a change in what an attacker can reach.',
+          why: 'How you invoke a tool is an interface detail for the developer. It doesn’t change what an attacker can reach.',
         },
       ],
     },
@@ -1278,19 +1344,19 @@ In 2024, an Application Processor and two Components were three separate MAX7800
         {
           t: 'It does not carry over: the MAX78000 driver offers 128/192/256-bit keys, TI’s AESADV only 128 and 256',
           ok: true,
-          why: 'Two blocks both called "AES" differ in supported key sizes. The MSDK header and the TI datasheet each state their own list, and 192 appears in only one.',
+          why: 'Two blocks that are both called "AES" differ in the key sizes they support. The MSDK header and the TI datasheet each state their own list, and 192 appears in only one of them.',
         },
         {
           t: 'It carries over unchanged, because every hardware AES engine implements all three standard key sizes',
-          why: 'The AES standard defines three key sizes; a given hardware block need not implement all of them. Read each vendor’s list.',
+          why: 'The AES standard defines three key sizes, but a given hardware block doesn’t have to implement all of them. Read each vendor’s list.',
         },
         {
           t: 'Neither chip supports AES-192, since low-power microcontrollers only implement the 128-bit variant',
-          why: 'Power class does not determine key size; that is a guess, and the MSDK driver header lists 192.',
+          why: 'A chip’s power class doesn’t determine its key sizes, so that is a guess. The MSDK driver header lists 192.',
         },
         {
           t: 'It cannot be decided, because neither vendor documents key sizes outside the datasheet',
-          why: 'The MAX78000 key sizes are in the public MSDK driver header, and the TI ones are in its datasheet.',
+          why: 'The MAX78000 key sizes are in the public MSDK driver header, and the TI ones are in its datasheet. Both lists are available to you.',
         },
       ],
     },
@@ -1301,19 +1367,19 @@ In 2024, an Application Processor and two Components were three separate MAX7800
         {
           t: 'The link succeeds, but the flasher still transfers only 28 pages of 8192 bytes',
           ok: true,
-          why: 'The last 0x2000 bytes are never written, and that page belongs to another region. A linker script describes where you intend code to go; it grants no ownership.',
+          why: 'The last 0x2000 bytes are never written, and that page belongs to another region anyway. A linker script describes where you intend code to go. It doesn’t give you ownership of the memory.',
         },
         {
           t: 'The flasher adapts automatically, because it reads the region size from the ELF file',
-          why: 'The flasher works from fixed constants and a binary file; it does not derive the region size from your link.',
+          why: 'The flasher works from fixed constants and a binary file. It doesn’t derive the region size from your link.',
         },
         {
           t: 'The linker rejects the script, because a region length must be a power of two',
-          why: 'Region lengths need not be powers of two; the existing length 0x38000 is not one either.',
+          why: 'A region length doesn’t have to be a power of two. The existing length, 0x38000, isn’t one either.',
         },
         {
           t: 'The extra page is taken from the top of SRAM, reducing the space left for the stack',
-          why: 'Flash and SRAM are separate address ranges; enlarging a flash region cannot consume RAM.',
+          why: 'Flash and SRAM are separate address ranges, so enlarging a flash region can’t consume RAM.',
         },
       ],
     },
@@ -1328,15 +1394,15 @@ In 2024, an Application Processor and two Components were three separate MAX7800
         },
         {
           t: 'The DAPLink adapter was put into MAINTENANCE mode when the board was shipped to the team',
-          why: 'MAINTENANCE mode is entered by holding SW5 while plugging in, and it changes the drive name; it is not a property a board ships with.',
+          why: 'You enter MAINTENANCE mode by holding SW5 while plugging in, and it changes the drive name. A board doesn’t ship in that state.',
         },
         {
           t: 'GDB can only attach while the board is in update mode with the blue LED blinking',
-          why: 'Update mode concerns the serial bootloader protocol; on design boards the debug port works in either mode.',
+          why: 'Update mode is about the serial bootloader protocol. On design boards the debug port works in either mode.',
         },
         {
           t: 'The RISC-V core has taken over the debug port, which it shares with the Arm core',
-          why: 'The second core is debugged over a separate JTAG port and does not start unless the Arm core starts it.',
+          why: 'The second core is debugged over a separate JTAG port, and it doesn’t start unless the Arm core starts it.',
         },
       ],
     },

@@ -60,18 +60,22 @@ const relay: Lab = {
     SCENARIO_NOTE,
     `## The system
 
-Relay devices sit in the field and receive new firmware over a serial link. They also talk to each other. The adversary controls the serial link, holds old genuine update files, owns a device from a *different* deployment, and has opened one device of this deployment and read its flash.
+Relay devices sit in the field and receive new firmware over a serial link. They also talk to each other.
+
+The adversary has four things going for them. They control the serial link. They hold old genuine update files. They own a device from a *different* deployment. And they have opened one device of this deployment and read its flash.
 
 ${METHOD}`,
     {
       t: 'callout',
       kind: 'note',
       title: 'How this relates to real eCTF years',
-      md: `In the 2024, 2025 and 2026 example designs, teams did not write the first-stage bootloader: a MITRE-supplied bootloader occupies the start of flash and the team's firmware starts at a fixed address after it. An earlier year (2017) had teams build a secure bootloader, and 2022 a firmware installation routine. This scenario teaches the general technique on a generic model. It does not reproduce any of those systems.`,
+      md: `In the 2024, 2025 and 2026 example designs, teams did not write the first-stage bootloader. A MITRE-supplied bootloader occupies the start of flash, and the team's firmware starts at a fixed address after it. Earlier years were different: in 2017 teams built a secure bootloader, and in 2022 a firmware installation routine.
+
+This scenario teaches the general technique on a generic model. It does not reproduce any of those systems.`,
     },
     `## Interface specification
 
-**Reference update file** (to be replaced by your signed format). All integers are 32-bit little-endian.
+**Reference update file.** This is the format you'll replace with your signed one. All integers are 32-bit little-endian.
 
 | Offset | Size | Field | Meaning in the reference design |
 |---|---|---|---|
@@ -82,14 +86,24 @@ ${METHOD}`,
 | 16 | 4 | crc | CRC-32 (reflected, polynomial 0xEDB88320, as used by zip) of the image bytes |
 | 20 | length | image | the application |
 
-**Device boundary in the host build.** Flash is an array. \`dev_factory(version, image, len)\` is the factory installation of the first image. \`dev_update(file, n)\` is called when an update file of \`n\` bytes has arrived and returns \`UPD_OK\` or \`UPD_REFUSED\` (F7). \`dev_boot()\` is a reset: it returns the version of the image that would start, or 0 if the device stays in its loader. \`dev_test_active_image()\` gives the tests a pointer to the bytes that would execute, so they can check that a *complete* genuine image is there and can alter flash behind the device's back (T-S5-1). \`pkg_make()\` is the packaging tool of F2.
+**Device boundary in the host build.** In the host build, flash is an array, and the device is these functions:
 
-**Power loss.** \`flash_budget\` is the number of flash operations (one erase, or one byte programmed) that still succeed; after that every flash operation is silently lost, which is the state the device would be found in at the next power-up. The harness sets it, calls \`dev_update()\`, restores it and calls \`dev_boot()\`. A real page interrupted mid-write can also hold indeterminate data; the model does not show that, so record it as residual risk.
+- \`dev_factory(version, image, len)\` is the factory installation of the first image.
+- \`dev_update(file, n)\` is called when an update file of \`n\` bytes has arrived. It returns \`UPD_OK\` or \`UPD_REFUSED\` (F7).
+- \`dev_boot()\` is a reset. It returns the version of the image that would start, or 0 if the device stays in its loader.
+- \`dev_test_active_image()\` gives the tests a pointer to the bytes that would execute. The tests use it two ways: to check that a *complete* genuine image is there, and to alter flash behind the device's back (T-S5-1).
+- \`pkg_make()\` is the packaging tool of F2.
 
-**Signatures in the host build.** The reference design needs no key. Yours needs a signature to be created in \`pkg_make()\` and verified in the device part: link a maintained library (on a PC, OpenSSL's EVP interface with \`-lcrypto\`) and do not write the arithmetic yourself. A boolean stand-in is acceptable while you debug the slot logic, but it is not evidence for S1, S3 or S4.`,
+**Power loss.** How do you cut power in a program on a PC? The model uses \`flash_budget\`, the number of flash operations (one erase, or one byte programmed) that still succeed. After the budget runs out, every flash operation is silently lost. That leaves flash in the state the device would be found in at the next power-up.
+
+The harness sets the budget, calls \`dev_update()\`, restores the budget and calls \`dev_boot()\`. One thing the model doesn't show: a real page interrupted mid-write can also hold indeterminate data. Record that as residual risk.
+
+**Signatures in the host build.** The reference design needs no key. Yours needs a signature to be created in \`pkg_make()\` and verified in the device part. Link a maintained library for this (on a PC, OpenSSL's EVP interface with \`-lcrypto\`), and do not write the arithmetic yourself.
+
+A boolean stand-in is acceptable while you debug the slot logic. It is not evidence for S1, S3 or S4.`,
     `## The insecure reference design
 
-Rows marked † describe parts of the reference system that are not in the step 2 listing (the later symmetric-key variant and the device-to-device handshake); review them from the description.
+Rows marked † describe parts of the reference system that aren't in the step 2 listing. Those parts are the later symmetric-key variant and the device-to-device handshake. You review them from the description.
 
 | Aspect of the reference design | Requirement it falls short of | Why, at design level |
 |---|---|---|
@@ -104,21 +118,38 @@ Rows marked † describe parts of the reference system that are not in the step 
 | † Device-to-device "handshake" compares a deployment ID sent in clear | S4 | Identity is asserted, not proven. |`,
     `## Design notes
 
-**Signature, not MAC, for S1 and S4.** The device stores the public half of the release key. Nothing extractable from a device can sign.
+These notes sketch one design that meets the requirements. The decisions inside it are still yours to make and defend.
 
-**What is signed.** One header containing a deployment identifier, the version, the image length and the image hash; the signature covers the whole header. The bootloader verifies the signature, then checks the fields, then hashes the image and compares. Since the hash is inside the signed header, the image is covered.
+### Why a signature and not a MAC, for S1 and S4
 
-**Slots.** Two application areas, A and B, and a small record saying which is active and what the minimum version is. Receive into the inactive slot; verify; update the record as the final step.
+With a MAC, the key that verifies is also the key that creates, so every device would hold something that can authorise an update. A signature splits the two. The device stores only the public half of the release key, and nothing extractable from a device can sign.
 
-**The minimum version.** A counter that only moves forward. Decide where it lives and when it is raised: raising it before the new image has proven it can boot risks a device that refuses both its images.
+### What is signed
 
-**Device-to-device trust (F5, S4).** Each device gets its own key pair at build time and a statement binding its device ID and public key, signed by a deployment key that exists only in the build system. A peer verifies the statement with the deployment public key, then requires a signature over a fresh nonce from the device key. Opening one device yields that device's private key and nothing that speaks for another.`,
+There is one header. It contains a deployment identifier, the version, the image length and the image hash, and the signature covers the whole header.
+
+The bootloader verifies the signature, then checks the fields, then hashes the image and compares. The image itself isn't signed directly, but its hash sits inside the signed header, so the image is covered.
+
+### Slots
+
+There are two application areas, A and B, and a small record that says which one is active and what the minimum version is. The device receives into the inactive slot, verifies, and updates the record as the final step.
+
+### The minimum version
+
+This is a counter that only moves forward. Decide where it lives and when it is raised. The timing matters: if you raise it before the new image has proven it can boot, you risk a device that refuses both its images.
+
+### Device-to-device trust (F5, S4)
+
+Each device gets its own key pair at build time. It also gets a statement that binds its device ID to its public key, signed by a deployment key that exists only in the build system.
+
+A peer checks this in two steps. It verifies the statement with the deployment public key. Then it requires a signature, made with the device key, over a fresh nonce.
+
+So what does opening one device give the adversary? That device's private key, and nothing that speaks for another.`,
   ],
   diagram: [
     {
       t: 'ascii',
-      caption:
-        "A generic flash layout and update file for this exercise. Addresses and sizes are yours to choose; this is not any real chip's layout.",
+      caption: `A generic flash layout and update file for this exercise. The addresses and sizes are yours to choose. This is not any real chip's layout.`,
       text: `FLASH (generic model)                         UPDATE FILE
 ┌───────────────────────────┐              ┌────────────────────────────────┐
 │ BOOTLOADER  (never updated)│              │ header (signed):               │
@@ -142,55 +173,64 @@ Rows marked † describe parts of the reference system that are not in the step 
       name: 'secure-boot-chain',
       props: { platform: 'generic' },
       title: 'The chain you are designing',
-      caption:
-        'Use this model while you design: tamper with a stage, swap a key, present an older version, and note at which stage each must be caught.',
+      caption: `Keep this model open while you design. Tamper with a stage, swap a key, present an older version, and note the stage at which each one must be caught.`,
     },
   ],
   steps: [
     {
       title: 'Requirements, assumptions and the trace',
-      md: `Tabulate the requirements. Then write the **trace** of the reference design: a numbered list from "first byte of the update arrives" to "first instruction of the new image executes", with, at each step, what has been checked so far and what has been modified so far. Every step where "modified" runs ahead of "checked" is a finding.`,
+      md: `Start by putting the requirements in a table, as in the earlier scenarios.
+
+Then write the **trace** of the reference design. A trace is a numbered list that runs from "first byte of the update arrives" to "first instruction of the new image executes". At each step, write down two things: what has been checked so far, and what has been modified so far.
+
+Now compare the two columns. Every step where "modified" runs ahead of "checked" is a finding, because the device has changed itself on the strength of data it hasn't verified.`,
     },
     refStep(
       'relay_ref',
       RELAY_REF,
       RELAY_REF_OUT,
-      `The reference loader, its packaging tool and a model of flash are 70 lines of C. Use it to check the trace you wrote in step 1: put a \`printf\` after each flash operation if you want to watch "modified" run ahead of "checked".`,
+      `The reference loader, its packaging tool and a model of flash are 70 lines of C. Use the listing to check the trace you wrote in step 1. If you want to watch "modified" run ahead of "checked", put a \`printf\` after each flash operation.`,
     ),
     {
       title: 'Review the reference design',
-      md: `Use the simulations to see three of the reference design's classes concretely: a rollback accepted by an updater, what an update image reveals when inspected, and a header length that passes a wrapping check. Write each as a finding with defence and verification test.`,
+      md: `The simulations let you see three of the reference design's weakness classes concretely:
+
+1. a rollback that an updater accepts,
+2. what an update image reveals when you inspect it,
+3. a header length that passes a check because the arithmetic wraps.
+
+Write each one as a finding, with its defence and its verification test.`,
       blocks: [
         {
           t: 'widget',
           name: 'vuln-device',
           props: { device: 'rollback-updater' },
           title: 'A simulated updater with the reference version logic',
-          caption:
-            'Intentionally vulnerable simulation. Which requirement, and which negative test would have caught it?',
+          caption: `This simulation is vulnerable on purpose. Which requirement does it break, and which negative test would have caught it?`,
         },
         {
           t: 'widget',
           name: 'firmware-inspector',
           props: { image: 'updater' },
           title: 'Inspect an update image',
-          caption:
-            'A synthetic image bundled with the course. List the fields a device would have to believe, and anything present that S4 says no device should hold.',
+          caption: `This is a synthetic image bundled with the course. List the fields a device would have to believe, and anything in it that S4 says no device should hold.`,
         },
         {
           t: 'widget',
           name: 'integer-overflow',
           props: { challenge: 'length-check' },
           title: 'A length check that can wrap',
-          caption: 'Relate this to the header length field and S6, then write the check in a form that cannot wrap.',
+          caption: `Relate this to the header's length field and to S6. Then write the check in a form that can't wrap.`,
         },
       ],
     },
     {
       title: 'Design the image format and verification order',
-      md: `Specify the header byte by byte, with fixed sizes and byte order. Then write the bootloader's verification order and justify it:
+      md: `Specify the header byte by byte, with fixed sizes and a stated byte order.
 
-1. Header length and magic (cheap, no trust involved).
+Then write the order in which the bootloader verifies things, and justify it. The order matters because each check may only read what earlier checks have made trustworthy. Here it is:
+
+1. Header length and magic. These are cheap, and no trust is involved.
 2. **Signature over the header.** Nothing in the header is believed before this.
 3. Deployment ID equals mine (S3).
 4. Version strictly greater than the stored minimum (S2). No flag field exists.
@@ -204,14 +244,13 @@ Try signing and tampering in the tool below to see which changes a signature det
           name: 'crypto-lab',
           props: { tab: 'sign' },
           title: 'ECDSA sign, verify, tamper',
-          caption:
-            'Real WebCrypto ECDSA P-256 on data you type. Change one character of the signed text and verify again.',
+          caption: `This is real WebCrypto ECDSA P-256, run on data you type. Change one character of the signed text and verify again.`,
         },
       ],
     },
     {
       title: 'Implement the acceptance decision',
-      md: `The decision function receives the header and the result of the signature verification. Fix the reference logic.`,
+      md: `Now turn that order into code. The decision function receives the header and the result of the signature verification, and it returns one code that says accept or why not. Fix the reference logic so that it follows the order you wrote down.`,
       blocks: [
         {
           t: 'widget',
@@ -235,51 +274,80 @@ Fix \`update_decision()\`. Do not change \`main\`.`,
               },
             ],
             hints: [
-              'Which check must come first, so that no later check reads a field nobody has vouched for?',
-              'The fifth header sets the force flag. S2 says no flag overrides the version rule: the right amount of code handling that flag is none.',
-              '"Not greater than the highest accepted version" includes equal. And bound the length on both sides: zero, and the slot size.',
+              'Think about which check has to come first, so that no later check reads a field nobody has vouched for.',
+              'The fifth header sets the force flag. S2 says no flag overrides the version rule, so the right amount of code handling that flag is none at all.',
+              '"Not greater than the highest accepted version" includes equal, so refuse an equal version too. Then bound the length on both sides: refuse zero, and refuse anything above the slot size.',
             ],
-            explain: `The order is the design: signature, target, version, length. The force flag is not checked and rejected; it is ignored, because a path that does not exist cannot be reached. On a device, \`sig_ok\` comes from a library verification call whose return value is compared against its one success value. This program was also compiled and run with gcc on a host.`,
+            explain: `The order of the checks is the design: signature, target, version, length.
+
+Look at how the force flag is handled. The code doesn't check it and reject it. It ignores the flag entirely, because a path that doesn't exist can't be reached.
+
+On a device, \`sig_ok\` comes from a library verification call, and you compare that call's return value against its one success value. This program was also compiled and run with gcc on a host.`,
           },
-          caption:
-            "Runs in the app's C interpreter. The signature verification itself is represented by its boolean result.",
+          caption: `This runs in the app's C interpreter. The signature verification itself is represented by its boolean result.`,
         },
       ],
     },
     {
       title: 'Design the boot record and power-loss behaviour',
-      md: `Specify the boot record (active slot, minimum version, its own integrity check) and store two copies so that a write interrupted by power loss leaves one valid copy. Then write the update sequence as numbered steps and, after each step, answer: *if power is lost here, what does the next boot do?* Every answer must be "boots a verified image".
+      md: `The decision is right. Now make sure the device can't be caught half-way through acting on it.
 
-Decide when the minimum version is raised, and defend the decision in the S2 argument. Raising it only after the new image has started and confirmed itself protects against a signed-but-broken release; state what an adversary could do in the window before confirmation, if anything.`,
+Specify the boot record: the active slot, the minimum version, and the record's own integrity check. Store two copies of it. Then a write that's interrupted by power loss still leaves one valid copy.
+
+Next, write the update sequence as numbered steps. After each step, answer this question: *if power is lost here, what does the next boot do?* Every answer must be "boots a verified image".
+
+Last, decide when the minimum version is raised, and defend that decision in your S2 argument. If you raise it only after the new image has started and confirmed itself, you're protected against a release that is signed but broken. State what an adversary could do in the window before confirmation, if anything.`,
     },
     {
       title: 'Design provisioning and the device-to-device handshake',
-      md: `Write the secrets step and the per-device build step as lists of inputs and outputs. For every key: who generates it, from what randomness, where the private half is stored, and which devices hold the public half. Check the result against S4 by listing what the opened device contains and what each item allows.
+      md: `Write the secrets step and the per-device build step as lists of inputs and outputs.
 
-Then specify the F5 handshake: each side sends its identity statement and a fresh nonce; each verifies the other's statement with the deployment public key and requires a signature, made with the device key, over both nonces and both device IDs.`,
+For every key, answer four questions: who generates it, from what randomness, where the private half is stored, and which devices hold the public half.
+
+Then check the result against S4. List what the opened device contains, and what each item allows its holder to do.
+
+After that, specify the F5 handshake. Each side sends its identity statement and a fresh nonce. Each side verifies the other's statement with the deployment public key. And each side requires a signature, made with the device key, over both nonces and both device IDs.`,
     },
     {
       title: 'Build the host tooling and tests; optional hardware observation',
-      md: `Replace the device part of \`relay_ref.c\` with your design (two slots, the two-copy boot record, verification in \`dev_update()\` and again in \`dev_boot()\`) and \`pkg_make()\` with your signed format, keeping the function names so the harness links. Work until every harness line prints PASS under the sanitizer build. Then add the tests the harness lists at its end, and extend T-F4 into a loop that sets \`flash_budget\` to **every** value from 0 up to the number of operations a complete update needs: after each interrupted update a complete image must still run. That loop is the power-loss table of step 6, executed.
+      md: `Replace the device part of \`relay_ref.c\` with your design. That's two slots, the two-copy boot record, and verification in \`dev_update()\` and again in \`dev_boot()\`. Replace \`pkg_make()\` with your signed format. Keep the function names so the harness links.
 
-If you prefer a separate packaging tool (Python with a maintained cryptography library is suitable), have it write the same files and feed them to the harness. Generate the negative-test files with the tool: flipped bit, wrong key, older version, other deployment, oversized length.
+Work until every harness line prints PASS under the sanitizer build. Then add the tests the harness lists at its end.
 
-**Optional, on an ESP32 you own:** the vendor's SDK already implements signed application images, rollback protection and two-slot updates. Reading how it does so, and running its update examples *without* enabling secure boot, is a useful comparison with your design. Do not enable Secure Boot or flash encryption on a board you want to reuse freely: both burn eFuses and are permanent. The available schemes depend on the chip and its revision (see the security section).`,
+One test needs more than adding. Extend T-F4 into a loop that sets \`flash_budget\` to **every** value from 0 up to the number of operations a complete update needs. After each interrupted update, a complete image must still run. That loop is the power-loss table of step 6, executed.
+
+### If you'd like a separate packaging tool
+
+Python with a maintained cryptography library is suitable. Have the tool write the same files and feed them to the harness. Generate the negative-test files with the tool as well: flipped bit, wrong key, older version, other deployment, oversized length.
+
+### Optional, on an ESP32 you own
+
+The vendor's SDK already implements signed application images, rollback protection and two-slot updates. Reading how it does that, and running its update examples *without* enabling secure boot, gives you a useful comparison with your own design.
+
+Do not enable Secure Boot or flash encryption on a board you want to reuse freely. Both burn eFuses and are permanent. Which schemes are available depends on the chip and its revision (see the security section).`,
     },
   ],
   walkthrough: `## What the important lines do
 
-**\`if (!sig_ok) return UPD_BAD_SIG;\`** comes first. Until it has passed, the header is bytes of unknown origin. Reading \`h->version\` before this line would let unauthenticated data steer the control flow.
+These are the lines of the decision function from the C lab, in the order they run, followed by what happens around the function on a device.
 
-**\`h->device_id != my_id\`** compares a signed field with a constant stored in the bootloader's own region. An image that is authentic but meant for someone else is refused here; that is S3.
+**\`if (!sig_ok) return UPD_BAD_SIG;\`** comes first. Until it has passed, the header is bytes of unknown origin. If the code read \`h->version\` before this line, unauthenticated data would be steering the control flow.
+
+**\`h->device_id != my_id\`** compares a signed field with a constant stored in the bootloader's own region. An image can be authentic and still be meant for someone else. This is where it gets refused, and that's S3.
 
 **\`h->version <= min_version\`** uses the stored minimum, which lives in the boot record that only the bootloader writes. Equality is refused. Nothing in the header can alter this comparison, and the flags field is never read.
 
-**\`h->length == 0 || h->length > SLOT_SIZE\`** compares the field directly against a constant. There is no addition or multiplication before the comparison, so nothing can wrap.
+**\`h->length == 0 || h->length > SLOT_SIZE\`** compares the field directly against a constant. There's no addition or multiplication before the comparison, so nothing can wrap.
 
-**On the device**, receiving into the inactive slot means the flash write itself is the only effect of unverified data, and it is confined to an area that is never executed until verified. At boot the same verification runs again over the active slot, so a change made to flash after installation is caught before any of it executes.`,
+**On the device**, the image is received into the inactive slot. That means the flash write itself is the only effect unverified data can have, and it's confined to an area that is never executed until verified.
+
+At boot, the same verification runs again over the active slot. So a change made to flash after installation is caught before any of it executes.`,
   testing: [
-    `Generate every negative-test file with your own packaging tool. The harness in step 2 automates T-F3, T-F4 (one interruption point), T-F6, T-S1-1, T-S1-4, T-S2-1, T-S2-2, a forced-rollback test, T-S5-1 and T-S6-1/2; note that it does not accept "the device reports version 2" as proof, it also compares the bytes that would execute with the genuine image.
+    `Generate every negative-test file with your own packaging tool.
+
+The harness in step 2 automates T-F3, T-F4 (one interruption point), T-F6, T-S1-1, T-S1-4, T-S2-1, T-S2-2, a forced-rollback test, T-S5-1 and T-S6-1/2.
+
+Note what the harness counts as proof. It doesn't accept "the device reports version 2" by itself. It also compares the bytes that would execute with the genuine image.
 
 | ID | Requirement | Test | You should see |
 |---|---|---|---|
@@ -302,70 +370,70 @@ If you prefer a separate packaging tool (Python with a maintained cryptography l
     {
       t: 'callout',
       kind: 'sim',
-      md: `Without hardware, T-F4 and T-S5-1 are run against a host model in which flash is an array and "power loss" is stopping the update function at a chosen step. That verifies your sequence logic. It does not verify flash behaviour on a real chip, where a write interrupted part-way can leave a page in an indeterminate state; your two-copy boot record is designed for exactly that case and needs hardware testing to confirm.`,
+      md: `Without hardware, you run T-F4 and T-S5-1 against a host model. In that model, flash is an array, and "power loss" means stopping the update function at a chosen step. That verifies your sequence logic.
+
+It doesn't verify flash behaviour on a real chip, where a write interrupted part-way can leave a page in an indeterminate state. Your two-copy boot record is designed for exactly that case, and it needs hardware testing to confirm.`,
     },
   ],
   troubleshooting: [
     {
-      symptom: 'A valid update is refused with a signature error',
-      cause:
-        'Packaging tool and device disagree on the exact bytes signed: field order, padding in a C struct, byte order, or signature encoding.',
-      fix: 'Serialise the header explicitly byte by byte on both sides rather than signing a struct in memory; compare hex dumps; agree on raw versus DER signature encoding.',
+      symptom: `A valid update is refused with a signature error`,
+      cause: `The packaging tool and the device disagree on the exact bytes that were signed. The usual suspects are field order, padding in a C struct, byte order, and signature encoding.`,
+      fix: `Serialise the header explicitly, byte by byte, on both sides. Don't sign a struct as it sits in memory. Compare hex dumps, and agree on raw versus DER signature encoding.`,
     },
     {
-      symptom: 'After a successful update the device refuses to boot either slot',
-      cause:
-        'The minimum version was raised before the new image was confirmed, and the new image fails verification or crashes.',
-      fix: 'Raise the minimum version only after the new image is verified and confirmed; keep the old slot valid until then.',
+      symptom: `After a successful update, the device refuses to boot either slot`,
+      cause: `The minimum version was raised before the new image was confirmed, and the new image then fails verification or crashes. The old image is now below the minimum, so neither one is acceptable.`,
+      fix: `Raise the minimum version only after the new image is verified and confirmed. Keep the old slot valid until then.`,
     },
     {
-      symptom: 'Boot takes noticeably longer after adding verification at every boot',
-      cause: 'Hashing the whole image and verifying a signature on a small core.',
-      fix: 'Measure it. Hardware hash acceleration, if the chip has it, helps; do not remove the check. State the boot-time cost in the design.',
+      symptom: `Boot takes noticeably longer after you add verification at every boot`,
+      cause: `The device is hashing the whole image and verifying a signature, and on a small core that takes time.`,
+      fix: `Measure it. Hardware hash acceleration helps, if the chip has it. Do not remove the check. State the boot-time cost in the design.`,
     },
     {
-      symptom: 'The device image contains the release private key',
-      cause: 'The secrets file is included wholesale into a generated header.',
-      fix: 'Generate per-device headers containing only what that device needs; add the image search as an automated test.',
+      symptom: `The device image contains the release private key`,
+      cause: `The whole secrets file is being included in a generated header, so everything in it ends up in the image.`,
+      fix: `Generate per-device headers that contain only what that device needs. Then add the image search as an automated test.`,
     },
   ],
-  challenge: `Add **confidentiality** of the image in transit (a requirement S7 that you write) without weakening S4: the image must be unreadable to someone holding the update file, yet opening one device must not expose a key that decrypts updates for all other devices *and* must still allow one update file per release, not one per device. Decide whether both are achievable together, and if not, which requirement you would ask to have clarified. No solution is given.`,
+  challenge: `Add **confidentiality** of the image in transit, as a requirement S7 that you write, without weakening S4.
+
+Three things are wanted at once. The image must be unreadable to someone holding the update file. Opening one device must not expose a key that decrypts updates for all other devices. *And* there must still be one update file per release, not one per device.
+
+Decide whether all of these are achievable together. If they aren't, say which requirement you would ask to have clarified. No solution is given.`,
   rubric: [
     {
       criterion: 'Trace and review of the reference design',
       points: 20,
-      evidence:
-        'Step-by-step trace with checked/modified columns; one finding per FAIL line of the reference harness (CRC, force flag, non-strict version, erase-before-verify, unbounded length, install-only check) plus the two † rows; each names the failing test ID.',
+      evidence: `Your step-by-step trace with its checked and modified columns. One finding for each FAIL line of the reference harness (CRC, force flag, non-strict version, erase-before-verify, unbounded length, install-only check), plus the two † rows. Each finding names the failing test ID.`,
     },
     {
       criterion: 'Image format and verification order',
       points: 20,
       evidence:
-        'Header table with offset, size and byte order of every field and the exact byte range signed; ordered checks with justification; C lab passed (`01233441`).',
+        'A header table that gives the offset, size and byte order of every field, and the exact byte range that is signed. Your ordered list of checks, with the justification for the order. The C lab passed (`01233441`).',
     },
     {
       criterion: 'Anti-rollback and power-loss design (S2, F4)',
       points: 20,
-      evidence:
-        'Boot record layout; per-step power-loss table; harness PASS for T-S2-1, T-S2-2, the forced-rollback test and T-S2-3; log of the T-F4 loop over every flash_budget value with a complete image running after each.',
+      evidence: `The boot record layout and your per-step power-loss table. Harness PASS for T-S2-1, T-S2-2, the forced-rollback test and T-S2-3. The log of your T-F4 loop over every flash_budget value, with a complete image running after each one.`,
     },
     {
       criterion: 'Provisioning and device-to-device trust (S3, S4)',
       points: 20,
       evidence:
-        'Key inventory (who generates, where stored, which devices hold which half); handshake message table; PASS for T-S3-1 and T-S4-2; `strings`/hex search of a device image showing no private release or deployment key.',
+        'A key inventory (who generates each key, where it is stored, which devices hold which half) and a handshake message table. PASS for T-S3-1 and T-S4-2. A `strings`/hex search of a device image that shows no private release key and no private deployment key.',
     },
     {
       criterion: 'Verify before use, every boot; bounded parsing (S5, S6)',
       points: 10,
-      evidence:
-        'Harness PASS for T-S5-1 and T-S6-1/2 including length 0xFFFFFFFF; run of random and truncated files under -fsanitize=address,undefined ending without a report.',
+      evidence: `Harness PASS for T-S5-1 and T-S6-1/2, including length 0xFFFFFFFF. Also your run of random and truncated files under -fsanitize=address,undefined, ending without a sanitizer report.`,
     },
     {
       criterion: 'Security arguments and residual risk',
       points: 10,
-      evidence:
-        'Six-part argument per requirement; honest statement about what the first boot stage and the hardware are relied on for.',
+      evidence: `A six-part argument for each requirement, and an honest statement of what your design relies on the first boot stage and the hardware for.`,
     },
   ],
   quiz: [
@@ -375,16 +443,16 @@ If you prefer a separate packaging tool (Python with a maintained cryptography l
       choices: [
         {
           t: 'It is too short: a CRC-64 would give enough bits to be secure.',
-          why: 'Length is not the issue. Consider who is able to compute a valid check value for a modified image.',
+          why: `Length isn't the issue. Ask yourself who is able to compute a valid check value for a modified image.`,
         },
         {
           t: 'It involves no secret, so anyone can compute a correct CRC for any image they like.',
           ok: true,
-          why: 'A CRC protects against accidental corruption. Authenticity needs something only the legitimate producer can create.',
+          why: `A CRC protects against accidental corruption, and that's all it was built for. Authenticity needs something only the legitimate producer can create.`,
         },
         {
           t: 'It is too slow to compute over a 128 KiB image on a small microcontroller.',
-          why: 'CRCs are among the cheapest checks available and are often hardware-accelerated.',
+          why: `Speed isn't the problem. CRCs are among the cheapest checks available, and they're often hardware-accelerated.`,
         },
       ],
     },
@@ -394,16 +462,16 @@ If you prefer a separate packaging tool (Python with a maintained cryptography l
       choices: [
         {
           t: 'Keep it, but require the flag to be inside the signed header so nobody can add it.',
-          why: 'Then every correctly signed old image with the flag set is a rollback. S2 says nothing overrides the version rule.',
+          why: `Then every correctly signed old image that has the flag set is a rollback waiting to be used. S2 says nothing overrides the version rule.`,
         },
         {
           t: 'Keep it, but honour it only after a secret factory command has been sent.',
-          why: 'A secret command is a leftover debug feature with a credential in the image; it remains reachable.',
+          why: `A secret command is a leftover debug feature, and its credential sits in the image. The override is still reachable.`,
         },
         {
           t: 'Remove it; the factory installs the first image by the normal path.',
           ok: true,
-          why: 'A path that does not exist cannot be misused, and the first installation needs no exception to the version rule.',
+          why: `A path that doesn't exist can't be misused. And the first installation doesn't need an exception to the version rule in the first place.`,
         },
       ],
     },
@@ -414,15 +482,15 @@ If you prefer a separate packaging tool (Python with a maintained cryptography l
         {
           t: 'Use whichever copy of the record passes its own integrity check, and verify the slot it names.',
           ok: true,
-          why: 'One copy is always intact. Whichever it is points at an image that then passes verification: the old one or the new one.',
+          why: `One copy is always intact. Whichever copy that is, it points at an image that then passes verification, either the old one or the new one.`,
         },
         {
           t: 'Assume the update completed, since the image was already verified, and boot the new slot.',
-          why: 'The record may not have been written. Acting on an assumption instead of on verified state is what the design is meant to avoid.',
+          why: `The record may not have been written. Acting on an assumption, when you could act on verified state, is the thing this design exists to avoid.`,
         },
         {
           t: 'Erase both slots and wait for a new update, since the state is unknown.',
-          why: 'That converts a harmless interruption into a device with no firmware, violating F4.',
+          why: `That turns a harmless interruption into a device with no firmware, which violates F4.`,
         },
       ],
     },
@@ -432,16 +500,16 @@ If you prefer a separate packaging tool (Python with a maintained cryptography l
       choices: [
         {
           t: 'Because device IDs are secret values that never appear on the link.',
-          why: 'Device IDs are sent in the handshake and are not secret.',
+          why: `Device IDs are sent in the handshake, so they aren't secret and can't be what stops the adversary.`,
         },
         {
           t: 'Because only the deployment key can bind an ID to a key, and no device holds it.',
           ok: true,
-          why: "The identity statement binds an ID to a public key; without the deployment key a new binding cannot be made, and without device 2's private key its existing binding cannot be used.",
+          why: `The identity statement binds an ID to a public key. Without the deployment key, the adversary can't make a new binding. Without device 2's private key, they can't use its existing one.`,
         },
         {
           t: 'Because the handshake is encrypted, so the adversary cannot read what device 2 would send.',
-          why: 'Encryption hides content; impersonation is prevented by what must be signed, not by secrecy of the exchange.',
+          why: `Encryption hides content. What prevents impersonation is the thing each side must sign, and keeping the exchange secret doesn't add that.`,
         },
       ],
     },
@@ -451,16 +519,16 @@ If you prefer a separate packaging tool (Python with a maintained cryptography l
       choices: [
         {
           t: 'Version, length, signature.',
-          why: 'The first two checks read fields that nobody has yet vouched for, so unauthenticated data drives the logic.',
+          why: `The first two checks read fields that nobody has vouched for yet. That lets unauthenticated data drive the logic.`,
         },
         {
           t: 'Signature, then target, version and length.',
           ok: true,
-          why: 'After the signature verifies, every other field is known to come from the release system and can be evaluated.',
+          why: `Once the signature verifies, you know every other field came from the release system, so it's safe to evaluate them.`,
         },
         {
           t: 'Length, then copy the image, then signature.',
-          why: 'Copying on the strength of an unverified length is the memory-safety weakness S6 names.',
+          why: `This copies on the strength of a length nobody has verified. That's the memory-safety weakness S6 names.`,
         },
       ],
     },
@@ -472,15 +540,14 @@ const fieldbus: Lab = {
   title: 'Scenario 4: Fieldbus, protected communication between nodes',
   kind: 'Scenario',
   minutes: 360,
-  summary:
-    'A controller, two sensor nodes and an actuator on one shared bus, with sensitive readings on the wire and in flash.',
+  summary: `A controller, two sensor nodes and an actuator share one bus. The readings are sensitive, and you have to protect them both on the wire and in flash.`,
   skills: ['ectf-sc-review-reference', 'ectf-sc-protected-comms', 'ectf-sc-evidence'],
   requires: ['protocols', 'rtos', 'firmware-eng', 'security'],
   objectives: [
-    'Review a multi-node bus protocol for spoofing, replay, redirection, reflection and parsing defects.',
-    'Design an AEAD-protected frame with a nonce that cannot repeat, including across resets.',
-    'Design pairwise keys so that one opened node does not expose the others.',
-    'Protect a stored log so that it is confidential, tamper-evident and cannot be silently rolled back.',
+    `Review a multi-node bus protocol, looking for spoofing, replay, redirection, reflection and parsing defects.`,
+    `Design an AEAD-protected frame whose nonce can't repeat, and that includes across resets.`,
+    `Design pairwise keys, so that one opened node doesn't expose the others.`,
+    `Protect a stored log so that it's confidential and tamper-evident, and can't be silently rolled back.`,
   ],
   hardware: [
     'None required: frame handling, key design and tests run in the app and on a PC.',
@@ -514,16 +581,22 @@ const fieldbus: Lab = {
     SCENARIO_NOTE,
     `## The system
 
-Four devices share two wires. The adversary can attach to the bus, observe everything, inject frames, and has opened one sensor node and read its flash. They cannot read the controller's flash (record this assumption). A shared bus can always be jammed by anything attached to it, so availability against a bus-level attacker is **not** a requirement here; say so in your residual risks rather than implying otherwise.
+Four devices share two wires, so anything attached to those wires sees every frame.
 
-The multi-board I2C arrangement resembles the general shape of the 2024 eCTF example system (one application processor as I2C controller, components as peripherals). This scenario is an original exercise on that generic shape and reproduces neither that system nor its requirements.
+The adversary can attach to the bus, observe everything and inject frames. They have also opened one sensor node and read its flash. They can't read the controller's flash, and you should record that as an assumption.
+
+One thing is deliberately left out of the requirements. A shared bus can always be jammed by anything attached to it, so availability against a bus-level attacker is **not** a requirement here. Say so in your residual risks. Don't let your report imply otherwise.
+
+The multi-board I2C arrangement resembles the general shape of the 2024 eCTF example system (one application processor as I2C controller, components as peripherals). This scenario is an original exercise on that generic shape. It reproduces neither that system nor its requirements.
 
 ${METHOD}`,
     `## Interface specification
 
-**Reference frame** (to be replaced): \`src(1) dst(1) len(1) payload(len) crc(1)\`, where \`crc\` is CRC-8 with polynomial 0x07 and initial value 0 over the first \`3 + len\` bytes, and \`len\` is at most 64. A poll request carries the one-byte payload \`R\`; a sensor answers with its reading; the actuator answers a command with the one-byte payload \`A\`.
+**Reference frame** (to be replaced). The layout is \`src(1) dst(1) len(1) payload(len) crc(1)\`. The \`crc\` is CRC-8 with polynomial 0x07 and initial value 0, computed over the first \`3 + len\` bytes, and \`len\` is at most 64.
 
-**Device boundary in the host build.** One frame in, at most one frame out.
+Three kinds of frame use this layout. A poll request carries the one-byte payload \`R\`. A sensor answers with its reading. The actuator answers a command with the one-byte payload \`A\`.
+
+**Device boundary in the host build.** The rule is one frame in, at most one frame out.
 
 | Function | Contract |
 |---|---|
@@ -533,10 +606,16 @@ ${METHOD}`,
 | \`ctrl_rx(c, frame, n)\` | The controller received a reply. Returns 1 if accepted (the reading is stored and logged), 0 if dropped. |
 | \`ctrl_log_read(c, i, out)\` | Log record \`i\` as the console would print it after login; \`-1\` if the record is empty or fails its integrity check. \`c.flash\` is the log's flash, which the tests may inspect and alter. |
 
-The harness always passes frames in a 300-byte zero-filled buffer, so a device that believes an over-long length field reads defined bytes. The PIN login of F5 is scenario 1's mechanism and is not repeated in this harness. \`fixup()\` in the harness is "everything a party without keys can recompute after editing a frame": the CRC in the reference design, and nothing at all in yours.`,
+Three details of the harness are worth knowing before you read it.
+
+First, it always passes frames in a 300-byte zero-filled buffer. So a device that believes an over-long length field reads defined bytes, and the test gives the same result every time.
+
+Second, the PIN login of F5 is scenario 1's mechanism, and this harness doesn't repeat it.
+
+Third, there's a function called \`fixup()\`. It stands for "everything a party without keys can recompute after editing a frame". In the reference design that's the CRC. In yours it's nothing at all.`,
     `## The insecure reference design
 
-Rows marked † describe parts of the reference system that are not in the step 2 listing; review them from the description.
+Rows marked † describe parts of the reference system that aren't in the step 2 listing. You review those from the description.
 
 | Aspect of the reference design | Requirement it falls short of | Why, at design level |
 |---|---|---|
@@ -550,19 +629,39 @@ Rows marked † describe parts of the reference system that are not in the step 
 | † The actuator's handler runs in interrupt context and parses the frame there | S6 (supporting), F4 | Unbounded work on attacker-controlled input at the highest priority. |`,
     `## Design notes
 
-**Keys.** Pairwise: \`k_n = KDF(deployment_secret, "bus" || node_id)\`, computed by the build system. Node \`n\` is built with \`k_n\`; the controller is built with all three (F6: a replacement node with the same ID gets the same \`k_n\`, which raises a question you must answer in step 4). The deployment secret itself is in no image. Derive separate subkeys per direction.
+These notes outline one design. Several of the choices in it are left open for you.
 
-**Frame.** A header in clear (source, destination, counter, length), authenticated as associated data; payload encrypted; a 16-byte tag.
+### Keys
 
-**Nonce.** Built from direction and counter, never transmitted separately, never random. The hard part is the reset: a counter in RAM restarts at zero under the same key. Either persist it (flash wear at one frame per second needs arithmetic), or establish a fresh session key at every start-up using a nonce from each side, and count within the session.
+The keys are pairwise: one per node, shared between that node and the controller. The build system computes \`k_n = KDF(deployment_secret, "bus" || node_id)\`. Node \`n\` is built with \`k_n\`, and the controller is built with all three.
 
-**Storage.** One AEAD record per reading, with the record's sequence number and slot index as associated data, under a storage key distinct from any bus key. A monotonic "latest sequence number" kept separately detects a log that has been rolled back or truncated.`,
+Notice what F6 does to this. A replacement node with the same ID gets the same \`k_n\`, which raises a question you must answer in step 4.
+
+The deployment secret itself is in no image. Derive separate subkeys per direction.
+
+### Frame
+
+The frame has three parts. A header in clear (source, destination, counter, length) is authenticated as associated data. The payload is encrypted. A 16-byte tag follows.
+
+### Nonce
+
+The nonce is built from the direction and the counter. It's never transmitted separately, and it's never random.
+
+The hard part is the reset. A counter held in RAM restarts at zero, and it does so under the same key, which is exactly the repeat you have to prevent. You have two ways out:
+
+- Persist the counter. Flash wear at one frame per second needs arithmetic before you commit to this.
+- Establish a fresh session key at every start-up, using a nonce from each side, and count within the session.
+
+### Storage
+
+Use one AEAD record per reading, with the record's sequence number and slot index as associated data, under a storage key that is distinct from any bus key.
+
+Keep a monotonic "latest sequence number" separately. That's what detects a log that has been rolled back or truncated.`,
   ],
   diagram: [
     {
       t: 'ascii',
-      caption:
-        'Bus topology and the protected frame. Optional I2C wiring between ESP32 boards you own: choose SDA and SCL pins that are free on your boards (check the pinout; avoid strapping pins).',
+      caption: `The bus topology and the protected frame. This is also the optional I2C wiring between ESP32 boards you own. Choose SDA and SCL pins that are free on your boards: check the pinout, and avoid strapping pins.`,
       text: `                3.3 V
                  │   │
                [Rp] [Rp]            one pull-up pair for the whole bus
@@ -584,78 +683,90 @@ Rows marked † describe parts of the reference system that are not in the step 
       name: 'i2c-visualizer',
       props: { device: 'eeprom' },
       title: 'What an observer of the bus sees',
-      caption:
-        "A reminder of what is on the wires: every address and data byte is visible to anything attached. This is the adversary's view assumed by S2.",
+      caption: `A reminder of what's on the wires. Every address and every data byte is visible to anything attached to the bus. This is the adversary's view that S2 assumes.`,
     },
   ],
   steps: [
     {
       title: 'Requirements, assumptions and threat model',
-      md: `Tabulate the requirements with verification methods. Record the assumptions: bus fully observable and injectable; one sensor node extracted; controller flash not readable; jamming out of scope. List assets per device and the entry points: the bus (every frame type, both directions), the controller console, each device's flash.`,
+      md: `Put the requirements in a table, with a verification method for each.
+
+Record the four assumptions:
+
+- the bus is fully observable and injectable,
+- one sensor node has been extracted,
+- the controller's flash is not readable,
+- jamming is out of scope.
+
+Then list the assets for each device, and the entry points. The entry points are the bus (every frame type, in both directions), the controller console, and each device's flash.`,
     },
     refStep(
       'fieldbus_ref',
       FIELDBUS_REF,
       FIELDBUS_REF_OUT,
-      `The reference controller and nodes are 60 lines of C. The reading used by the tests is the text \`21.5C;humidity=40\`; two tests simply search for its first bytes on the bus and in the controller's flash.`,
+      `The reference controller and nodes are 60 lines of C. The reading the tests use is the text \`21.5C;humidity=40\`. Two of the tests do nothing more than search for its first bytes, one on the bus and one in the controller's flash.`,
     ),
     {
       title: 'Review the reference design: frames',
-      md: `Take one reference frame and ask the four protocol questions (replay, redirect, reflect, re-type), then walk the memory-safety class over the receive path. Use the simulations to examine a frame with a trusted length field and a check value that involves no key.`,
+      md: `Take one reference frame and ask the four protocol questions about it: can it be replayed, redirected, reflected or re-typed?
+
+Then walk the memory-safety class over the receive path. The simulations below let you examine a frame whose length field is trusted, and a check value that involves no key.`,
       blocks: [
         {
           t: 'widget',
           name: 'packet-explorer',
           props: { challenge: 'find-length-bug' },
           title: 'A frame whose length field is believed',
-          caption:
-            'Find the inconsistency a receiver must reject, and write the three length checks your parser will perform.',
+          caption: `Find the inconsistency that a receiver must reject. Then write down the three length checks your parser will perform.`,
         },
         {
           t: 'widget',
           name: 'stack-smash',
           props: { mitigation: 'bounds' },
           title: 'The receive buffer with and without a bounds check',
-          caption:
-            'Simulated stack. Switch the mitigation off to see the reference behaviour, then on; note the boundary tests that verify it.',
+          caption: `This is a simulated stack. Switch the mitigation off to see the reference behaviour, then switch it on. Note the boundary tests that verify it.`,
         },
         {
           t: 'widget',
           name: 'replay-attack',
           props: { defence: 'counter' },
           title: 'A frame accepted twice',
-          caption:
-            'Simulated link. Relate the counter defence to S3 and to the nonce construction you are about to design.',
+          caption: `This is a simulated link. Relate the counter defence to S3, and to the nonce construction you're about to design.`,
         },
       ],
     },
     {
       title: 'Review the reference design: the "encrypted" revision and storage',
-      md: `The later revision of the reference design adds encryption with a fixed IV and no authentication. Use the AEAD tool to see what a repeated nonce reveals and what a missing tag permits. Then review the stored log against S4: what can someone who can write flash do to a clear-text, append-only log?`,
+      md: `The later revision of the reference design adds encryption, which sounds like progress. But it uses a fixed IV and no authentication.
+
+Use the AEAD tool to see what each of those costs: what a repeated nonce reveals, and what a missing tag permits.
+
+Then review the stored log against S4. The question to answer is this: what can someone who can write flash do to a clear-text, append-only log?`,
       blocks: [
         {
           t: 'widget',
           name: 'crypto-lab',
           props: { tab: 'aead' },
           title: 'Nonce reuse and missing authentication',
-          caption:
-            'Real WebCrypto AES-GCM on data you type. Encrypt two messages under one nonce and compare; then alter a ciphertext and decrypt.',
+          caption: `This is real WebCrypto AES-GCM, run on data you type. Encrypt two messages under one nonce and compare them. Then alter a ciphertext and decrypt it.`,
         },
       ],
     },
     {
       title: 'Design keys, sessions and the frame',
-      md: `Write the specification:
+      md: `You've seen what's wrong. Now write the specification for what replaces it. It has five parts:
 
 - **Key inventory**: for each device, exactly which keys it holds. Check it against S5 by listing what the extracted node holds.
-- **Replacement (F6)**: a replacement node with the same ID has the same \`k_n\` as the node it replaces, including a stolen one. Decide what the deployment does about that (for example a per-node generation number in the derivation, at the cost of rebuilding the controller) and write the trade-off down; if you keep F6 as stated, list the consequence as residual risk.
-- **Session establishment**: at start-up, and whenever a counter is about to run out, controller and node exchange fresh nonces and derive per-direction session keys from \`k_n\` and both nonces. Say what a node does on receiving a frame for a session it does not know.
-- **Frame**: fields, sizes, byte order; associated data; nonce layout.
-- **Receive order**: length checks; destination is me; source is a peer I have a session with; tag verifies; counter strictly greater than last accepted for that peer and direction; then update the counter and act.`,
+- **Replacement (F6)**: a replacement node with the same ID has the same \`k_n\` as the node it replaces, and that includes a stolen one. Decide what the deployment does about that. One example is a per-node generation number in the derivation, at the cost of rebuilding the controller. Write the trade-off down. If you keep F6 as stated, list the consequence as residual risk.
+- **Session establishment**: at start-up, and whenever a counter is about to run out, the controller and the node exchange fresh nonces. They derive per-direction session keys from \`k_n\` and both nonces. Say what a node does when it receives a frame for a session it doesn't know.
+- **Frame**: the fields, their sizes and byte order, the associated data, and the nonce layout.
+- **Receive order**: the length checks come first. Then: the destination is me. The source is a peer I have a session with. The tag verifies. The counter is strictly greater than the last one accepted for that peer and direction. Only then does the receiver update the counter and act.`,
     },
     {
       title: 'Implement the frame parser and nonce construction',
-      md: `This is the code at the trust boundary, for the protected frame of the design notes. Read it, compile it on your PC, and extend its tests. It parses a frame without trusting the length field and builds a nonce in which the two directions can never collide. You should see exactly this output:
+      md: `This is the code at the trust boundary, written for the protected frame of the design notes. Read it, compile it on your PC, and extend its tests.
+
+It does two jobs. It parses a frame without trusting the length field, and it builds a nonce in which the two directions can never collide. You should see exactly this output:
 
 \`\`\`
 exact      0
@@ -667,39 +778,55 @@ tiny       -1
 nonces differ by direction: 1
 \`\`\`
 
-Compare it line by line with the reference \`node_rx()\` from step 2: which of the three length checks does the reference have, and in which order relative to the copy?`,
+Now compare it line by line with the reference \`node_rx()\` from step 2. Which of the three length checks does the reference have? And where do they come relative to the copy, before it or after it?`,
       code: FRAME_C,
       lang: 'c',
       status: 'host-tested',
     },
     {
       title: 'Implement the protected exchange',
-      md: `Replace the device part of \`fieldbus_ref.c\` with your design, built around \`parse_frame()\` and \`build_nonce()\`, keeping the function names and contracts of the interface specification. Call a library AEAD (on a PC, OpenSSL's EVP interface offers AES-GCM and ChaCha20-Poly1305; link with \`-lcrypto\`). Empty the body of \`fixup()\`, since in your design a party without keys can recompute nothing. Work until every harness line prints PASS under the sanitizer build, then add the tests listed at the end of the harness; for the reset tests, add a \`node_reset()\` and \`ctrl_reset()\` that clear exactly what a power cycle would clear.
+      md: `Replace the device part of \`fieldbus_ref.c\` with your design, built around \`parse_frame()\` and \`build_nonce()\`. Keep the function names and contracts of the interface specification.
 
-On boards you own, the same files sit on top of the I2C driver. Keep the interrupt handler minimal: store bytes into a bounded buffer and wake a task; parse and verify in the task. Measure the time for a full exchange against F4, since AEAD on a small core is not free, and record the measurement method.`,
+Call a library AEAD. On a PC, OpenSSL's EVP interface offers AES-GCM and ChaCha20-Poly1305, and you link with \`-lcrypto\`.
+
+Empty the body of \`fixup()\`. In your design, a party without keys can recompute nothing, so there's nothing for it to do.
+
+Work until every harness line prints PASS under the sanitizer build. Then add the tests listed at the end of the harness. For the reset tests, add a \`node_reset()\` and a \`ctrl_reset()\` that clear exactly what a power cycle would clear.
+
+### On boards you own
+
+The same files sit on top of the I2C driver. Keep the interrupt handler minimal: it stores bytes into a bounded buffer and wakes a task. The parsing and verifying happen in the task.
+
+Measure the time for a full exchange against F4, because AEAD on a small core is not free. Record how you measured it.`,
     },
     {
       title: 'Design and test protected storage; write the report',
-      md: `Specify the log record: sequence number, slot index, AEAD ciphertext of the reading, tag; storage key derived separately; the latest sequence number kept in a location updated last. Write the power-loss table for appending a record. Then run the full test plan and write findings, arguments and residual risks.`,
+      md: `The bus is protected. The last piece is the log in the controller's flash.
+
+Specify the log record: the sequence number, the slot index, the AEAD ciphertext of the reading, and the tag. The storage key is derived separately. The latest sequence number is kept in a location that is updated last.
+
+Write the power-loss table for appending a record. Then run the full test plan, and write the findings, arguments and residual risks.`,
     },
   ],
   walkthrough: `## What the important lines do
 
-**\`if (n < HDR_LEN + TAG_LEN) return -1;\`** A frame shorter than a header plus a tag cannot be valid. This check runs before \`buf[6]\` is read, so the read of the length byte is itself in bounds.
+This follows the parser listing from step 6. The first three lines are the three length checks, and their order is what keeps every read in bounds.
 
-**\`if (len > MAX_PAYLOAD) return -1;\`** bounds the field against the largest payload the specification allows, before it is used in any arithmetic.
+**\`if (n < HDR_LEN + TAG_LEN) return -1;\`** A frame shorter than a header plus a tag can't be valid. This check runs before \`buf[6]\` is read, so the read of the length byte is itself in bounds.
 
-**\`if (n != (size_t)HDR_LEN + len + TAG_LEN) return -1;\`** The number of bytes actually received must equal what the header implies. Shorter means a truncated frame; longer means trailing bytes nobody accounted for. The sum cannot wrap: \`len\` is at most 64 and the arithmetic is done in \`size_t\`.
+**\`if (len > MAX_PAYLOAD) return -1;\`** bounds the field against the largest payload the specification allows, before it's used in any arithmetic.
 
-**The counter is assembled byte by byte** with shifts. No pointer is cast to \`uint32_t *\`, so there is no alignment fault on cores that require aligned access and no dependence on the host's byte order.
+**\`if (n != (size_t)HDR_LEN + len + TAG_LEN) return -1;\`** The number of bytes actually received must equal what the header implies. Shorter means a truncated frame. Longer means trailing bytes nobody accounted for. The sum can't wrap, because \`len\` is at most 64 and the arithmetic is done in \`size_t\`.
 
-**\`f->payload\` and \`f->tag\` point into the receive buffer.** Nothing is copied, so there is no second buffer whose size could be wrong. The parser returns these pointers only after all three length checks have passed.
+**The counter is assembled byte by byte**, with shifts. No pointer is cast to \`uint32_t *\`. That avoids two problems: an alignment fault on cores that require aligned access, and a dependence on the host's byte order.
 
-**\`build_nonce\`** places source and destination in the nonce. A frame from controller to node 1 and a frame from node 1 to controller with the same counter value produce different nonces, so the two directions never collide even if they share a key. The program's last output line checks this.
+**\`f->payload\` and \`f->tag\` point into the receive buffer.** Nothing is copied, so there's no second buffer whose size could be wrong. The parser returns these pointers only after all three length checks have passed.
+
+**\`build_nonce\`** places the source and destination in the nonce. Take a frame from the controller to node 1, and a frame from node 1 to the controller, with the same counter value. They produce different nonces, so the two directions never collide even if they share a key. The program's last output line checks this.
 
 **What the parser does not do** is decide authenticity. It establishes only that the bytes have the shape of a frame. The fields it returns are still claims until the AEAD tag verifies.`,
   testing: [
-    `The harness in step 2 automates T-F2, T-F3, T-F5, T-S1-1, T-S1-2, T-S2-1 (two forms), T-S3-1, T-S3-2, T-S3-3, T-S4-1, T-S4-2 and T-S6-1 on single exchanges; the table is the full plan.
+    `The harness in step 2 automates T-F2, T-F3, T-F5, T-S1-1, T-S1-2, T-S2-1 (two forms), T-S3-1, T-S3-2, T-S3-3, T-S4-1, T-S4-2 and T-S6-1, each on a single exchange. The table below is the full plan, so the rows the harness doesn't cover are yours to add.
 
 | ID | Requirement | Test | You should see |
 |---|---|---|---|
@@ -724,65 +851,63 @@ On boards you own, the same files sit on top of the I2C driver. Keep the interru
     {
       t: 'callout',
       kind: 'sim',
-      md: `The parser's listed output (exact frame accepted; truncated, trailing, over-long and tiny inputs rejected; nonces differ by direction) was produced by compiling and running the code with gcc on a host. The timing requirement F4 and anything about bus electrical behaviour can only be checked on hardware.`,
+      md: `The parser's listed output was produced by compiling and running the code with gcc on a host. That output shows the exact frame accepted, the truncated, trailing, over-long and tiny inputs rejected, and nonces that differ by direction.
+
+The timing requirement F4, and anything about the bus's electrical behaviour, can only be checked on hardware.`,
     },
   ],
   troubleshooting: [
     {
-      symptom: 'Nodes stop accepting frames after one of them resets',
-      cause:
-        'The reset device restarted its counter while the peer kept the old one; or it restarted under the same key, which the peer correctly refuses.',
-      fix: 'Trigger session establishment on start-up and when a peer reports an unknown session; never restart a counter under an existing key.',
+      symptom: `Nodes stop accepting frames after one of them resets`,
+      cause: `There are two possibilities. The device that reset restarted its counter while the peer kept the old one. Or it restarted under the same key, and the peer is correctly refusing that.`,
+      fix: `Trigger session establishment on start-up, and again when a peer reports an unknown session. Never restart a counter under an existing key.`,
     },
     {
-      symptom: 'Every frame fails tag verification',
-      cause:
-        'Associated data or nonce assembled differently on the two sides (byte order of the counter, field order).',
-      fix: 'Dump associated data, nonce and key identifier as hex on both ends in a debug build and compare.',
+      symptom: `Every frame fails tag verification`,
+      cause: `The two sides assemble the associated data or the nonce differently. Check the byte order of the counter and the order of the fields.`,
+      fix: `In a debug build, dump the associated data, the nonce and the key identifier as hex on both ends, and compare them.`,
     },
     {
-      symptom: 'Exchanges exceed 100 ms',
-      cause:
-        'Software AEAD on a small core, or parsing and cryptography done inside the interrupt handler blocking other work.',
-      fix: 'Measure each stage; move work to a task; use the hardware AES engine through the vendor SDK if the chip has one.',
+      symptom: `Exchanges exceed 100 ms`,
+      cause: `Either the AEAD is running in software on a small core, or the parsing and cryptography are being done inside the interrupt handler, where they block other work.`,
+      fix: `Measure each stage so you know where the time goes. Move the work to a task. If the chip has a hardware AES engine, use it through the vendor SDK.`,
     },
     {
-      symptom: 'I2C bus reads all ones or hangs',
-      cause: 'Missing pull-up resistors, no common ground, or two devices configured as controller.',
-      fix: 'Fit one pull-up pair to 3.3 V, join grounds, and confirm exactly one controller; check with a logic analyser.',
+      symptom: `I2C bus reads all ones or hangs`,
+      cause: `One of three things: missing pull-up resistors, no common ground, or two devices configured as controller.`,
+      fix: `Fit one pull-up pair to 3.3 V, join the grounds, and confirm there is exactly one controller. Check the result with a logic analyser.`,
     },
   ],
-  challenge: `Remove the assumption that the controller's flash cannot be read. The controller holds every node key, so today its extraction exposes the whole bus. Propose a redesign that limits what extraction of the controller yields about *past* traffic (the term to research is forward secrecy), estimate its cost in time per session on a small microcontroller, and state which requirement you would add to the specification to demand it. No solution is given.`,
+  challenge: `Remove the assumption that the controller's flash can't be read. The controller holds every node key, so today its extraction exposes the whole bus.
+
+Propose a redesign that limits what extraction of the controller yields about *past* traffic. The term to research is **forward secrecy**.
+
+Then estimate what your redesign costs in time per session on a small microcontroller, and state which requirement you would add to the specification to demand it. No solution is given.`,
   rubric: [
     {
       criterion: 'Review of the reference design',
       points: 20,
-      evidence:
-        'One finding per FAIL line of the reference harness (unkeyed check, no deployment binding, clear payload, replay, re-addressing, reflection, trusted length, clear and unprotected log) plus the two † rows; each names the failing test ID.',
+      evidence: `One finding for each FAIL line of the reference harness (unkeyed check, no deployment binding, clear payload, replay, re-addressing, reflection, trusted length, clear and unprotected log), plus the two † rows. Each finding names the failing test ID.`,
     },
     {
       criterion: 'Key and session design (S5, nonce uniqueness)',
       points: 20,
-      evidence:
-        'Key inventory per device; session establishment specification; written argument that no (key, nonce) pair can repeat, including across resets.',
+      evidence: `A key inventory for each device, and your session establishment specification. Also a written argument that no (key, nonce) pair can repeat, and that this holds across resets too.`,
     },
     {
       criterion: 'Frame protection (S1, S2, S3)',
       points: 20,
-      evidence:
-        'Frame table with every field, size and byte order, the associated-data bytes and the nonce layout; harness PASS for all T-S1, T-S2 and T-S3 lines with fixup() empty.',
+      evidence: `A frame table that gives every field, its size and byte order, the associated-data bytes and the nonce layout. Harness PASS for all the T-S1, T-S2 and T-S3 lines, with fixup() empty.`,
     },
     {
       criterion: 'Boundary code (S6)',
       points: 15,
-      evidence:
-        'Harness PASS for T-S6-1 at len 64, 65, 66 and 255; log of one million random and mutated frames under -fsanitize=address,undefined with no report and unchanged counters.',
+      evidence: `Harness PASS for T-S6-1 at len 64, 65, 66 and 255. Also the log of your run of one million random and mutated frames under -fsanitize=address,undefined, with no sanitizer report and with the counters unchanged.`,
     },
     {
       criterion: 'Protected storage (S4)',
       points: 15,
-      evidence:
-        'Record layout with its associated data; power-loss table for an append; harness PASS for T-S4-1, T-S4-2 and your added T-S4-3 (older record substituted, record moved).',
+      evidence: `The record layout with its associated data, and the power-loss table for an append. Harness PASS for T-S4-1 and T-S4-2, and for the T-S4-3 test you added (older record substituted, record moved).`,
     },
     {
       criterion: 'Security arguments and residual risk',

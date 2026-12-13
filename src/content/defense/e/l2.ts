@@ -26,8 +26,7 @@ export default {
   id: 'def-e-integrity-monitoring',
   title: 'Detecting unauthorised firmware changes and anomalous behaviour',
   minutes: 55,
-  summary:
-    `How you find out that a device has been changed: integrity checks at boot and at run time, how measured boot differs from verified boot, what remote attestation proves and what the verifier must already know, the fleet-level signals that reveal a changed device, and the limits of a checker that lives beside the thing it checks.`,
+  summary: `How you find out that a device has been changed: integrity checks at boot and at run time, how measured boot differs from verified boot, what remote attestation proves and what the verifier must already know, the fleet-level signals that reveal a changed device, and the limits of a checker that lives beside the thing it checks.`,
   skills: ['def-e-measured-boot', 'def-e-attestation-concept', 'def-e-fleet-signals', 'def-e-self-check-limits'],
   blocks: [
     `## Why prevention needs detection alongside it
@@ -184,8 +183,7 @@ The diagram below puts the pieces in order.`,
           |
           v
    Relying party: grant, restrict or quarantine`,
-      caption:
-        `Attestation at concept level, using the role names of RFC 9334. Message formats, key hierarchies and token encodings are defined in the TCG and IETF documents in the references, and they aren't reproduced here.`,
+      caption: `Attestation at concept level, using the role names of RFC 9334. Message formats, key hierarchies and token encodings are defined in the TCG and IETF documents in the references, and they aren't reproduced here.`,
     },
     {
       t: 'callout',

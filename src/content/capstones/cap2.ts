@@ -237,7 +237,7 @@ These counters are what turn "it seems flaky" into a number you can put in a tes
     },
   ],
   testing: [
-    `Run each of these tests and record what you see. The first two check the link when nothing goes wrong. The rest break something on purpose.
+    `Run each of these tests and record what you see. The first two check the link when nothing goes wrong. Most of the others break something on purpose.
 
 | Test | Procedure | You should see |
 |---|---|---|
@@ -298,15 +298,15 @@ Then add a third node, and decide how addressing and bus access work. State whic
         {
           t: 'Acknowledge it again without executing it',
           ok: true,
-          why: 'Correct: the sender needs the ACK to move on, and executing again would break exactly-once delivery.',
+          why: `Correct. The sender needs the ACK before it can move on, and executing the command a second time would break exactly-once delivery.`,
         },
         {
           t: 'Ignore it silently because it is a duplicate',
-          why: 'Without an acknowledgement the sender keeps retrying and finally reports a failure for a command that actually ran.',
+          why: `Think about what the sender sees. With no acknowledgement it keeps retrying, and in the end it reports a failure for a command that actually ran.`,
         },
         {
           t: 'Execute it again and acknowledge',
-          why: 'That runs the command twice, which is harmless for "read status" and wrong for "advance motor one step".',
+          why: `That runs the command twice. For "read status" that's harmless. For "advance motor one step" it's wrong.`,
         },
       ],
     },
@@ -317,15 +317,15 @@ Then add a third node, and decide how addressing and bus access work. State whic
         {
           t: 'About 5.6 ms',
           ok: true,
-          why: 'Correct: 64 bytes × 10 bit times = 640 bits, and 640 / 115200 s ≈ 5.6 ms.',
+          why: `Correct. Each byte takes 10 bit times, so 64 bytes × 10 bit times = 640 bits, and 640 / 115200 s ≈ 5.6 ms.`,
         },
         {
           t: 'About 0.56 ms',
-          why: 'This forgets one factor of ten; each byte costs a start bit, eight data bits and a stop bit.',
+          why: `This loses a factor of ten somewhere. Remember that each byte costs a start bit, eight data bits and a stop bit.`,
         },
         {
           t: 'About 4.4 ms',
-          why: 'This counts only the eight data bits per byte and leaves out the start and stop bits.',
+          why: `This counts only the eight data bits in each byte. It leaves out the start bit and the stop bit.`,
         },
       ],
     },
@@ -337,15 +337,15 @@ Then add a third node, and decide how addressing and bus access work. State whic
         {
           t: 'LEN is used before it is checked against the buffer size, so a bad frame overflows the buffer',
           ok: true,
-          why: 'Correct: the length byte comes from the wire and can be up to 255; it must be bounded before any copy.',
+          why: `Correct. The length byte comes from the wire and can be anything up to 255, so you have to bound it before any copy.`,
         },
         {
           t: `The CRC is computed over the input, but it is the copy in \`buf\` that gets handled, so the two can differ`,
-          why: 'Either location gives the same result; the fault is that the copy happens with an unvalidated length.',
+          why: `The bytes are the same in either place, so that isn't where the fault is. Look at what the copy trusts before anything has been validated.`,
         },
         {
           t: `memcpy is unsafe in protocol code; a byte-by-byte loop would have stopped at the end of the frame`,
-          why: 'memcpy is fine when the length has been validated; the function is not the problem.',
+          why: `There's nothing wrong with memcpy once the length has been validated. The function isn't the problem here.`,
         },
       ],
     },
@@ -356,15 +356,15 @@ Then add a third node, and decide how addressing and bus access work. State whic
         {
           t: `It uses no secret, so anyone who alters a frame can compute a matching CRC`,
           ok: true,
-          why: 'Correct: integrity against an adversary needs a keyed MAC or a signature.',
+          why: `Correct. To keep integrity against an adversary you need a keyed MAC or a signature, something the attacker can't compute.`,
         },
         {
           t: `A 16-bit CRC misses a large share of single-bit errors, and an attacker needs only one`,
-          why: 'CRCs are very good at accidental errors, including every single-bit error; the weakness is the absence of a key.',
+          why: `CRCs are very good at catching accidental errors, and they catch every single-bit error. Their weakness against an attacker lies elsewhere.`,
         },
         {
           t: `16 bits is too few to resist guessing; a 32-bit CRC would be secure`,
-          why: 'A longer CRC is still computable by anyone, so width does not add authentication.',
+          why: `Anyone can still compute a longer CRC, so making it wider doesn't add authentication.`,
         },
       ],
     },
@@ -375,64 +375,66 @@ Then add a third node, and decide how addressing and bus access work. State whic
         {
           t: `Two nodes built from the same code share the same misreading of the specification, so they agree even when both are wrong`,
           ok: true,
-          why: 'Correct: interoperability testing finds ambiguities and assumptions that self-testing cannot.',
+          why: `Correct. Interoperability testing finds the ambiguities and assumptions that testing against yourself can't find.`,
         },
         {
           t: `A second implementation doubles the amount of traffic, so rare bit errors show up sooner`,
-          why: `Traffic volume does not depend on who wrote the peer. Think about what two separate readings of one document can disagree on.`,
+          why: `How much traffic there is doesn't depend on who wrote the peer. Think about what two separate readings of one document can disagree on.`,
         },
         {
           t: `Passing against an independent node shows the protocol is robust, so fault injection is no longer needed`,
-          why: 'Fault tests are still required; interoperability and robustness are separate properties.',
+          why: `You still need the fault tests. Interoperability and robustness are separate properties, and passing one tells you nothing about the other.`,
         },
       ],
     },
   ],
   requirements: {
     functional: [
-      'FR-1: at least two nodes exchange commands, responses and one unsolicited event type.',
-      'FR-2: every frame carries a sequence number and a CRC covering header and payload.',
-      'FR-3: a frame failing length or CRC checks is discarded and counted, and never acted on.',
-      'FR-4: each command is executed exactly once or reported to the sender as failed after a bounded number of retries.',
-      'FR-5: the receiver resynchronises after arbitrary garbage within one maximum frame time plus the inter-byte timeout.',
+      'FR-1: at least two nodes exchange commands, responses and one type of unsolicited event.',
+      'FR-2: every frame carries a sequence number and a CRC that covers the header and the payload.',
+      'FR-3: a frame that fails the length check or the CRC check is discarded and counted, and is never acted on.',
+      'FR-4: each command is either executed exactly once or reported to the sender as failed after a bounded number of retries.',
+      'FR-5: after arbitrary garbage, the receiver resynchronises within one maximum frame time plus the inter-byte timeout.',
       'FR-6: each node exposes its error counters through the protocol.',
-      'FR-7: a peer reset is detected or recovered from within a time you state; no node hangs.',
+      'FR-7: a peer reset is detected or recovered from within a time that you state, and no node hangs.',
     ],
   },
   rubric: [
     {
       criterion: 'Protocol specification',
       points: 20,
-      evidence: 'Document with frame layout, CRC parameters and test vector, state diagrams, timeout arithmetic.',
+      evidence:
+        'Your specification document, with the frame layout, the CRC parameters and a test vector, state diagrams, and the timeout arithmetic.',
     },
     {
       criterion: 'Host unit tests',
       points: 15,
       evidence:
-        'Test source and output covering encode/decode, streaming parser with garbage, duplicate and loss cases.',
+        'Your test source and its output, covering encode/decode, the streaming parser fed with garbage, and the duplicate and loss cases.',
     },
     {
       criterion: 'Two-board operation',
       points: 20,
       evidence:
-        'Logic-analyser capture (or a byte dump from a serial tap) of one frame per type, annotated against the specification; counters from both nodes after the 10 000-command run.',
+        'A logic-analyser capture (or a byte dump from a serial tap) of one frame of each type, annotated against the specification, plus the counters from both nodes after the 10 000-command run.',
     },
     {
       criterion: 'Robustness',
       points: 20,
-      evidence: 'Counter values before and after each fault test; exactly-once evidence from the remote counter.',
+      evidence:
+        'The counter values before and after each fault test, and your exactly-once evidence from the remote counter.',
     },
     {
       criterion: 'Interoperability',
       points: 10,
       evidence:
-        'Results against an independent implementation, or a written list of specification ambiguities you found and fixed.',
+        'Your results against an independent implementation, or a written list of the ambiguities in the specification that you found and fixed.',
     },
     {
       criterion: 'Code quality',
       points: 15,
       evidence:
-        'The command line that compiles the link layer on a host with no board headers, and its output; file and line of every check that bounds a length before it is used; the body of each ISR, showing no blocking call.',
+        'Three things: the command line that compiles the link layer on a host with no board headers, with its output; the file and line of every check that bounds a length before it is used; and the body of each ISR, showing that it makes no blocking call.',
     },
   ],
 };

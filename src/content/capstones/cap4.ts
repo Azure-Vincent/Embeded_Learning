@@ -5,15 +5,15 @@ const lab: Lab = {
   kind: 'Capstone',
   minutes: 660,
   summary:
-    'Add authenticated firmware updates, verified data and protected configuration to a device you own, then write the tests that prove each defence works.',
+    'You add authenticated firmware updates, verified data and protected configuration to a device you own, and then you write the tests that prove each defence works.',
   skills: ['cap-method', 'cap-secure-update', 'cap-verify-defence'],
   requires: ['security', 'firmware-eng'],
   objectives: [
-    'Write security requirements as attacker capability and forbidden outcome.',
-    'Verify a signature over a firmware image before the image is accepted, and refuse older versions.',
-    'Authenticate data records and detect corrupted or modified configuration.',
-    'Handle keys so that the signing key never exists on the device.',
-    'Write one negative test per defence and show the device rejecting the bad input.',
+    'Write each security requirement as an attacker capability and the outcome it must not lead to.',
+    'Verify a signature over a firmware image before the device accepts the image, and refuse older versions.',
+    'Authenticate data records, and detect configuration that has been corrupted or modified.',
+    'Handle keys in such a way that the signing key never exists on the device.',
+    'Write one negative test for each defence, and show the device rejecting the bad input.',
   ],
   hardware: [
     'An ESP32 development board that you own and are prepared to reflash many times',
@@ -26,29 +26,33 @@ const lab: Lab = {
     'A host C compiler if you unit-test the verification code off-target',
   ],
   background: [
-    `A device that accepts any firmware it is given belongs to whoever gives it firmware. A device whose configuration can be edited freely has no access control. This capstone takes an ordinary application (capstone 1 will do) and adds three defences, each matched by a test that tries to defeat it.
+    `Think about a device that accepts any firmware it's given. Whoever gives it firmware controls it, so in effect it belongs to them. In the same way, a device whose configuration can be edited freely has no access control at all.
 
-Everything here is done to **your own device** with **keys you generate for this lab**. You are the designer and the tester; there is no third party's equipment involved.`,
+This capstone takes an ordinary application (your capstone 1 device will do) and adds three defences. Each defence is matched by a test that tries to defeat it.
+
+Everything here is done to **your own device** with **keys you generate for this lab**. You are both the designer and the tester. No third party's equipment is involved.`,
     `### The three defences
 
-1. **Authenticated update.** The host signs an image with a private key. The device holds only the public key and verifies the signature over the entire received image, and its version, before marking it bootable.
-2. **Verified data.** Records the device stores or receives (log entries, commands) carry an authentication tag, so modification is detected.
-3. **Protected configuration.** The configuration blob is integrity-protected (and encrypted if it contains secrets), and a failed check produces a defined safe state.`,
+Here are the three, in the order you'll build them.
+
+1. **Authenticated update.** The host signs an image with a private key. The device holds only the public key. It verifies the signature over the entire received image, and over its version, before it marks the image bootable.
+2. **Verified data.** The records the device stores or receives (log entries, commands) each carry an authentication tag, so that a modification is detected.
+3. **Protected configuration.** The configuration blob is integrity-protected, and encrypted too if it contains secrets. If the check fails, the device goes to a defined safe state.`,
     {
       t: 'callout',
       kind: 'security',
-      md: "**Scope.** This is application-level update authentication. It does not replace the chip's boot-time protections: ESP-IDF Secure Boot V2 makes the ROM verify the bootloader and the bootloader verify the app, and flash encryption protects contents at rest. Both burn eFuses and are **irreversible**. Do not enable them on a board for this lab unless you have read the ESP-IDF security guides and accept that the board may become unusable for other work. Describe in your report what they would add.",
+      md: "**Scope.** What you're building is application-level update authentication. It does not replace the chip's boot-time protections. ESP-IDF Secure Boot V2 makes the ROM verify the bootloader and the bootloader verify the app, and flash encryption protects the contents at rest. Both of those burn eFuses and are **irreversible**. Do not enable them on a board for this lab unless you have read the ESP-IDF security guides and accept that the board may become unusable for other work. In your report, describe what they would add.",
     },
     {
       t: 'callout',
       kind: 'why',
-      md: 'Signature and not checksum or shared-key MAC for updates: a checksum has no secret, and a MAC key stored on every device can be extracted from one device and used to forge updates for all of them. With a signature the device stores nothing that lets it create a valid image.',
+      md: `Why a signature for updates, and not a checksum or a shared-key MAC? A checksum has no secret in it, so anyone can compute one. A MAC does have a secret key, but that key has to be stored on every device, so an attacker who extracts it from one device can forge updates for all of them. With a signature, the device stores nothing that would let it create a valid image.`,
     },
     {
       t: 'widget',
       name: 'crypto-lab',
       props: { tab: 'sign' },
-      caption: 'Real WebCrypto ECDSA P-256: sign, change one byte, verify.',
+      caption: 'This runs real WebCrypto ECDSA P-256. Sign a message, change one byte, and verify again.',
     },
   ],
   diagram: [
@@ -66,7 +70,7 @@ Everything here is done to **your own device** with **keys you generate for this
                                              | 5 only then: set boot slot B      |
                                              | else: discard, stay on A, count   |
                                              +-----------------------------------+`,
-      caption: 'Update flow. Nothing in slot B is executed before steps 1–4 pass.',
+      caption: 'The update flow. Nothing in slot B is executed until steps 1 to 4 have all passed.',
     },
     {
       t: 'ascii',
@@ -76,36 +80,49 @@ Everything here is done to **your own device** with **keys you generate for this
  | magic | hdr ver | fw ver  | img len  | image bytes ... | signature |
  +-------+---------+---------+----------+-----------------+-----------+
   \______________ signed region (header AND image) ______/`,
-      caption: 'If a field is not inside the signed region, an attacker may change it freely.',
+      caption: 'If a field sits outside the signed region, an attacker can change it freely and the signature still verifies.',
     },
     {
       t: 'widget',
       name: 'secure-boot-chain',
       props: { platform: 'esp32' },
       caption:
-        'Simulation: tamper with a stage, swap a key, roll back a version — and see where a chain of trust stops.',
+        'This is a simulation. Tamper with a stage, swap a key or roll back a version, and see where a chain of trust stops.',
     },
   ],
   steps: [
     {
       title: 'Milestone 0: threat model and security requirements',
-      md: `Fill in the worksheet for your device: assets (firmware integrity, configuration, keys), adversaries (someone on the update channel; someone who can write the config storage; someone holding an old, validly signed image), entry points and mitigations. Derive numbered security requirements from it. State what is out of scope (for example an attacker with a debugger attached, unless you address it).`,
+      md: `Before you defend anything, write down what you're defending and from whom. Fill in the worksheet for your device:
+
+- the assets (firmware integrity, configuration, keys);
+- the adversaries (someone on the update channel, someone who can write the config storage, someone holding an old, validly signed image);
+- the entry points;
+- the mitigations.
+
+From the worksheet, derive numbered security requirements. Also state what is out of scope, for example an attacker with a debugger attached, unless you address that.`,
       blocks: [
         {
           t: 'widget',
           name: 'threat-model',
           props: { template: 'blank' },
-          caption: 'Export the result into your report.',
+          caption: 'When you have filled it in, export the result into your report.',
         },
       ],
     },
     {
       title: 'Milestone 1: keys and the host signing tool',
-      md: `Generate a lab key pair on the host. Write a tool that builds the update package and a second that verifies one, and test them against each other, including with a modified package. Decide where the private key lives (not in the firmware repository) and how the public key gets into the firmware build.`,
+      md: `Generate a lab key pair on the host. Then write two tools: one that builds the update package, and a second that verifies one. Test them against each other, and include a package you have modified, so you know the verifier can say no.
+
+You also have two decisions to make about the keys. Where does the private key live? (Not in the firmware repository.) And how does the public key get into the firmware build?`,
     },
     {
       title: 'Milestone 2: verification logic, host-tested',
-      md: `Write the device-side parser and verifier as plain C with no board dependencies, and unit-test it on the host against packages from your tool: valid, truncated, oversize length, flipped bit in header, flipped bit in image, flipped bit in signature, wrong key. Every length field is checked against the buffer and the slot size before use.`,
+      md: `Write the device-side parser and verifier as plain C with no board dependencies. That lets you unit-test it on the host, where testing is fast.
+
+Feed it packages from your tool, one for each of these cases: valid, truncated, oversize length, a flipped bit in the header, a flipped bit in the image, a flipped bit in the signature, and the wrong key.
+
+One rule holds throughout: every length field is checked against the buffer and the slot size before it is used.`,
       code: String.raw`/* Shape of the decision. Every early return is a rejection that leaves the running firmware in place. */
 update_result_t update_check(const pkg_header_t *h, const uint8_t digest[32],
                              const uint8_t *sig, size_t sig_len, uint32_t min_version)
@@ -121,11 +138,18 @@ update_result_t update_check(const pkg_header_t *h, const uint8_t digest[32],
     },
     {
       title: 'Milestone 3: update transport on the device',
-      md: `Add OTA partitions to the partition table and receive the package into the inactive slot using the ESP-IDF OTA API. Compute the digest over the bytes as you write them. The call that switches the boot partition is reached only when milestone 2's check returns OK.
+      md: `Add OTA partitions to the partition table, and receive the package into the inactive slot using the ESP-IDF OTA API. Compute the digest over the bytes as you write them. The call that switches the boot partition must be reached only when milestone 2's check returns OK.
 
-What each call does to the device: \`esp_ota_get_next_update_partition(NULL)\` picks the OTA slot that is not running. \`esp_ota_begin\` erases it (the whole slot, with \`OTA_SIZE_UNKNOWN\`) and returns a handle. \`esp_ota_write\` programs each chunk into flash in order. \`esp_ota_end\` closes the handle and runs ESP-IDF's own validity check of the image format. None of these changes what boots next. Only \`esp_ota_set_boot_partition\` does, by updating the small \`otadata\` partition that the bootloader reads; a power cut at any earlier point leaves the old slot selected.
+Let's go through what each call does to the device:
 
-Every return value here depends on bytes an attacker supplies, so none of them goes through \`ESP_ERROR_CHECK\`: that macro aborts and resets the chip on any error, which would turn a malformed package into a reset on demand and break SR-7.`,
+- \`esp_ota_get_next_update_partition(NULL)\` picks the OTA slot that isn't running.
+- \`esp_ota_begin\` erases that slot (the whole slot, with \`OTA_SIZE_UNKNOWN\`) and returns a handle.
+- \`esp_ota_write\` programs each chunk into flash, in order.
+- \`esp_ota_end\` closes the handle and runs ESP-IDF's own validity check of the image format.
+
+None of these changes what boots next. Only \`esp_ota_set_boot_partition\` does that, by updating the small \`otadata\` partition that the bootloader reads. So a power cut at any earlier point leaves the old slot selected.
+
+Notice one more thing about the code. Every return value here depends on bytes an attacker supplies, so none of them goes through \`ESP_ERROR_CHECK\`. That macro aborts and resets the chip on any error. Used here, it would turn a malformed package into a reset on demand, and that breaks SR-7.`,
       code: String.raw`const esp_partition_t *slot = esp_ota_get_next_update_partition(NULL);
 esp_ota_handle_t h;
 if (slot == NULL || esp_ota_begin(slot, OTA_SIZE_UNKNOWN, &h) != ESP_OK) {
@@ -152,79 +176,93 @@ if (esp_ota_set_boot_partition(slot) != ESP_OK) {   /* the only call that change
     },
     {
       title: 'Milestone 4: anti-rollback',
-      md: `Store the minimum acceptable version somewhere an update cannot lower, and raise it only after the new firmware has booted and confirmed itself healthy. Decide what "confirmed" means. ESP-IDF also has a built-in anti-rollback feature tied to eFuses and Secure Boot; read its documentation and explain how your application-level counter differs in strength.`,
+      md: `A signature shows that an image is genuine, but an older image that was validly signed is genuine too. To refuse it, the device needs to remember the minimum version it will accept.
+
+Store that minimum somewhere an update can't lower it. Raise it only after the new firmware has booted and confirmed itself healthy, and decide what "confirmed" means for your device.
+
+ESP-IDF also has a built-in anti-rollback feature, tied to eFuses and Secure Boot. Read its documentation, and explain how your application-level counter differs from it in strength.`,
     },
     {
       title: 'Milestone 5: verified data records',
-      md: `Give each stored or received record an authentication tag (HMAC-SHA-256, or an AEAD if the content is confidential) covering the data and a monotonic counter. Compare tags in constant time. Decide where this key lives and say plainly what protects it on your board.`,
+      md: `Give each stored or received record an authentication tag. Use HMAC-SHA-256, or an AEAD if the content is confidential. The tag covers the data and a monotonic counter, a number that only ever goes up, so that an old record can be told from a new one.
+
+Compare tags in constant time. Then decide where this key lives, and say plainly what protects it on your board.`,
       blocks: [
         {
           t: 'widget',
           name: 'crypto-lab',
           props: { tab: 'hmac' },
-          caption: 'HMAC verification, and what truncating or altering a message does to it.',
+          caption: 'Try HMAC verification here, and see what truncating or altering a message does to the result.',
         },
       ],
     },
     {
       title: 'Milestone 6: protected configuration',
-      md: `Store configuration with an integrity tag over the whole blob including a format version. On boot, a blob that fails verification is not used: the device enters a defined safe state (defaults with privileged features off, or refuse to operate) and reports it. If the configuration holds secrets, evaluate ESP-IDF NVS encryption and state what it depends on.`,
+      md: `Store the configuration with an integrity tag over the whole blob, including a format version.
+
+What should happen on boot if the blob fails verification? It is not used. The device enters a defined safe state (either defaults with privileged features off, or a refusal to operate) and reports that it has done so.
+
+If the configuration holds secrets, evaluate ESP-IDF NVS encryption and state what it depends on.`,
     },
     {
       title: 'Milestone 7: the negative tests',
-      md: `Automate the test plan below as host scripts that drive the device over serial and check its responses and its state after reboot. A defence without a failing-input test is recorded as unverified.`,
+      md: `Automate the test plan below as host scripts. The scripts drive the device over serial, and they check both its responses and its state after a reboot.
+
+If a defence has no test that feeds it a bad input, record that defence as unverified.`,
     },
   ],
   walkthrough: [
-    `Decisions to justify:
+    `These are the decisions you need to justify in your report:
 
-- **What exactly is signed?** If the version or length sits outside the signed region, show the attack that follows.
-- **Verify before or after writing to flash?** A large image cannot be held in RAM, so you write first and verify before *activating*. What stops unverified slot contents from ever being booted, including after a power cut mid-update?
-- **Order of checks.** Why bound lengths before hashing, and why compare versions only after the signature holds?
-- **Fail closed.** Every error path — parse error, timeout, allocation failure, crypto library error — ends in "keep running the current firmware". Find each path and show it.
-- **Where do keys live?** A public key in firmware needs integrity, not secrecy. A MAC key on the device needs secrecy your board may not be able to give without flash encryption. Say so; do not overclaim.`,
+- **What exactly is signed?** If the version or the length sits outside the signed region, show the attack that follows.
+- **Verify before or after writing to flash?** A large image can't be held in RAM, so you write first and verify before *activating*. What stops unverified slot contents from ever being booted, including after a power cut in the middle of an update?
+- **Order of checks.** Why do you bound lengths before hashing? And why do you compare versions only after the signature holds?
+- **Fail closed.** Every error path (parse error, timeout, allocation failure, crypto library error) ends in "keep running the current firmware". Find each path and show it.
+- **Where do keys live?** A public key in firmware needs integrity. It doesn't need secrecy. A MAC key on the device does need secrecy, and your board may not be able to provide that without flash encryption. Say so, and do not overclaim.`,
     {
       t: 'callout',
       kind: 'mistake',
-      md: "Treating a library call's return value as a boolean. Many verify functions return 0 for success and a negative code for failure, so `if (verify(...))` accepts every forgery. Compare against the documented success value explicitly — and your tampered-image test is what catches this.",
+      md: "A mistake that accepts every forgery: treating a library call's return value as a boolean. Many verify functions return 0 for success and a negative code for failure. With one of those, `if (verify(...))` is true exactly when verification failed. Compare against the documented success value explicitly. Your tampered-image test is what catches this.",
     },
     {
       t: 'callout',
       kind: 'decision',
-      md: 'Raising the minimum version only after the new image confirms itself trades a short window, in which the previous version is still acceptable, for the ability to recover from a bad update. Raising it immediately closes the window and can leave a device with nothing it is allowed to boot.',
+      md: `When do you raise the minimum version? If you raise it only after the new image confirms itself, you leave a short window in which the previous version is still acceptable, and in return you can recover from a bad update. If you raise it immediately, you close that window, but you can leave a device with nothing it is allowed to boot.`,
     },
     {
       t: 'widget',
       name: 'glitch-sim',
       props: { defence: 'double-check' },
       caption:
-        'Simulation: why a single branch on a signature result is a physical target, and what redundancy changes. Mention this in your out-of-scope or residual-risk section.',
+        'This is a simulation. It shows why a single branch on a signature result is a physical target, and what redundancy changes. Mention this in your out-of-scope or residual-risk section.',
     },
   ],
   testing: [
-    `Each row is an attack you perform on your own device. The pass condition is always a **rejection you can observe**, plus the device still running the old firmware afterwards.
+    `Each row below is an attack that you perform on your own device. The pass condition is always a **rejection you can observe**, plus the device still running the old firmware afterwards.
 
 | ID | Defence under test | Procedure | You should see |
 |---|---|---|---|
-| T1 | Authentic update accepted | Send a correctly signed newer image | Reboot into the new version |
-| T2 | Tampered image | Flip one byte in the image body | Rejection with a signature error; old version still boots |
+| T1 | Authentic update accepted | Send a correctly signed newer image | The device reboots into the new version |
+| T2 | Tampered image | Flip one byte in the image body | Rejection with a signature error, and the old version still boots |
 | T3 | Tampered header | Change the version or length field without re-signing | Rejection |
 | T4 | Wrong signer | Sign with a different key | Rejection |
 | T5 | Replayed / rolled-back update | Send an older image that was validly signed | Rejection with a rollback error |
-| T6 | Truncated or oversize package | Cut the package short; set a length larger than the slot | Rejection, no crash, no hang |
-| T7 | Power loss mid-update | Reset during transfer | Old version boots; the partial image is never selected |
-| T8 | Modified data record | Change one byte of a stored record | Record flagged invalid, never presented as data |
-| T9 | Replayed data record | Resend an old valid record | Rejected by its counter |
-| T10 | Corrupted config | Alter one byte of the stored configuration | Safe state entered and reported |
+| T6 | Truncated or oversize package | Cut the package short, and separately set a length larger than the slot | Rejection, with no crash and no hang |
+| T7 | Power loss mid-update | Reset the device during the transfer | The old version boots, and the partial image is never selected |
+| T8 | Modified data record | Change one byte of a stored record | The record is flagged invalid and is never presented as data |
+| T9 | Replayed data record | Resend an old valid record | It is rejected by its counter |
+| T10 | Corrupted config | Alter one byte of the stored configuration | The device enters its safe state and reports it |
 | T11 | Signing key absent (SR-6) | Search the firmware binary, a full flash dump of your board and the repository history (\`git log -p\`) for the private key's bytes and its PEM header | No match in any of the three |
 
-Record the exact bytes changed and the device's response for each. Then run the mutation check: temporarily disable each defence in the source and confirm the matching test now **fails**. A test that passes with the defence removed is testing nothing.`,
+For each test, record the exact bytes you changed and how the device responded.
+
+Then run the **mutation check**, which tests your tests. Temporarily disable each defence in the source, and confirm that the matching test now **fails**. A test that still passes with its defence removed is testing nothing.`,
     {
       t: 'widget',
       name: 'vuln-device',
       props: { device: 'rollback-updater' },
       caption:
-        'A simulated device that lacks defence T5. Find its weakness, then confirm your own design does not share it.',
+        'A simulated device that lacks the defence T5 tests for. Find its weakness, then confirm that your own design does not share it.',
     },
   ],
   troubleshooting: [

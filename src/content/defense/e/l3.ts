@@ -18,8 +18,7 @@ export default {
   id: 'def-e-incident-response',
   title: 'Investigating, containing and restoring a compromised device',
   minutes: 60,
-  summary:
-    `What to do once you suspect a device has been compromised. We adapt the incident-response cycle to embedded products: preserving evidence before you change anything, comparing a device image with the known-good release, deciding whether the root of trust can still be relied on, containing at device and fleet level, and restoring through a path you can trust.`,
+  summary: `What to do once you suspect a device has been compromised. We adapt the incident-response cycle to embedded products: preserving evidence before you change anything, comparing a device image with the known-good release, deciding whether the root of trust can still be relied on, containing at device and fleet level, and restoring through a path you can trust.`,
   skills: ['def-e-evidence', 'def-e-image-compare', 'def-e-rot-decision', 'def-e-contain-restore'],
   blocks: [
     `## What incident response is and why the order of actions matters
@@ -54,7 +53,7 @@ Incident handling is usually taught as a cycle of six phases. NIST SP 800-61, th
 |---|---|---|
 | **Prepare** | Be ready before anything happens. | Keep every release image, its manifest of region hashes, map and ELF files and signing records. Record per-device data at provisioning (serial, key identifiers, configuration baseline). Make sure logs exist and are exported. Decide in advance how a device is imaged, who may authorise it, and how a device is restored when its own update path cannot be trusted. |
 | **Identify** | Decide whether this is an incident, and its scope. | Signals from the previous lesson. Which units, which versions, which sites? Is it one device or a property of the product? |
-| **Contain** | Stop it spreading and stop further harm. | The device often controls something physical and cannot simply be switched off. Isolation is done on the network and in the fleet service more often than on the device. |
+| **Contain** | Stop it spreading and stop further harm. | The device often controls something physical, so switching it off is usually not an option. You isolate it on the network and in the fleet service more often than on the device itself. |
 | **Eradicate** | Remove the cause, not only the symptom. | Remove the altered code and configuration *and* close the path used: a credential, an interface, an update policy, a firmware defect. |
 | **Recover** | Return to trusted operation and confirm it. | Re-flash through a trusted path, re-provision secrets, verify by read-back and attestation, watch closely afterwards. |
 | **Learn** | Change the product and the process. | Feed findings into the threat model, the update pipeline, the event list and the detection rules. |

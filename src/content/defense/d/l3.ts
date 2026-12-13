@@ -523,19 +523,19 @@ There is no single right answer. A good answer names who decides, records the de
         {
           t: 'Reachable only by a peer holding the command key, with that precondition written down',
           ok: true,
-          why: 'The precondition is stated precisely, so the rating follows from how well that key is protected, and changes if another caller is ever added.',
+          why: 'This states the precondition precisely. The rating then follows from how well that key is protected, and it changes if another caller is ever added.',
         },
         {
           t: 'Not reachable, because authentication makes the function impossible to call',
-          why: 'Authentication narrows who can reach it. An authorised station, a stolen key or a flaw in the MAC check all still lead there.',
+          why: 'Authentication narrows down who can reach the function. An authorised station, a stolen key or a flaw in the MAC check would all still lead there.',
         },
         {
           t: 'Reachable by anyone, because any function in the image can be called by an attacker',
-          why: 'That would follow only after control flow has already been hijacked by some other flaw, which is a separate finding.',
+          why: 'That would be true only after some other flaw had already let the attacker hijack control flow, and that other flaw would be a separate finding.',
         },
         {
           t: 'Unknown, because reachability can only be decided by running an exploit',
-          why: 'Call-path analysis from the entry points answers the question without any exploit.',
+          why: 'You can answer the question by analysing the call paths from the entry points. No exploit is needed for that.',
         },
       ],
     },
@@ -546,19 +546,19 @@ There is no single right answer. A good answer names who decides, records the de
         {
           t: "One unit's compromise exposes the whole fleet, and buying a unit is easy",
           ok: true,
-          why: 'The base score describes the single vulnerable device. It does not capture that the secret obtained is shared, or that physical possession is the normal state for a product on sale.',
+          why: "The base score describes the single vulnerable device. It doesn't capture that the secret obtained is shared, or that physical possession is the normal state for a product on sale.",
         },
         {
           t: 'CVSS cannot express physical attacks at all, so the score must be a mistake',
-          why: 'Physical is one of the defined attack-vector values. The limitation is in what the resulting number leaves out.',
+          why: 'Physical is one of the defined attack-vector values, so CVSS can express it. The limitation is in what the resulting number leaves out.',
         },
         {
           t: 'Physical attacks should always score 10, because hardware access defeats everything',
-          why: 'Many physical-access flaws affect one device and nothing else. The issue is the shared key, not physical access as such.',
+          why: "Many physical-access flaws affect one device and nothing else. What makes this case serious is the shared key. Physical access as such isn't the issue.",
         },
         {
           t: 'The score is fine; a modest number means the flaw can be accepted without analysis',
-          why: "A number computed without knowledge of the product's key architecture cannot stand in for the triage that considers it.",
+          why: "The number was computed without any knowledge of the product's key architecture. It can't stand in for a triage that takes that architecture into account.",
         },
       ],
     },
@@ -569,19 +569,19 @@ There is no single right answer. A good answer names who decides, records the de
         {
           t: 'Advise disabling the message type now, and ship the patch once it has been qualified',
           ok: true,
-          why: 'A configuration change removes reachability today at small functional cost, and the patch then removes the flaw itself.',
+          why: 'A configuration change makes the parser unreachable today, at a small functional cost. The patch then removes the flaw itself.',
         },
         {
           t: 'Skip qualification and release the patch tomorrow, because security outranks testing',
-          why: 'An unqualified image risks leaving devices unusable, which swaps a possible attack for a certain outage.',
+          why: 'An unqualified image risks leaving devices unusable. That swaps a possible attack for a certain outage.',
         },
         {
           t: 'Wait three weeks in silence, because announcing a flaw before the fix exists helps attackers',
-          why: 'Customers who could protect themselves with one setting are left exposed without knowing it.',
+          why: 'Some customers could protect themselves with one setting. Silence leaves them exposed without knowing it.',
         },
         {
           t: 'Record the flaw as accepted, because an optional feature cannot be a real risk',
-          why: 'Optional features are still enabled on some devices, and on those the parser is reachable.',
+          why: 'An optional feature is still enabled on some devices, and on those devices the parser is reachable.',
         },
       ],
     },
@@ -592,19 +592,19 @@ There is no single right answer. A good answer names who decides, records the de
         {
           t: 'Evidence, a named decision-maker, the residual risk and a review date',
           ok: true,
-          why: 'Someone else can then check the reasoning, and the decision is revisited when circumstances change.',
+          why: 'With those four things on record, someone else can check the reasoning, and the decision gets revisited when circumstances change.',
         },
         {
           t: 'A CVSS base score under 4.0, since low-rated findings never need fixing',
-          why: 'A generic low score can understate the effect in a particular product, and it is not a decision by anyone accountable.',
+          why: "A generic low score can understate the effect in a particular product. It also isn't a decision made by anyone accountable.",
         },
         {
           t: 'The absence of any public exploit code, since unexploited flaws are harmless',
-          why: 'Exploits are not always published, and absence today is no assurance for the lifetime of a device.',
+          why: "Exploits aren't always published. And the fact that none exists today gives you no assurance for the lifetime of a device.",
         },
         {
           t: 'Agreement among the developers that the fix would be inconvenient to make',
-          why: 'Inconvenience is a cost to weigh. Alone, it is not an assessment of what the flaw exposes.',
+          why: "Inconvenience is a cost to weigh. On its own, it doesn't assess what the flaw exposes.",
         },
       ],
     },
@@ -615,19 +615,19 @@ There is no single right answer. A good answer names who decides, records the de
         {
           t: 'Open for the other 45 % of the fleet until those units are patched, mitigated or accepted',
           ok: true,
-          why: 'Exposure ends per device when it runs the fix. A published release changes nothing on a unit that has not installed it.',
+          why: "Exposure ends device by device, when each one runs the fix. A published release changes nothing on a unit that hasn't installed it.",
         },
         {
           t: "Closed, because the vendor's duty ends when a fixed image is made available",
-          why: 'The engineering task is complete, but nearly half the devices remain exactly as exploitable as before.',
+          why: 'The engineering task is complete. But nearly half the devices are still exactly as exploitable as they were before.',
         },
         {
           t: 'Closed, because 55 % is a majority and the remainder is statistically unlikely to be attacked',
-          why: 'An adversary can choose targets. Unpatched units are not protected by being fewer in number.',
+          why: "An adversary can choose targets. Being fewer in number doesn't protect the unpatched units.",
         },
         {
           t: 'Reopened as a new vulnerability, because slow deployment is a separate flaw in the code',
-          why: 'It is the same flaw. Deployment speed is a process measure and belongs in the patch-gap figures.',
+          why: "It's the same flaw. Deployment speed is a process measure, and it belongs in the patch-gap figures.",
         },
       ],
     },
@@ -638,19 +638,19 @@ There is no single right answer. A good answer names who decides, records the de
         {
           t: 'The 20 days before anyone noticed the advisory, in which no engineering took place',
           ok: true,
-          why: "That time contained no engineering at all. Subscribing the owner to the supplier's advisories or matching feeds against the SBOM removes most of it.",
+          why: "No engineering at all happened in that time. You can remove most of it by subscribing the owner to the supplier's advisories, or by matching feeds against the SBOM.",
         },
         {
           t: 'The 7 days of deployment, because devices should install updates on the day of release',
-          why: 'A week for the median device is already short, and staged rollout deliberately takes some days.',
+          why: 'A week for the median device is already short, and a staged rollout takes some days on purpose.',
         },
         {
           t: 'The 14 days of integration and test, because a pin change needs no testing',
-          why: 'A new component version can change behaviour. The test time is what protects the fleet from a bad update.',
+          why: 'A new component version can change behaviour. The time spent testing is what protects the fleet from a bad update.',
         },
         {
           t: 'None, because the gap only starts counting when your own release is published',
-          why: 'The flaw has been easier to find since the upstream fix became public, so the clock starts there.',
+          why: 'The flaw has been easier to find ever since the upstream fix became public. So the clock starts on that day.',
         },
       ],
     },

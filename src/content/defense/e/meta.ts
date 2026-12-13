@@ -68,51 +68,51 @@ export const skills: Skill[] = [
 export const glossary: GlossaryTerm[] = [
   {
     term: 'Security event log',
-    def: "A persistent, ordered record of the events that change or test a device's security state: boots and reset causes, verification failures, update attempts, authentication results, configuration changes, tamper and fault events. Distinct from a debug trace, which explains how code ran to its author.",
+    def: "A persistent, ordered record of the events that change or test a device's security state: boots and reset causes, verification failures, update attempts, authentication results, configuration changes, tamper and fault events. It's a different thing from a debug trace, which explains to the code's author how the code ran.",
   },
   {
     term: 'Telemetry',
-    def: 'Health and state values a device sends to its operator on a schedule, such as firmware version, reset counts and link quality. Logs record discrete events; telemetry samples state.',
+    def: 'The health and state values a device sends to its operator on a schedule, such as firmware version, reset counts and link quality. The difference from a log is that a log records discrete events, while telemetry samples state.',
   },
   {
     term: 'Reset cause',
-    def: 'The reason for the most recent reset (power-on, brown-out, watchdog, software request, external pin, fault lock-up), latched by the MCU in a vendor-specific register. Read it early in startup and clear it, because on most parts the flags accumulate.',
+    def: 'The reason for the most recent reset (power-on, brown-out, watchdog, software request, external pin, fault lock-up). The MCU latches it in a vendor-specific register. Read that register early in startup and then clear it, because on most parts the flags accumulate.',
   },
   {
     term: 'Hash chain',
-    def: "A sequence in which each record stores a value computed from its own contents and the previous record's value, so that altering or removing an earlier record breaks every later link. With a keyed function (a MAC) the chain cannot be recomputed by someone without the key.",
+    def: "A sequence in which each record stores a value computed from its own contents and the previous record's value. Because of that, altering or removing an earlier record breaks every later link. If the function is keyed (a MAC), someone without the key can't recompute the chain.",
   },
   {
     term: 'Token bucket',
-    def: 'A rate limiter that allows a small burst and then a steady rate: each action spends a token, and tokens are added at a fixed interval up to a maximum. Used to stop an event flood from filling a log or wearing flash.',
+    def: 'A rate limiter that allows a small burst and then a steady rate. Each action spends a token, and tokens are added at a fixed interval up to a maximum. You use it to stop a flood of events from filling a log or wearing out flash.',
   },
   {
     term: 'Verified boot',
-    def: 'A boot process in which each stage checks the next against a signed reference and refuses to run it on failure. The decision is local and immediate. The secure boot chain taught in Embedded Security is verified boot.',
+    def: 'A boot process in which each stage checks the next one against a signed reference and refuses to run it if the check fails. The decision is made on the device, at that moment. The secure boot chain you learned in Embedded Security is verified boot.',
   },
   {
     term: 'Remote attestation',
-    def: 'A procedure in which a device (the attester) produces signed evidence of its measured state for a verifier, which appraises it against reference values and policy. Freshness, for example a verifier-chosen nonce, prevents replay of old evidence.',
+    def: 'A procedure in which a device (the attester) produces signed evidence of its measured state for a verifier. The verifier appraises that evidence against reference values and policy. Freshness, for example a nonce chosen by the verifier, stops old evidence from being replayed.',
   },
   {
     term: 'Reference value',
-    def: 'In attestation, a digest or other expected value for a component of an acceptable release, supplied to the verifier by a trusted source such as the build pipeline, against which evidence is compared.',
+    def: 'In attestation, a digest or other expected value for one component of an acceptable release. A trusted source such as the build pipeline supplies it to the verifier, and the verifier compares the evidence against it.',
   },
   {
     term: 'Forensic image',
-    def: 'A complete bit-for-bit copy of a storage device taken by a method that does not write to it, hashed at acquisition so that later analysis can be shown to concern the same data.',
+    def: "A complete bit-for-bit copy of a storage device, taken by a method that doesn't write to it. It's hashed at acquisition, so that you can later show your analysis concerns the same data.",
   },
   {
     term: 'Chain of custody',
-    def: 'The documented history of an item of evidence: what it is, who collected it, who has held it, when, and what was done to it. It lets findings be defended and lets another person continue the work.',
+    def: 'The documented history of an item of evidence: what it is, who collected it, who has held it, when, and what was done to it. With it you can defend your findings, and another person can continue the work.',
   },
   {
     term: 'Known-good image',
-    def: 'A firmware image taken from the release archive whose digest matches the signed release manifest, used as the reference when comparing a device image and as the source when restoring a device.',
+    def: 'A firmware image taken from the release archive whose digest matches the signed release manifest. You use it as the reference when you compare a device image, and as the source when you restore a device.',
   },
   {
     term: 'Indicator of compromise',
-    def: 'An observable that distinguishes affected systems from healthy ones, such as an image digest, a configuration value, a network destination or a characteristic sequence of log events. Used to search the rest of a fleet.',
+    def: 'Something you can observe that distinguishes affected systems from healthy ones, such as an image digest, a configuration value, a network destination or a characteristic sequence of log events. You use it to search the rest of a fleet.',
   },
 ];
 
@@ -121,43 +121,43 @@ export const troubleshooting: TroubleshootingEntry[] = [
     symptom: 'Every boot record shows several reset causes at once',
     area: 'Logging',
     causes:
-      'The reset-cause register is read but never cleared, so flags from earlier resets accumulate. On some parts a debugger or bootloader also leaves flags set.',
-    fix: 'Read the register once, as early as possible, store the value, then clear it using the method in the reference manual. Check on a bench unit that each kind of reset produces exactly one cause.',
+      'The firmware reads the reset-cause register but never clears it, so flags from earlier resets accumulate. On some parts a debugger or bootloader also leaves flags set.',
+    fix: 'Read the register once, as early as possible, and store the value. Then clear it using the method in the reference manual. On a bench unit, check that each kind of reset produces exactly one cause.',
   },
   {
     symptom: 'The device log is empty or starts recently although the device has run for months',
     area: 'Logging',
     causes:
-      'A noisy event class has wrapped the ring; the head pointer was trusted after a power loss instead of being recovered by scanning; or the log region is erased by the update or factory-reset path.',
-    fix: 'Measure records per hour per event class, add rate limiting with summary records, move high-value events to their own ring, recover the head by scanning for the highest valid sequence number, and decide deliberately what a factory reset does to the log.',
+      'There are three usual causes. A noisy event class has wrapped the ring. Or the firmware trusted the head pointer after a power loss when it should have recovered it by scanning. Or the update or factory-reset path erases the log region.',
+    fix: 'Measure the records per hour for each event class. Add rate limiting with summary records, and move high-value events to their own ring. Recover the head by scanning for the highest valid sequence number. Decide deliberately what a factory reset does to the log.',
   },
   {
     symptom: 'Log chain verification fails on a healthy device after a power cut',
     area: 'Logging',
     causes:
-      'A torn record: power failed during the write, so the record body or its integrity value is incomplete. The verifier treats it as tampering.',
-    fix: 'Write a validity marker last, skip records without it at boot, and append a "torn record found" event so the chain continues and the gap is explained.',
+      'This is a torn record. Power failed during the write, so the record body or its integrity value is incomplete, and the verifier treats that as tampering.',
+    fix: 'Write a validity marker last, and at boot skip any record that lacks it. Then append a "torn record found" event, so that the chain continues and the gap is explained.',
   },
   {
     symptom: 'Two reads of the same flash chip give different hashes',
     area: 'Forensics',
     causes:
-      'An in-circuit read is marginal: the MCU or other devices are driving the bus, the clock is too fast for the wiring, or the supply is weak. Less often, the device is running and writing while being read.',
-    fix: 'Hold the MCU in reset or leave it unpowered and power only the flash if the board allows, shorten the leads, lower the programmer clock, and repeat until two consecutive reads match. Record the attempts. Do not analyse an unstable image.',
+      'The in-circuit read is marginal. The MCU or other devices may be driving the bus, the clock may be too fast for the wiring, or the supply may be weak. Less often, the device is running and writing while you read it.',
+    fix: 'Hold the MCU in reset, or leave it unpowered and power only the flash if the board allows that. Shorten the leads and lower the programmer clock. Repeat until two consecutive reads match, and record the attempts. Do not analyse an unstable image.',
   },
   {
     symptom: 'A region of a device image does not match the release manifest although the device appears healthy',
     area: 'Forensics',
     causes:
-      'The manifest hash was computed over a different range (image length instead of the whole region, or different padding), the region is mutable by design, or the device carries a different release than assumed.',
-    fix: 'Check how the manifest defines each hash, recompute over exactly that range, compare with every release in the archive, and only then treat the difference as a modification.',
+      'There are three things to rule out. The manifest hash may have been computed over a different range (the image length instead of the whole region, or different padding). The region may be mutable by design. Or the device may carry a different release from the one you assumed.',
+    fix: 'Check how the manifest defines each hash, and recompute over exactly that range. Compare the result with every release in the archive. Only after that should you treat the difference as a modification.',
   },
   {
     symptom: 'A fleet detector produces hundreds of alerts a day and they are ignored',
     area: 'Monitoring',
     causes:
-      'A per-device false-positive rate that looks small is multiplied by a large healthy fleet, and each alert triggers the same response regardless of confidence.',
-    fix: 'Measure the rate on historical healthy data, require a second independent signal before escalating, automate only reversible responses, and record how each alert was resolved so the rule can be tuned.',
+      'The false-positive rate per device looks small, but it gets multiplied by a large healthy fleet. On top of that, each alert triggers the same response, whatever the confidence.',
+    fix: 'Measure the rate on historical healthy data. Require a second independent signal before you escalate, and automate only reversible responses. Record how each alert was resolved, so that you can tune the rule.',
   },
 ];
 

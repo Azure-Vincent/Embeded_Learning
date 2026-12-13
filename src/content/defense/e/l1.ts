@@ -6,8 +6,7 @@ export default {
   id: 'def-e-logging-telemetry',
   title: 'Security logging and telemetry on constrained devices',
   minutes: 55,
-  summary:
-    `What you'll need to know about a device after something has gone wrong, which events are worth a few bytes of flash, how to design a record that survives resets and power loss, and how to stop an attacker from erasing or forging the history.`,
+  summary: `What you'll need to know about a device after something has gone wrong, which events are worth a few bytes of flash, how to design a record that survives resets and power loss, and how to stop an attacker from erasing or forging the history.`,
   skills: ['def-e-event-selection', 'def-e-log-design', 'def-e-log-protect'],
   blocks: [
     `## Why a device needs a security event log
@@ -132,8 +131,7 @@ The strongest calendar anchor usually isn't on the device at all. When the devic
 
 Record 1042 has no calendar time of its own, but it is in the same boot as 1043:
   95 s - 12 s = 83 s before 08:14:10  ->  about 08:12:47`,
-      caption:
-        `Ordering by sequence number, and dating a record that had no clock from a later anchor in the same boot. The date is only as trustworthy as the phone app that supplied it.`,
+      caption: `Ordering by sequence number, and dating a record that had no clock from a later anchor in the same boot. The date is only as trustworthy as the phone app that supplied it.`,
     },
     `## Storage: wear, ring buffers and power loss
 

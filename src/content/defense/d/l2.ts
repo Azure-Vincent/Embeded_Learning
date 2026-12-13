@@ -663,7 +663,7 @@ A good answer treats the emergency path as something designed in advance, with i
         },
         {
           t: 'Secure boot only checks the bootloader, so application code is never covered by it',
-          why: 'A chain of trust verifies each stage, including the application. In this scenario everything that should be verified is verified, so the gap has to be somewhere else.',
+          why: 'A chain of trust verifies each stage, including the application. In this scenario everything that should be verified is verified. The gap lies before signing.',
         },
         {
           t: 'The device must have been in development mode, because production units ignore signatures',

@@ -9,60 +9,76 @@ const mspm0: Lesson = {
   title: 'Texas Instruments MSPM0L2228 (eCTF 2026)',
   minutes: 65,
   summary:
-    'A Cortex-M0+ with one 32 KB RAM visible at three addresses, built with TI Arm Clang in Docker and loaded through a MITRE bootloader. Read the memory map before you port a single line.',
+    'A Cortex-M0+ with one 32 KB RAM that is visible at three addresses. It is built with TI Arm Clang in Docker and loaded through a MITRE bootloader. Read the memory map before you port a single line.',
   skills: ['ectf-plat-mspm0-map'],
   blocks: [
     `## What is different about this platform's memory map
 
-The MSPM0L2228 is the microcontroller of the eCTF 2026 reference design. Its memory map does not follow the habits formed on other Cortex-M parts, and the most visible case is the RAM address. The reference linker script gives the SRAM origin as \`0x20200000\`, where many Cortex-M parts have RAM at \`0x20000000\`. TI's datasheet lists SRAM at \`0x20000000\`, at \`0x20100000\` and at \`0x20200000\`. In a debugger, a variable that the map file puts at \`0x20200010\` can also be read at \`0x20000010\`.
+The MSPM0L2228 is the microcontroller of the eCTF 2026 reference design. Its memory map doesn't follow the habits you may have formed on other Cortex-M parts, and the RAM address is where you'll notice it first.
 
-All three observations are correct and consistent with each other. They also mean the address is a design decision, which can only be made once you know what the three ranges are. This lesson works that out from the memory map, then covers the rest of the 2026 platform: the board, the bootloader, the build, the debugger and the security features.`,
+Here are three things you can observe, and at first they look like they contradict each other:
+
+- The reference linker script gives the SRAM origin as \`0x20200000\`, where many Cortex-M parts have RAM at \`0x20000000\`.
+- TI's datasheet lists SRAM at \`0x20000000\`, at \`0x20100000\` and at \`0x20200000\`.
+- In a debugger, a variable that the map file puts at \`0x20200010\` can also be read at \`0x20000010\`.
+
+All three observations are correct, and they are consistent with each other. They also mean that the RAM address is a design decision, and you can only make it once you know what the three ranges are.
+
+In this lesson we'll work that out from the memory map. Then we'll cover the rest of the 2026 platform: the board, the bootloader, the build, the debugger and the security features.`,
 
     `## The chip and the board
 
-- **Core.** Arm Cortex-M0+ (r0p1) with an MPU, a relocatable vector table (VTOR present) and 2 NVIC priority bits, i.e. four interrupt priority levels${src('mspm0l222x.h', S.tiHdr)}. Maximum CPU frequency **32 MHz**; supply 1.62 V to 3.6 V${src('datasheet SLASF94A, Features', S.tiDs)}. The 2026 reference Makefile builds with \`-mcpu=cortex-m0plus -march=thumbv6m -mfloat-abi=soft\`${src('2026 firmware Makefile', S.y2026make)}: ARMv6-M, no floating-point unit, no divide instruction.
-- **Main flash.** 256 KB with ECC at **\`0x00000000\`**, organised as two 128 KB banks (bank 1 starts at \`0x00020000\`) that can swap addresses, in 1 KB sectors. Endurance is 100 000 program/erase cycles for the lowest 32 KB and 10 000 for the rest. No data-flash region is listed for this part${src('datasheet Table 8-4 and section 8.10', S.tiDs)}.
-- **SRAM.** One 32 KB memory "with ECC or parity", reachable through three address ranges — the subject of the next section.
-- **NONMAIN configuration memory.** 1 KB of flash at \`0x41C00000\` holding boot policy: \`BCR_CONFIG\` at \`0x41C00000\` and \`BSL_CONFIG\` at \`0x41C00100\`${src('mspm0l2228.cmd', S.tiCmd, 'datasheet Table 8-4', S.tiDs)}.
-- **Peripherals** in the device header: UART0–4, I2C0–2, SPI0–1, a 12-bit ADC, a comparator, a voltage reference, general-purpose timers (TIMG0/4/5/8/12) and an advanced timer (TIMA0), GPIO ports A, B and C, DMA, a segment **LCD** controller, an RTC, a window watchdog, and a battery-backed low-frequency subsystem (**LFSS**)${src('mspm0l222x.h', S.tiHdr)}.
-- **Security modules:** **AESADV** (AES accelerator), **TRNG**, **KEYSTORECTL** (key store) and a CRC unit${src('mspm0l222x.h', S.tiHdr)}. Details below.
+Start with an inventory of the chip, taken from TI's device header, linker file and datasheet.
 
-**The board** is the **MSP-LITO-L2228**, a custom board that TI designed and donated for the competition. It is not sold; MITRE describes TI's LP-MSPM0L2228 LaunchPad as "largely interchangeable" for teams buying extra boards. The debug probe is **not on the board**: an external TI **XDS110** is connected with 8 female-to-female jumper wires, matching the silkscreen labels on both sides, and appears to the host as a serial device${src('2026 board page', S.r26board)}. (The LaunchPad, by contrast, has an XDS110 on board${src('LaunchPad page', S.tiLp)}.) The MSP-LITO-L2228's schematic is distributed to teams and was not read for this course.`,
+- **Core.** An Arm Cortex-M0+ (r0p1) with an MPU, a relocatable vector table (VTOR present) and 2 NVIC priority bits, which gives four interrupt priority levels${src('mspm0l222x.h', S.tiHdr)}. The maximum CPU frequency is **32 MHz** and the supply is 1.62 V to 3.6 V${src('datasheet SLASF94A, Features', S.tiDs)}. The 2026 reference Makefile builds with \`-mcpu=cortex-m0plus -march=thumbv6m -mfloat-abi=soft\`${src('2026 firmware Makefile', S.y2026make)}. Read those flags as a description of the core: ARMv6-M, no floating-point unit, no divide instruction.
+- **Main flash.** 256 KB with ECC at **\`0x00000000\`**, in 1 KB sectors. It is organised as two 128 KB banks (bank 1 starts at \`0x00020000\`) that can swap addresses. Endurance is 100 000 program/erase cycles for the lowest 32 KB and 10 000 for the rest. No data-flash region is listed for this part${src('datasheet Table 8-4 and section 8.10', S.tiDs)}.
+- **SRAM.** One 32 KB memory "with ECC or parity", reachable through three address ranges. That is the subject of the next section.
+- **NONMAIN configuration memory.** 1 KB of flash at \`0x41C00000\` that holds the boot policy: \`BCR_CONFIG\` at \`0x41C00000\` and \`BSL_CONFIG\` at \`0x41C00100\`${src('mspm0l2228.cmd', S.tiCmd, 'datasheet Table 8-4', S.tiDs)}.
+- **Peripherals** in the device header: UART0 to 4, I2C0 to 2, SPI0 and 1, a 12-bit ADC, a comparator, a voltage reference, general-purpose timers (TIMG0/4/5/8/12) and an advanced timer (TIMA0), GPIO ports A, B and C, DMA, a segment **LCD** controller, an RTC, a window watchdog, and a battery-backed low-frequency subsystem (**LFSS**)${src('mspm0l222x.h', S.tiHdr)}.
+- **Security modules:** **AESADV** (the AES accelerator), **TRNG**, **KEYSTORECTL** (the key store) and a CRC unit${src('mspm0l222x.h', S.tiHdr)}. We'll come back to these in detail below.
+
+**The board** is the **MSP-LITO-L2228**, a custom board that TI designed and donated for the competition. It isn't sold. MITRE describes TI's LP-MSPM0L2228 LaunchPad as "largely interchangeable" for teams buying extra boards.
+
+One thing about this board will surprise you if you've come from the MAX78000: the debug probe is **not on the board**. You connect an external TI **XDS110** with 8 female-to-female jumper wires, matching the silkscreen labels on both sides, and it appears to your PC as a serial device${src('2026 board page', S.r26board)}. (The LaunchPad, by contrast, has an XDS110 on board${src('LaunchPad page', S.tiLp)}.)
+
+The MSP-LITO-L2228's schematic is distributed to teams and was not read for this course.`,
 
     {
       t: 'widget',
       name: 'mcu-block-diagram',
       props: { platform: 'mspm0l2228' },
       caption:
-        'Compare with the MAX78000 diagram from the last lesson: one core instead of two, a quarter of the RAM, and security blocks with different names.',
+        'Compare this with the MAX78000 diagram from the last lesson. There is one core instead of two, a quarter of the RAM, and the security blocks have different names.',
     },
 
     `## One RAM, three views
 
-The Arm architecture reserves \`0x20000000\`–\`0x3FFFFFFF\` for SRAM and leaves the rest to the vendor. TI maps this part's single 32 KB SRAM into that range **three times**${src('datasheet SLASF94A Table 8-4', S.tiDs, 'TRM SLAU847F section 1.3.2', S.tiTrm)}:
+Now we can resolve the puzzle from the start of the lesson. The Arm architecture reserves \`0x20000000\` to \`0x3FFFFFFF\` for SRAM and leaves the rest to the vendor. TI maps this part's single 32 KB SRAM into that range **three times**${src('datasheet SLASF94A Table 8-4', S.tiDs, 'TRM SLAU847F section 1.3.2', S.tiTrm)}:
 
 | Address range | View | What an access through it gets |
 |---|---|---|
-| \`0x20000000\`–\`0x20007FFF\` | Default, **ECC-checked** | 8 check bits per 64 data bits: single-bit errors corrected, double-bit errors detected. Writes take two cycles |
-| \`0x20100000\`–\`0x20107FFF\` | **Parity-checked** | 1 parity bit per byte: single-bit errors detected, not corrected |
-| \`0x20200000\`–\`0x20207FFF\` | **Unchecked** | No integrity check at all |
-| \`0x20300000\`–\`0x20307FFF\` | ECC / parity code | Reads back the check bits themselves |
+| \`0x20000000\` to \`0x20007FFF\` | Default, **ECC-checked** | 8 check bits per 64 data bits: single-bit errors corrected, double-bit errors detected. Writes take two cycles |
+| \`0x20100000\` to \`0x20107FFF\` | **Parity-checked** | 1 parity bit per byte: single-bit errors detected, not corrected |
+| \`0x20200000\` to \`0x20207FFF\` | **Unchecked** | No integrity check at all |
+| \`0x20300000\` to \`0x20307FFF\` | ECC / parity code | Reads back the check bits themselves |
 
-These are **aliases**: the same physical memory cells answer at each range. In TI's words, writing data to \`0x20000000\` "will cause the same data to appear at" \`0x20200000\`. There are 32 KB in total, not 96.
+These ranges are **aliases**, which means the same physical memory cells answer at each one. In TI's words, writing data to \`0x20000000\` "will cause the same data to appear at" \`0x20200000\`. There are 32 KB in total. There are not 96.
 
-TI's linker file for the part, and the eCTF 2026 reference \`firmware.ld\`, both declare \`SRAM : origin = 0x20200000, length = 0x8000\`${src('mspm0l2228.cmd', S.tiCmd, '2026 firmware.ld', S.y2026ld)}, which is the unchecked view. So the linker script's \`0x20200000\` is not a typo, \`0x20000000\` is also valid RAM as the datasheet says, and a debugger that reads one variable at two addresses is showing two views of one cell.
+Which view does the build use? TI's linker file for the part and the eCTF 2026 reference \`firmware.ld\` both declare \`SRAM : origin = 0x20200000, length = 0x8000\`${src('mspm0l2228.cmd', S.tiCmd, '2026 firmware.ld', S.y2026ld)}. That is the unchecked view.
 
-What differs is behaviour under error, and two rules from the TRM that bite in practice:
+So all three observations fit. The linker script's \`0x20200000\` is not a typo. \`0x20000000\` is also valid RAM, as the datasheet says. And a debugger that reads one variable at two addresses is showing you two views of one cell.
 
-1. **Pick one view per memory location.** The check bits are written by whichever view you write through. Write through the parity view and read through the ECC view, and the stored code is the wrong kind: "an ECC error may be generated".
-2. **Initialise before you read through a checked view.** SRAM contents are random at power-up, so the check bits do not match the data. A read of a never-written location through the ECC or parity view can raise an error and hard-fault the processor.`,
+If the data is the same through every view, what differs? The behaviour when there is an error. Two rules from the TRM follow from that, and both cause real problems in practice:
+
+1. **Pick one view per memory location.** The check bits are written by whichever view you write through. If you write through the parity view and read through the ECC view, the stored code is the wrong kind: "an ECC error may be generated".
+2. **Initialise before you read through a checked view.** SRAM contents are random at power-up, so the check bits don't match the data. If you read a never-written location through the ECC or parity view, the read can raise an error and hard-fault the processor.`,
 
     {
       t: 'widget',
       name: 'memory-map',
       props: { platform: 'mspm0l2228' },
       caption:
-        'Select each of the three SRAM views in turn and compare base, size and error checking. Then use the quiz: which view contains 0x20100124?',
+        'Select each of the three SRAM views in turn and compare the base, the size and the error checking. Then try the quiz question: which view contains 0x20100124?',
     },
 
     {
@@ -72,11 +88,11 @@ What differs is behaviour under error, and two rules from the TRM that bite in p
         {
           t: 'The same bytes are there, but the ECC code for them was never written, so the checked read may report an error or fault',
           ok: true,
-          why: 'Check bits are only maintained by writes made through a checked view. Data stored through the unchecked view has no valid ECC code, so a checked read of it can flag an error that is not real.',
+          why: 'The check bits are only kept up to date by writes made through a checked view. Data stored through the unchecked view has no valid ECC code, so a checked read of it can flag an error that isn’t real.',
         },
         {
           t: 'A bus fault on every read, because this chip has no memory mapped at 0x20000000',
-          why: 'The datasheet memory map lists 0x20000000 as the default view of the SRAM. The address is valid; think about what an access through that particular view checks.',
+          why: 'The datasheet memory map lists 0x20000000 as the default view of the SRAM, so the address is valid. Think about what an access through that particular view checks.',
         },
         {
           t: 'A different value, because 0x20000000 and 0x20200000 are separate 32 KB memories',
@@ -84,31 +100,50 @@ What differs is behaviour under error, and two rules from the TRM that bite in p
         },
         {
           t: 'Silent correction of any bit that flipped since boot, because ECC is computed when the read happens',
-          why: 'A read can only compare the data against a code stored at write time. If no code was stored through this view, there is nothing valid to compare with.',
+          why: 'A read can only compare the data against a code that was stored at write time. If no code was stored through this view, there is nothing valid to compare with.',
         },
       ],
-      reveal: `The data is the same — aliases share cells — but integrity checking is a property of the *whole history* of a location, not of one read. The ECC code is stored when a write goes through the ECC view. The start-up code and every assignment in the program wrote through the unchecked view, so the code bits for that global are whatever they happened to be. TI's TRM warns against exactly this mixing, and says a checked read of a location not initialised through that view can hard-fault${src('TRM SLAU847F section 1.3.2', S.tiTrm)}.
+      reveal: `The data is the same, because aliases share cells. But whether a location passes an integrity check depends on its *whole history*. One read can't settle it.
 
-If you want ECC on some data, do it properly: give that data its own linker region in the \`0x200xxxxx\` range, make sure start-up code initialises it through the same range, decide what the fault handler does when an error is reported, and accept the two-cycle writes. Until then the checked views are not a free upgrade.`,
+Here's why. The ECC code is stored when a write goes through the ECC view. The start-up code and every assignment in the program wrote through the unchecked view, so the code bits for that global are whatever they happened to be. TI's TRM warns against exactly this mixing, and it says a checked read of a location that wasn't initialised through that view can hard-fault${src('TRM SLAU847F section 1.3.2', S.tiTrm)}.
+
+If you want ECC on some data, do it properly. That takes four things:
+
+- give that data its own linker region in the \`0x200xxxxx\` range;
+- make sure the start-up code initialises it through the same range;
+- decide what the fault handler does when an error is reported;
+- accept the two-cycle writes.
+
+Until you've done all that, the checked views are not a free upgrade.`,
     },
 
     {
       t: 'callout',
       kind: 'why',
       title: 'The transferable lesson',
-      md: `"SRAM is at 0x20000000" is a habit, not a fact about Cortex-M, and so is "RAM has one address". The memory map belongs to the *device*. On every new part, open the datasheet's memory-map table and the vendor's linker file together and write down, for flash and RAM: base, size, and **anything listed more than once**. Here that table tells you there is one RAM with three views and different error checking — information a linker script alone would never give you, and a design choice (which view, for which data) you would otherwise not know you had.`,
+      md: `"SRAM is at 0x20000000" is a habit. It isn't a fact about Cortex-M, and neither is "RAM has one address". The memory map belongs to the *device*.
+
+So on every new part, open the datasheet's memory-map table and the vendor's linker file together. For flash and for RAM, write down the base, the size, and **anything listed more than once**.
+
+Here that table tells you there is one RAM with three views and different error checking. A linker script alone would never give you that information. It also hands you a design choice (which view, for which data) that you otherwise wouldn't know you had.`,
     },
 
     {
       t: 'callout',
       kind: 'security',
       title: 'Why a security design cares which view it uses',
-      md: `Fault-injection attacks work by flipping bits: in a comparison result, a loop counter, a "PIN verified" flag. Through the unchecked view a flipped bit in RAM is simply the new value. Through the ECC view a single flipped bit is corrected and a double flip is reported. That makes the checked views one possible layer against glitching *stored* state — with limits: they do not protect CPU registers or the instruction being executed, they only help if the fault handler fails closed, and the cost is slower writes and the initialisation rules above. Whether to use them is a design decision to make deliberately and test on a board you own, not a default to inherit from the reference linker script.`,
+      md: `Fault-injection attacks work by flipping bits: in a comparison result, in a loop counter, in a "PIN verified" flag.
+
+Think about what each view does with a flipped bit in RAM. Through the unchecked view, the flipped bit is now the value and nothing notices. Through the ECC view, a single flipped bit is corrected and a double flip is reported. That makes the checked views one possible layer against glitching *stored* state.
+
+That layer has limits. The checked views don't protect CPU registers or the instruction being executed. They only help if the fault handler fails closed. And they cost you slower writes and the initialisation rules above.
+
+Whether to use them is a design decision. Make it deliberately and test it on a board you own. Don't inherit it as a default from the reference linker script.`,
     },
 
     `## The eCTF 2026 layout on top of the chip
 
-The 2026 rules divide the 256 KB of flash like this${src('2026 detailed specifications', S.r26detail)}:`,
+As on the MAX78000, the competition puts its own layout on top of the chip's memory map. The 2026 rules divide the 256 KB of flash like this${src('2026 detailed specifications', S.r26detail)}:`,
 
     {
       t: 'ascii',
@@ -132,23 +167,26 @@ The 2026 rules divide the 256 KB of flash like this${src('2026 detailed specific
 
 0x41C00100   BSL_CONFIG   (NONMAIN)
 0x41C00000   BCR_CONFIG   (NONMAIN)`,
-      caption: 'Check: 0x6000 + 0x34000 + 0x400 + 0x5800 + 0x400 = 0x40000, the whole 256 KB.',
+      caption:
+        'You can check that the regions account for all of flash: 0x6000 + 0x34000 + 0x400 + 0x5800 + 0x400 = 0x40000, the whole 256 KB.',
     },
 
-    `Four things to notice.
+    `There are four things to notice in that layout.
 
-1. **You do not own address zero.** A Cortex-M0+ takes its initial stack pointer and reset vector from the vector table, which after reset is at address 0. That is inside the BOOTLOADER region, so MITRE's bootloader runs first and then hands over to the team image at \`0x6000\`; the core's VTOR register is what lets a vector table live there${src('mspm0l222x.h', S.tiHdr)}.
-2. **The file allocation table has a fixed address,** \`0x0003A000\`, because, in the reference design's words, "the data structure location must be known by the secure bootloader"${src('2026 firmware.ld', S.y2026ld, 'filesystem.h', S.y2026fs)}. The rules define it as 8 entries of 24 bytes (UUID, length, padding, address). A layout constraint that comes from the specification is not yours to move.
-3. **The rules and the reference linker script disagree by one sector.** The published \`firmware.ld\` gives APP2 a length of \`0x5C00\`, which runs to the very end of flash; the rules give \`0x5800\` and reserve the last \`0x400\` bytes for the bootloader. The rules are the specification. If your image grows into APP2, the last sector is not yours — exactly the kind of difference you only find by reading both documents.
-4. **The stack is small.** The reference linker script passes \`--stack_size=256\` and places \`.stack\` at the high end of SRAM${src('2026 firmware.ld', S.y2026ld)}: 256 bytes of stack out of 32 KB of RAM. Deep call chains, large local buffers and recursion are design risks here, not style issues.`,
+1. **You don't own address zero.** A Cortex-M0+ takes its initial stack pointer and reset vector from the vector table, and after reset that table is at address 0. Address 0 is inside the BOOTLOADER region, so MITRE's bootloader runs first and then hands over to the team image at \`0x6000\`. The core's VTOR register is what lets a vector table live there${src('mspm0l222x.h', S.tiHdr)}.
+2. **The file allocation table has a fixed address,** \`0x0003A000\`. The reference design gives the reason: "the data structure location must be known by the secure bootloader"${src('2026 firmware.ld', S.y2026ld, 'filesystem.h', S.y2026fs)}. The rules define the table as 8 entries of 24 bytes (UUID, length, padding, address). When a layout constraint comes from the specification, it isn't yours to move.
+3. **The rules and the reference linker script disagree by one sector.** The published \`firmware.ld\` gives APP2 a length of \`0x5C00\`, which runs to the very end of flash. The rules give \`0x5800\` and reserve the last \`0x400\` bytes for the bootloader. The rules are the specification, so if your image grows into APP2, the last sector isn't yours. This is exactly the kind of difference you only find by reading both documents.
+4. **The stack is small.** The reference linker script passes \`--stack_size=256\` and places \`.stack\` at the high end of SRAM${src('2026 firmware.ld', S.y2026ld)}. That is 256 bytes of stack out of 32 KB of RAM. On this platform, deep call chains, large local buffers and recursion are design risks. They are more than style issues.`,
 
     `## The 2026 system and its requirements
 
-The system is a **Hardware Security Module**: a "permissioned file storage and transfer system". From the rules and the firmware headers${src('2026 functional requirements', S.r26func, '2026 detailed specifications', S.r26detail, 'commands.h', S.y2026cmds, 'filesystem.h', S.y2026fs, 'security.h', S.y2026sec, 'host_messaging.h', S.y2026msg)}:
+So what does the firmware in that layout have to do? The 2026 system is a **Hardware Security Module** (HSM): a "permissioned file storage and transfer system". The rules and the firmware headers describe it like this${src('2026 functional requirements', S.r26func, '2026 detailed specifications', S.r26detail, 'commands.h', S.y2026cmds, 'filesystem.h', S.y2026fs, 'security.h', S.y2026sec, 'host_messaging.h', S.y2026msg)}:
 
-- The HSM stores **files** in 8 slots: names up to 32 bytes, contents up to 8192 bytes, each with a 16-byte UUID.
-- Each file belongs to a 16-bit **group ID**. An HSM holds per-group permissions: \`R\` (read), \`W\` (write), \`C\` (receive), written like \`1234=RW-:aabb=RWC\`.
+- The HSM stores **files** in 8 slots. Names are up to 32 bytes, contents are up to 8192 bytes, and each file has a 16-byte UUID.
+- Each file belongs to a 16-bit **group ID**. An HSM holds permissions per group: \`R\` (read), \`W\` (write) and \`C\` (receive), written like \`1234=RW-:aabb=RWC\`.
 - A **PIN** of exactly 6 lowercase hex characters protects operations.
+
+The HSM answers six commands:
 
 | Command | Needs | What it does |
 |---|---|---|

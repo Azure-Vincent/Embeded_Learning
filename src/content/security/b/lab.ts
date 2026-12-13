@@ -186,76 +186,80 @@ Why write this down? A review that states its limits is more useful than one tha
     },
   ],
   walkthrough: [
-    `Read this after you have attempted steps 2 to 6. It is the reference list of findings for \`review_me.c\`.
+    `Read this after you've attempted steps 2 to 6. It's the reference list of findings for \`review_me.c\`, so compare each one with what you wrote.
 
-**Finding 1 — CWE-757 downgrade; CWE-306 missing authentication**
+**Finding 1: CWE-757 downgrade; CWE-306 missing authentication**
 
 - **Where:** \`cmd_handle\`: \`if (version >= 2u && !tag_ok(...))\`
-- **Consequence:** A frame with version 0 or 1 is never authenticated. Any sender can issue any command, including unlock.
-- **Fix:** Accept exactly \`CMD_VERSION\`; reject others before anything else is used.
+- **Consequence:** The tag is only checked when the version is 2 or more, so a frame with version 0 or 1 is never authenticated. Any sender can issue any command, including unlock.
+- **Fix:** Accept exactly \`CMD_VERSION\`, and reject every other version before anything else in the frame is used.
 - **Test:** \`test_authentication\` (version 0, 1, 3)
 
-**Finding 2 — CWE-489 active debug code; CWE-912 hidden functionality**
+**Finding 2: CWE-489 active debug code; CWE-912 hidden functionality**
 
 - **Where:** \`cmd_handle\`: \`if (cmd == CMD_FACTORY) authed = 1;\`
-- **Consequence:** The factory command sets \`authed\` regardless of the tag and then unlocks.
-- **Fix:** Remove the command from the release module; unknown commands return \`CMD_ERR_COMMAND\`.
+- **Consequence:** The factory command sets \`authed\` regardless of the tag, and then unlocks.
+- **Fix:** Remove the command from the release module. Unknown commands return \`CMD_ERR_COMMAND\`.
 - **Test:** \`test_authentication\` (factory, signed and unsigned)
 
-**Finding 3 — CWE-294 capture-replay**
+**Finding 3: CWE-294 capture-replay**
 
 - **Where:** \`cmd_handle\`: \`ctx->last_counter = counter;\` with no comparison
-- **Consequence:** A recorded unlock frame is accepted again, indefinitely.
-- **Fix:** After the tag check: reject \`counter <= last_counter\`, then store.
+- **Consequence:** The counter is stored but never compared with anything. So a recorded unlock frame is accepted again, indefinitely.
+- **Fix:** After the tag check, reject \`counter <= last_counter\`, and then store the new value.
 - **Test:** \`test_replay\`
 
-**Finding 4 — CWE-190 wraparound leading to CWE-125 out-of-bounds read**
+**Finding 4: CWE-190 wraparound leading to CWE-125 out-of-bounds read**
 
 - **Where:** \`cmd_handle\`: \`need = (uint8_t)(CMD_HDR_LEN + len + CMD_TAG_LEN)\`
-- **Consequence:** For \`len\` ≥ 241 the sum exceeds 255 and wraps to a small number, so a short frame passes the length check; the MAC and the copies then read far past the end of the frame.
-- **Fix:** Compute in \`size_t\`; require \`len == frame_len - HDR - TAG\` after checking \`frame_len >= HDR + TAG\`.
+- **Consequence:** For \`len\` ≥ 241 the sum exceeds 255 and wraps to a small number, so a short frame passes the length check. The MAC and the copies then read far past the end of the frame.
+- **Fix:** Compute in \`size_t\`. First check \`frame_len >= HDR + TAG\`, and then require \`len == frame_len - HDR - TAG\`.
 - **Test:** \`test_frame_length\` (ASan: heap-buffer-overflow read)
 
-**Finding 5 — CWE-120 / CWE-787 out-of-bounds write**
+**Finding 5: CWE-120 / CWE-787 out-of-bounds write**
 
 - **Where:** \`CMD_SET_NAME\`: \`memcpy(ctx->name, payload, len); ctx->name[len] = 0\`
-- **Consequence:** \`len\` up to 255 into a 16-byte array. With 16 the terminator lands on \`unlocked\`; with 17 or more, payload bytes overwrite \`unlocked\` and \`cfg\`; longer still, the write leaves the struct.
+- **Consequence:** A \`len\` of up to 255 is copied into a 16-byte array. What happens depends on how far over it goes. With 16, the terminator lands on \`unlocked\`. With 17 or more, payload bytes overwrite \`unlocked\` and \`cfg\`. Longer still, and the write leaves the struct.
 - **Fix:** Reject \`len >= CMD_NAME_SIZE\`.
 - **Test:** \`test_name_bounds\` (UBSan index report at 16; assertion on \`unlocked\`; ASan past the struct)
 
-**Finding 6 — CWE-190 wraparound and CWE-191 underflow leading to CWE-787**
+**Finding 6: CWE-190 wraparound and CWE-191 underflow leading to CWE-787**
 
 - **Where:** \`write_cfg\`: \`end = (uint8_t)(off + n)\` and \`n = len - 1\`
-- **Consequence:** \`off = 250, n = 10\` gives \`end = 4\`, which passes; the write starts 186 bytes past \`cfg\`. With \`len = 0\`, \`payload[0]\` is not part of the payload and \`n\` becomes 255.
-- **Fix:** Require \`len >= 1\`; use \`size_t\`; test \`off <= SIZE\` then \`n <= SIZE - off\`.
+- **Consequence:** There are two problems here. \`off = 250, n = 10\` gives \`end = 4\`, which passes the check, and the write starts 186 bytes past \`cfg\`. And with \`len = 0\`, \`payload[0]\` isn't part of the payload at all, and \`n\` becomes 255.
+- **Fix:** Require \`len >= 1\`. Use \`size_t\`. Test \`off <= SIZE\`, and then \`n <= SIZE - off\`.
 - **Test:** \`test_cfg_range\`
 
-**Finding 7 — CWE-208 observable timing discrepancy**
+**Finding 7: CWE-208 observable timing discrepancy**
 
 - **Where:** \`tag_ok\`: \`memcmp(...) == 0\`
-- **Consequence:** Response time depends on the number of leading tag bytes that are correct, which can allow a tag to be found byte by byte.
+- **Consequence:** The response time depends on the number of leading tag bytes that are correct, which can allow a tag to be found byte by byte.
 - **Fix:** Constant-time comparison.
-- **Test:** Functional only (every single-bit change rejected); timing needs measurement on the target
+- **Test:** Functional only (every single-bit change rejected). Timing needs measurement on the target.
 
-**Design weakness beyond the seven:** \`authed\` is initialised to 1 and cleared on failure — a fail-open structure (lesson 7). The corrected module has no such variable: each check returns an error, and the commands are reachable only after all of them.
+**Design weakness beyond the seven:** \`authed\` is initialised to 1 and cleared on failure. That is a fail-open structure (lesson 7). The corrected module has no such variable. Each check returns an error, and the commands are reachable only after all of the checks.
 
 ### Why the order of checks is what it is
+
+Each check in the corrected module relies on the ones before it, and that fixes the order.
 
 1. **Length first**, because every later step indexes into the frame. Until \`frame_len\` and the length field agree, even reading \`frame[6]\` or the tag is unsafe.
 2. **Version next**, because it selects the format that the remaining checks assume.
 3. **Authenticity** before any field is believed. The tag covers version, command, counter, length and payload, so after this line all of them are the sender's genuine values.
-4. **Freshness** only for authentic frames, so that a forgery cannot move \`last_counter\`. \`test_replay\` checks exactly this: two forged frames with counters 5 and 900 must leave the counter at 5.
-5. **Per-command ranges last.** These are needed even for authentic frames: a key holder's bug, or a compromised peer, must not be able to corrupt memory.
+4. **Freshness** only for authentic frames, so that a forgery can't move \`last_counter\`. \`test_replay\` checks exactly this: two forged frames with counters 5 and 900 must leave the counter at 5.
+5. **Per-command ranges last.** You need these even for authentic frames. A key holder's bug, or a compromised peer, must not be able to corrupt memory.
 
 ### What each kind of evidence showed
+
+Go back to your notebook answer from step 1 and compare it with this list.
 
 - The happy-path test passed on the defective code. Functional tests with valid input say almost nothing about security.
 - UBSan reported the index-16 terminator write, a one-byte overflow that stays inside the struct. ASan alone would not have seen it.
 - ASan reported the reads past the frame and the writes past the struct.
-- Only assertions caught findings 1, 2 and 3: the program did nothing illegal in C terms; it simply unlocked.
-- Nothing on the host can demonstrate finding 7 fixed. It is closed by review, disassembly and measurement.`,
+- Only assertions caught findings 1, 2 and 3. In C terms the program did nothing illegal there. It unlocked, and that was all.
+- Nothing on the host can demonstrate that finding 7 is fixed. It is closed by review, disassembly and measurement.`,
   ],
-  testing: `You should see, for \`make test\`:
+  testing: `For \`make test\`, you should see:
 
 \`\`\`
 happy path
@@ -267,49 +271,49 @@ replay
 all checks passed
 \`\`\`
 
-and for \`make test-vuln\`, a sanitizer report naming a line in \`review_me.c\` (with the test order as shipped, UBSan reports an out-of-bounds index in the \`CMD_SET_NAME\` case), after which make exits successfully because the failure was expected.
+For \`make test-vuln\`, you should see a sanitizer report naming a line in \`review_me.c\`. With the test order as shipped, UBSan reports an out-of-bounds index in the \`CMD_SET_NAME\` case. After the report, make exits successfully, because the failure was expected.
 
-Your own fixed module is done when it passes all six tests with no sanitizer output, compiles cleanly with \`-Wconversion\`, and you can explain each difference between it and \`cmd.c\`.
+When is your own fixed module done? When it passes all six tests with no sanitizer output, compiles cleanly with \`-Wconversion\`, and you can explain each difference between it and \`cmd.c\`.
 
 These results were produced on the host with GCC 13 when this lab was written. Nothing in this lab was run on a microcontroller.`,
   troubleshooting: [
     {
-      symptom: 'Link error mentioning `libasan` or `libubsan`',
-      cause: 'The sanitizer runtime libraries are not installed for your compiler.',
-      fix: "Install your distribution's sanitizer runtime packages (they come with `build-essential` on current Ubuntu), or build with Clang: `make CC=clang test`.",
+      symptom: 'You get a link error that mentions `libasan` or `libubsan`',
+      cause: "The sanitizer runtime libraries aren't installed for your compiler.",
+      fix: "Install your distribution's sanitizer runtime packages (on current Ubuntu they come with `build-essential`). Or build with Clang instead: `make CC=clang test`.",
     },
     {
-      symptom: '`make test-vuln` prints a long ASan report and you think the lab is broken',
-      cause: 'That is the expected result: the defective module is supposed to fail.',
-      fix: 'Read the first lines of the report: error type, the line in `review_me.c`, and whether it was a read or a write. Match it to one of your findings.',
+      symptom: '`make test-vuln` prints a long ASan report, and you think the lab is broken',
+      cause: "That's the expected result. The defective module is supposed to fail.",
+      fix: 'Read the first lines of the report. They give the error type, the line in `review_me.c`, and whether it was a read or a write. Then match the report to one of your findings.',
     },
     {
-      symptom: 'Only one defect is ever reported',
-      cause: '`-fno-sanitize-recover=all` stops the program at the first error.',
-      fix: 'Reorder the entries of the `tests[]` table, or run one test at a time, to see how each test fails.',
+      symptom: 'Only one defect is ever reported, however many times you run it',
+      cause: '`-fno-sanitize-recover=all` stops the program at the first error, so the later tests never run.',
+      fix: 'Reorder the entries of the `tests[]` table, or run one test at a time. That way you see how each test fails.',
     },
     {
       symptom: 'Your fixed module passes `test_name_bounds` but fails `test_frame_length`',
-      cause: 'The frame length check still uses a narrow type, or accepts frames with trailing bytes.',
-      fix: 'Do the arithmetic in `size_t` and require exact equality between the length field and `frame_len - CMD_HDR_LEN - CMD_TAG_LEN`.',
+      cause: 'Your frame length check still uses a narrow type, or it accepts frames with trailing bytes.',
+      fix: 'Do the arithmetic in `size_t`, and require exact equality between the length field and `frame_len - CMD_HDR_LEN - CMD_TAG_LEN`.',
     },
     {
       symptom: '`test_replay` fails on the line that checks `last_counter == 5u`',
-      cause: 'Your code stores the counter before verifying the tag, so forged frames move it.',
-      fix: 'Move the freshness check and the store to after the tag comparison.',
+      cause: 'Your code stores the counter before it verifies the tag, so forged frames move it.',
+      fix: 'Move the freshness check and the store so that both come after the tag comparison.',
     },
     {
-      symptom: '`-Wconversion` errors after changing types',
-      cause: 'Mixed `uint8_t`/`size_t` arithmetic now needs explicit, checked conversions.',
-      fix: 'Convert frame fields to `size_t` once, where they are read, and keep them in `size_t`. Avoid casting warnings away.',
+      symptom: 'You get `-Wconversion` errors after changing types',
+      cause: 'Arithmetic that mixes `uint8_t` and `size_t` now needs explicit, checked conversions.',
+      fix: "Convert frame fields to `size_t` once, at the point where they're read, and keep them in `size_t` from then on. Avoid casting the warnings away.",
     },
   ],
-  challenge: `Extend the module and its tests, without a reference solution:
+  challenge: `These four extensions have no reference solution. For each one, extend both the module and its tests.
 
-1. **Persistent counter.** Add \`nv_read\`/\`nv_write\` hooks for \`last_counter\`, decide when the write happens relative to the command being executed, and write a test that simulates power loss between any two steps. No sequence may allow a frame to be accepted twice.
-2. **Counter window.** Reject counters more than a fixed distance ahead, and write the tests for both edges and for \`last_counter\` near \`0xFFFFFFFF\`.
-3. **Fail-closed hardening.** Apply the non-trivial-constant and double-check pattern of lesson 7 to the authentication decision, then confirm in the disassembly (\`objdump -d\`) that both comparisons are present at \`-O2\`.
-4. **Fuzz it.** Write a libFuzzer or AFL++ harness that calls \`cmd_handle\` with arbitrary bytes under the sanitizers, run it against \`review_me.c\` and against your fixed module, and note which of the seven findings fuzzing finds unaided and which it cannot.`,
+1. **Persistent counter.** Add \`nv_read\`/\`nv_write\` hooks for \`last_counter\`. Decide when the write happens relative to the command being executed. Then write a test that simulates power loss between any two steps. No sequence may allow a frame to be accepted twice.
+2. **Counter window.** Reject counters more than a fixed distance ahead. Write the tests for both edges, and for \`last_counter\` near \`0xFFFFFFFF\`.
+3. **Fail-closed hardening.** Apply the non-trivial-constant and double-check pattern of lesson 7 to the authentication decision. Then confirm in the disassembly (\`objdump -d\`) that both comparisons are present at \`-O2\`.
+4. **Fuzz it.** Write a libFuzzer or AFL++ harness that calls \`cmd_handle\` with arbitrary bytes under the sanitizers. Run it against \`review_me.c\` and against your fixed module. Note which of the seven findings fuzzing finds unaided, and which it can't find.`,
   quiz: [
     {
       q: 'The happy-path test passes on `review_me.c`. What does that establish?',
@@ -318,19 +322,19 @@ These results were produced on the host with GCC 13 when this lab was written. N
         {
           t: 'That well-formed, correctly tagged frames are handled as intended',
           ok: true,
-          why: 'It says nothing about malformed, replayed or unauthenticated frames. Security defects live in the inputs a cooperative sender never produces, and a test of valid input does not reach them.',
+          why: "It says nothing about malformed, replayed or unauthenticated frames. Security defects live in the inputs a cooperative sender never produces, and a test of valid input doesn't reach them.",
         },
         {
           t: 'That the module has no memory-safety defects, because nothing crashed',
-          why: 'Valid frames stay inside every buffer. The absence of a crash on inputs that fit says nothing about inputs that do not.',
+          why: "Valid frames stay inside every buffer. No crash on inputs that fit tells you nothing about inputs that don't fit.",
         },
         {
           t: 'That authentication works, because the frames in the test were tagged',
-          why: 'Showing that tagged frames are accepted is different from showing that untagged frames are refused.',
+          why: 'Showing that tagged frames are accepted is a different thing from showing that untagged frames are refused.',
         },
         {
           t: 'Nothing at all; happy-path tests are useless',
-          why: 'They show that the fix did not break legitimate use, which every security fix must also preserve.',
+          why: "They do have a use. They show that a fix didn't break legitimate use, and every security fix has to preserve that too.",
         },
       ],
     },
@@ -341,19 +345,19 @@ These results were produced on the host with GCC 13 when this lab was written. N
         {
           t: 'Any `len` from 241 to 255, because the 8-bit sum wraps to between 0 and 14',
           ok: true,
-          why: '15 + len then exceeds 255. The sum is computed as an int and truncated to 8 bits on the cast, so large lengths produce a small `need`.',
+          why: 'For those lengths, 15 + len exceeds 255. The sum is computed as an int and then truncated to 8 bits by the cast, so a large length produces a small `need`.',
         },
         {
           t: 'Only `len` = 0, the one length a 15-byte frame can hold',
-          why: 'A zero length gives need = 15, which legitimately fits. The defect concerns lengths that should not fit and are accepted anyway.',
+          why: "A zero length gives need = 15, which legitimately fits. The defect is about lengths that shouldn't fit and are accepted anyway.",
         },
         {
           t: 'No value: the addition is done in `int` because of promotion, so nothing can wrap',
-          why: 'Promotion applies to the addition, but the result is then cast to an 8-bit type, which discards the high bits.',
+          why: 'Promotion does apply to the addition. But the result is then cast to an 8-bit type, and that cast discards the high bits.',
         },
         {
           t: 'Any `len` above 15, because the frame is 15 bytes long',
-          why: 'Lengths from 1 to 240 give a sum between 16 and 255, which is correctly greater than 15 and rejected.',
+          why: 'Lengths from 1 to 240 give a sum between 16 and 255. That is correctly greater than 15, so those frames are rejected.',
         },
       ],
     },
@@ -364,19 +368,19 @@ These results were produced on the host with GCC 13 when this lab was written. N
         {
           t: 'So that an unauthenticated frame cannot change `last_counter`',
           ok: true,
-          why: 'Otherwise a forger could lock out the genuine sender. Device state may only be modified by input that has been authenticated.',
+          why: 'Otherwise a forger could lock out the genuine sender. The rule behind it is that device state may only be modified by input that has been authenticated.',
         },
         {
           t: 'Because the counter is encrypted until the tag has been checked',
-          why: 'The counter is sent in the clear and covered by the tag. Verification makes it trustworthy, not readable.',
+          why: 'The counter is sent in the clear and is covered by the tag. It was always readable. What verification adds is that you can trust it.',
         },
         {
           t: 'To save time on replayed frames',
-          why: 'Checking the counter first would be faster for replays; the order is chosen for safety, at some cost in speed.',
+          why: 'Checking the counter first would be the faster order for replays. The order is chosen for safety, at some cost in speed.',
         },
         {
           t: 'The order is arbitrary as long as both checks exist',
-          why: 'With the other order a rejected forgery still leaves a side effect behind.',
+          why: 'With the other order, a forgery that gets rejected still leaves a side effect behind.',
         },
       ],
     },
@@ -387,19 +391,19 @@ These results were produced on the host with GCC 13 when this lab was written. N
         {
           t: 'The terminator lands on `unlocked`, in the same struct; UBSan or an assertion catches it',
           ok: true,
-          why: '`name[16]` is the `unlocked` field, and ASan checks object boundaries only. The write stays inside one heap object. Detecting it needs either index checking against the array type or a functional check of the neighbouring field.',
+          why: '`name[16]` is the `unlocked` field, and ASan checks object boundaries only. This write stays inside one heap object. To detect it you need either index checking against the array type, or a functional check of the neighbouring field.',
         },
         {
           t: 'ASan is not active for heap memory, only for stack arrays',
-          why: 'ASan instruments heap allocations thoroughly. The limitation is about fields within a single allocation.',
+          why: 'ASan instruments heap allocations thoroughly. Its limitation here is about fields within a single allocation.',
         },
         {
           t: 'Sixteen bytes fit in a 16-byte array, so nothing is wrong',
-          why: 'The data fits; the string terminator that follows it does not.',
+          why: "The data fits. The string terminator that follows it doesn't.",
         },
         {
           t: 'The overflow only happens on the target, where the struct is packed differently from the host',
-          why: 'The struct layout is the same in both builds for these types, and the same byte is overwritten.',
+          why: 'For these types the struct layout is the same in both builds, and the same byte is overwritten.',
         },
       ],
     },
@@ -410,19 +414,19 @@ These results were produced on the host with GCC 13 when this lab was written. N
         {
           t: 'The variable-time tag comparison: it needs disassembly and timing on the target',
           ok: true,
-          why: 'Review of the source is the third part of closing it. Timing is a property of the compiled code on the real processor. Host tests can only confirm that the new comparison is functionally correct.',
+          why: 'Review of the source is the third part of closing it. Timing is a property of the compiled code on the real processor. A host test can only confirm that the new comparison is functionally correct.',
         },
         {
           t: 'The missing replay check: replay can only be tested with a radio',
-          why: 'Calling the handler twice with the same bytes reproduces a replay exactly, with no hardware involved.',
+          why: 'Calling the handler twice with the same bytes reproduces a replay exactly, and no hardware is involved.',
         },
         {
           t: 'The buffer overflow in `CMD_SET_NAME`: memory layout differs on the target',
-          why: 'The out-of-bounds index is visible to sanitizers and assertions on the host, whatever the eventual layout.',
+          why: 'Sanitizers and assertions on the host can see the out-of-bounds index, whatever the eventual layout turns out to be.',
         },
         {
           t: 'The factory command: it only exists in production builds',
-          why: 'The command is in the source under review and is exercised directly by the authentication test.',
+          why: 'The command is in the source under review, and the authentication test exercises it directly.',
         },
       ],
     },
@@ -432,13 +436,13 @@ These results were produced on the host with GCC 13 when this lab was written. N
       criterion: 'Findings',
       points: 35,
       evidence:
-        'Seven findings, each with location, CWE class, trigger described without a ready-made exploit, consequence for this product, fix and test. Five points each.',
+        'You have seven findings. Each one gives the location, the CWE class, the trigger (described without a ready-made exploit), the consequence for this product, the fix and the test. Five points each.',
     },
     {
       criterion: 'Severity reasoning',
       points: 10,
       evidence:
-        'Findings ordered by consequence for a lock, with authentication bypasses ranked above defects that require the key.',
+        'Your findings are ordered by their consequence for a lock, and authentication bypasses are ranked above defects that require the key.',
     },
     {
       criterion: 'Fixes',

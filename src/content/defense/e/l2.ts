@@ -27,7 +27,7 @@ export default {
   title: 'Detecting unauthorised firmware changes and anomalous behaviour',
   minutes: 55,
   summary:
-    'Integrity checks at boot and at run time, measured boot against verified boot, what remote attestation proves and what the verifier must already know, the fleet-level signals that reveal a changed device, and the limits of a checker that lives beside the thing it checks.',
+    `How you find out that a device has been changed: integrity checks at boot and at run time, how measured boot differs from verified boot, what remote attestation proves and what the verifier must already know, the fleet-level signals that reveal a changed device, and the limits of a checker that lives beside the thing it checks.`,
   skills: ['def-e-measured-boot', 'def-e-attestation-concept', 'def-e-fleet-signals', 'def-e-self-check-limits'],
   blocks: [
     `## Why prevention needs detection alongside it

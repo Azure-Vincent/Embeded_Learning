@@ -237,23 +237,29 @@ The file compiles without warnings under \`gcc -Wall -Wextra -std=c11\`, and it 
       prompt: `Find every missing validation or authorisation check in \`sensor_ioctl()\`. For each, state which field or command is involved, what a hostile caller could make the driver read or write (use the layout of \`struct sensor_dev\`), and the check that closes it. There are at least four distinct findings.`,
       code: DRV_VULN,
       hints: [
-        'Start with `CMD_SET_CAL`. Which fields of `req` are chosen by the caller, and where is each one used as an index or a loop bound?',
-        'In `struct sensor_dev`, what is stored immediately after `cal[]`? What would writing to `cal[16]` change?',
+        'Start with `CMD_SET_CAL`. Which fields of `req` does the caller choose, and where is each one used as an index or a loop bound?',
+        'Look at the layout of `struct sensor_dev`. What is stored immediately after `cal[]`? What would writing to `cal[16]` change?',
         'In `CMD_GET_LOG`, `len` is a signed type and is tested only against an upper limit. What does the cast to `size_t` do to a negative value? What lies after `log[]`?',
         'The parameter `who` is discarded on the first line. Which commands should not be available to every process that can open the node?',
-        'What do the copy helpers return, and what happens here if a copy fails?',
+        'Last, check the copy helpers. What do they return, and what happens here if a copy fails?',
       ],
-      solution: `**1. \`CMD_SET_CAL\`: unchecked index and count (CWE-129, CWE-787).** \`req.first\` and \`req.count\` come from the caller and are used directly. With \`first = 16, count = 1\` the loop writes \`d->cal[16]\`, which is past the end of the table and, in this layout, lands on \`factory_mode\`: a calibration request turns on the factory mode without ever sending the factory command. Larger values walk on through \`log\` and \`link_key\` and out of the structure into whatever kernel memory follows. A \`count\` above 16 also reads past \`req.value[]\` on the handler's stack. *Check:* \`first < CAL_SLOTS\` and \`count <= CAL_SLOTS - first\`, written with the subtraction so that the sum cannot wrap.
+      solution: `There are five findings. Let's take them in the order the hints led you to them.
 
-**2. \`CMD_GET_LOG\`: signed length (CWE-195, CWE-125).** \`len = -1\` is not greater than 64, so it passes. Converted to \`size_t\` it becomes the largest possible value, and the copy runs from \`log\` through \`link_key\` and far beyond, delivering kernel memory to the caller. Even small over-reads matter here: 80 bytes would return the whole link key. *Check:* make the length unsigned and reject anything outside 1 to \`LOG_SIZE\`.
+**1. \`CMD_SET_CAL\`: unchecked index and count (CWE-129, CWE-787).** \`req.first\` and \`req.count\` come from the caller and are used directly. Try \`first = 16, count = 1\`. The loop writes \`d->cal[16]\`, which is past the end of the table. In this layout it lands on \`factory_mode\`, so a calibration request turns on the factory mode without ever sending the factory command.
 
-**3. No authorisation (CWE-862, CWE-782).** \`who\` is ignored. Any process that can open the node may rewrite calibration, which falsifies every measurement the product reports, and may enable factory mode. With the node at mode 0666 that is every process on the device. *Check:* calibration requires an administrative caller (in Linux, a capability check in the handler), and node permissions restrict who can call at all.
+Larger values walk on through \`log\` and \`link_key\`, and out of the structure into whatever kernel memory follows. A \`count\` above 16 also reads past \`req.value[]\` on the handler's stack. *Check:* \`first < CAL_SLOTS\` and \`count <= CAL_SLOTS - first\`, written with the subtraction so that the sum cannot wrap.
 
-**4. A factory command in a release driver (CWE-489).** \`CMD_FACTORY_MODE\` unlocks raw register access. It is a back door in the sense of the *Authentication weaknesses and bypasses* lesson. *Fix:* compile it out of release builds; if manufacturing needs it, it belongs in a separate factory image.
+**2. \`CMD_GET_LOG\`: signed length (CWE-195, CWE-125).** \`len = -1\` is not greater than 64, so it passes the test. When it's converted to \`size_t\` it becomes the largest possible value. The copy then runs from \`log\` through \`link_key\` and far beyond, delivering kernel memory to the caller. Even small over-reads matter here: 80 bytes would return the whole link key. *Check:* make the length unsigned and reject anything outside 1 to \`LOG_SIZE\`.
 
-**5. Copy results ignored.** If \`user_copy_in()\` fails, \`req\` and \`len\` hold whatever was on the stack and the handler acts on it. *Check:* test every copy and return an error.
+**3. No authorisation (CWE-862, CWE-782).** \`who\` is ignored. So any process that can open the node may rewrite calibration, which falsifies every measurement the product reports, and may enable factory mode. With the node at mode 0666, that's every process on the device. *Check:* calibration requires an administrative caller (in Linux, a capability check in the handler), and node permissions restrict who can call at all.
 
-When this file was built on the host for this lesson and called with \`first = 16, count = 1, value[0] = 1\`, \`factory_mode\` read back as 1 afterwards. That write is undefined behaviour, so the outcome depends on compiler and layout, but it shows that the path in finding 1 is real and needs no memory-corruption skill at all. Note also that a sanitizer build would not flag it: the write stays inside one structure, the case described in the buffer-overflow lesson.
+**4. A factory command in a release driver (CWE-489).** \`CMD_FACTORY_MODE\` unlocks raw register access. It's a back door in the sense of the *Authentication weaknesses and bypasses* lesson. *Fix:* compile it out of release builds. If manufacturing needs it, it belongs in a separate factory image.
+
+**5. Copy results ignored.** If \`user_copy_in()\` fails, \`req\` and \`len\` hold whatever was on the stack, and the handler acts on it. *Check:* test every copy and return an error.
+
+Is finding 1 real, or only theoretical? When this file was built on the host for this lesson and called with \`first = 16, count = 1, value[0] = 1\`, \`factory_mode\` read back as 1 afterwards. That write is undefined behaviour, so the outcome depends on compiler and layout. But it shows that the path in finding 1 is real and needs no memory-corruption skill at all.
+
+Note also that a sanitizer build would not flag it. The write stays inside one structure, which is the case described in the buffer-overflow lesson.
 
 The fixed handler is shown and explained below.`,
     },
@@ -262,7 +268,7 @@ The fixed handler is shown and explained below.`,
 Compare your corrections with this version.`,
     code(DRV_FIXED, 'host-tested', {
       caption:
-        "The handler with validation and authorisation added. Compiled with gcc -Wall -Wextra -std=c11 and run on the host with boundary and hostile requests (index 15 and 16, counts of 0, 16, 17 and 0xFFFFFFFF, lengths of 0, 64, 65 and 0xFFFFFFFF, an unprivileged caller, an unknown command), also under -fsanitize=address,undefined. It is a model: a real Linux driver uses the kernel's own copy helpers, capability checks and locking.",
+        "This is the handler with validation and authorisation added. It was compiled with gcc -Wall -Wextra -std=c11 and run on the host with boundary and hostile requests (index 15 and 16, counts of 0, 16, 17 and 0xFFFFFFFF, lengths of 0, 64, 65 and 0xFFFFFFFF, an unprivileged caller, an unknown command), also under -fsanitize=address,undefined. It is a model: a real Linux driver uses the kernel's own copy helpers, capability checks and locking.",
       explain: [
         {
           lines: '15',
@@ -270,58 +276,78 @@ Compare your corrections with this version.`,
         },
         {
           lines: '31',
-          md: "The request is copied into kernel-side storage once. Every later line uses `req`; the caller's memory is never read again, so the values checked are the values used.",
+          md: "The request is copied into kernel-side storage once. Every later line uses `req`, and the caller's memory is never read again. So the values checked are the values used.",
         },
         {
           lines: '33-35',
           md: "Authorisation comes first, before any of the caller's data is even fetched. In a Linux driver this is where a capability check goes.",
         },
-        { lines: '36-38', md: 'A failed copy ends the request. Nothing below runs on uninitialised data.' },
+        {
+          lines: '36-38',
+          md: 'A failed copy ends the request, so nothing below runs on uninitialised data.',
+        },
         {
           lines: '39-41',
-          md: 'The index must be inside the table, and the count must fit in the space that remains after it. `CAL_SLOTS - req.first` cannot wrap because the first test has already established `first < CAL_SLOTS`. Writing the test as `first + count > CAL_SLOTS` would wrap for large values and let them through.',
+          md: 'Two conditions are tested: the index must be inside the table, and the count must fit in the space that remains after it. `CAL_SLOTS - req.first` cannot wrap, because the first test has already established `first < CAL_SLOTS`. If you wrote the test as `first + count > CAL_SLOTS`, it would wrap for large values and let them through.',
         },
         {
           lines: '54-56',
-          md: 'One range check with both ends. The copy that follows can touch `log` and nothing after it.',
+          md: 'This is one range check with both ends. The copy that follows can touch `log` and nothing after it.',
         },
         {
           lines: '62-63',
-          md: 'The factory command no longer does anything. In a real code base the case would be removed from release builds by the build configuration, and a test would confirm that the command number is refused.',
+          md: 'The factory command no longer does anything. In a real code base the build configuration would remove the case from release builds, and a test would confirm that the command number is refused.',
         },
       ],
     }),
-    `The fix needed no cryptography and no new mechanism, only a handful of comparisons placed before the data is used. The checks are easy to write. Driver vulnerabilities of this kind persist because nobody reads the handler with a hostile caller in mind.
+    `Look at what the fix needed: no cryptography and no new mechanism, only a handful of comparisons placed before the data is used. The checks are easy to write. Driver vulnerabilities of this kind persist because nobody reads the handler with a hostile caller in mind.
 
-**Verifying a driver.** Review every handler against the seven origins above. Build the request-parsing logic on the host, as this lesson did, and test the boundary values of each field; run the same harness under a fuzzer (the testing lessons in Firmware Engineering). On the target, run the kernel's own debugging aids for memory and locking errors in development builds, and confirm on the release image that the node's mode and group are right and that unprivileged callers are refused each privileged command.
+**Verifying a driver.** Review every handler against the seven origins above. Build the request-parsing logic on the host, as this lesson did, and test the boundary values of each field. Then run the same harness under a fuzzer (the testing lessons in Firmware Engineering).
+
+On the target, run the kernel's own debugging aids for memory and locking errors in development builds. On the release image, confirm that the node's mode and group are right and that unprivileged callers are refused each privileged command.
 
 ## Keeping the kernel patched on a long-lived product
 
-Sound drivers of your own are not enough. The rest of the kernel is millions of lines maintained by other people, in which defects are found and fixed continuously, and a gateway may be in service for ten or fifteen years. Row five of the escalation table, a kernel defect reachable from a foothold, is answered mainly by one control: the fix must reach the device.
+Sound drivers of your own aren't enough. The rest of the kernel is millions of lines maintained by other people, in which defects are found and fixed continuously, and a gateway may be in service for ten or fifteen years.
 
-**How kernel fixes are delivered.** The kernel project publishes *stable* releases for recent versions and maintains selected *longterm* series for years, back-porting fixes into them as frequent point releases; kernel.org lists the series that are currently maintained and their projected end dates. Industry projects exist to maintain some series for longer still, for industrial products. A product should sit on a maintained longterm series and take its point releases routinely.
+Row five of the escalation table, a kernel defect reachable from a foothold, is answered mainly by one control: the fix must reach the device.
 
-**Why you cannot simply pick the security fixes.** Many fixes are not identified as security-relevant when they are made, and the kernel project now assigns vulnerability identifiers to fixes in large numbers. Evaluating each one by hand is not feasible. The workable policy has two parts: take *all* updates of your series, and use your kernel configuration to decide urgency, since a flaw in a filesystem or driver that your kernel does not build cannot affect your product.
+**How kernel fixes are delivered.** The kernel project publishes *stable* releases for recent versions. It also maintains selected *longterm* series for years, back-porting fixes into them as frequent point releases. kernel.org lists the series that are currently maintained and their projected end dates. Industry projects exist to maintain some series for longer still, for industrial products.
 
-**Where long-lived products get stuck.** The usual obstacle is the one named earlier: the system-on-chip vendor's kernel. The vendor forks one kernel version, adds a large body of out-of-tree code to support the chip, and stops updating it when the next chip is released. The kernel deliberately does not keep its internal driver interfaces stable, so moving those drivers to a newer series is real engineering work, and the product stays on a kernel that no longer receives fixes.
+So a product should sit on a maintained longterm series and take its point releases routinely.
 
-What to do about it, in the order the decisions arise:
+**Why you can't pick out only the security fixes.** It would be less work to take only the fixes that matter for security. That doesn't work, for two reasons. Many fixes aren't identified as security-relevant when they're made. And the kernel project now assigns vulnerability identifiers to fixes in large numbers, so evaluating each one by hand isn't feasible.
+
+The workable policy has two parts. Take *all* updates of your series. Then use your kernel configuration to decide urgency, since a flaw in a filesystem or driver that your kernel doesn't build can't affect your product.
+
+**Where long-lived products get stuck.** The usual obstacle is the one named earlier: the system-on-chip vendor's kernel. The vendor forks one kernel version, adds a large body of out-of-tree code to support the chip, and stops updating it when the next chip is released.
+
+The kernel deliberately doesn't keep its internal driver interfaces stable. So moving those drivers to a newer series is real engineering work, and the product stays on a kernel that no longer receives fixes.
+
+Here's what to do about it, in the order the decisions arise:
 
 1. **At hardware selection**, treat kernel support as a requirement. How much of the chip is supported by the mainline kernel? For how long does the vendor commit, in writing, to tracking a maintained series? This belongs next to price and performance in the comparison.
 2. **In the design**, keep your own kernel changes small, submit drivers upstream where possible, and move device logic to user space where timing allows (the decision above). Every out-of-tree line is a line you must port.
 3. **In the configuration**, build only what the product uses. A smaller kernel has fewer applicable flaws and fewer urgent updates.
-4. **In the infrastructure**, make updating cheap: an automated build of the image, automated regression tests on real hardware or an emulator, and the A/B update mechanism from *Secure firmware updates and anti-rollback*, which must be able to replace the kernel and not only the application. If a kernel update takes a quarter of manual testing, it will not happen often enough.
+4. **In the infrastructure**, make updating cheap: an automated build of the image, automated regression tests on real hardware or an emulator, and the A/B update mechanism from *Secure firmware updates and anti-rollback*, which must be able to replace the kernel and not only the application. If a kernel update takes a quarter of manual testing, it won't happen often enough.
 5. **In the product's commitments**, publish how long security updates will be provided and what happens afterwards, as set out in *A security lifecycle for a product*. An honest end-of-support date is better than a device that silently stops being maintained.
 
-**When a fix cannot be shipped quickly**, reduce reachability instead: tighten a service's system-call filter, remove a module, restrict a device node, disable the affected feature. These are the same controls as before, used as a temporary mitigation, and they are another reason to have them in place beforehand.
+**When a fix can't be shipped quickly**, reduce reachability instead: tighten a service's system-call filter, remove a module, restrict a device node, disable the affected feature. These are the same controls as before, used as a temporary mitigation. That's another reason to have them in place beforehand.
 
-**Detection.** Kernel warnings, unexpected faults in a driver, a service terminated by its system-call filter and authorisation failures on a management interface are all signals that someone may be probing. Record them where an adversary with a foothold cannot erase them, and forward counts to your monitoring; the detection and response lessons later in this section build on that.
+**Detection.** Kernel warnings, unexpected faults in a driver, a service terminated by its system-call filter and authorisation failures on a management interface are all signals that someone may be probing. Record them where an adversary with a foothold can't erase them, and forward counts to your monitoring. The detection and response lessons later in this section build on that.
 
-## Harder application
+## Harder application: reviewing the flash-write service
 
-This application uses the microcontroller from the RTOS isolation lesson. Its privileged flash-write service is the only code allowed to drive the flash controller, and the unprivileged update task calls it with \`(slot, offset, buffer, length)\` to store each chunk of a new image.
+For this one we go back to the microcontroller from the RTOS isolation lesson. Its privileged flash-write service is the only code allowed to drive the flash controller, and the unprivileged update task calls it with \`(slot, offset, buffer, length)\` to store each chunk of a new image.
 
-Treat that service as this lesson treated the driver. List every argument and the check it needs, including whose memory \`buffer\` must lie in and which flash range the writes must stay within. Decide who is authorised to call it and how the service knows its caller. Identify a double-fetch risk if the update task shares its buffer with the comms task. State what a compromised update task can still do after all your checks pass, and which control from *Secure firmware updates and anti-rollback* bounds that. Then map the five rows of the escalation table onto this system: for each, say whether an equivalent path exists on a microcontroller with an MPU-backed RTOS, and what closes it.`,
+Treat that service the way this lesson treated the driver:
+
+- List every argument and the check it needs, including whose memory \`buffer\` must lie in and which flash range the writes must stay within.
+- Decide who is authorised to call it and how the service knows its caller.
+- Identify a double-fetch risk if the update task shares its buffer with the comms task.
+- State what a compromised update task can still do after all your checks pass, and which control from *Secure firmware updates and anti-rollback* bounds that.
+
+Then map the five rows of the escalation table onto this system. For each row, say whether an equivalent path exists on a microcontroller with an MPU-backed RTOS, and what closes it.`,
     {
       t: 'refs',
       items: [
@@ -373,7 +399,7 @@ Treat that service as this lesson treated the driver. List every argument and th
         {
           t: 'Those confinements are enforced by kernel code and data, which the defect can alter',
           ok: true,
-          why: 'User IDs, capability sets and filters are kernel data structures. Code that can write kernel memory can change them or avoid the checks entirely.',
+          why: 'User IDs, capability sets and filters are kernel data structures. Code that can write kernel memory can change them, or avoid the checks entirely.',
         },
         {
           t: 'Drivers run in a special user account that is a member of every group on the system, so they can open any file',
@@ -381,11 +407,11 @@ Treat that service as this lesson treated the driver. List every argument and th
         },
         {
           t: 'System-call filters are switched off automatically while a process is inside a driver, to avoid slowing it down',
-          why: 'A filter is consulted when a system call is entered. It is not suspended; the problem is what happens inside the kernel after an allowed call.',
+          why: 'A filter is consulted when a system call is entered, and it is never suspended. The problem is what happens inside the kernel after a call the filter allowed.',
         },
         {
           t: 'Each driver is given its own address space, so a defect there cannot be seen or stopped by the rest of the kernel',
-          why: 'In a monolithic kernel all drivers share one address space with the core kernel. That sharing is what makes one defect so serious.',
+          why: 'It is the other way round. In a monolithic kernel all drivers share one address space with the core kernel, and that sharing is what makes one defect so serious.',
         },
       ],
     },
@@ -396,19 +422,19 @@ Treat that service as this lesson treated the driver. List every argument and th
         {
           t: 'The caller can change the value between the two copies',
           ok: true,
-          why: 'Another thread of the calling process can modify its own memory at any moment, so the value that was checked and the value that is used may differ.',
+          why: 'Another thread of the calling process can modify its own memory at any moment. So the value that was checked and the value that is used may differ.',
         },
         {
           t: 'Copying twice doubles the stack usage of the handler, which will overflow the kernel stack on small systems',
-          why: "The second copy overwrites the same local structure. Stack use does not grow, and the weakness is about the data's trustworthiness.",
+          why: 'The second copy overwrites the same local structure, so stack use does not grow. The weakness is about whether the data can be trusted.',
         },
         {
           t: 'The second copy fails, because user memory may be read only once per system call',
-          why: 'There is no such limit. The kernel will happily read the same user address many times, which is why the handler must choose not to.',
+          why: 'There is no such limit. The kernel will read the same user address as many times as it is asked to, which is why the handler has to choose not to.',
         },
         {
           t: 'The comparison should be `<` and not `<=`, so a length of exactly 64 overruns the buffer by one byte',
-          why: 'For a 64-byte buffer a length of 64 is the largest valid value. The boundary is right; the issue is that the checked value is fetched again.',
+          why: 'For a 64-byte buffer, a length of 64 is the largest valid value, so the boundary is right. Look at where the value used later comes from.',
         },
       ],
     },
@@ -424,19 +450,19 @@ Treat that service as this lesson treated the driver. List every argument and th
         {
           t: 'B',
           ok: true,
-          why: 'Once `first < TABLE` is established the subtraction cannot wrap, and comparing `count` with the remaining space covers every combination.',
+          why: 'Once `first < TABLE` is established, the subtraction cannot wrap. Comparing `count` with the remaining space then covers every combination of the two values.',
         },
         {
           t: 'A, because adding the two values and comparing with the table size tests the last index directly',
-          why: 'The 32-bit sum wraps for large inputs: `first = 0xFFFFFFF0` and `count = 0x20` add up to 0x10, which passes.',
+          why: 'The 32-bit sum wraps for large inputs. Try `first = 0xFFFFFFF0` and `count = 0x20`: they add up to 0x10, which passes.',
         },
         {
           t: 'C, because each value is individually within the size of the table',
-          why: 'Two values that are each acceptable can still combine to exceed the table: `first = 15` with `count = 16` passes and writes 15 entries too many.',
+          why: 'Two values that are each acceptable can still combine to exceed the table. For example, `first = 15` with `count = 16` passes and writes 15 entries too many.',
         },
         {
           t: 'D, because the number of entries written is what determines whether the table overflows',
-          why: 'The starting position matters as much as the count. One entry written at index 1000 is far outside the table.',
+          why: 'The starting position matters as much as the count. A single entry written at index 1000 is far outside the table.',
         },
       ],
     },
@@ -447,11 +473,11 @@ Treat that service as this lesson treated the driver. List every argument and th
         {
           t: 'Yes: every process can still reach the driver and use all of its commands',
           ok: true,
-          why: 'Correct bounds checks do not decide who may issue commands. Restricting the node removes callers that have no need for the device and shields any defect not yet found.',
+          why: 'Correct bounds checks say nothing about who may issue commands. Restricting the node removes callers that have no need for the device, and it shields any defect that has not been found yet.',
         },
         {
           t: 'No, because once the bounds checks are right the driver has no remaining attack surface',
-          why: 'Review rarely finds everything, and legitimate commands such as calibration can still be abused by callers that should not have them.',
+          why: 'Review rarely finds everything. And legitimate commands such as calibration can still be abused by callers that should not have them.',
         },
         {
           t: 'No, because device nodes ignore permission bits and rely on the driver to identify the caller',
@@ -459,7 +485,7 @@ Treat that service as this lesson treated the driver. List every argument and th
         },
         {
           t: 'Yes, but only because mode 0666 allows other users to delete the node and break the sensor daemon',
-          why: 'Deleting an entry depends on the permissions of the directory that contains it. The file mode governs who may open the node.',
+          why: 'Whether an entry can be deleted depends on the permissions of the directory that contains it. The file mode governs who may open the node.',
         },
       ],
     },
@@ -470,7 +496,7 @@ Treat that service as this lesson treated the driver. List every argument and th
         {
           t: 'Authorisation of the operation on the server side',
           ok: true,
-          why: 'Any logged-in user can send the request directly. The component that performs the action has to check that this identity may perform this operation.',
+          why: 'Any logged-in user can send the request directly, without the button. So the component that performs the action has to check that this identity may perform this operation.',
         },
         {
           t: 'Authentication, because a session that is logged in has not actually proved who the user is',
@@ -482,7 +508,7 @@ Treat that service as this lesson treated the driver. List every argument and th
         },
         {
           t: 'Rate limiting, because administrators might press the update button too often',
-          why: 'Limiting attempts addresses guessing and resource exhaustion. The issue here is that the wrong users can perform the action even once.',
+          why: 'Limiting attempts deals with guessing and resource exhaustion. The problem here is that the wrong users can perform the action even once.',
         },
       ],
     },
@@ -493,19 +519,19 @@ Treat that service as this lesson treated the driver. List every argument and th
         {
           t: 'A start-up script run by root that the service user is able to modify',
           ok: true,
-          why: 'Root will execute whatever the script contains at the next boot. It is a pure configuration error and needs no further flaw.',
+          why: 'At the next boot, root will execute whatever the script contains. This is purely a configuration error, and the adversary needs no further flaw.',
         },
         {
           t: 'A read-only root filesystem protected by dm-verity',
-          why: 'This is a control. It prevents the adversary from replacing system files and so removes escalation paths.',
+          why: 'This is a control. It prevents the adversary from replacing system files, so it removes escalation paths.',
         },
         {
           t: 'A system-call filter on the service that permits only the calls the service uses',
-          why: 'A filter reduces the kernel interface available from the foothold. It makes escalation harder.',
+          why: 'A filter reduces the kernel interface available from the foothold, so it makes escalation harder.',
         },
         {
           t: 'A second unprivileged service running under a different user ID',
-          why: 'Another unprivileged identity is a sideways move at best. It holds no authority over the system.',
+          why: 'Reaching another unprivileged identity is a sideways move at best. That identity holds no authority over the system.',
         },
       ],
     },
@@ -516,19 +542,19 @@ Treat that service as this lesson treated the driver. List every argument and th
         {
           t: 'Kernel fixes will not reach the product without costly porting work',
           ok: true,
-          why: "Fixes are published for maintained series. Carrying the vendor's drivers to such a series is real engineering because kernel-internal interfaces change.",
+          why: "Fixes are published for maintained series. Carrying the vendor's drivers to such a series is real engineering work, because kernel-internal interfaces change.",
         },
         {
           t: 'The device cannot use secure boot, because only mainline kernels can be signed',
-          why: 'A boot chain verifies whatever image is signed with the right key. Signing is independent of where the kernel source came from.',
+          why: 'A boot chain verifies whatever image is signed with the right key. Signing does not depend on where the kernel source came from.',
         },
         {
           t: 'Out-of-tree drivers run in user mode, so they are unable to access the hardware at full speed',
-          why: 'A vendor kernel module runs in kernel mode like any other driver. Its origin affects review and maintenance, not privilege.',
+          why: 'A vendor kernel module runs in kernel mode like any other driver. Where it came from affects how well it is reviewed and maintained, and has no effect on its privilege.',
         },
         {
           t: 'The kernel will stop booting once the series reaches its published end-of-life date',
-          why: 'End of maintenance means no further fixes are released. The existing kernel keeps running, with its known flaws unrepaired.',
+          why: 'End of maintenance means that no further fixes are released. The existing kernel keeps running, with its known flaws unrepaired.',
         },
       ],
     },
@@ -539,7 +565,7 @@ Treat that service as this lesson treated the driver. List every argument and th
         {
           t: 'The flaw is not present in your image, so the update is not urgent for it',
           ok: true,
-          why: 'Code that was not compiled cannot be reached. This is why a minimal configuration reduces both exposure and the number of emergency updates; you still take the series update routinely.',
+          why: 'Code that was not compiled cannot be reached. This is why a minimal configuration reduces both your exposure and the number of emergency updates. You still take the series update routinely.',
         },
         {
           t: 'The product is affected anyway, because all kernel source code is loaded into memory regardless of configuration',
@@ -547,11 +573,11 @@ Treat that service as this lesson treated the driver. List every argument and th
         },
         {
           t: 'The product must be recalled, since kernel flaws cannot be fixed by a software update',
-          why: 'The kernel is replaced by the same update mechanism as the rest of the image, provided the mechanism was designed to cover it.',
+          why: 'The kernel is replaced by the same update mechanism as the rest of the image, provided that mechanism was designed to cover it.',
         },
         {
           t: 'The configuration should be changed to build the module, so that the fix can then be applied to it',
-          why: 'Adding unused code enlarges the attack surface. Leaving the module out is the stronger position.',
+          why: 'Adding unused code enlarges the attack surface. You are in the stronger position with the module left out.',
         },
       ],
     },

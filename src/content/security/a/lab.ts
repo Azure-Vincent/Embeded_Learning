@@ -186,11 +186,27 @@ Do not open the walkthrough until your version passes.`,
   walkthrough: [
     `## Reference threat model (one reasonable answer)
 
-**Assets:** control of the valves (safety and water); authenticity of the operation log (billing, disputes); the per-valve radio key; the firmware trust anchor; the ability to update the fleet; the vendor's reputation with utility customers.
+Compare this with what you wrote. It's one reasonable answer, and yours can differ from it and still be sound.
 
-**Adversaries:** (A1) a proximate person with a radio who wants to open or close valves; (A2) a physical, invasive person who takes one valve home for a week to learn how to control the others; (A3) a neighbour or thief with brief physical access at a valve; (A4) an insider or factory compromise.
+**Assets:**
+
+- control of the valves (safety and water);
+- authenticity of the operation log (billing, disputes);
+- the per-valve radio key;
+- the firmware trust anchor;
+- the ability to update the fleet;
+- the vendor's reputation with utility customers.
+
+**Adversaries:**
+
+- (A1) a proximate person with a radio who wants to open or close valves;
+- (A2) a physical, invasive person who takes one valve home for a week to learn how to control the others;
+- (A3) a neighbour or thief with brief physical access at a valve;
+- (A4) an insider or factory compromise.
 
 **Top threats and mechanisms**
+
+Each row names the threat, the mechanism chosen for it, and what that mechanism leaves uncovered.
 
 | # | Threat | Mechanism | Does not cover |
 |---|---|---|---|
@@ -199,115 +215,133 @@ Do not open the walkthrough until your version passes.`,
 | 3 | A2 or A3 reads or changes firmware through SWD or the ROM loader | Debug disabled with erase-to-unlock; ROM loader disabled; settings write-protected | Invasive attacks beyond the stated capability |
 | 4 | A2 rewrites external flash slot B with modified firmware | Bootloader verifies the signature of any image before copying or booting it; root digest in OTP | A bug in correctly signed code |
 | 5 | A1 with a captured old update file downgrades a valve | Security version in the signed header; floor in OTP; raised after confirm | Withholding updates |
-| 6 | A3 uses the UART service menu to operate the valve | Service menu absent from production builds; logs carry no secrets | — |
+| 6 | A3 uses the UART service menu to operate the valve | Service menu absent from production builds; logs carry no secrets | Nothing listed |
 | 7 | Tampering with the operation log in external flash | Authenticated, chained log records | Destruction of the flash chip (accepted) |
 | 8 | Malformed radio frame corrupts memory | Strict parser, fuzzed; MPU with XN RAM and stack guard; canaries | Logic flaws in valid commands |
 
-**Accepted:** physical destruction or theft of a valve; radio jamming (detected by the gateway as missing heartbeats, not prevented).
+**Accepted:** physical destruction or theft of a valve, and radio jamming. Jamming is detected by the gateway as missing heartbeats. It isn't prevented.
 
-**Deliberately not chosen:** a secure element (per-device keys already cap the damage for the stated adversary; revisit for the utility market), and encryption of radio commands (valve commands are not confidential; authentication and freshness are what matter). Compare with your own choices: differences are fine if your reasoning is written down.`,
+**Deliberately not chosen:** two things. The first is a secure element. Per-device keys already cap the damage for the stated adversary, so it isn't needed yet, but revisit it for the utility market. The second is encryption of radio commands. Valve commands aren't confidential, and authentication and freshness are what matter.
+
+Compare these with your own choices. Differences are fine if your reasoning is written down.`,
     `## Reference solution for the two routines
 
-Compiled with \`gcc -Wall -Wextra -std=c11\`, also with \`-fsanitize=address,undefined\`, and run on the host; every test passed.`,
+Here's one implementation of both functions. It was compiled with \`gcc -Wall -Wextra -std=c11\`, also with \`-fsanitize=address,undefined\`, and run on the host; every test passed.`,
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
       code: LAB_SOLUTION,
-      caption: 'valve_sec.c with both routines implemented.',
+      caption: 'valve_sec.c with both routines filled in.',
       explain: [
         {
           lines: '14-21',
-          md: '`ct_equal`: every byte pair is XORed and accumulated with OR. The loop count depends only on `n`. The final line maps zero to 1 and non-zero to 0 arithmetically.',
+          md: 'In `ct_equal`, every pair of bytes is XORed and the result is accumulated with OR. The loop count depends only on `n`, so it runs the same number of times whatever the data is. The final line maps zero to 1 and non-zero to 0 using arithmetic, with no branch.',
         },
-        { lines: '32', md: 'Null checks first. A parser is called from many places; do not rely on every caller.' },
+        {
+          lines: '32',
+          md: 'The null checks come first. A parser is called from many places, so do not rely on every caller to get this right.',
+        },
         {
           lines: '33',
-          md: 'This is the line that makes reading `frame[2]` legal. Before it, no byte of the frame has been touched.',
+          md: 'This is the line that makes reading `frame[2]` legal. Before it, the code has not touched a single byte of the frame.',
         },
         {
           lines: '34-35',
-          md: "The length byte is widened to `size_t` and compared with the handler's capacity. A `uint8_t` cannot exceed 255, but 255 is far more than 16.",
+          md: "The length byte is widened to `size_t` and compared with the handler's capacity. A `uint8_t` cannot exceed 255, but 255 is far more than 16, so the check is still needed.",
         },
         {
           lines: '36',
-          md: '`avail - 3` cannot wrap because of line 33. Requiring equality means there is no slack to hide extra bytes in and no ambiguity about where the tag is.',
+          md: '`avail - 3` cannot wrap, because of line 33. Requiring equality means there is no slack to hide extra bytes in, and no ambiguity about where the tag is.',
         },
         {
           lines: '37-40',
-          md: 'Outputs are assigned only after every check has passed, so a caller that ignores the return value is left with its own (ideally NULL) initial values.',
+          md: 'The outputs are assigned only after every check has passed. So a caller that ignores the return value is left with its own (ideally NULL) initial values.',
         },
       ],
     },
     `## Answers to the review questions
 
-1. \`if (avail < 3u) return false;\`. Without it, the read of \`frame[2]\` is one byte past a 2-byte allocation and AddressSanitizer reports a heap-buffer-overflow at that line. On a target the read would quietly return whatever byte follows.
-2. With "at least", trailing bytes are ignored by the parser but may not be ignored by other code (a logger, a forwarder, a later version). Two components disagreeing about where a message ends is a classic source of bypasses. Exact length removes the disagreement.
-3. They show the *result* is right, not that the *timing* is independent of the data. Check the disassembly for data-dependent branches and measure on the target with matching and mismatching inputs, as described in the cryptography lesson.
-4. Yes. The tag check needs to know where the payload ends and where the tag is, which is exactly what the parser establishes, and a MAC computed over an unvalidated length would itself read out of bounds. Parse strictly, authenticate, and only then act on the payload. What must *not* happen before the tag check is any action on the payload contents.
-5. Examples: \`avail == 0\`; \`L == MAX_PAYLOAD\` exactly (must be accepted); a frame of the right length whose length byte disagrees by one.`,
+1. The line is \`if (avail < 3u) return false;\`. Without it, the read of \`frame[2]\` is one byte past a 2-byte allocation, and AddressSanitizer reports a heap-buffer-overflow at that line. On a target the read would quietly return whatever byte follows.
+2. With "at least", the parser ignores trailing bytes, but other code may not ignore them (a logger, a forwarder, a later version). Two components disagreeing about where a message ends is a classic source of bypasses. Requiring the exact length removes the disagreement.
+3. The tests show the *result* is right. They don't show that the *timing* is independent of the data. To check that, look at the disassembly for data-dependent branches, and measure on the target with matching and mismatching inputs, as described in the cryptography lesson.
+4. Yes, it's the right order. The tag check needs to know where the payload ends and where the tag is, and that's exactly what the parser establishes. A MAC computed over an unvalidated length would itself read out of bounds. So parse strictly, authenticate, and only then act on the payload. What must *not* happen before the tag check is any action on the payload contents.
+5. Some examples: \`avail == 0\`; \`L == MAX_PAYLOAD\` exactly (must be accepted); a frame of the right length whose length byte disagrees by one.`,
   ],
   testing: [
     `## How to confirm your work
 
-**Code.** \`gcc -Wall -Wextra -std=c11 -fsanitize=address,undefined -o valve_sec valve_sec.c && ./valve_sec\` should print \`ok\` for every line and \`all tests passed\`, with no sanitizer output and no compiler warnings. Then build once without the sanitizers and confirm the same result.
+There are three things to confirm: the code, the tests themselves, and the paper work.
 
-**Mutation check.** Break your own code on purpose and confirm a test catches each break: return early in \`ct_equal\` on the first mismatch (the tests still pass, which tells you these tests cannot see timing; note that in your answers); change \`!=\` to \`<\` in the exact-length check (the "one byte long" test must fail); remove the \`MAX_PAYLOAD\` check (the "payload too long" test must fail).
+**Code.** Run \`gcc -Wall -Wextra -std=c11 -fsanitize=address,undefined -o valve_sec valve_sec.c && ./valve_sec\`. You should see \`ok\` for every line and \`all tests passed\`, with no sanitizer output and no compiler warnings. Then build once without the sanitizers and confirm you get the same result.
 
-**Paper deliverables.** Trade documents with another learner, or put yours away for a day and reread it. Check:
+**Mutation check.** How do you know the tests would catch a mistake? Break your own code on purpose, and confirm that a test catches each break:
 
-- Every top threat row is pointed at by a mechanism, a test and a checklist item.
+- Return early in \`ct_equal\` on the first mismatch. The tests still pass, which tells you these tests can't see timing. Note that in your answers.
+- Change \`!=\` to \`<\` in the exact-length check. The "one byte long" test must fail.
+- Remove the \`MAX_PAYLOAD\` check. The "payload too long" test must fail.
+
+**Paper deliverables.** Trade documents with another learner, or put yours away for a day and reread it. Then check four things:
+
+- Every top threat row has a mechanism, a test and a checklist item pointing at it.
 - Every mechanism names what it does not cover.
 - Every checklist item can be executed by someone who was not in the room.
 - Nothing in the design depends on a secret that is the same in two devices.
 
-You should be able to answer "how would you know this unit is in its production security state?" with a list of read-backs and tests, not with "we enabled it".`,
+Here's a final test of the whole lab. Someone asks, "how would you know this unit is in its production security state?" You should be able to answer with a list of read-backs and tests. "We enabled it" is not an answer.`,
   ],
   troubleshooting: [
     {
       symptom: 'The compiler warns about unused parameters in the skeleton',
-      cause: 'You removed the (void) casts before using the parameters.',
-      fix: 'Either leave the casts until the function is implemented or finish the implementation; the completed functions use every parameter.',
+      cause: 'You removed the (void) casts before you started using the parameters.',
+      fix: 'Either leave the casts in until the function is implemented, or finish the implementation. The completed functions use every parameter, so the warning goes away.',
     },
     {
       symptom: 'AddressSanitizer reports a stack-buffer-overflow inside frame_parse',
       cause:
-        'A byte of the frame is read before the available length was checked, or the tag pointer was dereferenced.',
-      fix: 'Move the avail check above the first read of frame[...]. The parser should compute pointers, not read through them.',
+        'Your code reads a byte of the frame before it has checked the available length, or it dereferences the tag pointer.',
+      fix: 'Move the avail check above the first read of frame[...]. The parser should only compute pointers. It should not read through them.',
     },
     {
       symptom: '"frame: one byte long" fails',
-      cause: 'The length test uses >= or < where it should require the exact size.',
-      fix: 'Compare avail - 3 with len + TAG_LEN for equality, after confirming avail >= 3.',
+      cause: 'Your length test uses >= or < where it should require the exact size.',
+      fix: 'Compare avail - 3 with len + TAG_LEN for equality, after you have confirmed avail >= 3.',
     },
     {
       symptom: '"frame: outputs untouched on reject" fails',
-      cause: 'The outputs are assigned before all checks have run.',
-      fix: 'Use local variables during validation and assign *payload, *payload_len and *tag only immediately before returning true.',
+      cause: 'You assign the outputs before all the checks have run.',
+      fix: 'Use local variables while you validate, and assign *payload, *payload_len and *tag only immediately before returning true.',
     },
     {
       symptom: 'ct_equal returns 1 for buffers that differ',
-      cause: 'The accumulator is overwritten each iteration (diff = a[i] ^ b[i]) so only the last byte counts.',
-      fix: 'Accumulate with |= so any difference in any byte is kept.',
+      cause:
+        'The accumulator is overwritten on each iteration (diff = a[i] ^ b[i]), so only the last byte counts.',
+      fix: 'Accumulate with |= so that a difference in any byte is kept.',
     },
     {
       symptom: 'Your threat table has thirty rows and no order',
-      cause: 'Rows were collected but not rated.',
-      fix: 'Rate impact and feasibility for the named adversaries, sort, and draw a line under the top five. The rest are recorded, not forgotten.',
+      cause: 'You collected the rows but did not rate them.',
+      fix: 'Rate impact and feasibility for the adversaries you named, sort, and draw a line under the top five. The rest stay on record below the line. You have not forgotten them.',
     },
     {
       symptom: 'The checklist contains items such as "ensure the device is secure"',
-      cause: 'The item states a goal, not a check.',
-      fix: 'Rewrite each as an action with an expected observation: "attach a probe to a unit from the line: connection refused".',
+      cause: 'The item states a goal. It does not state a check anyone could carry out.',
+      fix: 'Rewrite each one as an action with an expected observation: "attach a probe to a unit from the line: connection refused".',
     },
   ],
   challenge: [
-    `## Extension, no solution given
+    `## Extensions, with no solution given
 
-1. **Add freshness, and find the flaw in the frame format.** Extend the test bench with \`bool counter_accept(uint8_t counter)\` that accepts a frame only if its counter is ahead of the last accepted one, and write the tests first. Then do the arithmetic the format invites: the counter is 8 bits and the key is fixed, so after 256 commands every counter value comes round again, and a frame recorded earlier carries a valid tag for a counter the valve will accept once more. A "wraparound window" does not fix that; it is the replay. Redesign the frame (a wider counter that never wraps in the product's life, or a session key renewed before the counter wraps), update the parser and its tests, and say how many commands per day your choice supports for ten years. Decide and justify where the last-accepted value is stored so that a power cycle or a restored flash image cannot rewind it.
-2. **Fuzz the parser.** Write a harness as shown in the lifecycle lesson and run it with a fuzzer and sanitizers. State the invariants that must hold for every accepted frame.
+These four go beyond the lab. There's no reference answer for any of them, so you'll need to judge your own work.
+
+1. **Add freshness, and find the flaw in the frame format.** Extend the test bench with \`bool counter_accept(uint8_t counter)\`, which accepts a frame only if its counter is ahead of the last accepted one. Write the tests first.
+
+   Then do the arithmetic the format invites. The counter is 8 bits and the key is fixed. So after 256 commands every counter value comes round again, and a frame recorded earlier carries a valid tag for a counter the valve will accept once more. A "wraparound window" doesn't fix that. The window is the replay.
+
+   Redesign the frame. You could use a wider counter that never wraps in the product's life, or a session key renewed before the counter wraps. Update the parser and its tests, and say how many commands per day your choice supports for ten years. Finally, decide and justify where the last-accepted value is stored, so that a power cycle or a restored flash image can't rewind it.
+2. **Fuzz the parser.** Write a harness as shown in the lifecycle lesson, and run it with a fuzzer and sanitizers. State the invariants that must hold for every accepted frame.
 3. **Re-target the threat model.** The vendor signs the utility contract. Add an adversary with a fault-injection bench and a budget. Which rows change rating, which mechanisms gain redundancy, and what would you ask the chip vendor?
-4. **Rehearse a read-back.** On a development board you own, find the vendor tool that reads the security-relevant configuration (eFuse summary, boot configuration, option bytes) and record what an unprovisioned board reports. Read only; burn nothing.`,
+4. **Rehearse a read-back.** On a development board you own, find the vendor tool that reads the security-relevant configuration (eFuse summary, boot configuration, option bytes), and record what an unprovisioned board reports. Read only; burn nothing.`,
   ],
   quiz: [
     {

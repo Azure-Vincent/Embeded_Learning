@@ -122,36 +122,52 @@ export default {
   blocks: [
     `## Why a device needs isolation the kernel cannot override
 
-Hardware isolation places a small amount of trusted code and its keys behind a boundary that the rest of the firmware cannot cross, so that they keep working correctly after the main software stack has been compromised. It is used on microcontrollers and application processors that hold long-term keys or verify their own updates.
+Start with how much code an ordinary connected device runs. A connected sensor, for example, has an RTOS, a TCP/IP stack, a TLS library, a JSON parser, a file system and an over-the-air update client. That's several hundred thousand lines of C, most of it written by other people.
 
-The need comes from the size of the ordinary stack. A connected sensor, for example, runs an RTOS, a TCP/IP stack, a TLS library, a JSON parser, a file system and an over-the-air update client: several hundred thousand lines of C, most of it written by other people. Code of that size has to be assumed to contain a defect of the kind covered in the Buffer overflows lesson. The same device holds a private key that identifies it to the cloud, and the code that verifies firmware updates. Without isolation, one defect in the stack exposes both.
+With that much code, you have to assume it contains a defect of the kind covered in the Buffer overflows lesson. Now look at what else is on the same device: a private key that identifies it to the cloud, and the code that verifies firmware updates. If nothing separates them from the rest, one defect in the stack exposes both.
 
-The previous lesson's answer was to move the key into a secure element. That does not fit when the bill of materials has no room for one, or when the product needs more than key storage: it needs *code* (update verification, attestation, a usage policy) to keep running correctly after the network stack has been taken over.
+Hardware isolation is the answer to that. It places a small amount of trusted code and its keys behind a boundary that the rest of the firmware can't cross, so that they keep working correctly after the main software stack has been compromised. You'll find it on microcontrollers and application processors that hold long-term keys or verify their own updates.
 
-The Debug port and memory protection lesson introduced privilege separation with an MPU: unprivileged tasks, privileged kernel. That helps up to a limit. The kernel, every driver and every interrupt handler run privileged, and a bug in any of them owns the whole chip. The requirement is a boundary that the *entire* ordinary software stack, kernel included, sits outside.
+You already know two other answers, so let's see why they aren't enough here.
+
+The previous lesson's answer was to move the key into a secure element. That doesn't fit when the bill of materials has no room for one. It also doesn't fit when the product needs more than key storage, and needs *code* (update verification, attestation, a usage policy) to keep running correctly after the network stack has been taken over.
+
+The Debug port and memory protection lesson introduced privilege separation with an MPU, where tasks run unprivileged and the kernel runs privileged. That helps up to a limit. The kernel, every driver and every interrupt handler all run privileged, and a bug in any of them owns the whole chip.
+
+So the requirement is a boundary that the *entire* ordinary software stack sits outside, kernel included.
 
 ## Two worlds on one processor
 
-A **[[Trusted execution environment]]** (TEE) is an execution context that the hardware isolates from the main software stack, so that code and data inside it keep their confidentiality and integrity when the main stack is compromised. The common picture is two worlds on one processor:
+A **[[Trusted execution environment]]** (TEE) is an execution context that the hardware isolates from the main software stack. Code and data inside it keep their confidentiality and integrity even when the main stack is compromised. The usual way to picture it is as two worlds on one processor:
 
-- the **normal world** (also *non-secure* or *rich* side) runs the RTOS or operating system, the drivers, the protocol stacks and the application;
+- the **normal world** (also called the *non-secure* or *rich* side) runs the RTOS or operating system, the drivers, the protocol stacks and the application;
 - the **secure world** runs a small amount of code that holds keys and enforces policy.
 
-The hardware gives the secure world three things. Memory and peripherals the normal world cannot access, whatever privilege level normal-world code runs at. A limited set of entry points, so the normal world can request a service but cannot jump into the middle of secure code. And a guarantee that the secure world starts first after reset, so it configures the boundary before any normal-world instruction executes.
+The hardware gives the secure world three things:
 
-Compare this with the previous lesson's secure element. A TEE has no bus to probe and can run code you write. It shares a die, a clock, a power rail and caches with the software it distrusts, so its resistance to the physical attacks of Embedded Security is that of the host chip. A TEE is isolation against **software** adversaries; treat physical resistance as a separate question.
+1. Memory and peripherals that the normal world can't access, whatever privilege level the normal-world code runs at.
+2. A limited set of entry points. The normal world can request a service, but it can't jump into the middle of secure code.
+3. A guarantee that the secure world starts first after reset. That lets it configure the boundary before any normal-world instruction executes.
+
+How does this compare with the secure element from the previous lesson? A TEE has no bus to probe, and it can run code you write. On the other hand, it shares a die, a clock, a power rail and caches with the software it distrusts. So its resistance to the physical attacks of Embedded Security is only that of the host chip. A TEE gives you isolation against **software** adversaries. Treat physical resistance as a separate question.
 
 ## TrustZone for Armv8-M
 
-The Security Extension is an optional part of the Armv8-M architecture, present on cores such as Cortex-M23 and Cortex-M33 and later Armv8-M and Armv8.1-M cores. Whether a given microcontroller includes it, and how its memory and peripherals are divided, is a property of the chip; the Arm documents in the references are the authority for everything below, and the chip's reference manual for the vendor-specific parts.
+We'll look at one implementation in detail, and then at how two other architectures do the same job. The detailed one is the Security Extension, an optional part of the Armv8-M architecture. It's present on cores such as Cortex-M23 and Cortex-M33, and on later Armv8-M and Armv8.1-M cores.
+
+Whether a given microcontroller includes it, and how its memory and peripherals are divided, is a property of the chip. For everything below, the Arm documents in the references are the authority, and for the vendor-specific parts it's the chip's reference manual.
 
 ### Two security states
 
-The processor is in either the **Secure** state or the **Non-secure** state. This is a second axis, independent of the Thread/Handler modes and the privileged/unprivileged levels you know from Armv7-M: each world has its own privileged and unprivileged code, its own MPU, its own stack pointers and its own vector table. A non-secure RTOS runs as it always did, with its kernel privileged, and still cannot touch secure memory. The state is not selected by writing a control bit. It follows from **where the executing code lives**: code in secure memory runs in the Secure state, code in non-secure memory runs in the Non-secure state.
+The processor is always in one of two states: **Secure** or **Non-secure**.
+
+This is a second axis. It's independent of the Thread/Handler modes and the privileged/unprivileged levels you know from Armv7-M. Each world has its own privileged and unprivileged code, its own MPU, its own stack pointers and its own vector table. So a non-secure RTOS runs as it always did, with its kernel privileged, and it still can't touch secure memory.
+
+You might expect the state to be selected by writing a control bit. It isn't. The state follows from **where the executing code lives**: code in secure memory runs in the Secure state, and code in non-secure memory runs in the Non-secure state.
 
 ### Attribution: which addresses belong to which world
 
-Every address has a security attribute. There are three:
+If the state depends on where code lives, something has to say which addresses are which. Every address has a security attribute, and there are three of them:
 
 | Attribute | Who can access it | Used for |
 |---|---|---|
@@ -162,11 +178,13 @@ Every address has a security attribute. There are three:
 Two units decide the attribute of an address:
 
 - The **IDAU** (implementation defined attribution unit) is fixed logic supplied by the chip designer. It gives the chip a default map.
-- The **[[SAU]]** (security attribution unit) is programmable. Secure firmware defines a small number of regions early in boot. The number of regions is a chip parameter.
+- The **[[SAU]]** (security attribution unit) is programmable. Secure firmware uses it to define a small number of regions early in boot. How many regions it has is a chip parameter.
 
-The processor combines the two results and uses the **more secure** one. Out of reset, before the SAU is enabled, the address space is treated as Secure, and the processor starts in the Secure state. Secure boot code therefore runs first, programs the SAU, assigns peripherals and interrupts to a world, and only then starts the non-secure image. Peripheral assignment is done by vendor-specific logic alongside the SAU; its name and registers differ on every chip family.
+The processor combines the two results and uses the **more secure** one.
 
-An access from the Non-secure state to a Secure address does not return data. It raises a fault that is handled in the Secure state.`,
+Now follow what happens at reset. Before the SAU is enabled, the address space is treated as Secure, and the processor starts in the Secure state. So secure boot code runs first. It programs the SAU, assigns peripherals and interrupts to a world, and only then starts the non-secure image. Peripheral assignment is done by vendor-specific logic that sits alongside the SAU, and its name and registers differ on every chip family.
+
+What if non-secure code tries to access a Secure address anyway? It gets no data back. The access raises a fault, and that fault is handled in the Secure state.`,
     {
       t: 'ascii',
       text: String.raw`
@@ -185,27 +203,43 @@ An access from the Non-secure state to a Secure address does not return data. It
    -------------------------- one processor, one die -----------------------
 `,
       caption:
-        'The boundary is drawn by address attribution. The only way in from the left is a call that lands on a secure gateway in the non-secure callable region.',
+        'Address attribution draws the boundary. From the left-hand side, the only way in is a call that lands on a secure gateway in the non-secure callable region.',
     },
     `### Entering and leaving the secure world
 
-A function call from non-secure code into secure code is an ordinary branch with one hardware-enforced condition: the first instruction executed at the destination must be a **secure gateway** instruction (\`SG\`), and it must be located in memory attributed as non-secure callable ([[Non-secure callable region]]). A branch from the Non-secure state to any other secure address faults. That is the mechanism that turns "the secure world" into a fixed list of entry points.
+The normal world needs to ask the secure world for services, so there has to be a way across. A function call from non-secure code into secure code is an ordinary branch with one condition that the hardware enforces. The first instruction executed at the destination must be a **secure gateway** instruction (\`SG\`), and it must be located in memory attributed as non-secure callable ([[Non-secure callable region]]).
 
-In practice you do not write \`SG\` by hand. With GCC or Arm Compiler you mark a function with the \`cmse_nonsecure_entry\` attribute and build the secure image with \`-mcmse\` (CMSE is Arm's name for the toolchain support for the extension). The linker places a short *veneer* for each entry function in the NSC region, consisting of the gateway instruction and a branch to the real function in secure memory, and produces an import library of veneer addresses for the non-secure project to link against. The compiler also generates a special return sequence that clears registers holding secure values and returns with a branch instruction that switches back to the Non-secure state.
+A branch from the Non-secure state to any other secure address faults. That one rule is what turns "the secure world" into a fixed list of entry points.
 
-Calls in the other direction (secure code invoking a non-secure callback) use a function-pointer type marked \`cmse_nonsecure_call\`. The compiler saves and clears secure register contents before the branch, and the hardware arranges for the return to re-enter the Secure state.
+In practice you don't write \`SG\` by hand. With GCC or Arm Compiler, you mark a function with the \`cmse_nonsecure_entry\` attribute and build the secure image with \`-mcmse\`. (CMSE is Arm's name for the toolchain support for the extension.) The tools then do three things for you:
 
-Interrupts are each assigned to one world. If a non-secure interrupt arrives while secure code is running, the processor itself saves the secure register state on the secure stack and clears the registers before the non-secure handler starts, so the handler cannot read what secure code was working on. For the exact instruction encodings, the special return values and the stacking rules, read the Armv8-M Architecture Reference Manual; this course does not reproduce them.
+- The linker places a short *veneer* for each entry function in the NSC region. A veneer consists of the gateway instruction and a branch to the real function in secure memory.
+- The linker also produces an import library of veneer addresses, which the non-secure project links against.
+- The compiler generates a special return sequence. It clears the registers that hold secure values, and returns with a branch instruction that switches back to the Non-secure state.
+
+Calls can go the other way too, when secure code invokes a non-secure callback. Those use a function-pointer type marked \`cmse_nonsecure_call\`. The compiler saves and clears secure register contents before the branch, and the hardware arranges for the return to re-enter the Secure state.
+
+What about interrupts? Each one is assigned to one world. Suppose a non-secure interrupt arrives while secure code is running. The processor itself saves the secure register state on the secure stack and clears the registers before the non-secure handler starts. So the handler can't read what the secure code was working on.
+
+For the exact instruction encodings, the special return values and the stacking rules, read the Armv8-M Architecture Reference Manual. This course does not reproduce them.
 
 ### What an application engineer handles
 
-Most teams do not write the secure world from nothing. Trusted Firmware-M (TF-M) is an open-source reference implementation of the secure side for Armv8-M: secure boot, then a set of services (cryptography, protected storage, attestation, firmware update) behind the PSA Certified functional APIs. The non-secure application calls \`psa_\` functions; the library crosses the boundary for it. Vendor SDKs package TF-M or an equivalent. Your decisions are then *what goes on which side* and *how the boundary is reviewed*, which the rest of the lesson covers.
+Most teams don't write the secure world from nothing. Trusted Firmware-M (TF-M) is an open-source reference implementation of the secure side for Armv8-M. It provides secure boot, and then a set of services (cryptography, protected storage, attestation, firmware update) behind the PSA Certified functional APIs.
+
+Your non-secure application calls \`psa_\` functions, and the library crosses the boundary for it. Vendor SDKs package TF-M or an equivalent.
+
+That leaves you with two decisions: *what goes on which side*, and *how the boundary is reviewed*. The rest of the lesson covers both.
 
 ## The same idea on other architectures
 
 ### TrustZone on Cortex-A
 
-Application processors use the same name for a design that differs in mechanism. Armv8-A has exception levels EL0 (applications) to EL3. The switch between worlds passes through a **secure monitor** at EL3, entered by a dedicated instruction (the secure monitor call, \`SMC\`). The normal world runs Linux at EL1 with its applications at EL0. The secure world runs a **trusted OS** (OP-TEE is a widely used open-source one) at secure EL1, hosting *trusted applications* at secure EL0. Trusted Firmware-A is the reference implementation of the boot stages and the monitor.
+Application processors use the same name, TrustZone, for a design whose mechanism is different. Armv8-A has exception levels that run from EL0 (applications) to EL3. To switch between worlds, execution passes through a **secure monitor** at EL3, which is entered by a dedicated instruction (the secure monitor call, \`SMC\`).
+
+The normal world runs Linux at EL1, with its applications at EL0. The secure world runs a **trusted OS** at secure EL1, which hosts *trusted applications* at secure EL0. OP-TEE is a widely used open-source trusted OS. Trusted Firmware-A is the reference implementation of the boot stages and the monitor.
+
+Here are the two designs side by side.
 
 | | Armv8-M | Armv8-A |
 |---|---|---|
@@ -214,23 +248,29 @@ Application processors use the same name for a design that differs in mechanism.
 | Memory division | SAU/IDAU attribution by address | Bus-level secure/non-secure attribute, address-space controllers and the MMU |
 | Typical use | Keys, crypto, attestation and update on a microcontroller | DRM, payment, key stores, firmware TPM on a Linux or Android device |
 
-The reasoning about what belongs inside, and about the interface as attack surface, is the same on both.
+The mechanisms differ, but the reasoning carries over. What belongs inside, and why the interface is the attack surface, are the same questions on both.
 
 ### RISC-V: privilege modes and PMP
 
-RISC-V has no built-in pair of worlds. It has privilege modes: machine mode (**M-mode**, highest), an optional supervisor mode, and user mode (**U-mode**). A small RISC-V microcontroller typically implements M and U. **[[PMP]]** (physical memory protection) is a set of entries, configured through control and status registers that only M-mode can write, each granting read, write and execute permission over an address range to the lower-privilege modes. Two properties matter:
+RISC-V has no built-in pair of worlds. What it has is privilege modes: machine mode (**M-mode**, the highest), an optional supervisor mode, and user mode (**U-mode**). A small RISC-V microcontroller typically implements M and U.
 
-- By default PMP constrains U-mode (and S-mode), not M-mode. An entry can be **locked**: a locked entry also applies to M-mode and cannot be changed until reset. Boot code uses this to make its own code read-only, or a key region inaccessible, for the rest of the session.
-- U-mode enters M-mode only by a trap (\`ecall\`, an interrupt or an exception), at the handler address M-mode configured.
+The protection mechanism is **[[PMP]]** (physical memory protection). It's a set of entries, configured through control and status registers that only M-mode can write. Each entry grants read, write and execute permission over an address range to the lower-privilege modes.
 
-A TEE on such a chip is built by convention: a small M-mode monitor is the secure world, and everything else, including the RTOS kernel, is pushed down to U-mode behind PMP. That takes more porting work than on Armv8-M, where the non-secure RTOS stays privileged in its own world. Later extensions to the PMP rules, and vendor-specific world-style mechanisms, exist; check the RISC-V privileged specification and your chip's manual for what is implemented. The ESP32 family in this course includes both Xtensa and RISC-V parts, and the isolation features differ between them.
+Two properties of PMP matter for building a TEE:
+
+- By default, PMP constrains U-mode (and S-mode) and leaves M-mode alone. But an entry can be **locked**. A locked entry applies to M-mode as well, and it can't be changed until reset. Boot code uses this to make its own code read-only, or to make a key region inaccessible, for the rest of the session.
+- U-mode enters M-mode only by a trap (\`ecall\`, an interrupt or an exception), and it lands at the handler address M-mode configured.
+
+On a chip like this, you build a TEE by convention. A small M-mode monitor is the secure world. Everything else, including the RTOS kernel, is pushed down to U-mode behind PMP. That takes more porting work than on Armv8-M, where the non-secure RTOS stays privileged in its own world.
+
+Later extensions to the PMP rules exist, and so do vendor-specific world-style mechanisms. Check the RISC-V privileged specification and your chip's manual to see what is implemented. The ESP32 family in this course includes both Xtensa and RISC-V parts, and the isolation features differ between them.
 
 ## What belongs on the secure side`,
     {
       t: 'callout',
       kind: 'decision',
       title: 'Design decision: put in only what must survive a normal-world compromise',
-      md: `For each candidate, ask: *if an attacker has full control of the normal world, including its kernel, what must still hold?*
+      md: `For each piece of code or data you're thinking of putting inside, ask one question: *if an attacker has full control of the normal world, including its kernel, what must still hold?* The two tables show how that question sorts a typical device.
 
 | Inside | Why |
 |---|---|
@@ -247,7 +287,11 @@ A TEE on such a chip is built by convention: a small M-mode monitor is the secur
 | The RTOS and device drivers | They do not need the keys; they need the *results* of key operations |
 | Application logic | Changes every release |
 
-**Why small matters.** Everything in the secure world can reach every key. The secure world is the system's trusted computing base: its defect count scales with its size, a defect there is a total compromise, and it is the hardest part to update because it verifies updates. A secure side of a few thousand reviewed lines with a handful of entry points can be audited. One that has grown a TLS stack "for convenience" has recreated the problem it was meant to solve. (TF-M can further separate secure services from each other; consult its documentation on isolation levels if your secure side has more than one tenant.)`,
+**Why small matters.** Everything in the secure world can reach every key. That makes the secure world the system's **trusted computing base**: the code the whole system's security depends on. Three things follow from that. Its defect count scales with its size. A defect there is a total compromise. And it's the hardest part to update, because it's the part that verifies updates.
+
+A secure side of a few thousand reviewed lines with a handful of entry points can be audited. A secure side that has grown a TLS stack "for convenience" has recreated the problem it was meant to solve.
+
+(TF-M can further separate secure services from each other. If your secure side has more than one tenant, consult its documentation on isolation levels.)`,
     },
     `## The secure API is the attack surface
 

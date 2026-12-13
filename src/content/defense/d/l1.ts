@@ -62,19 +62,23 @@ export default {
   blocks: [
     `## What the supply chain is and why it needs an inventory
 
-The supply chain of a firmware product is everything in the shipped unit that the product team did not write or make: SDKs, an RTOS, middleware, libraries, the toolchain, prebuilt binaries and the electronic parts. Most of a firmware image is third-party code. Supply chain security means knowing which components are in each release, in which version, from which source, and who is responsible for each, so that a published flaw can be matched to the product and fixed. A product with components nobody can identify cannot be assessed when an advisory appears.
+Think about everything in a shipped unit that your team didn't write or make: SDKs, an RTOS, middleware, libraries, the toolchain, prebuilt binaries and the electronic parts. All of that together is the product's **supply chain**. It's a large share of the product, because most of a firmware image is third-party code.
 
-For example, a fictional flight-controller image is 310 KB, of which the team that ships it wrote about 40 KB. A supplier publishes an advisory: every version of its TCP/IP stack before a certain release mishandles one option field in a received packet. The product uses that stack. Responding to the advisory needs three answers, in this order:
+**Supply chain security** means knowing which components are in each release, in which version, from which source, and who is responsible for each one. You need to know that so a published flaw can be matched to the product and fixed. If the product contains components nobody can identify, you can't assess it when an advisory appears.
+
+Let's see how that plays out with a fictional flight-controller image. It's 310 KB, and the team that ships it wrote about 40 KB of that. A supplier publishes an advisory: every version of its TCP/IP stack before a certain release mishandles one option field in a received packet. The product uses that stack. To respond to the advisory, the team needs three answers, in this order:
 
 1. Which version is in the image that customers are flying today?
 2. Is the affected code compiled in?
 3. Who on the team is responsible for that component?
 
-On many projects none of the three is known. The stack arrived inside a vendor SDK zip that was unpacked into the source tree four years ago, the directory has no version file, and the engineer who added it has left. The advisory might be critical or irrelevant, and the team cannot tell which. The team made no coding error. The weakness is that the product contains components nobody can identify.
+On many projects none of the three is known. The stack arrived inside a vendor SDK zip that was unpacked into the source tree four years ago, the directory has no version file, and the engineer who added it has left. The advisory might be critical or it might be irrelevant, and the team can't tell which.
+
+Notice that the team made no coding error here. The weakness is that the product contains components nobody can identify.
 
 ## What an image is made of
 
-The **Security lifecycle** lesson in Embedded Security listed "SBOM generated" as one line on a release checklist. This section describes what stands behind that line. A typical microcontroller image contains:
+The **Security lifecycle** lesson in Embedded Security listed "SBOM generated" as one line on a release checklist. This section describes what stands behind that line. We'll start with what a typical microcontroller image contains:
 
 | Layer | Examples | How it usually arrives |
 |---|---|---|
@@ -87,13 +91,17 @@ The **Security lifecycle** lesson in Embedded Security listed "SBOM generated" a
 | Compiler runtime and C library | integer division helpers, \`memcpy\`, \`printf\` | linked from the toolchain installation, invisibly |
 | Binary blobs | radio stacks, calibration code, co-processor firmware | prebuilt, no source, vendor licence |
 
-Two of these deserve attention because they are so easy to miss. The **compiler runtime and C library** never appear in your source tree: the linker pulls them from wherever the toolchain is installed, so two developers with different toolchain versions ship different \`memcpy\` implementations. A [[Binary blob]] is code with no source available to you. You cannot review it, rebuild it or patch it; you can only identify it by its hash and trust the supplier.
+Two rows in that table are worth a closer look because they're so often missed.
 
-A component your component depends on is a **transitive dependency**. The SDK contains a TCP/IP stack, which contains its own copy of a compression routine. You chose one thing and received three.`,
+The first is the **compiler runtime and C library**. They never appear in your source tree. The linker pulls them from wherever the toolchain is installed, so two developers with different toolchain versions ship different \`memcpy\` implementations.
+
+The second is the [[Binary blob]]: code that comes with no source available to you. You can't review it, rebuild it or patch it. All you can do is identify it by its hash and trust the supplier.
+
+There's one more way code gets in without you choosing it. Your components have dependencies of their own, and a component that your component depends on is called a **transitive dependency**. For example, the SDK contains a TCP/IP stack, which contains its own copy of a compression routine. You chose one thing and received three.`,
     {
       t: 'ascii',
       caption:
-        'Illustrative proportions of the fictional 310 KB image. The slice the team wrote and reviews is the smallest one. Measure your own image with the linker map file (the **Compilation, linking and the tools that inspect the result** lesson in Firmware Engineering shows how).',
+        'Illustrative proportions of the fictional 310 KB image. The slice the team wrote and reviews is the smallest one. You can measure your own image with the linker map file (the **Compilation, linking and the tools that inspect the result** lesson in Firmware Engineering shows how).',
       text: `  0 KB                                                              310 KB
   |-- app --|---- vendor SDK + HAL ----|- RTOS -|--- TCP/IP + TLS ---|-libc-|- radio blob -|
   |   40    |           85             |   25   |         95         |  20  |      45      |
@@ -102,34 +110,47 @@ A component your component depends on is a **transitive dependency**. The SDK co
     },
     `## What can go wrong
 
-Each failure below has a different mechanism, so each needs a different control. Learn to tell them apart.
+There are five ways a third-party component can hurt you. Each one works by a different mechanism, so each needs a different control, and you need to be able to tell them apart.
 
 ### 1. A known-vulnerable version shipped for years
 
-The component was fine when it was added. Later a flaw was found and fixed upstream. The product never took the fix, because nobody was watching that component, or nobody knew it was there. No adversary had to do anything clever: the flaw and often the fix are public, and the public fix shows anyone where to look. The origin of the weakness is a missing inventory and a missing owner.
+The component was fine when it was added. Later a flaw was found and fixed upstream. The product never took the fix, because nobody was watching that component, or nobody knew it was there.
+
+No adversary had to do anything clever for this to become a problem. The flaw is public, and often the fix is too, and a public fix shows anyone where to look. The weakness comes from a missing inventory and a missing owner.
 
 ### 2. An abandoned component
 
-The upstream project stopped. There will be no fix when the next flaw is reported, and often no advisory either, because nobody is left to write one. Signs you can check: date of the last release, whether reported issues receive answers, whether the maintainer has announced end of support. An abandoned component is not automatically dangerous, but from now on *you* are its maintainer, whether you planned for that or not.
+The upstream project stopped. When the next flaw is reported there will be no fix, and often no advisory either, because nobody is left to write one.
+
+You can check for the signs: the date of the last release, whether reported issues receive answers, and whether the maintainer has announced end of support. An abandoned component isn't automatically dangerous. But from now on *you* are its maintainer, whether you planned for that or not.
 
 ### 3. A tampered download
 
-The bytes that arrive are not the bytes the author published. This can happen in transit, on a mirror, on a compromised download server, or in a cache on your own build machine. Transport encryption (HTTPS) protects the journey from that server to you. It says nothing about whether the server itself is serving the right file.
+The bytes that arrive aren't the bytes the author published. This can happen in transit, on a mirror, on a compromised download server, or in a cache on your own build machine.
+
+Doesn't HTTPS take care of this? Only partly. Transport encryption (HTTPS) protects the journey from that server to you. It says nothing about whether the server itself is serving the right file.
 
 ### 4. A malicious dependency or build tool
 
-Here the published bytes themselves are hostile. Mechanisms that have all been observed in public package ecosystems:
+In the previous case, good bytes were swapped on the way to you. Here the published bytes themselves are hostile. All of the following mechanisms have been observed in public package ecosystems:
 
-- **Lookalike names.** A package is published under a name one keystroke away from a popular one, and waits for a typing error in someone's build script.
+- **Lookalike names.** Someone publishes a package under a name one keystroke away from a popular one, and waits for a typing error in someone's build script.
 - **Name collisions between sources.** A build is configured to search both an internal and a public package index. Someone publishes a public package with the same name as the internal one and a higher version number, and the resolver prefers it.
 - **Compromised maintainer.** A legitimate project's release account or signing key is taken over, or a new maintainer who earned trust over time inserts a back door. The release is authentic by every signature check and still hostile.
-- **Compromised build tool.** The tool that turns source into binary is altered: a compiler, a code generator, the script that packs and signs the image. Source review cannot see this, because the source is clean. This is why the build environment is itself a component (the next lesson returns to it).
+- **Compromised build tool.** The tool that turns source into binary is altered: a compiler, a code generator, or the script that packs and signs the image. Source review can't see this, because the source is clean. This is why the build environment is itself a component (the next lesson returns to it).
 
-Firmware projects are exposed to this mainly through their *host-side* tooling. The C code may be pinned and reviewed while the Python script that builds the update package installs whatever versions the package index offers that day.
+Firmware projects are exposed to this mainly through their *host-side* tooling, meaning the programs that run on the build machine and never on the device. The C code may be pinned and reviewed while the Python script that builds the update package installs whatever versions the package index offers that day.
 
 ### 5. Counterfeit or remarked hardware
 
-The supply chain is not only software. A part may be a **remarked** device (a cheaper or lower-grade part with its markings sanded off and reprinted), a **recycled** part pulled from scrap boards and sold as new, a clone, or a genuine part that failed the manufacturer's test and left through the back door. Consequences range from early failure outside the temperature range to a secure element that is not one. The usual entry point is a shortage: the authorised channel has a forty-week lead time and a broker has stock today.`,
+The supply chain also includes hardware. A part you receive may be:
+
+- a **remarked** device (a cheaper or lower-grade part with its markings sanded off and reprinted),
+- a **recycled** part pulled from scrap boards and sold as new,
+- a clone, or
+- a genuine part that failed the manufacturer's test and left through the back door.
+
+The consequences range from early failure outside the temperature range to a secure element that isn't one. The usual entry point is a shortage: the authorised channel has a forty-week lead time and a broker has stock today.`,
     {
       t: 'predict',
       q: 'A build script runs `git clone https://git.example.org/cryptolib` and builds whatever the default branch contains. The connection uses HTTPS with certificate checking. Which of the five failures does the HTTPS connection prevent?',
@@ -137,57 +158,59 @@ The supply chain is not only software. A part may be a **remarked** device (a ch
         {
           t: 'Only modification in transit between that server and the build machine',
           ok: true,
-          why: 'TLS authenticates the server and protects the bytes on the wire. What the server chooses to send, and which commit the branch points to today, are outside what it can guarantee.',
+          why: "TLS tells you which server you're talking to and protects the bytes on the wire. It can't guarantee anything about what the server chooses to send, or about which commit the branch points to today.",
         },
         {
           t: 'Tampering of any kind, because the certificate proves the code is authentic',
-          why: 'A certificate identifies the server you connected to. It makes no statement about the files that server stores, which could have been replaced by whoever controls or has compromised it.',
+          why: 'A certificate identifies the server you connected to. It says nothing about the files that server stores, and whoever controls the server, or has compromised it, could have replaced them.',
         },
         {
           t: 'A malicious maintainer, because HTTPS would reject a commit that was not reviewed',
-          why: 'Transport security has no knowledge of commits or reviews. A hostile commit pushed by an authorised account travels over the same protected connection.',
+          why: "Transport security knows nothing about commits or reviews. If an authorised account pushes a hostile commit, it travels over the same protected connection as any other commit.",
         },
         {
           t: 'Shipping a known-vulnerable version, because the build always gets the newest code',
-          why: 'The newest code is also unreviewed and unreleased code, and it is different on each build. It replaces one problem with another: no two builds contain the same thing.',
+          why: "The newest code is also unreviewed and unreleased code, and it's different on each build. That swaps one problem for another: no two builds contain the same thing.",
         },
       ],
       reveal:
-        'The script has two separate defects. It does not *pin*: the branch name is a moving pointer, so the input changes without any change in your repository. And it does not *verify*: nothing compares what arrived with a value you recorded when you last reviewed it. The rest of this lesson fixes both.',
+        "The script has two separate defects. First, it doesn't *pin*: the branch name is a moving pointer, so the input changes without any change in your repository. Second, it doesn't *verify*: nothing compares what arrived with a value you recorded when you last reviewed it. The rest of this lesson fixes both.",
     },
     `## The software bill of materials
 
-An [[SBOM]] (software bill of materials) is a machine-readable inventory of the components in one specific build. The US NTIA's "minimum elements" document, a useful baseline, asks for these fields per component: supplier name, component name, version, other unique identifiers, the dependency relationship (what includes what), the author of the SBOM data, and a timestamp.
+The first failure came down to a missing inventory, so that's where we start. The inventory has a standard form. An [[SBOM]] (software bill of materials) is a machine-readable inventory of the components in one specific build.
 
-Two formats dominate. You do not need their details to start, only what each is and that tools convert between them:
+What should it record about each component? The US NTIA's "minimum elements" document is a useful baseline. It asks for these fields per component: supplier name, component name, version, other unique identifiers, the dependency relationship (what includes what), the author of the SBOM data, and a timestamp.
 
-- **SPDX** (System Package Data Exchange), a Linux Foundation project that is also published as an ISO/IEC standard. It began as a way to exchange licence information and describes packages, files and the relationships between them.
-- **CycloneDX**, an OWASP project also published as an Ecma standard. It began with security use in mind and describes components, services, dependencies and vulnerabilities.
+Two formats dominate. You don't need their details to get started. It's enough to know what each one is, and that tools convert between them:
 
-Both let a component carry a **package URL** (purl), a compact identifier of the form *type/namespace/name@version* that vulnerability databases can match against, and both can carry cryptographic hashes of the component.`,
+- **SPDX** (System Package Data Exchange) is a Linux Foundation project that is also published as an ISO/IEC standard. It began as a way to exchange licence information, and it describes packages, files and the relationships between them.
+- **CycloneDX** is an OWASP project that is also published as an Ecma standard. It began with security use in mind, and it describes components, services, dependencies and vulnerabilities.
+
+Both formats let a component carry a **package URL** (purl). That's a compact identifier of the form *type/namespace/name@version* that vulnerability databases can match against. Both can also carry cryptographic hashes of the component.`,
     {
       t: 'code',
       lang: 'json',
       status: 'pseudo',
       code: SBOM_SKETCH,
       caption:
-        'An abridged sketch in the shape of a CycloneDX JSON document for a fictional product. The field names follow the CycloneDX specification, but this fragment was written by hand and not validated against the schema: generate real SBOMs with a tool and check them with the validator the project publishes.',
+        "An abridged sketch in the shape of a CycloneDX JSON document for a fictional product. The field names follow the CycloneDX specification, but this fragment was written by hand and hasn't been validated against the schema. Generate real SBOMs with a tool, and check them with the validator the project publishes.",
       explain: [
         {
           lines: '4-7',
-          md: 'The SBOM describes one build of one product. A different version, or the same version built with a different configuration, needs its own document.',
+          md: 'The SBOM describes one build of one product. If you ship a different version, or the same version built with a different configuration, that build needs its own document.',
         },
         {
           lines: '9-16',
-          md: 'A source component identified three ways: by name and version, by a package URL that a vulnerability feed can match, and by a hash that ties the entry to exact bytes.',
+          md: 'This is a source component, and it is identified three ways: by name and version, by a package URL that a vulnerability feed can match, and by a hash that ties the entry to exact bytes.',
         },
         {
           lines: '17-23',
-          md: 'A binary blob. There is no package URL because no public package exists; the hash is the only identity it has. Its internal contents are invisible to you and to the SBOM.',
+          md: "This is a binary blob. It has no package URL because no public package exists, so the hash is the only identity it has. What's inside it is invisible to you and to the SBOM.",
         },
         {
           lines: '25-27',
-          md: 'The dependency graph. Real documents go several levels deep, which is how a transitive dependency becomes visible.',
+          md: 'This is the dependency graph. Real documents go several levels deep, and that depth is how a transitive dependency becomes visible.',
         },
       ],
     },

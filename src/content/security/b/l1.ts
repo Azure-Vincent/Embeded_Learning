@@ -59,7 +59,7 @@ export default {
   title: 'Memory-safety defects: buffer overflows',
   minutes: 50,
   summary:
-    'You\'ll see why one missing length check lets input rewrite a flag or a return address, and learn how to prevent that, detect it and test for it.',
+    "You'll see why one missing length check lets input rewrite a flag or a return address, and learn how to prevent that, detect it and test for it.",
   skills: ['sec-b-find-overflow', 'sec-b-bounded-copy', 'sec-b-sanitizer-tests'],
   blocks: [
     {
@@ -140,11 +140,11 @@ The conditions are short to state. The adversary must be able to supply the inpu
         },
         {
           t: 'Nothing: the ninth byte is dropped because the array has only eight elements',
-          why: 'To drop the byte, something would have to do a bounds check, and C doesn\'t insert one. The array type only affects how the compiler computes addresses.',
+          why: "To drop the byte, something would have to do a bounds check, and C doesn't insert one. The array type only affects how the compiler computes addresses.",
         },
         {
           t: 'The return address is overwritten and the device resets',
-          why: 'The return address is further up the frame. Nine bytes only get as far as the array\'s first neighbour.',
+          why: "The return address is further up the frame. Nine bytes only get as far as the array's first neighbour.",
         },
       ],
       reveal:
@@ -222,7 +222,7 @@ For commands and credentials, the right answer to "too long" is nearly always to
       explain: [
         {
           lines: '10-12',
-          md: 'Invalid arguments fail closed, meaning the function refuses to act on them. A zero-size destination can\'t even hold the terminator.',
+          md: "Invalid arguments fail closed, meaning the function refuses to act on them. A zero-size destination can't even hold the terminator.",
         },
         {
           lines: '13-15',
@@ -452,7 +452,7 @@ memcpy(name, &pkt[2], len);`,
         },
         {
           t: 'The defect is that `memcpy` should be `strncpy`',
-          why: 'Swapping the function doesn\'t help if the length you pass to it is still the unchecked value from the packet.',
+          why: "Swapping the function doesn't help if the length you pass to it is still the unchecked value from the packet.",
         },
         {
           t: 'The defect is only a possible crash, so it is a reliability issue rather than a security one',
@@ -475,7 +475,7 @@ memcpy(name, &pkt[2], len);`,
         },
         {
           t: 'The canary value is secret, and secrets cannot be stored on a microcontroller',
-          why: 'A guard value does have to be hard to guess, but that\'s a provisioning detail. It isn\'t the reason the finding stays open.',
+          why: "A guard value does have to be hard to guess, but that's a provisioning detail. It isn't the reason the finding stays open.",
         },
         {
           t: 'Canaries slow every protected function so much that the watchdog will fire',
@@ -502,7 +502,7 @@ memcpy(name, &pkt[2], len);`,
         },
         {
           t: 'The test must be run on the target, where the struct is laid out differently',
-          why: 'The overflow is a property of the C code, and you can reproduce it on the host. What\'s missing is a check that can see it.',
+          why: "The overflow is a property of the C code, and you can reproduce it on the host. What's missing is a check that can see it.",
         },
       ],
     },
@@ -536,7 +536,7 @@ memcpy(name, &pkt[2], len);`,
         {
           t: "The stray write silently corrupts unrelated state, such as another task's stack",
           ok: true,
-          why: 'Nothing faults on the write. With no access permissions set up, every RAM address is writable from every context, so the error isn\'t contained.',
+          why: "Nothing faults on the write. With no access permissions set up, every RAM address is writable from every context, so the error isn't contained.",
         },
         {
           t: 'The compiler refuses to build functions that contain arrays unless an MPU is configured',
@@ -571,7 +571,7 @@ memcpy(name, &pkt[2], len);`,
         },
         {
           t: '31 only, since it is the longest legal line',
-          why: 'The longest legal case shows that the fix didn\'t break valid input. It doesn\'t show that invalid input is refused.',
+          why: "The longest legal case shows that the fix didn't break valid input. It doesn't show that invalid input is refused.",
         },
       ],
     },

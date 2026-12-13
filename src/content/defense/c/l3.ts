@@ -174,25 +174,27 @@ The same goes for a device that falls back to joining open networks when its own
       t: 'exercise',
       prompt: `Compare offline and online guessing with assumed numbers (these rates are **assumptions for the exercise**, not measurements). A WPA2-Personal network uses a passphrase of 8 random lowercase letters, so there are 26⁸ ≈ 2.09 × 10¹¹ possibilities. Someone has recorded one handshake and tests 100 000 guesses per second offline. **How many days does it take to try every possibility?**`,
       hints: [
-        'Divide the number of possibilities by the guess rate to get seconds.',
-        '2.09 × 10¹¹ ÷ 10⁵ = 2.09 × 10⁶ seconds. A day is 86 400 seconds.',
+        'Divide the number of possibilities by the guess rate. That gives you the time in seconds.',
+        'The division is 2.09 × 10¹¹ ÷ 10⁵ = 2.09 × 10⁶ seconds. To convert to days, a day is 86 400 seconds.',
       ],
       answer: { type: 'number', value: 24.2, tol: 0.5, unit: 'days' },
-      solution: `2.09 × 10¹¹ ÷ 100 000 per second ≈ 2.09 × 10⁶ s ≈ **24 days** for the whole space, about 12 days on average, with no interaction with the network after the first recording.
+      solution: `Divide the possibilities by the rate: 2.09 × 10¹¹ ÷ 100 000 per second ≈ 2.09 × 10⁶ s ≈ **24 days** for the whole space. On average the right passphrase turns up about halfway, so about 12 days. None of it needs any interaction with the network after the first recording.
 
-Now suppose each guess had to be a live exchange limited to one per second, as a password-authenticated exchange allows the access point to enforce. The same search takes 2.09 × 10¹¹ seconds, over six thousand years, and every attempt is visible to the access point.
+Now suppose each guess had to be a live exchange limited to one per second, as a password-authenticated exchange allows the access point to enforce. The same search takes 2.09 × 10¹¹ seconds, which is over six thousand years, and every attempt is visible to the access point.
 
-Two design conclusions. Where only WPA2 is available, passphrase strength is the whole defence, and a device that generates or displays a passphrase should make it long and random. And for your own provisioning secret, choose a protocol in which guesses cannot be tested offline, then limit attempts.`,
+You can draw two design conclusions from this. First, where only WPA2 is available, passphrase strength is the whole defence. A device that generates or displays a passphrase should make it long and random. Second, for your own provisioning secret, choose a protocol in which guesses can't be tested offline, and then limit attempts.`,
     },
     `## Bluetooth Low Energy
 
-The ESP32 section used BLE's data model: a peripheral advertises, a central connects, and data lives in [[GATT]] characteristics. Without further steps that connection is **unencrypted and unauthenticated**. Any device in range can connect to a connectable peripheral and read or write every characteristic whose permissions allow it, and a passive receiver can follow the connection.
+The ESP32 section used BLE's data model: a peripheral advertises, a central connects, and data lives in [[GATT]] characteristics. That section didn't ask who was allowed to connect.
+
+Without further steps, that connection is **unencrypted and unauthenticated**. Any device in range can connect to a connectable peripheral and read or write every characteristic whose permissions allow it. A passive receiver can follow the connection too.
 
 ### Pairing and bonding
 
-**Pairing** is the procedure in which two connected devices agree keys and turn on link encryption. **Bonding** is storing those keys so that later connections can be encrypted without pairing again. A bond is long-term key material, stored and erased with the same care as any other key.
+BLE's answer has two steps with similar names. **Pairing** is the procedure in which two connected devices agree keys and turn on link encryption. **Bonding** is storing those keys, so that later connections can be encrypted without pairing again. A bond is long-term key material, and you store and erase it with the same care as any other key.
 
-Pairing begins with each side stating its input/output capabilities (display, yes/no button, keyboard, or none) and its requirements, including whether it wants protection against an attacker in the middle. From those the two devices select one of four **association models**:
+Pairing begins with each side stating two things. One is its input/output capabilities: display, yes/no button, keyboard, or none. The other is its requirements, including whether it wants protection against an attacker in the middle. From those, the two devices select one of four **association models**:
 
 | Model | What the user does | Protection against an active attacker in the middle |
 |---|---|---|
@@ -201,14 +203,16 @@ Pairing begins with each side stating its input/output capabilities (display, ye
 | **Numeric Comparison** | Compares six digits shown on both and confirms | Yes |
 | **Out of Band** | Uses another channel, such as NFC, to carry pairing data | As good as the other channel |
 
-There are two generations of the pairing protocol underneath.
+The association model is what the user sees. Underneath it there are two generations of the pairing protocol.
 
-- **LE legacy pairing** (the original, from Bluetooth 4.0) derives the link key from a short temporary value: zero for Just Works, the six-digit number for Passkey Entry. Someone who records the pairing exchange can search that small space and recover the key, so legacy pairing does not resist even a *passive* listener unless out-of-band data is used.
-- [[LE Secure Connections]] (from Bluetooth 4.2) starts with an elliptic-curve Diffie–Hellman exchange on the P-256 curve. A passive listener learns nothing useful, whichever association model is used. Numeric Comparison exists only here.
+- **LE legacy pairing** (the original, from Bluetooth 4.0) derives the link key from a short temporary value: zero for Just Works, the six-digit number for Passkey Entry. Someone who records the pairing exchange can search that small space and recover the key. So legacy pairing doesn't resist even a *passive* listener unless out-of-band data is used.
+- [[LE Secure Connections]] (from Bluetooth 4.2) starts with an elliptic-curve Diffie-Hellman exchange on the P-256 curve. A passive listener learns nothing useful, whichever association model is used. Numeric Comparison exists only here.
 
 ### Why Just Works does not stop an active attacker
 
-Recall the secure-channels lesson: a key exchange gives you a secret shared with *whoever sent the other public key*. In TLS the certificate ties that key to an identity. In BLE pairing there are no certificates. The association model plays that role by passing a short check through a channel the attacker does not control: the user's eyes and fingers, or NFC.
+Think back to the secure-channels lesson. A key exchange gives you a secret shared with *whoever sent the other public key*. In TLS, the certificate ties that key to an identity.
+
+BLE pairing has no certificates. So what plays that role? The association model does, by passing a short check through a channel the attacker doesn't control: the user's eyes and fingers, or NFC.
 
 Just Works has no such channel. The exchange completes, the link is encrypted, and neither device has any evidence about who is at the other end.`,
     {

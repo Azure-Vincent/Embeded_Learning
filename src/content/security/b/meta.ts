@@ -110,11 +110,11 @@ export const glossary: GlossaryTerm[] = [
   },
   {
     term: 'Integer promotion',
-    def: 'The C rule that operands narrower than `int` are converted to `int` before any arithmetic. Because of it, 8-bit and 16-bit additions don\'t wrap until the result is stored back into a narrow type.',
+    def: "The C rule that operands narrower than `int` are converted to `int` before any arithmetic. Because of it, 8-bit and 16-bit additions don't wrap until the result is stored back into a narrow type.",
   },
   {
     term: 'Wraparound',
-    def: 'What you get when the result of unsigned arithmetic doesn\'t fit its type: the value is reduced modulo 2ⁿ. This is defined behaviour. It becomes a defect when the wrapped value is used as a length or a size. CWE-190.',
+    def: "What you get when the result of unsigned arithmetic doesn't fit its type: the value is reduced modulo 2ⁿ. This is defined behaviour. It becomes a defect when the wrapped value is used as a length or a size. CWE-190.",
   },
   {
     term: 'Integer underflow',
@@ -150,7 +150,7 @@ export const glossary: GlossaryTerm[] = [
   },
   {
     term: 'Message authentication code',
-    def: 'A short tag computed from a message and a secret key (HMAC and CMAC are examples). A valid tag shows that someone holding the key produced exactly these bytes. It doesn\'t show when they did.',
+    def: "A short tag computed from a message and a secret key (HMAC and CMAC are examples). A valid tag shows that someone holding the key produced exactly these bytes. It doesn't show when they did.",
   },
   {
     term: 'Freshness',
@@ -262,14 +262,14 @@ export const troubleshooting: TroubleshootingEntry[] = [
     symptom: 'ASan reports nothing, yet a field next to a buffer changes',
     area: 'Memory safety',
     causes:
-      'The overflow stays inside one struct, or inside one array of structs. AddressSanitizer checks the boundaries of objects. It doesn\'t check the boundaries between fields.',
+      "The overflow stays inside one struct, or inside one array of structs. AddressSanitizer checks the boundaries of objects. It doesn't check the boundaries between fields.",
     fix: "In the test, assert on the neighbouring field and on the return code. UBSan's bounds check (`-fsanitize=bounds`, part of `undefined`) does catch direct array indexing past a fixed-size member, but it doesn't catch `memcpy`.",
   },
   {
     symptom: 'The linker reports an undefined reference to `__stack_chk_guard` or `__stack_chk_fail`',
     area: 'Memory safety',
     causes:
-      'You enabled `-fstack-protector-*` on a bare-metal build, and its C library doesn\'t supply the guard variable and the handler.',
+      "You enabled `-fstack-protector-*` on a bare-metal build, and its C library doesn't supply the guard variable and the handler.",
     fix: "Define both in your firmware. Initialise the guard early in start-up (from a TRNG if you have one), and make the handler log and reset. Check your toolchain's documentation for the types it expects.",
   },
   {
@@ -439,7 +439,7 @@ export const refs: Reference[] = [
     org: 'Espressif',
     title: 'AR2023-005: Bypassing Secure Boot and Flash Encryption Using EMFI (CVE-2023-35818)',
     url: 'https://www.espressif.com/sites/default/files/advisory_downloads/AR2023-005%20Security%20Advisory%20Concerning%20Bypassing%20Secure%20Boot%20and%20Flash%20Encryption%20Using%20EMFI%20EN.pdf',
-    note: 'Applies to ESP32 chip revisions v3.0 and v3.1; no immediate mitigation.',
+    note: 'Applies to ESP32 chip revisions v3.0 and v3.1. There is no immediate mitigation.',
   },
   {
     org: 'Espressif',
@@ -450,7 +450,7 @@ export const refs: Reference[] = [
     org: 'Espressif',
     title: 'Security Advisory Concerning Fault Injection and eFuse Protections (CVE-2019-17391)',
     url: 'https://www.espressif.com/en/news/Security_Advisory_Concerning_Fault_Injection_and_eFuse_Protections',
-    note: 'ROM checks in ESP32-D0WD-V3 address this attack; that is not general fault-injection resistance.',
+    note: 'ROM checks in the ESP32-D0WD-V3 address this attack. That is not the same as general resistance to fault injection.',
   },
   {
     org: 'Espressif',

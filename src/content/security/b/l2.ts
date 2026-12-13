@@ -79,7 +79,7 @@ export default {
   title: 'Integer overflows and length handling',
   minutes: 45,
   summary:
-    'Fixed-width arithmetic wraps round. When a wrapped value feeds a bounds check or an allocation, the check passes and the copy that follows doesn\'t fit.',
+    "Fixed-width arithmetic wraps round. When a wrapped value feeds a bounds check or an allocation, the check passes and the copy that follows doesn't fit.",
   skills: ['sec-b-safe-length', 'sec-b-sanitizer-tests'],
   blocks: [
     `## What goes wrong when arithmetic doesn't fit
@@ -140,15 +140,15 @@ The condition is that the adversary controls a number that takes part in size ar
         {
           t: 'offset = 65530, len = 10',
           ok: true,
-          why: 'The sum 65540 is computed as an int, then cut down to 16 bits when it\'s assigned: 65540 − 65536 = 4, and 4 is not greater than 256.',
+          why: "The sum 65540 is computed as an int, then cut down to 16 bits when it's assigned: 65540 − 65536 = 4, and 4 is not greater than 256.",
         },
         {
           t: 'offset = 250, len = 10',
-          why: 'The sum is 260, which fits comfortably in 16 bits and is correctly rejected. For a wrap, the true sum has to be too big for the type. Being too big for the buffer isn\'t enough.',
+          why: "The sum is 260, which fits comfortably in 16 bits and is correctly rejected. For a wrap, the true sum has to be too big for the type. Being too big for the buffer isn't enough.",
         },
         {
           t: 'offset = 0, len = 256',
-          why: 'This one fits exactly: it writes bytes 0 to 255. It is accepted, and that\'s the right result.',
+          why: "This one fits exactly: it writes bytes 0 to 255. It is accepted, and that's the right result.",
         },
         {
           t: 'None: the sum is computed in 32 bits because of integer promotion, so it cannot wrap',
@@ -216,7 +216,7 @@ The next two listings show the rules as code.`,
         },
         {
           lines: '18-20',
-          md: 'If `count` is bigger than the largest value whose product with `size` still fits, the multiplication would wrap. The division uses only the constant limit and one operand, so it can\'t overflow.',
+          md: "If `count` is bigger than the largest value whose product with `size` still fits, the multiplication would wrap. The division uses only the constant limit and one operand, so it can't overflow.",
         },
       ],
     }),
@@ -424,11 +424,11 @@ printf("%d %d\n", a + b, c);`,
         },
         {
           t: '`300 300`',
-          why: 'An 8-bit variable can\'t hold 300. The assignment discards the bits that don\'t fit.',
+          why: "An 8-bit variable can't hold 300. The assignment discards the bits that don't fit.",
         },
         {
           t: '`300 255`',
-          why: 'C integer conversions truncate; they don\'t saturate (stick at the maximum). You only get saturation where you write the code for it yourself.',
+          why: "C integer conversions truncate; they don't saturate (stick at the maximum). You only get saturation where you write the code for it yourself.",
         },
       ],
     },
@@ -443,11 +443,11 @@ printf("%d %d\n", a + b, c);`,
         },
         {
           t: '`len` equal to 64, which fills the array to its last byte',
-          why: 'Sixty-four bytes fit exactly in a 64-byte array, and a raw byte copy doesn\'t involve a terminator.',
+          why: "Sixty-four bytes fit exactly in a 64-byte array, and a raw byte copy doesn't involve a terminator.",
         },
         {
           t: '`len` equal to 0, a copy of no bytes at all',
-          why: 'A zero-length copy writes nothing. It may be a protocol error, but it isn\'t a memory-safety defect.',
+          why: "A zero-length copy writes nothing. It may be a protocol error, but it isn't a memory-safety defect.",
         },
         {
           t: 'No input: every `len` above 64 is rejected, so the check is complete',
@@ -462,15 +462,15 @@ printf("%d %d\n", a + b, c);`,
         {
           t: '`if (offset > size || len > size - offset) reject;`',
           ok: true,
-          why: 'Once the first test has passed, the subtraction can\'t wrap, and the untrusted length is only ever compared.',
+          why: "Once the first test has passed, the subtraction can't wrap, and the untrusted length is only ever compared.",
         },
         {
           t: '`if ((uint64_t)offset + len > size) reject;` on every platform',
-          why: 'This happens to work where size_t is 32 bits. The idea fails as soon as the operands are already as wide as the widest type, so it\'s a habit that doesn\'t scale.',
+          why: "This happens to work where size_t is 32 bits. The idea fails as soon as the operands are already as wide as the widest type, so it's a habit that doesn't scale.",
         },
         {
           t: '`if (len > size || offset + len > size) reject;`',
-          why: 'Bounding one operand doesn\'t stop the sum wrapping when the other operand is near the maximum of the type.',
+          why: "Bounding one operand doesn't stop the sum wrapping when the other operand is near the maximum of the type.",
         },
         {
           t: '`if (offset + len > size || offset + len < 0) reject;`',
@@ -497,7 +497,7 @@ printf("%d %d\n", a + b, c);`,
         },
         {
           t: 'Yes, provided the tests reach 100% line coverage of the length arithmetic',
-          why: 'Coverage tells you which lines ran. It doesn\'t tell you which values flowed through them, and a wrap needs particular operand values.',
+          why: "Coverage tells you which lines ran. It doesn't tell you which values flowed through them, and a wrap needs particular operand values.",
         },
       ],
     },
@@ -512,7 +512,7 @@ printf("%d %d\n", a + b, c);`,
         },
         {
           t: '`payload_len >= 0`, after the subtraction',
-          why: 'An unsigned result is always at least zero. This test can\'t fail, so it protects nothing.',
+          why: "An unsigned result is always at least zero. This test can't fail, so it protects nothing.",
         },
         {
           t: '`payload_len < total_len`, after the subtraction',

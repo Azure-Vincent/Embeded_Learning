@@ -111,7 +111,7 @@ export default {
   title: 'Replay and protocol manipulation',
   minutes: 50,
   summary:
-    'A valid MAC proves who wrote a message. It doesn\'t prove when. This lesson covers freshness, what the MAC has to cover, and why old protocol versions must be refused.',
+    "A valid MAC proves who wrote a message. It doesn't prove when. This lesson covers freshness, what the MAC has to cover, and why old protocol versions must be refused.",
   skills: ['sec-b-freshness', 'sec-b-protocol-review'],
   blocks: [
     `## What a MAC proves, and what it leaves out
@@ -178,15 +178,15 @@ The conditions are that the adversary can observe the channel and inject onto it
         },
         {
           t: 'Unlock as often as they like by replaying frame 43 repeatedly',
-          why: "After the lock accepts frame 43 once, its stored counter is 43. A second copy carries 43 too, and 43 is no longer greater than the stored value.",
+          why: 'After the lock accepts frame 43 once, its stored counter is 43. A second copy carries 43 too, and 43 is no longer greater than the stored value.',
         },
         {
           t: 'Compute the frame for counter 44 from the three examples',
-          why: 'Producing a MAC for a new counter needs the key, and three examples of a sound MAC don\'t reveal it.',
+          why: "Producing a MAC for a new counter needs the key, and three examples of a sound MAC don't reveal it.",
         },
       ],
       reveal:
-        'A counter stops a message being delivered again once the receiver has accepted it. It doesn\'t stop the first delivery of a message that was captured where the receiver couldn\'t hear it. Challenge-response closes that gap, at the cost of a two-way exchange.',
+        "A counter stops a message being delivered again once the receiver has accepted it. It doesn't stop the first delivery of a message that was captured where the receiver couldn't hear it. Challenge-response closes that gap, at the cost of a two-way exchange.",
     },
     {
       t: 'callout',
@@ -203,12 +203,12 @@ The conditions are that the adversary can observe the channel and inject onto it
     widget(
       'replay-attack',
       { defence: 'counter' },
-      'Run 2, counter. Replay a frame the lock has already accepted. The channel in this widget is perfect, so every press reaches the lock, and it can\'t act out the out-of-range presses from your prediction. Use the counters it displays to reason about what the lock would do with a recorded frame it had never received.',
+      "Run 2, counter. Replay a frame the lock has already accepted. The channel in this widget is perfect, so every press reaches the lock, and it can't act out the out-of-range presses from your prediction. Use the counters it displays to reason about what the lock would do with a recorded frame it had never received.",
     ),
     widget(
       'replay-attack',
       { defence: 'nonce' },
-      "Run 3, challenge-response. Replay a recording again and read the reason the lock gives for its decision. Would a response recorded out of range of the lock be of any use here?",
+      'Run 3, challenge-response. Replay a recording again and read the reason the lock gives for its decision. Would a response recorded out of range of the lock be of any use here?',
     ),
     `### What the three runs showed
 
@@ -279,7 +279,7 @@ The receive routine below makes its checks in a fixed order, and each step depen
         },
         {
           lines: '38-43',
-          md: 'The version and the addressee are checked before the MAC, but only so that the routine can reject early. Both are also inside the MAC, so a frame can\'t be altered to pass these tests.',
+          md: "The version and the addressee are checked before the MAC, but only so that the routine can reject early. Both are also inside the MAC, so a frame can't be altered to pass these tests.",
         },
         {
           lines: '45-48',
@@ -287,11 +287,11 @@ The receive routine below makes its checks in a fixed order, and each step depen
         },
         {
           lines: '50-53',
-          md: 'Freshness comes second. Think about the other order: if the counter were checked and stored before the MAC, a forged frame with a huge counter would push `last_counter` forward and lock out the genuine sender. Notice too that `counter - last_counter` is only evaluated when `counter > last_counter`, so it can\'t wrap.',
+          md: "Freshness comes second. Think about the other order: if the counter were checked and stored before the MAC, a forged frame with a huge counter would push `last_counter` forward and lock out the genuine sender. Notice too that `counter - last_counter` is only evaluated when `counter > last_counter`, so it can't wrap.",
         },
         {
           lines: '54',
-          md: 'The new counter is stored before the caller acts on the frame. That way a reset during the action can\'t make the same frame acceptable again. On a product this is a write to non-volatile memory.',
+          md: "The new counter is stored before the caller acts on the frame. That way a reset during the action can't make the same frame acceptable again. On a product this is a write to non-volatile memory.",
         },
       ],
     }),
@@ -486,7 +486,7 @@ Then list the tests you would write first.`,
         {
           title: 'MITRE eCTF 2025 insecure example design (decoder source)',
           url: 'https://github.com/mitre-cyber-academy/2025-ectf-insecure-example',
-          note: 'Reference design only; the competition rules are published separately by MITRE.',
+          note: 'This is the reference design only. MITRE publishes the competition rules separately.',
         },
         {
           title: 'MITRE eCTF 2025 rules: security requirements',
@@ -511,7 +511,7 @@ Then list the tests you would write first.`,
         },
         {
           t: 'Encrypting the reading as well would prevent replay',
-          why: 'A recorded ciphertext decrypts to the same valid plaintext every time it\'s delivered.',
+          why: "A recorded ciphertext decrypts to the same valid plaintext every time it's delivered.",
         },
         {
           t: 'Replay is impossible on radio links because each transmission has different noise',
@@ -526,7 +526,7 @@ Then list the tests you would write first.`,
         {
           t: 'Changing `type` from "status" to "unlock" on a captured frame',
           ok: true,
-          why: 'The payload and the tag are kept as captured. The type byte isn\'t an input to the MAC, so the tag still verifies after that byte is changed.',
+          why: "The payload and the tag are kept as captured. The type byte isn't an input to the MAC, so the tag still verifies after that byte is changed.",
         },
         {
           t: 'Changing one byte of the payload and leaving the tag alone',
@@ -538,7 +538,7 @@ Then list the tests you would write first.`,
         },
         {
           t: 'Computing a new tag for a new payload from two captured examples',
-          why: 'Forging a tag for data it hasn\'t seen is exactly what a sound MAC prevents, however many examples are available.',
+          why: "Forging a tag for data it hasn't seen is exactly what a sound MAC prevents, however many examples are available.",
         },
       ],
     },
@@ -557,7 +557,7 @@ Then list the tests you would write first.`,
         },
         {
           t: 'Because the counter is encrypted and must be decrypted by the MAC',
-          why: 'A MAC doesn\'t decrypt anything. The counter is readable in the frame. It isn\'t trustworthy yet.',
+          why: "A MAC doesn't decrypt anything. The counter is readable in the frame. It isn't trustworthy yet.",
         },
         {
           t: 'The order does not matter as long as both checks are performed',
@@ -576,7 +576,7 @@ Then list the tests you would write first.`,
         },
         {
           t: 'The nonce is too short: 32 bits can be guessed',
-          why: 'To prevent replay of old responses, a nonce doesn\'t need to be secret or unguessable. It needs to be one the verifier has never used before.',
+          why: "To prevent replay of old responses, a nonce doesn't need to be secret or unguessable. It needs to be one the verifier has never used before.",
         },
         {
           t: 'The nonce is sent in the clear, so an observer can read it',
@@ -584,7 +584,7 @@ Then list the tests you would write first.`,
         },
         {
           t: 'Multiplication by 65536 can overflow',
-          why: 'The arithmetic isn\'t the security problem. A value that never overflowed but restarted from zero would be exactly as weak.',
+          why: "The arithmetic isn't the security problem. A value that never overflowed but restarted from zero would be exactly as weak.",
         },
       ],
     },
@@ -595,7 +595,7 @@ Then list the tests you would write first.`,
         {
           t: 'A downgrade weakness: anyone can choose to send version 1 frames',
           ok: true,
-          why: 'The receiver decides how strong the protocol is by what it\'s willing to accept, and the sender chooses the version. So the product is only as secure as version 1.',
+          why: "The receiver decides how strong the protocol is by what it's willing to accept, and the sender chooses the version. So the product is only as secure as version 1.",
         },
         {
           t: 'Acceptable, because genuine new handsets always use version 2',
@@ -607,7 +607,7 @@ Then list the tests you would write first.`,
         },
         {
           t: 'A replay weakness, fixed by adding a counter to version 2',
-          why: 'A counter in version 2 doesn\'t constrain a sender who picks the version that has none.',
+          why: "A counter in version 2 doesn't constrain a sender who picks the version that has none.",
         },
       ],
     },

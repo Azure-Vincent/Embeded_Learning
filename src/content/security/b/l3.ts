@@ -101,7 +101,7 @@ export default {
   title: 'Authentication weaknesses and bypasses',
   minutes: 55,
   summary:
-    'A login can stop meaning anything in five ways: shared secrets, leftover factory features, logic slips, unlimited guessing and leaky comparisons. You\'ll learn to spot and fix each one.',
+    "A login can stop meaning anything in five ways: shared secrets, leftover factory features, logic slips, unlimited guessing and leaky comparisons. You'll learn to spot and fix each one.",
   skills: ['sec-b-auth-review', 'sec-b-constant-time'],
   blocks: [
     `## What an authentication weakness is
@@ -119,7 +119,7 @@ That's one way for authentication to fail. There are five that keep coming up, a
 | Hard-coded or shared credentials | CWE-798 | the secret is in the firmware image, identical on every unit |
 | Leftover factory or debug features | CWE-489, CWE-912 | a path that skips the check was never removed |
 | Logic errors in the check | CWE-287, CWE-697 | the comparison accepts something it should not |
-| No limit on attempts | CWE-307 | a short secret can simply be tried exhaustively |
+| No limit on attempts | CWE-307 | every value of a short secret can be tried in turn |
 | Observable comparison | CWE-208 | the time taken reveals how much of a guess was right |
 
 ## How each one arises
@@ -208,7 +208,7 @@ The cabinet also shows a tension in the design. Its lockout is permanent ("facto
         },
         {
           t: 'All four take the same time because all four are wrong',
-          why: 'They all return the same value. But they don\'t all do the same amount of work before returning it.',
+          why: "They all return the same value. But they don't all do the same amount of work before returning it.",
         },
       ],
       reveal:
@@ -369,7 +369,7 @@ What would you ask the manufacturing team before making your proposal?`,
         {
           t: 'A hard-coded shared credential: one firmware image reveals it for the whole fleet',
           ok: true,
-          why: 'How strong the password is stops mattering once it can be read. The weakness lies in where the secret lives and how many devices share it. How hard it is to guess doesn\'t come into it.',
+          why: "How strong the password is stops mattering once it can be read. The weakness lies in where the secret lives and how many devices share it. How hard it is to guess doesn't come into it.",
         },
         {
           t: 'No finding: eight random characters cannot be guessed in a practical time',
@@ -377,11 +377,11 @@ What would you ask the manufacturing team before making your proposal?`,
         },
         {
           t: 'The finding is that the password should be stored in RAM instead of flash',
-          why: 'A constant has to be loaded from the image to get into RAM. So it\'s still in the image, and still identical everywhere.',
+          why: "A constant has to be loaded from the image to get into RAM. So it's still in the image, and still identical everywhere.",
         },
         {
           t: 'The finding is that `const` data can be modified at run time',
-          why: 'Being read-only isn\'t the issue. Being readable and shared is.',
+          why: "Being read-only isn't the issue. Being readable and shared is.",
         },
       ],
     },
@@ -425,7 +425,7 @@ if (!pin_ok(input)) {
         },
         {
           t: '`failures` should be decremented rather than incremented',
-          why: 'Counting up to a limit and counting down from one are equivalent. The direction isn\'t the defect.',
+          why: "Counting up to a limit and counting down from one are equivalent. The direction isn't the defect.",
         },
         {
           t: 'Writing to non-volatile memory on every failure wears out the flash, so the count should stay in RAM',
@@ -452,11 +452,11 @@ if (!pin_ok(input)) {
         },
         {
           t: 'The comparison is faster for wrong tags, which are the common case',
-          why: 'It\'s slower for wrong tags, because it no longer stops early. Taking the same time for every input is the whole purpose of the change.',
+          why: "It's slower for wrong tags, because it no longer stops early. Taking the same time for every input is the whole purpose of the change.",
         },
         {
           t: 'The tag is now encrypted by the XOR while it is being compared',
-          why: 'XOR with the expected value is arithmetic that finds differences. It doesn\'t encrypt anything.',
+          why: "XOR with the expected value is arithmetic that finds differences. It doesn't encrypt anything.",
         },
       ],
     },
@@ -471,11 +471,11 @@ if (!pin_ok(input)) {
         },
         {
           t: 'Good: three attempts out of 10,000 is a 0.03% chance',
-          why: 'That\'s the chance for the first three guesses only. The device goes on to allow three more every minute, indefinitely.',
+          why: "That's the chance for the first three guesses only. The device goes on to allow three more every minute, indefinitely.",
         },
         {
           t: 'Good: 60 seconds is long enough to deter anyone',
-          why: 'Waiting doesn\'t deter an automated sender. The question is how many guesses fit into the time available.',
+          why: "Waiting doesn't deter an automated sender. The question is how many guesses fit into the time available.",
         },
         {
           t: 'It cannot be assessed without knowing the PIN',
@@ -494,7 +494,7 @@ if (!pin_ok(input)) {
         },
         {
           t: 'A positive test that submits the correct PIN',
-          why: 'Both the defective and the correct implementation accept the correct PIN, so this test can\'t tell them apart.',
+          why: "Both the defective and the correct implementation accept the correct PIN, so this test can't tell them apart.",
         },
         {
           t: 'A negative test with a wrong PIN of the correct length',

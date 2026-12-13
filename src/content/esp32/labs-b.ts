@@ -3887,61 +3887,65 @@ Testing isn't enough by itself, so reason about it as well. For every variable t
     {
       symptom: 'Task watchdog reports the idle task did not reset',
       cause:
-        'A task at a higher priority never blocks (a loop with no delay, queue wait or semaphore wait), so the idle task is starved',
-      fix: 'Find the busy loop from the backtrace; make the task block for its event instead of polling.',
+        'A task at a higher priority never blocks (it loops with no delay, queue wait or semaphore wait), so the idle task is starved.',
+      fix: 'Use the backtrace to find the busy loop. Then make the task block until its event arrives, so that it stops polling.',
     },
     {
       symptom: 'Panic mentioning a stack overflow or stack canary in a task',
-      cause: 'Stack too small for the deepest call chain, often formatted logging or a large local array',
-      fix: 'Raise the stack, read the high-water mark, move big buffers off the stack.',
+      cause:
+        'The stack is too small for the deepest call chain. Formatted logging or a large local array is often the cause.',
+      fix: 'Raise the stack size, read the high-water mark, and move big buffers off the stack.',
     },
     {
       symptom: 'Random crashes in unrelated code',
-      cause: 'An undetected stack overflow, or a kernel call from an ISR without `FromISR`',
-      fix: 'Enable stack overflow checking; audit every ISR for task-level API calls and for anything that can block.',
+      cause: 'A stack overflow that went undetected, or a kernel call from an ISR without `FromISR`.',
+      fix: 'Enable stack overflow checking. Then audit every ISR for task-level API calls and for anything that can block.',
     },
     {
       symptom: 'ADC reading is noisy or stuck at 0 or 4095',
-      cause: 'Wiper not connected, pot ends both on the same rail, or a pin that is not on ADC1',
+      cause:
+        "The wiper isn't connected, both ends of the pot are on the same rail, or the pin isn't on ADC1.",
       fix: 'Measure the wiper voltage with a multimeter. Confirm the channel-to-GPIO mapping for your chip.',
     },
     {
       symptom: 'Several `[reset]` lines per button press',
-      cause: 'Contact bounce longer than the 200 ms window, or the debounce comparison uses the wrong time base',
-      fix: 'Capture the button on an analyser and measure the bounce; adjust the window; add 100 nF across the button if needed.',
+      cause:
+        'The contacts bounce for longer than the 200 ms window, or the debounce comparison uses the wrong time base.',
+      fix: 'Capture the button on an analyser and measure the bounce, then adjust the window. Add 100 nF across the button if you need to.',
     },
     {
       symptom: 'Button does nothing',
       cause:
-        'ISR service not installed, wrong pin, wrong edge, or the button is wired to 3V3 with a pull-up so the level never changes',
-      fix: 'Probe GPIO27: it must rest high and go low when pressed.',
+        "The ISR service isn't installed, the pin or the edge is wrong, or the button is wired to 3V3 with a pull-up so the level never changes.",
+      fix: 'Probe GPIO27. It must rest high and go low when you press the button.',
     },
     {
       symptom: '`dropped` keeps rising',
       cause:
-        'The consumer is slower than the producer: logging or other slow work inside `process_task`, or its priority is too low',
-      fix: 'Move slow work out of the consumer or lower the sample rate; a longer queue only delays the overflow.',
+        'The consumer is slower than the producer. Either there is logging or other slow work inside `process_task`, or its priority is too low.',
+      fix: 'Move the slow work out of the consumer, or lower the sample rate. A longer queue only delays the overflow.',
     },
     {
       symptom: 'System freezes, watchdog names two tasks',
-      cause: 'Deadlock: two mutexes taken in opposite orders, or a task taking a mutex it already holds',
-      fix: 'Fix one global lock order; use timeouts on takes during development so the failure is logged.',
+      cause:
+        "It's a deadlock. Two mutexes are being taken in opposite orders, or a task is taking a mutex it already holds.",
+      fix: 'Settle on one global lock order. During development, use timeouts on takes so that the failure gets logged.',
     },
     {
       symptom: 'Values in the report are inconsistent with each other (max below min)',
-      cause: 'The structure was read while it was being updated, without the mutex',
-      fix: 'Copy the whole structure under the mutex, then use the copy.',
+      cause: 'The structure was read without the mutex while it was being updated.',
+      fix: 'Copy the whole structure while holding the mutex, then work from the copy.',
     },
   ],
   challenge: `Turn the logger into a controller with a deadline.
 
-- Add an output: an LED or buzzer on an LEDC PWM channel whose duty cycle follows the filtered reading, updated by a new task.
-- Requirement: the output must respond to a change at the input within 150 ms, always. Design the task set and priorities to meet it. Decide whether the output task reads from a queue, a length-1 "latest value" queue written with \`xQueueOverwrite\`, or a task notification, and justify the choice.
-- Prove the deadline with a measurement: toggle a GPIO when a sample is taken and another when the output is updated, capture both for at least a minute while pressing the button repeatedly and with the overload delay active, and report the worst case, not the average.
-- Then break it deliberately: have the report task hold the statistics mutex across its logging, and show on the same measurement how far the worst case moves. Explain the result using priority inheritance.
-- Replace the binary semaphore with a direct-to-task notification and state what was gained and what was lost.
+- Add an output: an LED or buzzer on an LEDC PWM channel whose duty cycle follows the filtered reading. A new task updates it.
+- Here is the requirement: the output must respond to a change at the input within 150 ms, always. Design the task set and the priorities to meet it. Decide whether the output task reads from a queue, a length-1 "latest value" queue written with \`xQueueOverwrite\`, or a task notification, and justify your choice.
+- Prove the deadline with a measurement. Toggle one GPIO when a sample is taken and another when the output is updated. Capture both for at least a minute, while you press the button repeatedly and with the overload delay active. Report the worst case, not the average.
+- Then break it deliberately. Have the report task hold the statistics mutex across its logging, and show on the same measurement how far the worst case moves. Explain the result using priority inheritance.
+- Replace the binary semaphore with a direct-to-task notification, and state what you gained and what you lost.
 
-No solution is given. The deliverable is the task table (name, priority, period, stack, what it blocks on), the worst-case measurements, and the explanation.`,
+There's no solution given for this one. What you hand in is the task table (name, priority, period, stack, what it blocks on), the worst-case measurements and the explanation.`,
   quiz: [
     {
       kind: 'code',
@@ -3950,15 +3954,15 @@ No solution is given. The deliverable is the task table (name, priority, period,
         {
           t: 'The task-level call may try to block the caller, and an ISR has no task to block',
           ok: true,
-          why: 'The `FromISR` functions never block and hand back a flag instead of switching context themselves; the port then switches as the interrupt exits.',
+          why: "The `FromISR` functions never block. They also don't switch context themselves. They hand back a flag, and the port does the switch as the interrupt exits.",
         },
         {
           t: 'The `FromISR` variant is faster, and speed is the only thing that matters in interrupts',
-          why: 'Speed is a side effect. The reason is correctness: the ordinary call can corrupt scheduler state when used outside a task.',
+          why: 'Speed is a side effect. The reason is correctness, because the ordinary call can corrupt scheduler state when it is used outside a task.',
         },
         {
           t: 'A binary semaphore can only ever be given from an interrupt, never from a task',
-          why: 'Tasks give semaphores too. The rule is about which *function* is legal in which context.',
+          why: 'Tasks give semaphores too. The rule is about which *function* you may call in which context.',
         },
       ],
     },
@@ -3969,15 +3973,15 @@ No solution is given. The deliverable is the task table (name, priority, period,
         {
           t: 'The motor task: its deadline is tighter, and it runs briefly and then blocks',
           ok: true,
-          why: 'Priority follows urgency, and the display task still gets the CPU between motor updates. A short, frequent, well-behaved high-priority task costs the lower ones very little.',
+          why: 'Priority follows urgency, and the display task still gets the CPU between motor updates. A high-priority task that is short, frequent and blocks between runs costs the lower ones very little.',
         },
         {
           t: 'The display task, because it does more work per run and so needs more CPU time',
-          why: 'Giving the heavier task priority means the 5 ms deadline is missed whenever a redraw is in progress. Amount of work is not urgency.',
+          why: 'If the heavier task has priority, the 5 ms deadline is missed whenever a redraw is in progress. How much work a task does tells you nothing about how urgent it is.',
         },
         {
           t: 'Equal priorities, so the scheduler shares time fairly and both deadlines are met',
-          why: 'Round-robin among equals switches at tick boundaries. A 5 ms deadline cannot rely on waiting for a redraw to use up its time slice.',
+          why: "Round-robin among equal priorities switches at tick boundaries. A 5 ms deadline can't depend on waiting for a redraw to use up its time slice.",
         },
       ],
     },
@@ -3988,15 +3992,15 @@ No solution is given. The deliverable is the task table (name, priority, period,
         {
           t: 'An owner, and priority inheritance that raises the holder while a higher task waits',
           ok: true,
-          why: 'That bounds how long a high-priority task can be kept waiting by a low-priority holder that is being pre-empted by medium-priority work.',
+          why: 'Picture a low-priority task holding the lock while medium-priority work keeps pre-empting it. Inheritance puts a bound on how long a high-priority task can be kept waiting in that situation.',
         },
         {
           t: 'The ability to be given from an interrupt handler as well as from a task',
-          why: 'That is the property of the semaphore. A mutex has an owner task, and an ISR is not a task, so mutexes must not be used from interrupts.',
+          why: "That's a property of the semaphore. A mutex has an owner task, and an ISR is not a task, so you must not use mutexes from interrupts.",
         },
         {
           t: 'A data value that is carried from the giver to the task that takes it',
-          why: 'Neither carries data. A queue does.',
+          why: 'Neither of them carries data. If you need to pass a value, that is what a queue is for.',
         },
       ],
     },
@@ -4007,15 +4011,15 @@ No solution is given. The deliverable is the task table (name, priority, period,
         {
           t: 'At its deepest it had only 180 bytes left, so the stack should be enlarged',
           ok: true,
-          why: 'The mark is the minimum free space ever observed; one deeper call path or a longer log line could overflow it. 180 bytes of margin is less than a single formatted-print call can need.',
+          why: 'The mark is the minimum free space ever observed. One deeper call path or one longer log line could overflow it. 180 bytes of margin is less than a single formatted-print call can need.',
         },
         {
           t: 'It uses only 180 bytes at its deepest, so the stack can be cut to about 512',
-          why: 'That reads the number as usage. It is the opposite: the amount never used.',
+          why: 'That reads the number as usage. The number is the opposite: the amount that was never used.',
         },
         {
           t: 'The stack has already overflowed by 180 bytes and memory below it is corrupted',
-          why: 'An overflow would show as a mark of zero and, with checking enabled, a panic. A positive mark means there was still room — just very little.',
+          why: 'An overflow would show up as a mark of zero and, with checking enabled, a panic. A positive mark means there was still room, though very little of it.',
         },
       ],
     },
@@ -4026,15 +4030,15 @@ No solution is given. The deliverable is the task table (name, priority, period,
         {
           t: 'Logging is slow, and holding the mutex across it would block the processing task',
           ok: true,
-          why: 'The processing task would wait for milliseconds while its queue filled. The locked region should contain memory operations only. The copy gives the reporter a consistent snapshot to print at leisure.',
+          why: 'The processing task would wait for milliseconds while its queue filled. The locked region should contain memory operations only. With the copy, the reporter has a consistent snapshot that it can take its time printing.',
         },
         {
           t: '`ESP_LOGI` must not be called while any mutex is held, or the logging lock deadlocks',
-          why: 'It can; nothing forbids it, and the two locks are never taken in opposite orders here. The problem is how long the lock would be held and who would be waiting.',
+          why: 'It can be called there. Nothing forbids it, and the two locks are never taken in opposite orders here. The problem is how long the lock would be held, and who would be waiting for it.',
         },
         {
           t: 'To save stack space in the report task, since the copy replaces the shared struct',
-          why: 'The copy is an extra structure on the stack, so it costs stack space. It is paid for the sake of a short critical section.',
+          why: "The copy is an extra structure on the stack, so it costs stack space. That's the price of keeping the critical section short.",
         },
       ],
     },

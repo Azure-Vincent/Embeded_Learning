@@ -1625,15 +1625,15 @@ In designs for competitions such as MITRE's eCTF, keep the security-relevant sta
           {
             t: 'A small configuration struct, read by many tasks and changed rarely.',
             ok: true,
-            why: 'Many readers of slowly changing state would be awkward to serve by messages, and a snapshot copied out under a lock held for microseconds causes negligible blocking.',
+            why: 'Many readers of slowly changing state would be awkward to serve with messages. And a snapshot copied out under a lock held for microseconds causes negligible blocking.',
           },
           {
             t: 'A continuous stream of sensor samples from one producer to one consumer.',
-            why: 'A one-way data stream is exactly what a queue or stream buffer models, with buffering for free.',
+            why: 'A one-way data stream is exactly what a queue or stream buffer models, and the buffering comes for free.',
           },
           {
             t: 'Any data that is touched by an ISR as well as by a task.',
-            why: 'An ISR cannot take a mutex at all. ISR hand-offs use FromISR queue or notification calls or a short critical section.',
+            why: "An ISR can't take a mutex at all. ISR hand-offs use FromISR queue or notification calls, or a short critical section.",
           },
         ],
       },
@@ -1644,15 +1644,15 @@ In designs for competitions such as MITRE's eCTF, keep the security-relevant sta
           {
             t: 'An outside sender can grow the list until memory is exhausted.',
             ok: true,
-            why: 'Unbounded input-driven allocation is a denial-of-service path. Every externally fed buffer needs a bound and a full-policy: a fixed-length queue with a defined overflow behaviour limits the damage.',
+            why: 'Allocation that is driven by input and has no bound is a denial-of-service path. Every externally fed buffer needs a bound and a full-policy. A fixed-length queue with a defined overflow behaviour limits the damage.',
           },
           {
             t: 'A linked list is slower to walk than an array, so commands are handled late.',
-            why: 'Speed is secondary. The issue is that nothing limits how much memory an outside sender can make the device commit.',
+            why: 'Speed is secondary here. The concern is about what an outside sender can make the device do, and walking speed has no bearing on that.',
           },
           {
             t: 'The worker should run at the highest priority to keep the list short.',
-            why: 'Raising priority lets attacker-controlled work starve everything else, which makes the problem worse.',
+            why: 'Raising the priority lets attacker-controlled work starve everything else, which makes the problem worse.',
           },
         ],
       },

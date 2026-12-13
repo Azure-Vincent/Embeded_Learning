@@ -77,7 +77,7 @@ const labs: Lab[] = [
     kind: 'Guided laboratory',
     minutes: 240,
     summary:
-      'A FreeRTOS application on an ESP32 with a periodic sampler, a processing task, a log task and a button interrupt. You draw it, predict its schedule, measure its real jitter, then deliberately break it with a priority inversion and a deadlock and repair both.',
+      `You build a FreeRTOS application on an ESP32 with a periodic sampler, a processing task, a log task and a button interrupt. You draw it first, predict its schedule, and measure its real jitter. Then you break it on purpose with a priority inversion and a deadlock, and repair both.`,
     skills: [
       'rtos-sk-design',
       'rtos-sk-sched-predict',
@@ -90,13 +90,13 @@ const labs: Lab[] = [
     ],
     requires: ['esp32'],
     objectives: [
-      'Draw a task diagram with priorities, periods, queues and ownership before writing code.',
-      'Predict the schedule on paper and in the scheduler simulator, then compare it with a logic-analyser capture.',
-      'Measure the period jitter and response time of a periodic task under load.',
-      'Handle a button with an ISR that defers to a task.',
-      'Produce an unbounded priority inversion on purpose, measure it, and remove it.',
-      'Produce a lock-order deadlock on purpose, diagnose it from the symptoms, and remove it.',
-      'Size each task stack from its measured high-water mark.',
+      'Draw a task diagram with priorities, periods, queues and ownership before you write any code.',
+      'Predict the schedule on paper and in the scheduler simulator, then compare your prediction with a logic-analyser capture.',
+      'Measure the period jitter and the response time of a periodic task under load.',
+      'Handle a button with an ISR that defers the work to a task.',
+      'Produce an unbounded priority inversion on purpose, measure it, and then remove it.',
+      'Produce a lock-order deadlock on purpose, diagnose it from its symptoms, and then remove it.',
+      "Size each task's stack from its measured high-water mark.",
     ],
     hardware: [
       'ESP32 development board (original dual-core ESP32; an ESP32-S3 works with different pin choices — check its GPIO table)',
@@ -111,32 +111,36 @@ const labs: Lab[] = [
       'A serial terminal (`idf.py monitor`)',
     ],
     background: [
-      `You will build this system:
+      `This lab pulls the whole section together in one system. Here are the tasks you'll build:
 
-- **sample** — every 10 ms, reads the ADC and sends the reading to a queue. It has the hardest timing requirement.
-- **process** — receives readings, keeps a running average, and updates a small shared **stats** structure protected by a mutex.
-- **log** — once a second, takes a snapshot of the stats and prints it.
-- **button** — a GPIO interrupt notifies a task, which debounces and resets the stats.
-- **load** — an optional CPU-burning task at a middle priority, used to provoke priority inversion.
+- **sample**: every 10 ms, it reads the ADC and sends the reading to a queue. It has the hardest timing requirement.
+- **process**: it receives the readings, keeps a running average, and updates a small shared **stats** structure protected by a mutex.
+- **log**: once a second, it takes a snapshot of the stats and prints it.
+- **button**: a GPIO interrupt notifies a task, which debounces the press and resets the stats.
+- **load**: an optional task at a middle priority that burns CPU. You'll use it to provoke priority inversion.
 
-Three GPIOs are debug outputs for the logic analyser, and one channel watches the button, so the capture shows the schedule directly.`,
+Three GPIOs are debug outputs for the logic analyser, and one more channel watches the button. That way the capture shows you the schedule directly.`,
       {
         t: 'callout',
         kind: 'hw',
-        md: 'Nothing in this lab was run on physical hardware by this course. Every expected result below is what the design and the documentation say you **should** see. If your board disagrees, the board is right: find out why. That is the lab.',
+        md: 'Nothing in this lab was run on physical hardware by this course. Every expected result below is what the design and the documentation say you **should** see. If your board disagrees, the board is right, and your job is to find out why. That investigation is the lab.',
       },
       {
         t: 'callout',
         kind: 'warn',
         title: 'Pin all tasks to one core for this lab',
-        md: `The ESP32 has two cores. If the tasks are allowed on both, the "medium" task simply runs on the other core and the priority inversion never appears, and the simulator's single-CPU predictions do not apply. Every task in this lab is created with \`xTaskCreatePinnedToCore(..., 1)\`. At the end you will remove the pinning and see what changes. The 10 ms period also assumes the default 100 Hz tick; check \`CONFIG_FREERTOS_HZ\`.`,
+        md: `The ESP32 has two cores. If the tasks are allowed on both, the "medium" task runs on the other core, the priority inversion never appears, and the simulator's single-CPU predictions don't apply.
+
+So every task in this lab is created with \`xTaskCreatePinnedToCore(..., 1)\`. At the end you'll remove the pinning and see what changes.
+
+The 10 ms period also assumes the default 100 Hz tick. Check \`CONFIG_FREERTOS_HZ\`.`,
       },
     ],
     diagram: [
       {
         t: 'ascii',
         caption:
-          'Wiring. GPIO 34 is input-only and on ADC1 (channel 6), so it is unaffected by Wi-Fi use of ADC2. None of these are strapping pins on the original ESP32.',
+          "The wiring. GPIO 34 is input-only and sits on ADC1 (channel 6), so Wi-Fi's use of ADC2 doesn't affect it. None of these are strapping pins on the original ESP32.",
         text: `ESP32 pin   Connects to                      Purpose
 ---------   ------------------------------   ------------------------------
 GPIO 27     button → GND                     button input (internal pull-up)
@@ -151,7 +155,7 @@ GND         logic analyser GND               common reference (required)`,
       {
         t: 'ascii',
         caption:
-          'The task diagram you are aiming for. Draw your own on paper first, with priorities and stack sizes, before reading on.',
+          "This is the task diagram you're aiming for. Draw your own on paper first, with priorities and stack sizes, before you read on.",
         text: `[GPIO 27 ISR]──notify──►┌─────────────┐
                         │ button  P7  │── resets stats (takes stats mutex) ──┐
                         └─────────────┘                                      ▼
@@ -169,15 +173,27 @@ GND         logic analyser GND               common reference (required)`,
     steps: [
       {
         title: 'Draw the task diagram and write the timing table',
-        md: `On paper, before any code: draw each task as a box with its **priority**, **period or trigger**, and a first guess at **stack size**. Draw the queue with its item type, length and what happens when it is full. Mark who owns the ADC and who owns the console. Mark the one piece of shared state and its lock.
+        md: `Do this step on paper, before any code. It's the task diagram from the design lesson, applied to this system.
 
-Then fill in a table with a column for period T, a guess for execution time C, and utilisation C/T for each periodic task. Use these guesses to start: sample C = 0.2 ms, process C = 0.3 ms per sample, log C = 5 ms per second. Compute the total utilisation and compare it with the Liu–Layland bound for three tasks (0.780). Write the numbers down: you will replace the guesses with measurements in step 5.
+Draw each task as a box with its **priority**, its **period or trigger**, and a first guess at its **stack size**. Draw the queue with its item type, its length and what happens when it's full. Mark who owns the ADC and who owns the console. Then mark the one piece of shared state and its lock.
 
-Check your priorities against the rate-monotonic rule. Where they differ (the button task is event-driven and above the sampler), write one sentence justifying it — and one sentence on what bounds how long it can delay the sampler.`,
+Next, fill in a timing table. For each periodic task it needs a column for the period T, a guess for the execution time C, and the utilisation C/T. Use these guesses to start:
+
+- sample: C = 0.2 ms
+- process: C = 0.3 ms per sample
+- log: C = 5 ms per second
+
+Compute the total utilisation and compare it with the Liu-Layland bound for three tasks (0.780). Write the numbers down, because you'll replace the guesses with measurements in step 5.
+
+Finally, check your priorities against the rate-monotonic rule. Where they differ (the button task is event-driven and sits above the sampler), write one sentence that justifies it, and one sentence on what bounds how long it can delay the sampler.`,
       },
       {
         title: 'Predict the schedule in the simulator',
-        md: `Open the scheduler simulator in the **preemptive** scenario. It has three periodic tasks; set them to approximate yours at a coarser scale (for example periods 5, 10, 20 ticks and run times 1, 2, 3) with rate-monotonic priorities. Before pressing run, sketch the first 20 ticks on paper. Then run it and compare. Now give the longest-period task the highest priority and predict which deadline is missed first.
+        md: `Open the scheduler simulator in the **preemptive** scenario. It has three periodic tasks. Set them to approximate yours at a coarser scale (for example periods 5, 10, 20 ticks and run times 1, 2, 3), with rate-monotonic priorities.
+
+Before you press run, sketch the first 20 ticks on paper. Then run it and compare the result with your sketch.
+
+Now give the longest-period task the highest priority, and predict which deadline is missed first.
 
 Keep the sketch. The logic-analyser capture in step 5 should have the same shape.`,
         blocks: [
@@ -186,7 +202,9 @@ Keep the sketch. The logic-analyser capture in step 5 should have the same shape
       },
       {
         title: 'Create the project skeleton: pins, queue, mutex',
-        md: `Create a new ESP-IDF project and replace \`main.c\` with the following. It sets up the debug pins, the ADC, the queue and the mutex. Read the comments; every later step adds to this file.`,
+        md: `Create a new ESP-IDF project and replace \`main.c\` with the code below. It sets up the debug pins, the ADC, the queue and the mutex.
+
+Read the comments as you go, because every later step adds to this file.`,
         lang: 'c',
         status: 'idf-checked',
         code: C`#include <stdint.h>
@@ -253,7 +271,11 @@ static void burn_ms(uint32_t ms)
       },
       {
         title: 'Write the sampling, processing and log tasks',
-        md: `Add the three tasks. Note where each debug pin is driven, that the sampler never blocks on the queue, and that the log task copies the stats under the mutex and prints **after** releasing it.`,
+        md: `Now add the three tasks. As you read the code, look for three things:
+
+- where each debug pin is driven,
+- that the sampler never blocks on the queue,
+- that the log task copies the stats under the mutex and prints **after** releasing it.`,
         lang: 'c',
         status: 'idf-checked',
         code: C`static void sample_task(void *arg)                 /* priority 6, period 10 ms */

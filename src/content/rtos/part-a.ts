@@ -1315,16 +1315,20 @@ The firmware has been running on an ESP32-C3 for months. It's now being moved to
     title: 'Task states, priorities and periodic work',
     minutes: 50,
     summary:
-      'Running, Ready, Blocked, Suspended; time slicing and starvation; and why vTaskDelay drifts where vTaskDelayUntil does not.',
+      "We cover the four task states (Running, Ready, Blocked, Suspended), time slicing and starvation, and why vTaskDelay drifts where vTaskDelayUntil doesn't.",
     skills: ['rtos-sk-sched-predict', 'rtos-sk-periodic'],
     blocks: [
       `## Why task states and timing calls matter
 
-A FreeRTOS task is always in one of four states, and the scheduler picks what runs from the tasks that are Ready, by priority. This lesson covers the states, how priorities and time slicing decide what runs, how a task that never blocks starves others, and how to write periodic work. These rules decide whether a task runs when it should, and getting them wrong produces timing errors that the code does not show.
+A FreeRTOS task is always in one of four states. The scheduler picks what runs from the tasks that are Ready, and it picks by priority.
 
-For example, a data logger samples a sensor "every 100 ms" and timestamps each sample by counting: sample *n* is assumed to be at *n* × 100 ms. By the time the log's own timestamps say one hour has passed, the wall clock says 1 h 18 min. The task is the highest priority in the system and nothing preempts it, and its loop is three lines long. The section on \`vTaskDelay\` and \`vTaskDelayUntil\` below accounts for the missing time.`,
+In this lesson we'll go through the states, how priorities and time slicing decide what runs, how a task that never blocks starves the others, and how to write periodic work. These rules decide whether a task runs when it should. When you get them wrong, you get timing errors that the code doesn't show.
 
-      `## Four states
+Here's an example of one. A data logger samples a sensor "every 100 ms" and timestamps each sample by counting: sample *n* is assumed to be at *n* × 100 ms. By the time the log's own timestamps say one hour has passed, the wall clock says 1 h 18 min.
+
+The task is the highest priority in the system, nothing preempts it, and its loop is three lines long. So where did 18 minutes go? The part on \`vTaskDelay\` and \`vTaskDelayUntil\` below accounts for the missing time.`,
+
+      `## The four states a task can be in
 
 Every FreeRTOS task is in exactly one of these states:
 
@@ -1332,11 +1336,11 @@ Every FreeRTOS task is in exactly one of these states:
 |---|---|---|
 | **Running** | its registers are in a CPU core right now | preempted, or it blocks, yields, suspends |
 | **Ready** | could run, but something of equal or higher priority has the core | the scheduler picks it |
-| **Blocked** | waiting for an event **or a time**: a delay, a queue, a semaphore, a notification — always with an optional timeout | the event happens or the timeout expires |
+| **Blocked** | waiting for an event **or a time**: a delay, a queue, a semaphore, a notification (always with an optional timeout) | the event happens or the timeout expires |
 | **Suspended** | parked by \`vTaskSuspend()\` until \`vTaskResume()\`; also where a task waiting with \`portMAX_DELAY\` is kept | resumed explicitly, or the event arrives |`,
       {
         t: 'ascii',
-        caption: 'Task state transitions.',
+        caption: 'How a task moves between the four states.',
         text: `                 scheduler picks it
         ┌──────────────────────────────────┐
         │                                  ▼
@@ -1352,35 +1356,41 @@ Every FreeRTOS task is in exactly one of these states:
      │                 vTaskResume()             │
      └───────────────────────────────────────────┘`,
       },
-      `A well-designed task spends almost all its life **Blocked**. That is the point of an RTOS: a blocked task costs no CPU time at all — it is just a TCB sitting on a list — and it is woken by exactly the event it cares about. A task that polls instead (\`while (!flag) {}\`) stays Ready/Running forever and steals time from everything at or below its priority.`,
+      `A well-designed task spends almost all its life **Blocked**, and that's the point of an RTOS. A blocked task costs no CPU time at all. It's a TCB sitting on a list, and it's woken by exactly the event it cares about.
+
+Compare that with a task that polls (\`while (!flag) {}\`). It stays Ready/Running forever and steals time from everything at or below its priority.`,
 
       `## Priorities, time slicing and yielding
 
-The rule again: **the highest-priority Ready task runs.** What happens among tasks of *equal* priority depends on configuration:
+Here's the rule again: **the highest-priority Ready task runs.** That settles things between different priorities. What happens among tasks of *equal* priority depends on configuration:
 
-- With **time slicing** on (the default), the scheduler rotates among Ready tasks of the highest ready priority at every tick. Each gets at most one tick period before the next has a turn.
+- With **time slicing** on (the default), the scheduler rotates among the Ready tasks of the highest ready priority at every tick. Each gets at most one tick period before the next has a turn.
 - With time slicing off, an equal-priority task keeps running until it blocks, yields, or something higher preempts it.
 
-\`taskYIELD()\` asks the scheduler to run another Ready task **of the same or higher priority** now. It never gives time to a lower-priority task: if nothing equal or higher is ready, the caller continues immediately. That is why yielding in a busy loop does not cure starvation of lower-priority tasks; only blocking does.`,
+A task can also give up the processor voluntarily. \`taskYIELD()\` asks the scheduler to run another Ready task **of the same or higher priority** now.
+
+Notice what that leaves out. A yield never gives time to a lower-priority task. If nothing equal or higher is ready, the caller continues immediately. That's why yielding in a busy loop doesn't cure starvation of lower-priority tasks. Only blocking does.`,
       {
         t: 'widget',
         name: 'rtos-scheduler',
         props: { scenario: 'round-robin' },
         title: 'Round-robin among equals',
         caption:
-          "Three tasks at one priority share the CPU a tick at a time. Raise one task's priority and see the sharing stop.",
+          "Three tasks at one priority share the CPU a tick at a time. Raise the priority of one of them and you'll see the sharing stop.",
       },
 
-      `## Starvation
+      `## Starvation: when a Ready task never gets to run
 
-[[Starvation]] is when a Ready task never (or too rarely) gets the CPU because higher-priority work is always Ready. Fixed-priority scheduling makes no promise of fairness. If a priority-5 task never blocks, nothing at priorities 0–4 runs again, including idle.`,
+The rule "the highest-priority Ready task runs" has a hard edge. [[Starvation]] is when a Ready task never (or too rarely) gets the CPU because higher-priority work is always Ready.
+
+Fixed-priority scheduling makes no promise of fairness. If a priority-5 task never blocks, nothing at priorities 0 to 4 runs again, and that includes idle.`,
       {
         t: 'widget',
         name: 'rtos-scheduler',
         props: { scenario: 'starvation' },
         title: 'Starvation',
         caption:
-          'Make the high-priority task block for part of each period and watch the starved task come back to life.',
+          'Make the high-priority task block for part of each period, and watch the starved task start running again.',
       },
       {
         t: 'predict',
@@ -1389,22 +1399,24 @@ The rule again: **the highest-priority Ready task runs.** What happens among tas
           {
             t: 'Runs of A and B alternating about every 10 ms; no "c" at all.',
             ok: true,
-            why: 'A and B share the highest ready priority, so the tick rotates between them. C is lower and neither A nor B ever blocks, so C is starved.',
+            why: 'A and B share the highest ready priority, so the tick rotates between them. C is lower, and neither A nor B ever blocks, so C is starved.',
           },
           {
             t: 'A, B and C in rotation, with C getting a smaller share of the ticks.',
-            why: 'FreeRTOS priorities are strict, not weights. A lower priority gets nothing while a higher one is ready.',
+            why: "FreeRTOS priorities are strict. They aren't weights that divide the time up. A lower priority gets nothing while a higher one is ready.",
           },
           {
             t: 'Only A, because it was created first.',
-            why: 'With time slicing on, creation order does not let one equal-priority task monopolise the core.',
+            why: "With time slicing on, being created first doesn't let one equal-priority task keep the core to itself.",
           },
         ],
         reveal:
-          'Strict priority means lower levels only get what the higher levels leave. On ESP-IDF this output would be followed after a few seconds by a task watchdog report, because the idle task on that core is being starved too.',
+          "Strict priority means the lower levels only get what the higher levels leave. On ESP-IDF this output would be followed, after a few seconds, by a task watchdog report, because the idle task on that core is being starved too.",
       },
 
       `## Periodic work: \`vTaskDelay\` versus \`vTaskDelayUntil\`
+
+Now we can go back to the data logger. FreeRTOS has two delay calls, and the difference between them is what each one measures from.
 
 \`vTaskDelay(n)\` means "block for *n* ticks **from now**". \`vTaskDelayUntil(&last, n)\` means "block until *n* ticks after **the last time I was supposed to wake**", and it updates \`last\` for you.`,
       {
@@ -1412,7 +1424,7 @@ The rule again: **the highest-priority Ready task runs.** What happens among tas
         lang: 'c',
         status: 'idf-checked',
         caption:
-          'Two ways to write a "100 ms" task. Only the second has a 100 ms period. (`take_sample()` stands for your own code.)',
+          'Here are two ways to write a "100 ms" task. Only the second has a 100 ms period. (`take_sample()` stands for your own code.)',
         code: C`/* Drifts: period = work time + 100 ms */
 static void sample_task_drifting(void *arg)
 {
@@ -1436,25 +1448,27 @@ static void sample_task_periodic(void *arg)
         explain: [
           {
             lines: '5-6',
-            md: 'The delay starts counting when `take_sample()` returns. Each loop therefore lasts 30 + 100 = 130 ms, and the error accumulates: after 1000 samples the task is 30 s late.',
+            md: 'The delay starts counting when `take_sample()` returns. So each loop lasts 30 + 100 = 130 ms, and the error accumulates: after 1000 samples the task is 30 s late.',
           },
           {
             lines: '13',
-            md: "Records the tick count at which the first cycle starts. This variable is the task's time reference; the kernel advances it by exactly `period` on each call.",
+            md: "This records the tick count at which the first cycle starts. The variable is the task's time reference, and the kernel advances it by exactly `period` on each call.",
           },
           {
             lines: '18',
-            md: 'The kernel computes `last_wake + period` and blocks the task until the tick count reaches it. Time spent in `take_sample()`, or spent preempted, comes out of the sleep — the wake-up instants stay on a fixed grid.',
+            md: 'The kernel computes `last_wake + period` and blocks the task until the tick count reaches it. Any time spent in `take_sample()`, or spent preempted, comes out of the sleep. That way the wake-up instants stay on a fixed grid.',
           },
         ],
       },
-      `That explains the data logger at the start of this lesson: a loop of work-then-\`vTaskDelay\` has a period of *delay + work time + any time spent preempted*. With 30 ms of work, an hour of "100 ms" samples takes 1.3 hours.
+      `That explains the data logger at the start of this lesson. A loop of work-then-\`vTaskDelay\` has a period of *delay + work time + any time spent preempted*. With 30 ms of work, an hour of "100 ms" samples takes 1.3 hours, which is the 1 h 18 min on the wall clock.
 
-**Tick by tick.** Scale it down so that it fits on a line: the work takes 1 tick and the intended period is 5 ticks.`,
+### Following it tick by tick
+
+Let's scale it down so that it fits on a line. The work takes 1 tick and the intended period is 5 ticks.`,
       {
         t: 'ascii',
         caption:
-          'W = the task is working, . = Blocked. The first task slips one tick further behind the 5-tick grid on every cycle; the second is pulled back to the grid each time.',
+          'W means the task is working and . means it is Blocked. The first task slips one tick further behind the 5-tick grid on every cycle. The second is pulled back to the grid each time.',
         text: `tick:                  0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20
 grid (every 5):        |              |              |              |              |
 

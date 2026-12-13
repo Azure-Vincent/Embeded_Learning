@@ -1724,19 +1724,28 @@ The analyser's input capacitance also loads the line slightly. When the digits l
         t: 'callout',
         kind: 'security',
         title: "The same tools read other people's buses",
-        md: "Everything in this lesson (identifying a bus from its idle levels, finding a baud rate from the narrowest pulse, decoding with a logic analyser) is also the first step of hardware security assessment: an unlabelled header on a product is often a UART console or a flash chip's SPI bus. Practise it on hardware you own. As a designer, assume anyone can do it to your product: debug consoles need authentication or removal, and secrets must not cross a board-level bus in the clear. The security section develops this.",
+        md: "Everything in this lesson (identifying a bus from its idle levels, finding a baud rate from the narrowest pulse, decoding with a logic analyser) is also the first step of hardware security assessment. An unlabelled header on a product is often a UART console or a flash chip's SPI bus. Practise it on hardware you own. As a designer, assume anyone can do the same to your product: debug consoles need authentication or removal, and secrets must not cross a board-level bus in the clear. The security section develops this.",
       },
-      `## A harder case
-Example: a board reads an SPI accelerometer correctly on the bench. In the product, mounted next to a motor driver and connected by a 20 cm ribbon cable, roughly one reading in a thousand is wildly wrong. The firmware and all settings are identical.
+      `## A harder case: one bad reading in a thousand
+Here is an intermittent fault to work through. A board reads an SPI accelerometer correctly on the bench. In the product, it's mounted next to a motor driver and connected by a 20 cm ribbon cable, and roughly one reading in a thousand is wildly wrong. The firmware and all settings are identical.
 
-Walk the ladder with the known facts. Power: is the sensor's supply dipping when the motor switches? (Oscilloscope on its VDD pin, triggered on the motor PWM.) Ground: does motor current share the cable's ground wire? Levels and wiring: 20 cm of ribbon puts SCLK beside MISO (crosstalk) and adds capacitance that slows edges. Timing: is the SPI clock near the limit for that cable? Experiments, one at a time: lower the clock by a factor of ten; stop the motor; re-order the ribbon so each signal has a ground neighbour. Whichever experiment removes the errors names the mechanism. Then, because no cable is perfect, add what the protocol lacks: read the device's ID or status alongside the data as a sanity check, and reject implausible readings.`,
+Walk the ladder with the facts you have, asking one question per rung:
+
+- **Power.** Is the sensor's supply dipping when the motor switches? (Put an oscilloscope on its VDD pin, triggered on the motor PWM.)
+- **Ground.** Does motor current share the cable's ground wire?
+- **Levels and wiring.** 20 cm of ribbon puts SCLK beside MISO (crosstalk) and adds capacitance that slows edges.
+- **Timing.** Is the SPI clock near the limit for that cable?
+
+Then run experiments, one at a time. Lower the clock by a factor of ten. Stop the motor. Re-order the ribbon so that each signal has a ground neighbour. Whichever experiment removes the errors names the mechanism.
+
+Last, because no cable is perfect, add what the protocol lacks. Read the device's ID or status alongside the data as a sanity check, and reject implausible readings.`,
       {
         t: 'refs',
         items: [
           {
             title: 'sigrok wiki: protocol decoders',
             url: 'https://sigrok.org/wiki/Protocol_decoders',
-            note: 'The decoders available in PulseView and sigrok-cli. URL not load-tested from this environment.',
+            note: 'A list of the decoders available in PulseView and sigrok-cli. URL not load-tested from this environment.',
           },
           { title: 'PulseView (source repository)', url: 'https://github.com/sigrokproject/pulseview' },
         ],
@@ -1750,15 +1759,15 @@ Walk the ladder with the known facts. Power: is the sensor's supply dipping when
           {
             t: "Supply at the sensor's pins and the idle level of SDA and SCL, with a multimeter",
             ok: true,
-            why: 'Power and levels are the lowest rungs. If the device is unpowered or a line is not pulled up, nothing higher can work.',
+            why: "Power and levels are the lowest rungs. If the device is unpowered or a line isn't pulled up, nothing on the higher rungs can work.",
           },
           {
             t: "The register address in the read command, against the datasheet's register map",
-            why: 'A wrong register affects the data returned after the address is acknowledged. The address byte itself is failing here.',
+            why: 'A wrong register affects the data that comes back after the address has been acknowledged. Here the address byte itself is failing.',
           },
           {
             t: "Whether a different I2C library, or the vendor's example code, gets an acknowledge",
-            why: 'Swapping software before confirming power, levels and wiring tests the layer least likely to explain a total absence of acknowledgement.',
+            why: "If you swap software before you've confirmed power, levels and wiring, you're testing the layer least likely to explain a total absence of acknowledgement.",
           },
         ],
       },
@@ -1769,15 +1778,15 @@ Walk the ladder with the known facts. Power: is the sensor's supply dipping when
           {
             t: 'The sample rate is too low: edges are misplaced and narrow pulses are missed',
             ok: true,
-            why: 'Two samples per clock period cannot place clock and data edges in order or guarantee every pulse is seen. The capture, not the bus, is wrong.',
+            why: "Two samples per clock period can't place clock and data edges in order, and can't guarantee that every pulse is seen. The bus is fine. It's the capture that is wrong.",
           },
           {
             t: 'The controller is using the wrong SPI mode, which moves data onto the sampling edge',
-            why: 'A wrong mode still produces eight clocks per byte. Missing clock pulses point to the measurement.',
+            why: 'A wrong mode still produces eight clocks per byte. Missing clock pulses point at the measurement instead.',
           },
           {
             t: 'The peripheral is stretching the clock, which hides one pulse in some bytes',
-            why: 'SPI has no clock stretching: the peripheral cannot influence SCLK at all.',
+            why: "SPI has no clock stretching. The peripheral can't influence SCLK at all.",
           },
         ],
       },
@@ -1788,15 +1797,15 @@ Walk the ladder with the known facts. Power: is the sensor's supply dipping when
           {
             t: "Slow rising edges, or a high level that does not reach the target's threshold",
             ok: true,
-            why: 'The analyser reduces the waveform to above or below its own threshold. A marginal analog signal can satisfy the analyser and not the chip.',
+            why: 'The analyser reduces the waveform to "above" or "below" its own threshold. A marginal analog signal can satisfy the analyser and still not satisfy the chip.',
           },
           {
             t: 'A different sequence of bytes from the one the logic analyser decoded',
-            why: 'Both instruments observe the same wire. The oscilloscope adds voltage and edge-shape information; it does not change the logical content.',
+            why: "Both instruments observe the same wire. The oscilloscope adds information about voltage and edge shape. It doesn't change the logical content.",
           },
           {
             t: 'A wrong I2C address in the first byte, which the decoder displayed incorrectly',
-            why: 'A wrong address is visible in the decoded bytes, which is exactly what the logic analyser is good at showing.',
+            why: 'A wrong address shows up in the decoded bytes, and decoded bytes are what a logic analyser is good at showing.',
           },
         ],
       },
@@ -1807,15 +1816,15 @@ Walk the ladder with the known facts. Power: is the sensor's supply dipping when
           {
             t: "A multimeter reading of each board's TX and RX pins at idle",
             ok: true,
-            why: 'A TX pin idles at the supply voltage. Two readings show which pins are outputs, whether they are crossed, and whether anything is driving the line.',
+            why: "A TX pin idles at the supply voltage. So two readings show you which pins are outputs, whether they're crossed, and whether anything is driving the line.",
           },
           {
             t: 'A long logic-analyser capture with a UART decoder at several baud rates',
-            why: 'That explores timing, a higher rung. If the wires are not crossed or a board is unpowered, there is nothing on the line to decode.',
+            why: "That explores timing, which is a higher rung. If the wires aren't crossed or a board is unpowered, there's nothing on the line to decode.",
           },
           {
             t: 'Reading the UART error counters in firmware',
-            why: 'With no signal arriving the receiver records neither data nor errors, so the counters stay at zero and tell you nothing new.',
+            why: 'With no signal arriving, the receiver records neither data nor errors. The counters stay at zero and tell you nothing new.',
           },
         ],
       },
@@ -1826,15 +1835,15 @@ Walk the ladder with the known facts. Power: is the sensor's supply dipping when
           {
             t: 'The fault is timing margin or signal integrity, not the command sequence',
             ok: true,
-            why: 'A logic error in the protocol would occur at any speed. Dependence on clock rate points to the physical layer.',
+            why: 'A logic error in the protocol would show up at any speed. A fault that depends on the clock rate points to the physical layer.',
           },
           {
             t: "The device's datasheet maximum clock is wrong and should be reported to the vendor",
-            why: 'The datasheet figure assumes clean signals at the pins. The cable and environment have reduced the margin, which is a different matter.',
+            why: "The datasheet figure assumes clean signals at the pins. Here the cable and the environment have reduced the margin, and that isn't the datasheet's doing.",
           },
           {
             t: 'The firmware has a race condition that only shows at high bus speeds',
-            why: 'A race in firmware would depend on software timing, not on the bus clock. The experiment changed only the bus speed.',
+            why: 'A race in firmware would depend on software timing, and the bus clock has no part in that. The experiment changed only the bus speed.',
           },
         ],
       },
@@ -1845,15 +1854,15 @@ Walk the ladder with the known facts. Power: is the sensor's supply dipping when
           {
             t: 'A UART: pin 1 ground, pin 2 supply, pin 3 TX, pin 4 RX',
             ok: true,
-            why: 'A line idling high with bursts of pulses at boot is a transmitting UART; a weakly pulled-up line that never moves is its receive input.',
+            why: 'A line that idles high and shows bursts of pulses at boot is a transmitting UART. A weakly pulled-up line that never moves is its receive input.',
           },
           {
             t: 'An I2C bus: pin 2 pull-up supply, pin 3 SDA, pin 4 SCL',
-            why: 'I2C needs a clock line that pulses in step with the data. A line that never changes while the other carries data is not SCL.',
+            why: "I2C needs a clock line that pulses in step with the data. A line that never changes while the other carries data can't be SCL.",
           },
           {
             t: 'An SPI bus without chip select: pin 3 MOSI, pin 4 MISO',
-            why: 'SPI activity needs a regular clock burst on one line. Only one line here shows any transitions.',
+            why: 'SPI activity needs a regular clock burst on one line, as well as data on another. Here only one line shows any transitions.',
           },
         ],
       },

@@ -132,7 +132,7 @@ On an ESP32 you choose the output type per pin (in ESP-IDF, \`GPIO_MODE_OUTPUT\`
           },
           {
             t: '3.3 V, because a driven high level overrides a driven low one',
-            why: "Nothing gives a high level priority. Each side is a low-resistance switch to its own rail, and neither can cleanly overpower the other.",
+            why: 'Nothing gives a high level priority. Each side is a low-resistance switch to its own rail, and neither can cleanly overpower the other.',
           },
           {
             t: '0 V, because low always wins when two outputs share a wire',
@@ -175,7 +175,7 @@ Here's a transmitter for a made-up synchronous link with one data wire and one c
         lang: 'c',
         status: 'pseudo',
         caption:
-          "Bit-banged synchronous transmit (illustrative: gpio_write and delay_us stand for whatever calls your platform provides)",
+          'Bit-banged synchronous transmit (illustrative: gpio_write and delay_us stand for whatever calls your platform provides)',
         code: String.raw`void shift_out(uint8_t value)
 {
     for (int i = 7; i >= 0; i--) {          /* MSB first */
@@ -220,7 +220,7 @@ So use bit-banging when the protocol is slow or you own the clock, when you've r
           '8192 × 5 µs = 40 960 µs. All that is left is to convert that to milliseconds.',
         ],
         solution:
-          "First count the bits: 1024 bytes × 8 bits = 8192 bits. Each takes 5 µs, so 8192 × 5 µs = 40 960 µs ≈ **41 ms**. For all of that time the CPU can do nothing else. For comparison, a hardware SPI peripheral at 10 MHz moves the same data in 0.82 ms without occupying the CPU.",
+          'First count the bits: 1024 bytes × 8 bits = 8192 bits. Each takes 5 µs, so 8192 × 5 µs = 40 960 µs ≈ **41 ms**. For all of that time the CPU can do nothing else. For comparison, a hardware SPI peripheral at 10 MHz moves the same data in 0.82 ms without occupying the CPU.',
         answer: { type: 'number', value: 40.96, tol: 0.5, unit: 'ms' },
       },
       {
@@ -433,7 +433,7 @@ Why aim for the middle? Because that's the point furthest from both edges, where
           },
         ],
         reveal:
-          "Bit 0 leaves first. 0x53 = 0101 0011, so bits 0…7 are 1,1,0,0,1,0,1,0. Put the start bit in front and the stop bit behind, and you get 0 1 1 0 0 1 0 1 0 1. When you decode a capture by hand, do it the same way round: write the bits down as they arrive, and then **reverse** them before you convert to hex.",
+          'Bit 0 leaves first. 0x53 = 0101 0011, so bits 0…7 are 1,1,0,0,1,0,1,0. Put the start bit in front and the stop bit behind, and you get 0 1 1 0 0 1 0 1 0 1. When you decode a capture by hand, do it the same way round: write the bits down as they arrive, and then **reverse** them before you convert to hex.',
       },
       {
         t: 'widget',
@@ -577,11 +577,11 @@ void link_demo(void)
         explain: [
           {
             lines: '10-17',
-            md: "This struct is 8N1 at 115200, spelled out field by field. The driver turns the baud rate into a clock divider for the UART peripheral, and `source_clk` selects which clock gets divided. The next lesson is about that divider.",
+            md: 'This struct is 8N1 at 115200, spelled out field by field. The driver turns the baud rate into a clock divider for the UART peripheral, and `source_clk` selects which clock gets divided. The next lesson is about that divider.',
           },
           {
             lines: '18',
-            md: "This call allocates receive and transmit ring buffers of 1024 bytes each. It also installs the interrupt handler that moves bytes between those buffers and the hardware FIFO. Without the driver, the hardware FIFO would overflow as soon as your task was busy.",
+            md: 'This call allocates receive and transmit ring buffers of 1024 bytes each. It also installs the interrupt handler that moves bytes between those buffers and the hardware FIFO. Without the driver, the hardware FIFO would overflow as soon as your task was busy.',
           },
           {
             lines: '20',
@@ -753,7 +753,7 @@ The result is text you can recognise, sprinkled with odd symbols. When output is
           },
           {
             t: 'The transmitter only guarantees the level during the middle part of each bit time',
-            why: 'The transmitter holds the level for the whole bit time. Where to sample is the receiver\'s choice, and it makes that choice for margin.',
+            why: "The transmitter holds the level for the whole bit time. Where to sample is the receiver's choice, and it makes that choice for margin.",
           },
           {
             t: 'Sampling at the edge would need a faster oversampling clock than sampling mid-bit',
@@ -932,7 +932,7 @@ A longer frame is less tolerant, because the drift has more bit times to build u
           },
         ],
         reveal:
-          "At a 6 % mismatch, the sample aimed at 9.5 bit times lands near 10.07 or 8.93, which is in the wrong bit. A slightly smaller mismatch corrupts only the frames where the neighbouring bit has a different level. That gives you the signature of a marginal baud error: mostly correct text, with occasional wrong characters whose **high bits** are affected, plus framing errors.",
+          'At a 6 % mismatch, the sample aimed at 9.5 bit times lands near 10.07 or 8.93, which is in the wrong bit. A slightly smaller mismatch corrupts only the frames where the neighbouring bit has a different level. That gives you the signature of a marginal baud error: mostly correct text, with occasional wrong characters whose **high bits** are affected, plus framing errors.',
       },
       {
         t: 'exercise',
@@ -954,8 +954,7 @@ A longer frame is less tolerant, because the drift has more bit times to build u
           'The bit time is the reciprocal of the baud rate.',
           "That's 1 / 57 600 seconds. Multiply by 1 000 000 to get microseconds.",
         ],
-        solution:
-          'The bit time is 1 / 57 600 s = 17.36 µs. A full 8N1 byte is ten of those, which comes to 173.6 µs.',
+        solution: 'The bit time is 1 / 57 600 s = 17.36 µs. A full 8N1 byte is ten of those, which comes to 173.6 µs.',
         answer: { type: 'number', value: 17.36, tol: 0.1, unit: 'µs' },
       },
       `## Why crystals matter
@@ -991,8 +990,7 @@ So if a design must use a UART and has no crystal, check the oscillator's tolera
         t: 'widget',
         name: 'protocol-debug',
         props: { scenario: 'baud-mismatch' },
-        caption:
-          'This device prints readable text for some people and garbage for others. Measure before you guess.',
+        caption: 'This device prints readable text for some people and garbage for others. Measure before you guess.',
       },
       `## Why synchronous buses don't have this problem
 On SPI and I2C the controller sends a clock edge for every bit. The receiving side has no stopwatch running, so there's nothing to drift. The controller's clock can be 5 % off, or change speed mid-transfer, or stop for a second between two bits, and the transfer is still correct.
@@ -1132,7 +1130,7 @@ The same part is fine in one system and marginal in another, because tolerance i
           },
           {
             t: 'Nothing changes: the pull-up resistor makes the controller wait until SCL has risen',
-            why: "The pull-up only supplies the high level once everyone has released the line. It has no way to make the controller wait.",
+            why: 'The pull-up only supplies the high level once everyone has released the line. It has no way to make the controller wait.',
           },
         ],
       },
@@ -1246,8 +1244,7 @@ START         = 0x90 = 0x00       repeated     = 0x91       controller      last
         t: 'widget',
         name: 'i2c-visualizer',
         props: { device: 'tmp102' },
-        caption:
-          'Step through a temperature read. At each ninth clock, say who is driving SDA before you look.',
+        caption: 'Step through a temperature read. At each ninth clock, say who is driving SDA before you look.',
       },
       `### Worked example: a TMP102-style temperature sensor
 Texas Instruments' TMP102 is a typical small I2C sensor. With its address pin tied to ground it answers at 0x48, and its temperature register is at pointer 0x00.
@@ -1401,8 +1398,7 @@ One more thing to watch: there is exactly **one** pull-up per line for the whole
         t: 'widget',
         name: 'protocol-debug',
         props: { scenario: 'no-pullups' },
-        caption:
-          'On this bus every address is NACKed. Look at the shape of the edges as well as the decoded bytes.',
+        caption: 'On this bus every address is NACKed. Look at the shape of the edges as well as the decoded bytes.',
       },
       {
         t: 'callout',
@@ -1462,7 +1458,7 @@ Two more features of the bus come up in later lessons, so here's what they mean 
         t: 'callout',
         kind: 'decision',
         title: 'Why use I2C here and not SPI?',
-        md: "I2C wins when there are several slow devices and few pins: sensors, clocks, small EEPROMs, power-management chips. Two wires serve all of them, and the ACK tells you whether a device is present.\n\nIt loses when you need speed (the pull-up edge limits it to roughly 1 Mbit/s in ordinary modes), long wires (because of capacitance), or strict timing. For a display, an SD card or a fast ADC, use SPI.",
+        md: 'I2C wins when there are several slow devices and few pins: sensors, clocks, small EEPROMs, power-management chips. Two wires serve all of them, and the ACK tells you whether a device is present.\n\nIt loses when you need speed (the pull-up edge limits it to roughly 1 Mbit/s in ordinary modes), long wires (because of capacitance), or strict timing. For a display, an SD card or a fast ADC, use SPI.',
       },
       `## A harder case: a scan that finds everything, or nothing
 A scan of a working board finds devices at 0x48 and 0x68. Then a second board with a display is added on a 40 cm cable. Now the scan shows devices at *every* address, or sometimes at none. The software is unchanged.
@@ -1629,7 +1625,7 @@ The method lesson at the end of this section turns this into a general procedure
           },
           {
             t: 'A NACK, because the bus detects that two devices answered the same address',
-            why: "Both devices pull the acknowledge low together, and on the wire that looks identical to one device acknowledging. The bus has no way to tell the difference.",
+            why: 'Both devices pull the acknowledge low together, and on the wire that looks identical to one device acknowledging. The bus has no way to tell the difference.',
           },
         ],
       },

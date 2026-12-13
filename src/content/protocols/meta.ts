@@ -516,8 +516,7 @@ const troubleshooting: TroubleshootingEntry[] = [
   {
     symptom: 'Request/response: a command is executed twice',
     area: 'Protocol',
-    causes:
-      'The response was lost, so the requester retried, and the responder treated the retry as a new request.',
+    causes: 'The response was lost, so the requester retried, and the responder treated the retry as a new request.',
     fix: 'Carry a sequence number in each request. The responder caches its last response, and when it sees a repeated sequence number it replays that response instead of acting again.',
   },
 ];

@@ -4066,13 +4066,18 @@ Then answer these three questions from the datasheet, in your notebook:
           t: 'exercise',
           prompt:
             'Using the bit positions from the table in the background section, what single byte written to `ctrl_meas` selects temperature oversampling ×1 (field value 001), pressure oversampling ×1 (001) and forced mode (01)? Give it in hex.',
-          hints: ['Place 001 in bits 7:5, 001 in bits 4:2 and 01 in bits 1:0.', 'Binary 001 001 01.'],
+          hints: [
+            'Place 001 in bits 7:5, 001 in bits 4:2 and 01 in bits 1:0, and write out all eight bits.',
+            'The eight bits are 001 001 01. Regroup them into two groups of four to read off the hex digits.',
+          ],
           answer: {
             type: 'text',
             accept: ['^\\s*(0x)?25\\s*$'],
             nudge: 'Write the eight bits out, then group them into two hex digits.',
           },
-          solution: `\`001\` \`001\` \`01\` → binary 0010 0101 → **0x25**. In code this is \`(1 << 5) | (1 << 2) | 1\`, which states the intent better than the bare number.`,
+          solution: `Put the three fields side by side: \`001\` \`001\` \`01\`. Regroup those eight bits into fours and you get binary 0010 0101, which is **0x25**.
+
+In code you'd write this as \`(1 << 5) | (1 << 2) | 1\`. That states the intent better than the bare number does.`,
         },
         {
           t: 'exercise',
@@ -4086,24 +4091,32 @@ while (1) {
     vTaskDelay(pdMS_TO_TICKS(1000));
 }`,
           hints: [
-            'Look up the reset value of the temperature data registers in the memory map.',
-            'What mode is the sensor in after power-up?',
+            'Look up the reset value of the temperature data registers in the memory map. Does it look familiar?',
+            'What mode is the sensor in after power-up, and what does it do in that mode?',
           ],
           answer: {
             type: 'text',
             accept: ['mode', 'sleep', 'ctrl_meas', 'forced', 'normal', 'start', 'trigger'],
             nudge: 'Nothing has asked the sensor to measure.',
           },
-          solution: `The sensor powers up in **sleep mode** and has never been told to measure. \`0x80000\` is the reset value of the temperature registers (msb 0x80, the rest 0x00). The bus works and every read succeeds, so there is no error to see. The author must write \`ctrl_meas\` with a mode other than sleep, wait for the measurement to finish, and then read. A constant value that matches a register's documented reset value is a strong sign that the device was never configured.`,
+          solution: `The sensor powers up in **sleep mode**, and nobody has ever told it to measure.
+
+\`0x80000\` is the reset value of the temperature registers (msb 0x80, the rest 0x00). The bus works and every read succeeds, so there's no error to see. You're reading valid registers that have never been updated.
+
+The author has to write \`ctrl_meas\` with a mode other than sleep, wait for the measurement to finish, and then read.
+
+Remember the pattern for next time: a constant value that matches a register's documented reset value is a strong sign that the device was never configured.`,
         },
       ],
     },
     {
       title: 'Prove the arithmetic on your PC first',
       blocks: [
-        `The sensor returns a raw 20-bit number that means nothing by itself. Each device carries individual calibration constants ("trimming parameters") in its memory, and the datasheet gives the formula that combines them with the raw value. Getting a shift or a sign wrong produces a plausible-looking but wrong temperature, which is the worst kind of bug to find on hardware.
+        `The sensor returns a raw 20-bit number that means nothing by itself. To turn it into a temperature you need two more things. Each device carries its own calibration constants in its memory, called **trimming parameters**. And the datasheet gives the formula that combines them with the raw value.
 
-So test the formula where it is easy: on your PC, with known inputs and a known answer. The function below is the 32-bit integer temperature formula from the datasheet's *Compensation formulas* section, with a test case. Compile and run it:
+That formula is full of shifts and signed arithmetic. Get one shift or one sign wrong and you get a temperature that looks plausible but is wrong. That's the worst kind of bug to find on hardware, because nothing tells you to look for it.
+
+So test the formula where testing is easy: on your PC, with known inputs and a known answer. The function below is the 32-bit integer temperature formula from the datasheet's *Compensation formulas* section, with a test case. Compile and run it:
 
 \`\`\`
 gcc -Wall -Wextra -std=c11 bme_test.c -o bme_test && ./bme_test
@@ -4114,29 +4127,43 @@ gcc -Wall -Wextra -std=c11 bme_test.c -o bme_test && ./bme_test
           status: 'host-tested',
           code: P5_HOST,
           caption:
-            'bme_test.c: runs on your PC, not on the ESP32. Compiled and run with gcc for this course; it prints T=25.08 C and exits 0.',
+            'bme_test.c. This runs on your PC, not on the ESP32. It was compiled and run with gcc for this course, where it prints T=25.08 C and exits 0.',
         },
-        `**You should see** \`adc_t=519888  T=25.08 C\`. The constants and the expected result are those of the calculation example in Bosch's **BMP280** datasheet, whose temperature formula is the same one; as far as this course could establish, the BME280 datasheet prints the formula without worked numbers. Check both statements against your own copies, and compare the function line by line with the *Compensation formulas* section.`,
+        `**You should see** \`adc_t=519888  T=25.08 C\`.
+
+Where do the test numbers come from? The constants and the expected result are those of the calculation example in Bosch's **BMP280** datasheet, whose temperature formula is the same one. As far as this course could establish, the BME280 datasheet prints the formula without worked numbers.
+
+Check both of those statements against your own copies, and compare the function line by line with the *Compensation formulas* section.`,
         {
           t: 'exercise',
           prompt: `**Debugging exercise D.** In the test program, change the struct so that \`t2\` and \`t3\` are \`uint16_t\`, as someone would if they declared all three calibration words the same way. Initialise \`t3\` with the same bit pattern (\`(uint16_t)-1000\`, which is 64536). Predict whether the result is still 25.08 °C, then run it. Why does it change?`,
           hints: [
             'What value does `(int32_t)c->t3` have when `t3` is a `uint16_t` holding 64536?',
-            'Sign extension happens when a *signed* 16-bit value is widened.',
+            'Sign extension happens only when a *signed* 16-bit value is widened. What happens to an unsigned one?',
           ],
-          solution: `It is no longer 25.08 °C: the program prints **29.83 °C** and exits with status 1. With \`uint16_t\`, the bit pattern 0xFC18 widens to +64 536 instead of −1000, so \`var2\` becomes +23 933 instead of −371, and the error grows with the square of the distance from the point where \`var2\` is zero. The trap is that the bug is invisible on any device whose parameters happen to be positive: such a board passes every bench test, and the next board does not. The datasheet's trimming table gives the type of every parameter; copy the signedness as carefully as the address. The host test catches this in seconds.`,
+          solution: `It's no longer 25.08 °C. The program prints **29.83 °C** and exits with status 1.
+
+Here's the mechanism. The bit pattern 0xFC18 means −1000 as a signed 16-bit value. As a \`uint16_t\`, the same bits widen to +64 536. So \`var2\` becomes +23 933 where it should be −371, and the error grows with the square of the distance from the point where \`var2\` is zero.
+
+The trap is that this bug is invisible on any device whose parameters happen to be positive. A board like that passes every bench test, and the next board doesn't.
+
+The datasheet's trimming table gives the type of every parameter. Copy the signedness as carefully as you copy the address. The host test catches a mistake here in seconds.`,
         },
         {
           t: 'callout',
           kind: 'why',
-          md: `This is the general method for any conversion code: separate the pure arithmetic from the hardware access, and test the arithmetic on a PC against a vector from the datasheet. The bus code is then the only thing left to debug on the board.`,
+          md: `This is the general method for any conversion code. Separate the pure arithmetic from the hardware access, and test the arithmetic on a PC against a test vector (a known input with its known answer) from the datasheet. Then the bus code is the only thing left to debug on the board.`,
         },
       ],
     },
     {
       title: 'Assemble the driver and take real measurements',
       blocks: [
-        `Put the pieces together: verify the ID, reset, read the temperature trimming parameters, configure, then loop: trigger one forced measurement, wait until the status register says it is done, burst-read all eight data bytes, convert.`,
+        `You now have every piece: the bus works, the device is identified, you have register access functions, and the arithmetic is proven. Put them together in this order.
+
+At start-up: verify the ID, reset the sensor, read the temperature trimming parameters, and configure it.
+
+Then, in a loop: trigger one forced measurement, wait until the status register says it's done, burst-read all eight data bytes, and convert.`,
         {
           t: 'code',
           lang: 'c',
@@ -4145,16 +4172,18 @@ gcc -Wall -Wextra -std=c11 bme_test.c -o bme_test && ./bme_test
           caption:
             'main/main.c, version 3: register-level BME280 driver (temperature compensated; pressure and humidity raw)',
         },
-        `**You should see** one line with three calibration constants (they differ from device to device; write yours down, they are inputs for your own host test), then every two seconds a line such as \`T = 23.41 C   (raw T 0x7F2A0, raw P 0x53E10, raw H 0x6B40)\`.
+        `**You should see** one line with three calibration constants first. They differ from device to device, so write yours down: they're the inputs for your own host test. After that, every two seconds, you should see a line such as \`T = 23.41 C   (raw T 0x7F2A0, raw P 0x53E10, raw H 0x6B40)\`.
 
-Check it:
-- The temperature should be within a degree or two of project 4's sensor. Boards often read slightly high because the breakout and the DevKit warm it.
-- Breathe gently on the sensor: the raw humidity value should rise within a second or two, and the temperature a little.
-- If raw H is always \`0x8000\`, humidity measurement is skipped: either the chip is a BMP280 or \`ctrl_hum\` was not applied.`,
+Check the readings three ways:
+- The temperature should be within a degree or two of the sensor from project 4. Boards often read slightly high, because the breakout and the DevKit warm the sensor.
+- Breathe gently on the sensor. The raw humidity value should rise within a second or two, and the temperature should rise a little.
+- If raw H is always \`0x8000\`, the humidity measurement is being skipped. Either the chip is a BMP280, or \`ctrl_hum\` wasn't applied.`,
         {
           t: 'callout',
           kind: 'mistake',
-          md: `**Reading the data registers one at a time.** The sensor updates its data registers when a conversion ends. If you read the msb in one transaction and the lsb in another, a new result can arrive in between and you combine halves of two different readings. A single burst read from 0xF7 gives a consistent set; look for the datasheet's section on data readout (register shadowing) and confirm what it promises.`,
+          md: `**Reading the data registers one at a time.** The sensor updates its data registers when a conversion ends. Suppose you read the msb in one transaction and the lsb in another. A new result can arrive in between, and then you combine halves of two different readings.
+
+A single burst read from 0xF7 gives you a consistent set. Look for the datasheet's section on data readout (register shadowing) and confirm what it promises.`,
         },
       ],
     },

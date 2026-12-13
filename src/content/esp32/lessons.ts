@@ -4247,11 +4247,17 @@ void app_main(void)
 
     `## Choosing stack size and priority
 
-**Stack.** Each task's stack holds its local variables, the frames of every function it calls, and the saved context when it is switched out. \`printf\`-style formatting alone uses over a kilobyte. Start at 3072–4096 bytes for a task that logs, measure with \`uxTaskGetStackHighWaterMark\` under the worst case, and keep a margin. Too small is a stack overflow: ESP-IDF detects most of them and panics with a message naming the task.
+Every \`xTaskCreate\` call makes you pick two numbers. Here's how to choose them.
 
-**Priority.** Assign by urgency of response, not by importance: a task that must react within a millisecond gets a high priority and must do little; long computations get low priority. Stay below the priorities ESP-IDF uses for its own time-critical tasks (the Wi-Fi and timer tasks run high in the range) unless you have measured a reason.
+**Stack.** Each task's stack holds its local variables, the frames of every function it calls, and the saved context when it's switched out. \`printf\`-style formatting alone uses over a kilobyte.
 
-**Queue, semaphore or mutex?**
+So start at 3072 to 4096 bytes for a task that logs. Then measure with \`uxTaskGetStackHighWaterMark\` under the worst case, and keep a margin. A stack that's too small overflows. ESP-IDF detects most overflows and panics with a message naming the task.
+
+**Priority.** Assign priority by urgency of response, not by importance. A task that must react within a millisecond gets a high priority and must do little. Long computations get a low priority.
+
+Stay below the priorities ESP-IDF uses for its own time-critical tasks (the Wi-Fi and timer tasks run high in the range) unless you have measured a reason.
+
+**Queue, semaphore or mutex?** The worked example used two of these. This table tells you which one fits a given need:
 
 | Need | Use |
 |---|---|
@@ -4263,13 +4269,17 @@ void app_main(void)
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**Waiting with a busy loop.** \`while (!flag) { }\` or a counted delay loop keeps the task permanently ready. Lower-priority tasks on that core, including idle, never run; the task watchdog fires after a few seconds. Block instead: \`vTaskDelay\`, or better, wait on the queue or semaphore that the event will signal.`,
+      md: `**Waiting with a busy loop.** \`while (!flag) { }\`, or a counted delay loop, keeps the task permanently ready. Lower-priority tasks on that core never run, and that includes idle, so the task watchdog fires after a few seconds. Block instead: call \`vTaskDelay\` or, better, wait on the queue or semaphore that the event will signal.`,
     },
 
     {
       t: 'callout',
       kind: 'decision',
-      md: `**Leave tasks unpinned unless there is a reason.** With no affinity the scheduler uses whichever core is free. Pin a task when it must not share a core with something (keeping a timing-sensitive task off the core that runs the Wi-Fi stack, typically core 0), or when it uses a resource tied to one core, such as an interrupt allocated there. On single-core chips (C3, C6) there is no core 1 and \`xTaskCreatePinnedToCore\` with that core number is an error, so portable code passes \`tskNO_AFFINITY\` or uses \`xTaskCreate\`.`,
+      md: `**Leave tasks unpinned unless there is a reason.** With no affinity, the scheduler uses whichever core is free.
+
+There are two reasons to pin a task. One is that it must not share a core with something: for example, keeping a timing-sensitive task off the core that runs the Wi-Fi stack, which is typically core 0. The other is that it uses a resource tied to one core, such as an interrupt allocated there.
+
+On single-core chips (C3, C6) there's no core 1, and \`xTaskCreatePinnedToCore\` with that core number is an error. So portable code passes \`tskNO_AFFINITY\` or uses \`xTaskCreate\`.`,
     },
 
     {
@@ -4287,19 +4297,23 @@ void app_main(void)
       choices: [
         {
           t: 'It prints the uptime once a second',
-          why: 'That needs enough stack for the local array plus the formatting and logging call chain. Add up what this task puts on its 1024-byte stack.',
+          why: `For that, the stack would need room for the local array plus the formatting and logging call chain. Add up what this task puts on its 1024-byte stack.`,
         },
         {
           t: 'It overflows its stack and the system panics',
           ok: true,
-          why: 'A 512-byte array leaves about 500 bytes for snprintf, the logging machinery and the saved context, which is not enough.',
+          why: `A 512-byte array leaves about 500 bytes for snprintf, the logging machinery and the saved context, and that isn't enough.`,
         },
         {
           t: 'It fails to compile because 512 bytes is too large for a local',
-          why: "The compiler has no knowledge of the task's stack size, which is only a run-time argument to xTaskCreate.",
+          why: `The compiler knows nothing about the task's stack size, which is only a run-time argument to xTaskCreate.`,
         },
       ],
-      reveal: `1024 bytes total, 512 gone to \`line\`, and formatted output needs more than the remainder. You should see a panic reporting a stack overflow in task \`report\` (or, if the overflow corrupts memory before it is detected, a less obvious crash). Fixes: give the task 4096 bytes, and make large buffers \`static\` or heap-allocated so they are not on the stack at all.`,
+      reveal: `Add it up. The stack is 1024 bytes in total, 512 of them go to \`line\`, and formatted output needs more than what's left.
+
+You should see a panic reporting a stack overflow in task \`report\`. If the overflow corrupts memory before it's detected, you may see a less obvious crash instead.
+
+There are two fixes, and you'd normally apply both. Give the task 4096 bytes, and make large buffers \`static\` or heap-allocated so they aren't on the stack at all.`,
     },
 
     {
@@ -4307,8 +4321,8 @@ void app_main(void)
       prompt: `In the worked example, add a third task, \`blink_task\`, that toggles an LED every 250 ms. Then make the LED blink **fast (every 50 ms)** whenever the producer has had to drop a sample in the last second. Decide how the producer tells the blink task, and justify your choice of mechanism and of the blink task's priority.`,
       hints: [
         `What needs to cross between the tasks: a stream of data items, or one small fact?`,
-        `One fact: "a drop happened at tick T". A single word written by one task and read by another, in one access each, does not need a queue.`,
-        `Store \`xTaskGetTickCount()\` in a \`static volatile TickType_t s_last_drop\` in the producer's failure branch. In the blink task compare \`now - s_last_drop\` with \`pdMS_TO_TICKS(1000)\` to choose the delay. Blinking is the least urgent job: give it a low priority.`,
+        `It's one fact: "a drop happened at tick T". A single word that one task writes and another reads, in one access each, doesn't need a queue.`,
+        `In the producer's failure branch, store \`xTaskGetTickCount()\` in a \`static volatile TickType_t s_last_drop\`. In the blink task, compare \`now - s_last_drop\` with \`pdMS_TO_TICKS(1000)\` to choose the delay. Blinking is the least urgent job, so give it a low priority.`,
       ],
       solution: `\`\`\`c
 static volatile TickType_t s_last_drop;
@@ -4334,18 +4348,26 @@ static void blink_task(void *arg)
 xTaskCreate(blink_task, "blink", 2048, NULL, 2, NULL);
 \`\`\`
 
-A single aligned 32-bit value written by one task and read by another is safe without a lock on these CPUs: the reader sees the old value or the new one. A queue would be the wrong tool (the blink task does not want every event, only the latest state) and a mutex would be needless. Priority 2 is below both data tasks, so the indicator can never delay the work it indicates. To test it, shrink the queue to length 1 and add a 300 ms delay in the consumer.`,
+Let's justify the mechanism first. On these CPUs, a single aligned 32-bit value written by one task and read by another is safe without a lock: the reader sees the old value or the new one. A queue would be the wrong tool, because the blink task doesn't want every event, only the latest state. A mutex would be needless.
+
+Now the priority. Priority 2 is below both data tasks, so the indicator can never delay the work it indicates.
+
+To test it, shrink the queue to length 1 and add a 300 ms delay in the consumer.`,
     },
 
-    `## Harder: the same bug on one core and two
+    `## A harder case: the same bug on one core and on two
 
-Remove the mutex from the worked example and let two tasks of **equal** priority each execute \`s_total++\` a million times. On a single-core chip the final total is wrong only when a tick-driven task switch lands between the read and the write, which is rare. On a dual-core chip with the tasks on different cores it is wrong almost every run. Explain why the rate differs so sharply, why "it passed testing on the C3" proves nothing, and why \`volatile\` does not fix it. Then try the idea by hand:`,
+Remove the mutex from the worked example and let two tasks of **equal** priority each execute \`s_total++\` a million times.
+
+On a single-core chip, the final total is wrong only when a tick-driven task switch lands between the read and the write, which is rare. On a dual-core chip with the tasks on different cores, it's wrong almost every run.
+
+Explain three things: why the rate differs so sharply, why "it passed testing on the C3" proves nothing, and why \`volatile\` doesn't fix it. Then try the idea by hand:`,
 
     {
       t: 'widget',
       name: 'race-condition',
       props: { scenario: 'counter' },
-      caption: "Interleave two tasks' load, add and store steps to lose an update, then add a critical section.",
+      caption: `Interleave the load, add and store steps of two tasks until an update is lost. Then add a critical section.`,
     },
 
     {

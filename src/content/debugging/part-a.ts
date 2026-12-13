@@ -29,45 +29,49 @@ const lessons: Lesson[] = [
     id: 'dbg-multimeter',
     title: 'Measure before you guess: method and the multimeter',
     minutes: 35,
-    summary: 'A debugging method that converges, and what each multimeter mode actually tells you.',
+    summary: `A debugging method that narrows the fault down with every measurement, and what each multimeter mode tells you about your circuit.`,
     skills: ['dbg-dmm-use'],
     blocks: [
       `## Why a debugging method comes before the instruments
 
-Hardware debugging is finding out, by measurement, why a board does not behave as designed. A newly soldered board that shows no sign of life (no LED, no serial output) has a few hundred possible causes: a regulator, a solder bridge, a reversed part, the firmware, the cable, the USB port.
+Hardware debugging means finding out, by measurement, why a board doesn't behave the way it was designed to. Picture a newly soldered board that shows no sign of life: no LED, no serial output. It has a few hundred possible causes. It could be a regulator, a solder bridge, a reversed part, the firmware, the cable or the USB port.
 
-Changing things at random does not converge. Each change made without a measurement adds a second unknown to the first. The method that does converge is the same one used for software, applied to voltages:
+With that many suspects, what do you do first? Changing things at random doesn't get you closer to the answer. Each change you make without a measurement adds a second unknown on top of the first, so you end up knowing less than when you started.
+
+The method that does close in on the fault is the same one you'd use for software, applied to voltages:
 
 1. **State what should be true.** "The 3V3 net should be at 3.3 V. The reset pin should be high. The crystal should be oscillating."
-2. **Measure the cheapest, most dividing fact first.** A fact is dividing if either answer removes about half the possibilities. "Is there 3.3 V on the MCU's supply pin?" is dividing. "Does it work if I reflash?" is not.
+2. **Measure the cheapest, most dividing fact first.** A fact is dividing if either answer removes about half the possibilities. "Is there 3.3 V on the MCU's supply pin?" is dividing, because yes and no each rule out a large group of causes. "Does it work if I reflash?" isn't.
 3. **Write down what you measured**, with the probe points. Memory is a poor instrument.
 4. **Change one thing**, and predict the result before you look.
 
-The order that pays off on a dead board is: **power, reset, clock, then code.** A processor with a bad rail, held in reset or with no clock does not run any instruction, so nothing you do in firmware can matter yet.`,
+On a dead board, the order that pays off is **power, reset, clock, then code.** Here's the reasoning. A processor with a bad supply rail, or one that's held in reset, or one with no clock, doesn't run a single instruction. Until those three are right, nothing you do in firmware can matter.`,
       {
         t: 'callout',
         kind: 'why',
-        md: `Each instrument in this section answers a different kind of question. A multimeter answers "what is the *average* level here?". An oscilloscope answers "what is the *shape* of this voltage over time?". A logic analyser answers "what *bits* went past?". A debug probe answers "what is the *processor* doing?". Most wasted bench time comes from asking one instrument a question that belongs to another.`,
+        md: `Each instrument in this section answers a different kind of question.\n\n- A multimeter answers "what is the *average* level here?".\n- An oscilloscope answers "what is the *shape* of this voltage over time?".\n- A logic analyser answers "what *bits* went past?".\n- A debug probe answers "what is the *processor* doing?".\n\nMost wasted bench time comes from asking one instrument a question that belongs to another.`,
       },
-      `## Theory: what a multimeter is
+      `## What a multimeter is, and what each mode does to your circuit
 
-A digital multimeter (DMM) is a slow, accurate voltmeter with circuits in front of it that turn other quantities into a voltage. It takes a few readings per second and shows you an average over each one. The mode you select decides what is connected to your circuit, and that is the part people get wrong.
+A **digital multimeter** (DMM) is a slow, accurate voltmeter with circuits in front of it that turn other quantities into a voltage. It takes a few readings per second, and each number it shows you is an average over one of those readings.
+
+When you turn the dial you aren't only choosing what to display. The mode you select decides what the meter connects to your circuit, and that's the part people get wrong.
 
 | Mode | What the meter does to your circuit | Circuit powered? | What the reading tells you |
 |---|---|---|---|
 | DC volts | Connects a very high resistance (typically around 10 MΩ) between the probes | Yes | Average voltage between the two points |
 | Continuity | Sources a small test current and beeps when resistance is below a few tens of ohms | **No** | Two points are the same net, or shorted |
 | Resistance | Sources a known small current, measures the voltage it produces | **No** | Resistance of *everything* between the probes, including parallel paths |
-| Diode | Sources about a milliamp and shows the voltage drop | **No** | Forward voltage of a junction (roughly 0.5–0.7 V silicon, about 0.2–0.4 V Schottky, higher for LEDs); "OL" in reverse |
+| Diode | Sources about a milliamp and shows the voltage drop | **No** | Forward voltage of a junction (roughly 0.5 to 0.7 V silicon, about 0.2 to 0.4 V Schottky, higher for LEDs); "OL" in reverse |
 | DC current | Puts a small **shunt resistor** between the probes and measures the drop across it | Yes, with the meter in *series* | Average current through the meter |
 
-Three consequences follow directly.
+Three consequences follow directly from that table.
 
-**Voltage is measured in parallel, current in series.** In volts mode the meter is nearly an open circuit, so touching it across a part changes almost nothing. In current mode it is nearly a short circuit, so it must replace a piece of wire. If you put a meter in current mode across a power rail, you have shorted the rail through the meter's fuse.
+**Voltage is measured in parallel, current in series.** In volts mode the meter is nearly an open circuit, so touching it across a part changes almost nothing. In current mode it's nearly a short circuit, so it has to take the place of a piece of wire: you break the circuit and let the meter bridge the gap. If you put a meter in current mode across a power rail instead, you've shorted the rail through the meter's fuse.
 
-**Resistance and continuity need the power off.** Both work by injecting the meter's own current. A powered circuit adds its own, and the reading means nothing. You can also push current into a pin that did not expect it.
+**Resistance and continuity need the power off.** Both modes work by injecting the meter's own current and seeing what voltage results. A powered circuit adds current of its own, and then the reading means nothing. You can also push current into a pin that didn't expect it.
 
-**In-circuit resistance is never just one part.** The meter measures every path between the probes. A 10 kΩ pull-up measured on the board has the rest of the circuit in parallel with it, so it reads 10 kΩ *or less*.`,
+**In-circuit resistance is never just one part.** The meter can't pick out one component. It measures every path between the probes. So a 10 kΩ pull-up measured on the board has the rest of the circuit in parallel with it, and it reads 10 kΩ *or less*.`,
       {
         t: 'ascii',
         text: `   VOLTS: meter in parallel            CURRENT: meter in series
@@ -77,20 +81,19 @@ Three consequences follow directly.
           (V) ~10 Mohm         |              the meter              |
            |                   |                                     |
    GND ----+-------------------+         GND ------------------------+`,
-        caption:
-          'The two ways a meter joins a circuit. Volts mode barely disturbs it. Current mode becomes part of it.',
+        caption: `The two ways a meter joins a circuit. In volts mode it sits alongside the load and barely disturbs it. In current mode it becomes part of the circuit.`,
       },
-      `## On real hardware
+      `## Five ways you'll use the meter on real hardware
 
-**Finding ground.** Continuity mode with one probe on a known ground (the USB connector shell, a mounting hole ring, the negative terminal of a large capacitor) finds every other ground point in seconds. You will use this in the UART lesson to identify an unlabelled header.
+**Finding ground.** Put the meter in continuity mode and hold one probe on a known ground: the USB connector shell, a mounting hole ring, or the negative terminal of a large capacitor. Touching the other probe around the board then finds every other ground point in seconds. You'll use this in the UART lesson to identify an unlabelled header.
 
-**Shorts before power.** Before the first power-up of a board you built, measure resistance from each supply rail to ground with the power off. A reading near 0 Ω is a solder bridge or a reversed part. A reading of a few hundred ohms or more is usually fine. The reading often climbs for a second: that is the meter charging the rail's capacitors, and it is a good sign.
+**Shorts before power.** Before you power up a board you built for the first time, measure the resistance from each supply rail to ground with the power off. A reading near 0 Ω is a solder bridge or a reversed part. A reading of a few hundred ohms or more is usually fine. You'll often see the reading climb for a second. That's the meter charging the rail's capacitors, and it's a good sign.
 
-**Rails at the pin, not at the regulator.** Measure the supply voltage at the microcontroller's own supply pin or its decoupling capacitor. The voltage at the regulator output proves the regulator works. It does not prove the trace, the ferrite bead or the solder joint between there and the chip.
+**Rails at the pin, not at the regulator.** Measure the supply voltage at the microcontroller's own supply pin or at its decoupling capacitor. The voltage at the regulator output proves the regulator works. It says nothing about the trace, the ferrite bead or the solder joint between there and the chip, and any of those can be the fault.
 
-**Diode mode on an unpowered pin.** Red probe on ground and black probe on an I/O pin usually reads around 0.5–0.7 V, because you are forward-biasing the pin's protection diode to ground. A pin that reads 0 V is shorted to ground. A pin that reads open when its neighbours read 0.6 V may have lost its bond or its solder joint. This is a quick comparative test, not a specification.
+**Diode mode on an unpowered pin.** With the red probe on ground and the black probe on an I/O pin, the meter usually reads around 0.5 to 0.7 V. That's because you're forward-biasing the pin's protection diode to ground. A pin that reads 0 V is shorted to ground. A pin that reads open when its neighbours read 0.6 V may have lost its bond or its solder joint. Treat this as a quick comparative test between pins. It isn't a specification.
 
-**Current tells you whether the chip is alive.** A microcontroller in reset, or with no clock, draws a different current from one that is running. Compare the total board current with the typical figures in the datasheet's electrical characteristics table. A bench supply with a current limit and a current display does the same job without breaking the circuit.`,
+**Current tells you whether the chip is alive.** A microcontroller in reset, or with no clock, draws a different current from one that's running. Compare the total board current with the typical figures in the datasheet's electrical characteristics table. A bench supply with a current limit and a current display does the same job, and you don't have to break the circuit to use it.`,
       {
         t: 'callout',
         kind: 'mistake',

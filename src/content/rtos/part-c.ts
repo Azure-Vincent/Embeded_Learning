@@ -450,7 +450,7 @@ void logger_write_block(const uint8_t *data, size_t len)   /* priority 2 */
     title: 'Deadlocks',
     minutes: 40,
     summary:
-      'Four conditions that must all hold for a deadlock, and how to break one of them by design: lock ordering, timeouts with back-off, and not nesting locks at all.',
+      `A deadlock needs four conditions to hold at the same time. We look at each one, then at how you break one of them by design: lock ordering, timeouts with back-off, and not nesting locks at all.`,
     skills: ['rtos-sk-deadlock'],
     blocks: [
       `## Why deadlocks need to be designed out

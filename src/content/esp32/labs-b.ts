@@ -2648,17 +2648,17 @@ void app_main(void)
           t: 'predict',
           q: 'You flash with a deliberately wrong passphrase. Which events will the handler see, and what will the log show?',
           reveal:
-            'You should see `WIFI_EVENT_STA_START` handled silently, then a repeating `disconnected, reason N, retry in 1000 ms`, then 2000, 4000 … up to 30000 ms, and never `got ip`. The handshake fails, and that is reported as a disconnect with a reason code; there is no separate "wrong password" event. The reason codes are listed in the Wi-Fi driver documentation. Try it now, then correct the passphrase with `idf.py menuconfig`.',
+            'You should see `WIFI_EVENT_STA_START` handled silently. After that comes a repeating `disconnected, reason N, retry in 1000 ms`, then 2000, 4000 … up to 30000 ms, and you never see `got ip`. The handshake fails, and the driver reports that as a disconnect with a reason code. There is no separate "wrong password" event. The reason codes are listed in the Wi-Fi driver documentation. Try it now, then correct the passphrase with `idf.py menuconfig`.',
         },
-        `With the right passphrase you should see \`got ip 192.168.x.y\` (your network's range) within a few seconds, followed by \`status page is up\`.`,
+        `With the right passphrase you should see \`got ip 192.168.x.y\` (in your network's range) within a few seconds, followed by \`status page is up\`.`,
       ],
     },
     {
       title: 'Open the status page',
       blocks: [
-        `From a phone or PC on the same network, open \`http://<the address from the log>/\`. You should see a page titled *Bench device* whose text updates every two seconds.
+        `The device is now a small web server. From a phone or PC on the same network, open \`http://<the address from the log>/\`. You should see a page titled *Bench device*, with text that updates every two seconds.
 
-From a terminal:
+You can also ask for the raw data from a terminal:
 
 \`\`\`
 curl -i http://<address>/api/status

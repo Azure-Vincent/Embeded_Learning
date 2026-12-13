@@ -51,11 +51,11 @@ A [[Superloop]] is \`main()\` with an infinite loop that calls each job in a fix
         explain: [
           {
             lines: '4',
-            md: 'The processor executes these four calls in this order, forever. The program counter never leaves this chain except to enter the functions.',
+            md: 'The processor executes these four calls in this order, forever. The program counter never leaves this chain except to go into the functions themselves.',
           },
           {
             lines: '6',
-            md: 'While the processor is inside `update_display()` it is doing nothing else. The button pin is not being looked at for 40 ms.',
+            md: "While the processor is inside `update_display()` it's doing nothing else. For those 40 ms, nobody is looking at the button pin.",
           },
           {
             lines: '7',
@@ -63,22 +63,28 @@ A [[Superloop]] is \`main()\` with an infinite loop that calls each job in a fix
           },
         ],
       },
-      `The timing analysis of a superloop is one line. Each job is serviced once per loop pass, so the worst-case wait for any job is one full pass:
+      `### Working out the worst-case wait
+
+The timing analysis of a superloop fits on one line. Each job gets serviced once per loop pass, so the longest any job can wait is one full pass:
 
 **worst-case latency of any job = the sum of the worst-case execution times of all the other jobs (plus its own).**
 
-For the loop above that is 2 + 40 + 0.1 + 0.5 = 42.6 ms. The 20 ms button requirement fails, and a button press shorter than about 43 ms can be missed entirely. That is why adding the display broke the button.
+Let's put the thermostat's numbers in. The loop above takes 2 + 40 + 0.1 + 0.5 = 42.6 ms per pass. The button needed a response within 20 ms, so that requirement fails. Worse, a button press shorter than about 43 ms can be missed entirely, because it can start and end between two reads of the pin. That's why adding the display broke the button.
 
-What the superloop gives you in exchange is large:
+### What the superloop gives you in return
+
+That's the cost. What you get in exchange is large:
 
 - **No shared-data problems.** Only one thing runs at a time and nothing interrupts it, so no job ever sees another job's data half-updated.
 - **One stack.** You size it once.
 - **Fully deterministic order.** The same inputs produce the same execution path, which makes testing and certification far easier.
-- **No kernel.** No RAM for task stacks and control blocks, no code you did not write.`,
+- **No kernel.** You spend no RAM on task stacks and control blocks, and you run no code you didn't write.`,
 
       `## Foreground/background: interrupts plus flags
 
-The usual first improvement is to let hardware interrupt the loop. The interrupt service routine ([[ISR]]) is the **foreground**; the loop is the **background**. The rule that keeps this manageable is: *the ISR does the minimum that must happen now, records that it happened, and returns.* The loop does the real work later.`,
+The usual first improvement is to let hardware interrupt the loop. The interrupt service routine ([[ISR]]) is called the **foreground**, and the loop is the **background**.
+
+One rule keeps this arrangement manageable: *the ISR does the minimum that must happen now, records that it happened, and returns.* The loop does the real work later.`,
       {
         t: 'code',
         lang: 'c',

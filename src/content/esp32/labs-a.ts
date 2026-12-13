@@ -2613,15 +2613,15 @@ The meter's DC reading of a PWM signal can be trusted only if the meter averages
         {
           t: 'The diode conducts from the supply to the drain, shorting the supply through the MOSFET',
           ok: true,
-          why: 'Anode at the supply and cathode at a drain pulled to ground is the conducting direction. The motor is bypassed and the current is limited only by the supply, the diode and the MOSFET.',
+          why: 'With the MOSFET on, the drain is pulled to ground. An anode at the supply and a cathode at ground is the conducting direction. So the motor is bypassed, and the current is limited only by the supply, the diode and the MOSFET.',
         },
         {
           t: 'Nothing unusual, because a diode across a motor protects it in either direction',
-          why: 'A diode conducts one way only. In the correct orientation it is reverse biased while the MOSFET is on. Consider which way it is biased here.',
+          why: "A diode conducts one way only. In the correct orientation it's reverse biased while the MOSFET is on. Work out which way it's biased here.",
         },
         {
           t: 'The motor runs backwards, because the diode reverses the polarity across it',
-          why: 'Direction depends on the polarity of the voltage across the motor. A diode in parallel does not reverse it.',
+          why: "The direction depends on the polarity of the voltage across the motor, and a diode in parallel doesn't reverse that.",
         },
       ],
     },
@@ -2632,15 +2632,15 @@ The meter's DC reading of a PWM signal can be trusted only if the meter averages
         {
           t: 'Because the GPIO floats from power-on until the firmware configures it',
           ok: true,
-          why: 'While the pin is high-impedance nothing else defines the gate voltage. Boot ROM, bootloader and start-up code run for a noticeable time before `app_main`. A floating gate holds whatever charge it picks up and can turn the MOSFET partly or fully on.',
+          why: 'While the pin is high-impedance, nothing else defines the gate voltage. And that lasts a while: the boot ROM, the bootloader and the start-up code all run for a noticeable time before `app_main`. A floating gate holds whatever charge it picks up, and that can turn the MOSFET partly or fully on.',
         },
         {
           t: 'Because a MOSFET gate needs a small steady current path to stay switched on',
-          why: 'A MOSFET gate is insulated; it draws current only while its capacitance charges or discharges.',
+          why: 'A MOSFET gate is insulated. It draws current only while its capacitance is charging or discharging.',
         },
         {
           t: 'Because it protects the GPIO from the motor supply voltage if the MOSFET fails',
-          why: 'The gate is insulated from the drain, and R2 goes to ground. It offers no protection against a drain-side fault.',
+          why: 'The gate is insulated from the drain, and R2 goes to ground. It offers no protection against a fault on the drain side.',
         },
       ],
     },

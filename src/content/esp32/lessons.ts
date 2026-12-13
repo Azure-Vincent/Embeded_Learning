@@ -2862,12 +2862,23 @@ void app_main(void)
 }
 \`\`\`
 
-**Gain:** much less code, no dedicated hardware timer used up, and the callback runs in task context so ordinary non-blocking calls are allowed. **Lose:** timing precision. The callback is dispatched by the esp_timer task, so it is delayed whenever a higher-priority task or a long critical section is running, and a slow callback delays every other esp_timer. For audio or vibration sampling that jitter matters; for blinking an LED or a timeout it does not.`,
+**What you gain:** much less code, no dedicated hardware timer used up, and a callback that runs in task context, so ordinary non-blocking calls are allowed.
+
+**What you lose:** timing precision. The esp_timer task dispatches the callback, so it's delayed whenever a higher-priority task or a long critical section is running. A slow callback also delays every other esp_timer.
+
+Whether that matters depends on the job. For audio or vibration sampling the jitter matters. For blinking an LED or a timeout it doesn't.`,
     },
 
-    `## Harder: measuring a pulse
+    `## A harder case: measuring a pulse
 
-An ultrasonic ranger outputs a pulse whose width is proportional to distance, from about 150 µs to 25 ms. Design two ways to measure it: (1) a GPIO interrupt on both edges that records \`esp_timer_get_time()\` at each, and (2) a busy loop that polls the pin. For each, estimate the error sources: interrupt latency (and what a flash write does to it), the cost of blocking a core for 25 ms, and what the task watchdog thinks of it. Which would you ship? Then look up the capture feature of the MCPWM peripheral or the RMT peripheral in the ESP-IDF documentation, which timestamp edges in hardware, and say why that beats both.`,
+An ultrasonic ranger outputs a pulse whose width is proportional to distance, from about 150 µs to 25 ms. Design two ways to measure it:
+
+1. A GPIO interrupt on both edges that records \`esp_timer_get_time()\` at each.
+2. A busy loop that polls the pin.
+
+For each, estimate the error sources: interrupt latency (and what a flash write does to it), the cost of blocking a core for 25 ms, and what the task watchdog thinks of that. Which would you ship?
+
+Then look up the capture feature of the MCPWM peripheral or the RMT peripheral in the ESP-IDF documentation. Both timestamp edges in hardware. Say why that beats both of your designs.`,
 
     {
       t: 'refs',
@@ -2888,14 +2899,18 @@ An ultrasonic ranger outputs a pulse whose width is proportional to distance, fr
       q: 'A gptimer is created with `resolution_hz = 1000000` and an auto-reload alarm at count 250. How often does the alarm fire?',
       kind: 'code',
       choices: [
-        { t: 'Every 250 µs (4 kHz)', ok: true, why: 'One count is 1 µs at 1 MHz resolution, so 250 counts is 250 µs.' },
+        {
+          t: 'Every 250 µs (4 kHz)',
+          ok: true,
+          why: `At 1 MHz resolution one count is 1 µs, so 250 counts is 250 µs.`,
+        },
         {
           t: 'Every 250 ms (4 Hz)',
-          why: 'That would be the case at a 1 kHz count rate. The resolution here is a million counts per second.',
+          why: `That would be right at a 1 kHz count rate. The resolution here is a million counts per second.`,
         },
         {
           t: 'Every 4 µs (250 kHz)',
-          why: 'That divides the wrong way. The alarm period is the count multiplied by the tick time.',
+          why: `That divides the wrong way. The alarm period is the count multiplied by the tick time.`,
         },
       ],
     },
@@ -2906,15 +2921,15 @@ An ultrasonic ranger outputs a pulse whose width is proportional to distance, fr
         {
           t: '`xQueueSendFromISR`, then returning whether a task was woken',
           ok: true,
-          why: 'The callback runs in interrupt context, where only the FromISR family of FreeRTOS calls is permitted.',
+          why: `The callback runs in interrupt context, where only the FromISR family of FreeRTOS calls is permitted.`,
         },
         {
           t: '`i2c_master_transmit_receive` to read one register from a sensor',
-          why: 'A bus transaction blocks waiting for the transfer to finish, which is impossible in interrupt context.',
+          why: `A bus transaction blocks while it waits for the transfer to finish, and nothing can block in interrupt context.`,
         },
         {
           t: '`ESP_LOGI` to record the time at which the alarm fired',
-          why: 'Logging takes a lock and formats text. From an interrupt it can deadlock against the task it interrupted.',
+          why: `Logging takes a lock and formats text. From an interrupt it can deadlock against the task it interrupted.`,
         },
       ],
     },

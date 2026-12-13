@@ -1145,52 +1145,59 @@ The same part is fine in one system and marginal in another, because tolerance i
     title: 'I2C: two wires, many devices',
     minutes: 55,
     summary:
-      'Open-drain lines, start and stop conditions, addresses and ACKs, the register-pointer convention, and how to size the pull-ups.',
+      'I2C from the wires up: open-drain lines, start and stop conditions, addresses and ACKs, the register-pointer convention, and how to size the pull-ups.',
     skills: ['proto-i2c-read', 'proto-i2c-pullup'],
     blocks: [
       `## What I2C is for
-**I2C** (inter-integrated circuit, also written I²C or IIC, and called TWI by some vendors) connects several devices to a controller with two wires by giving each device an **address**. It suits a board with several slow chips and few free pins.
+Picture a board with a temperature sensor, a real-time clock, an EEPROM and a small display. How many pins does it take to talk to all four? With UARTs you need four ports and eight pins. With SPI you need three shared wires plus four chip selects.
 
-For example, a board with a temperature sensor, a real-time clock, an EEPROM and a small display needs four ports and eight pins with UARTs, or three shared wires plus four chip selects with SPI. I2C connects all four devices with two pins.
+**I2C** connects all four devices with two pins. It does that by putting every device on the same two wires and giving each one an **address**, so the controller can say which device it's talking to. That makes it a good fit for a board with several slow chips and few free pins.
 
-## The wires
+The name stands for inter-integrated circuit. You'll also see it written I²C or IIC, and some vendors call it TWI.
+
+## The two wires
 - **SDA**: serial data, bidirectional.
 - **SCL**: serial clock, driven by the controller.
 
-Both are **open-drain** with one pull-up resistor each. Every device connects straight to both lines. Because nobody ever drives high, the controller and a peripheral can take turns on SDA with no direction-control signal, and two devices driving at once cannot damage each other.
+Both are **open-drain**, with one pull-up resistor each, and every device connects straight to both lines. Recall from the first lesson what open-drain gives you: nobody ever drives high. So the controller and a peripheral can take turns on SDA with no direction-control signal, and two devices driving at once can't damage each other.
 
-The device that starts transfers and generates SCL is the **controller**; the devices that respond to an address are **targets**. Older documents say master and slave. The roles lesson covers the naming.
+There are two roles on the bus. The device that starts transfers and generates SCL is the **controller**. The devices that respond to an address are **targets**. Older documents say master and slave, and the roles lesson covers the naming.
 
-## The rules of the wire
+## The two rules of the wire
 Two rules define everything else:
 
-1. **While SCL is high, SDA must not change** during normal data transfer. The receiver reads SDA while SCL is high; the sender changes SDA only while SCL is low.
-2. Rule 1 is broken deliberately in exactly two places, and that is how frames are marked:
+1. **While SCL is high, SDA must not change** during normal data transfer. The receiver reads SDA while SCL is high, and the sender changes SDA only while SCL is low.
+2. Rule 1 is broken deliberately in exactly two places, and that's how frames are marked:
    - **START (S)**: SDA falls while SCL is high.
    - **STOP (P)**: SDA rises while SCL is high.
 
-Because these two patterns cannot occur inside data, every device can find the beginning of a transaction at any time, even if it was powered up in the middle of one.`,
+Why mark frames by breaking a rule? Because these two patterns can't occur inside data. So every device can find the beginning of a transaction at any time, even if it was powered up in the middle of one.`,
       {
         t: 'figure',
         svg: i2cSvg,
         caption:
-          'START, three data bits and STOP. Inside the dashed boxes SDA changes while SCL is high; everywhere else it changes only while SCL is low.',
+          'START, three data bits and STOP. Inside the dashed boxes SDA changes while SCL is high. Everywhere else it changes only while SCL is low.',
       },
-      `## A transaction
-Everything is sent in 9-clock units: 8 bits from the sender, **most significant bit first**, then one bit from the receiver.
+      `## What happens in one transaction
+Everything on I2C is sent in units of 9 clocks: 8 bits from the sender, **most significant bit first**, then one bit from the receiver. A whole transaction goes like this:
 
 1. **START.**
-2. **Address byte**: 7 address bits, then the **R/W bit**: 0 = the controller will write, 1 = the controller will read.
-3. **ACK**: on the 9th clock the controller releases SDA. The addressed target pulls SDA **low** to acknowledge. If nobody has that address, nobody pulls, the pull-up keeps SDA high, and the controller reads a **NACK**.
+2. **Address byte**: 7 address bits, then the **R/W bit**. A 0 means the controller will write, and a 1 means the controller will read.
+3. **ACK**: on the 9th clock the controller releases SDA. The addressed target pulls SDA **low** to acknowledge. If nobody has that address, nobody pulls, the pull-up keeps SDA high, and the controller reads a **NACK** (not acknowledge).
 4. **Data bytes**, each followed by an acknowledge bit from whoever is *receiving* it.
 5. **STOP.**
 
-ACK is a 0 and NACK is a 1 because of the open-drain bus: "nobody answered" and "NACK" are the same electrical state. A missing device costs no special detection logic.
+Why is ACK a 0 and NACK a 1, and not the other way round? It follows from the open-drain bus. "Nobody answered" and "NACK" are the same electrical state: a released line. So detecting a missing device needs no special logic at all.
 
-During a **read**, the controller is the receiver, so the controller sends the ACKs. It ACKs every byte it wants more after, and **NACKs the last byte** to tell the target to stop driving SDA, so the controller can issue STOP.
+Step 4 has a consequence that catches people out. During a **read**, the controller is the receiver, so the controller is the one sending the ACKs. It ACKs every byte after which it wants more, and it **NACKs the last byte**. That NACK tells the target to stop driving SDA, which leaves the line free for the controller to issue STOP.
 
 ### Address byte arithmetic
-The 7-bit address occupies the top seven bits of the first byte. A device at address 0x48 appears on the wire as (0x48 << 1) | 0 = **0x90** for a write and (0x48 << 1) | 1 = **0x91** for a read. Datasheets and logic analysers quote either form. If a datasheet lists two addresses that differ by one ("0x90 write / 0x91 read"), it is giving the 8-bit form and the address you pass to most drivers is half of that.`,
+The 7-bit address sits in the top seven bits of the first byte, with the R/W bit below it. So to find what a device at address 0x48 looks like on the wire, shift the address left by one and put the direction in bit 0:
+
+- For a write: (0x48 << 1) | 0 = **0x90**
+- For a read: (0x48 << 1) | 1 = **0x91**
+
+Datasheets and logic analysers quote either form, so you need to tell which one you're looking at. If a datasheet lists two addresses that differ by one ("0x90 write / 0x91 read"), it's giving the 8-bit form, and the address you pass to most drivers is half of that.`,
       {
         t: 'predict',
         q: 'A controller sends START and then the byte 0xA1. What has it just asked for?',

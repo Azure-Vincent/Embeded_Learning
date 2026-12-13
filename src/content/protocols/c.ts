@@ -760,11 +760,11 @@ Let's work the additive checksum for the frame content \`03 A1 B2 C3\`. The sum 
           },
           {
             t: 'Only if the two swapped bytes differ by more than 127',
-            why: 'The size of the difference is irrelevant. Both orders add up to exactly the same total.',
+            why: "How far apart the two values are doesn't matter. Both orders add up to exactly the same total.",
           },
         ],
         reveal:
-          'Both orders sum to 0x9C. A CRC-8 gives 0x7C for the first and 0x92 for the second (the reference program below prints both). Position-blindness is the main weakness of a plain sum or XOR.',
+          "Both orders sum to 0x9C, so the receiver sees a matching checksum and accepts the message. A CRC-8 gives 0x7C for the first order and 0x92 for the second (the reference program below prints both). A plain sum or XOR can't see where a byte sits in the message, and that is its main weakness.",
       },
       `## CRC: a remainder
 A **cyclic redundancy check** treats the whole message as one long binary number and divides it by a fixed number, the **generator polynomial**. The **remainder** is the CRC. The division uses arithmetic in which there are no carries: addition and subtraction are both XOR. That is what makes it cheap in hardware: a shift register and a few XOR gates.

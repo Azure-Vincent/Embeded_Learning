@@ -1365,13 +1365,16 @@ So the choice of roles is an architectural decision as well as a wiring one.`,
           {
             t: 'CAN',
             ok: true,
-            why: 'Any CAN node may start a frame when the bus is idle, and bitwise arbitration resolves simultaneous starts.',
+            why: 'Any CAN node may start a frame when the bus is idle. If two start at once, bitwise arbitration settles it.',
           },
           {
             t: 'SPI',
-            why: 'An SPI peripheral can only shift data while the controller selects it and supplies clocks.',
+            why: 'An SPI peripheral can only shift data while the controller has selected it and is supplying clocks.',
           },
-          { t: 'USB', why: 'A USB device waits for the host to poll it, even on its so-called interrupt endpoints.' },
+          {
+            t: 'USB',
+            why: 'A USB device has to wait for the host to poll it. That is true even on its so-called interrupt endpoints.',
+          },
         ],
       },
       {
@@ -1381,15 +1384,15 @@ So the choice of roles is an architectural decision as well as a wiring one.`,
           {
             t: 'A UART: each direction has its own wire, so either end may transmit at any time',
             ok: true,
-            why: 'Full duplex on separate wires with no roles means no polling, no arbitration and no interrupt line.',
+            why: "It's full duplex on separate wires, and there are no roles. So you need no polling, no arbitration and no interrupt line.",
           },
           {
             t: 'SPI with one MCU as peripheral: SPI is full duplex, so the peripheral can send whenever it likes',
-            why: 'The peripheral MCU cannot start a transfer, so it needs an extra request line or constant polling by the other.',
+            why: "Full duplex only means data moves both ways during a transfer. The peripheral MCU still can't start one, so it needs an extra request line or constant polling by the other side.",
           },
           {
             t: 'I2C with one MCU as target, because any device on the bus may issue a START',
-            why: 'The target MCU has the same limitation: it speaks only when addressed, so its events must be polled for.',
+            why: 'Only a controller may issue a START. The target MCU speaks only when it is addressed, so its events have to be polled for.',
           },
         ],
       },

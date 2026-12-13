@@ -315,19 +315,42 @@ The one option to rule out is fetching unpinned inputs from the internet inside 
     },
     `## Hardware provenance
 
-The same questions apply to the parts on the board: what is it, where did it come from, and is what arrived what was ordered?
+So far we've dealt with software. The parts on the board raise the same three questions: what is it, where did it come from, and is what arrived what was ordered? Five controls answer them.
 
-- **Authorised distribution.** Component manufacturers publish lists of authorised distributors. Parts bought through that channel come with traceability to the manufacturer. Parts bought from independent brokers do not, however good the price. Put the sourcing rule in the purchasing procedure and in the contract with any contract manufacturer, because the substitution usually happens there, under schedule pressure, without the design team knowing.
-- **Lot traceability.** Record the manufacturer's lot and date codes for security-relevant parts (MCU, secure element, flash, radio module) against the serial numbers of the boards they went into. When a bad lot is identified, you can then name the affected units instead of recalling everything.
-- **Certificate of conformance.** A supplier's signed statement that the delivered lot is what was ordered, with the lot identifiers on it. It is a paper control: worth having, and only as strong as the chain behind it.
-- **Incoming inspection.** Proportionate checks on received parts: packaging and label consistency, marking quality, a sample compared with a known-good reference. For high-risk purchases, specialised test laboratories offer X-ray, decapsulation and electrical testing; industry standards for counterfeit avoidance and detection are listed in the references. A check your own production test can do on every unit: read the device identification that the chip reports (many MCUs expose a device and revision identifier, and a secure element can prove knowledge of a manufacturer-installed key through its attestation or certificate mechanism; see the part's documentation for what is available) and compare it with what the bill of materials says.
-- **Provisioning in a controlled place.** The moment a device receives its keys is the moment the supply chain can clone or over-produce it. The **Key management** lesson in Embedded Security covered provisioning mechanics. The supply-chain view adds: decide *where* that step happens (your own facility, a secured station at the manufacturer, or pre-provisioned by the chip vendor), count units in and out so that the number of provisioned devices equals the number ordered, keep signing and master keys out of the factory in an [[HSM]] that releases only per-device material, and make test firmware unable to run on provisioned units.
+### Authorised distribution
 
-No inspection proves a part genuine. Sourcing from the authorised channel is the main control, and inspection is the detective control behind it.
+Component manufacturers publish lists of authorised distributors. Parts bought through that channel come with traceability to the manufacturer. Parts bought from independent brokers don't, however good the price.
+
+Put the sourcing rule in the purchasing procedure and in the contract with any contract manufacturer. The reason is that the substitution usually happens there, under schedule pressure, without the design team knowing.
+
+### Lot traceability
+
+Record the manufacturer's lot and date codes for security-relevant parts (MCU, secure element, flash, radio module) against the serial numbers of the boards they went into. Then, when a bad lot is identified, you can name the affected units and avoid recalling everything.
+
+### Certificate of conformance
+
+This is a supplier's signed statement that the delivered lot is what was ordered, with the lot identifiers on it. It's a paper control: worth having, and only as strong as the chain behind it.
+
+### Incoming inspection
+
+These are checks on received parts, in proportion to the risk: packaging and label consistency, marking quality, and a sample compared with a known-good reference. For high-risk purchases, specialised test laboratories offer X-ray, decapsulation and electrical testing. Industry standards for counterfeit avoidance and detection are listed in the references.
+
+There's also a check your own production test can do on every unit. Read the device identification that the chip reports, and compare it with what the bill of materials says. Many MCUs expose a device and revision identifier, and a secure element can prove knowledge of a manufacturer-installed key through its attestation or certificate mechanism. See the part's documentation for what is available.
+
+### Provisioning in a controlled place
+
+The moment a device receives its keys is the moment the supply chain can clone or over-produce it. The **Key management** lesson in Embedded Security covered provisioning mechanics. Looking at it from the supply-chain side adds four things to do:
+
+- Decide *where* that step happens: your own facility, a secured station at the manufacturer, or pre-provisioned by the chip vendor.
+- Count units in and out, so that the number of provisioned devices equals the number ordered.
+- Keep signing and master keys out of the factory, in an [[HSM]] that releases only per-device material.
+- Make test firmware unable to run on provisioned units.
+
+One caution covers all five controls. No inspection proves a part genuine. Sourcing from the authorised channel is the main control, and inspection is the detective control behind it.
 
 ## Worked example: fixing one row
 
-The fictional flight controller lists its TCP/IP stack like this:
+Let's go back to the advisory from the start of the lesson and repair the inventory so the team can answer it. The fictional flight controller lists its TCP/IP stack like this:
 
 | Component | Source | Version | Verification | Owner |
 |---|---|---|---|---|

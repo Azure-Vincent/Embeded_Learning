@@ -375,17 +375,19 @@ Two repairs are needed. Check the *start* against the window as well. And compar
         },
         {
           lines: '51-53',
-          md: 'The message is copied into secure RAM once, and the signature is computed over the copy. If the caller changes its buffer after this line, the secure side does not notice or care.',
+          md: `This is "fetch once". The message is copied into secure RAM one time, and the signature is computed over the copy. If the caller changes its buffer after this line, it makes no difference to the secure side.`,
         },
         {
           lines: '55-56',
-          md: 'Temporaries are cleared before returning. On a target, use a clearing function the compiler cannot remove, as discussed in the Key management lesson.',
+          md: `The temporaries are cleared before the function returns. On a target, use a clearing function that the compiler can't remove, as the Key management lesson discussed.`,
         },
       ],
     }),
     `### On Armv8-M: query the hardware instead of a constant
 
-A hard-coded window like \`NS_RAM_BASE\` goes stale when the memory map changes, and it ignores the non-secure MPU: a secure service called by an unprivileged non-secure task should not write where that task could not. Armv8-M provides a test-target instruction that reports the attribution and access permissions of an address, and the CMSE header wraps it in \`cmse_check_address_range()\`, which returns the pointer if the whole range passes and \`NULL\` otherwise.`,
+The host-tested function used a hard-coded window. That has two problems on a real part. A constant like \`NS_RAM_BASE\` goes stale when the memory map changes. It also ignores the non-secure MPU: when an unprivileged non-secure task calls a secure service, the service shouldn't write where that task itself couldn't.
+
+Armv8-M lets you ask the hardware instead. It provides a test-target instruction that reports the attribution and access permissions of an address. The CMSE header wraps it in \`cmse_check_address_range()\`, which returns the pointer if the whole range passes and \`NULL\` otherwise.`,
     code(CMSE_ENTRY, 'reviewed', {
       caption:
         "Shape of an entry function using the CMSE support in GCC and Arm Compiler, written against Arm's CMSE toolchain requirements document. Not compiled here (no Armv8-M toolchain in this environment); the constants and sign_checked() are those of the previous listing. Confirm flag names and behaviour against your toolchain's arm_cmse.h.",

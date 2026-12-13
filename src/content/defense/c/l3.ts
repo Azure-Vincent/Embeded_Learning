@@ -548,19 +548,19 @@ Finish by stating what you couldn't solve with this hardware, and what one added
         {
           t: 'Require a challenge–response with a per-device secret before accepting writes',
           ok: true,
-          why: 'The secret reaches the owner out of band, so possession of it distinguishes the owner from any other device that can pair.',
+          why: 'The secret reaches the owner out of band. Holding it is what distinguishes the owner from any other device that can pair.',
         },
         {
           t: "Require link encryption, since the link key is known only to the owner's phone",
-          why: 'Any device can pair and obtain its own link key. Encryption shows the peer paired, not that it is the owner.',
+          why: "Any device can pair and obtain a link key of its own. Encryption shows that the peer paired; it doesn't show that the peer is the owner.",
         },
         {
           t: 'Accept writes only from the Bluetooth address that paired first',
-          why: 'An address is a value the peer chooses to present. It can be observed and copied by another radio.',
+          why: 'An address is a value the peer chooses to present. Another radio can observe it and copy it.',
         },
         {
           t: 'Declare a display capability so that the stack selects Passkey Entry',
-          why: 'With no display the passkey would have to be a constant, which removes the protection the model is meant to give.',
+          why: 'With no display, the passkey would have to be a constant. That removes the protection the model is meant to give.',
         },
       ],
     },

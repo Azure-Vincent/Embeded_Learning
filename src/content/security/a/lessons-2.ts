@@ -987,38 +987,53 @@ There's one general idea to carry between chips: **the route back to an open dev
 
     `## How you detect an open door
 
-On units you own or are authorised to assess:
+Do these checks only on units you own or are authorised to assess:
 
-- **Inspect the board:** unpopulated headers, test pads in a row near the MCU, pads labelled TX/RX/SWD/TCK. The datasheet pinout tells you which pins carry debug and boot functions; follow them.
-- **Try to attach** a probe to a production-configured unit, including with reset held. The expected result is failure to connect or failure to read.
-- **Try the ROM loader:** hold the boot pin at reset and see what answers on the UART or USB.
+- **Inspect the board.** Look for unpopulated headers, test pads in a row near the MCU, and pads labelled TX/RX/SWD/TCK. The datasheet pinout tells you which pins carry debug and boot functions, so follow them.
+- **Try to attach** a probe to a production-configured unit, including with reset held. The result you should expect is failure to connect or failure to read.
+- **Try the ROM loader.** Hold the boot pin at reset and see what answers on the UART or USB.
 - **Read the configuration** from a unit through the vendor tool and compare it with the specification.
-- **Watch the console** from power-on. A shell prompt, a boot menu with a timeout, or verbose logs are findings.`,
+- **Watch the console** from power-on. A shell prompt, a boot menu with a timeout, or verbose logs are all findings.`,
 
     `## Memory protection: limiting what a bug can do
 
-Now assume the doors are shut and the firmware has a flaw, for instance a parser that writes one buffer too far. On a bare microcontroller with no protection, every byte of RAM, every peripheral and every flash-control register is reachable from every line of code. One bug owns the device.
+Now assume the doors are shut and the firmware has a flaw, for instance a parser that writes one buffer too far. How much damage can that one flaw do?
 
-The [[MPU]] changes that. It sits between the CPU and the bus and checks each access against a table of regions. Each region has a base, a size and attributes: readable or not, writable or not, executable or not, and whether unprivileged code may use it. An access that breaks the rules does not happen; the CPU takes a fault exception instead.
+On a bare microcontroller with no protection, the answer is all of it. Every byte of RAM, every peripheral and every flash-control register is reachable from every line of code. One bug owns the device.
 
-Both Arm cores in this course have one: the MAX78000's Cortex-M4 and the MSPM0L2228's Cortex-M0+ report an MPU as present in their device headers. Whether an MPU is fitted, and with how many regions, is the chip designer's choice (the \`DREGION\` field of the \`MPU_TYPE\` register tells you; on both of these cores the answer is 0 or 8). Both use the same register set (\`RNR\`, \`RBAR\`, \`RASR\`) and the same rules: a region's size is a power of two, its base is aligned to its size, and where regions overlap the highest-numbered one wins. Two differences to remember. The smallest region is **32 bytes on ARMv7-M (Cortex-M4) but 256 bytes on ARMv6-M (Cortex-M0+)**, so a 32-byte stack guard like the one below has to become a 256-byte one on the MSPM0. And the fault differs: Cortex-M4 (ARMv7-M) has a dedicated MemManage fault with status and address registers; Cortex-M0+ (ARMv6-M) has no separate MemManage exception, so an MPU violation arrives as a HardFault.
+The [[MPU]], or memory protection unit, changes that. It sits between the CPU and the bus and checks each access against a table of regions. Each region has a base, a size and attributes: readable or not, writable or not, executable or not, and whether unprivileged code may use it. An access that breaks the rules doesn't happen. The CPU takes a fault exception instead.
+
+### The MPUs on this course's Arm cores
+
+Both Arm cores in this course have one: the MAX78000's Cortex-M4 and the MSPM0L2228's Cortex-M0+ report an MPU as present in their device headers. Whether an MPU is fitted, and with how many regions, is the chip designer's choice. The \`DREGION\` field of the \`MPU_TYPE\` register tells you, and on both of these cores the answer is 0 or 8.
+
+Both cores use the same register set (\`RNR\`, \`RBAR\`, \`RASR\`) and the same rules: a region's size is a power of two, its base is aligned to its size, and where regions overlap the highest-numbered one wins.
+
+There are two differences to remember:
+
+- **Smallest region.** It's **32 bytes on ARMv7-M (Cortex-M4) but 256 bytes on ARMv6-M (Cortex-M0+)**. So a 32-byte stack guard like the one below has to become a 256-byte one on the MSPM0.
+- **The fault you get.** Cortex-M4 (ARMv7-M) has a dedicated MemManage fault with status and address registers. Cortex-M0+ (ARMv6-M) has no separate MemManage exception, so an MPU violation arrives as a HardFault.
 
 ### Privilege separation
 
-Cortex-M has two privilege levels in thread mode. **Privileged** code can change the MPU, mask interrupts and reach system registers. **Unprivileged** code cannot. The \`CONTROL\` register's \`nPRIV\` bit drops thread mode to unprivileged, and the only way back up is through an exception. Unprivileged code asks for services with the \`SVC\` instruction, which enters a privileged handler at a fixed entry point.
+The MPU's attributes mentioned "unprivileged code", so let's see what that means. Cortex-M has two privilege levels in thread mode. **Privileged** code can change the MPU, mask interrupts and reach system registers. **Unprivileged** code can't.
 
-That gives a structure: a small privileged core (boot, key handling, flash writes, MPU setup) and a larger unprivileged application (protocol parsing, user interface). The SVC handler is a trust boundary inside the chip and must validate every argument it is given, pointers and lengths especially. An RTOS with MPU support applies the same idea per task.
+The \`CONTROL\` register's \`nPRIV\` bit drops thread mode to unprivileged, and the only way back up is through an exception. When unprivileged code needs something done for it, it asks with the \`SVC\` instruction, which enters a privileged handler at a fixed entry point.
+
+That gives you a structure: a small privileged core (boot, key handling, flash writes, MPU setup) and a larger unprivileged application (protocol parsing, user interface). The SVC handler is a trust boundary inside the chip. It must validate every argument it's given, pointers and lengths especially. An RTOS with MPU support applies the same idea per task.
 
 ### Execute-never and W^X
 
-A classic way to exploit an overflow is to place bytes in a buffer and get the CPU to execute them. If RAM is marked [[Execute-never]], the first instruction fetch from the buffer faults. The general rule is [[W^X]]: no region is both writable and executable. Flash is executable and, in normal operation, not writable; RAM and peripherals are writable and never executable.
+A classic way to exploit an overflow is to place bytes in a buffer and get the CPU to execute them. The defence is to mark RAM [[Execute-never]]. Then the first instruction fetch from the buffer faults.
+
+The general rule is [[W^X]], read as "write XOR execute": no region is both writable and executable. Flash is executable and, in normal operation, not writable. RAM and peripherals are writable and never executable.
 
 ### Stack protection
 
-Two independent measures:
+There are two measures here, and they're independent of each other:
 
-- **A guard region below the stack.** The stack grows downward. A small MPU region with no access permissions placed at the stack limit turns a stack overflow (too much recursion, too large a local array) into an immediate fault, where otherwise it would silently overwrite whatever lies beneath.
-- **A [[Stack canary]].** Building with \`-fstack-protector-strong\` makes the compiler place a guard value between local arrays and the saved return address in functions that have such arrays, and check it before return. If it changed, the function calls \`__stack_chk_fail\` and never returns through the corrupted frame. On bare metal you supply \`__stack_chk_guard\`, initialised from the TRNG early in boot, and \`__stack_chk_fail\`, which should log and reset.
+- **A guard region below the stack.** The stack grows downward. Place a small MPU region with no access permissions at the stack limit. A stack overflow (too much recursion, too large a local array) then causes an immediate fault, where otherwise it would silently overwrite whatever lies beneath.
+- **A [[Stack canary]].** Building with \`-fstack-protector-strong\` makes the compiler place a guard value between local arrays and the saved return address in functions that have such arrays, and check it before return. If the value changed, the function calls \`__stack_chk_fail\` and never returns through the corrupted frame. On bare metal you supply two things yourself: \`__stack_chk_guard\`, initialised from the TRNG early in boot, and \`__stack_chk_fail\`, which should log and reset.
 
 The \`stack-smash\` tool in the other half of this section lets you see an overflow with and without a canary.`,
 
@@ -1027,7 +1042,7 @@ The \`stack-smash\` tool in the other half of this section lets you see an overf
       lang: 'c',
       status: 'reviewed',
       caption:
-        'ARMv7-M MPU setup on a Cortex-M4 using CMSIS register names: RAM execute-never, flash read-only, a no-access stack guard. Written against the Arm documentation and CMSIS core header; not compiled or run on a board here. Addresses and sizes are placeholders: take them from your linker script.',
+        'ARMv7-M MPU setup on a Cortex-M4 using CMSIS register names. It makes RAM execute-never and flash read-only, and adds a no-access stack guard. Written against the Arm documentation and CMSIS core header; not compiled or run on a board here. The addresses and sizes are placeholders, so take yours from your linker script.',
       code: String.raw`#include "core_cm4.h"   /* normally pulled in by the device header */
 
 /* RASR SIZE field: region is 2^(SIZE+1) bytes. 4 -> 32 B, 16 -> 128 KiB, 18 -> 512 KiB */

@@ -467,19 +467,19 @@ if (!pin_ok(input)) {
         {
           t: 'Poor: a reset clears the counter, and 10,000 values are few',
           ok: true,
-          why: 'The real limit is how fast the device reboots. The limiter must persist across resets to bound guesses, and even then 4,320 guesses a day against 10,000 values is under three days.',
+          why: 'With the counter in RAM, the real limit is how fast the device reboots. To bound guessing, the limiter has to persist across resets. Even then, three guesses a minute is 4,320 guesses a day, and against 10,000 values that is under three days.',
         },
         {
           t: 'Good: three attempts out of 10,000 is a 0.03% chance',
-          why: 'That is the chance for the first three guesses only. The device goes on to allow three more every minute, indefinitely.',
+          why: 'That\'s the chance for the first three guesses only. The device goes on to allow three more every minute, indefinitely.',
         },
         {
           t: 'Good: 60 seconds is long enough to deter anyone',
-          why: 'An automated sender is not deterred by waiting. The question is how many guesses fit into the time available.',
+          why: 'Waiting doesn\'t deter an automated sender. The question is how many guesses fit into the time available.',
         },
         {
           t: 'It cannot be assessed without knowing the PIN',
-          why: 'Guessing resistance is a property of the space of possible secrets and the rate allowed, independent of the particular value.',
+          why: 'Guessing resistance depends on the size of the space of possible secrets and on the rate allowed. The particular value of the PIN makes no difference to it.',
         },
       ],
     },

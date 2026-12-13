@@ -135,17 +135,17 @@ There's a separate point about \`volatile\`. A compiler may remove a second chec
     see: ['def-b-kernel-privesc', 'def-a-board-surface'],
   },
   'fw-build': {
-    md: `Build options change the security properties of identical source code. Stack protection, warnings treated as errors, and stripping of debug information are all decided in the build. The map and listing files you learned to read are how you confirm that a protection is really present in the image.`,
+    md: `The same source code can have different security properties depending on the build options. Stack protection, treating warnings as errors, and stripping debug information are all decided in the build. So how do you confirm that a protection is really present in the image? You read the map and listing files, which you learned to do in this lesson.`,
     see: ['def-d-release-integrity'],
   },
   'fw-testing': {
-    md: `Functional tests show that correct input works. Security depends on what happens with incorrect input, so every check in the firmware needs a test that supplies bad data and passes only when the data is rejected. Host builds also allow sanitizers and fuzzing, which find memory errors that never show up on the target.`,
+    md: `Functional tests show that correct input works. Security depends on what happens with incorrect input. So every check in the firmware needs a test that supplies bad data and passes only when the data is rejected. Host builds also let you run sanitizers and fuzzing, which find memory errors that never show up on the target.`,
     see: ['def-d-release-integrity', 'sec-b-memory-safety'],
   },
 
   // ---- ESP32 ----
   'esp-l-uart': {
-    md: `The same UART that carries your log output also carries the ROM serial loader on a development board. On a product, decide what the console prints (never secrets), whether it accepts input at all, and whether the download mode must be restricted. Espressif documents the relevant settings under its security features.`,
+    md: `On a development board, the same UART that carries your log output also carries the ROM serial loader. On a product, you have three things to decide: what the console prints (never secrets), whether it accepts input at all, and whether the download mode must be restricted. Espressif documents the relevant settings under its security features.`,
     see: ['dbg-uart-recon', 'sec-b-boot-update-debug'],
   },
 };

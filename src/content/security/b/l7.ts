@@ -437,19 +437,19 @@ if (ok) {
         {
           t: 'Skipping `ok = false`, or the branch that leads to it',
           ok: true,
-          why: '`ok` keeps its permissive initial value. The default is "allowed" and only one instruction changes it, so that instruction is a single point of failure.',
+          why: '`ok` then keeps its permissive initial value. The default is "allowed" and only one instruction changes it, which makes that instruction a single point of failure.',
         },
         {
           t: 'Skipping the initialisation `ok = true`',
-          why: 'Skipping it leaves `ok` with whatever was on the stack. That is undesirable, but it is not a reliable route to success in the way the default-allow path is.',
+          why: "Skipping it leaves `ok` holding whatever was on the stack. That's undesirable, but it isn't a reliable route to success in the way the default-allow path is.",
         },
         {
           t: 'Skipping the call to `boot(img)`',
-          why: 'Skipping the protected action fails safe: the device does not boot. That is a denial of service, not a bypass.',
+          why: "Skipping the protected action fails safe, because the device doesn't boot. That is a denial of service, and it bypasses nothing.",
         },
         {
           t: 'None: `signature_valid` is cryptographically sound, so no skip can change its answer',
-          why: 'The fault model does not attack the mathematics. It attacks the few instructions that act on the result.',
+          why: "The fault model doesn't attack the mathematics. It attacks the few instructions that act on the result.",
         },
       ],
     },
@@ -460,19 +460,19 @@ if (ok) {
         {
           t: 'A corrupted, zeroed or all-ones value then matches neither constant',
           ok: true,
-          why: 'The code can treat everything except the precise pass value as failure. With a boolean, any non-zero value passes, and nearly every corruption is non-zero or exactly zero; multi-bit constants make a random fault very unlikely to produce "pass".',
+          why: 'The code can then treat everything except the precise pass value as failure. With a boolean, any non-zero value passes, and nearly every corruption is either non-zero or exactly zero. Multi-bit constants make a random fault very unlikely to produce "pass".',
         },
         {
           t: 'The constants are secret, so they cannot be guessed',
-          why: 'They are in the firmware image and are not secrets. Their value lies in their distance from each other and from trivial values.',
+          why: "They're in the firmware image, so they aren't secrets. Their value lies in their distance from each other and from trivial values.",
         },
         {
           t: 'Thirty-two-bit comparisons are executed in constant time, unlike tests of a `bool`',
-          why: 'Comparison timing is not the property in question here; a one-bit comparison is also constant-time.',
+          why: "Comparison timing isn't the property in question here. A one-bit comparison is constant-time as well.",
         },
         {
           t: 'It makes the code faster on a 32-bit core',
-          why: 'Loading a 32-bit literal is slightly slower than loading 0 or 1. The cost is accepted for robustness.',
+          why: 'Loading a 32-bit literal is slightly slower than loading 0 or 1. You accept that cost in exchange for robustness.',
         },
       ],
     },

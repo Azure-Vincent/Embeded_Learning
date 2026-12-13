@@ -2388,11 +2388,11 @@ int status_json(char *out, size_t out_size,
           explain: [
             {
               lines: '5-10',
-              md: 'Doubling stops as soon as the cap is reached, so a huge attempt count cannot overflow the 32-bit delay.',
+              md: "The doubling stops as soon as the delay reaches the cap. So even a huge attempt count can't overflow the 32-bit delay.",
             },
             {
               lines: '16-23',
-              md: '`snprintf` never writes past `out_size`, but it returns the length the full text *would* have had. Comparing that return value with the buffer size is the only way to know the output is complete. A truncated JSON document is worse than none, so the function reports failure and leaves an empty string.',
+              md: '`snprintf` never writes past `out_size`, but the value it returns is the length the full text *would* have had. Comparing that return value with the buffer size is the only way to know the output is complete. A truncated JSON document is worse than none, so the function reports failure and leaves an empty string.',
             },
           ],
         },
@@ -2401,7 +2401,7 @@ int status_json(char *out, size_t out_size,
           lang: 'c',
           status: 'host-tested',
           caption:
-            'net_util_test.c — gcc -Wall -Wextra -std=c11 net_util.c net_util_test.c -o net_util_test && ./net_util_test',
+            'net_util_test.c. Build and run it with: gcc -Wall -Wextra -std=c11 net_util.c net_util_test.c -o net_util_test && ./net_util_test',
           code: String.raw`/* Build: gcc -Wall -Wextra -std=c11 net_util.c net_util_test.c -o net_util_test */
 #include "net_util.h"
 #include <assert.h>

@@ -2326,39 +2326,47 @@ lessons.push({
   blocks: [
     `## Why frequency and resolution are linked
 
-A PWM output has a frequency and a duty resolution, and on the ESP32 the LED Control peripheral (LEDC) generates it. Frequency and resolution are not independent settings. They are two ways of spending one budget: the timer's input clock. Asking for more of both than the clock can supply makes the driver refuse the configuration.
+A PWM output has two properties you choose: a frequency, and a duty resolution (how many distinct duty steps you can set). On the ESP32 the LED Control peripheral (LEDC) generates it.
 
-For example, an LED dimmed with PWM at 1 kHz and 8 bits has two defects: a phone camera shows banding, and at the dim end the brightness visibly jumps between steps. Raising the frequency to 40 kHz cures the banding. Raising the resolution to 16 bits for smoother dimming then makes the driver refuse to start with an error about frequency and resolution.`,
+You might expect to pick those two freely. You can't, because they're two ways of spending one budget: the timer's input clock. If you ask for more of both than the clock can supply, the driver refuses the configuration.
+
+Here's how that plays out. An LED dimmed with PWM at 1 kHz and 8 bits has two defects: a phone camera shows banding, and at the dim end the brightness visibly jumps between steps. Raising the frequency to 40 kHz cures the banding. Then you raise the resolution to 16 bits for smoother dimming, and the driver refuses to start, with an error about frequency and resolution.
+
+To see why, we need to look at how the waveform is made.`,
 
     `## How LEDC makes a waveform
 
 The LED Control peripheral (LEDC) is the ESP32's general PWM generator. It has two layers:
 
-- A **timer** is a counter that counts up from 0 to 2^bits − 1 and wraps. Its clock divider sets how fast it counts, which sets the PWM **frequency**; its width in bits is the **duty resolution**.
+- A **timer** is a counter that counts up from 0 to 2^bits − 1 and wraps. Its clock divider sets how fast it counts, which sets the PWM **frequency**. Its width in bits is the **duty resolution**.
 - A **channel** drives one GPIO. It compares the timer's count with a **duty** value: the output is high while count < duty and low for the rest of the period.
 
-Several channels can share a timer (same frequency, different duties). Duty is expressed in counts, so at 13 bits the range is 0–8191 and 50 % is 4096.
+Several channels can share a timer, which gives them the same frequency with different duties. Duty is expressed in counts, so at 13 bits the range is 0 to 8191 and 50 % is 4096.
 
-The budget: in one PWM period the counter must take 2^bits steps, and it cannot step faster than its source clock. So
+Now the budget. In one PWM period the counter must take 2^bits steps, and it can't step faster than its source clock. So
 
 \`frequency × 2^bits ≤ source clock\`
 
-With an 80 MHz source at 5 kHz, 80 000 000 / 5 000 = 16 000 counts are available per period, enough for 13 bits (8192) but not 14 (16 384). At 40 kHz only 2000 counts fit: 10 bits. That is the error in the example at the start of this lesson. Which clock sources exist and the maximum timer width are chip-specific; \`LEDC_AUTO_CLK\` lets the driver choose.`,
+Let's put numbers in. With an 80 MHz source at 5 kHz, 80 000 000 / 5 000 = 16 000 counts are available per period. That's enough for 13 bits (8192) but not for 14 (16 384).
+
+At 40 kHz only 2000 counts fit, which is 10 bits. That's the error in the example at the start of this lesson: 16 bits at 40 kHz is far more than the clock can supply.
+
+Which clock sources exist, and the maximum timer width, are chip-specific. \`LEDC_AUTO_CLK\` lets the driver choose.`,
 
     {
       t: 'widget',
       name: 'pwm-lab',
       props: { freq: 5000, duty: 50, bits: 13 },
-      caption: 'Change frequency and resolution and watch which combinations the clock can support.',
+      caption: `Change the frequency and resolution, and watch which combinations the clock can support.`,
     },
 
-    `## Worked example`,
+    `## Worked example: a fixed duty, then a fade`,
 
     {
       t: 'code',
       lang: 'c',
       status: 'idf-built',
-      caption: 'LEDC: fixed duty, then a hardware fade',
+      caption: `LEDC set to a fixed duty first, then fading in hardware`,
       code: R`#include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/ledc.h"
@@ -2407,27 +2415,27 @@ void app_main(void)
       explain: [
         {
           lines: '7',
-          md: '`LEDC_LOW_SPEED_MODE` exists on every chip. The classic ESP32 also has `LEDC_HIGH_SPEED_MODE`; newer chips do not, so low-speed mode is the portable choice.',
+          md: '`LEDC_LOW_SPEED_MODE` exists on every chip. The classic ESP32 also has `LEDC_HIGH_SPEED_MODE`, but newer chips do not, so low-speed mode is the portable choice.',
         },
         {
           lines: '15-22',
-          md: "Configures the counter: 13 bits wide, wrapping 5000 times a second. On the ESP32 `LEDC_AUTO_CLK` picks among the 80 MHz APB clock, the 8 MHz RC oscillator and the 1 MHz REF_TICK; the driver then computes a divider with 8 fractional bits and writes it, with the counter width, to this timer's configuration register. If the pair cannot be met from any clock source, the call fails with a message telling you to reduce one of them. The ESP32 has 4 timers and 8 channels in each speed mode, and timers up to 20 bits wide.",
+          md: "This configures the counter: 13 bits wide, wrapping 5000 times a second. On the ESP32, `LEDC_AUTO_CLK` picks among the 80 MHz APB clock, the 8 MHz RC oscillator and the 1 MHz REF_TICK. The driver then computes a divider with 8 fractional bits and writes it, with the counter width, to this timer's configuration register. If no clock source can meet the pair, the call fails with a message telling you to reduce one of them. The ESP32 has 4 timers and 8 channels in each speed mode, and timers up to 20 bits wide.",
         },
         {
           lines: '24-32',
-          md: 'Binds a channel to a GPIO and a timer. The GPIO matrix routes the channel output to the pad, so most output-capable pins work. `hpoint` is the count at which the output goes high, normally 0.',
+          md: 'This binds a channel to a GPIO and a timer. The GPIO matrix routes the channel output to the pad, so most output-capable pins work. `hpoint` is the count at which the output goes high, and it is normally 0.',
         },
         {
           lines: '34-35',
-          md: 'Two steps on purpose: `ledc_set_duty` stores the new value, `ledc_update_duty` latches it into the hardware at a period boundary so no pulse is cut short.',
+          md: 'Setting the duty takes two steps on purpose. `ledc_set_duty` stores the new value. `ledc_update_duty` latches it into the hardware at a period boundary, so no pulse is cut short.',
         },
         {
           lines: '38',
-          md: "Installs the driver's handler on the LEDC interrupt, which the hardware raises when a fade finishes. Needed once before any fade function. Until this line the driver used no interrupt at all.",
+          md: "This installs the driver's handler on the LEDC interrupt, which the hardware raises when a fade finishes. You need it once, before any fade function. Until this line the driver used no interrupt at all.",
         },
         {
           lines: '40-41',
-          md: 'Asks the hardware to step the duty from its current value to the target over 1500 ms, and blocks this task until done. The stepping is done by the peripheral, not by a software loop.',
+          md: 'These two calls ask the hardware to step the duty from its current value to the target over 1500 ms, and block this task until the fade is done. The peripheral does the stepping, not a software loop.',
         },
       ],
     },
@@ -2435,19 +2443,25 @@ void app_main(void)
     {
       t: 'callout',
       kind: 'decision',
-      md: `**Choosing frequency.** For LEDs, a few kilohertz avoids visible flicker; go higher if cameras matter. For a DC motor, above about 20 kHz moves the whine out of hearing, at the cost of resolution and switching loss. A hobby servo wants 50 Hz with a pulse of roughly 1–2 ms, which uses only a small slice of the period, so pick a high resolution to get fine position steps. Choose frequency from the load first, then take the largest resolution the clock allows.`,
+      md: `**Choosing a frequency.** Start from what you're driving.
+
+For LEDs, a few kilohertz avoids visible flicker. Go higher if cameras matter. For a DC motor, anything above about 20 kHz moves the whine out of hearing, at the cost of resolution and switching loss.
+
+A hobby servo wants 50 Hz with a pulse of roughly 1 to 2 ms. That pulse uses only a small slice of the period, so pick a high resolution to get fine position steps.
+
+The order matters: choose the frequency from the load first, then take the largest resolution the clock allows.`,
     },
 
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**Forgetting \`ledc_update_duty\`.** \`ledc_set_duty\` alone changes nothing on the pin. The symptom is a PWM output stuck at its initial duty with no error anywhere.`,
+      md: `**Forgetting \`ledc_update_duty\`.** \`ledc_set_duty\` on its own changes nothing on the pin. What you see is a PWM output stuck at its initial duty, with no error anywhere.`,
     },
 
     {
       t: 'callout',
       kind: 'note',
-      md: `**Arduino readers.** \`analogWrite\` and the \`ledc*\` Arduino functions sit on this same peripheral. Their signatures changed between Arduino-ESP32 core 2.x and 3.x, so match example code to your core version.`,
+      md: `**If you're coming from Arduino.** \`analogWrite\` and the \`ledc*\` Arduino functions sit on this same peripheral. Their signatures changed between Arduino-ESP32 core 2.x and 3.x, so match example code to your core version.`,
     },
 
     {
@@ -2456,30 +2470,34 @@ void app_main(void)
       choices: [
         {
           t: 'At the bright end, where steps are large in absolute terms',
-          why: 'Every step is the same absolute size. What the eye responds to is the ratio between neighbouring levels.',
+          why: `Every step is the same absolute size. Ask what the eye responds to when it compares two neighbouring levels.`,
         },
         {
           t: 'At the dim end, where one step is a large relative change',
           ok: true,
-          why: 'Going from duty 1 to 2 doubles the light; from 200 to 201 changes it by half a percent.',
+          why: `Going from duty 1 to 2 doubles the light. Going from 200 to 201 changes it by half a percent.`,
         },
         {
           t: 'Evenly across the range',
-          why: 'That would be true for a linear sensor. The eye is sensitive to relative, not absolute, changes.',
+          why: `That would be true for a linear sensor. The question tells you the eye's response is roughly logarithmic.`,
         },
       ],
-      reveal: `Low duties are where the staircase shows, because each count is a large fraction of the current brightness. Two remedies combine well: use more bits (13 bits gives 32 times finer steps than 8), and map a linear "brightness" setting through a curve (gamma correction, for example duty ∝ level²) so steps are small where the eye is sensitive.`,
+      reveal: `The staircase shows at low duties, because there each count is a large fraction of the current brightness.
+
+Two remedies work well together. Use more bits: 13 bits gives 32 times finer steps than 8. And map a linear "brightness" setting through a curve (gamma correction, for example duty ∝ level²), so the steps are small where the eye is sensitive.`,
     },
 
     {
       t: 'exercise',
       prompt: `An ESP32 LEDC timer runs from an 80 MHz clock. You need 25 kHz PWM for a fan. What is the largest whole number of bits of duty resolution available?`,
       hints: [
-        `How many clock ticks fit in one PWM period?`,
+        `Start with the budget: how many clock ticks fit in one PWM period?`,
         `80 000 000 / 25 000 = 3200 ticks per period.`,
-        `Find the largest power of two that is not more than 3200.`,
+        `Find the largest power of two that isn't more than 3200.`,
       ],
-      solution: `3200 counts per period. 2^11 = 2048 fits; 2^12 = 4096 does not. So **11 bits**, a duty range of 0–2047. The driver uses a fractional divider to hit 25 kHz with 2048 counts.`,
+      solution: `One period has 80 000 000 / 25 000 = 3200 counts available. Now find the largest power of two that fits: 2^11 = 2048 does, and 2^12 = 4096 doesn't.
+
+So the answer is **11 bits**, a duty range of 0 to 2047. The driver uses a fractional divider to hit 25 kHz with 2048 counts.`,
       answer: { type: 'number', value: 11, tol: 0, unit: 'bits' },
     },
 
@@ -2496,13 +2514,15 @@ void app_main(void)
 ESP_ERROR_CHECK(ledc_set_duty(PWM_MODE, PWM_CHAN, PWM_MAX / 2));   /* meant: 50 % */
 ESP_ERROR_CHECK(ledc_update_duty(PWM_MODE, PWM_CHAN));`,
       hints: [
-        `How many counts does one period of this timer have now? What number is actually passed as the duty?`,
-        `The timer is 10 bits: it counts 0 to 1023. \`PWM_MAX / 2\` is still computed from 13 bits.`,
-        `The output is high while count < duty. If duty is 4095 and the count never exceeds 1023, when does the output go low? For the second part: 30 % of 1024 counts.`,
+        `How many counts does one period of this timer have now? And what number is actually passed as the duty?`,
+        `The timer is 10 bits, so it counts 0 to 1023. \`PWM_MAX / 2\` is still computed from 13 bits.`,
+        `The output is high while count < duty. If the duty is 4095 and the count never exceeds 1023, when does the output go low? For the second part, take 30 % of 1024 counts.`,
       ],
-      solution: `**\`PWM_MAX\` was left at 13 bits** when the resolution was lowered to 10. \`PWM_MAX / 2\` is 4095, but the counter wraps at 1024, so the count is always below the duty and the output never goes low: 100 %. In v6.1 \`ledc_set_duty\` does not range-check the duty, so nothing reports it.
+      solution: `**\`PWM_MAX\` was left at 13 bits** when the resolution was lowered to 10.
 
-Derive both constants from one number so they cannot drift apart:
+Follow the numbers. \`PWM_MAX / 2\` is 4095, but the counter wraps at 1024. The count is always below the duty, so the output never goes low: that's 100 %. In v6.1 \`ledc_set_duty\` doesn't range-check the duty, so nothing reports it.
+
+The fix is to derive both constants from one number, so they can't drift apart:
 
 \`\`\`c
 #define PWM_BITS_N 10
@@ -2514,9 +2534,13 @@ With the fix, 30 % is 0.30 × 1024 ≈ **307** counts.`,
       answer: { type: 'number', value: 307, tol: 1, unit: 'counts' },
     },
 
-    `## Harder: driving a servo
+    `## A harder case: driving a servo
 
-A servo expects a 50 Hz signal whose high time runs from about 1.0 ms to 2.0 ms across its travel (check your servo's datasheet for exact limits). With a 14-bit LEDC timer at 50 Hz, compute the duty counts for 1.0 ms, 1.5 ms and 2.0 ms, and how many distinct positions that gives. (The period is 20 ms and 16 384 counts, so about 819, 1229 and 1638: roughly 820 steps of travel.) Then say what would happen to the step count if you had lazily chosen 8 bits, and why that makes the servo move in visible jerks.`,
+A servo expects a 50 Hz signal whose high time runs from about 1.0 ms to 2.0 ms across its travel (check your servo's datasheet for exact limits).
+
+With a 14-bit LEDC timer at 50 Hz, compute the duty counts for 1.0 ms, 1.5 ms and 2.0 ms, and work out how many distinct positions that gives. (The period is 20 ms and 16 384 counts, so the answers are about 819, 1229 and 1638. That's roughly 820 steps of travel.)
+
+Then say what would happen to the step count if you had chosen 8 bits without thinking about it, and why that makes the servo move in visible jerks.`,
 
     {
       t: 'refs',
@@ -2536,15 +2560,15 @@ A servo expects a 50 Hz signal whose high time runs from about 1.0 ms to 2.0 ms 
         {
           t: 'Duty cycle and GPIO, but not frequency',
           ok: true,
-          why: 'Frequency and resolution belong to the shared counter; each channel only has its own compare value and pin.',
+          why: `Frequency and resolution belong to the shared counter. Each channel only has its own compare value and pin.`,
         },
         {
           t: 'Frequency, but not duty cycle',
-          why: 'It is the other way round: the counter they share fixes how often the waveform repeats.',
+          why: `Think about which part is shared. The counter the two channels share fixes how often the waveform repeats.`,
         },
         {
           t: 'Everything; channels are fully independent',
-          why: 'Independence stops at the timer. Channels that need different frequencies must use different timers.',
+          why: `Independence stops at the timer. Channels that need different frequencies have to use different timers.`,
         },
       ],
     },
@@ -2552,11 +2576,11 @@ A servo expects a 50 Hz signal whose high time runs from about 1.0 ms to 2.0 ms 
       q: 'With a 13-bit timer, which duty value gives approximately 10 % high time?',
       kind: 'code',
       choices: [
-        { t: '819', ok: true, why: '2^13 = 8192 counts per period, and 10 % of that is about 819.' },
-        { t: '10', why: 'Duty is in timer counts, not percent. Ten counts out of 8192 is about 0.1 %.' },
+        { t: '819', ok: true, why: `2^13 = 8192 counts per period, and 10 % of that is about 819.` },
+        { t: '10', why: `Duty is in timer counts, not percent. Ten counts out of 8192 is about 0.1 %.` },
         {
           t: '1638',
-          why: 'That is 10 % of a 14-bit period of 16 384 counts. Work out how many counts this timer has per period.',
+          why: `That's 10 % of a 14-bit period of 16 384 counts. Work out how many counts this timer has per period.`,
         },
       ],
     },
@@ -2567,15 +2591,15 @@ A servo expects a 50 Hz signal whose high time runs from about 1.0 ms to 2.0 ms 
         {
           t: 'Reduce the resolution to 9 bits',
           ok: true,
-          why: '80 MHz / 100 kHz = 800 counts per period. 2^9 = 512 fits; 2^10 = 1024 does not.',
+          why: `80 MHz / 100 kHz = 800 counts per period. 2^9 = 512 fits, and 2^10 = 1024 doesn't.`,
         },
         {
           t: 'Reduce the resolution to 12 bits',
-          why: 'Twelve bits need 4096 counts per period, but only 800 clock ticks are available at this frequency.',
+          why: `Twelve bits need 4096 counts per period, but only 800 clock ticks are available at this frequency.`,
         },
         {
           t: 'Use a different GPIO',
-          why: 'The limit comes from the counter and its clock. Pin routing has no part in it.',
+          why: `The limit comes from the counter and its clock. Pin routing plays no part in it.`,
         },
       ],
     },
@@ -2586,15 +2610,15 @@ A servo expects a 50 Hz signal whose high time runs from about 1.0 ms to 2.0 ms 
         {
           t: 'So the new value is latched at a period boundary and no pulse is cut short',
           ok: true,
-          why: 'Changing the compare value mid-period could produce a glitch pulse. Staging the value and applying it synchronously avoids that.',
+          why: `Changing the compare value in the middle of a period could produce a glitch pulse. Staging the value and applying it synchronously avoids that.`,
         },
         {
           t: 'Because writing the duty register needs the flash cache enabled first',
-          why: 'Duty registers are ordinary peripheral registers with no relation to flash or its cache.',
+          why: `Duty registers are ordinary peripheral registers. They have nothing to do with flash or its cache.`,
         },
         {
           t: 'To give the application a window in which it can still cancel the change',
-          why: 'The split exists for waveform integrity, not as an undo mechanism.',
+          why: `The split isn't there as an undo mechanism. Think about what happens to the waveform if the value changes partway through a period.`,
         },
       ],
     },
@@ -2605,15 +2629,15 @@ A servo expects a 50 Hz signal whose high time runs from about 1.0 ms to 2.0 ms 
         {
           t: 'The whine becomes inaudible, but fewer duty steps fit and switching losses rise',
           ok: true,
-          why: 'Higher frequency consumes clock budget that would otherwise provide resolution, and each transition of the power transistor dissipates energy.',
+          why: `A higher frequency uses up clock budget that would otherwise provide resolution, and each transition of the power transistor dissipates energy.`,
         },
         {
           t: 'There is none; a higher PWM frequency is better in every respect for a motor',
-          why: 'Every period needs its share of clock ticks, and the transistor switches more often. Both have costs.',
+          why: `Every period needs its share of clock ticks, and the transistor switches more often. Both of those have costs.`,
         },
         {
           t: 'The motor receives a lower average voltage at the same duty, so it slows down',
-          why: 'Average voltage depends on duty, not on frequency, for an ideal switch.',
+          why: `For an ideal switch, the average voltage depends on the duty and not on the frequency.`,
         },
       ],
     },
@@ -2625,27 +2649,33 @@ lessons.push({
   id: 'esp-l-timers',
   title: 'Hardware timers: gptimer and esp_timer',
   minutes: 40,
-  summary: 'Counting a known clock to measure and schedule, and what a timer callback is allowed to do.',
+  summary: `You'll count a known clock to measure time and schedule work, and learn what a timer callback is allowed to do.`,
   skills: ['esp-timer'],
   blocks: [
     `## Why task delays are not enough for precise timing
 
-A hardware timer counts a known clock, which makes it the tool for measuring time and for scheduling work at exact intervals. Regular timing below the scheduler tick, or timing that must not drift, needs one. The scheduler tick on ESP-IDF is 10 ms by default (100 Hz). \`vTaskDelay\` counts ticks, so it cannot express 1 ms, and the period of a loop that works and then delays also includes however long the work took.
+So far, every time your code needed to wait, it called \`vTaskDelay\`. That works for blinking an LED. It doesn't work when you need regular timing finer than the scheduler tick, or timing that must not drift.
 
-For example, a vibration logger that must sample every 1 ms cannot get that period from a task delay. \`pdMS_TO_TICKS(1)\` evaluates to 0 at a 10 ms tick, so \`vTaskDelay(pdMS_TO_TICKS(1))\` only yields and the sample interval is whatever the loop and the other tasks make it. Delaying one tick instead gives samples every 10 ms, sometimes 20, when measured on a debug pin. In both cases a spectrum of the recorded data shows the peaks smeared and in the wrong place.`,
+Here's why. The scheduler tick on ESP-IDF is 10 ms by default (100 Hz). \`vTaskDelay\` counts ticks, so it can't express 1 ms. And the period of a loop that works and then delays also includes however long the work took.
+
+Let's make that concrete. A vibration logger must sample every 1 ms, and it can't get that period from a task delay. \`pdMS_TO_TICKS(1)\` evaluates to 0 at a 10 ms tick, so \`vTaskDelay(pdMS_TO_TICKS(1))\` only yields, and the sample interval is whatever the loop and the other tasks make it. If you delay one tick instead, you get samples every 10 ms, sometimes 20, when measured on a debug pin. In both cases a spectrum of the recorded data shows the peaks smeared and in the wrong place.
+
+The tool for this job is a **hardware timer**. It counts a known clock, which lets you measure time and schedule work at exact intervals.`,
 
     `## What a hardware timer is
 
-A timer is a counter driven by a clock through a prescaler. If the count advances once per microsecond, then a compare value (an **alarm**) of 1000 fires an interrupt every millisecond, exactly, regardless of what tasks are doing.`,
+A timer is a counter driven by a clock through a **prescaler** (a divider that slows the clock down to the rate you want to count at).
+
+Suppose the count advances once per microsecond. Then a compare value of 1000, called an **alarm**, fires an interrupt every millisecond. It does so exactly, regardless of what the tasks are doing.`,
 
     {
       t: 'widget',
       name: 'timer-lab',
       props: { mode: 'timer' },
-      caption: 'Clock, prescaler, counter and compare. Work out the settings for a given period.',
+      caption: `The four parts of a timer: clock, prescaler, counter and compare. Work out the settings for a given period.`,
     },
 
-    `ESP-IDF gives you two ways to use this:
+    `ESP-IDF gives you two ways to use a hardware timer:
 
 | | \`gptimer\` (\`driver/gptimer.h\`) | \`esp_timer\` (\`esp_timer.h\`) |
 |---|---|---|
@@ -2656,12 +2686,18 @@ A timer is a counter driven by a clock through a prescaler. If the count advance
 | Callback may | Do almost nothing: \`FromISR\` calls only | Call normal non-blocking APIs; should still be short |
 | Use for | Precise periodic sampling, pulse timing, input capture | Timeouts, periodic housekeeping, one-shot delays |
 
-\`esp_timer_get_time()\` also returns microseconds since boot as a 64-bit integer, which is the easiest way to measure how long something took.`,
+\`esp_timer\` has one more use. \`esp_timer_get_time()\` returns microseconds since boot as a 64-bit integer, and that's the easiest way to measure how long something took.`,
 
     {
       t: 'callout',
       kind: 'decision',
-      md: `**Default to \`esp_timer\`; reach for \`gptimer\` when jitter matters.** An \`esp_timer\` callback is dispatched from a task, so it can be delayed by anything of higher priority and by critical sections: tens of microseconds typically, more under load. A \`gptimer\` alarm is a hardware interrupt with far lower jitter, but its callback has all the ISR restrictions from the interrupt lesson. A FreeRTOS software timer (\`xTimerCreate\`) is a third option with tick resolution only.`,
+      md: `**Default to \`esp_timer\`, and reach for \`gptimer\` when jitter matters.** The difference is where the callback runs.
+
+An \`esp_timer\` callback is dispatched from a task. Anything of higher priority can delay it, and so can critical sections: typically by tens of microseconds, more under load.
+
+A \`gptimer\` alarm is a hardware interrupt with far lower jitter. The price is that its callback has all the ISR restrictions from the interrupt lesson.
+
+There's a third option, a FreeRTOS software timer (\`xTimerCreate\`), but it has tick resolution only.`,
     },
 
     `## Worked example: a 1 kHz gptimer that wakes a task`,
@@ -2670,7 +2706,7 @@ A timer is a counter driven by a clock through a prescaler. If the count advance
       t: 'code',
       lang: 'c',
       status: 'idf-built',
-      caption: 'gptimer alarm deferred to a task with a task notification',
+      caption: `A gptimer alarm that hands its work to a task with a task notification`,
       code: R`#include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/gptimer.h"
@@ -2730,28 +2766,31 @@ void app_main(void)
       explain: [
         {
           lines: '10-17',
-          md: 'The alarm callback runs in interrupt context. It gives a task notification, the lightest way to wake one specific task, and returns `true` if a higher-priority task was woken so the driver requests a context switch.',
+          md: 'The alarm callback runs in interrupt context. It gives a **task notification**, which is the lightest way to wake one specific task. It returns `true` if a higher-priority task was woken, so that the driver requests a context switch.',
         },
         {
           lines: '23',
-          md: 'The task blocks until notified. `pdTRUE` clears the count on exit, so if several alarms arrived while the task was busy it wakes once: you can detect overruns by using `pdFALSE` and checking the returned count.',
+          md: 'The task blocks here until it is notified. `pdTRUE` clears the count on exit, so if several alarms arrived while the task was busy, it wakes once. If you want to detect overruns, use `pdFALSE` and check the returned count.',
         },
-        { lines: '33', md: 'The task is created first and its handle stored, because the callback uses it.' },
+        {
+          lines: '33',
+          md: 'The task is created first and its handle is stored, because the callback uses that handle.',
+        },
         {
           lines: '36-40',
-          md: '`resolution_hz` asks for a 1 MHz count: one tick per microsecond. `gptimer_new_timer` claims a free hardware timer (the ESP32 has four: two timer groups of two, each a 64-bit counter behind a 16-bit prescaler) and writes the prescaler, here 80 for the 80 MHz APB clock.',
+          md: '`resolution_hz` asks for a 1 MHz count, which is one tick per microsecond. `gptimer_new_timer` claims a free hardware timer (the ESP32 has four: two timer groups of two, each a 64-bit counter behind a 16-bit prescaler) and writes the prescaler, which is 80 here for the 80 MHz APB clock.',
         },
         {
           lines: '43-46',
-          md: "Stores the callback and installs the driver's interrupt handler on this timer's interrupt source. Callbacks must be registered while the timer is still in its initial state, before `gptimer_enable`.",
+          md: "This stores the callback and installs the driver's interrupt handler on this timer's interrupt source. You must register callbacks while the timer is still in its initial state, before `gptimer_enable`.",
         },
         {
           lines: '48-52',
-          md: 'Alarm at count 1000, then reload the counter to 0 automatically: an exact 1 ms period with no accumulated error.',
+          md: 'The alarm fires at count 1000, and then the counter reloads to 0 automatically. That gives an exact 1 ms period with no accumulated error.',
         },
         {
           lines: '54-55',
-          md: '`enable` arms the interrupt and takes any power-management lock; `start` lets the counter run.',
+          md: '`enable` arms the interrupt and takes any power-management lock. `start` lets the counter run.',
         },
       ],
     },
@@ -2759,13 +2798,13 @@ void app_main(void)
     {
       t: 'callout',
       kind: 'note',
-      md: `**Old tutorials.** Before ESP-IDF v5 the API was \`timer_init(TIMER_GROUP_0, TIMER_0, &config)\` with \`timer_isr_callback_add\`, from \`driver/timer.h\`. That legacy driver was deprecated in v5.0 and removed in v6.0; code using it does not build on v6.1. The concept (group, prescaler, alarm, auto-reload) is the same.`,
+      md: `**Reading old tutorials.** Before ESP-IDF v5 the API was \`timer_init(TIMER_GROUP_0, TIMER_0, &config)\` with \`timer_isr_callback_add\`, from \`driver/timer.h\`. That legacy driver was deprecated in v5.0 and removed in v6.0, so code using it doesn't build on v6.1. The concept (group, prescaler, alarm, auto-reload) is the same.`,
     },
 
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**Doing the work in the alarm callback.** Reading a sensor over I2C, logging, or filling a large buffer inside \`on_alarm\` breaks the ISR rules and holds off other interrupts. At 1 kHz a callback that takes 300 µs also consumes 30 % of a core in interrupt context. Wake a task and return.`,
+      md: `**Doing the work in the alarm callback.** If you read a sensor over I2C, log, or fill a large buffer inside \`on_alarm\`, you break the ISR rules and hold off other interrupts. There's a cost in CPU time too: at 1 kHz, a callback that takes 300 µs consumes 30 % of a core in interrupt context. Wake a task and return.`,
     },
 
     {

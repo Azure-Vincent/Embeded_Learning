@@ -1082,15 +1082,15 @@ The same part is fine in one system and marginal in another, because tolerance i
           {
             t: "The peripheral samples on the controller's clock edges, so only one clock is involved",
             ok: true,
-            why: 'With the timing delivered on a wire, the absolute frequency and its stability do not affect correctness.',
+            why: "When the timing is delivered on a wire, the receiving side has no clock of its own to disagree with it. The clock's absolute frequency and its stability don't affect correctness.",
           },
           {
             t: 'SPI resynchronises at every byte like a UART, but its bytes are too short to drift far',
-            why: 'SPI does not resynchronise because it never free-runs. Every bit has its own edge from the controller.',
+            why: "SPI doesn't resynchronise, because it never free-runs in the first place. Every bit has its own edge from the controller.",
           },
           {
             t: "SPI peripherals contain their own crystals, so the controller's accuracy is irrelevant",
-            why: 'Most SPI peripherals have no oscillator involved in the bus timing at all. They are clocked by SCLK.',
+            why: "Most SPI peripherals have no oscillator involved in the bus timing at all. They're clocked by SCLK.",
           },
         ],
       },
@@ -1098,18 +1098,22 @@ The same part is fine in one system and marginal in another, because tolerance i
         q: 'The narrowest pulse in a UART capture measures 26 µs. What baud rate should you try first?',
         kind: 'concept',
         choices: [
-          { t: '38400', ok: true, why: '1 / 26 µs ≈ 38 460 baud, and the nearest standard rate is 38400.' },
+          {
+            t: '38400',
+            ok: true,
+            why: 'Take the reciprocal: 1 / 26 µs ≈ 38 460 baud. The nearest standard rate to that is 38400.',
+          },
           {
             t: '19200',
-            why: '19200 baud has a 52 µs bit. A 26 µs pulse would be half a bit, which a UART never produces.',
+            why: 'At 19200 baud a bit lasts 52 µs. A 26 µs pulse would be half a bit, and a UART never produces one.',
           },
           {
             t: '26000',
-            why: 'The number of microseconds is not the baud rate. Take the reciprocal of the bit time and then pick the nearest standard rate.',
+            why: "The number of microseconds isn't the baud rate. Take the reciprocal of the bit time, and then pick the nearest standard rate.",
           },
           {
             t: '115200',
-            why: 'At 115200 a bit lasts 8.7 µs, so a 26 µs pulse would be three bits, and shorter single-bit pulses would appear elsewhere in the capture.',
+            why: 'At 115200 a bit lasts 8.7 µs, so a 26 µs pulse would be three bits. If that were the rate, shorter single-bit pulses would appear elsewhere in the capture.',
           },
         ],
       },
@@ -1120,15 +1124,15 @@ The same part is fine in one system and marginal in another, because tolerance i
           {
             t: 'The controller moves on while the peripheral still holds SCL low, and data is corrupted',
             ok: true,
-            why: 'Clock stretching only works if the controller reads SCL back and waits for it to actually rise.',
+            why: "Clock stretching only works if the controller reads SCL back and waits for it to rise. This controller doesn't, so the two devices lose step.",
           },
           {
             t: 'The peripheral is damaged by contention when both devices drive SCL to different levels',
-            why: 'SCL is open-drain, so one device releasing while another pulls low causes no contention. The failure is logical, not electrical.',
+            why: 'SCL is open-drain, so one device releasing it while another pulls it low causes no contention. Whatever goes wrong here is logical, and nothing is harmed electrically.',
           },
           {
             t: 'Nothing changes: the pull-up resistor makes the controller wait until SCL has risen',
-            why: 'The pull-up only supplies the high level when everyone has released the line. It cannot make the controller wait.',
+            why: "The pull-up only supplies the high level once everyone has released the line. It has no way to make the controller wait.",
           },
         ],
       },

@@ -1261,36 +1261,44 @@ This course writes controller/peripheral, uses target for I2C where the specific
         },
       },
       `## What the role costs the peripheral
-Because a peripheral cannot speak first, events that originate at the peripheral need a plan:
+A peripheral can't speak first. So what do you do when the event starts at the peripheral, such as a sensor reading that has become ready? You need a plan, and there are three common ones:
 
-- **Polling**: the controller asks periodically. Simple; costs bus time and adds up to one polling interval of delay.
-- **Interrupt line**: the peripheral has an extra output (INT, DRDY, ALERT) wired to a GPIO on the controller. It asserts the line; the controller then reads the cause over the bus. This is the usual design for sensors.
-- **Switch to a peer bus**: if many nodes generate events, a bus designed for it (CAN) may fit better than polling everyone.
+- **Polling**: the controller asks periodically. It's the simple option, but it costs bus time and adds up to one polling interval of delay.
+- **Interrupt line**: the peripheral has an extra output (INT, DRDY, ALERT) wired to a GPIO on the controller. The peripheral asserts the line, and the controller then reads the cause over the bus. This is the usual design for sensors.
+- **Switch to a peer bus**: if many nodes generate events, a bus designed for that (CAN) may fit better than polling everyone.
 
-And because a peripheral must respond to a clock it does not control, **being** an I2C target or SPI peripheral in firmware is harder than being the controller: the response must be ready when the controller's clock arrives. I2C lets a target stretch the clock to gain time; SPI gives no such help, which is why SPI peripheral firmware prepares its reply before CS falls.`,
+There's a second cost, and you meet it when you write the firmware. A peripheral must respond to a clock it doesn't control. That makes **being** an I2C target or SPI peripheral in firmware harder than being the controller, because the response must be ready when the controller's clock arrives.
+
+I2C lets a target stretch the clock to gain time. SPI gives no such help, which is why SPI peripheral firmware prepares its reply before CS falls.`,
       {
         t: 'widget',
         name: 'spi-analyzer',
         props: { mode: 3 },
         caption:
-          'Watch which lines the controller drives and which the peripheral drives during the register read, and note when MISO first carries meaningful data.',
+          'During the register read, watch which lines the controller drives and which the peripheral drives. Note the point where MISO first carries meaningful data.',
       },
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Two controllers by accident',
-        md: 'Two development boards joined by SPI or I2C, both running example code written for the controller role, will both drive SCLK (push-pull contention on SPI) or both issue START conditions and wait for a target that does not exist (I2C). One side must be configured, and written, as the peripheral or target. When joining two MCUs, decide the roles on paper first, and consider whether a UART, which has no roles, is the simpler link.',
+        md: "Suppose you join two development boards by SPI or I2C, and both run example code written for the controller role. On SPI, both will drive SCLK, which is push-pull contention. On I2C, both will issue START conditions and wait for a target that doesn't exist.\n\nOne side must be configured, and written, as the peripheral or target. When you join two MCUs, decide the roles on paper first. Also consider whether a UART, which has no roles, is the simpler link.",
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Which side should be the controller?',
-        md: 'Make the controller the device that knows *when* data is needed and has the more flexible timing, usually the main processor. Make the peripheral the device with simple, fixed behaviour. If both sides have events to report at arbitrary times and neither is obviously in charge, a peer link (UART with a framed protocol, or CAN) avoids the polling problem altogether.',
+        md: "Make the controller the device that knows *when* data is needed and has the more flexible timing. That's usually the main processor. Make the peripheral the device with simple, fixed behaviour.\n\nIf both sides have events to report at arbitrary times and neither is obviously in charge, a peer link (a UART with a framed protocol, or CAN) avoids the polling problem altogether.",
       },
-      `## A harder case
-In the 2024 eCTF design, the reference code makes the application processor the I2C controller and the two components I2C peripherals (see \`docs/FACTS.md\`). Take the requirement that a component must tell the application processor about an event within 10 ms, with no spare wire for an interrupt.
+      `## A harder case: an event deadline with no interrupt wire
+Let's apply this to a real design. In the 2024 eCTF design, the reference code makes the application processor the I2C controller and the two components I2C peripherals (see \`docs/FACTS.md\`). Now take this requirement: a component must tell the application processor about an event within 10 ms, and there is no spare wire for an interrupt.
 
-The component cannot start a transfer. The application processor must poll each component at least every 10 ms, less the time a poll takes; and it must cope with a component that does not answer (a NACK, or a stretched clock that never ends) without stalling the poll of the other. The role assignment also affects security: the controller decides who speaks, so a peripheral that needs to *refuse* something can only do it in the content of its reply. The choice of roles is therefore an architectural decision as well as a wiring one.`,
+The component can't start a transfer, so the only plan left is polling. The application processor must poll each component at least every 10 ms, less the time a poll takes.
+
+It also has to cope with a component that doesn't answer. That could be a NACK, or a stretched clock that never ends. Either way, it must not stall the poll of the other component.
+
+The role assignment affects security as well. The controller decides who speaks, so a peripheral that needs to *refuse* something can only do it in the content of its reply.
+
+So the choice of roles is an architectural decision as well as a wiring one.`,
     ],
     quiz: [
       {

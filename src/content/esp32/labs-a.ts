@@ -2354,8 +2354,8 @@ Touch the free R1 lead to the DevKit's 3V3 pin. The motor must **run**. Take the
           t: 'exercise',
           prompt: `**Debugging exercise B.** On another bench the same test fails in a specific way: with the gate lead on 3V3 the motor does not move, and the multimeter reads 0 V between the Q1 gate and the Q1 source. Yet it reads 3.3 V between the gate and the DevKit's GND pin. What is wrong?`,
           hints: [
-            'The MOSFET responds to gate voltage measured relative to its own source.',
-            'What connects the DevKit GND pin to the Q1 source?',
+            'A MOSFET responds to its gate voltage measured relative to its own source, and to nothing else.',
+            'What is supposed to connect the DevKit GND pin to the Q1 source? Is it there?',
           ],
           answer: {
             type: 'text',
@@ -2363,14 +2363,20 @@ Touch the free R1 lead to the DevKit's 3V3 pin. The motor must **run**. Take the
             nudge:
               'Two measurements with different reference points disagree. What should join those reference points?',
           },
-          solution: `There is **no common ground**. The Q1 source is on the motor supply's negative terminal, and nothing connects that to the DevKit's GND. The two supplies float relative to each other, so "3.3 V on the gate" has no defined meaning at the MOSFET. Connect motor-supply negative to DevKit GND. (The meter reads 0 V gate-to-source because its own input resistance and R2 pull the two floating circuits together.)`,
+          solution: `There is **no common ground**. The Q1 source is on the motor supply's negative terminal, and nothing connects that terminal to the DevKit's GND.
+
+The two supplies float relative to each other. So "3.3 V on the gate" is true measured against the DevKit's ground, but it has no defined meaning at the MOSFET, which only cares about gate relative to source. The fix is to connect motor-supply negative to DevKit GND.
+
+Why does the meter read 0 V from gate to source, and not some random value? Because its own input resistance and R2 pull the two floating circuits together.`,
         },
       ],
     },
     {
       title: 'Drive the motor with 20 kHz PWM',
       blocks: [
-        `Connect the R1 lead to GPIO23. The motor uses its own LEDC timer and channel so that it can run at a different frequency from the LED.`,
+        `The stage works by hand, so now let the ESP32 drive it. Connect the R1 lead to GPIO23.
+
+The motor gets its own LEDC timer and channel. Remember that channels on one timer share a frequency, and the motor needs a different frequency from the LED.`,
         {
           t: 'code',
           lang: 'c',
@@ -2378,45 +2384,59 @@ Touch the free R1 lead to the DevKit's 3V3 pin. The motor must **run**. Take the
           code: P3_MOTOR,
           caption: 'main/main.c, version 4: motor soft start and stop',
         },
-        `**You should see** the log count up in 5 % steps. The motor will not move for the first few steps, then start and speed up to full speed, hold, slow down and stop. Note the percentage at which it first turns: below that the average current cannot overcome static friction. Note also that it keeps turning at a *lower* percentage on the way down than it needed to start. Record both.
+        `**You should see** the log count up in 5 % steps. The motor won't move for the first few steps. Then it starts, speeds up to full speed, holds, slows down and stops.
+
+Two things are worth noting as it runs. First, note the percentage at which the motor first turns. Below that, the average current can't overcome static friction. Second, notice that on the way down it keeps turning at a *lower* percentage than it needed to start. Record both numbers.
 
 **Measure:**
-- DC volts across the motor terminals at 25, 50 and 75 %. You should see it rise with duty, though not exactly in proportion (the motor generates its own voltage while coasting).
-- DC volts from the DevKit 3V3 pin to GND while the motor starts. It should stay steady. If it dips, your grounds share a thin wire with the motor current: move the motor-supply ground connection close to the MOSFET source.`,
+- DC volts across the motor terminals at 25, 50 and 75 %. You should see the reading rise with duty, though not exactly in proportion, because the motor generates its own voltage while it coasts.
+- DC volts from the DevKit 3V3 pin to GND while the motor starts. It should stay steady. If it dips, your grounds share a thin wire with the motor current. Move the motor-supply ground connection close to the MOSFET source.`,
         {
           t: 'exercise',
           prompt: `**Debugging exercise C.** To get finer speed control, someone changes the motor timer to 13 bits and keeps 20 kHz. The board now reboots in a loop, printing an LEDC error and then \`abort()\`. Explain, and give the largest resolution that works at 20 kHz from an 80 MHz clock.`,
           code: String.raw`.duty_resolution = LEDC_TIMER_13_BIT,
 .freq_hz         = 20000,`,
           hints: [
-            'How many counter steps must fit into one PWM period, and how many clock ticks does a period contain?',
-            'Apply f_pwm × 2ⁿ ≤ f_clock.',
+            'How many counter steps have to fit into one PWM period? And how many clock ticks does one period contain?',
+            'Apply the limit from the background section, f_pwm × 2ⁿ ≤ f_clock, with f_pwm = 20 000 and f_clock = 80 000 000.',
           ],
           answer: { type: 'number', value: 11, tol: 0, unit: 'bits' },
-          solution: `20 000 × 8192 = 163.84 MHz, which is more than the 80 MHz source clock: the counter cannot count 8192 steps in 50 µs. \`ledc_timer_config\` returns an error saying the requested frequency and resolution cannot be achieved, and \`ESP_ERROR_CHECK\` aborts. 80 000 000 / 20 000 = 4000 ticks per period, so 2¹¹ = 2048 fits and 2¹² does not: **11 bits** at most. For a motor, 10 bits (0.1 % steps) is already far finer than the mechanics can resolve.`,
+          solution: `Check the request against the limit first. 20 000 × 8192 = 163.84 MHz, which is more than the 80 MHz source clock. Put another way, the counter can't count 8192 steps in 50 µs.
+
+So \`ledc_timer_config\` returns an error saying the requested frequency and resolution can't be achieved, and \`ESP_ERROR_CHECK\` aborts. The board reboots, hits the same call, and aborts again. That's the loop.
+
+Now for what does work. One period contains 80 000 000 / 20 000 = 4000 ticks. 2¹¹ = 2048 fits and 2¹² doesn't, so the most you can have is **11 bits**.
+
+For a motor, you don't need even that. 10 bits (0.1 % steps) is already far finer than the mechanics can resolve.`,
         },
       ],
     },
     {
       title: 'See why the supply is separate and the diode is there',
       blocks: [
-        `Two reasoning exercises about faults you should **not** create on your bench.`,
+        `This step has two exercises that you work out by reasoning. They're about faults you should **not** create on your bench.`,
         {
           t: 'exercise',
           prompt: `**Debugging exercise D.** A learner has no battery holder and powers a 3 V motor from the DevKit's 3V3 pin "just to try". The MOSFET stage is otherwise correct. Each time the motor starts, the monitor shows a line containing \`Brownout detector was triggered\` and the boot log repeats. Explain the chain of cause and effect.`,
           hints: [
-            'What is the motor current at the instant it starts from rest, compared with running?',
-            'What supplies the 3.3 V rail on a DevKit, and how much current can it deliver?',
+            "How much current does the motor draw at the instant it starts from rest, compared with when it's running?",
+            'What supplies the 3.3 V rail on a DevKit? How much current can that part deliver, and what else depends on it?',
           ],
-          solution: `A stationary motor generates no back-EMF, so at start it draws its stall current, often several times its running current. The DevKit's 3.3 V rail comes from a small regulator fed by USB that also has to supply the ESP32 (check the regulator's datasheet for its limit). The motor's start-up surge pulls the rail down; the ESP32's brownout detector sees the supply fall below its threshold and resets the chip. Reset turns the PWM off, the rail recovers, the program starts, the motor starts, and the cycle repeats.
+          solution: `Follow the chain one link at a time.
 
-The fix is the separate motor supply with a bulk capacitor and a common ground. The brownout detector is doing its job; do not disable it.`,
+A spinning motor generates a voltage of its own, called **back-EMF**, that opposes the supply and limits the current. A stationary motor generates none. So at start it draws its stall current, which is often several times its running current.
+
+The DevKit's 3.3 V rail comes from a small regulator fed by USB, and that regulator also has to supply the ESP32. (Check the regulator's datasheet for its limit.) The motor's start-up surge pulls the rail down.
+
+The ESP32's brownout detector sees the supply fall below its threshold and resets the chip. Reset turns the PWM off, the rail recovers, the program starts, the motor starts, and the cycle repeats.
+
+The fix is the separate motor supply with a bulk capacitor and a common ground. The brownout detector is doing its job here, so don't disable it.`,
         },
         {
           t: 'widget',
           name: 'circuit-debug',
           props: { scenario: 'brownout' },
-          caption: 'The same fault in simulation, with meter probes.',
+          caption: 'Here is the same fault in simulation, with meter probes you can move around.',
         },
         {
           t: 'predict',
@@ -2425,7 +2445,7 @@ The fix is the separate motor supply with a bulk capacitor and a common ground. 
             {
               t: 'The drain voltage shoots far above the supply until something breaks down',
               ok: true,
-              why: "The winding's inductance keeps the 300 mA flowing. With the MOSFET off and no diode there is no path, so the voltage rises (V = L·di/dt) until the MOSFET avalanches. Repeated 20 000 times a second, that heats and eventually destroys it, and couples noise into everything nearby.",
+              why: "The winding's inductance keeps the 300 mA flowing. With the MOSFET off and no diode, the current has no path, so the voltage rises (V = L·di/dt) until the MOSFET avalanches, which means it breaks down and conducts anyway. Repeated 20 000 times a second, that heats the MOSFET and eventually destroys it, and it couples noise into everything nearby.",
             },
             {
               t: 'The current stops at once and the drain simply rests at the supply voltage',
@@ -2433,11 +2453,11 @@ The fix is the separate motor supply with a bulk capacitor and a common ground. 
             },
             {
               t: 'The drain is pulled far below ground, because the winding reverses its current',
-              why: 'The winding acts to keep current flowing in the same direction, into the drain node. That pushes the node up, not down.',
+              why: 'The winding acts to keep the current flowing in the same direction as before, into the drain node. Think about which way that pushes the voltage of the node.',
             },
           ],
           reveal:
-            'With D1 fitted, the drain rises only one diode drop above the supply, and the current circulates through the motor and diode. If you have an oscilloscope, look at the drain with D1 in place: you should see a square wave from near 0 V to slightly above the supply voltage.',
+            'With D1 fitted, the drain rises only one diode drop above the supply, and the current circulates through the motor and the diode. If you have an oscilloscope, look at the drain with D1 in place. You should see a square wave from near 0 V to slightly above the supply voltage.',
         },
       ],
     },
@@ -2448,92 +2468,104 @@ The fix is the separate motor supply with a bulk capacitor and a common ground. 
       lang: 'c',
       status: 'idf-built',
       code: P3_MOTOR,
-      caption: 'Version 4, annotated',
+      caption: 'Version 4 again, with a note on each part',
       explain: [
         {
           lines: at(P3_MOTOR, '#define PWM_MODE'),
-          md: 'Low-speed mode is available on every ESP32-family chip. In this mode register changes are latched by an explicit update, which the driver performs for you.',
+          md: 'Low-speed mode is available on every ESP32-family chip. In this mode, changes to the registers only take effect after an explicit update, and the driver does that update for you.',
         },
         {
           lines: at(P3_MOTOR, 'static void motor_set_percent', /^}$/),
-          md: "Converts a percentage to a compare value. `ledc_set_duty` writes it to the channel's duty register, where it has no effect yet; `ledc_update_duty` sets the duty-start bit and, in low-speed mode, the parameter-update bit, and the hardware loads the value at the next counter overflow, so every PWM period is complete.",
+          md: "This function converts a percentage into a compare value. It then uses the two calls you met in debugging exercise A.\n\n`ledc_set_duty` writes the value to the channel's duty register, where it has no effect yet. `ledc_update_duty` sets the duty-start bit and, in low-speed mode, the parameter-update bit. The hardware then loads the value at the next counter overflow, so every PWM period is complete.",
         },
         {
           lines: at(P3_MOTOR, 'const ledc_timer_config_t', 'ledc_timer_config(&timer_cfg)'),
-          md: "`ledc_timer_config` selects the source clock, computes the fractional divider that gives 20 kHz with a 1024-step counter (80 MHz / (20 000 × 1024) ≈ 3.9) and writes the timer's configuration register. `LEDC_AUTO_CLK` lets the driver pick a source clock that can reach the request.",
+          md: "`ledc_timer_config` does three things. It selects the source clock, it works out the fractional divider that gives 20 kHz with a 1024-step counter (80 MHz / (20 000 × 1024) ≈ 3.9), and it writes the timer's configuration register.\n\n`LEDC_AUTO_CLK` lets the driver pick a source clock that can reach what you asked for.",
         },
         {
           lines: at(P3_MOTOR, 'const ledc_channel_config_t', 'ledc_channel_config(&ch_cfg)'),
-          md: "`ledc_channel_config` binds channel 1 to timer 1, writes `hpoint` (the counter value at which the output goes high) and the initial duty, and routes the channel's output signal to GPIO23 through the GPIO matrix. From here on the pin is driven by the LEDC peripheral, not by `GPIO_OUT_REG`.",
+          md: "`ledc_channel_config` binds channel 1 to timer 1, and writes `hpoint` (the counter value at which the output goes high) and the initial duty. It also routes the channel's output signal to GPIO23 through the GPIO matrix.\n\nFrom here on, the LEDC peripheral drives the pin, and `GPIO_OUT_REG` no longer does.",
         },
         {
           lines: at(P3_MOTOR, '.duty       = 0'),
-          md: 'Starting at duty 0 matters: the motor must not jump when the channel is first connected to the pin.',
+          md: 'Starting at duty 0 matters. The motor must not jump when the channel is first connected to the pin.',
         },
         {
           lines: at(P3_MOTOR, 'soft start', /^ {8}}$/),
-          md: 'The soft start limits the start-up current surge. The 400 ms per step is slow enough to observe; a product would ramp in a few hundred milliseconds in total.',
+          md: 'The soft start limits the current surge at start-up. Each step lasts 400 ms, which is slow enough for you to watch. A product would ramp in a few hundred milliseconds in total.',
         },
       ],
     },
-    `**What changed on the pin.** In projects 1 and 2 the pad's output came from the GPIO output register. \`ledc_channel_config\` changed the GPIO matrix output selection for the pad to the LEDC channel's signal. If you later call \`gpio_set_level\` on that pin it has no effect until you route the pin back with \`gpio_config\` (or stop the channel).
+    `**What changed on the pin.** In projects 1 and 2 the pad's output came from the GPIO output register. \`ledc_channel_config\` changed the GPIO matrix output selection for the pad, so that it now takes the LEDC channel's signal.
 
-**Duty limits.** With n bits, the value 2ⁿ − 1 leaves the output low for one count per period (99.9 % at 10 bits). The ESP-IDF v6.1 header gives the valid range as 0 to 2ⁿ inclusive, so 2ⁿ is a true 100 %; the LEDC documentation adds that on some chips 2ⁿ must not be used when the timer runs at its *maximum* resolution, because the hardware duty counter overflows. Check that note for your target. For a motor the difference is irrelevant.`,
+That has a consequence you might trip over later. If you call \`gpio_set_level\` on that pin, nothing happens, until you route the pin back with \`gpio_config\` (or stop the channel).
+
+**The top of the duty range.** With n bits, the value 2ⁿ − 1 leaves the output low for one count per period (99.9 % at 10 bits). The ESP-IDF v6.1 header gives the valid range as 0 to 2ⁿ inclusive, so 2ⁿ is a true 100 %.
+
+There's a caveat. The LEDC documentation adds that on some chips 2ⁿ must not be used when the timer runs at its *maximum* resolution, because the hardware duty counter overflows. Check that note for your target. For a motor the difference doesn't matter.`,
   ],
   testing: [
-    `| Check | How | You should see |
+    `Work through these checks in order. Each one says how to make the observation and what you should see.
+
+| Check | How | You should see |
 |---|---|---|
-| LED duty | DC volts GPIO18–GND at 25/50/75 % | about 0.8 / 1.65 / 2.5 V |
+| LED duty | DC volts from GPIO18 to GND at 25/50/75 % | about 0.8 / 1.65 / 2.5 V |
 | PWM frequency | Multimeter Hz range, or logic analyser, on GPIO18 | 5.00 kHz |
 | Gate held off | Motor supply on, ESP32 held in reset (press and hold EN) | motor stationary |
-| MOSFET fully on | DC volts drain–source, gate at 3.3 V, motor running | well under 0.2 V |
+| MOSFET fully on | DC volts from drain to source, gate at 3.3 V, motor running | well under 0.2 V |
 | Motor PWM | Logic analyser on GPIO23, 1 MHz sampling or more | 50 µs period; high time = duty × 50 µs |
 | Motor ramp | Watch and listen | smooth rise in speed, no audible whine at 20 kHz |
-| Rail integrity | DC volts 3V3–GND while the motor starts | no dip; no brownout resets in the log |
+| Rail integrity | DC volts from 3V3 to GND while the motor starts | no dip; no brownout resets in the log |
 | Thermal | Finger on Q1 and D1 after 2 minutes at 50 % | warm at most. Hot means the wrong MOSFET, a reversed or slow diode, or a stalled motor |
 
-**Frequency experiment.** Change \`MOTOR_FREQ_HZ\` to 1000 and re-flash. You should hear the motor whine at 1 kHz. That is the reason for 20 kHz. Put it back.
+**A frequency experiment.** Change \`MOTOR_FREQ_HZ\` to 1000 and re-flash. You should hear the motor whine at 1 kHz. That whine is the reason we chose 20 kHz. Put the value back afterwards.
 
-**With a logic analyser on GPIO23:** at the 50 % step you should measure 25 µs high and 25 µs low. Never connect a logic analyser input to the MOSFET drain or the motor terminals: they exceed logic levels.`,
+**If you have a logic analyser, put it on GPIO23.** At the 50 % step you should measure 25 µs high and 25 µs low. Never connect a logic analyser input to the MOSFET drain or the motor terminals, because the voltages there exceed logic levels.`,
     {
       t: 'callout',
       kind: 'hw',
-      md: `A multimeter's Hz range and a cheap logic analyser both lose accuracy near their limits. A 24 MHz analyser samples every 42 ns, which is under 0.1 % of a 50 µs period per edge: adequate. The meter's DC reading of a PWM signal is trustworthy only if the meter averages properly at that frequency; cross-check one point with the analyser.`,
+      md: `How far can you trust these instruments? A multimeter's Hz range and a cheap logic analyser both lose accuracy near their limits.
+
+A 24 MHz analyser samples every 42 ns. Per edge, that's under 0.1 % of a 50 µs period, which is adequate.
+
+The meter's DC reading of a PWM signal can be trusted only if the meter averages properly at that frequency. Cross-check one point with the analyser.`,
     },
   ],
   troubleshooting: [
     {
-      symptom: 'ESP32 resets or logs a brownout when the motor starts',
+      symptom: 'The ESP32 resets or logs a brownout when the motor starts',
       cause:
-        'Motor current is drawn from the DevKit rail, or the motor supply shares a thin ground wire with the logic.',
-      fix: 'Separate motor supply; bulk capacitor at the motor stage; join the grounds at one point near the MOSFET source.',
+        'The motor current is being drawn from the DevKit rail, or the motor supply shares a thin ground wire with the logic.',
+      fix: 'Give the motor a separate supply, put a bulk capacitor at the motor stage, and join the grounds at one point near the MOSFET source.',
     },
     {
-      symptom: 'Motor never runs; gate measures 3.3 V relative to DevKit GND',
-      cause: 'No common ground, or drain and source swapped (pinout read from the wrong datasheet).',
-      fix: 'Continuity-check motor-supply negative to DevKit GND. Re-read the MOSFET pinout for your exact part and package.',
-    },
-    {
-      symptom: 'Motor runs at power-up or when the ESP32 is in reset',
-      cause: 'Gate pull-down missing, or on the wrong side of R1 so it is not connected to the gate.',
-      fix: 'Fit 10–100 kΩ from the gate itself to ground.',
-    },
-    {
-      symptom: 'Motor runs weakly and the MOSFET gets hot',
+      symptom: 'The motor never runs, and the gate measures 3.3 V relative to DevKit GND',
       cause:
-        'MOSFET is not fully on at V_GS = 3.3 V (not a true logic-level part), so it drops volts and dissipates power.',
-      fix: 'Measure V_DS while on. Use a part whose R_DS(on) is specified at V_GS = 2.5 V.',
+        'There is no common ground, or the drain and source are swapped (the pinout was read from the wrong datasheet).',
+      fix: 'Check for continuity from motor-supply negative to DevKit GND. Then re-read the MOSFET pinout for your exact part and package.',
     },
     {
-      symptom: 'Motor runs at full speed regardless of duty; the diode gets hot',
+      symptom: 'The motor runs at power-up, or while the ESP32 is in reset',
       cause:
-        'Flyback diode fitted backwards: it conducts from supply to drain and bypasses nothing, or shorts the supply through the MOSFET when on.',
-      fix: 'Disconnect power at once. Striped (cathode) end to motor supply +.',
+        "The gate pull-down is missing, or it's on the wrong side of R1 and so isn't connected to the gate.",
+      fix: 'Fit 10 to 100 kΩ from the gate itself to ground.',
     },
     {
-      symptom: 'Reboot loop with an LEDC error about frequency and resolution',
-      cause: 'Requested f × 2ⁿ exceeds the source clock.',
-      fix: 'Lower the resolution or the frequency so that f × 2ⁿ ≤ f_clock.',
+      symptom: 'The motor runs weakly and the MOSFET gets hot',
+      cause:
+        "The MOSFET isn't fully on at V_GS = 3.3 V (it isn't a true logic-level part), so it drops volts and dissipates power.",
+      fix: "Measure V_DS while it's on. Use a part whose R_DS(on) is specified at V_GS = 2.5 V.",
+    },
+    {
+      symptom: 'The motor runs at full speed whatever the duty, and the diode gets hot',
+      cause:
+        'The flyback diode is fitted backwards. It conducts from supply to drain and bypasses nothing, or it shorts the supply through the MOSFET when the MOSFET is on.',
+      fix: 'Disconnect power at once. The striped (cathode) end goes to motor supply +.',
+    },
+    {
+      symptom: 'A reboot loop with an LEDC error about frequency and resolution',
+      cause: 'You asked for an f × 2ⁿ that is more than the source clock.',
+      fix: 'Lower the resolution or the frequency until f × 2ⁿ ≤ f_clock.',
     },
     {
       symptom: 'Duty changes in code have no effect',

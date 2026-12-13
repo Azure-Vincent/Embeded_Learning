@@ -4,15 +4,16 @@ const lab: Lab = {
   title: 'Capstone 1: a smart embedded device',
   kind: 'Capstone',
   minutes: 600,
-  summary: 'Specify, budget, build and test one ESP32 device that combines sensors, GPIO, a bus and a display.',
+  summary:
+    'You specify, budget, build and test one ESP32 device that combines sensors, GPIO, a bus and a display on a single chip.',
   skills: ['cap-method', 'cap-blockdiagram', 'cap-integrate'],
   requires: ['esp32', 'protocols'],
   objectives: [
-    'Turn a one-paragraph brief into a numbered, testable requirements list.',
-    'Produce a block diagram, a pin budget and a task/timing budget before writing application code.',
+    'Turn a one-paragraph brief into a numbered list of requirements that can each be tested.',
+    'Produce a block diagram, a pin budget and a task/timing budget before you write any application code.',
     'Integrate at least one I2C or SPI sensor, one analogue input, buttons, an output actuator and a display on one ESP32.',
-    'Structure the firmware as tasks that communicate through queues rather than shared globals.',
-    'Run a written test plan and record a pass or fail against every requirement.',
+    'Structure the firmware as tasks that pass data to each other through queues, with no shared globals.',
+    'Run a written test plan and record a pass or a fail against every requirement.',
   ],
   hardware: [
     'An ESP32 development board you own (original ESP32, ESP32-S3 or ESP32-C3; the pin rules below differ between them)',
@@ -29,22 +30,31 @@ const lab: Lab = {
     'Without a board: the Workbench widgets for the design work; the build and test milestones then stay open until you have hardware',
   ],
   background: [
-    `Every part of this device is something you have built alone in the ESP32 projects. What is new is that they must share one chip: one set of pins, one 3.3 V rail, one scheduler, one heap. Integration problems are rarely about any single driver. They are about the resources between drivers.
+    `You've already built every part of this device on its own in the ESP32 projects. What's new is that the parts now have to share one chip: one set of pins, one 3.3 V rail, one scheduler, one heap.
 
-The brief: **build a device that senses its surroundings, shows what it senses, reacts to it, and lets a person configure it with buttons.** A thermostat, a plant monitor, a light-level alarm and a bench power monitor all fit. Choose one and make it specific.`,
+That sharing is where integration goes wrong. The problem is rarely inside any single driver. It's in the resources that sit between drivers.
+
+Here is the brief: **build a device that senses its surroundings, shows what it senses, reacts to it, and lets a person configure it with buttons.** A thermostat, a plant monitor, a light-level alarm and a bench power monitor all fit. Choose one and make it specific.`,
     {
       t: 'callout',
       kind: 'why',
-      md: 'The brief is vague on purpose. Deciding what the device is, and what "works" means for it, is the first graded deliverable.',
+      md: `The brief is vague on purpose. Deciding what the device is, and what "works" means for it, is your first graded deliverable.`,
     },
     `### Pin rules you must design around
 
-On the **original ESP32**: GPIO34–39 are input-only and have no software pull-ups or pull-downs; GPIO0, 2, 5, 12 and 15 are strapping pins sampled at reset; GPIO6–11 are normally wired to the module's SPI flash; and ADC2 pins cannot be used while Wi-Fi is in use, so put analogue inputs on ADC1. The S3 and C3 have different pin maps and strapping pins: look up the GPIO page of the ESP-IDF documentation for *your* chip and the pinout of *your* board before assigning anything.`,
+Not every pin can do every job, so you need the restrictions in front of you before you assign anything. On the **original ESP32** there are four to design around:
+
+- GPIO34 to GPIO39 are input-only and have no software pull-ups or pull-downs.
+- GPIO0, 2, 5, 12 and 15 are **strapping pins**: the chip samples their levels at reset to decide how to boot.
+- GPIO6 to GPIO11 are normally wired to the module's SPI flash.
+- ADC2 pins cannot be used while Wi-Fi is in use, so put analogue inputs on ADC1.
+
+The S3 and C3 have different pin maps and different strapping pins. Before assigning anything, look up the GPIO page of the ESP-IDF documentation for *your* chip and the pinout of *your* board.`,
     {
       t: 'widget',
       name: 'platform-compare',
       caption:
-        'Use this to justify your platform choice in the report: which of its properties does your device actually need?',
+        'Use this to justify your platform choice in the report. The question to answer is which of its properties your device actually needs.',
     },
   ],
   diagram: [
@@ -59,7 +69,8 @@ On the **original ESP32**: GPIO34–39 are input-only and have no software pull-
                 |                                   |-----> UART0: log / test console
                 +-----------------------------------+
                    3V3 and GND common to everything`,
-      caption: 'Reference block diagram. Redraw it for your device with real part names and bus addresses.',
+      caption:
+        'A reference block diagram to start from. Redraw it for your own device, with real part names and bus addresses.',
     },
     {
       t: 'ascii',
@@ -76,7 +87,8 @@ Button B      ?     in         GPIO + IRQ    pull-up available on this pin?
 LED 1         ?     out        GPIO          not input-only
 Actuator      ?     out        LEDC channel  level at reset is safe for the load
 Console TX/RX board default    UART0         left free`,
-      caption: 'A pin is only assigned when the last column has been checked in the documentation for your chip.',
+      caption:
+        'Treat a pin as assigned only once you have checked its last column against the documentation for your chip.',
     },
     {
       t: 'ascii',
@@ -84,28 +96,38 @@ Console TX/RX board default    UART0         left free`,
  sensor_task --(reading)--> [queue] --> control_task --(state)--> [queue] --> display_task
  button ISR --(event)----> [queue] ------^                    actuator <-----'
 `,
-      caption: "One reasonable task structure. Data flows through queues; no task reads another task's variables.",
+      caption: `One reasonable task structure. All data flows through queues, and no task reads another task's variables.`,
     },
   ],
   steps: [
     {
       title: 'Milestone 0: requirements',
-      md: `Write 6–10 numbered functional requirements with a number or a yes/no observation in each, and next to each the test that decides it. Include at least one timing requirement (how stale may the display be, how fast must a button respond) and one fault requirement (what the device does when the sensor is unplugged). Have someone else read the list: if they cannot tell how to test an item, rewrite it.`,
+      md: `Start on paper. Write 6 to 10 numbered functional requirements. Each one needs a number or a yes/no observation in it, and next to each you write the test that decides it.
+
+Include at least one timing requirement (how stale may the display be, how fast must a button respond) and at least one fault requirement (what the device does when the sensor is unplugged).
+
+Then have someone else read the list. If they can't tell how to test an item, rewrite it.`,
     },
     {
       title: 'Milestone 1: block diagram and budgets',
-      md: `Redraw the block diagram for your parts. Fill in the pin budget. Add a power budget: sum the worst-case current of every part on the 3.3 V rail from their datasheets and compare it with what your board's regulator can supply (check the regulator's datasheet). Add a task table: name, period or trigger, priority, what it blocks on, deadline.`,
+      md: `Now decide where everything goes. Redraw the block diagram for your parts, and fill in the pin budget.
+
+Add a power budget. Take the worst-case current of every part on the 3.3 V rail from its datasheet, add them up, and compare the total with what your board's regulator can supply (check the regulator's datasheet for that figure).
+
+Add a task table as well. For each task give its name, its period or trigger, its priority, what it blocks on, and its deadline.`,
     },
     {
       title: 'Milestone 2: prove the riskiest link first',
-      md: `Decide which single connection you are least sure of — usually sensor and display sharing a bus — and prove it with the smallest possible program. If both are on I2C, confirm their addresses differ and that a bus scan finds both.`,
+      md: `Which single connection are you least sure of? It's usually the sensor and the display sharing a bus. Whichever it is, prove it now with the smallest possible program, before anything else depends on it.
+
+If both parts are on I2C, confirm that their addresses differ and that a bus scan finds both.`,
       blocks: [
         {
           t: 'widget',
           name: 'i2c-visualizer',
           props: { device: 'scan' },
           caption:
-            'Simulation: what a bus scan looks like on the wire, including the missing pull-up fault you are most likely to meet.',
+            'This is a simulation. It shows what a bus scan looks like on the wire, including the missing pull-up fault, which is the one you are most likely to meet.',
         },
       ],
     },

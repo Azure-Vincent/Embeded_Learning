@@ -257,11 +257,11 @@ To find the X in each one, look for the adversaries. The paragraph contains thre
         },
         {
           t: `Because the compiler and static analysis tools can then check them automatically at build time.`,
-          why: 'No compiler checks requirements; they are about system behaviour, verified by tests and observation, not by the build.',
+          why: `No compiler checks requirements. They describe how the system behaves, and you verify that with tests and observation. The build can't do it for you.`,
         },
         {
           t: `Because a testable list replaces the design documentation, so none needs writing later.`,
-          why: 'It does the opposite — testable requirements become your documentation and test plan; they add rigour, they do not remove work.',
+          why: `It works the other way round. Testable requirements become your documentation and your test plan. They add rigour, and they don't remove any work.`,
         },
       ],
     },
@@ -271,20 +271,20 @@ To find the X in each one, look for the adversaries. The paragraph contains thre
       choices: [
         {
           t: `The riskiest unknowns stay unanswered until the end, when a failure is hardest to localise among everything built.`,
-          why: 'Correct: milestones exist to retire risk early and keep each failure small and bisectable; a single big-bang integration hides which of many changes broke it.',
+          why: `Correct. Milestones exist to retire risk early and to keep each failure small enough to bisect. When everything is integrated in one go, you can't tell which of many changes broke it.`,
           ok: true,
         },
         {
           t: `Powering every peripheral from the first day draws more current than the regulator was budgeted for.`,
-          why: `A power budget is a real concern, but it is the same whichever order you build in.`,
+          why: `A power budget is a real concern, but it comes out the same whichever order you build in, so it isn't an argument about build order.`,
         },
         {
           t: `A large program written in one go takes far longer to compile than the same code built up in stages.`,
-          why: 'Program size is not the issue; toolchains build far larger applications. The problem is debuggability and unretired risk.',
+          why: `Program size isn't the issue here, because toolchains build far larger applications than this. The problem with the plan is how hard it is to debug and how much risk is left unretired.`,
         },
         {
           t: `Writing the whole application first makes it likely to overflow the flash before anything can be tested.`,
-          why: 'Flash budget is a separate concern and not what the milestone approach is about; the point is localising failures and front-loading uncertainty.',
+          why: `The flash budget is a separate concern, and it isn't what the milestone approach is about. Milestones are there to localise failures and to deal with the uncertain parts first.`,
         },
       ],
     },
@@ -294,20 +294,20 @@ To find the X in each one, look for the adversaries. The paragraph contains thre
       choices: [
         {
           t: `The device encrypts and authenticates every stored record with AES-GCM under a per-device key.`,
-          why: 'That is a chosen mechanism. A mechanism can be present and still misused; a requirement states the attacker outcome to forbid, not the primitive.',
+          why: `That's a mechanism someone chose. A mechanism can be present and still be misused. A requirement states the attacker outcome you want to forbid, and leaves the choice of primitive to the design.`,
         },
         {
           t: `An attacker who can write the config region cannot cause an unauthorised unlock.`,
-          why: 'Correct: it names the attacker capability (write config) and the forbidden outcome (unauthorised unlock), so it is testable and it drives the design toward integrity-protected config.',
+          why: `Correct. It names the attacker capability (write config) and the forbidden outcome (unauthorised unlock), so you can test it, and it pushes the design toward integrity-protected config.`,
           ok: true,
         },
         {
           t: `The device must be tamper-proof against every attacker with physical access.`,
-          why: 'Nothing is tamper-proof, and "tamper-proof" names no capability or outcome, so no test can decide it. It is a wish, not a requirement.',
+          why: `Nothing is tamper-proof. And "tamper-proof" names no capability and no outcome, so no test can decide it. That makes it a wish.`,
         },
         {
           t: `The firmware must follow secure-coding best practices and pass review.`,
-          why: 'This is unmeasurable and names no adversary. A security requirement must say what a specific attacker must not be able to achieve.',
+          why: `You can't measure this, and it names no adversary. A security requirement has to say what a specific attacker must not be able to achieve.`,
         },
       ],
     },
@@ -317,20 +317,20 @@ To find the X in each one, look for the adversaries. The paragraph contains thre
       choices: [
         {
           t: `Because it is how anyone else can check your claims and reproduce the result without you present.`,
-          why: 'Correct: an undocumented working demo is an unverifiable claim; the write-up is what makes the result checkable and, in competition, scored.',
+          why: `Correct. A working demo with no documentation is a claim nobody can verify. The write-up is what lets someone check the result, and in a competition it's also what gets scored.`,
           ok: true,
         },
         {
           t: `Because a documented design is exempt from the attack phase of a competition.`,
-          why: `Nothing exempts a design from being tested or attacked. The write-up exists so that claims can be checked, not so that checking can be skipped.`,
+          why: `Nothing exempts a design from being tested or attacked. The write-up is there so that your claims can be checked. It doesn't let anyone skip the checking.`,
         },
         {
           t: `Because graders score only the written report and never examine the device itself.`,
-          why: 'Graders may well examine the device, but that is not why you document; you document so the design and evidence are inspectable independently of a one-off demo.',
+          why: `Graders may well examine the device, and in any case that isn't the reason to document. You document so that the design and the evidence can be inspected without depending on a one-off demo.`,
         },
         {
           t: `Because the build system needs the design document in order to generate the release image.`,
-          why: 'The toolchain neither requires nor reads your documentation; the reason is verification and communication.',
+          why: `The toolchain doesn't need your documentation and never reads it. The reason to write it is verification and communication.`,
         },
       ],
     },
@@ -340,20 +340,20 @@ To find the X in each one, look for the adversaries. The paragraph contains thre
       choices: [
         {
           t: `Record FR-2 as failing, and find out what was different about the slow run.`,
-          why: `Correct: "never" is failed by one counter-example. The slow run is the most informative result you have; it usually points at a blocked task or a shared bus.`,
+          why: `Correct. One counter-example is enough to fail "never". The slow run is also the most informative result you have, and it usually points at a blocked task or a shared bus.`,
           ok: true,
         },
         {
           t: `Record FR-2 as passing, because the average of the ten runs is about 0.6 s, well inside the limit.`,
-          why: `The requirement bounds the worst case, and an average hides exactly the run that broke it. A user who meets the 2.3 s case sees a stale display.`,
+          why: `The requirement puts a bound on the worst case, and an average hides exactly the run that broke it. A user who hits the 2.3 s case sees a stale display, whatever the average says.`,
         },
         {
           t: `Reword FR-2 as "usually within 1 s", so that the requirement matches what the device does.`,
-          why: `That is writing the requirement to fit the build. A requirement may change, but for a reason that comes from what the device is for, and "usually" is no longer something a test can fail.`,
+          why: `That's writing the requirement to fit the build. A requirement can change, but the reason has to come from what the device is for. And once it says "usually", no test can fail it any more.`,
         },
         {
           t: `Repeat the test until ten runs in a row pass, and record that set as the evidence.`,
-          why: `Selecting the runs you like is not a test. The failing run happened, and nothing has changed in the device to stop it happening again.`,
+          why: `Picking the runs you like isn't a test. The failing run happened, and nothing in the device has changed to stop it happening again.`,
         },
       ],
     },
@@ -363,70 +363,66 @@ To find the X in each one, look for the adversaries. The paragraph contains thre
 const glossary: GlossaryTerm[] = [
   {
     term: 'Functional requirement',
-    def: 'A testable statement of what the system must *do* (e.g. "reports a reading at least once per minute"). Distinguished from a security requirement, which states what an attacker must *not* be able to do.',
+    def: `A testable statement of what the system must *do*, for example "reports a reading at least once per minute". Compare it with a security requirement, which states what an attacker must *not* be able to do.`,
   },
   {
     term: 'Security requirement',
-    def: 'A testable statement of the form "an attacker who can *X* cannot achieve *Y*". It names an adversary capability and a forbidden outcome, so a test can try *X* and check that *Y* did not happen.',
+    def: `A testable statement of the form "an attacker who can *X* cannot achieve *Y*". It names something the adversary is able to do and an outcome that must not follow, so a test can try *X* and check that *Y* didn't happen.`,
   },
   {
     term: 'Pin budget',
-    def: 'A written assignment of every signal to a physical pin, checked against the pins the chosen pins can actually be (input-only pins, strapping pins, bus-dedicated pins) before any wiring.',
+    def: `A written list that assigns every signal to a physical pin. Before you wire anything, you check each choice against what that pin can actually be used for (input-only pins, strapping pins, bus-dedicated pins).`,
   },
   {
     term: 'Test plan',
-    def: 'A table with one row per requirement: the procedure a tester follows and the observation that counts as a pass. Written before the build, so that an untestable requirement or an unobservable design is found on paper.',
+    def: `A table with one row per requirement, giving the procedure a tester follows and the observation that counts as a pass. You write it before the build, so that a requirement you can't test, or a design you can't observe, is found while it's still on paper.`,
   },
   {
     term: 'Milestone',
-    def: 'A thin, runnable vertical slice of the project that retires one risk and can be demonstrated on its own. Projects grow as a sequence of milestones rather than one final integration.',
+    def: `A thin vertical slice of the project that actually runs, retires one risk and can be demonstrated on its own. A project grows as a sequence of milestones, so there is never one big integration at the end.`,
   },
   {
     term: 'Threat model',
-    def: 'A structured list of assets, the adversaries who want them, the entry points they can reach, the threats at each point, and the mitigation for each threat. It turns a security brief into a list of security requirements.',
+    def: `A structured list of the assets you're protecting, the adversaries who want them, the entry points those adversaries can reach, the threats at each entry point, and the mitigation for each threat. You use it to turn a security brief into a list of security requirements.`,
   },
   {
     term: 'Interoperability test',
-    def: 'A test that confirms two independent implementations of the same protocol actually talk to each other, including under faults (dropped bytes, bit errors, resets), rather than only confirming that one implementation talks to itself.',
+    def: `A test that confirms two independent implementations of the same protocol really do talk to each other, including when things go wrong (dropped bytes, bit errors, resets). It tells you more than a test in which one implementation talks to itself, because both ends of that test share the same mistakes.`,
   },
   {
     term: 'Deadline adherence',
-    def: 'In a real-time system, the fraction of task activations that complete before their deadline. Measured, not assumed; a missed deadline is a correctness failure, not just slowness.',
+    def: `In a real-time system, the fraction of task activations that finish before their deadline. You measure it; you don't assume it. A missed deadline counts as a correctness failure, which is more serious than the system being slow.`,
   },
   {
     term: 'Attack surface',
-    def: 'The complete set of inputs and interfaces through which an adversary can influence a device: every bus, every parsed message, every pin, every stored secret, every debug port. Mapping it is the first step of both defending and analysing a device.',
+    def: `The complete set of inputs and interfaces through which an adversary can influence a device: every bus, every parsed message, every pin, every stored secret, every debug port. Mapping it is the first thing you do whether you're defending a device or analysing one.`,
   },
 ];
 
 const troubleshooting: TroubleshootingEntry[] = [
   {
-    symptom: 'Two peripherals work alone but not together once integrated.',
+    symptom: 'Two peripherals each work alone, but stop working once you integrate them.',
     area: 'Integration',
-    causes:
-      'A shared resource neither one owns exclusively: the same pin assigned twice, two drivers claiming one bus or DMA channel, a strapping pin repurposed, or an ISR from one peripheral starving the other. Almost always a budget that was never written down.',
-    fix: 'Go back to the pin and resource budget and list, on paper, every pin, bus, DMA channel, timer and interrupt each peripheral uses. Find the collision. Re-run the two-peripheral milestone (just those two, nothing else) to confirm the fix before re-adding the rest.',
+    causes: `The two are sharing a resource that neither owns exclusively. Look for the same pin assigned twice, two drivers claiming one bus or DMA channel, a strapping pin that's been repurposed, or an ISR from one peripheral starving the other. It's almost always a budget that was never written down.`,
+    fix: `Go back to the pin and resource budget. On paper, list every pin, bus, DMA channel, timer and interrupt each peripheral uses, and find the collision. Then re-run the two-peripheral milestone (those two only, nothing else) to confirm the fix before you add the rest back.`,
   },
   {
-    symptom: 'The demo works every time you run it, but a grader or teammate hits a failure in minutes.',
+    symptom: 'The demo works every time you run it, but a grader or teammate finds a failure within minutes.',
     area: 'Method',
-    causes:
-      'You tested only the happy path you built toward. The untested inputs — an unexpected message, a dropped link, a held button, a boundary value — were never exercised, so the first adversarial or edge input finds them.',
-    fix: 'Write the test plan from the requirements, not from the demo. Include edge and adversarial inputs for every requirement. A requirement with no failing test is a requirement you have not actually met.',
+    causes: `You tested only the happy path you built toward. The inputs you didn't test (an unexpected message, a dropped link, a held button, a boundary value) were never exercised, so the first adversarial or edge input finds them for you.`,
+    fix: `Write the test plan from the requirements, not from the demo. Include edge and adversarial inputs for every requirement. If a requirement has no test that could fail it, you haven't actually met that requirement.`,
   },
   {
-    symptom: 'The project is "almost done" for days and never finishes.',
+    symptom: 'The project has been "almost done" for days and never finishes.',
     area: 'Method',
-    causes:
-      'Motion without a definition of done. With no testable requirement list, every change feels like progress and none of them closes anything out.',
-    fix: 'Write the numbered requirement list and, next to each, its test and current pass/fail. "Done" is every requirement passing its test. Work the failing ones in risk order; stop polishing the ones that already pass.',
+    causes: `You're moving, but you have no definition of done. Without a testable requirement list, every change feels like progress and none of them closes anything out.`,
+    fix: `Write the numbered requirement list and, next to each requirement, its test and whether it currently passes or fails. "Done" means every requirement passes its test. Work on the failing ones in order of risk, and stop polishing the ones that already pass.`,
   },
   {
-    symptom: 'You cannot tell whether a security control actually works.',
+    symptom: `You can't tell whether a security control actually works.`,
     area: 'Security',
-    causes:
-      'The control was implemented but never attacked. Code that calls a verify function is not evidence that verification rejects a forged input; it may always return true.',
-    fix: 'For each security control, write the negative test: supply the exact input the control is meant to reject (a tampered image, a replayed message, a corrupted record) and confirm the device refuses it. A control with no passing negative test is unverified.',
+    causes: `The control was implemented but never attacked. Code that calls a verify function doesn't show that verification rejects a forged input. For all you know, the function always returns true.`,
+    fix: `For each security control, write the negative test. Supply the exact input the control is meant to reject (a tampered image, a replayed message, a corrupted record) and confirm that the device refuses it. Until a control has a passing negative test, treat it as unverified.`,
   },
 ];
 
@@ -435,37 +431,37 @@ const refs: Reference[] = [
     org: 'MITRE',
     title: 'eCTF reference designs (mitre-cyber-academy, 2016–2025)',
     url: 'https://github.com/mitre-cyber-academy',
-    note: 'Public insecure example designs; the shape these capstones are modelled on. Not official challenge material.',
+    note: 'Public insecure example designs. These are the shape the capstones are modelled on. They are not official challenge material.',
   },
   {
     org: 'MITRE',
     title: 'eCTF 2026 insecure example (ectfmitre)',
     url: 'https://github.com/ectfmitre/2026-ectf-insecure-example',
-    note: 'The 2026 HSM reference design (TI MSPM0L2228).',
+    note: 'The 2026 HSM reference design, which runs on the TI MSPM0L2228.',
   },
   {
     org: 'MITRE',
     title: 'eCTF rules site (2026 current; 2024 and 2025 archived)',
     url: 'https://rules.ectf.mitre.org/',
-    note: 'The official functional and security requirements, board and bootloader instructions for each of those years. The 2026 board is the custom MSP-LITO-L2228 (not sold); the LP-MSPM0L2228 LaunchPad is described as largely interchangeable.',
+    note: 'Where to find the official functional and security requirements, and the board and bootloader instructions, for each of those years. The 2026 board is the custom MSP-LITO-L2228, which is not sold. The LP-MSPM0L2228 LaunchPad is described as largely interchangeable with it.',
   },
   {
     org: 'Espressif',
     title: 'ESP-IDF (programming guide sources under docs/en)',
     url: 'https://github.com/espressif/esp-idf',
-    note: 'The SDK the board-based capstones target; check the version tag you install.',
+    note: 'The SDK that the board-based capstones are written against. Check the version tag you install.',
   },
   {
     org: 'FreeRTOS',
     title: 'FreeRTOS-Kernel',
     url: 'https://github.com/FreeRTOS/FreeRTOS-Kernel',
-    note: 'Kernel source for queues, semaphores, timers and the stack high-water-mark API used in capstone 3.',
+    note: 'The kernel source for the queues, semaphores, timers and stack high-water-mark API that you use in capstone 3.',
   },
   {
     org: 'NSA',
     title: 'Ghidra',
     url: 'https://github.com/NationalSecurityAgency/ghidra',
-    note: 'Open-source reverse-engineering suite; the real-tool analogue of capstone 5.',
+    note: 'An open-source reverse-engineering suite. It is the real tool that corresponds to what you do in capstone 5.',
   },
 ];
 

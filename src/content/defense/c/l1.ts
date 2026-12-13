@@ -19,7 +19,7 @@ export default {
   title: 'Security of wired buses: UART, SPI, I2C, CAN and USB',
   minutes: 55,
   summary:
-    "You met these buses in the Protocols section. Here we go back over them as attack surface: what can someone on the wire observe, inject and impersonate, and which links need authentication?",
+    'You met these buses in the Protocols section. Here we go back over them as attack surface: what can someone on the wire observe, inject and impersonate, and which links need authentication?',
   skills: ['def-c-bus-threats', 'def-c-can-auth', 'def-c-usb-restrict'],
   blocks: [
     `## Why wired buses need a security review
@@ -91,7 +91,7 @@ The fix is the challenge-response idea from the Replay lesson. The answer must b
    An interposer answers 0x01                An interposer without K cannot
    for every question.                       produce a tag for a new N.`,
       caption:
-        'The same I2C exchange drawn twice. The version on the right isn\'t free: the MCU has to hold a key (or a public key) that lets it verify the answer, and that is a key-management cost.',
+        "The same I2C exchange drawn twice. The version on the right isn't free: the MCU has to hold a key (or a public key) that lets it verify the answer, and that is a key-management cost.",
     },
     `### CAN: three consequences of having no sender
 
@@ -312,7 +312,7 @@ The MCU, fuel gauge, flash and secure element are separate chips on one board in
       hints: [
         'Start by drawing the tamper boundary. Is the plastic housing one? And what sits inside each chip?',
         'Go through the links one at a time and ask what crosses each: a secret, a decision, code, a control input, or status. The table in this lesson then tells you what that kind of content needs.',
-        "Link 3 looks protected because it involves a secure element. Ask what exactly crosses the bus, and who verifies it. Then ask who is allowed to send the element a request.",
+        'Link 3 looks protected because it involves a secure element. Ask what exactly crosses the bus, and who verifies it. Then ask who is allowed to send the element a request.',
       ],
       solution: `Start with the boundary. The housing is not a tamper boundary; each chip package is. So all six links are outside it, and what matters is what each one carries.
 

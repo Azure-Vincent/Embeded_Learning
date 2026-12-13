@@ -77,10 +77,10 @@ const storage: Lab = {
   skills: ['ectf-sc-review-reference', 'ectf-sc-secure-storage', 'ectf-sc-evidence'],
   requires: ['embedded-c', 'firmware-eng', 'security'],
   objectives: [
-    'Review a small reference design against six numbered security requirements and write findings.',
-    'Design PIN authentication with an attempt limit that survives reset and loss of power.',
-    'Remove every path by which the secret leaves the device other than the authenticated one.',
-    'Demonstrate each security requirement with at least one negative test.',
+    `Review a small reference design against six numbered security requirements, and write up what you find as findings.`,
+    `Design PIN authentication with an attempt limit that still holds after a reset or a loss of power.`,
+    `Remove every path by which the secret can leave the device, other than the authenticated one.`,
+    `Show that each security requirement holds, using at least one negative test for each.`,
   ],
   hardware: [
     'None required: the scenario can be completed in the app and with a C compiler on a PC.',
@@ -114,12 +114,18 @@ const storage: Lab = {
     SCENARIO_NOTE,
     `## The system
 
-Strongbox is the smallest system that still has a real security problem: one device, one interface, one secret. The adversary has the device on their desk. They can type anything at the serial console, reset the device, remove power at any moment, measure how long responses take, and read the firmware update file. Whether they can also read the microcontroller's flash directly is an assumption you must write down for S3, because it changes what is achievable.
+Strongbox is the smallest system that still has a real security problem: one device, one interface, one secret.
+
+Start with who you're defending against. The adversary has the device on their desk. They can type anything at the serial console, reset the device, remove power at any moment, measure how long responses take, and read the firmware update file.
+
+One capability is left open on purpose: can they also read the microcontroller's flash directly? That's an assumption you must write down for S3, because it changes what is achievable.
 
 ${METHOD}`,
     `## Interface specification
 
-The console is 115200 baud, 8N1, ASCII. A command is one line ended by \`\\n\` (a \`\\r\` before it is ignored) and is at most **15 characters** long, not counting the line ending. The device sends exactly one response line per command line.
+This is the contract your device has to meet, and the one the tests check.
+
+The console is 115200 baud, 8N1, ASCII. A command is one line ended by \`\\n\` (a \`\\r\` before it is ignored). It's at most **15 characters** long, not counting the line ending. The device sends exactly one response line for each command line.
 
 | Command | Response | Rules |
 |---|---|---|
@@ -129,10 +135,19 @@ The console is 115200 baud, 8N1, ASCII. A command is one line ended by \`\\n\` (
 | \`lock\` | \`ok\` | Always succeeds. |
 | anything else | \`error\` | Includes a line of 16 or more characters: the device discards input up to the line ending, answers \`error\` once, and changes no state (F6). |
 
-In the host build the device is two functions plus test-bench controls. \`dev_line(in, out, cap)\` takes one command line and writes the response line. \`dev_reset()\` is a reset or power cycle: RAM is lost, flash is kept. \`dev_factory()\` is re-provisioning: flash erased, counters back to their initial state. \`dev_work\` counts the bytes the PIN comparison has examined; the harness uses it as a deterministic stand-in for response time, so your comparison must keep incrementing it once per byte it looks at.`,
+In the host build, the device is two functions plus some test-bench controls:
+
+- \`dev_line(in, out, cap)\` takes one command line and writes the response line.
+- \`dev_reset()\` is a reset or power cycle. RAM is lost and flash is kept.
+- \`dev_factory()\` is re-provisioning. Flash is erased and the counters go back to their initial state.
+- \`dev_work\` counts the bytes the PIN comparison has examined.
+
+That last one needs a word of explanation. The harness uses \`dev_work\` as a deterministic stand-in for response time: more bytes examined means more work, and more work means a longer response. That means your comparison must keep incrementing \`dev_work\` once for every byte it looks at.`,
     `## The insecure reference design
 
-The reference design implements the functional requirements and was written with no adversary in mind. Its source is the listing in step 2; the simulations in steps 3 and 4 show the same weakness classes interactively.
+The reference design implements the functional requirements, and it was written with no adversary in mind. Its source is the listing in step 2. The simulations in steps 3 and 4 show the same weakness classes interactively.
+
+Read the table as a map from what the design does to the requirement it breaks. You'll turn each row into a finding.
 
 | Aspect of the reference design | Requirement it falls short of | Why, at design level |
 |---|---|---|
@@ -147,8 +162,7 @@ The reference design implements the functional requirements and was written with
   diagram: [
     {
       t: 'ascii',
-      caption:
-        'Strongbox: one trust boundary, at the serial line. The debug port and flash are in or out of scope according to the assumption you record for S3.',
+      caption: `Strongbox has one trust boundary, and it's at the serial line. Whether the debug port and flash are in scope depends on the assumption you record for S3.`,
       text: `   PC terminal (adversary)            STRONGBOX
   ┌──────────────────────┐        ╔════════════════════════════════════════╗
   │ status               │  UART  ║ line reader ─▶ command table            ║
@@ -163,8 +177,7 @@ The reference design implements the functional requirements and was written with
     },
     {
       t: 'ascii',
-      caption:
-        'Optional hardware build on an ESP32 board you own: the on-board USB-serial bridge is the console. No external wiring is needed.',
+      caption: `The optional hardware build, on an ESP32 board you own. The on-board USB-serial bridge is the console, so you don't need any external wiring.`,
       text: `ESP32 dev board                PC
   USB connector  ───────────── USB port   (console at 115200 8N1, and flashing)
   on-board LED   optional: on = unlocked`,
@@ -173,81 +186,90 @@ The reference design implements the functional requirements and was written with
   steps: [
     {
       title: 'Number the requirements and record assumptions',
-      md: `Copy the requirements into your notebook as a table with columns *ID, statement, verification method, status*. For S3, write the assumption explicitly: "flash read-out through the debug port is **in** scope" or "**out** of scope", and note what each choice would demand of the hardware. For each S requirement write at least one negative test in words now, before looking at any code.`,
+      md: `Copy the requirements into your notebook as a table with the columns *ID, statement, verification method, status*. You'll fill in the last two as you go.
+
+For S3, write the assumption out explicitly: "flash read-out through the debug port is **in** scope" or "**out** of scope". Then note what each choice would demand of the hardware.
+
+For each S requirement, write at least one negative test in words. Do this now, before you look at any code, so that the tests come from the requirements and not from what the code happens to do.`,
     },
     refStep(
       'strongbox_ref',
       STRONGBOX_REF,
       STRONGBOX_REF_OUT,
-      `The reference design is 60 lines of C. Its PIN is \`407719\` and its secret is the six bytes \`c0 ff ee 15 90 0d\`; both are build parameters (F1), compiled in.`,
+      `The reference design is 60 lines of C. Its PIN is \`407719\` and its secret is the six bytes \`c0 ff ee 15 90 0d\`. Both are build parameters (F1), and both are compiled in.`,
     ),
     {
       title: 'Review the reference design: the console',
-      md: `Apply the interface list. Start with the serial console. The simulated devices below each exhibit one of the reference design's weaknesses. For each, record a finding: interface, class, requirement affected, defence, verification test.`,
+      md: `Now apply the interface list, starting with the serial console.
+
+Each simulated device below shows one of the reference design's weaknesses. For each one, record a finding: interface, class, requirement affected, defence, verification test.`,
       blocks: [
         {
           t: 'widget',
           name: 'vuln-device',
           props: { device: 'debug-backdoor' },
           title: 'A console with more commands than the specification',
-          caption:
-            'Simulated device. Which requirement does an undocumented command violate before you even know what it does?',
+          caption: `This is a simulated device. Which requirement does an undocumented command violate, before you even know what the command does?`,
         },
         {
           t: 'widget',
           name: 'vuln-device',
           props: { device: 'hardcoded-pin' },
           title: 'A credential in the image',
-          caption: 'Simulated device. Relate what you find to S3 and to the provisioning requirement F1.',
+          caption: `This is a simulated device. Relate what you find to S3, and to the provisioning requirement F1.`,
         },
         {
           t: 'widget',
           name: 'vuln-device',
           props: { device: 'overflow-auth' },
           title: 'An input buffer beside the lock state',
-          caption: 'Simulated device. Identify the missing check and which variable the decision depends on.',
+          caption: `This is a simulated device. Work out which check is missing, and which variable the unlock decision depends on.`,
         },
       ],
     },
     {
       title: 'Review the reference design: image, timing and power',
-      md: `Now the interfaces that are not commands. Inspect the delivered image as a reviewer would; then look at response time as an output; then walk through \`try_unlock()\` in the reference design asking "what if power is lost here?" after every line.`,
+      md: `The console isn't the only way in. Now look at the interfaces that aren't commands. There are three of them:
+
+1. Inspect the delivered image as a reviewer would.
+2. Treat response time as an output, and look at what it tells you.
+3. Walk through \`try_unlock()\` in the reference design, and after every line ask "what if power is lost here?"`,
       blocks: [
         {
           t: 'widget',
           name: 'firmware-inspector',
           props: { image: 'lockbox' },
           title: 'The delivered image',
-          caption:
-            'A synthetic image bundled with the course. List everything in it that S3 says must not be recoverable.',
+          caption: `This is a synthetic image bundled with the course. List everything in it that S3 says must not be recoverable.`,
         },
         {
           t: 'widget',
           name: 'timing-attack',
           props: { defence: 'none' },
           title: 'Response time of an early-exit comparison',
-          caption:
-            'Simulated timing. Record what the signal looks like, then what it looks like with the constant-time defence.',
+          caption: `The timing here is simulated. Record what the signal looks like, then turn on the constant-time defence and record what it looks like then.`,
         },
       ],
     },
     {
       title: 'Redesign',
-      md: `Write the new design before any code. It must answer:
+      md: `Write the new design before you write any code. You now know what's wrong with the reference, so the design is where you decide what replaces each weak part. It must answer all of these:
 
-- **Input**: maximum line length, and what happens to a longer line (discard to end of line, respond with the single generic error, change nothing).
-- **Command table**: exactly four entries; default is the generic error.
-- **PIN storage**: not the PIN itself. Store a salted hash from a deliberately slow function, or a key derived from the PIN that is needed to unwrap the secret. State honestly that six digits give at most a million candidates, so the attempt limit and protection of stored data carry the weight.
-- **Secret storage**: encrypted with an AEAD under a key that is not a constant shared by all devices. Say where that key comes from and what the S3 assumption implies for it.
-- **Attempt counter**: in flash; incremented and committed before the comparison; reset only after success; write failure means refusal.
-- **Responses**: one message for every failed unlock; constant-time comparison.
-- **Lock state**: where it lives, and why malformed input cannot reach it.
+- **Input**: the maximum line length, and what happens to a longer line. The answer is to discard up to the end of the line, respond with the single generic error, and change nothing.
+- **Command table**: exactly four entries. The default, for anything else, is the generic error.
+- **PIN storage**: the device must not store the PIN itself. Store a salted hash from a deliberately slow function, or a key derived from the PIN that is needed to unwrap the secret. Be honest about the limit of this: six digits give at most a million candidates, so the attempt limit and the protection of stored data carry the weight.
+- **Secret storage**: encrypted with an AEAD, under a key that is not a constant shared by all devices. Say where that key comes from, and what the S3 assumption implies for it.
+- **Attempt counter**: kept in flash. It's incremented and committed before the comparison, and reset only after success. If the write fails, the device refuses.
+- **Responses**: one message for every failed unlock, and a constant-time comparison.
+- **Lock state**: where it lives, and why malformed input can't reach it.
 
 Then write the six-part security argument for S1 to S6.`,
     },
     {
       title: 'Implement the attempt limiter',
-      md: `The core of S2 is the order of operations. Fix the reference design's \`try_unlock()\` in the C lab. The test bench plays an honest user, then an adversary who removes power after every guess.`,
+      md: `S2 comes down to the order of operations: what the device writes down, and when, relative to looking at the guess.
+
+Fix the reference design's \`try_unlock()\` in the C lab. The test bench first plays an honest user, and then an adversary who removes power after every guess.`,
       blocks: [
         {
           t: 'widget',
@@ -274,47 +296,70 @@ Do not change \`main\` or \`ct_equal\`, and keep one \`POWER_POINT()\` call insi
               },
             ],
             hints: [
-              'In the starter, what has been written to `nv_fails` at the moment `POWER_POINT()` is reached?',
-              'A guess must be paid for before the device looks at it. Move the increment above the comparison, and check the limit before that.',
-              'An honest user must not be penalised for old mistakes: reset the counter, but only on the path where the comparison succeeded.',
+              'Look at the starter and follow one wrong guess. At the moment `POWER_POINT()` is reached, what has been written to `nv_fails` so far?',
+              'A guess has to be paid for before the device looks at it. Move the increment above the comparison, and check the limit before you do either.',
+              'An honest user must not keep paying for old mistakes. Reset the counter, but only on the path where the comparison succeeded.',
             ],
-            explain: `The counter is now committed before any information about the guess exists, so no moment of power loss yields a free guess. On real flash the increment is a write that must complete and be checked before the comparison starts; if it fails, refuse. Note the cost you accepted: an honest user who loses power during a correct attempt is charged one attempt. This program was also compiled and run with gcc on a host.`,
+            explain: `The counter is now committed before any information about the guess exists. So whenever power is lost, the guess has already been paid for, and no moment of power loss yields a free guess.
+
+On real flash, the increment is a write. It must complete and be checked before the comparison starts, and if it fails, the device refuses.
+
+Note the cost you accepted. An honest user who loses power during a correct attempt is charged one attempt. This program was also compiled and run with gcc on a host.`,
           },
-          caption:
-            "Runs in the app's C interpreter. `nv_fails` models persistent storage; it is not a real flash driver.",
+          caption: `This runs in the app's C interpreter. \`nv_fails\` models persistent storage. It is not a real flash driver.`,
         },
       ],
     },
     {
       title: 'Implement the rest (host C, or your own ESP32)',
-      md: `Replace the device part of \`strongbox_ref.c\` with your design: the bounded line reader, the four-entry command table, the charge-first counter kept in the \`nv\` array (the flash model that survives \`dev_reset()\`), and the uniform responses. Keep the function names so the harness still links. Work until every harness line prints PASS under the sanitizer build, then add the tests the harness does not yet contain:
+      md: `The limiter is one function. Now build the rest of the device around it.
 
-- **T-S2-3**: a test-bench control that makes the device "lose power" at a chosen point inside \`unlock\`, as \`POWER_POINT()\` does in the C lab, and a test that ten interrupted wrong guesses still exhaust the attempts.
-- **T-S6-2**: a loop that feeds 100 000 random lines of random length (0 to 200 bytes) and checks after each that the device is still locked with an unchanged attempt count.
-- **T-S3-1**: split the file into \`strongbox.c\` (device) and \`test_strongbox.c\` (harness), compile the device alone with \`gcc -c\`, and run \`strings strongbox.o\`. On the reference design this shows the PIN; on yours neither the PIN nor the secret may appear. (The harness contains the PIN in its own test commands, which is why the device must be searched separately.)
+Replace the device part of \`strongbox_ref.c\` with your design. That's the bounded line reader, the four-entry command table, the charge-first counter, and the uniform responses. Keep the counter in the \`nv\` array, which is the flash model that survives \`dev_reset()\`. Keep the function names too, so the harness still links.
 
-If you have an ESP32 board: put the same C files in an ESP-IDF project, read lines from the console UART, and keep the counter and protected secret in non-volatile storage. Use the library's AEAD and hash functions (ESP-IDF ships mbedTLS) rather than writing your own. Whether stored data is protected against flash read-out on your board depends on flash encryption, described in the security section; state in your S3 argument whether you enabled it. Enabling flash encryption or secure boot burns eFuses and is irreversible; do not do it on a board you need for other work.`,
+Work until every harness line prints PASS under the sanitizer build. Then add the tests the harness doesn't contain yet:
+
+- **T-S2-3**: add a test-bench control that makes the device "lose power" at a chosen point inside \`unlock\`, as \`POWER_POINT()\` does in the C lab. Then add a test that ten interrupted wrong guesses still exhaust the attempts.
+- **T-S6-2**: add a loop that feeds 100 000 random lines of random length (0 to 200 bytes). After each line, it checks that the device is still locked and the attempt count hasn't changed.
+- **T-S3-1**: split the file into \`strongbox.c\` (device) and \`test_strongbox.c\` (harness). Compile the device alone with \`gcc -c\`, and run \`strings strongbox.o\`. On the reference design this shows the PIN. On yours, neither the PIN nor the secret may appear. (Why split the file? The harness contains the PIN in its own test commands, so the device has to be searched separately.)
+
+### If you have an ESP32 board
+
+Put the same C files in an ESP-IDF project, read lines from the console UART, and keep the counter and the protected secret in non-volatile storage. Use the library's AEAD and hash functions (ESP-IDF ships mbedTLS). Don't write your own.
+
+Whether stored data is protected against flash read-out on your board depends on flash encryption, which the security section describes. State in your S3 argument whether you enabled it.
+
+Enabling flash encryption or secure boot burns eFuses and is irreversible. Do not do it on a board you need for other work.`,
     },
     {
       title: 'Run the tests and write the report',
-      md: `Execute the test plan in the Testing section. For each requirement record: test ID, input, expected result, observed result. Finish with the findings table for the reference design, the security arguments for your design, and a residual-risk list.`,
+      md: `Execute the test plan in the Testing section. For each requirement, record four things: the test ID, the input, the result you expected, and the result you observed.
+
+Finish the report with three parts: the findings table for the reference design, the security arguments for your design, and a residual-risk list.`,
     },
   ],
   walkthrough: `## What the important lines do
 
-**\`if (nv_fails >= MAX_FAILS) return 0;\`** is the lock-out, checked before anything else. It reads persistent state, so it gives the same answer after a reset.
+These are the lines of the limiter and the line reader that carry the security. For each one, here's what it does and why it's written that way.
 
-**\`nv_fails++;\`** before the comparison. On a microcontroller this is a flash write: erase-and-program, or programming one more bit of a field in which each attempt clears a bit (flash bits can be programmed from 1 to 0 without an erase, which makes a "one bit per attempt" counter cheap and hard to move backwards). The function must not proceed until the write has completed and been read back.
+**\`if (nv_fails >= MAX_FAILS) return 0;\`** is the lock-out, and it's checked before anything else. It reads persistent state, so it gives the same answer after a reset.
 
-**\`diff |= a[i] ^ b[i]\`** in \`ct_equal\`. XOR gives zero only for equal bytes; OR accumulates any difference. The loop runs for every byte regardless of content, so the number of instructions executed does not depend on the guess. Check the compiler's output at your optimisation level: constant-time C is a property of the generated code, not of the source.
+**\`nv_fails++;\`** comes before the comparison. On a microcontroller this is a flash write, and there are two ways to do it. One is to erase and program. The other is to program one more bit of a field in which each attempt clears a bit.
 
-**\`nv_fails = 0;\`** only after success. This is the single path on which state becomes less restrictive, so it is the line a reviewer reads most carefully.
+The second way works because flash bits can be programmed from 1 to 0 without an erase. That makes a "one bit per attempt" counter cheap, and hard to move backwards. Whichever you choose, the function must not proceed until the write has completed and been read back.
 
-**The line reader** is the trust boundary. It counts bytes, and on the byte that would exceed the buffer it switches to a "discard until newline" state and reports the generic error, without writing that byte anywhere. The lock flag is not adjacent to anything input can index.`,
+**\`diff |= a[i] ^ b[i]\`** is in \`ct_equal\`. XOR gives zero only for equal bytes, and OR accumulates any difference. The loop runs for every byte regardless of content, so the number of instructions executed doesn't depend on the guess.
+
+Check the compiler's output at your optimisation level. Constant-time behaviour is a property of the generated code, and the source alone doesn't guarantee it.
+
+**\`nv_fails = 0;\`** runs only after success. This is the single path on which state becomes less restrictive, so it's the line a reviewer reads most carefully.
+
+**The line reader** is the trust boundary. It counts bytes. On the byte that would exceed the buffer, it switches to a "discard until newline" state and reports the generic error, without writing that byte anywhere. The lock flag is not adjacent to anything input can index.`,
   testing: [
-    `Run every test against the build you would deliver. "You should see" below describes the required behaviour of a correct design; nothing here was measured on hardware by the authors.
+    `Run every test against the build you would deliver. The "You should see" column below describes the required behaviour of a correct design. Nothing here was measured on hardware by the authors.
 
-The harness in step 2 automates T-F3, T-F4, T-S1-1, T-S1-2, T-S2-1, T-S2-2, T-S4-1, T-S4-2 (as a count of compared bytes), T-S5-1 and T-S6-1. The others are yours to add, as described in step 7. A test counts as evidence only if it **fails on the reference design**: a negative test that the insecure design also passes shows nothing.
+The harness in step 2 automates T-F3, T-F4, T-S1-1, T-S1-2, T-S2-1, T-S2-2, T-S4-1, T-S4-2 (as a count of compared bytes), T-S5-1 and T-S6-1. The others are yours to add, as step 7 describes.
+
+A test counts as evidence only if it **fails on the reference design**. If the insecure design also passes a negative test, that test can't tell the two designs apart, so it shows nothing.
 
 | ID | Requirement | Test | You should see |
 |---|---|---|---|
@@ -337,69 +382,68 @@ The harness in step 2 automates T-F3, T-F4, T-S1-1, T-S1-2, T-S2-1, T-S2-2, T-S4
     {
       t: 'callout',
       kind: 'sim',
-      md: `Tests T-S2-3 and T-S4-2 can be demonstrated in the app (the C lab and the timing simulation). They show that the *logic* is right. They do not show that a particular chip's flash write completes before the comparison, or that a compiler kept the comparison constant-time; those need hardware and an inspection of the generated code.`,
+      md: `You can demonstrate tests T-S2-3 and T-S4-2 in the app, using the C lab and the timing simulation. They show that the *logic* is right.
+
+They don't show that a particular chip's flash write completes before the comparison, or that a compiler kept the comparison constant-time. Those two need hardware and an inspection of the generated code.`,
     },
   ],
   troubleshooting: [
     {
-      symptom: 'The honest-user test fails after adding the limiter',
-      cause: 'The counter is never reset on success, so earlier mistakes accumulate.',
-      fix: 'Reset the counter on the success path only, after the comparison has returned equal.',
+      symptom: `The honest-user test fails after you add the limiter`,
+      cause: `The counter is never reset on success, so earlier mistakes keep adding up.`,
+      fix: `Reset the counter on the success path only, after the comparison has returned equal.`,
     },
     {
-      symptom: 'The device locks out after a single power-up',
-      cause: 'Erased flash reads as all ones and the code interprets that as a large count.',
-      fix: 'Define the encoding of the counter explicitly (for example bits cleared per attempt) and test the freshly provisioned state.',
+      symptom: `The device locks out after a single power-up`,
+      cause: `Erased flash reads as all ones, and the code interprets that as a large count.`,
+      fix: `Define the encoding of the counter explicitly (for example, bits cleared per attempt), and test the freshly provisioned state.`,
     },
     {
-      symptom: 'The PIN is still found in the image after switching to a hash',
-      cause:
-        'The build script writes the PIN into a generated header that is still compiled in, or leaves it in a debug string.',
-      fix: 'Generate only the verifier in the secrets step; search the image as an automated test.',
+      symptom: `The PIN is still found in the image after you switch to a hash`,
+      cause: `The build script writes the PIN into a generated header that is still compiled in, or it leaves the PIN in a debug string.`,
+      fix: `Generate only the verifier in the secrets step. Then search the image for the PIN as an automated test.`,
     },
     {
-      symptom: 'Timing still varies with the guess',
-      cause: 'A length check or digit validation returns early before the constant-time comparison.',
-      fix: 'Normalise the input to a fixed-length buffer and always run the full comparison; fold the format check into the final result.',
+      symptom: `Timing still varies with the guess`,
+      cause: `A length check or a digit validation returns early, before the constant-time comparison gets to run.`,
+      fix: `Normalise the input to a fixed-length buffer and always run the full comparison. Fold the result of the format check into the final result.`,
     },
   ],
-  challenge: `Extend the design to hold **four** secrets, each with its own PIN, without weakening S2 (a wrong PIN for one slot must not grant extra guesses at another) and without letting a holder of one PIN learn whether another slot is in use. Write the two new security requirements this implies, their negative tests, and the security arguments. No solution is given.`,
+  challenge: `Extend the design to hold **four** secrets, each with its own PIN. Two things must stay true. S2 must not get weaker: a wrong PIN for one slot must not grant extra guesses at another. And the holder of one PIN must not be able to learn whether another slot is in use.
+
+Write the two new security requirements this implies, their negative tests, and the security arguments. No solution is given.`,
   rubric: [
     {
       criterion: 'Review of the reference design',
       points: 20,
-      evidence:
-        'Findings table with one row per FAIL line of the reference harness plus the image and power-loss findings; every row names interface, class, requirement, defence and the test ID that fails on the reference design.',
+      evidence: `Your findings table, with one row for each FAIL line of the reference harness, plus the image and power-loss findings. Every row names the interface, class, requirement, defence and the test ID that fails on the reference design.`,
     },
     {
       criterion: 'Redesign and security arguments',
       points: 25,
-      evidence:
-        'Design note covering input handling, PIN and secret storage, counter and responses; six-part argument for S1–S6 with assumptions for S3 stated.',
+      evidence: `A design note that covers input handling, PIN and secret storage, the counter and the responses. With it, the six-part argument for S1 to S6, with your assumptions for S3 stated.`,
     },
     {
       criterion: 'Attempt limit holds across reset and power loss (S2)',
       points: 15,
-      evidence:
-        'C lab passed; harness output with PASS for T-S2-1 and T-S2-2; your added T-S2-3 (ten interrupted guesses) printing PASS on your design and FAIL on the reference.',
+      evidence: `The C lab passed. Harness output showing PASS for T-S2-1 and T-S2-2. The T-S2-3 test you added (ten interrupted guesses), printing PASS on your design and FAIL on the reference.`,
     },
     {
       criterion: 'No unauthenticated path to the secret (S1, S3, S5)',
       points: 15,
       evidence:
-        'Harness PASS lines for T-S1-1, T-S1-2 and T-S5-1; the `strings` output of the device object file with no PIN, secret or diagnostic command name in it.',
+        'The harness PASS lines for T-S1-1, T-S1-2 and T-S5-1. Also the `strings` output of your device object file, with no PIN, secret or diagnostic command name anywhere in it.',
     },
     {
       criterion: 'Robust, uninformative input handling (S4, S6)',
       points: 15,
-      evidence:
-        'Harness PASS lines for T-S4-1, T-S4-2 and T-S6-1; log of the 100 000-line random run under -fsanitize=address,undefined ending without a report.',
+      evidence: `The harness PASS lines for T-S4-1, T-S4-2 and T-S6-1. Also the log of your 100 000-line random run under -fsanitize=address,undefined, ending without a sanitizer report.`,
     },
     {
       criterion: 'Functional requirements still met',
       points: 10,
       evidence:
-        'T-F3 and T-F4 PASS in the same harness run as the security tests; the final line reads `0 check(s) failed`.',
+        'T-F3 and T-F4 print PASS in the same harness run as the security tests, and the final line of that run reads `0 check(s) failed`.',
     },
   ],
   quiz: [
@@ -409,16 +453,16 @@ The harness in step 2 automates T-F3, T-F4, T-S1-1, T-S1-2, T-S2-1, T-S2-2, T-S4
       choices: [
         {
           t: 'A flash write completes faster when no comparison has been started yet.',
-          why: 'Write speed does not depend on what the code does next; the order matters for a different reason.',
+          why: `How fast a flash write completes doesn't depend on what the code does next. The order matters for a different reason.`,
         },
         {
           t: 'So that no moment of power loss or reset leaves a guess evaluated but not counted.',
           ok: true,
-          why: 'Once the result of the comparison exists, an adversary who controls power can prevent anything after it. Charging first removes that window.',
+          why: `Once the result of the comparison exists, an adversary who controls power can stop anything after it from happening, including the count. If you charge the attempt first, that window is gone.`,
         },
         {
           t: 'So that an honest user who mistypes still gets one extra attempt afterwards.',
-          why: 'It does the opposite: an honest user can lose an attempt to an unlucky power cut. That is the accepted cost.',
+          why: `It does the opposite. An honest user can lose an attempt to an unlucky power cut. That's a cost the design accepts.`,
         },
       ],
     },
@@ -428,16 +472,16 @@ The harness in step 2 automates T-F3, T-F4, T-S1-1, T-S1-2, T-S2-1, T-S2-2, T-S4
       choices: [
         {
           t: 'The PIN cannot be recovered, because a hash is one-way and cannot be inverted.',
-          why: 'One-way means no shortcut from hash to input; it does not stop someone trying every possible input when there are only a million.',
+          why: `One-way means there's no shortcut from the hash back to the input. It doesn't stop someone trying every possible input, and here there are only a million of them.`,
         },
         {
           t: 'The hash only slows an offline search; the attempt limit carries the weight.',
           ok: true,
-          why: 'This states what the mechanism achieves and what it depends on, which is what a reviewer needs.',
+          why: `This says what the mechanism achieves and what it depends on. That's what a reviewer needs from a security argument.`,
         },
         {
           t: 'The salt makes the PIN unguessable, because each device hashes a different value.',
-          why: 'A salt prevents precomputed tables and makes equal PINs hash differently; it is stored beside the hash and does not enlarge the search.',
+          why: `A salt prevents precomputed tables and makes equal PINs hash differently. But it's stored beside the hash, so anyone searching can read it, and it doesn't enlarge the search.`,
         },
       ],
     },
@@ -447,7 +491,7 @@ The harness in step 2 automates T-F3, T-F4, T-S1-1, T-S1-2, T-S2-1, T-S2-2, T-S4
       choices: [
         {
           t: 'The four specified commands each give the response the specification states.',
-          why: 'That verifies function. S5 is about everything else being absent.',
+          why: `That checks that the device does what it should, which is a functional test. S5 is about everything else being absent.`,
         },
         {
           t: 'Unspecified commands are refused, and the image contains no diagnostic command strings.',

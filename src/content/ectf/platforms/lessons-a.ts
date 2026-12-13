@@ -205,19 +205,19 @@ Lesson 6 turns that list into a procedure, and the lab makes you run it.`,
         {
           t: 'The 2017 bootloader Makefile sets `MCU = atmega1284p`, an 8-bit AVR, not an Arm part',
           ok: true,
-          why: 'A universal claim is tested by looking for a counter-example. An AVR is outside the Cortex-M family, and the 2019–2020 Zynq boards running Linux are too.',
+          why: 'The claim says “always”, so the way to test it is to look for one counter-example. An AVR is outside the Cortex-M family, and so are the Zynq boards running Linux in 2019 and 2020.',
         },
         {
           t: 'The 2023 README recommends the Arm GNU toolchain and OpenOCD for development',
-          why: 'One year recommending an Arm toolchain supports the claim for that year only; a general claim needs a check against every year.',
+          why: 'One year recommending an Arm toolchain supports the claim for that year only. A general claim has to be checked against every year.',
         },
         {
           t: 'The 2021 design runs its controller under `qemu-system-arm` rather than on a board',
-          why: 'That shows an Arm target was emulated in one year; it says nothing about the years that used other families.',
+          why: 'That shows an Arm target was emulated in one year. It tells you nothing about the years that used other families.',
         },
         {
           t: 'The 2026 Makefile passes `-mcpu=cortex-m0plus` to the TI Arm Clang compiler',
-          why: 'This confirms the claim for one year. A universal statement is tested by looking for counter-examples, not confirming instances.',
+          why: 'This confirms the claim for one year. But you can’t prove “always” by collecting cases that agree. You test it by looking for a case that doesn’t.',
         },
       ],
     },
@@ -228,19 +228,19 @@ Lesson 6 turns that list into a procedure, and the lab makes you run it.`,
         {
           t: 'Something else owns the first 0xE000 bytes and is what receives and starts your image',
           ok: true,
-          why: 'The linker scripts name that region BOOTLOADER: the MITRE bootloader lives there, and team images are transferred through it rather than written from the base of flash.',
+          why: 'The linker scripts name that region BOOTLOADER. The MITRE bootloader lives there, and your team’s images are transferred through it instead of being written from the base of flash.',
         },
         {
           t: 'The first 0xE000 bytes of flash are factory test data on that part and must be skipped by every application',
-          why: 'Linker regions express ownership decisions made by a design, not properties of the silicon; look at what the region is called in the script.',
+          why: 'A linker region records an ownership decision that a design made. It doesn’t describe a property of the silicon. Look at what the region is called in the script.',
         },
         {
           t: 'The vector table of every Cortex-M4 must sit 0xE000 above the flash base',
-          why: 'The architecture does not fix such an offset; where the table sits is a property of the particular boot arrangement.',
+          why: 'The architecture doesn’t fix any such offset. Where the table sits depends on the particular boot arrangement.',
         },
         {
           t: 'The RISC-V core boots from the first 0xE000 bytes, so the Arm core’s code has to start after it',
-          why: 'Nothing in the linker script assigns that region to the second core; the region’s name says what it is for.',
+          why: 'Nothing in the linker script assigns that region to the second core. The region’s name tells you what it is for.',
         },
       ],
     },
@@ -251,19 +251,19 @@ Lesson 6 turns that list into a procedure, and the lab makes you run it.`,
         {
           t: 'The Makefile proves the MCU only; the rules name a custom board, the MSP-LITO-L2228',
           ok: true,
-          why: 'A compiler define identifies the chip. The board in the kit is defined by the rules, which describe the LaunchPad as "largely interchangeable" — close, with a different button, LED and probe arrangement.',
+          why: 'A compiler define identifies the chip. The board in the kit is defined by the rules, and they describe the LaunchPad as "largely interchangeable": close, but with a different button, LED and probe arrangement.',
         },
         {
           t: 'The Makefile define identifies the board as well, since each TI microcontroller has exactly one evaluation board',
-          why: 'A microcontroller can sit on any number of boards. The define selects device headers, not a PCB.',
+          why: 'A microcontroller can sit on any number of boards. The define selects device headers. It doesn’t select a PCB.',
         },
         {
           t: 'The LaunchPad cannot be used at all, because eCTF firmware only runs on boards supplied by MITRE',
-          why: 'The rules provide a separate bootloader build for LaunchPad boards, so they are usable; they are just not identical.',
+          why: 'The rules provide a separate bootloader build for LaunchPad boards, so you can use them. They are not identical to the kit board, though.',
         },
         {
           t: 'Nothing can be known about the 2026 hardware until the physical kit has been opened and inspected',
-          why: 'The rules site and the reference repository are public and state both the MCU and the board before any kit arrives.',
+          why: 'The rules site and the reference repository are public, and between them they state both the MCU and the board before any kit arrives.',
         },
       ],
     },
@@ -274,19 +274,19 @@ Lesson 6 turns that list into a procedure, and the lab makes you run it.`,
         {
           t: 'Attack your own build of it, on hardware or emulation you control, to practise the method',
           ok: true,
-          why: 'Reference designs are intentionally vulnerable and public, which makes them legitimate practice targets when you run them yourself. Expect next year’s platform and system to differ.',
+          why: 'Reference designs are public and vulnerable on purpose, which makes them legitimate practice targets when you run them yourself. Expect next year’s platform and system to differ.',
         },
         {
           t: 'Its vulnerabilities will reappear in this year’s designs, so memorise the list',
-          why: 'Each year has a new system and new requirements; the transferable part is the method of finding weaknesses, not the list.',
+          why: 'Each year has a new system and new requirements. What transfers is the method of finding weaknesses. A list of last year’s weaknesses doesn’t.',
         },
         {
           t: 'It is representative of how production car key fobs are built, so findings apply to real vehicles',
-          why: 'It is a teaching design built to be insecure; drawing conclusions about commercial products from it is unsupported.',
+          why: 'It is a teaching design that was built to be insecure. Nothing supports drawing conclusions about commercial products from it.',
         },
         {
           t: 'Because the code is public, any device running similar firmware is a fair target for the same attacks',
-          why: 'Authorisation comes from owning the target or having permission, never from the availability of example code.',
+          why: 'You’re authorised to attack a target only if you own it or have permission. The fact that example code is available never gives you that.',
         },
       ],
     },
@@ -297,19 +297,19 @@ Lesson 6 turns that list into a procedure, and the lab makes you run it.`,
         {
           t: 'A functional specification, security requirements and an insecure reference design',
           ok: true,
-          why: 'Every repository has this shape, whatever the chip: a reference implementation, host-side tools and a defined interface between them.',
+          why: 'Every repository has this shape, whatever the chip: a reference implementation, host-side tools, and a defined interface between them.',
         },
         {
           t: 'The use of Docker containers to make every reference build reproducible',
-          why: 'Vagrant, Nix and vendor IDEs all appear in the table; containerisation was used in some years, not all.',
+          why: 'Vagrant, Nix and vendor IDEs all appear in the table. Containers were used in some years and not in others.',
         },
         {
           t: 'Flashing team firmware over a debug probe with a recent OpenOCD',
-          why: 'Flashing has used ISP programmers, SD cards, vendor tools and serial bootloaders in different years.',
+          why: 'Look at the flashing column again: different years used ISP programmers, SD cards, vendor tools and serial bootloaders.',
         },
         {
           t: 'A 32-bit microcontroller with at least 256 KB of internal flash',
-          why: 'The 2017 part is 8-bit and two years used Linux-class boards booting from SD; memory size is not a constant.',
+          why: 'The 2017 part is 8-bit, and two years used Linux-class boards that boot from SD. Memory size isn’t constant across the years.',
         },
       ],
     },
@@ -320,19 +320,19 @@ Lesson 6 turns that list into a procedure, and the lab makes you run it.`,
         {
           t: 'SR3: the replayed frame is authentic, but its timestamp does not increase',
           ok: true,
-          why: 'A replayed frame carries a valid proof of origin, so an authenticity check passes. Only a freshness rule — here, timestamps that must increase — rejects it.',
+          why: 'A replayed frame still carries a valid proof of origin, so an authenticity check passes it. Only a freshness rule rejects it, and here that rule is that timestamps must increase.',
         },
         {
           t: 'SR2: a frame that has been sent before is no longer a genuine frame from the satellite',
-          why: 'Genuineness concerns who produced the frame. A bit-for-bit copy of a real frame was produced by the real system.',
+          why: 'Whether a frame is genuine depends on who produced it. A bit-for-bit copy of a real frame was produced by the real system.',
         },
         {
           t: 'Neither: both requirements are met, because the frame was valid when it was first transmitted',
-          why: 'SR3 is evaluated when the frame arrives at the decoder, against the timestamps it has already seen.',
+          why: 'The decoder evaluates each frame when it arrives, against the timestamps it has already seen. Being valid the first time doesn’t settle the second arrival.',
         },
         {
           t: 'Both equally: authenticity and freshness are two names for the same property',
-          why: 'They are separate properties with separate mechanisms; a design can have either one without the other.',
+          why: 'They are separate properties with separate mechanisms, and a design can have either one without the other.',
         },
       ],
     },
@@ -344,18 +344,22 @@ const esp32: Lesson = {
   title: 'ESP32 as the introductory platform',
   minutes: 40,
   summary:
-    'A cheap board with real secure boot, flash encryption and eFuses to learn on — and a different machine from any eCTF kit.',
+    'A cheap board with real secure boot, flash encryption and eFuses that you can learn on. It is also a different machine from any eCTF kit.',
   skills: ['ectf-plat-esp32-security'],
   blocks: [
     `## Why this course practises on the ESP32
 
-Secure boot, key storage and debug lock-down have to be practised on real hardware before a competition. The competition board is a poor choice for that: it is announced late, costs more, and (as the last lesson showed) may be a different chip next year. A practice board needs to be available now, to have real hardware security features with public documentation, and to be cheap enough that a mistake is affordable.
+Secure boot, key storage and debug lock-down are things you have to practise on real hardware before a competition. So which hardware should you practise on?
 
-This course uses the ESP32 family for that. This lesson describes what the ESP32 provides and where it stops being a guide to competition hardware.`,
+The competition board is a poor choice. It's announced late, it costs more, and, as the last lesson showed, next year's board may be a different chip.
+
+A practice board needs three things. It has to be available now. It has to have real hardware security features with public documentation. And it has to be cheap enough that you can afford a mistake.
+
+This course uses the ESP32 family for that. In this lesson we'll look at what the ESP32 gives you, and at where it stops being a guide to competition hardware.`,
 
     `## "ESP32" is a family, and the members differ
 
-The name covers chips with different instruction sets. From ESP-IDF v6.1's own configuration files${src('Kconfig', S.idfKconfig, 'ESP32 caps', S.idfCaps32, 'S3 caps', S.idfCapsS3, 'C3 caps', S.idfCapsC3, 'C6 caps', S.idfCapsC6)}:
+The first thing to know is that "ESP32" isn't one chip. The name covers chips with different instruction sets. Here is the family as ESP-IDF v6.1's own configuration files describe it${src('Kconfig', S.idfKconfig, 'ESP32 caps', S.idfCaps32, 'S3 caps', S.idfCapsS3, 'C3 caps', S.idfCapsC3, 'C6 caps', S.idfCapsC6)}:
 
 | Chip | Architecture | Cores | CPU frequency options up to | Notable |
 |---|---|---|---|---|
@@ -364,79 +368,107 @@ The name covers chips with different instruction sets. From ESP-IDF v6.1's own c
 | ESP32-C3 | RISC-V | 1 | 160 MHz | USB Serial/JTAG |
 | ESP32-C6 | RISC-V | 1 | 160 MHz | Wi-Fi + Bluetooth + IEEE 802.15.4, USB Serial/JTAG |
 
-The core names come from the datasheets, not the configuration files: the ESP32 has "single-/dual-core 32-bit **LX6** microprocessor(s)" and the ESP32-S3 an "Xtensa 32-bit **LX7** dual-core microprocessor"${src('ESP32 datasheet v5.3', S.esp32ds, 'ESP32-S3 datasheet v2.2', S.esp32s3ds)}. A common module, the ESP32-WROOM-32E, carries an ESP32-D0WD-V3 chip and 4, 8 or 16 MB of flash${src('module datasheet', S.espWroom32e)}.
+The configuration files don't name the cores, so those come from the datasheets. The ESP32 has "single-/dual-core 32-bit **LX6** microprocessor(s)" and the ESP32-S3 has an "Xtensa 32-bit **LX7** dual-core microprocessor"${src('ESP32 datasheet v5.3', S.esp32ds, 'ESP32-S3 datasheet v2.2', S.esp32s3ds)}. A common module, the ESP32-WROOM-32E, carries an ESP32-D0WD-V3 chip and 4, 8 or 16 MB of flash${src('module datasheet', S.espWroom32e)}.
 
-Neither Xtensa nor RISC-V is Arm. The eCTF 2024–2025 part (MAX78000) and the eCTF 2026 part (MSPM0L2228) both have an Arm Cortex-M core as their main processor (lessons 3 and 4). So the ESP32 already differs from those kits at the level of the instruction set, the exception model and the debugger.`,
+Neither Xtensa nor RISC-V is Arm. The eCTF 2024 and 2025 part (MAX78000) and the eCTF 2026 part (MSPM0L2228) both have an Arm Cortex-M core as their main processor, as lessons 3 and 4 show. So the ESP32 already differs from those kits at three levels: the instruction set, the exception model and the debugger.`,
 
     {
       t: 'widget',
       name: 'mcu-block-diagram',
       props: { platform: 'esp32' },
       caption:
-        'Click through the ESP32 blocks. Note what is on the chip and what is outside it — in particular, where program flash lives.',
+        'Click through the ESP32 blocks. Note which blocks are on the chip and which are outside it. In particular, find where the program flash lives.',
     },
 
     `## Where the code lives: external flash
 
-On the original ESP32 the program is stored in an SPI flash chip *outside* the SoC: GPIO6–11 (and usually GPIO16–17) are wired to the module's SPI flash/PSRAM${src('ESP-IDF GPIO reference', S.idfGpio)}. The CPU reaches it through a cache that maps flash into the address space (IROM at \`0x400D0000\`–\`0x40400000\`, DROM at \`0x3F400000\`–\`0x3F800000\`), while internal RAM appears as DRAM at \`0x3FFAE000\`–\`0x40000000\` and IRAM at \`0x40080000\`–\`0x400AA000\`${src('soc.h', S.idfSoc)}.
+The block diagram shows something you should stop on. On the original ESP32 the program is stored in an SPI flash chip *outside* the SoC. GPIO6 to 11 (and usually GPIO16 and 17) are wired to the module's SPI flash/PSRAM${src('ESP-IDF GPIO reference', S.idfGpio)}.
 
-This one fact shapes the whole security design. Anyone with a soldering iron or a clip can read an external flash chip without touching the CPU. Two features exist because of it:
+So how does the CPU run code that lives on another chip? It reaches the flash through a cache that maps flash into the address space. The mapped regions are IROM at \`0x400D0000\` to \`0x40400000\` and DROM at \`0x3F400000\` to \`0x3F800000\`. Internal RAM appears as DRAM at \`0x3FFAE000\` to \`0x40000000\` and as IRAM at \`0x40080000\` to \`0x400AA000\`${src('soc.h', S.idfSoc)}.
 
-- **Flash encryption** makes what is stored on that external chip unreadable without a key held inside the SoC.
-- **Secure boot** makes the SoC refuse to run flash contents that are not correctly signed.
+This one fact shapes the whole security design. Anyone with a soldering iron or a clip can read an external flash chip without touching the CPU. Two features exist because of that:
 
-They answer different threats — confidentiality of stored code and data versus authenticity of what runs — and are usually enabled together.`,
+- **Flash encryption** makes what's stored on that external chip unreadable without a key held inside the SoC.
+- **Secure boot** makes the SoC refuse to run flash contents that aren't correctly signed.
+
+The two answer different threats. Flash encryption protects the confidentiality of stored code and data, and secure boot protects the authenticity of what runs. They're usually enabled together.`,
 
     {
       t: 'widget',
       name: 'memory-map',
       props: { platform: 'esp32' },
       caption:
-        'Find the regions that are backed by external flash through the cache, and the ones that are internal RAM or mask ROM.',
+        'Find the regions that are backed by external flash through the cache. Then find the ones that are internal RAM or mask ROM.',
     },
 
     `## Boot chain and Secure Boot V2
 
-After reset, code in the mask ROM (\`0x40000000\`–\`0x40070000\` on the ESP32${src('soc.h', S.idfSoc)}) runs first. It loads a **second-stage bootloader** from a flash offset that the ROM fixes: \`0x1000\` on the original ESP32, \`0x0\` on ESP32-S3, -C3 and -C6. The second-stage bootloader reads the partition table (default offset \`0x8000\`) and starts the application (factory app default \`0x10000\`)${src('ROM caps, ESP32', S.idfRom32, 'ROM caps, C3', S.idfRomC3, 'partition tables', S.idfPart)}.
+To see what secure boot protects, we first need the order in which things run after reset.
 
-**Secure Boot V2** turns that chain into a chain of verification: the ROM bootloader verifies the second-stage bootloader's signature, and the second-stage bootloader verifies the app. The default scheme is RSA-PSS with RSA-3072 keys. It is available on the ESP32 only from chip revision v3.0, and on the ESP32-C3 from v0.3; ESP32-C6 supports RSA-3072 or ECDSA-256${src('secure-boot-v2.rst', S.idfSb2)}. The older **Secure Boot V1**, for ESP32 before revision v3.0, is an AES-based scheme with a 256-bit key in eFuse BLOCK2, enabled permanently by the \`ABS_DONE_0\` eFuse${src('secure-boot-v1.rst', S.idfSb1)}.
+Code in the mask ROM runs first (the ROM is at \`0x40000000\` to \`0x40070000\` on the ESP32${src('soc.h', S.idfSoc)}). It loads a **second-stage bootloader** from a flash offset that the ROM fixes: \`0x1000\` on the original ESP32, and \`0x0\` on the ESP32-S3, -C3 and -C6. The second-stage bootloader then reads the partition table (default offset \`0x8000\`) and starts the application (the factory app defaults to \`0x10000\`)${src('ROM caps, ESP32', S.idfRom32, 'ROM caps, C3', S.idfRomC3, 'partition tables', S.idfPart)}.
 
-The trust anchor is the part an attacker cannot rewrite: the mask ROM and the [[eFuse]] bits that hold (a digest of) the public key and the enable flags.`,
+**Secure Boot V2** turns that chain of loading into a chain of verification. The ROM bootloader verifies the second-stage bootloader's signature, and the second-stage bootloader verifies the app. The default scheme is RSA-PSS with RSA-3072 keys.
+
+Not every chip can do this. On the ESP32 it is available only from chip revision v3.0, and on the ESP32-C3 from v0.3. The ESP32-C6 supports RSA-3072 or ECDSA-256${src('secure-boot-v2.rst', S.idfSb2)}.
+
+For ESP32 chips before revision v3.0 there is the older **Secure Boot V1**. It is an AES-based scheme with a 256-bit key in eFuse BLOCK2, and it is enabled permanently by the \`ABS_DONE_0\` eFuse${src('secure-boot-v1.rst', S.idfSb1)}.
+
+Every chain of verification has to start from something that isn't itself verified. That starting point is called the trust anchor, and it's the part an attacker can't rewrite: the mask ROM, plus the [[eFuse]] bits that hold (a digest of) the public key and the enable flags.`,
 
     {
       t: 'widget',
       name: 'boot-sequence',
       props: { platform: 'esp32' },
-      caption: 'Step from reset to app. At each stage ask: who verified this stage, and with what key stored where?',
+      caption:
+        'Step from reset to app. At each stage, ask yourself: who verified this stage, and with what key, stored where?',
     },
 
     `## Flash encryption: two different schemes under one name
 
-- **Original ESP32:** *not* XTS. AES-256 with the key in the \`flash_encryption\` eFuse (BLOCK1). Each 32-byte block is encrypted with a key derived by XORing the main key with the block's flash offset (a "key tweak", controlled by \`FLASH_CRYPT_CONFIG\`, recommended value \`0xF\`). The enable state is a counter eFuse, \`FLASH_CRYPT_CNT\`: 7 bits, and an odd number of set bits means encryption is on.
-- **Newer chips (S3, C3, C6):** XTS-AES (IEEE Std 1619-2007). ESP32-S3 supports a 256-bit or 512-bit key; ESP32-C3 and -C6 support the 256-bit key only. Keys live in \`BLOCK_KEYN\` eFuses with a key-purpose eFuse, and the counter is \`SPI_BOOT_CRYPT_CNT\`.
+Secure boot covered what runs. Flash encryption covers what can be read, and here the family splits again, into two schemes that share a name:
 
-Source for both${src('flash-encryption.rst', S.idfFe)}.
+- **Original ESP32:** this is *not* XTS. It uses AES-256 with the key in the \`flash_encryption\` eFuse (BLOCK1). Each 32-byte block is encrypted with its own key, derived by XORing the main key with the block's flash offset. That's the "key tweak", controlled by \`FLASH_CRYPT_CONFIG\`, with a recommended value of \`0xF\`. The enable state is a counter eFuse, \`FLASH_CRYPT_CNT\`. It has 7 bits, and an odd number of set bits means encryption is on.
+- **Newer chips (S3, C3, C6):** these use XTS-AES (IEEE Std 1619-2007). The ESP32-S3 supports a 256-bit or a 512-bit key. The ESP32-C3 and -C6 support the 256-bit key only. Keys live in \`BLOCK_KEYN\` eFuses with a key-purpose eFuse, and the counter is \`SPI_BOOT_CRYPT_CNT\`.
 
-Two consequences an engineer should draw without being told. First, a tutorial written for one family member can be wrong for another even though both say "flash encryption". Second, neither scheme authenticates: encryption stops reading, it does not stop an attacker *changing* ciphertext. That is secure boot's job.`,
+The source for both is the same document${src('flash-encryption.rst', S.idfFe)}.
+
+There are two consequences here that you should learn to draw for yourself. First, a tutorial written for one family member can be wrong for another, even though both say "flash encryption". Second, neither scheme authenticates. Encryption stops an attacker reading the flash, but it doesn't stop them *changing* the ciphertext. Stopping that is secure boot's job.`,
 
     {
       t: 'callout',
       kind: 'security',
       title: 'eFuses are one-way, and fault injection is a documented limit',
-      md: `eFuse bits can be programmed once and not cleared. That is what makes them a trust anchor, and also what makes a mistake permanent: a board with secure boot enabled against a key you have lost is finished. Practise the whole flow on a board you are prepared to lose, and read the ESP-IDF security guides end to end first.
+      md: `You can program an eFuse bit once, and you can never clear it. That is what makes eFuses a trust anchor, and it is also what makes a mistake permanent: a board with secure boot enabled against a key you have lost is finished. Practise the whole flow on a board you are prepared to lose, and read the ESP-IDF security guides end to end first.
 
-Hardware protections also have published limits. Espressif's own vulnerability list records CVE-2023-35818, advisory AR2023-005: bypassing Secure Boot and Flash Encryption using electromagnetic fault injection, applicable to ESP32 chip revisions v3.0/v3.1${src('vulnerabilities.rst', S.idfVuln)}. Two earlier advisories concern older silicon: CVE-2019-15894 (fault injection bypasses the Secure Boot digest check at start-up) and CVE-2019-17391 (a fault just after reset defeats eFuse read protection and exposes the flash-encryption and secure-boot keys). For the second, Espressif states there is no software mitigation for deployed parts and that the ESP32-D0WD-V3 "has checks in ROM which prevent this attack"${src('CVE-2019-15894 advisory', S.espAdv15894, 'CVE-2019-17391 advisory', S.espAdv17391)}.
+Hardware protections also have published limits, and you should know these ones.
 
-Put those together carefully. Revision 3 closed *those two* attacks; AR2023-005 then showed a different fault-injection attack on revision 3 itself, and says there is "no immediate mitigation". So "V3 fixes fault injection" is false. The accurate sentence is: V3 has ROM checks against the 2019 attacks and is still subject to the 2023 one. (The researchers' own write-ups and the NVD entries were not read for this course; the statements above are Espressif's.)
+Espressif's own vulnerability list records CVE-2023-35818, advisory AR2023-005: bypassing Secure Boot and Flash Encryption using electromagnetic fault injection, applicable to ESP32 chip revisions v3.0/v3.1${src('vulnerabilities.rst', S.idfVuln)}.
 
-Defence, and how to check it: treat physical access as a threat-model decision, not something secure boot makes disappear; keep long-term secrets off devices that will be in an attacker's hands where the design allows; and verify eFuse state on your own board with the read-only summary command in Espressif's esptool suite (confirm the exact command name in the [esptool repository](${S.esptool})).`,
+Two earlier advisories concern older silicon. CVE-2019-15894 is a fault injection that bypasses the Secure Boot digest check at start-up. CVE-2019-17391 is a fault just after reset that defeats eFuse read protection and exposes the flash-encryption and secure-boot keys. For the second, Espressif states that there is no software mitigation for deployed parts and that the ESP32-D0WD-V3 "has checks in ROM which prevent this attack"${src('CVE-2019-15894 advisory', S.espAdv15894, 'CVE-2019-17391 advisory', S.espAdv17391)}.
+
+Put those together carefully, because this is a place where people really do get it wrong. Revision 3 closed *those two* attacks. AR2023-005 then showed a different fault-injection attack on revision 3 itself, and it says there is "no immediate mitigation". So "V3 fixes fault injection" is false. The accurate sentence is: V3 has ROM checks against the 2019 attacks and is still subject to the 2023 one. (The researchers' own write-ups and the NVD entries were not read for this course. The statements above are Espressif's.)
+
+Here is the defence, and how to check it:
+
+- Treat physical access as a threat-model decision. Secure boot does not make it disappear.
+- Where the design allows, keep long-term secrets off devices that will be in an attacker's hands.
+- Verify the eFuse state on your own board with the read-only summary command in Espressif's esptool suite (confirm the exact command name in the [esptool repository](${S.esptool})).`,
     },
 
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Assuming GPIO is GPIO',
-      md: `On the original ESP32, GPIO0, 2, 5, 12 and 15 are strapping pins sampled at reset; GPIO34–39 are input-only with no software pull resistors; GPIO12–15 are the JTAG pins; and ADC2 pins cannot be used while Wi-Fi is in use${src('ESP-IDF GPIO reference', S.idfGpio)}. A circuit that pulls a strapping pin the wrong way stops the board booting. None of these particular rules carries over to a MAX78000 or an MSPM0 — but every chip has *some* list like this, and finding it is a first-day job.`,
+      md: `It's tempting to think any GPIO pin will do for any job. On the original ESP32 that goes wrong in four ways${src('ESP-IDF GPIO reference', S.idfGpio)}:
+
+- GPIO0, 2, 5, 12 and 15 are strapping pins, sampled at reset.
+- GPIO34 to 39 are input-only and have no software pull resistors.
+- GPIO12 to 15 are the JTAG pins.
+- ADC2 pins can't be used while Wi-Fi is in use.
+
+A circuit that pulls a strapping pin the wrong way stops the board booting.
+
+None of these particular rules carries over to a MAX78000 or an MSPM0. But every chip has *some* list like this, and finding it is a first-day job.`,
     },
 
     {
@@ -446,32 +478,36 @@ Defence, and how to check it: treat physical access as a threat-model decision, 
         {
           t: 'The ROM finds no valid bootloader where it looks, so the board does not start the app',
           ok: true,
-          why: 'The C3 ROM expects the second-stage bootloader at flash offset 0x0. The image written at 0x1000 is intact but the ROM never looks there.',
+          why: 'The C3 ROM expects the second-stage bootloader at flash offset 0x0. The image you wrote at 0x1000 is intact, but the ROM never looks there.',
         },
         {
           t: 'It boots normally, because the ROM scans the flash for a valid bootloader header and starts it',
-          why: 'The ROM does not search. The bootloader offset is a fixed property of each chip’s ROM.',
+          why: 'The ROM doesn’t search. The bootloader offset is fixed in each chip’s ROM.',
         },
         {
           t: 'The bootloader starts, but it ignores the partition table and so cannot find the app',
-          why: 'The partition table is read by the second-stage bootloader, which has to be found and started first.',
+          why: 'It’s the second-stage bootloader that reads the partition table, so that bootloader has to be found and started first.',
         },
         {
           t: 'The C3’s ROM rejects the image, because the script was written for an Xtensa chip',
-          why: 'The bootloader was built for the right chip, and a flashing script has no instruction set; think about where the ROM reads from.',
+          why: 'The bootloader was built for the right chip, and a flashing script has no instruction set. Think about where the ROM reads from.',
         },
       ],
-      reveal: `The ROM-fixed bootloader offset is \`0x1000\` on the original ESP32 and \`0x0\` on the S3, C3 and C6${src('ROM caps, ESP32', S.idfRom32, 'ROM caps, C3', S.idfRomC3)}. Same vendor, same SDK, same word "ESP32" on the box — different offset. If two members of one family differ in where the first-stage loader looks, assume nothing about a chip from a different vendor.`,
+      reveal: `The ROM-fixed bootloader offset is \`0x1000\` on the original ESP32 and \`0x0\` on the S3, C3 and C6${src('ROM caps, ESP32', S.idfRom32, 'ROM caps, C3', S.idfRomC3)}. The vendor is the same, the SDK is the same, and the box says "ESP32" both times, yet the offset is different.
+
+Take a wider lesson from that. If two members of one family differ in where the first-stage loader looks, you should assume nothing about a chip from a different vendor.`,
     },
 
     `## Why it is a good learning board
 
-- The security features are real hardware features with public, versioned documentation in the ESP-IDF repository, so you can cite the exact file a claim comes from.
-- The newer chips have a built-in USB Serial/JTAG controller that gives a serial console, flashing and JTAG debugging over one USB cable at the same time (D+/D− on GPIO19/18 for the C3, GPIO20/19 for the S3, GPIO13/12 for the C6)${src('usb-serial-jtag-console.rst', S.idfUsbJtag)}, so you can practise debugger-based work without a separate probe.
+- Its security features are real hardware features with public, versioned documentation in the ESP-IDF repository. That means you can cite the exact file a claim comes from.
+- The newer chips have a built-in USB Serial/JTAG controller. It gives you a serial console, flashing and JTAG debugging over one USB cable at the same time (D+/D− on GPIO19/18 for the C3, GPIO20/19 for the S3, GPIO13/12 for the C6)${src('usb-serial-jtag-console.rst', S.idfUsbJtag)}, so you can practise debugger-based work without a separate probe.
 - The family contains two instruction sets, so you meet "same SDK, different core" early.
-- The external flash makes the confidentiality threat concrete: you can see why flash encryption exists.
+- The external flash makes the confidentiality threat concrete. You can see for yourself why flash encryption exists.
 
 ## Why it is not a substitute for a competition board
+
+Now the other side. Each row below is a question you'd ask about any board, the ESP32's answer, and the reason that answer doesn't carry over to an eCTF kit.
 
 | Question | ESP32 answer | Why that does not transfer |
 |---|---|---|

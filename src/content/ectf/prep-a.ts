@@ -223,7 +223,7 @@ Whichever it turns out to be, the resolution becomes text in your requirements l
         },
         {
           t: 'The team shall protect every message with AES-256, using full-length keys from a hardware generator.',
-          why: 'This prescribes a mechanism, not a property. A design can use AES-256 and still accept forged or repeated messages.',
+          why: `This tells the team which mechanism to use, and says nothing about what must hold as a result. A design can use AES-256 and still accept forged or repeated messages.`,
         },
       ],
     },
@@ -233,16 +233,16 @@ Whichever it turns out to be, the resolution becomes text in your requirements l
       choices: [
         {
           t: 'One: a 64-byte message is handled correctly, since that is the largest input the specification allows.',
-          why: 'That checks the functional side only. The number is also the size of a buffer, and nothing has checked what happens beyond it.',
+          why: `That checks the functional side only. The number is also the size of a buffer, and so far nothing has checked what happens beyond it.`,
         },
         {
           t: 'Two: 64 bytes handled, and 65 bytes refused without side effects.',
           ok: true,
-          why: 'The limit is both a functional requirement and a memory-safety boundary, so it needs a positive and a negative test.',
+          why: `The limit is a functional requirement and a memory-safety boundary at the same time, so it needs a positive test and a negative test.`,
         },
         {
           t: 'None: a buffer declared with 64 elements cannot receive more, because the compiler enforces array sizes.',
-          why: 'C does not check array bounds at run time. A length that arrives in a message is data, and only your code can compare it with the buffer size.',
+          why: `C doesn't check array bounds at run time. A length that arrives in a message is data, and the only thing that can compare it with the buffer size is your code.`,
         },
       ],
     },
@@ -253,15 +253,15 @@ Whichever it turns out to be, the resolution becomes text in your requirements l
         {
           t: 'Nix and Poetry in 2024; Docker in 2025 and 2026.',
           ok: true,
-          why: 'The 2024 repository has a shell.nix and a Poetry project; the 2025 and 2026 repositories ship a Dockerfile for the firmware build.',
+          why: `The 2024 repository has a shell.nix and a Poetry project. The 2025 and 2026 repositories each ship a Dockerfile for the firmware build.`,
         },
         {
           t: 'One Docker image, unchanged, in 2024, 2025 and 2026.',
-          why: 'The 2024 example did not use Docker for its build, and the 2025 and 2026 images install different vendor SDKs and compilers.',
+          why: `The 2024 example didn't use Docker for its build. And the 2025 and 2026 images aren't the same as each other: they install different vendor SDKs and compilers.`,
         },
         {
           t: 'Docker in 2024 and 2025; Nix and Poetry in 2026.',
-          why: 'The 2026 firmware directory contains a Dockerfile; Nix was the 2024 approach.',
+          why: `Check the 2026 firmware directory: it contains a Dockerfile. Nix was the 2024 approach.`,
         },
       ],
     },
@@ -271,16 +271,16 @@ Whichever it turns out to be, the resolution becomes text in your requirements l
       choices: [
         {
           t: 'Choose the reading that is easier to build, note it in a code comment, and move on to the next requirement.',
-          why: 'An unrecorded assumption is invisible to the rest of the team and to reviewers, and if it is wrong the design has to change late.',
+          why: `An assumption that isn't recorded in the requirements list is invisible to the rest of your team and to reviewers. If it turns out to be wrong, the design has to change late.`,
         },
         {
           t: 'Record it as an open question, ask, and design for the stricter reading meanwhile.',
           ok: true,
-          why: 'The ambiguity is now visible, has an owner, and the design is safe under either answer.',
+          why: `Now the ambiguity is visible and has an owner, and your design is safe whichever answer comes back.`,
         },
         {
           t: 'Remove the requirement from your list until a clearer wording is published, because it is ambiguous.',
-          why: 'The requirement still exists in the specification. Deleting your copy only removes your ability to track it.',
+          why: `The requirement still exists in the specification. Deleting your copy changes nothing there; all you lose is your ability to track it.`,
         },
       ],
     },
@@ -291,15 +291,15 @@ Whichever it turns out to be, the resolution becomes text in your requirements l
         {
           t: 'Because a weakness is found in order to understand its class, fix it and prove the fix.',
           ok: true,
-          why: 'A finding is only useful when it leads to a defence and a test that shows the defence works.',
+          why: `A finding is only useful when it leads somewhere: to a defence, and to a test that shows the defence works.`,
         },
         {
           t: 'Because weaknesses in embedded systems are almost always errors in the documentation, not in the code.',
-          why: 'Many are implementation or protocol errors. Documentation helps find them; it is not where they live.',
+          why: `Many weaknesses are implementation or protocol errors. Documentation helps you find them, but it isn't where they live.`,
         },
         {
           t: 'Because the reviewed designs are classroom models and are never built into real firmware.',
-          why: 'They are real firmware. The word describes the method and its purpose, not the target.',
+          why: `The designs are real firmware. The word "review" describes the method and what it's for, and says nothing about the target being a model.`,
         },
       ],
     },
@@ -310,47 +310,53 @@ const architecture: Lesson = {
   id: 'ectf-prep-architecture',
   title: 'Designing a secure embedded architecture',
   minutes: 55,
-  summary: 'Threat model first; then trust boundaries, attack surface, where secrets live and what happens on failure.',
+  summary: `We start with the threat model, then work through trust boundaries, attack surface, where secrets live and what the device does when something fails.`,
   skills: ['ectf-prep-architecture'],
   blocks: [
     `## What security architecture is and where it starts
 
-Security architecture is the set of decisions about what a device protects, from whom, and through which interfaces. It starts with a drawing of the device, every wire that enters it, and every party that can touch those wires. The choice of cipher comes later.
+When you're asked to make a device secure, it's natural to reach for a cipher first. Hold off. **Security architecture** is the set of decisions about what a device protects, from whom, and through which interfaces. It starts with a drawing: the device, every wire that enters it, and every party that can touch those wires. The choice of cipher comes later.
 
-The order matters because the drawing shows which interfaces face an attacker. A design that starts from the cipher can end up with strong encryption on a link nobody attacks and a serial command that prints the key for "testing". A design that starts from the drawing may be less sophisticated cryptographically, but it has no such command, because the drawing makes it obvious that the serial port is an attacker-facing interface.`,
+Why does the order matter? Because the drawing shows you which interfaces face an attacker.
+
+A design that starts from the cipher can end up with strong encryption on a link nobody attacks, and a serial command that prints the key for "testing". A design that starts from the drawing may be less sophisticated cryptographically, but it has no such command. The drawing makes it plain that the serial port is an attacker-facing interface, so nobody puts a key-printing command on it.`,
     FRAMING,
-    `## Threat model first
+    `## Start with the threat model
 
-A threat model is four lists and the links between them.
+The drawing is the start of a **threat model**: a written account of what you're protecting, from whom, and how. In practice it's four lists and the links between them.
 
 1. **Assets**: what must be protected, and which property of it. A PIN needs confidentiality. Firmware needs integrity. A counter needs integrity *and* persistence.
-2. **Adversaries and their capabilities**: who is trying, and what they can do. Can they send arbitrary bytes on the serial port? Observe the bus between two boards? Own a second, genuine device? Read the flash of a device they bought? The specification normally says; your requirements list from lesson 1 records it.
+2. **Adversaries and their capabilities**: who is trying, and what they can do. Can they send arbitrary bytes on the serial port? Observe the bus between two boards? Own a second, genuine device? Read the flash of a device they bought? The specification normally says, and your requirements list from lesson 1 records it.
 3. **Entry points**: every interface where data or signals cross into the device.
-4. **Threats and mitigations**: for each entry point and asset, what could go wrong (a STRIDE-style prompt list helps: spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege), and what in the design prevents it.
+4. **Threats and mitigations**: for each entry point and asset, what could go wrong, and what in the design prevents it. A STRIDE-style prompt list helps you think of threats: spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege.
 
-The output is not a document for its own sake. It is the justification for every mechanism you are about to build, and the list of interfaces your review in lesson 5 will walk.`,
+You aren't writing this document for its own sake. It's the justification for every mechanism you're about to build, and it's the list of interfaces you'll walk through in your review in lesson 5.`,
     {
       t: 'widget',
       name: 'threat-model',
       props: { template: 'hsm' },
       title: 'Threat model worksheet: a key-handling device',
       caption:
-        "Fill in assets, adversaries and entry points before any mitigation. Export it to your notebook; scenario 5 starts from this worksheet. The template is a generic teaching example, not any year's competition system.",
+        "Fill in the assets, adversaries and entry points before you write any mitigation. Then export it to your notebook, because scenario 5 starts from this worksheet. The template is a generic teaching example, not any year's competition system.",
     },
-    `## Trust boundaries
+    `## Where trust boundaries go
 
-A **trust boundary** is a line across which data changes from "I produced this and know its form" to "someone else produced this and it may be anything". Draw it on the block diagram. In an embedded system the lines are usually:
+Entry points lead to the next idea. Inside your code, some data is yours: you produced it and you know its form. Other data was produced by someone else, and it may be anything. The line where data changes from the first kind to the second is a **trust boundary**.
+
+Draw each one on the block diagram. In an embedded system the lines are usually:
 
 - between the device and the **host computer** (USB serial, the provisioning tool);
 - between the device and **other devices** (I2C, UART, radio), including genuine devices of the same design;
 - between the **bootloader** and the **application**;
 - between **stored data** and the code that reads it back, if anyone else could have written the storage.
 
-One rule follows from the drawing: **validate at the boundary, once, completely, before use.** A message that has crossed a boundary is bytes, not a struct. Its length field is a claim. Its sender address is a claim. Code past the boundary may rely only on what the boundary code actually checked.`,
+One rule follows from the drawing: **validate at the boundary, once, completely, before use.**
+
+It helps to change how you think about an incoming message. Until you've checked it, a message that has crossed a boundary is a run of bytes, and you can't yet treat it as a struct with fields you can rely on. Its length field is a claim. Its sender address is a claim. Code past the boundary may rely only on what the boundary code actually checked.`,
     {
       t: 'ascii',
       caption:
-        'Trust boundaries for a generic two-device system. Everything outside the double line is untrusted input, including the genuine peer device until its message is authenticated.',
+        'Trust boundaries for a generic two-device system. Everything outside the double line is untrusted input. That includes the genuine peer device, until its message has been authenticated.',
       text: `   HOST PC (untrusted)                DEVICE A                         DEVICE B
   ┌──────────────────┐        ╔═══════════════════════════╗        ╔═══════════════╗
   │ host tool         │ UART   ║ parser → auth → command   ║  bus   ║ parser → auth │
@@ -361,46 +367,60 @@ One rule follows from the drawing: **validate at the boundary, once, completely,
      debug port ─ ─ ─ ─ ─ ─ ─▶║ checks                    ║
      (disabled or locked)      ╚═══════════════════════════╝`,
     },
-    `## Minimising attack surface
+    `## Keeping the attack surface small
 
-Attack surface is the sum of everything an adversary can reach: commands, message types, optional fields, debug features, physical ports. Every item has a cost, because each is code that must be right. The cheapest defence is removal.
+Once the boundaries are drawn, count what crosses them. The **attack surface** is the sum of everything an adversary can reach: commands, message types, optional fields, debug features, physical ports. Every item on it has a cost, because each one is code that must be right. So the cheapest defence is to remove things.
 
-- A command that the specification does not require is removed, not hidden.
-- A message field nobody uses is removed from the format, so there is nothing to parse.
-- Debug output is compiled out of the delivered build, and the build that is tested is the build that is delivered.
-- The hardware debug port is configured according to what the platform allows and the rules permit. The options differ by chip: the MSPM0L2228's boot configuration, for example, exposes debug access as enabled, enabled with password, or disabled (see the platform lessons). Check the device documentation rather than assuming.`,
+- If the specification doesn't require a command, remove it. Hiding it isn't enough.
+- If nobody uses a message field, remove it from the format, so there's nothing to parse.
+- Compile debug output out of the delivered build, and make sure the build you test is the build you deliver.
+- Configure the hardware debug port according to what the platform allows and the rules permit. The options differ by chip. The MSPM0L2228's boot configuration, for example, exposes debug access as enabled, enabled with password, or disabled (see the platform lessons). Check the device documentation; don't assume.`,
     `## Where secrets live
 
-For each secret, answer five questions in the design document:
+Now for the assets themselves. For each secret, answer five questions in the design document:
 
-1. **Who creates it, and when?** (At deployment build time; at per-device build time; on the device from a random number generator.)
+1. **Who creates it, and when?** It might be at deployment build time, at per-device build time, or on the device from a random number generator.
 2. **Which devices hold it?** Fewer is better. A key present in every device is lost when any one device is.
-3. **Where on the device?** Flash, a dedicated key store if the chip has one, RAM only while in use.
+3. **Where on the device?** Flash, a dedicated key store if the chip has one, or RAM only while it's in use.
 4. **What can read it?** Code only, or also a debug probe, a bootloader, a flash dump?
 5. **What happens when one device is opened?** This is the question that separates a global key from per-device keys.
 
-Do not store what you can avoid storing. A device that only *verifies* signatures needs a public key, which is not a secret at all. A device that checks a PIN can store a salted, slow hash rather than the PIN. A device that needs a different key per peer can derive each from one master secret held only by the provisioning tool.`,
+The safest secret is one you never store, so don't store what you can avoid storing. Here are three ways that works out:
+
+- A device that only *verifies* signatures needs a public key, which isn't a secret at all.
+- A device that checks a PIN can store a salted, slow hash of the PIN and never the PIN itself.
+- A device that needs a different key per peer can derive each one from a single master secret held only by the provisioning tool.`,
     {
       t: 'callout',
       kind: 'hw',
       title: 'What the hardware gives you differs by chip',
-      md: `The device headers for both recent eCTF microcontrollers list a hardware AES engine and a true random number generator (MAX78000, used in 2024 and 2025; MSPM0L2228, used in 2026), and the MSPM0L2228 header also lists a key-store controller. For the MSPM0L2228, TI's datasheet (SLASF94A, sections 8.19 to 8.21) describes an AES engine for 128- and 256-bit keys with GCM, CCM, CBC and CTR modes, a true random number generator, and a key store for up to four AES keys that is meant to be loaded by early boot code so that later code can use the keys without reading them. For the MAX78000, Analog Devices' datasheet could not be opened for this course, so only what its SDK header shows is stated here (AES with 128-, 192- and 256-bit keys, a TRNG). In both cases read the datasheet section, and how the block must be configured, before a design depends on it. On an ESP32 you own, flash encryption and eFuse key storage play a similar role, with the differences described in the security section.`,
+      md: `Where you can keep a secret depends on the chip, so here is what's known about the two recent eCTF microcontrollers.
+
+The device headers for both list a hardware AES engine and a true random number generator (MAX78000, used in 2024 and 2025; MSPM0L2228, used in 2026). The MSPM0L2228 header also lists a key-store controller.
+
+For the MSPM0L2228, TI's datasheet (SLASF94A, sections 8.19 to 8.21) describes three blocks: an AES engine for 128- and 256-bit keys with GCM, CCM, CBC and CTR modes, a true random number generator, and a key store for up to four AES keys. The key store is meant to be loaded by early boot code, so that later code can use the keys without reading them.
+
+For the MAX78000, Analog Devices' datasheet could not be opened for this course. So only what its SDK header shows is stated here: AES with 128-, 192- and 256-bit keys, and a TRNG.
+
+In both cases, read the datasheet section, and how the block must be configured, before a design depends on it. On an ESP32 you own, flash encryption and eFuse key storage play a similar role, with the differences described in the security section.`,
     },
-    `## Fail closed
+    `## What the device does when a check fails
 
-Every check has a failure path, and the failure path is part of the design. **Fail closed** means that when anything unexpected happens (a malformed message, a verification error, a timeout, a failed flash write, a random number generator that reports an error) the device ends in the *more restrictive* state.
+Every check has a failure path, and the failure path is part of the design. The principle to design it by is **fail closed**: when anything unexpected happens, the device ends in the *more restrictive* state. "Unexpected" covers a lot: a malformed message, a verification error, a timeout, a failed flash write, a random number generator that reports an error.
 
-In code this is a matter of structure:
+In code, you get this from how you structure a function:
 
-- Initialise the result to "refused" and change it only on the single path where every check passed.
-- Check return values of every cryptographic and storage call. An ignored error from a verify function is an accepted forgery.
+- Initialise the result to "refused", and change it only on the single path where every check passed.
+- Check the return value of every cryptographic and storage call. If you ignore an error from a verify function, you've accepted a forgery.
 - Make the default branch of every \`switch\` on message type a refusal.
-- After a failure, clear partial state (half-received message, session flags, key material in RAM).`,
+- After a failure, clear partial state: a half-received message, session flags, key material in RAM.
+
+The handler below puts those rules together.`,
     {
       t: 'code',
       lang: 'c',
       status: 'pseudo',
-      caption: 'Shape of a fail-closed command handler',
+      caption: 'The shape of a fail-closed command handler',
       code: `int handle_read(const uint8_t *msg, size_t n) {
     int result = ERR_REFUSED;                 /* default answer */
     struct request req;
@@ -419,15 +439,15 @@ out:
       explain: [
         {
           lines: '2',
-          md: 'The variable starts as a refusal. Any early exit returns a refusal without anyone having to remember to set it.',
+          md: `The variable starts as a refusal. So any early exit returns a refusal, and nobody has to remember to set it.`,
         },
         {
           lines: '5-8',
-          md: 'Four independent gates in a fixed order: the input is well-formed, the requester is authenticated, the requester is authorised for this object, the storage read succeeded.',
+          md: `These are four independent gates in a fixed order. Is the input well-formed? Is the requester authenticated? Is the requester authorised for this object? Did the storage read succeed? Failing any one jumps to the exit.`,
         },
         {
           lines: '12-13',
-          md: 'The cleanup runs on every path. The buffer may hold the object even when the function is about to refuse.',
+          md: `The cleanup runs on every path, including the refusals. That matters because the buffer may already hold the object even when the function is about to refuse.`,
         },
       ],
     },
@@ -437,31 +457,43 @@ out:
       choices: [
         {
           t: 'It is rejected, because the signature is invalid.',
-          why: 'The signature is invalid, but the code only rejects one specific error value. Trace which branch a return value of -2 takes.',
+          why: `You're right that the signature is invalid. But the code only rejects one specific error value. Trace which branch a return value of -2 takes.`,
         },
         {
           t: 'It is installed.',
           ok: true,
-          why: '-2 is not equal to -1, so reject() is not called and execution falls through to the install. The check tested for one failure instead of testing for success.',
+          why: `-2 isn't equal to -1, so reject() isn't called and execution falls through to the install. The check tested for one particular failure when it should have tested for success.`,
         },
         {
           t: 'The device crashes.',
-          why: 'Nothing here faults. The library handled the bad length and reported it; the caller ignored the report.',
+          why: `Nothing here faults. The library handled the bad length and reported it. It was the caller that ignored the report.`,
         },
       ],
-      reveal: `The code fails **open**: any outcome the author did not anticipate is treated as success. The fail-closed form tests for the one good value: \`if (verify(sig, img) != 0) reject();\`. A reviewer recognises this class by reading every comparison against a return value and asking "what are all the values this can return?".`,
+      reveal: `This code fails **open**: any outcome the author didn't anticipate is treated as success. The author thought of one error value, -1, and the library had others.
+
+The fail-closed form tests for the one good value: \`if (verify(sig, img) != 0) reject();\`. Now every value except success leads to a rejection, including ones nobody thought of.
+
+As a reviewer, you find this class of weakness by reading every comparison against a return value and asking "what are all the values this can return?".`,
     },
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: trusting the host tool',
-      md: `Teams write the host tool and the firmware together, so the firmware quietly assumes the tool's behaviour: lengths are sane, commands arrive in order, the PIN was checked on the PC. Nothing obliges an adversary to use your tool. Any check that exists only on the host does not exist. The same applies to another device on the bus: a genuine peer, running your own firmware, can be replaced by something that sends whatever it likes.`,
+      md: `Teams write the host tool and the firmware together. As a result the firmware quietly assumes the tool's behaviour: lengths are sane, commands arrive in order, the PIN was checked on the PC.
+
+Nothing obliges an adversary to use your tool. So a check that exists only on the host doesn't exist, as far as security goes.
+
+The same applies to another device on the bus. A genuine peer, running your own firmware, can be replaced by something that sends whatever it likes.`,
     },
     {
       t: 'callout',
       kind: 'decision',
       title: 'One shared key, or a key per device?',
-      md: `A single key compiled into every device is the simplest design that works, which is why insecure reference designs often use it. Its cost is that every device is exactly as secret as the easiest device to open. Per-device keys (derived from a master secret that never leaves the build system) cost one key-derivation call in the provisioning tool and a lookup or derivation on whichever device talks to many peers. In exchange, the loss of one device exposes one device. For signatures the question disappears: devices hold a public key, and only the build system holds the signing key.`,
+      md: `A single key compiled into every device is the simplest design that works, which is why insecure reference designs often use it. Its cost is that every device is exactly as secret as the easiest device to open.
+
+The alternative is per-device keys, derived from a master secret that never leaves the build system. What does that cost you? One key-derivation call in the provisioning tool, and a lookup or derivation on whichever device talks to many peers. In exchange, the loss of one device exposes one device.
+
+For signatures the question disappears. Devices hold a public key, and only the build system holds the signing key.`,
     },
     {
       t: 'exercise',
@@ -471,19 +503,23 @@ out:
 2. The key a sensor node uses to authenticate its readings to the base station.
 3. The user's 6-digit PIN for the base station console.`,
       hints: [
-        `For (1), ask what the device does with the key: sign, or verify?`,
-        `For (2), compare "one key for all nodes" with "one key per node, derived from the node ID".`,
-        `For (3), the base station must be able to *check* a PIN. Does checking require storing it?`,
+        `For (1), start with what a field device does with the key. Does it sign, or does it verify?`,
+        `For (2), compare two designs: "one key for all nodes", and "one key per node, derived from the node ID". What does opening one node give the attacker in each?`,
+        `For (3), the base station must be able to *check* a PIN. Does checking a PIN require storing the PIN itself?`,
       ],
-      solution: `1. **Signing key**: the build or release system only. Devices hold the matching public key. Extracting a device yields nothing that can sign.
-2. **Node authentication key**: the node holds its own key. The base station either holds one key per node or holds a master secret and derives each node's key from its ID. Extracting a *node* yields that node's key only. Extracting the *base station* yields all of them, which is why the base station is the device whose storage protection matters most; say so in the threat model.
-3. **PIN**: the base station holds a salted hash from a deliberately slow function, not the PIN. With only a million possible PINs a hash slows an offline search down rather than preventing it, so the real protections are the attempt limit and protection of the stored hash. State that honestly in the security argument.`,
+      solution: `1. **Signing key**: it lives in the build or release system only. Devices hold the matching public key, so extracting a device yields nothing that can sign.
+2. **Node authentication key**: the node holds its own key. The base station has two options: hold one key per node, or hold a master secret and derive each node's key from its ID. Extracting a *node* yields that node's key only. Extracting the *base station* yields all of them. That's why the base station is the device whose storage protection matters most, and you should say so in the threat model.
+3. **PIN**: the base station holds a salted hash from a deliberately slow function, and never the PIN itself. Be realistic about what that buys you. There are only a million possible PINs, so a hash slows an offline search down and doesn't prevent it. The real protections are the attempt limit and protection of the stored hash. State that honestly in the security argument.`,
     },
-    `## Harder application: a boundary inside the device
+    `## A harder case: a boundary inside the device
 
-A device has a bootloader that verifies and starts an application. The application later needs to store an update for the bootloader to install. Where is the trust boundary?
+So far the boundaries have been at the edges of the device. Here's one that isn't. A device has a bootloader that verifies and starts an application. The application later needs to store an update for the bootloader to install. Where is the trust boundary?
 
-It runs between the two, and data crosses it in the *reverse* direction from the one you first think of: the bootloader must treat everything the application wrote to the update area as untrusted, because the application is the larger, more exposed piece of code. So the bootloader re-verifies the stored image itself, on every boot, with its own key and its own copy of the minimum version, and does not rely on a "verified" flag written by the application. The design consequence is a rule: **the component that enforces a property keeps the state that property depends on.**`,
+It runs between the two, and data crosses it in the *reverse* direction from the one you first think of. You'd expect the application to be wary of the bootloader's data. In fact the bootloader must treat everything the application wrote to the update area as untrusted, because the application is the larger, more exposed piece of code.
+
+So the bootloader re-verifies the stored image itself, on every boot, with its own key and its own copy of the minimum version. It doesn't rely on a "verified" flag written by the application.
+
+You can take a general rule from this: **the component that enforces a property keeps the state that property depends on.**`,
   ],
   quiz: [
     {
@@ -492,16 +528,16 @@ It runs between the two, and data crosses it in the *reverse* direction from the
       choices: [
         {
           t: 'Cipher choice, message format, threat model, requirements.',
-          why: 'Choosing mechanisms first means they are justified afterwards, if at all, and interfaces nobody listed stay unprotected.',
+          why: `If you choose mechanisms first, they get justified afterwards, if at all. And any interface nobody listed stays unprotected.`,
         },
         {
           t: 'Requirements, threat model, trust boundaries, mechanisms.',
           ok: true,
-          why: 'Each step is the input to the next: requirements say what must hold, the threat model says against whom and where, and mechanisms are chosen to cover it.',
+          why: `Each step is the input to the next. Requirements say what must hold, the threat model says against whom and where, and then you choose mechanisms to cover it.`,
         },
         {
           t: 'Code first; document the threat model once it works.',
-          why: 'A threat model written after the code describes what was built, not what was needed, and rarely leads to removing anything.',
+          why: `A threat model written after the code describes what was built, which may not be what was needed. It also rarely leads to anyone removing anything.`,
         },
       ],
     },
@@ -511,16 +547,16 @@ It runs between the two, and data crosses it in the *reverse* direction from the
       choices: [
         {
           t: 'As trusted, because a genuine device runs the same reviewed firmware as this one.',
-          why: 'The bus carries bytes, not firmware identity. Anything attached to those wires can send the same bytes.',
+          why: `The bus carries bytes. It doesn't carry any proof of which firmware produced them, and anything attached to those wires can send the same bytes.`,
         },
         {
           t: 'As untrusted until each message is authenticated and validated.',
           ok: true,
-          why: 'Trust comes from a verified cryptographic property of the message, not from where it appears to come from.',
+          why: `Trust has to come from a cryptographic property of the message that you've verified. Where the message appears to come from doesn't count.`,
         },
         {
           t: 'As trusted whenever the sender address field matches a provisioned device.',
-          why: 'An address is a value in the message, chosen by whoever sent it. It identifies a claim, not a sender.',
+          why: `An address is a value inside the message, chosen by whoever sent it. So it tells you what the sender claims to be, which isn't the same as who the sender is.`,
         },
       ],
     },
@@ -530,16 +566,16 @@ It runs between the two, and data crosses it in the *reverse* direction from the
       choices: [
         {
           t: 'Encrypting the output of the debug console with a per-device key.',
-          why: 'The console and all its commands are still reachable; there is now additional code as well.',
+          why: `The console and all its commands are still reachable. You've also added code, which is more that has to be right.`,
         },
         {
           t: 'Removing from the image a diagnostic command the specification does not require.',
           ok: true,
-          why: 'Code that is not in the image cannot be reached or be wrong.',
+          why: `Code that isn't in the image can't be reached, and it can't be wrong.`,
         },
         {
           t: 'Renaming the diagnostic command to a long string that is hard to guess.',
-          why: 'The command string is in the firmware image, where anyone with the image can read it.',
+          why: `The command string is stored in the firmware image, so anyone who has the image can read it there.`,
         },
       ],
     },
@@ -549,16 +585,16 @@ It runs between the two, and data crosses it in the *reverse* direction from the
       choices: [
         {
           t: 'Continue with the comparison; the count can be written again on the next attempt.',
-          why: 'If the count cannot be stored, an attempt was made that is not being charged, which is exactly the condition the counter exists to prevent.',
+          why: `If the count can't be stored, then an attempt is being made without being charged for. That's exactly the condition the counter exists to prevent.`,
         },
         {
           t: 'Refuse this attempt and all further ones until storage works.',
           ok: true,
-          why: 'The device cannot uphold the limit without the counter, so it takes the restrictive state.',
+          why: `Without a working counter the device can't uphold the limit, so it takes the more restrictive state.`,
         },
         {
           t: 'Reset the count to zero so that the storage area is in a known state again.',
-          why: 'That gives an attacker who can cause write errors a way to obtain fresh attempts.',
+          why: `Think about an attacker who can cause write errors. This would hand them a way to get fresh attempts whenever they like.`,
         },
       ],
     },
@@ -568,7 +604,7 @@ It runs between the two, and data crosses it in the *reverse* direction from the
       choices: [
         {
           t: "The vendor's signing key, stored in protected flash.",
-          why: 'A device holding the signing key can produce valid updates, and so can anyone who extracts it from the device.',
+          why: `A device that holds the signing key can produce valid updates. So can anyone who extracts that key from the device.`,
         },
         {
           t: "The vendor's public verification key.",

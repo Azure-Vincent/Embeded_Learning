@@ -68,51 +68,51 @@ export const skills: Skill[] = [
 export const glossary: GlossaryTerm[] = [
   {
     term: 'Tamper boundary',
-    def: 'The physical boundary an adversary in your threat model cannot cross without detection or great effort. Often a single chip package; an ordinary enclosure is not one. Links that leave it need protection according to what they carry.',
+    def: "The physical boundary that an adversary in your threat model can't cross without detection or great effort. It's often a single chip package, and an ordinary enclosure is not one. Any link that leaves the boundary needs protection that matches what it carries.",
   },
   {
     term: 'Bus gateway',
-    def: 'A node with interfaces on two or more bus segments that forwards only allow-listed messages, optionally checking direction, rate and value ranges. It bounds what a compromised node on one segment can cause on another.',
+    def: 'A node with interfaces on two or more bus segments. It forwards only the messages on its allow-list, and it can also check direction, rate and value ranges. Its job is to bound what a compromised node on one segment can cause on another.',
   },
   {
     term: 'TLS',
-    def: 'Transport Layer Security. A protocol that builds a secure channel over a reliable byte stream: a handshake authenticates the peer and agrees keys, and a record layer encrypts and authenticates data. Version 1.3 is RFC 8446.',
+    def: 'Transport Layer Security. A protocol that builds a secure channel over a reliable byte stream. It has two parts: a handshake that authenticates the peer and agrees keys, and a record layer that encrypts and authenticates the data. Version 1.3 is RFC 8446.',
   },
   {
     term: 'DTLS',
-    def: 'Datagram TLS. The TLS design adapted to unreliable datagrams such as UDP, with explicit record sequence numbers, a replay window, handshake retransmission and a cookie exchange against forged source addresses. Version 1.3 is RFC 9147.',
+    def: 'Datagram TLS. This is the TLS design adapted to unreliable datagrams such as UDP. To cope with loss and reordering it adds explicit record sequence numbers, a replay window, handshake retransmission and a cookie exchange against forged source addresses. Version 1.3 is RFC 9147.',
   },
   {
     term: 'Forward secrecy',
-    def: 'The property that recorded sessions stay confidential even if a long-term key is disclosed later, because session keys came from ephemeral key agreement whose secrets were erased.',
+    def: 'The property that recorded sessions stay confidential even if a long-term key is disclosed later. It works because the session keys came from ephemeral key agreement, and the secrets used for that were erased.',
   },
   {
     term: 'Mutual authentication',
-    def: 'Both ends of a channel prove their identity to each other. For a device fleet, usually a server certificate checked by the device and a per-device client certificate or key checked by the server.',
+    def: 'Both ends of a channel prove their identity to each other. For a device fleet, that usually means the device checks a server certificate and the server checks a per-device client certificate or key.',
   },
   {
     term: 'Pre-shared key (PSK)',
-    def: 'A symmetric key installed on both ends before they communicate, used to authenticate a TLS or DTLS handshake without certificates. Sound only when unique per device and generated from a real entropy source.',
+    def: "A symmetric key installed on both ends before they communicate. It's used to authenticate a TLS or DTLS handshake without certificates. It is sound only when each device has its own key and the key was generated from a real entropy source.",
   },
   {
     term: 'Pairing and bonding',
-    def: 'In Bluetooth Low Energy, pairing is the procedure in which two devices agree keys and encrypt the link; bonding is storing those keys so later connections need not pair again.',
+    def: "Two steps in Bluetooth Low Energy. Pairing is the procedure in which two devices agree keys and encrypt the link. Bonding is storing those keys, so that later connections don't need to pair again.",
   },
   {
     term: 'LE Secure Connections',
-    def: 'The BLE pairing protocol introduced in Bluetooth 4.2, based on elliptic-curve Diffie–Hellman on P-256. It resists passive eavesdropping in every association model; resistance to an active attacker in the middle still depends on the model (not provided by Just Works).',
+    def: 'The BLE pairing protocol introduced in Bluetooth 4.2, based on elliptic-curve Diffie-Hellman on P-256. It resists passive eavesdropping in every association model. Whether it resists an active attacker in the middle still depends on the model, and Just Works does not provide that.',
   },
   {
     term: 'Proof of possession',
-    def: 'A per-device secret that can only be obtained by someone holding the device (printed on its label or in a QR code), used to authenticate provisioning or first-time set-up.',
+    def: 'A per-device secret that only someone holding the device can obtain, because it is printed on the label or in a QR code. It is used to authenticate provisioning or first-time set-up.',
   },
   {
     term: 'Network segmentation',
-    def: 'Dividing a network into zones joined only through filtering points with default-deny rules, so that each host can reach only the flows it needs and a compromise in one zone does not reach the others directly.',
+    def: "Dividing a network into zones that are joined only through filtering points with default-deny rules. Each host can then reach only the flows it needs, and a compromise in one zone doesn't reach the others directly.",
   },
   {
     term: 'Data diode',
-    def: 'A link that can physically carry data in one direction only, for example a serial line with a single signal wire connected or an opto-isolated path. Used to export telemetry from a control domain with no return path that software could open.',
+    def: 'A link that can physically carry data in one direction only, for example a serial line with a single signal wire connected, or an opto-isolated path. You use one to export telemetry from a control domain, with no return path that software could open.',
   },
 ];
 
@@ -121,56 +121,56 @@ export const troubleshooting: TroubleshootingEntry[] = [
     symptom: 'Authenticated CAN frames are rejected after the receiver was powered off for a while',
     area: 'Bus security',
     causes:
-      "The sender's counter advanced further than the receiver's acceptance window while the receiver was off, or the receiver keeps its counter in RAM and restarted from an old value.",
+      "There are two likely causes. While the receiver was off, the sender's counter may have advanced further than the receiver's acceptance window. Or the receiver keeps its counter in RAM, so it restarted from an old value.",
     fix: "Persist the receiver's counter, and define an explicit authenticated resynchronisation message. Do not widen the window until the problem disappears.",
   },
   {
     symptom: 'A node goes bus-off repeatedly although wiring and termination measure correctly',
     area: 'Bus security',
     causes:
-      "Besides an intermittent electrical fault, another node may be disturbing this node's frames or transmitting the same identifier with different data, which produces bit errors for both.",
-    fix: "Log error counters and bus-off events with timestamps, capture the bus with an analyser, and look for a second source of the node's identifiers. Treat it as a security event until explained.",
+      "It could be an intermittent electrical fault. It could also be another node that is disturbing this node's frames, or transmitting the same identifier with different data, which produces bit errors for both of them.",
+    fix: "Log the error counters and bus-off events with timestamps, capture the bus with an analyser, and look for a second source of the node's identifiers. Treat it as a security event until you can explain it.",
   },
   {
     symptom: 'TLS handshake fails on a new board with "certificate not yet valid" or "expired"',
     area: 'Secure channels',
-    causes: 'The device has no real-time clock and its time is at or near zero.',
-    fix: 'Do not disable verification. Implement a time floor from the build time and last saved time, obtain authenticated time, and re-check validity before sending data.',
+    causes: 'The device has no real-time clock, so the time it believes is at or near zero.',
+    fix: 'Do not disable verification. Implement a time floor from the build time and the last saved time, obtain authenticated time, and check validity again before you send any data.',
   },
   {
     symptom: 'TLS handshake fails or the device resets when connecting to one particular server',
     area: 'Secure channels',
     causes:
-      'The server sends a longer certificate chain or larger records than the buffers and heap allow, or uses an algorithm that was not enabled in the library configuration.',
-    fix: 'Measure heap during the handshake, shorten the chain on the server if you control it, negotiate a smaller record size where supported, and enable only the algorithms the server actually uses.',
+      "That server is probably sending a longer certificate chain or larger records than your buffers and heap allow. The other possibility is that it uses an algorithm that wasn't enabled in the library configuration.",
+    fix: 'Measure the heap during the handshake. Shorten the chain on the server if you control it, negotiate a smaller record size where that is supported, and enable only the algorithms the server actually uses.',
   },
   {
     symptom: 'A phone app can read or write a BLE characteristic without ever being asked to pair',
     area: 'Wireless',
     causes:
-      'The characteristic has no encryption or authentication requirement, so the stack never returns an insufficient-security error and the central never starts pairing.',
-    fix: 'Set the per-characteristic permission flags, then test with a second device that has never paired.',
+      'The characteristic has no encryption or authentication requirement. So the stack never returns an insufficient-security error, and without that error the central never starts pairing.',
+    fix: 'Set the permission flags on each characteristic. Then test with a second device that has never paired.',
   },
   {
     symptom: 'Device re-enters Wi-Fi provisioning mode by itself',
     area: 'Wireless',
     causes:
-      'Firmware falls back to provisioning whenever the network is unavailable, which anyone able to disrupt the link can trigger.',
-    fix: 'Enter provisioning only on a physical action, time-limit it, and retry the stored network indefinitely otherwise.',
+      'The firmware falls back to provisioning whenever the network is unavailable. Anyone who is able to disrupt the link can trigger that.',
+    fix: 'Enter provisioning only on a physical action, and time-limit it. In every other case, keep retrying the stored network indefinitely.',
   },
   {
     symptom: 'External scan shows a port that the inside listing does not explain',
     area: 'Exposure',
     causes:
-      "The service is started by a component you did not review (a vendor agent, a module's co-processor firmware), or the inside listing was taken before all services had started, or only IPv4 was listed.",
-    fix: 'List sockets again after full start-up for both address families, identify the owning process, and trace it to the image recipe. For a co-processor, read its vendor documentation.',
+      "There are three usual explanations. The service is started by a component you didn't review (a vendor agent, a module's co-processor firmware). Or the inside listing was taken before all services had started. Or the listing covered only IPv4.",
+    fix: 'List the sockets again after full start-up, for both address families. Identify the process that owns the port and trace it to the image recipe. For a co-processor, read its vendor documentation.',
   },
   {
     symptom: 'Product stops working when the customer puts it on a filtered segment',
     area: 'Exposure',
     causes:
-      'An undocumented dependency: broadcast discovery across subnets, a time server, a second cloud host, or an inbound connection.',
-    fix: 'Capture all traffic on an unfiltered test network, write the complete flow table, remove the dependencies you can and document the rest.',
+      'The product has a dependency nobody documented: broadcast discovery across subnets, a time server, a second cloud host, or an inbound connection.',
+    fix: 'Capture all the traffic on an unfiltered test network and write the complete flow table from it. Then remove the dependencies you can, and document the rest.',
   },
 ];
 

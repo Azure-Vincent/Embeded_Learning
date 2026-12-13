@@ -443,19 +443,19 @@ Then state one thing you would ask the payment module's supplier, given that you
         {
           t: 'Remove the package from the image and fail the build if it returns',
           ok: true,
-          why: 'Code that is absent cannot be started by a configuration error or a later defect, and the build check stops it coming back with an SDK update.',
+          why: "Code that is absent can't be started by a configuration error or a later defect. The build check then stops it coming back with an SDK update.",
         },
         {
           t: 'Leave it installed but disabled in the start-up configuration',
-          why: 'A disabled service is one configuration change away from running, and the binary remains available to anything that gains a foothold.',
+          why: 'A disabled service is one configuration change away from running. The binary also stays available to anything that gains a foothold on the device.',
         },
         {
           t: 'Move it to a high, unusual port number so that scans do not find it',
-          why: 'A full port scan covers every port in seconds. The service is exactly as reachable as before.',
+          why: 'A full port scan covers every port in seconds, so the service is exactly as reachable as it was before.',
         },
         {
           t: 'Set a strong root password, identical across the fleet for supportability',
-          why: 'A fleet-wide password is recovered from one unit, and Telnet sends it across the network in the clear.',
+          why: 'A fleet-wide password can be recovered from one unit. On top of that, Telnet sends it across the network in the clear.',
         },
       ],
     },
@@ -467,19 +467,19 @@ Then state one thing you would ask the payment module's supplier, given that you
         {
           t: 'Bind it to 127.0.0.1 so that only local processes can connect',
           ok: true,
-          why: 'The wildcard address accepts connections from every interface. Loopback binding removes the service from the network without any firewall rule.',
+          why: 'The wildcard address accepts connections from every interface. Binding to loopback takes the service off the network without needing any firewall rule.',
         },
         {
           t: 'Change the port to 8883, which is the secure MQTT port',
-          why: 'A port number does not add encryption or restrict who can connect. The binding address is what decides reachability.',
+          why: "A port number doesn't add encryption, and it doesn't restrict who can connect. The binding address is what decides reachability.",
         },
         {
           t: 'Nothing; a broker that only local processes use is not reachable from outside',
-          why: 'Reachability is decided by the socket binding, not by who is expected to use it. This socket accepts remote connections.',
+          why: 'The socket binding decides reachability. Who is expected to use the service has no effect on it, and this socket accepts remote connections.',
         },
         {
           t: 'Bind it to `[::]` so that only IPv6 hosts, which are rare, can reach it',
-          why: 'That is the IPv6 wildcard, and IPv6 link-local addresses exist on most networks without anyone configuring them.',
+          why: "That's the IPv6 wildcard. IPv6 link-local addresses exist on most networks without anyone configuring them.",
         },
       ],
     },
@@ -490,19 +490,19 @@ Then state one thing you would ask the payment module's supplier, given that you
         {
           t: 'So the operator can write default-deny rules that still let it work',
           ok: true,
-          why: "A segment filter lists allowed flows. Without the vendor's list the operator must either guess or allow everything.",
+          why: "A segment filter lists the allowed flows. Without the vendor's list, the operator has to either guess or allow everything.",
         },
         {
           t: 'So that attackers know which ports are protected and do not waste time on them',
-          why: 'Publishing flows is for the defender. An attacker learns the open ports from a scan regardless.',
+          why: 'The published flows are there for the defender. An attacker learns the open ports from a scan whether the table exists or not.',
         },
         {
           t: 'Because listing the ports makes the services on them compliant with security standards',
-          why: 'Documentation does not change what a service does. Each listed service still has to be justified and protected.',
+          why: "Documentation doesn't change what a service does. Each listed service still has to be justified and protected.",
         },
         {
           t: 'So the operator can open the listed ports on the internet router for remote access',
-          why: "Exposing a device's services to the internet is the opposite of segmentation. The table is for the internal filter.",
+          why: "Exposing a device's services to the internet is the opposite of segmentation. The table is meant for the internal filter.",
         },
       ],
     },
@@ -513,19 +513,19 @@ Then state one thing you would ask the payment module's supplier, given that you
         {
           t: "A link on which only the control side's transmit line is connected",
           ok: true,
-          why: 'There is no physical path for data in the other direction, so no software state on either side can create one.',
+          why: "There's no physical path for data in the other direction. No software state on either side can create one.",
         },
         {
           t: "Setting the display unit's CAN controller to listen-only mode at start-up",
-          why: 'Listen-only is a register setting. Software that has taken over the unit can write the register again.',
+          why: 'Listen-only is a register setting. Software that has taken over the unit can write that register again.',
         },
         {
           t: 'A gateway rule on the display unit that drops all frames towards the control bus',
-          why: "The rule runs on the component assumed to be compromised, so it is under the adversary's control.",
+          why: "The rule runs on the very component we're assuming is compromised, so it is under the adversary's control.",
         },
         {
           t: 'Authenticating every telemetry frame with a MAC and a counter',
-          why: 'That lets the display trust what it receives. It does nothing to stop the display unit transmitting.',
+          why: 'That lets the display trust what it receives. It does nothing to stop the display unit from transmitting.',
         },
       ],
     },
@@ -536,19 +536,19 @@ Then state one thing you would ask the payment module's supplier, given that you
         {
           t: 'A compromised service could send commands to every device',
           ok: true,
-          why: 'The service is now the control point for the fleet. Authorisation of commands, and end-to-end signatures on the dangerous ones such as updates, limit what its compromise allows.',
+          why: 'The service is now the control point for the fleet. Two things limit what its compromise allows: authorisation of commands, and end-to-end signatures on the dangerous ones such as updates.',
         },
         {
           t: "Hosts on the local network can connect to the device's open ports",
-          why: 'With no listening sockets there is nothing for a local host to connect to. That is the benefit of the pattern.',
+          why: "With no listening sockets, there's nothing for a local host to connect to. That is the benefit of the pattern.",
         },
         {
           t: 'The home router must forward a port to the device for commands to arrive',
-          why: 'Commands travel back over the connection the device opened, which passes through address translation without forwarding.',
+          why: 'Commands travel back over the connection the device opened. That connection passes through address translation without any forwarding.',
         },
         {
           t: 'A party on the network path can read the commands, since outbound traffic is unfiltered',
-          why: 'The connection is TLS with both ends authenticated, so a party on the path sees ciphertext.',
+          why: 'The connection is TLS with both ends authenticated, so a party on the path sees only ciphertext.',
         },
       ],
     },
@@ -559,19 +559,19 @@ Then state one thing you would ask the payment module's supplier, given that you
         {
           t: 'IPv6 traffic never passes through the IPv4 rules',
           ok: true,
-          why: 'The two families are filtered separately unless a combined table is used, and wildcard-bound services answer on both.',
+          why: 'The two address families are filtered separately unless a combined table is used. Services bound to a wildcard address answer on both.',
         },
         {
           t: 'IPv6 encrypts packets, so the firewall cannot read the port numbers',
-          why: 'IPv6 does not encrypt by default. The port numbers are as visible as in IPv4.',
+          why: "IPv6 doesn't encrypt by default. The port numbers are as visible as they are in IPv4.",
         },
         {
           t: 'The scan is wrong, because services bound to 0.0.0.0 are not reachable over IPv6',
-          why: 'Services are often bound to the IPv6 wildcard as well or instead, and many systems map both families onto one socket.',
+          why: 'Services are often bound to the IPv6 wildcard as well, or instead. Many systems also map both families onto one socket.',
         },
         {
           t: 'IPv6 link-local addresses bypass all firewalls, because by design they are never routed',
-          why: 'Link-local traffic can be filtered like any other. It was not filtered here because no rule for that family existed.',
+          why: "Link-local traffic can be filtered like any other traffic. It wasn't filtered here because no rule for that family existed.",
         },
       ],
     },
@@ -582,19 +582,19 @@ Then state one thing you would ask the payment module's supplier, given that you
         {
           t: 'Wired service port only, TLS, per-device password, login rate limit',
           ok: true,
-          why: 'It narrows who can reach the interface before relying on authentication, and the credential is not shared across the fleet.',
+          why: "It narrows who can reach the interface first, and only then relies on authentication. The credential also isn't shared across the fleet.",
         },
         {
           t: 'All interfaces, HTTP, a strong password shared by all units and known to installers',
-          why: 'A shared password is disclosed by one unit or one installer, and HTTP sends it in the clear to anyone on the network.',
+          why: 'One unit or one installer is enough to disclose a shared password. HTTP also sends it in the clear to anyone on the network.',
         },
         {
           t: 'All interfaces, TLS, default `admin`/`admin` with a note in the manual to change it',
-          why: 'Most units keep the default. The manual is public, so the credential is too.',
+          why: 'Most units keep the default. The manual is public, so the credential is public too.',
         },
         {
           t: 'Internet-reachable through port forwarding, so installers can prepare the job from the office',
-          why: 'This widens reachability to everyone before any other control is considered. Remote access belongs on an outbound connection.',
+          why: 'This widens reachability to everyone before any other control has been considered. Remote access belongs on an outbound connection.',
         },
       ],
     },
@@ -605,19 +605,19 @@ Then state one thing you would ask the payment module's supplier, given that you
         {
           t: 'A defect in the web server yields only the requests the control process accepts',
           ok: true,
-          why: 'The local interface is a small gateway: it can check ranges and rates, so compromising the large network-facing parser does not give direct control of the bus.',
+          why: "The local interface is a small gateway that can check ranges and rates. So compromising the large network-facing parser doesn't give direct control of the bus.",
         },
         {
           t: 'The web server can no longer be compromised, because it does not touch hardware',
-          why: 'Its parsers are as exposed as before. What changes is what a compromise can reach.',
+          why: 'Its parsers are as exposed as they were before. What changes is what a compromise can reach.',
         },
         {
           t: 'Nothing, because both processes run on the same processor and share its memory',
-          why: 'Separate processes have separate address spaces and permissions under an operating system with memory protection.',
+          why: 'Under an operating system with memory protection, separate processes have separate address spaces and separate permissions.',
         },
         {
           t: 'Fieldbus frames become authenticated, since they now come from one process',
-          why: "The bus itself is unchanged. Other nodes on it still cannot verify a frame's origin.",
+          why: "The bus itself is unchanged. Other nodes on it still can't verify where a frame came from.",
         },
       ],
     },

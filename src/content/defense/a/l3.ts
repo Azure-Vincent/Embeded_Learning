@@ -60,19 +60,23 @@ export default {
   blocks: [
     `## What a board-level attack surface is
 
-The board-level attack surface is every place on a circuit board where an adversary holding it can observe, modify or interrupt a signal: external memory chips, buses between chips, test pads, strap pins, connectors, sensors, and the power and clock inputs. Enumerating it is part of threat modelling for any product that leaves the building.
+Suppose you've built a threat model for a small UAV flight controller, working from its feature list. The model lists "firmware update", "telemetry radio" and "USB" as entry points. Secure boot is on, the update is signed and the radio link is authenticated.
 
-A threat model built from the feature list misses most of this surface. For example, the model of a small UAV flight controller may list "firmware update", "telemetry radio" and "USB" as entry points, with secure boot on, the update signed and the radio link authenticated. The bottom side of the same board carries an eight-pin flash chip, six gold pads in a row, a card socket, a tactile button labelled BOOT, and a cable that runs twenty centimetres up a mast to a GPS puck. None of the three entry points covers these. The model describes the product as its firmware and its links, while an adversary holding the board has a set of chips and the copper between them.
+Now turn the board over. The bottom side carries an eight-pin flash chip, six gold pads in a row, a card socket, a tactile button labelled BOOT, and a cable that runs twenty centimetres up a mast to a GPS puck. None of your three entry points covers any of these.
 
-The Threat modelling lesson gave you the four questions and an inventory of entry points. The Physical tampering lesson covered enclosures and tamper response. This lesson supplies the systematic step between them: a method that starts from the schematic instead of the feature list, so that nothing with a pin on it is forgotten.
+The model describes the product as its firmware and its links. An adversary holding the board sees something else: a set of chips and the copper between them. A threat model built from the feature list misses most of that.
 
-## Theory: components, wires and three verbs
+What it misses has a name. The **board-level attack surface** is every place on a circuit board where an adversary holding it can observe, modify or interrupt a signal. That covers external memory chips, buses between chips, test pads, strap pins, connectors, sensors, and the power and clock inputs. Enumerating it is part of threat modelling for any product that leaves the building.
 
-A board is a graph. The nodes are **components**: every packaged part, connector, socket, switch and test pad. The edges are **nets**: the copper connecting pins. For security purposes the graph has one rule:
+You already have the pieces on either side of this. The Threat modelling lesson gave you the four questions and an inventory of entry points. The Physical tampering lesson covered enclosures and tamper response. This lesson supplies the systematic step between them. It's a method that starts from the schematic instead of the feature list, so that nothing with a pin on it gets forgotten.
+
+## The idea behind the method: components, wires and three verbs
+
+Think of a board as a graph. The nodes are **components**: every packaged part, connector, socket, switch and test pad. The edges are **nets**, which is the name for the copper that connects pins. For security purposes, the graph has one rule:
 
 > What happens *inside* a package is as protected as that package makes it. What travels *between* packages is on exposed copper.
 
-For each net, ask what an adversary with access can do, using three verbs:
+So the nets are where you look. For each one, ask what an adversary with access can do. Three verbs cover it:
 
 | Verb | Meaning | Typical tool (concept) | Property lost |
 |---|---|---|---|
@@ -80,78 +84,110 @@ For each net, ask what an adversary with access can do, using three verbs:
 | **Modify** | Inject, replace or replay a signal; substitute the component at one end | A wire to another device, an [[Interposer]], a swapped chip | Integrity, authenticity |
 | **Interrupt** | Stop or delay the signal | Cut trace, held bus line, removed part | Availability, and sometimes a security decision that fails open |
 
-A [[Trust boundary]], from the Threat modelling lesson, is a line that data crosses between parts trusted to different degrees. On hardware, the boundary is **not the edge of the PCB and not the enclosure**. An enclosure costs the adversary time (and may trigger a tamper response); it does not change what the wires carry. The boundary runs around each package you have reason to trust, and sometimes, as the previous lesson showed, around a region inside one package. Everything that crosses that line is [[Attack surface]].
+Next, where does trust end on a board? You met the [[Trust boundary]] in the Threat modelling lesson: it's a line that data crosses between parts trusted to different degrees. On hardware, the boundary is **not the edge of the PCB and not the enclosure**. An enclosure costs the adversary time, and it may trigger a tamper response. It doesn't change what the wires carry.
 
-How much access to assume is a threat-model decision. A remote-only adversary reaches none of the copper. An adversary with a stolen or purchased unit and a week reaches all of it. For any product that leaves your building, plan for the second.
+The boundary runs around each package you have reason to trust. Sometimes, as the previous lesson showed, it runs around a region inside one package. Everything that crosses that line is [[Attack surface]].
+
+How much access should you assume the adversary has? That's a threat-model decision. A remote-only adversary reaches none of the copper. An adversary with a stolen or purchased unit and a week to work on it reaches all of it. For any product that leaves your building, plan for the second.
 
 ## How the surface appears on a real board
 
-Nine kinds of item recur. Each entry below says what the item is, how an attack through it works in principle, and what limits it.
+Nine kinds of item come up again and again. For each one below, I'll say what the item is, how an attack through it works in principle, and what limits it.
 
 ### 1. External memory
 
-A serial flash or EEPROM in its own package holds code or data outside the MCU. Its pins are a complete, documented interface: the Firmware extraction lesson in Debugging showed that it can be read in circuit or after removal. Reading gives the contents. Writing, or substituting a prepared chip, gives control of whatever the MCU later reads from it *without checking*. A less obvious variant is a device that answers one way while the image is being verified and another way when it is later re-read for use. The principle that defeats it is to **use the bytes you verified**: verify a copy in RAM and execute or parse that copy, or re-verify at each use.
+A serial flash or EEPROM in its own package holds code or data outside the MCU. Its pins are a complete, documented interface. The Firmware extraction lesson in Debugging showed you that such a chip can be read in circuit or after removal.
 
-Controls: authenticate what is read (signature or MAC), encrypt what is secret (the Flash encryption lesson), and bind stored data to the device and to a version so that an old or foreign copy is refused.
+Reading gives the adversary the contents. Writing to the chip, or substituting a prepared one, gives them control of whatever the MCU later reads from it *without checking*.
+
+There's a less obvious variant. A substituted device can answer one way while the image is being verified, and another way when it's read again later for use. The principle that defeats this is to **use the bytes you verified**. Either verify a copy in RAM and then execute or parse that copy, or verify again at each use.
+
+Controls: authenticate what is read (with a signature or MAC). Encrypt what is secret (the Flash encryption lesson). And bind stored data to the device and to a version, so that an old copy or a copy from another device is refused.
 
 ### 2. Buses between chips
 
-I2C, SPI and UART lines between the MCU and a sensor, a radio module or a secure element carry data in the clear by default. The Protocols section taught you to decode them; so can anyone else. The previous lessons showed what follows when a security decision crosses such a bus unauthenticated. Shared buses add reach: on I2C every device sees all traffic and any device can hold a line low, so one bus that serves both a secure element and an external connector exposes the first through the second.
+The I2C, SPI and UART lines between the MCU and a sensor, a radio module or a secure element carry data in the clear by default. The Protocols section taught you to decode them, and anyone else can decode them too. The previous lessons showed what follows when a security decision crosses such a bus unauthenticated.
 
-Controls: keep security-relevant traffic off shared and off-board buses; authenticate and, where needed, encrypt at the message level; treat any module with its own firmware as a separate party.
+Shared buses extend the adversary's reach. On I2C, every device sees all the traffic and any device can hold a line low. So if one bus serves both a secure element and an external connector, the first is exposed through the second.
+
+Controls: keep security-relevant traffic off shared buses and off buses that leave the board. Authenticate at the message level, and encrypt there too where needed. Treat any module with its own firmware as a separate party.
 
 ### 3. Test points and debug headers
 
-Production test needs access: SWD or JTAG pads, a console UART, pads on bus nets for in-circuit test, unpopulated footprints for a development connector. Each is a labelled, convenient attachment point. The Debug port lesson covered closing the port itself; this lesson adds the inventory question: *which nets have pads at all?* A test pad on a SPI flash's data line or on a strap pin is surface even with the debug port locked.
+Production test needs access to the board. That means SWD or JTAG pads, a console UART, pads on bus nets for in-circuit test, and unpopulated footprints for a development connector. Each of these is a labelled, convenient place to attach something.
 
-Controls: lock (fuse-disable or authenticate debug; remove the console's command interpreter from production builds, keeping at most a one-way log), and minimise (no pads on sensitive nets where the test strategy allows; pads under a shield or component are a delay, not a lock).
+The Debug port lesson covered closing the port itself. This lesson adds the inventory question: *which nets have pads at all?* A test pad on a SPI flash's data line or on a strap pin is surface even when the debug port is locked.
+
+Controls come in two groups. The first is to lock: disable debug by fuse or authenticate it, and remove the console's command interpreter from production builds, keeping at most a one-way log. The second is to minimise: put no pads on sensitive nets where the test strategy allows it. A pad under a shield or a component only delays the adversary. It is not a lock.
 
 ### 4. Boot-mode strap pins
 
-A [[Strapping pin]] is sampled at reset to choose how the chip starts, typically between running from flash and entering a ROM loader on UART or USB. A button, a jumper or a bare pad on that net lets anyone holding the board select the loader. What the loader then permits is decided by the chip's fuses: on some parts it can read and write flash freely until download mode is disabled or restricted.
+A [[Strapping pin]] is a pin the chip samples at reset to choose how it starts. Typically the choice is between running from flash and entering a ROM loader on UART or USB. If there's a button, a jumper or a bare pad on that net, anyone holding the board can select the loader.
 
-Controls: lock the mode in fuses where the chip allows it, so that the pin no longer matters; where it does not, the loader's behaviour has to be acceptable (for example, mass erase before any access). Remember that the strap is read at reset, so the reset net is part of this item.
+What the loader then permits is decided by the chip's fuses. On some parts it can read and write flash freely until download mode is disabled or restricted.
+
+Controls: where the chip allows it, lock the mode in fuses, so that the pin no longer matters. Where it doesn't, the loader's behaviour has to be acceptable (for example, a mass erase before any access). Remember that the strap is read at reset, so the reset net is part of this item.
 
 ### 5. Sensors: inputs from a world the adversary shares
 
-A sensor reports a physical quantity, and the adversary can act on the physical quantity without touching the board. This is surface that no enclosure covers.
+A sensor reports a physical quantity, and the adversary can act on that physical quantity without touching the board. No enclosure covers this part of the surface.
 
-- **Satellite navigation.** Most civil signals carry no authentication the receiver can check, and they arrive far weaker than a nearby transmitter. A receiver can therefore report a confident, wrong position or time. Authenticated signals are being introduced on some systems; receiver support varies, so check the module.
+- **Satellite navigation.** Most civil signals carry no authentication that the receiver can check, and they arrive far weaker than a signal from a nearby transmitter. So a receiver can report a position or time that is confident and wrong. Authenticated signals are being introduced on some systems. Receiver support varies, so check the module.
 - **Inertial sensors.** MEMS gyroscopes and accelerometers contain a small vibrating or suspended mass. Published research has shown that sound near the structure's resonant frequency can produce false readings.
 - **Magnetometers, light, temperature, analogue lines.** A magnet, a lamp, a heat source, or interference coupled onto a long cable changes the reading.
-- **The sensor's bus.** Item 2 applies: the readings can be replaced on the wire.
+- **The sensor's bus.** Item 2 applies here: the readings can be replaced on the wire.
 
-A sensor value cannot be authenticated the way a message can, because the real world does not sign anything. The controls are detective: range and rate-of-change limits, cross-checks between independent sensors measuring related quantities (does GNSS velocity agree with integrated acceleration? does barometric altitude agree with GNSS altitude?), and a defined safe behaviour when they disagree.
+Can you authenticate a sensor value the way you authenticate a message? You can't, because the real world doesn't sign anything. So the controls are detective ones:
+
+- range limits and rate-of-change limits;
+- cross-checks between independent sensors that measure related quantities (does GNSS velocity agree with integrated acceleration? does barometric altitude agree with GNSS altitude?);
+- a defined safe behaviour for when they disagree.
 
 ### 6. Actuators and outputs
 
-Output nets are surface in two ways. An exposed command line can be driven by something other than the MCU, and the actuator does not know the difference. And outputs are where a successful attack on anything else becomes physical: a motor, a valve, a lock. Limits enforced close to the actuator, independently of the main firmware where the hazard justifies it (a hardware interlock, a current limit, a watchdog that forces a safe state), bound the consequence of everything upstream.
+Output nets are surface in two ways. First, an exposed command line can be driven by something other than the MCU, and the actuator can't tell the difference. Second, outputs are where a successful attack on anything else becomes physical: a motor, a valve, a lock.
+
+The control is to enforce limits close to the actuator, and where the hazard justifies it, independently of the main firmware. A hardware interlock, a current limit, or a watchdog that forces a safe state are examples. Limits like these bound the consequence of everything upstream.
 
 ### 7. Removable storage and service connectors
 
-A card socket or USB port is a designed-in way to present data to the device. The contents are attacker-chosen input in three layers: the file system structures (a parser the Buffer overflows lesson applies to), the file contents (configuration, scripts, update images), and anything the device *writes* there (logs with positions, keys or personal data that leave with the card).
+A card socket or USB port is a designed-in way to present data to the device. Whatever is on the card is input chosen by the attacker, and it comes in three layers:
 
-Controls: authenticate anything that changes behaviour (signed updates and signed or MAC-protected configuration), parse defensively, and decide what may be written to removable media in the clear.
+- the file system structures, which are read by a parser that the Buffer overflows lesson applies to;
+- the file contents: configuration, scripts, update images;
+- anything the device *writes* there, such as logs with positions, keys or personal data, all of which leave with the card.
+
+Controls: authenticate anything that changes behaviour (signed updates, and configuration that is signed or MAC-protected). Parse defensively. And decide what may be written to removable media in the clear.
 
 ### 8. Power and clock inputs
 
-The supply and the clock are inputs too. The Fault injection lesson covered deliberate glitches on both. Beyond glitches: removing power at a chosen moment interrupts a write (a counter update, a log entry, a lifecycle transition); a clock source outside the package (crystal, oscillator, or a time signal) can be altered to stretch timeouts or shift time; and a real-time clock that can be reset by removing a coin cell lets someone rewind the device's idea of the date, which matters for certificate validity and schedules.
+The supply and the clock are inputs too. The Fault injection lesson covered deliberate glitches on both. There are three more things to consider beyond glitches:
 
-Controls: brown-out and clock-failure detection configured to reset, write sequences that are safe against interruption (the Secure update lesson's rule), time that is checked against a monotonic counter or an authenticated source before it is used for a security decision.
+- Removing power at a chosen moment interrupts a write. That write could be a counter update, a log entry or a lifecycle transition.
+- A clock source outside the package (a crystal, an oscillator, or a time signal) can be altered to stretch timeouts or shift time.
+- If a real-time clock can be reset by removing a coin cell, someone can rewind the device's idea of the date. That matters for certificate validity and for schedules.
+
+Controls: configure brown-out detection and clock-failure detection to reset the device. Make write sequences safe against interruption (the rule from the Secure update lesson). And before time is used for a security decision, check it against a monotonic counter or an authenticated source.
 
 ### 9. Counterfeit or substituted components
 
-The board is built from parts you did not make. A remarked or recycled part may fail early. A clone may behave like the original in the functional test and differ in what matters here: a flash without the protection register you rely on, a microcontroller whose read-out protection is weaker, a "secure" part with none of the countermeasures. A part can also be substituted deliberately, in the supply chain or at a repair bench, and a small extra device can be added to a bus.
+The board is built from parts you didn't make. A remarked or recycled part may fail early. A clone may behave like the original in the functional test and still differ in what matters here. It might be a flash without the protection register you rely on, a microcontroller whose read-out protection is weaker, or a "secure" part with none of the countermeasures.
 
-Controls: buy through authorised channels with traceability, inspect incoming parts, read identifiers in production test ([[JEDEC ID]] of flash, [[IDCODE]] of the MCU) and compare with expected values, and for parts that support it, authenticate cryptographically (a secure element can prove it holds a vendor-provisioned key). An identifier check finds mistakes and crude substitution; it does not stop a part built to lie. The supply-chain lessons later in this section take this further.
+A part can also be substituted deliberately, in the supply chain or at a repair bench. And a small extra device can be added to a bus.
+
+Controls: buy through authorised channels with traceability, and inspect incoming parts. In production test, read identifiers ([[JEDEC ID]] of flash, [[IDCODE]] of the MCU) and compare them with the expected values. For parts that support it, authenticate cryptographically: a secure element can prove it holds a vendor-provisioned key.
+
+Be clear about what an identifier check does. It finds mistakes and crude substitution. It does not stop a part that was built to lie. The supply-chain lessons later in this section take this further.
 
 ## The method
 
-1. **Inventory components** from the bill of materials *and* the layout: include connectors, sockets, switches, jumpers, test pads and unpopulated footprints.
-2. **Inventory nets that leave a trusted package.** For each: what it carries, in which direction, and where it can be touched (connector outside the enclosure, pad, exposed pin, buried under a ball-grid package).
-3. **Draw the boundary** on the block diagram around the packages that hold secrets or make security decisions. Be honest about what earns a place inside.
-4. **For each crossing, apply the three verbs** and write the consequence of each in terms of an asset.
-5. **Assign one primary control** to each item, chosen from five:
+Now we can put the pieces together into a procedure with six steps.
+
+1. **Inventory components** from the bill of materials *and* the layout. Include connectors, sockets, switches, jumpers, test pads and unpopulated footprints.
+2. **Inventory nets that leave a trusted package.** For each one, note what it carries, in which direction, and where it can be touched (a connector outside the enclosure, a pad, an exposed pin, or buried under a ball-grid package).
+3. **Draw the boundary** on the block diagram, around the packages that hold secrets or make security decisions. Be honest about what earns a place inside.
+4. **For each crossing, apply the three verbs**, and write the consequence of each in terms of an asset.
+5. **Assign one primary control** to each item, chosen from these five:
 
 | Control | Meaning | Example |
 |---|---|---|
@@ -163,9 +199,13 @@ Controls: buy through authorised channels with traceability, inspect incoming pa
 
 6. **State how each control is verified.**
 
-The order of the table is roughly the order of preference. An interface that does not exist needs no further thought. Encryption without authentication protects secrecy only, as Embedded Security stressed. "Accept" is a legitimate entry when it is written down with a reason; an item missing from the table is not accepted, only unexamined.
+The table's order is roughly the order of preference, and here's the reasoning. An interface that doesn't exist needs no further thought, so locking comes first. Encryption without authentication protects secrecy only, as Embedded Security stressed, which is why authenticate sits above encrypt.
 
-## Worked example: Kestrel FC-1`,
+"Accept" is a legitimate entry when you write it down with a reason. An item that is missing from the table hasn't been accepted. It has only gone unexamined.
+
+## Worked example: Kestrel FC-1
+
+Let's run the method on a board. Here's the block diagram of a flight controller.`,
     {
       t: 'callout',
       kind: 'note',
@@ -175,13 +215,17 @@ The order of the table is roughly the order of preference. An interface that doe
       t: 'ascii',
       text: KESTREL,
       caption:
-        'Block diagram of the fictional Kestrel FC-1. The trust boundary is drawn around two packages only: U1 (the MCU) and U6 (the secure element). Every line in the diagram crosses it.',
+        'This is the block diagram of the fictional Kestrel FC-1. The trust boundary is drawn around only two packages: U1 (the MCU) and U6 (the secure element). Every line in the diagram crosses that boundary.',
     },
-    `**Assets** (from the product's threat model): control of the aircraft; the geofence and mission; the firmware's integrity; the device identity key in U6; flight logs, which contain positions.
+    `Before we enumerate anything, we need three things from the product's threat model.
+
+**Assets:** control of the aircraft; the geofence and mission; the firmware's integrity; the device identity key in U6; and the flight logs, which contain positions.
 
 **Adversaries:** someone who recovers a crashed or stolen aircraft; someone near the aircraft in flight; a repair shop; a parts supplier.
 
-**Boundary:** U1 and U6 are the only packages that hold secrets or make decisions. The IMU, barometer, flash, card and every connector are outside. Before reading the table, test your reading of the diagram.`,
+**Boundary:** U1 and U6 are the only packages that hold secrets or make decisions. The IMU, the barometer, the flash, the card and every connector are outside.
+
+Before you read the table, test your own reading of the diagram.`,
     {
       t: 'predict',
       q: 'The secure element U6 shares bus I2C1 with the barometer, and I2C1 also runs up the mast cable to the external compass on J3. What does that give a person who can plug a small device into the J3 cable, without opening the enclosure?',
@@ -189,25 +233,28 @@ The order of the table is roughly the order of preference. An interface that doe
         {
           t: "A position on the secure element's bus: its traffic can be seen and disturbed",
           ok: true,
-          why: "Every device on an I2C bus sees all traffic and can drive the lines. Routing the bus to an external connector moves the secure element's interface outside the enclosure.",
+          why: `Every device on an I2C bus sees all the traffic and can drive the lines. So when the bus is routed to an external connector, the secure element's interface has been moved outside the enclosure.`,
         },
         {
           t: 'Nothing new, because the secure element only answers commands sent to its own address',
-          why: 'Addressing selects the responder; it does not hide the bytes. Anything on the wires can read traffic to any address and can send to that address too.',
+          why: `Addressing selects which device responds. It doesn't hide the bytes. Anything on the wires can read traffic to any address, and can send to that address too.`,
         },
         {
           t: 'Access to the compass only, because connector pins are isolated from on-board devices',
-          why: 'A connector is a continuation of the net. Unless a separate bus or a bus switch is fitted, the pins are electrically the same wire.',
+          why: `A connector is a continuation of the net. Unless the board has a separate bus or a bus switch, the connector pins are electrically the same wire as the on-board devices.`,
         },
         {
           t: 'The identity key, because I2C devices return their memory contents to any controller',
-          why: "A secure element exports no private key over any bus. The exposure is of the commands and replies, and of the bus's availability.",
+          why: `A secure element doesn't export a private key over any bus. What's exposed is the commands and replies, and the availability of the bus.`,
         },
       ],
-      reveal:
-        'This is found from the schematic alone, before any firmware exists, and the fix is free at design time: give U6 its own bus, or put the external compass on a separate one. It is a *lock by design*: remove the path. If the board is already built, the fallback is to authenticate and encrypt the U6 session and to accept that the external device can stall the bus.',
+      reveal: `You can find this from the schematic alone, before any firmware exists. At design time the fix is free: give U6 its own bus, or put the external compass on a separate one. That's a *lock by design*, meaning you remove the path.
+
+If the board is already built, you fall back to the next control. Authenticate and encrypt the U6 session, and accept that the external device can stall the bus.`,
     },
-    `| # | Item | Observe / modify / interrupt gives | Control | Verified by |
+    `Here's the full enumeration. Each row is one item of surface, with what the three verbs give the adversary, the control chosen, and how that control is verified.
+
+| # | Item | Observe / modify / interrupt gives | Control | Verified by |
 |---|---|---|---|---|
 | 1 | U2 SPI flash (parameters, geofence, mission) | Read mission and geofence; **modify geofence or tuning**; swap chip | **Authenticate:** MAC over each record with a device key, plus a version counter in U1. **Encrypt** mission data. | Alter one byte on a development unit: record rejected, safe defaults loaded, event logged |
 | 2 | I2C1 to U6 secure element | Forge or replay replies; stall bus | **Lock by design:** move U6 to a dedicated bus. **Authenticate:** paired, challenge-bound replies (previous lesson) | Host-side test double returns forged and replayed replies: rejected |
@@ -225,45 +272,57 @@ The order of the table is roughly the order of preference. An interface that doe
 | 14 | Y1 crystal | Altered timing | **Detect:** clock-failure detection where the MCU has it. **Accept** otherwise | Feature enabled and checked in a register dump |
 | 15 | All parts: substitution | Weaker or altered component | **Detect:** authorised sourcing; flash JEDEC ID and MCU identifier checked in production test; U6 proves a vendor-provisioned key | Production test log per unit |
 
-The table supports three observations.
+There are three things to take from this table.
 
-The three entry points of a feature-list model ("firmware update", "telemetry radio" and "USB") are items 6, 9 and part of 12. Twelve more came from the schematic.
+First, compare it with the feature-list model from the start of the lesson. That model's three entry points ("firmware update", "telemetry radio" and "USB") are items 6, 9 and part of 12. Twelve more came from the schematic.
 
-Row 1 has the largest consequence. Secure boot protects the firmware, but the *data* steering the firmware (geofence, tuning) sits in an unauthenticated chip, and a correct program faithfully executes a modified geofence.
+Second, row 1 has the largest consequence. Secure boot protects the firmware. But the *data* that steers the firmware (the geofence, the tuning) sits in an unauthenticated chip, and a correct program will faithfully execute a modified geofence.
 
-"Accept" appears four times, each with a reason tied to what the adversary must already have. A blank row carries no such reason.`,
+Third, "Accept" appears four times, and each time it comes with a reason tied to what the adversary must already have. A blank row carries no such reason.`,
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: drawing the trust boundary around the enclosure',
-      md: `"It is inside the box" is the reasoning behind unauthenticated parameter storage, plain buses to security chips and live debug pads. The enclosure belongs in the threat model as a *delay* and, with a tamper switch, as a *detector*. It is never the reason a wire needs no control. A related mistake is trusting a component because it is on your own board: a radio module, a GNSS receiver and a display controller all run firmware you did not write and cannot verify, so they sit outside the boundary and what they send is input.`,
+      md: `"It is inside the box" is the reasoning behind unauthenticated parameter storage, plain buses to security chips and live debug pads. The enclosure does belong in the threat model, as a *delay* and, with a tamper switch, as a *detector*. It is never the reason a wire needs no control.
+
+There's a related mistake: trusting a component because it's on your own board. A radio module, a GNSS receiver and a display controller all run firmware you didn't write and can't verify. So they sit outside the boundary, and what they send is input.`,
     },
     {
       t: 'callout',
       kind: 'decision',
       title: 'Design decision: authenticate the stored parameters, or move them inside?',
-      md: `For row 1 there were three candidates. **Move the parameters into internal flash:** the boundary then covers them and the item disappears, which is the strongest answer; it was rejected here only because the mission store exceeds the internal flash that is free. **Encrypt the external flash:** hides the mission, but a modified ciphertext still decrypts to *something*, and an old valid copy can be written back. **MAC each record with a device-unique key and keep a version counter inside U1:** modification and transplanting between aircraft are detected, and rollback is detected by the counter. The design uses the third for integrity and adds encryption for the mission's secrecy. The small safety-critical subset (geofence limits, failsafe settings) is additionally mirrored in internal flash. The general rule: first try to remove the crossing, then authenticate, then add encryption if there is something to hide.`,
+      md: `Row 1 had three candidate controls. Let's go through why the design chose as it did.
+
+- **Move the parameters into internal flash.** The boundary then covers them and the item disappears, which makes this the strongest answer. It was rejected here for one reason only: the mission store is bigger than the internal flash that is free.
+- **Encrypt the external flash.** This hides the mission. But a modified ciphertext still decrypts to *something*, and an old valid copy can be written back.
+- **MAC each record with a device-unique key and keep a version counter inside U1.** The MAC detects modification, and it detects a chip transplanted from another aircraft. The counter detects rollback.
+
+The design uses the third option for integrity, and adds encryption to keep the mission secret. The small safety-critical subset (geofence limits, failsafe settings) is additionally mirrored in internal flash.
+
+The general rule is: first try to remove the crossing, then authenticate, then add encryption if there is something to hide.`,
     },
     `## Your turn: Tidewater PC-2`,
     {
       t: 'ascii',
       text: TIDEWATER,
       caption:
-        'Component list of the fictional Tidewater PC-2. It switches a pump on a schedule and on remote command, and stops the pump if pressure exceeds a limit.',
+        'This is the component list of the fictional Tidewater PC-2. The product switches a pump on a schedule and on remote command, and it stops the pump if the pressure exceeds a limit.',
     },
     {
       t: 'exercise',
       prompt: `Start with one focused question. The over-pressure stop is the product's safety function. Which **single component** on the list could be replaced or rewritten, with the firmware untouched and still passing secure boot, to raise the pressure at which the pump stops? Answer with its reference designator.`,
       hints: [
-        'Secure boot protects the code. Where does the code get the number it compares the pressure against?',
-        'Look for a memory device outside the MCU package.',
+        `Secure boot protects the code. But the code compares the pressure against a number. Where does it get that number from?`,
+        `Look down the list for a memory device that sits outside the MCU package.`,
       ],
       answer: {
         type: 'text',
         accept: ['.*\\bu2\\b.*', '.*eeprom.*'],
         nudge: 'Find the part that stores the limit. It is not inside U1.',
       },
-      solution: `**U2**, the I2C EEPROM. It holds the maximum-pressure limit and the sensor calibration, both of which change when the pump stops. An eight-pin SOIC can be rewritten in circuit through its own pins or swapped. (J3 is a good second thought: a false 4-20 mA signal also defeats the stop, and that is a sensor-input problem with a different control.)`,
+      solution: `**U2**, the I2C EEPROM. It holds the maximum-pressure limit and the sensor calibration, and changing either one changes the pressure at which the pump stops. An eight-pin SOIC can be rewritten in circuit through its own pins, or it can be swapped.
+
+If you thought of J3, that's a good second thought. A false 4-20 mA signal also defeats the stop. But that's a sensor-input problem, and it needs a different control.`,
     },
     {
       t: 'exercise',
@@ -274,14 +333,14 @@ Row 1 has the largest consequence. Secure boot protects the firmware, but the *d
 3. For each, write the consequence of observe / modify / interrupt in one line, assign lock, authenticate, encrypt, detect or accept, and state the verification.
 4. Mark the three items you would fix first and say why.`,
       hints: [
-        'Work down the component list in order and do not skip the ones that seem dull (J1, Y1, the enclosure).',
-        "U3 runs someone else's firmware and has its own strap and UART pads. Is it inside your boundary? What does U1 accept from it?",
-        'Which items can be reached with the service door open and the main enclosure closed? Those matter most for adversary (a).',
-        'Trace the safety function end to end: sensor, calibration, limit, comparison, relay. Each hop is a row.',
+        `Work down the component list in order, and don't skip the ones that seem dull (J1, Y1, the enclosure).`,
+        `U3 runs someone else's firmware, and it has its own strap and UART pads. Is it inside your boundary? And what does U1 accept from it?`,
+        `Ask which items someone can reach with the service door open and the main enclosure closed. Those matter most for adversary (a).`,
+        `Trace the safety function from end to end: sensor, calibration, limit, comparison, relay. Each hop along that path is a row in your table.`,
       ],
-      solution: `One reasonable answer. Yours may differ in controls; it should not be missing rows.
+      solution: `Here is one reasonable answer. Yours may differ in the controls it chooses, but it should not be missing rows.
 
-**Boundary:** U1 only. U3 is a separate computer with its own firmware and its own exposed boot interface, so it is outside, along with U2 and everything on a connector.
+**Boundary:** U1 only. U3 is a separate computer with its own firmware and its own exposed boot interface, so it's outside. So is U2, and so is everything on a connector.
 
 | # | Item | Consequence | Control | Verification |
 |---|---|---|---|---|
@@ -301,12 +360,18 @@ Row 1 has the largest consequence. Secure boot protects the firmware, but the *d
 | 14 | Enclosure and service door | Access to items 8 to 10 (screws) and 11 (latch) | **Detect:** door and lid switches logged and reported; a lock on the door | Opening is reported to the server |
 | 15 | Component substitution | Altered U2, cloned U1 or U3 | **Detect:** authorised sourcing; identifier checks in production test | Test log per unit |
 
-**Fix first:** row 1 (the safety limit is modifiable without touching firmware), row 11 (reachable in seconds through an unlocked door) and row 10 or 8 (whichever leaves U1's flash open, since every MAC key lives there). Row 3 comes next: a sensor input cannot be authenticated, so the fault-range checks and an independent interlock carry the safety case.`,
+**Fix first:** three rows.
+
+- Row 1, because the safety limit can be modified without touching the firmware.
+- Row 11, because it can be reached in seconds through an unlocked door.
+- Row 10 or row 8, whichever leaves U1's flash open, because every MAC key lives there.
+
+Row 3 comes next. A sensor input can't be authenticated, so the fault-range checks and an independent interlock have to carry the safety case.`,
     },
     widget(
       'threat-model',
       { template: 'blank' },
-      'Optional: record your Tidewater PC-2 table here. Put each surface item under entry points, with its control as the mitigation, and export it to your notebook. The worksheet is a note-taking aid; it does not grade the content.',
+      'This part is optional. You can record your Tidewater PC-2 table here. Put each surface item under entry points, with its control as the mitigation, and export it to your notebook. The worksheet is a note-taking aid, and it does not grade what you write.',
       'Worksheet: Tidewater PC-2 surface',
     ),
     `## How you detect gaps in someone else's enumeration

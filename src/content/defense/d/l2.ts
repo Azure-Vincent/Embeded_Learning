@@ -433,56 +433,91 @@ Here is the same parser with all three defects fixed, and with a test that cover
     }),
     `## Why reproducible builds matter for security
 
-The **Cross-compilation, toolchains and reproducible builds** lesson in Firmware Engineering showed how to make a build bit-for-bit repeatable. The security reason is this: **anyone with the source and the pinned tools can check that the binary matches the source.**
+All the gates so far examine source code. But what gets signed is a binary. How do you know the binary came from the source that passed the gates?
 
-Without that property, the build machine has to be trusted completely. It reads reviewed source and emits a binary, and the binary is what gets signed; nobody can inspect the step in between. If the machine is compromised, or a tool on it has been altered, the binary may contain code that appears in no commit. Review, static analysis and sanitizers all examined the source and have nothing to say.
+The **Cross-compilation, toolchains and reproducible builds** lesson in Firmware Engineering showed how to make a build bit-for-bit repeatable. Here is the security reason for doing it: **anyone with the source and the pinned tools can check that the binary matches the source.**
 
-With a [[Reproducible build]], a second machine, set up independently from the same pinned inputs, builds the same commit and compares digests:
+Without that property, you have to trust the build machine completely. It reads reviewed source and emits a binary, and the binary is what gets signed. Nobody can inspect the step in between. If the machine is compromised, or a tool on it has been altered, the binary may contain code that appears in no commit. Review, static analysis and sanitizers all examined the source, so they have nothing to say about it.
+
+With a [[Reproducible build]], you can check. A second machine, set up independently from the same pinned inputs, builds the same commit, and you compare the digests:
 
 - **Match:** to plant code unseen, an adversary would have had to compromise both builders in the same way.
-- **Mismatch:** stop the release. Either the build is not yet deterministic (a timestamp, a path, an unordered file list) or something has interfered. Both need an explanation before anything is signed.
+- **Mismatch:** stop the release. Either the build isn't deterministic yet (a timestamp, a path, an unordered file list) or something has interfered. Both need an explanation before anything is signed.
 
-Three limits. Reproducibility shows the binary corresponds to the source; it does not show the source is good. Both builders share the pinned toolchain, so a toolchain that was hostile before you pinned it is reproduced faithfully (which is why its digest and origin matter). And the comparison must be made on the *unsigned* image or with the signature held separately, since a signature may include randomness or a timestamp.
+Reproducibility has three limits:
+
+- It shows that the binary corresponds to the source. It doesn't show that the source is good.
+- Both builders share the pinned toolchain. So a toolchain that was hostile before you pinned it is reproduced faithfully, which is why its digest and origin matter.
+- The comparison has to be made on the *unsigned* image, or with the signature held separately, because a signature may include randomness or a timestamp.
 
 ## Code signing done properly
 
-The **Key management** lesson in Embedded Security established that the signing key is the most valuable secret a product has, and warned against sharing one key between development and production. This section describes the process built around it.
+Now we reach the signature itself. The **Key management** lesson in Embedded Security established that the signing key is the most valuable secret a product has, and warned against sharing one key between development and production. This section describes the process you build around that key. It has six parts.
 
-**Where the key lives.** In an [[HSM]] or other hardware token that performs the signature internally and will not export the private key, or on a machine kept offline and used only for signing. The property you want is that *using* the key requires access to one controlled place, and *copying* it is not possible at all. A key in a file, a repository or a CI variable can be copied without trace.
+### Where the key lives
 
-**Separate keys for separate purposes.** Development builds are signed, many times a day, with a development key that production devices do not trust. Production units reject development-signed images, and development boards are the only place development-signed images run. The production key is used a few times a year.
+The key lives in an [[HSM]] or other hardware token that performs the signature internally and won't export the private key, or on a machine kept offline and used only for signing.
 
-**Who may trigger a production signature.** A small named group, and never one person alone. [[Dual control]] means two authorised people must each approve the same request. It protects against a single stolen credential and a single mistaken or malicious insider, and it makes people look at what they approve.
+The property you want is that *using* the key requires access to one controlled place, and *copying* it isn't possible at all. A key in a file, a repository or a CI variable can be copied without trace.
 
-**Sign the exact artefact that was tested.** The classic failure is "test, then rebuild for release, then sign". The rebuilt binary is not the tested one. Bind them by digest: the test stage records the SHA-256 of the binary it tested with its result; the signing request names that digest; the signer refuses a digest with no passing record. The signature is then attached to those same bytes, not to a new build.
+### Separate keys for separate purposes
 
-**Rotation and revocation, planned before the first unit ships.** Keys leak, algorithms age and staff leave. What the *device* supports decides what you can do about it: several trusted key slots, a way to mark one revoked, and a rule for what is accepted afterwards. The mechanisms were covered in the **Secure boot** and **Key management** lessons. The process side: a written procedure for revoking a key and re-signing with the next, a backup of each key under the same protection as the original, and a rehearsal on development hardware you own. A procedure that has never been executed should be assumed not to work.
+Development builds are signed, many times a day, with a development key that production devices don't trust. Production units reject development-signed images, and development boards are the only place development-signed images run. The production key is used a few times a year.
 
-**An audit trail.** Every production signature is logged: digest, version, requester, approvers, time. Reconcile the log with the list of official releases. A signature with no matching release is an incident.`,
+### Who may trigger a production signature
+
+A small named group, and never one person alone. [[Dual control]] means two authorised people must each approve the same request. It protects against a single stolen credential and against a single mistaken or malicious insider. It also makes people look at what they approve.
+
+### Sign the exact artefact that was tested
+
+The classic failure is "test, then rebuild for release, then sign". The rebuilt binary isn't the tested one.
+
+The fix is to bind the two steps by digest, in three moves:
+
+1. The test stage records the SHA-256 of the binary it tested, along with its result.
+2. The signing request names that digest.
+3. The signer refuses a digest with no passing record.
+
+The signature is then attached to those same bytes, and no new build comes into it.
+
+### Rotation and revocation, planned before the first unit ships
+
+Keys leak, algorithms age and staff leave. What you can do about it is decided by what the *device* supports: several trusted key slots, a way to mark one revoked, and a rule for what is accepted afterwards. The **Secure boot** and **Key management** lessons covered those mechanisms.
+
+The process side has three parts: a written procedure for revoking a key and re-signing with the next one, a backup of each key under the same protection as the original, and a rehearsal on development hardware you own. If a procedure has never been executed, assume it doesn't work.
+
+### An audit trail
+
+Every production signature is logged: digest, version, requester, approvers, time. Reconcile the log with the list of official releases. A signature with no matching release is an incident.
+
+The sketch below puts these rules together as the checks a signing service runs on each request.`,
     {
       t: 'code',
       lang: 'text',
       status: 'pseudo',
       code: SIGN_POLICY,
       caption:
-        'The decisions a signing service makes before it uses the production key. Illustrative policy, not an implementation.',
+        'The decisions a signing service makes before it uses the production key. This is an illustrative policy. It is not an implementation.',
       explain: [
         {
           lines: '3-5',
-          md: 'The request is for a digest, and that digest must already have a passing test record. A rebuilt or modified binary has a different digest and no record.',
+          md: 'The request is for a digest, and that digest must already have a passing test record. A rebuilt or modified binary has a different digest, so it has no record.',
         },
         {
           lines: '7-8',
-          md: 'Ties the binary back to reviewed source. With build provenance (previous lesson) this link can be checked, not merely asserted.',
+          md: 'This ties the binary back to reviewed source. With build provenance (previous lesson), you can check this link, where otherwise you could only assert it.',
         },
         {
           lines: '10-11',
-          md: 'The signer will not issue a second signature for an old version number, which would give an adversary a "new" signed image to defeat anti-rollback.',
+          md: 'The signer won\'t issue a second signature for an old version number. If it did, an adversary would get a "new" signed image to defeat anti-rollback with.',
         },
-        { lines: '13-15', md: 'Two people other than the requester. Each sees what they are approving.' },
+        {
+          lines: '13-15',
+          md: "The request needs two people other than the requester, and each of them sees what they're approving.",
+        },
         {
           lines: '17-18',
-          md: 'The service holds a handle to the key, never the key. The log entry is written by the service, where the requester cannot edit it.',
+          md: "The service holds a handle to the key and never the key itself. The service also writes the log entry, in a place where the requester can't edit it.",
         },
       ],
     },
@@ -490,30 +525,38 @@ The **Key management** lesson in Embedded Security established that the signing 
       t: 'callout',
       kind: 'mistake',
       title: 'The production key as a CI secret that signs every build',
-      md: `It is convenient: every merge yields a signed, installable image. It also means that anyone who can change what CI runs can obtain a production signature on anything. That includes whoever can merge a change to the pipeline file, whoever administers the CI system, and any build script or third-party build tool executed in the job, since they all run in a process that can read the secret. The key can also simply be printed to a log or sent elsewhere by one line in a build step. Automatic signing belongs to the development key. A production signature is a separate, deliberate step behind approval, performed by a service that the build job can ask but cannot control.`,
+      md: `This is the setup from the example at the start of the lesson, and it's convenient: every merge yields a signed, installable image.
+
+It also means that anyone who can change what CI runs can obtain a production signature on anything. That includes whoever can merge a change to the pipeline file, whoever administers the CI system, and any build script or third-party build tool executed in the job, because they all run in a process that can read the secret. One line in a build step can also print the key to a log or send it elsewhere.
+
+Automatic signing belongs to the development key. A production signature is a separate, deliberate step behind approval, performed by a service that the build job can ask but can't control.`,
     },
     {
       t: 'callout',
       kind: 'decision',
       title: 'Where production signing happens',
-      md: `**Secret in the CI system.** No cost, no friction, and the weakest position: the key is copyable and every pipeline change is a path to it. Acceptable for development keys only.
+      md: `You have three places to choose from.
 
-**Offline signing ceremony.** The key lives on a hardware token or an offline machine in a safe; two people fetch it, sign, and return it. Strong, cheap, and slow. Suits a product with a few releases a year. The risk moves to the transfer: make sure the bytes carried to the offline machine are the tested bytes, by comparing digests on both sides.
+**Secret in the CI system.** It costs nothing and adds no friction, and it's the weakest position: the key is copyable, and every pipeline change is a path to it. It's acceptable for development keys only.
 
-**Network signing service backed by an HSM.** The pipeline submits a digest and waits; approvers confirm; the HSM signs. Scales to frequent releases and gives the best audit trail, at the cost of buying and operating the service, which becomes a high-value system needing its own hardening and its own availability plan.
+**Offline signing ceremony.** The key lives on a hardware token or an offline machine in a safe. Two people fetch it, sign, and return it. This is strong, cheap, and slow, and it suits a product with a few releases a year. The risk moves to the transfer, so make sure the bytes carried to the offline machine are the tested bytes by comparing digests on both sides.
 
-**Choose** by release frequency and by the consequence of a rogue image. For a small team shipping quarterly, a hardware token with a two-person ceremony is proportionate. Whichever you pick, the test is the same: can any single person or any single compromised machine produce a production-signed image that was not reviewed and tested? If so, keep working.`,
+**Network signing service backed by an HSM.** The pipeline submits a digest and waits, the approvers confirm, and the HSM signs. This scales to frequent releases and gives the best audit trail. The cost is buying and operating the service, which becomes a high-value system that needs its own hardening and its own availability plan.
+
+**Choose** by release frequency and by the consequence of a rogue image. For a small team shipping quarterly, a hardware token with a two-person ceremony is proportionate.
+
+Whichever you pick, the test is the same: can any single person or any single compromised machine produce a production-signed image that wasn't reviewed and tested? If so, keep working.`,
     },
     `## Protecting the build system itself
 
-The build machine sees all the source, runs code from every dependency and produces the bytes that get signed. Treat it as production infrastructure.
+One stage is left: the build machine. It sees all the source, runs code from every dependency and produces the bytes that get signed. That's a lot of trust in one place, so treat it as production infrastructure. Six practices do that:
 
-- **Fresh, isolated builders.** Each release build runs in a new environment created from a pinned image (referenced by digest) and destroyed afterwards. Nothing persists from one job to poison the next. Caches are keyed by content digest or not used for release builds.
-- **No network during the build step.** Inputs are fetched and verified first (previous lesson); then the compile runs with the network off. A build tool that tries to download something fails visibly.
+- **Fresh, isolated builders.** Each release build runs in a new environment that is created from a pinned image (referenced by digest) and destroyed afterwards. Nothing persists from one job to poison the next. Caches are keyed by content digest, or they aren't used for release builds.
+- **No network during the build step.** Inputs are fetched and verified first (previous lesson). Then the compile runs with the network off. If a build tool tries to download something, it fails where you can see it.
 - **Least privilege.** The job that builds untrusted contributions (a pull request from a fork, for instance) has no access to any secret. The job that requests signing runs only on protected branches. People who can change the pipeline definition are subject to the same review as people who change code.
-- **Separate duties.** The build job cannot sign. The signing service cannot build. Neither can change the other's configuration.
-- **Evidence.** The builder emits [[Provenance]] for each artefact: which commit, which builder image, which input digests. Logs are kept somewhere the build job cannot rewrite.
-- **The developer workstation counts.** Commits come from there. Hardware-backed credentials for the repository and signed commits raise the cost of pushing code under someone else's name. They do not replace review.`,
+- **Separate duties.** The build job can't sign. The signing service can't build. Neither can change the other's configuration.
+- **Evidence.** The builder emits [[Provenance]] for each artefact: which commit, which builder image, which input digests. Logs are kept somewhere the build job can't rewrite.
+- **The developer workstation counts.** Commits come from there. Hardware-backed credentials for the repository, and signed commits, raise the cost of pushing code under someone else's name. They don't replace review.`,
     { t: 'callout', kind: 'note', md: PAPER },
     {
       t: 'exercise',
@@ -529,38 +572,46 @@ The build machine sees all the source, runs code from every dependency and produ
 
 **How many of the seven statements describe a weakness in release integrity?** Then, on paper, write for each weakness what an adversary or an honest mistake could achieve through it, and the control that closes it.`,
       hints: [
-        'One statement describes a control from this lesson that is in place. Find it first.',
-        'In statement 4, compare the bytes that were tested with the bytes that are signed.',
-        'Statement 5 contains two separate problems: where the key is, and what it is used for.',
+        'One of the statements describes a control from this lesson that is already in place. Find that one first.',
+        'In statement 4, compare the bytes that were tested with the bytes that get signed. Are they the same bytes?',
+        'Statement 5 contains two separate problems: where the key is kept, and what it is used for. It still counts as one statement, so with one good control among the seven, count what is left.',
       ],
       answer: { type: 'number', value: 6, tol: 0 },
-      solution: `**Six.** Statement 6 is a good control (pinned toolchain, isolated build with no network).
+      solution: `**Six.** Statement 6 describes a good control (a pinned toolchain, and an isolated build with no network). The other six are weaknesses:
 
 | # | What can go wrong | Control |
 |---|---|---|
-| 1 | Any developer account, or anyone who steals one, can put code into the next release with no second pair of eyes. | Protected branch; approval by a non-author required before merge; the rule covers build and CI files. |
-| 2 | A new, meaningful warning is invisible among 214. | Add \`-Wextra\`, fix or justify the existing warnings, then \`-Werror\` in CI. Vendor headers as system headers. |
-| 3 | Memory and undefined-behaviour errors that happen to produce the right output pass the tests. | Every host test run in CI uses \`-fsanitize=address,undefined\` with reports fatal; add a fuzz job for each parser. |
-| 4 | The signed image is a different build from the tested one, made on a general-purpose laptop with its own tools. | Promote the tested artefact by digest; sign those bytes; if a rebuild is unavoidable, it must be reproducible and compared. |
-| 5 | The key is a copyable file on a machine used for e-mail and browsing; nightly use means it is unlocked constantly; a development-signed image runs on customer devices. | Production key in an HSM or token under dual control; a separate development key that production units do not trust. |
+| 1 | Any developer account, or anyone who steals one, can put code into the next release with no second pair of eyes. | Protect the branch and require approval by a non-author before merge. Make the rule cover build and CI files. |
+| 2 | A new, meaningful warning is invisible among 214. | Add \`-Wextra\`, fix or justify the existing warnings, then turn on \`-Werror\` in CI. Include vendor headers as system headers. |
+| 3 | Memory and undefined-behaviour errors that happen to produce the right output pass the tests. | Every host test run in CI uses \`-fsanitize=address,undefined\` with reports fatal. Add a fuzz job for each parser. |
+| 4 | The signed image is a different build from the tested one, made on a general-purpose laptop with its own tools. | Promote the tested artefact by digest and sign those bytes. If a rebuild is unavoidable, it must be reproducible and compared. |
+| 5 | The key is a copyable file on a machine used for e-mail and browsing. Nightly use means it's unlocked constantly. And a development-signed image runs on customer devices. | Keep the production key in an HSM or token under dual control, and use a separate development key that production units don't trust. |
 | 7 | When a key leaks, the team discovers under pressure whether revocation works. | Write the procedure and rehearse it end to end on development hardware you own. |
 
-If you counted statement 6 as a weakness: pinning and isolation are what make statement 4 fixable, because a pinned, isolated build is one that a second machine can reproduce.`,
+If you counted statement 6 as a weakness, look at it again next to statement 4. Pinning and isolation are what make statement 4 fixable, because a pinned, isolated build is one that a second machine can reproduce.`,
     },
     `## Verifying the defence
 
-- **Try to bypass each gate with a harmless change.** Push directly to the protected branch: refused. Open a change that adds a warning: CI fails. Add a host test that reads one byte past a heap buffer: CI fails. Edit the pipeline file without review: refused.
-- **Independent rebuild.** A second machine builds the release commit; the unsigned image digest matches. Record both digests with the release.
+A gate you've never seen refuse might not be able to. So test each control by trying the thing it should stop, and check that you get the result described here:
+
+- **Try to bypass each gate with a harmless change.** Push directly to the protected branch, and the push is refused. Open a change that adds a warning, and CI fails. Add a host test that reads one byte past a heap buffer, and CI fails. Edit the pipeline file without review, and the edit is refused.
+- **Independent rebuild.** A second machine builds the release commit, and the unsigned image digest matches. Record both digests with the release.
 - **Key separation on real units.** On a production-configured unit you own, a development-signed image is rejected. On a development board, a production-signed image is unnecessary and never used.
-- **Signer refuses.** Request a signature for a digest with no test record, for a version already signed, and with one approval. All three are refused and logged.
+- **Signer refuses.** Request a signature for a digest with no test record, for a version already signed, and with one approval. All three requests are refused and logged.
 - **Reconcile.** The signing log and the release list contain the same digests, no more and no fewer.
-- **Rehearse revocation and restore.** Revoke a test key on development hardware; restore a key backup into a spare HSM or token. Record how long each took.
+- **Rehearse revocation and restore.** Revoke a test key on development hardware. Restore a key backup into a spare HSM or token. Record how long each took.
 
-## Harder application
+## Harder application: an emergency release with one approver missing
 
-Given: at 18:00 on a Friday a customer reports that a fielded unit resets when it receives a particular malformed frame. A three-line fix exists by 19:00. One of the two production signing approvers is unreachable until Sunday. The customer wants an update the same night, and the proposal on the table is that the developer builds the fix locally and the remaining approver signs it alone as a one-off.
+Here's a situation to work through on paper. At 18:00 on a Friday, a customer reports that a fielded unit resets when it receives a particular malformed frame. A three-line fix exists by 19:00. One of the two production signing approvers is unreachable until Sunday. The customer wants an update the same night, and the proposal on the table is that the developer builds the fix locally and the remaining approver signs it alone as a one-off.
 
-Write the response you would give. Decide which controls can be relaxed safely and which cannot, and say why. Consider: what the customer could be given tonight that is not a production-signed image (a configuration change, a filter upstream of the device, a development-signed build on a unit returned to development state, if your design allows that); what the minimum set of gates for an emergency release should be; and what should be changed in the process afterwards so that the same situation next time does not depend on one traveller. A good answer treats the emergency path as something designed in advance, with its own rules, instead of an exception made up on the night.`,
+Write the response you'd give. Decide which controls can be relaxed safely and which can't, and say why. Consider these points:
+
+- What could the customer be given tonight that isn't a production-signed image? Options include a configuration change, a filter upstream of the device, or a development-signed build on a unit returned to development state, if your design allows that.
+- What should the minimum set of gates for an emergency release be?
+- What should change in the process afterwards, so that the same situation next time doesn't depend on one traveller?
+
+A good answer treats the emergency path as something designed in advance, with its own rules. A weak one treats it as an exception made up on the night.`,
     {
       t: 'refs',
       items: [
@@ -604,19 +655,19 @@ Write the response you would give. Decide which controls can be relaxed safely a
         {
           t: 'The pipeline signed bytes that did not come from reviewed source, and the device cannot tell',
           ok: true,
-          why: 'The device checks only that the key holder signed the image. If the build or signing step can be influenced, the signature is genuine and the content is not what was reviewed.',
+          why: "The device checks only that the key holder signed the image. If someone can influence the build or signing step, the signature is genuine and the content isn't what was reviewed.",
         },
         {
           t: 'The signature algorithm must have been broken, because a valid signature guarantees reviewed code',
-          why: 'A signature binds bytes to a key. Whether those bytes were reviewed is a fact about the process, which the mathematics cannot see.',
+          why: "A signature binds bytes to a key. Whether those bytes were reviewed is a fact about the process, and the mathematics can't see the process.",
         },
         {
           t: 'Secure boot only checks the bootloader, so application code is never covered by it',
-          why: 'A chain of trust verifies each stage including the application. The gap in this scenario lies before signing, not in what is verified.',
+          why: 'A chain of trust verifies each stage, including the application. In this scenario everything that should be verified is verified, so the gap has to be somewhere else.',
         },
         {
           t: 'The device must have been in development mode, because production units ignore signatures',
-          why: 'Production units enforce verification most strictly. The scenario needs no weakness on the device at all.',
+          why: "Production units are the ones that enforce verification most strictly. This scenario doesn't need any weakness on the device at all.",
         },
       ],
     },
@@ -627,19 +678,19 @@ Write the response you would give. Decide which controls can be relaxed safely a
         {
           t: 'Run the host tests under AddressSanitizer, which checks every memory access',
           ok: true,
-          why: 'The over-read touches the guard zone that ASan places after the allocation, and the run stops with a report whether or not the output looked right.',
+          why: 'The over-read touches the guard zone that ASan places after the allocation. The run stops with a report, whether or not the output looked right.',
         },
         {
           t: 'Add `-Werror`, because the compiler warns about every out-of-bounds read',
-          why: 'The length is a run-time value. Compiler warnings come from types and local patterns, so there is nothing for it to flag here.',
+          why: "The length is a run-time value. Compiler warnings come from types and local patterns, so the compiler has nothing to flag here.",
         },
         {
           t: 'Raise the optimisation level to `-O3`, because optimised code traps on invalid reads',
-          why: 'Optimisation changes speed and layout. It adds no checking, and may make the symptom even less visible.',
+          why: "Optimisation changes speed and layout. It doesn't add any checking, and it may make the symptom even harder to see.",
         },
         {
           t: 'Run the test twice, because memory errors always show up as different results',
-          why: 'An over-read into stable heap contents can return the same bytes on every run. Repetition is not detection.',
+          why: "An over-read into stable heap contents can return the same bytes on every run. Running the test again doesn't detect anything.",
         },
       ],
     },
@@ -653,19 +704,19 @@ int32_t v = p[0] << 24;`,
         {
           t: 'Undefined behaviour from a signed left shift; UBSan reports it when the test runs',
           ok: true,
-          why: '`p[0]` is promoted to `int` before the shift, and moving a 1 into the sign bit cannot be represented. UBSan instruments shifts and prints the operand values.',
+          why: "`p[0]` is promoted to `int` before the shift, and the result of moving a 1 into the sign bit can't be represented in an `int`. UBSan instruments shifts and prints the operand values.",
         },
         {
           t: 'A defined result of `0x80000000`; no gate reports it because nothing is wrong',
-          why: 'It gives that bit pattern with common compilers, but the C standard does not define the operation, and the compiler may assume it never occurs.',
+          why: "You do get that bit pattern with common compilers. But the C standard doesn't define the operation, and the compiler is allowed to assume it never occurs.",
         },
         {
           t: 'An out-of-bounds read of `p`; AddressSanitizer reports it as a stack overflow',
-          why: 'Index 0 of a four-element array is in bounds. The problem is in the arithmetic, which ASan does not examine.',
+          why: "Index 0 of a four-element array is in bounds. The problem is in the arithmetic, and ASan doesn't examine arithmetic.",
         },
         {
           t: 'A truncation to 8 bits, because `p[0]` is a `uint8_t` and the shift happens in that type',
-          why: 'Integer promotion widens the operand to `int` first, so the shift is a 32-bit signed operation on typical targets.',
+          why: 'Integer promotion widens the operand to `int` first. So on typical targets the shift is a 32-bit signed operation.',
         },
       ],
     },
@@ -676,19 +727,19 @@ int32_t v = p[0] << 24;`,
         {
           t: 'Halt signing until the differing bytes are found and explained, on whichever machine',
           ok: true,
-          why: 'The cause may be harmless non-determinism or interference with one builder. Until the differing bytes are identified, nobody can say which.',
+          why: 'The cause may be harmless non-determinism, or it may be interference with one builder. Until someone identifies the differing bytes, nobody can say which.',
         },
         {
           t: 'Sign the image from the official CI machine, because that machine is the trusted one',
-          why: 'The comparison exists precisely so that no single machine has to be trusted. Declaring one side correct discards the evidence.',
+          why: 'The whole point of the comparison is that you no longer have to trust any single machine. If you declare one side correct, you throw the evidence away.',
         },
         {
           t: 'Sign both images and ship whichever passes the bench test, since both came from good source',
-          why: 'A bench test exercises intended behaviour. It would not reveal extra code that stays quiet during the test.',
+          why: "A bench test exercises the behaviour you intended. It wouldn't reveal extra code that stays quiet during the test.",
         },
         {
           t: 'Ignore it, because digests always differ between machines due to different CPU models',
-          why: 'A deterministic build depends on its declared inputs, not on the processor that runs the compiler.',
+          why: "A deterministic build depends only on its declared inputs. The processor that runs the compiler isn't one of them.",
         },
       ],
     },
@@ -699,19 +750,19 @@ int32_t v = p[0] << 24;`,
         {
           t: 'The signed bytes are not the tested bytes, because an unpinned rebuild can differ',
           ok: true,
-          why: 'A rebuild with unpinned tools can differ from the tested binary. Promoting the tested artefact by digest closes the gap.',
+          why: 'A rebuild with unpinned tools can come out different from the tested binary. You close the gap by promoting the tested artefact by digest.',
         },
         {
           t: 'There is none, because the same commit always compiles to the same binary',
-          why: 'That holds only for a reproducible build with pinned inputs, which this team does not have.',
+          why: "That's true only for a reproducible build with pinned inputs, and this team doesn't have one.",
         },
         {
           t: 'The signature is invalid, because signing must happen before testing to count',
-          why: 'Order of signing and testing does not affect the validity of a signature. What matters is which bytes each step saw.',
+          why: "The order of signing and testing doesn't affect whether a signature is valid. What matters is which bytes each step saw.",
         },
         {
           t: 'Build #418 should have been signed with the development key as well as the production key',
-          why: 'Adding a second signature does not connect the tested binary to the shipped one.',
+          why: "Adding a second signature doesn't connect the tested binary to the shipped one.",
         },
       ],
     },
@@ -722,19 +773,19 @@ int32_t v = p[0] << 24;`,
         {
           t: 'The job runs code the contributor controls, and that code can read whatever the job can',
           ok: true,
-          why: 'Build scripts and tests in the pull request execute inside the job, so anything the job can read, that code can read and send elsewhere.',
+          why: 'The build scripts and tests in the pull request execute inside the job. So anything the job can read, that code can read too, and send elsewhere.',
         },
         {
           t: 'Outside contributors are legally barred from seeing binaries signed by the company',
-          why: 'The concern is technical, not contractual: it is about what untrusted code running in the job can reach.',
+          why: "The concern here is technical, and contracts don't come into it. It's about what untrusted code running in the job can reach.",
         },
         {
           t: 'Signing slows the job down, and pull-request builds should give fast feedback',
-          why: 'Speed is a side issue. The exposure exists even if signing took no time at all.',
+          why: 'Speed is a side issue. The exposure would exist even if signing took no time at all.',
         },
         {
           t: 'A secret is only at risk once it is written to the log, and review would catch that',
-          why: 'Code in the job can exfiltrate a readable secret over the network or hide it in an output file without printing anything.',
+          why: 'Code in the job can send a readable secret out over the network (exfiltrate it), or hide it in an output file, without printing anything.',
         },
       ],
     },
@@ -745,19 +796,19 @@ int32_t v = p[0] << 24;`,
         {
           t: 'Key in an HSM; signing needs two approvers besides the requester',
           ok: true,
-          why: 'The key cannot be copied out, and its use requires agreement between separate people who each see the digest.',
+          why: "The key can't be copied out, and using it takes agreement between separate people who each see the digest.",
         },
         {
           t: 'Key in an encrypted file whose password is known to two senior engineers',
-          why: 'Either engineer alone can decrypt and copy the file. Shared knowledge of one password is not dual control.',
+          why: "Either engineer alone can decrypt the file and copy it. Two people knowing one password isn't dual control.",
         },
         {
           t: 'Key in the CI secret store, with merges to main requiring one reviewer',
-          why: 'A CI administrator, or any code executed in the job, can read the secret without involving the reviewer.',
+          why: 'A CI administrator, or any code executed in the job, can read the secret without the reviewer ever being involved.',
         },
         {
           t: 'Key split into two halves kept in the same safe by the release engineer',
-          why: 'One person with access to the safe holds both halves. Splitting helps only if the parts are under different control.',
+          why: 'One person with access to the safe holds both halves. Splitting a key helps only if the parts are under the control of different people.',
         },
       ],
     },
@@ -768,7 +819,7 @@ int32_t v = p[0] << 24;`,
         {
           t: 'A checker in CI fails new violations; deviations are recorded with reasons',
           ok: true,
-          why: 'Automated enforcement does not depend on memory or mood, and recorded deviations keep the exceptions visible and reviewable.',
+          why: "Automated enforcement doesn't depend on anyone's memory or mood. And because deviations are recorded, the exceptions stay visible and can be reviewed.",
         },
         {
           t: 'Every engineer reads the full standard once and reviewers enforce it from memory',

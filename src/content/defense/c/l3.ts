@@ -53,7 +53,7 @@ export default {
   title: 'Wi-Fi and Bluetooth Low Energy security',
   minutes: 55,
   summary:
-    "Radio links reach people who never touch the device. We look at what Wi-Fi and BLE link security give you, where provisioning and pairing go wrong, and when you need to authenticate above the link.",
+    'Radio links reach people who never touch the device. We look at what Wi-Fi and BLE link security give you, where provisioning and pairing go wrong, and when you need to authenticate above the link.',
   skills: ['def-c-wifi-provisioning', 'def-c-ble-pairing', 'def-c-gatt-permissions'],
   blocks: [
     `## Why wireless links need their own security design
@@ -238,7 +238,7 @@ Just Works has no such channel. The exchange completes, the link is encrypted, a
         },
       ],
       reveal:
-        "Here is what Just Works with Secure Connections does give you. It protects against someone who only listens, and it protects later sessions if the first pairing happened with nobody interfering. It gives no protection against someone who is actively present at pairing. For a device with no input or output, that gap has to be closed out of band or above the link.",
+        'Here is what Just Works with Secure Connections does give you. It protects against someone who only listens, and it protects later sessions if the first pairing happened with nobody interfering. It gives no protection against someone who is actively present at pairing. For a device with no input or output, that gap has to be closed out of band or above the link.',
     },
     `How do you tell the stack which of these outcomes is acceptable? The Bluetooth Core Specification defines four levels for an encrypted LE link (security mode 1):
 

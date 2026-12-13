@@ -19,7 +19,7 @@ export default {
   title: 'Investigating, containing and restoring a compromised device',
   minutes: 60,
   summary:
-    'The incident-response cycle adapted to embedded products: preserving evidence before changing anything, comparing a device image with the known-good release, deciding whether the root of trust can still be relied on, containing at device and fleet level, and restoring through a path you can trust.',
+    `What to do once you suspect a device has been compromised. We adapt the incident-response cycle to embedded products: preserving evidence before you change anything, comparing a device image with the known-good release, deciding whether the root of trust can still be relied on, containing at device and fleet level, and restoring through a path you can trust.`,
   skills: ['def-e-evidence', 'def-e-image-compare', 'def-e-rot-decision', 'def-e-contain-restore'],
   blocks: [
     `## What incident response is and why the order of actions matters

@@ -380,7 +380,7 @@ Look at what's left after these decisions. The device exposes a TLS web interfac
     ),
     `## Verifying the result
 
-Exposure creeps back in with every SDK update and every new feature, so check it the way you check anything else that can regress. Run these on your own device and test network, as release tests that are repeated for every build:
+The decisions above only hold if you test them, and keep testing them. Run these checks on your own device and test network, as release tests that are repeated for every build:
 
 - **Scan from outside**, over IPv4 and IPv6, TCP and common UDP, from each network the device has an interface on. The result must equal the documented list. An unexpected open port fails the build.
 - **Compare with the inside view** and explain every difference.

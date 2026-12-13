@@ -248,12 +248,12 @@ To find the X in each one, look for the adversaries. The paragraph contains thre
       choices: [
         {
           t: `Because only a requirement that a test can fail tells you what to build and when you are done.`,
-          why: 'Correct: testability is what turns a wish into an engineering target and gives you an unambiguous definition of "working".',
+          why: `Correct. Being testable is what turns a wish into an engineering target, and it gives you an unambiguous definition of "working".`,
           ok: true,
         },
         {
           t: `Because testable requirements are shorter, and a shorter list is quicker to implement.`,
-          why: 'Length is irrelevant; a testable requirement is often longer than a vague one. The value is that it can be checked, not that it is brief.',
+          why: `Length has nothing to do with it. A testable requirement is often longer than a vague one. What makes it valuable is that it can be checked.`,
         },
         {
           t: `Because the compiler and static analysis tools can then check them automatically at build time.`,

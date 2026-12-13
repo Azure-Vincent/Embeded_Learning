@@ -214,12 +214,12 @@ Whichever it turns out to be, the resolution becomes text in your requirements l
       choices: [
         {
           t: 'The firmware shall follow current security best practice on every interface an adversary can reach.',
-          why: 'No input or observation could show this to be false, so it cannot be tested or argued.',
+          why: `Ask what input or observation would show this to be false. There isn't one, so you can't test it or argue for it.`,
         },
         {
           t: 'The reader shall refuse an unlock message whose counter is not greater than the last accepted counter.',
           ok: true,
-          why: 'It names the subject, the condition and the outcome, and it has an obvious negative test.',
+          why: `It names the subject, the condition and the outcome, and you can see the negative test straight away.`,
         },
         {
           t: 'The team shall protect every message with AES-256, using full-length keys from a hardware generator.',

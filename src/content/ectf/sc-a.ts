@@ -73,8 +73,7 @@ const storage: Lab = {
   title: 'Scenario 1: Strongbox, a secure storage device',
   kind: 'Scenario',
   minutes: 240,
-  summary:
-    'A device that releases one stored secret only after PIN authentication. Review the insecure reference design, redesign it, and prove each security requirement with tests.',
+  summary: `You're given a device that should release one stored secret only after PIN authentication. You'll review its insecure reference design, redesign it, and prove each security requirement with tests.`,
   skills: ['ectf-sc-review-reference', 'ectf-sc-secure-storage', 'ectf-sc-evidence'],
   requires: ['embedded-c', 'firmware-eng', 'security'],
   objectives: [

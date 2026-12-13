@@ -216,27 +216,38 @@ Both formats let a component carry a **package URL** (purl). That's a compact id
     },
     `### What an SBOM does not tell you
 
-An SBOM is an inventory. Treat it as the input to analysis and be clear about what it leaves out:
+An SBOM is an inventory, and an inventory only lists things. Treat it as the input to analysis, and be clear with yourself about what it leaves out:
 
-- **Whether the vulnerable code is present in the binary.** The list says the stack is included. It does not say that IPv6 was configured out and the linker discarded the affected function.
-- **Whether the code is reachable or exploitable** in your configuration. That needs triage (lesson 3 of this part).
+- **Whether the vulnerable code is present in the binary.** The list says the stack is included. It doesn't say that IPv6 was configured out and the linker discarded the affected function.
+- **Whether the code is reachable or exploitable** in your configuration. Answering that takes triage (lesson 3 of this part).
 - **Whether the component is any good.** A perfectly listed component can be badly written.
 - **What is inside a blob**, unless its supplier gives you an SBOM of their own.
-- **Copies that tools cannot see.** A scanner that reads package manifests finds nothing for a single \`.c\` file pasted from elsewhere, or for a library whose directory was renamed. For C firmware, an SBOM built only by scanning is usually incomplete; it must be driven by the build system, which knows what was actually compiled and linked.
-- **That the shipped binary matches the list.** That is a claim about the build process, which is why [[Provenance]] and the [[Reproducible build]] matter.
+- **Copies that tools can't see.** A scanner that reads package manifests finds nothing for a single \`.c\` file pasted from elsewhere, or for a library whose directory was renamed. For C firmware, an SBOM built only by scanning is usually incomplete. It has to be driven by the build system, which knows what was really compiled and linked.
+- **That the shipped binary matches the list.** That's a claim about the build process, which is why [[Provenance]] and the [[Reproducible build]] matter.
 
-[[Provenance]] is the second half of the picture: verifiable information about where an artefact came from and how it was produced (which source revision, which builder, which inputs). An SBOM says *what is in it*; provenance says *how it came to be*. The SLSA framework (see the references) defines levels of assurance for build provenance.
+That last point needs a term of its own. [[Provenance]] is verifiable information about where an artefact came from and how it was produced: which source revision, which builder, which inputs. It's the second half of the picture. An SBOM says *what is in it*, and provenance says *how it came to be*. The SLSA framework (see the references) defines levels of assurance for build provenance.
 
 ## Pinning and verifying
 
-Two words that are often confused:
+Go back to the build script in the prediction above. It had two defects, and they match two words that are often confused:
 
 - [[Version pinning]] fixes *which* input the build uses, so that the input changes only when someone changes the repository. It gives you repeatability and a place for review.
 - **Verification** checks that the bytes you received are the bytes you pinned. It gives you integrity.
 
 You need both. A pin without verification trusts the download. Verification without a pin has nothing fixed to compare against.
 
-**What counts as a pin?** In git, a branch name is a pointer that moves with every push. A tag is also a pointer; by convention it is not moved, but the person who controls the repository can move it. A full commit hash names content: it is computed over the commit's tree and history, so it cannot be made to refer to different files without a hash collision. (Git historically uses SHA-1 for this; newer repository formats support SHA-256. Check what your hosting supports.) For archives and blobs, the pin is a SHA-256 digest recorded in your repository. For host-side package managers, the pin is a **lockfile**: a generated file listing the exact version and digest of every direct and transitive package.`,
+### What counts as a pin
+
+In git you can refer to a version in three ways, and only one of them is a pin.
+
+A branch name is a pointer that moves with every push. A tag is also a pointer. By convention nobody moves it, but the person who controls the repository can.
+
+A full commit hash is different, because it names content. It's computed over the commit's tree and history, so it can't be made to refer to different files without a hash collision. (Git historically uses SHA-1 for this, and newer repository formats support SHA-256. Check what your hosting supports.)
+
+Not everything comes from git, so the other kinds of input need their own pins:
+
+- For archives and blobs, the pin is a SHA-256 digest recorded in your repository.
+- For host-side package managers, the pin is a **lockfile**: a generated file listing the exact version and digest of every direct and transitive package.`,
     {
       t: 'code',
       lang: 'sh',

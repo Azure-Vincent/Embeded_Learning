@@ -295,9 +295,11 @@ A secure side of a few thousand reviewed lines with a handful of entry points ca
     },
     `## The secure API is the attack surface
 
-The hardware makes it impossible for the normal world to read secure memory directly. It does nothing about a secure function that reads or writes secure memory **on the normal world's behalf**. Every entry function receives arguments chosen by a potentially hostile caller and runs with full secure privileges. This is the **[[Confused deputy]]** problem: a privileged component is tricked into misusing its authority for a less-privileged requester.
+The hardware makes it impossible for the normal world to read secure memory directly. But the hardware does nothing about a secure function that reads or writes secure memory **on the normal world's behalf**.
 
-For example, in a service that signs a message, the caller passes a pointer to the message, its length, and a pointer to where the signature should go.`,
+Think about what an entry function is. It receives arguments chosen by a caller who may be hostile, and it runs with full secure privileges. If it trusts those arguments, the caller is steering privileged code. This is the **[[Confused deputy]]** problem: a privileged component is tricked into misusing its authority for a less-privileged requester.
+
+Let's make that concrete with a service that signs a message. The caller passes a pointer to the message, its length, and a pointer to where the signature should go.`,
     {
       t: 'predict',
       q: "The non-secure caller passes, as the *output* pointer, the address of the secure world's own table of key-usage permissions. The secure function does not check where the pointer points. What happens?",
@@ -305,19 +307,19 @@ For example, in a service that signs a message, the caller passes a pointer to t
         {
           t: 'The secure function overwrites its own permission table with signature bytes',
           ok: true,
-          why: 'Secure code may write to secure memory, so the hardware sees a legal access. The caller has chosen where privileged code writes, which is a write primitive into the trusted side.',
+          why: `Secure code is allowed to write to secure memory, so the hardware sees a legal access. The caller has chosen where privileged code writes, and that gives them a write primitive into the trusted side.`,
         },
         {
           t: 'The processor faults, because a non-secure pointer value cannot name a secure address',
-          why: 'A pointer is a number; attribution is checked when an access happens, against the state of the code performing it. The access is performed by secure code.',
+          why: `A pointer is only a number. Attribution is checked when an access happens, against the state of the code performing it. So ask yourself which code performs this access.`,
         },
         {
           t: 'The write is silently redirected to non-secure memory, because the request came from that world',
-          why: 'The hardware has no record of which world supplied a pointer value. Only the secure function can decide to honour or reject it.',
+          why: `The hardware keeps no record of which world supplied a pointer value. Only the secure function can decide whether to honour it or reject it.`,
         },
         {
           t: 'Nothing: the SAU blocks any write whose address originated in the non-secure world',
-          why: 'The SAU attributes addresses to worlds. It does not track the origin of the data in a register.',
+          why: `The SAU attributes addresses to worlds. It doesn't track where the data in a register came from.`,
         },
       ],
       reveal:

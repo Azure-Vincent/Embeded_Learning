@@ -32,23 +32,42 @@ export default {
   blocks: [
     `## Why prevention needs detection alongside it
 
-Detection is the set of mechanisms that tell an operator whether a fielded device is still running the released code and behaving as expected. Prevention controls such as secure boot, signed updates and a locked debug port answer "can an unauthorised change be made?". Detection answers the second question a defender must be able to answer: **"has one been made, and how would I find out?"** It consists of integrity checks at boot and at run time, attestation to a remote party, and signals computed across a fleet. A product with prevention only gives no indication when a prevention control has failed.
+Take a fleet of 4,000 metering gateways. Each one has secure boot, signed updates and a locked debug port, built the way the Embedded Security section describes. Here's a question for the operator: how many of them are running the expected firmware right now?
 
-For example, take a fleet of 4,000 metering gateways, each with secure boot, signed updates and a locked debug port, built as the Embedded Security section describes. The operator cannot say how many of them are running the expected firmware at a given moment, for three reasons:
+The operator can't say, and there are three reasons:
 
 - Each gateway reports a version string in its status message, but that string is produced by the firmware being asked about. A modified image would report whatever string it was written to report.
 - Secure boot ran on each gateway the last time it reset, which for some was eleven months ago, and it reported its verdict to nobody.
 - If one device has a boot ROM option that was never locked, or an image that was changed in RAM after boot, nothing in the system reports it.
 
+Everything those gateways have is a prevention control. Secure boot, signed updates and a locked debug port all answer the question "can an unauthorised change be made?". There's a second question you have to be able to answer as a defender: **"has one been made, and how would I find out?"**
+
+**Detection** is what answers it. It's the set of mechanisms that tell an operator whether a fielded device is still running the released code and behaving as expected. It consists of integrity checks at boot and at run time, attestation to a remote party, and signals computed across a fleet. A product that only has prevention gives you no indication when one of its prevention controls has failed.
+
 ## Integrity checking at boot and at run time
 
-*Integrity* here means that code and security-relevant data are the ones the manufacturer released. There are two moments at which it can be checked, and they catch different things.
+*Integrity* here means that the code and the security-relevant data are the ones the manufacturer released. You can check it at two moments, and the two catch different things.
 
-**At boot.** Before control passes to a stage, the previous stage computes a digest of it and compares the result with a signed reference. This is the chain of trust from the Secure boot lesson. It catches a change made to *stored* code: a rewritten flash chip, a corrupted update, a substituted image. It is anchored in something small and hard to change, and it runs before the code being checked has had any chance to interfere.
+### Checking at boot
 
-It also has a blind interval. A boot-time check says nothing about what happens after it: code injected through a memory-safety defect, a function pointer overwritten in RAM, configuration changed through a management interface, or flash rewritten while the device stays up for months. The gap between the moment of checking and the moment the code is used is a time-of-check to time-of-use window, and on a device that rarely reboots it is most of the device's life.
+Before control passes to a stage, the previous stage computes a digest of it and compares the result with a signed reference. This is the chain of trust from the Secure boot lesson.
 
-**At run time.** A periodic task re-hashes code regions, checks canaries and control-flow invariants, and watches liveness. This shortens the blind interval. Its weakness is structural, and the section on self-checks below returns to it: the checker usually runs with the same privileges, in the same address space, as whatever it is checking.
+It catches a change made to *stored* code: a rewritten flash chip, a corrupted update, a substituted image. It has two strengths. It's anchored in something small and hard to change, and it runs before the code being checked has had any chance to interfere.
+
+It also has a blind interval. A boot-time check says nothing about what happens after it:
+
+- code injected through a memory-safety defect,
+- a function pointer overwritten in RAM,
+- configuration changed through a management interface,
+- flash rewritten while the device stays up for months.
+
+The gap between the moment of checking and the moment the code is used is called a **time-of-check to time-of-use** window. On a device that rarely reboots, that window is most of the device's life.
+
+### Checking at run time
+
+Here a periodic task re-hashes code regions, checks canaries and control-flow invariants, and watches liveness. This shortens the blind interval.
+
+Its weakness is structural: the checker usually runs with the same privileges, in the same address space, as whatever it's checking. We'll come back to that in the section on self-checks below.
 
 | | Boot-time check | Run-time check |
 |---|---|---|

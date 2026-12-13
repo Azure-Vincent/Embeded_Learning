@@ -448,19 +448,19 @@ These results were produced on the host with GCC 13 when this lab was written. N
       criterion: 'Fixes',
       points: 25,
       evidence:
-        'Your module passes all six tests under ASan and UBSan with no output from either, and builds with -Wconversion -Werror. Checks are in the order length, version, authenticity, freshness, range.',
+        'Your module passes all six tests under ASan and UBSan with no output from either, and it builds with -Wconversion -Werror. Its checks are in the order length, version, authenticity, freshness, range.',
     },
     {
       criterion: 'Tests',
       points: 20,
       evidence:
-        'For each finding, a test that fails on review_me.c and passes on your module, with a note of whether the failure is an ASan report, a UBSan report or an assertion.',
+        'For each finding you have a test that fails on review_me.c and passes on your module, and a note saying whether the failure is an ASan report, a UBSan report or an assertion.',
     },
     {
       criterion: 'Residual-risk note',
       points: 10,
       evidence:
-        'States what was not verified: target timing, counter persistence, the real MAC, fault and physical attacks.',
+        'Your note states what was not verified: target timing, counter persistence, the real MAC, and fault and physical attacks.',
     },
   ],
 } satisfies Lab;

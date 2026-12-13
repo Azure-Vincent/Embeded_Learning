@@ -351,15 +351,15 @@ These four go beyond the lab. There's no reference answer for any of them, so yo
         {
           t: 'The threat is forged or replayed commands; the commands are not secret',
           ok: true,
-          why: 'The mechanism follows the threat row. Encryption would add cost for a guarantee nobody asked for, and by itself would not stop forgery.',
+          why: 'The mechanism follows the threat row. Encryption would add cost for a guarantee nobody asked for, and by itself it would not stop forgery.',
         },
         {
           t: 'Encryption is not practical on a small microcontroller driving a sub-GHz radio',
-          why: 'The MCU has an AES engine and the frames are short. Capability is not the constraint; the requirement is.',
+          why: 'The MCU has an AES engine and the frames are short, so it could encrypt them. What decides the choice is the requirement, and the chip is capable either way.',
         },
         {
           t: 'A MAC also hides the command from eavesdroppers',
-          why: 'A MAC leaves the message readable. It proves origin and integrity only.',
+          why: 'A MAC leaves the message readable. All it proves is origin and integrity.',
         },
       ],
     },
@@ -370,15 +370,15 @@ These four go beyond the lab. There's no reference answer for any of them, so yo
         {
           t: 'Trailing bytes ignored here may be interpreted by other code',
           ok: true,
-          why: 'Ambiguity about message boundaries is a recurring source of security bugs. Exactness removes it.',
+          why: 'Ambiguity about where a message ends is a recurring source of security bugs. Requiring the exact length removes the ambiguity.',
         },
         {
           t: 'Nothing; extra bytes are harmless padding',
-          why: "They are harmless only if every other piece of code that sees the frame ignores them in the same way, which you cannot guarantee over the product's life.",
+          why: "They are harmless only if every other piece of code that sees the frame ignores them in the same way. You cannot guarantee that over the product's life.",
         },
         {
           t: 'The tag would be computed over too few bytes, leaving part of the payload unauthenticated',
-          why: 'The tag covers the bytes the layout defines. The concern is the uncovered remainder and who might read it.',
+          why: 'The tag still covers the bytes the layout defines, payload included. The concern is the extra bytes after them, and who might read those.',
         },
       ],
     },

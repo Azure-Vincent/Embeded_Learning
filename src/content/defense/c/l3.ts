@@ -186,9 +186,9 @@ You can draw two design conclusions from this. First, where only WPA2 is availab
     },
     `## Bluetooth Low Energy
 
-The ESP32 section used BLE's data model: a peripheral advertises, a central connects, and data lives in [[GATT]] characteristics. That section didn't ask who was allowed to connect.
+The ESP32 section used BLE's data model: a peripheral advertises, a central connects, and data lives in [[GATT]] characteristics.
 
-Without further steps, that connection is **unencrypted and unauthenticated**. Any device in range can connect to a connectable peripheral and read or write every characteristic whose permissions allow it. A passive receiver can follow the connection too.
+Now look at it as a security question. Without further steps, that connection is **unencrypted and unauthenticated**. Any device in range can connect to a connectable peripheral and read or write every characteristic whose permissions allow it. A passive receiver can follow the connection too.
 
 ### Pairing and bonding
 
@@ -222,11 +222,11 @@ Just Works has no such channel. The exchange completes, the link is encrypted, a
         {
           t: 'Both pairings succeed and the attacker relays and reads everything',
           ok: true,
-          why: 'Each victim completes a valid key exchange with the attacker. Nothing in Just Works compares what the phone and the sensor each saw, so neither can notice.',
+          why: 'Each victim completes a valid key exchange with the attacker. Nothing in Just Works compares what the phone saw with what the sensor saw, so neither of them can notice.',
         },
         {
           t: 'Pairing fails, because Secure Connections uses elliptic-curve Diffie–Hellman',
-          why: 'Diffie–Hellman defeats a listener. An active party simply performs one exchange with each side, and each exchange is perfectly valid.',
+          why: 'Diffie-Hellman defeats someone who only listens. An active party performs one exchange with each side, and each of those exchanges is perfectly valid.',
         },
         {
           t: 'Pairing succeeds, but the attacker sees only ciphertext it cannot decrypt',
@@ -234,43 +234,62 @@ Just Works has no such channel. The exchange completes, the link is encrypted, a
         },
         {
           t: "The phone detects it, because the attacker's Bluetooth address differs from the sensor's",
-          why: "Device addresses are self-declared and can be copied, and the phone has never seen the real sensor's address through any trusted route.",
+          why: "Device addresses are self-declared and can be copied. And the phone has never seen the real sensor's address through any trusted route, so it has nothing to compare against.",
         },
       ],
       reveal:
-        'Just Works with Secure Connections protects against someone who only listens, and protects later sessions if the first pairing happened with nobody interfering. It gives no protection against someone actively present at pairing. For a device with no input or output, that gap has to be closed out of band or above the link.',
+        "Here is what Just Works with Secure Connections does give you. It protects against someone who only listens, and it protects later sessions if the first pairing happened with nobody interfering. It gives no protection against someone who is actively present at pairing. For a device with no input or output, that gap has to be closed out of band or above the link.",
     },
-    `The Bluetooth Core Specification defines four levels for an encrypted LE link (security mode 1): no security; encryption after unauthenticated pairing (Just Works); encryption after authenticated pairing; and encryption after authenticated LE Secure Connections pairing with a full-strength key. A device can refuse to operate below a chosen level, and can run in a "Secure Connections only" mode that rejects legacy pairing. For the exact rules that map capabilities to models, and for key sizes, read the Security Manager part of the Core Specification (Volume 3, Part H) for the version your stack implements.`,
+    `How do you tell the stack which of these outcomes is acceptable? The Bluetooth Core Specification defines four levels for an encrypted LE link (security mode 1):
+
+1. no security;
+2. encryption after unauthenticated pairing (Just Works);
+3. encryption after authenticated pairing;
+4. encryption after authenticated LE Secure Connections pairing with a full-strength key.
+
+A device can refuse to operate below a chosen level. It can also run in a "Secure Connections only" mode that rejects legacy pairing.
+
+For the exact rules that map capabilities to models, and for key sizes, read the Security Manager part of the Core Specification (Volume 3, Part H) for the version your stack implements.`,
     {
       t: 'callout',
       kind: 'mistake',
       title: 'A fixed passkey printed in the manual',
-      md: `Passkey Entry is designed around a passkey generated at random for each pairing. A constant such as \`000000\` or \`123456\`, or one fixed per product, is known to everyone who has read the manual. A per-device constant on the label is better and still weaker than it looks, because the protocol does not assume the same value will be offered to repeated pairing attempts. If the device has a display, generate a new passkey each time. If it does not, use the label secret in an application-layer exchange built for a static secret (see below) and say so in the threat model.`,
+      md: `Passkey Entry is designed around a passkey generated at random for each pairing. A constant such as \`000000\` or \`123456\`, or one fixed per product, is known to everyone who has read the manual.
+
+A per-device constant on the label is better, and it's still weaker than it looks, because the protocol doesn't assume the same value will be offered to repeated pairing attempts.
+
+If the device has a display, generate a new passkey each time. If it doesn't, use the label secret in an application-layer exchange built for a static secret (see below), and say so in the threat model.`,
     },
     `### Permissions on GATT characteristics
 
-Pairing does nothing unless something *requires* it. Each characteristic carries permissions, enforced by the peripheral's stack: readable or writable at all, and separately whether the operation requires an **encrypted** link, an **authenticated** pairing (one of the three models that resist an attacker in the middle), or **authorisation** by the application. When a central attempts an operation without the required security, the stack refuses with an "insufficient encryption" or "insufficient authentication" error, which normally prompts the central to pair.
+Pairing does nothing unless something *requires* it. That requirement lives on each characteristic.
 
-Permissions are per characteristic and the default is open. The irrigation controller's valve command was writable by any device in range; the app's login screen gave no protection, because a party who connects directly over BLE does not use the app.`,
+Each characteristic carries permissions, and the peripheral's stack enforces them. The first permission is whether the characteristic is readable or writable at all. Separately, a permission can say that the operation requires an **encrypted** link, an **authenticated** pairing (one of the three models that resist an attacker in the middle), or **authorisation** by the application.
+
+What happens when a central attempts an operation without the required security? The stack refuses with an "insufficient encryption" or "insufficient authentication" error, and that normally prompts the central to pair.
+
+Permissions are set per characteristic, and the default is open. That's what went wrong on the irrigation controller. Its valve command was writable by any device in range. The app's login screen gave no protection, because a party who connects directly over BLE doesn't use the app.
+
+Here's the valve service with its permissions set.`,
     code(NIMBLE_GATT, 'idf-checked', {
       caption:
-        'NimBLE service table and security configuration for the valve service, on a variant of the controller that has a small display. Names were checked against the NimBLE headers shipped with ESP-IDF v6.1; not compiled as a whole or run on a board. UUID definitions and the access callback are omitted.',
+        'A NimBLE service table and security configuration for the valve service, on a variant of the controller that has a small display. The names were checked against the NimBLE headers shipped with ESP-IDF v6.1; the fragment was not compiled as a whole or run on a board. The UUID definitions and the access callback are left out.',
       explain: [
         {
           lines: '9',
-          md: '`READ_ENC` makes the stack reject a read on an unencrypted link. Any bonded peer, including one paired with Just Works, satisfies it.',
+          md: '`READ_ENC` makes the stack reject a read on an unencrypted link. Any bonded peer satisfies it, including one that paired with Just Works.',
         },
         {
           lines: '14-16',
-          md: '`WRITE_AUTHEN` requires the link key to come from an authenticated pairing. A peer that paired with Just Works is refused. `min_key_size = 16` refuses a link whose key was negotiated shorter than 16 bytes.',
+          md: '`WRITE_AUTHEN` requires the link key to come from an authenticated pairing, so a peer that paired with Just Works is refused. `min_key_size = 16` refuses a link whose key was negotiated shorter than 16 bytes.',
         },
         {
           lines: '26',
-          md: 'Declaring a display lets the stack select Passkey Entry with a central that has a keyboard. Declare only what the hardware has: the capabilities decide the model.',
+          md: 'Declaring a display lets the stack select Passkey Entry with a central that has a keyboard. Declare only what the hardware really has, because the capabilities decide the model.',
         },
         {
           lines: '28-30',
-          md: 'Request protection against an attacker in the middle, use LE Secure Connections, and reject peers that offer only legacy pairing.',
+          md: 'These three lines request protection against an attacker in the middle, turn on LE Secure Connections, and reject peers that offer only legacy pairing.',
         },
       ],
     }),
@@ -278,50 +297,68 @@ Permissions are per characteristic and the default is open. The irrigation contr
       t: 'callout',
       kind: 'decision',
       title: 'Which pairing model for which device?',
-      md: `The device's hardware decides, so decide the hardware with this in mind.
+      md: `The device's hardware decides the model, so decide the hardware with this in mind.
 
 - **A display, or a display and a button:** Numeric Comparison or Passkey Entry with LE Secure Connections. Require authenticated pairing on every characteristic that controls something or reveals something private.
 - **An NFC tag or a QR code and nothing else:** carry pairing data or an application-layer secret out of band.
-- **No input, no output, no out-of-band path:** only Just Works is available. Use it for what it gives (encryption against listeners), and add application-layer authentication for anything that matters. Adding a single button that must be pressed to allow pairing does not authenticate the peer, but it narrows the opportunity from "any time" to "the seconds after the owner pressed it".
+- **No input, no output, no out-of-band path:** only Just Works is available. Use it for what it gives (encryption against listeners), and add application-layer authentication for anything that matters. Adding a single button that must be pressed to allow pairing doesn't authenticate the peer, but it narrows the opportunity from "any time" to "the seconds after the owner pressed it".
 
-Declaring capabilities the device does not have, to make a stack choose a stronger-sounding model, produces a pairing that cannot complete or a fixed passkey.`,
+Don't declare capabilities the device doesn't have in order to make a stack choose a stronger-sounding model. That produces a pairing that can't complete, or a fixed passkey.`,
     },
     `### Address privacy
 
-A device that advertises with a fixed address can be recognised every time it is heard, which matters for anything a person carries. BLE's privacy feature lets a device use a **resolvable private address** that changes periodically. It is generated from an Identity Resolving Key that the device shares with peers during bonding, so bonded peers can still recognise it and others cannot link one address to the next. Enabling it is a stack configuration. Check, too, that the advertising payload does not undo it: a device name containing a serial number identifies the device whatever the address does.
+There's one more BLE topic, and it's about being followed. A device that advertises with a fixed address can be recognised every time it's heard. That matters for anything a person carries.
+
+BLE's privacy feature lets a device use a **resolvable private address** that changes periodically. The address is generated from an Identity Resolving Key that the device shares with peers during bonding. So bonded peers can still recognise the device, and others can't link one address to the next.
+
+Enabling it is a stack configuration. Check, too, that the advertising payload doesn't undo it: a device name containing a serial number identifies the device whatever the address does.
 
 ## Authentication above the link
 
-Link security is necessary and, in several common cases, not sufficient:
+Link security is necessary. In several common cases it isn't sufficient:
 
 - the device can only do Just Works;
 - several people or apps share one phone, and on common phone platforms a bond belongs to the phone as a whole, so any app with Bluetooth permission may be able to use the encrypted link;
-- different users need different rights, which a link key cannot express;
+- different users need different rights, which a link key can't express;
 - commands arrive through a gateway or the cloud, and the link ends at the gateway.
 
-In those cases, authenticate at the application layer with the tools from Embedded Security. Give each device its own secret at manufacture, delivered to the owner out of band (label or QR code). Use it in a challenge–response or an authenticated key exchange carried in ordinary characteristic reads and writes, and protect each command with a MAC and a counter. The model below is the one from the Replay lesson; read it as a phone sending a valve command over BLE to a controller that could only pair with Just Works.`,
+In those cases, authenticate at the application layer with the tools from Embedded Security. Here's the recipe:
+
+1. Give each device its own secret at manufacture, delivered to the owner out of band (label or QR code).
+2. Use it in a challenge-response or an authenticated key exchange, carried in ordinary characteristic reads and writes.
+3. Protect each command with a MAC and a counter.
+
+The model below is the one from the Replay lesson. Read it as a phone sending a valve command over BLE to a controller that could only pair with Just Works.`,
     widget(
       'replay-attack',
       { defence: 'nonce' },
-      'With challenge–response, a recorded command is useless against the next challenge, whether or not the link below was encrypted or the pairing authenticated.',
+      'With challenge-response, a recorded command is useless against the next challenge. That holds whether or not the link below was encrypted or the pairing authenticated.',
     ),
-    `With application-layer authentication in place, link encryption still earns its keep: it hides traffic from passive listeners and makes tracking and traffic analysis harder. Use both.
+    `Does that make link encryption pointless? No. With application-layer authentication in place, link encryption still earns its keep: it hides traffic from passive listeners and makes tracking and traffic analysis harder. Use both.
 
 ## Verifying the defences
 
-On your own device, with a second phone or development board as the "stranger":
+Each defence in this lesson has a test you can run. Do them on your own device, with a second phone or development board playing the "stranger":
 
 - **Unpaired access:** connect without pairing and try to read and write each characteristic. Every sensitive one must return an insufficient-security error.
-- **Weak pairing:** pair with a central that declares no input or output and repeat. Characteristics that require authenticated pairing must still refuse.
-- **Provisioning window:** confirm that provisioning cannot start without the physical action, closes on timeout, and that a wrong proof of possession is refused and counted.
-- **Wi-Fi floor:** offer the device an open network with the right name and confirm it does not join.
-- **Loss of link:** remove the access point or move the phone away and check the device reaches its safe state.
+- **Weak pairing:** pair with a central that declares no input or output, and repeat. Characteristics that require authenticated pairing must still refuse.
+- **Provisioning window:** confirm that provisioning can't start without the physical action, that it closes on timeout, and that a wrong proof of possession is refused and counted.
+- **Wi-Fi floor:** offer the device an open network with the right name and confirm it doesn't join.
+- **Loss of link:** remove the access point or move the phone away, and check the device reaches its safe state.
 
-## Harder application
+## A harder case: a door lock with no display
 
-Given: a BLE door lock with no display and no keypad. It has a button on the inside face and a QR code inside the battery cover. Three household members and occasional guests need access from their own phones, and the owner must be able to revoke a guest without touching the lock.
+Here's a design to work through yourself. A BLE door lock has no display and no keypad. It has a button on the inside face and a QR code inside the battery cover. Three household members and occasional guests need access from their own phones, and the owner must be able to revoke a guest without touching the lock.
 
-Design the security: (a) which pairing model the lock will end up with and what it does and does not protect; (b) how the first owner proves physical possession, using what the hardware offers; (c) an application-layer scheme giving each user their own credential, so that one can be revoked, and stating where the list of valid users is stored; (d) how an "unlock" command is protected against replay and against a relay that is active only during set-up; (e) what the lock does when its bond storage or user list is full, and why "erase the oldest" is a security decision. State what you could not solve with this hardware and what one added component would change.`,
+Design the security in five parts:
+
+- (a) Which pairing model the lock will end up with, and what it does and doesn't protect.
+- (b) How the first owner proves physical possession, using what the hardware offers.
+- (c) An application-layer scheme giving each user their own credential, so that one can be revoked. State where the list of valid users is stored.
+- (d) How an "unlock" command is protected against replay, and against a relay that is active only during set-up.
+- (e) What the lock does when its bond storage or user list is full, and why "erase the oldest" is a security decision.
+
+Finish by stating what you couldn't solve with this hardware, and what one added component would change.`,
     {
       t: 'refs',
       items: [

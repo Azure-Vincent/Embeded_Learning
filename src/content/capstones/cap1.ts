@@ -133,9 +133,15 @@ If both parts are on I2C, confirm that their addresses differ and that a bus sca
     },
     {
       title: 'Milestone 3: inputs with defined behaviour',
-      md: `Bring up the buttons with debouncing and the ADC with a conversion to engineering units. Decide and write down: what counts as a press, what a long press does, how many ADC samples you average and why. The ISR should do nothing except post an event.
+      md: `Bring up the buttons with debouncing, and the ADC with a conversion to engineering units. Before you code either, decide and write down three things: what counts as a press, what a long press does, and how many ADC samples you average and why. The ISR should do nothing except post an event.
 
-In the handler below, \`arg\` is whatever pointer you passed when you attached the handler to the pin (\`gpio_install_isr_service(0)\` once, then \`gpio_isr_handler_add(pin, button_isr, (void *)pin)\` per button), so one handler serves both buttons. \`xQueueSendFromISR\` copies the pin number into the queue without ever blocking; if the queue is full the event is dropped, so check its return value in a counter if a lost press matters to your requirements. \`woken\` is set when the post made a higher-priority task ready, and \`portYIELD_FROM_ISR()\` then makes the scheduler switch to that task as the interrupt returns, not at the next tick.`,
+Let's read the handler below one piece at a time.
+
+\`arg\` is whatever pointer you passed when you attached the handler to the pin. You call \`gpio_install_isr_service(0)\` once, then \`gpio_isr_handler_add(pin, button_isr, (void *)pin)\` for each button. Because the pin number arrives in \`arg\`, one handler serves both buttons.
+
+\`xQueueSendFromISR\` copies the pin number into the queue without ever blocking. The cost of never blocking is that if the queue is full, the event is dropped. If a lost press matters to your requirements, check the return value and count the failures in a counter.
+
+\`woken\` is set when the post made a higher-priority task ready to run. When that happens, \`portYIELD_FROM_ISR()\` makes the scheduler switch to that task as the interrupt returns, so the task doesn't have to wait for the next tick.`,
       code: String.raw`static QueueHandle_t s_events;   /* created in app_main with xQueueCreate(8, sizeof(uint32_t)) */
 
 static void IRAM_ATTR button_isr(void *arg)
@@ -150,19 +156,24 @@ static void IRAM_ATTR button_isr(void *arg)
     },
     {
       title: 'Milestone 4: display and control logic',
-      md: `Bring up the display, then write the control logic as an explicit state machine (for example IDLE, ALARM, CONFIG). Draw the states and transitions before coding them; every button event and sensor threshold should be an arrow on that drawing.`,
+      md: `Bring up the display first. Then write the control logic as an explicit state machine, with states such as IDLE, ALARM and CONFIG.
+
+Draw the states and the transitions between them before you code them. Every button event and every sensor threshold should appear as an arrow on that drawing. If one doesn't, you haven't yet decided what it does.`,
       blocks: [
         {
           t: 'widget',
           name: 'state-machine',
           props: { machine: 'door-lock' },
-          caption: 'A different device, same technique: states, events and the C switch statement they become.',
+          caption:
+            'This is a different device, but the technique is the same one you need: states, events, and the C switch statement they turn into.',
         },
       ],
     },
     {
       title: 'Milestone 5: integrate as tasks',
-      md: `Move each concern into its own task and connect them with queues. Decide priorities from deadlines, not from importance. Add a way to observe the system from outside: a UART console command or a periodic log line that reports state, last reading, queue depths and each task's stack high-water mark.`,
+      md: `Move each concern into its own task, and connect the tasks with queues. Set priorities from deadlines, not from how important a task feels: the task with the tightest deadline needs to run first.
+
+Then add a way to observe the system from outside. A UART console command or a periodic log line will do, as long as it reports the state, the last reading, the queue depths and each task's stack high-water mark. Your test plan depends on being able to see these.`,
     },
     {
       title: 'Milestone 6: fault behaviour',

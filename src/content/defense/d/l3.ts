@@ -40,7 +40,7 @@ export default {
   title: 'Vulnerability management and patching for fielded devices',
   minutes: 55,
   summary:
-    'Reports arrive from four directions. Triage decides whether each one matters for this product; the embedded constraints decide how fast a fix can reach a device; the patch gap measures how well you did.',
+    'Vulnerability reports reach you from four directions. You use triage to decide whether each one matters for this product. The embedded constraints decide how fast a fix can reach a device, and the patch gap measures how well you did.',
   skills: ['def-d-vuln-triage', 'def-d-disclosure-policy', 'def-d-patch-gap'],
   blocks: [
     `## What vulnerability handling is and why it needs a process

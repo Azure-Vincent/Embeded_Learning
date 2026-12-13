@@ -305,7 +305,8 @@ Which row of the root-of-trust table does this evidence put you in, and what is 
       answer: {
         type: 'text',
         accept: ['fleet', 'whole fleet', 'all devices', 'every device', 'product'],
-        nudge: `Think about what a valid signature on an image you never released tells you about the signing key, and which devices trust that key.`,
+        nudge:
+          'Think about what a valid signature on an image you never released implies about the signing key, and which devices trust that key.',
       },
       solution: `**Fleet.** This is the third row of the table: an image that isn't one of your releases carries a valid signature.
 
@@ -390,15 +391,15 @@ Write the plan. It should state:
         {
           t: 'It destroys the evidence of what was changed and how',
           ok: true,
-          why: 'The altered regions, configuration and log are what reveal the entry path and the scope. Overwriting them leaves a working device, an unknown cause and an unprotected fleet.',
+          why: `The altered regions, the configuration and the log are what reveal the entry path and the scope. Overwrite them and you're left with a working device, an unknown cause and an unprotected fleet.`,
         },
         {
           t: 'It will fail, because a compromised device always refuses new firmware',
-          why: 'Nothing guarantees refusal; many altered devices update normally. The concern is what is lost and left unfixed when it succeeds.',
+          why: `Nothing guarantees a refusal, and many altered devices update normally. The concern is what gets lost and what stays unfixed when the re-flash succeeds.`,
         },
         {
           t: 'It voids the warranty, because field re-flashing is not a supported operation',
-          why: 'Field updates are a normal supported operation for most products and have no bearing on the investigation.',
+          why: `Field updates are a normal, supported operation for most products, and they have no bearing on the investigation.`,
         },
         {
           t: 'It takes longer than imaging, so it delays the return to service',

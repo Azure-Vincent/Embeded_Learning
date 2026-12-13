@@ -609,11 +609,11 @@ You can take a general rule from this: **the component that enforces a property 
         {
           t: "The vendor's public verification key.",
           ok: true,
-          why: 'Verification needs only the public half; nothing on the device lets anyone create a signature.',
+          why: `Verifying only needs the public half of the key pair. Nothing on the device lets anyone create a signature.`,
         },
         {
           t: 'A symmetric key shared with the vendor, and a MAC.',
-          why: 'This works functionally, but the key that verifies a MAC also creates one, so every device then holds the ability to authorise updates.',
+          why: `Functionally this works. The trouble is that the key that verifies a MAC also creates one, so every device would then hold the ability to authorise updates.`,
         },
       ],
     },
@@ -623,16 +623,16 @@ You can take a general rule from this: **the component that enforces a property 
       choices: [
         {
           t: 'Reading a flag from flash on every boot is slow compared with verifying once at install time.',
-          why: 'Speed is not the issue; the question is who is able to set the value the decision depends on.',
+          why: `Speed isn't the issue here. Ask who is able to set the value that the bootloader's decision depends on.`,
         },
         {
           t: 'The enforcer depends on state that a less trusted component controls.',
           ok: true,
-          why: "Anything that compromises or imitates the application can set the flag, so the bootloader's check is only as strong as the application.",
+          why: `Anything that compromises or imitates the application can set the flag. That makes the bootloader's check only as strong as the application.`,
         },
         {
           t: 'A single bit can flip by accident; the flag should be a multi-bit pattern instead.',
-          why: 'Redundant encoding helps against accidental corruption and some fault injection, but the application can write two bits as easily as one.',
+          why: `Redundant encoding does help against accidental corruption and some fault injection. But the application can write two bits as easily as one, so it doesn't address who controls the value.`,
         },
       ],
     },

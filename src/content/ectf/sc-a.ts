@@ -496,11 +496,11 @@ Write the two new security requirements this implies, their negative tests, and 
         {
           t: 'Unspecified commands are refused, and the image contains no diagnostic command strings.',
           ok: true,
-          why: 'It checks both behaviour and the delivered artefact for functions outside the specification.',
+          why: `It looks for functions outside the specification in two places: in how the device behaves, and in the artefact you deliver.`,
         },
         {
           t: 'A search of the source code finds no function with the name dump or debug.',
-          why: 'The source is not what is delivered, and a function can be renamed while remaining reachable.',
+          why: `The source isn't what gets delivered. And a function can be renamed while still being reachable, so a name search proves little.`,
         },
       ],
     },
@@ -510,16 +510,16 @@ Write the two new security requirements this implies, their negative tests, and 
       choices: [
         {
           t: 'Store the first 16 bytes and process them as the command; ignore the rest.',
-          why: 'Truncation turns one input into a different, attacker-influenced command, and the remaining bytes become the start of the next line.',
+          why: `Truncating turns one input into a different command, one the attacker has influence over. The bytes left behind then become the start of the next line.`,
         },
         {
           t: 'Discard the whole line up to the newline, send the generic error, change no state.',
           ok: true,
-          why: 'Over-long input is not a valid command, so nothing derived from it is executed and nothing is written beyond the buffer.',
+          why: `Over-long input isn't a valid command. So nothing derived from it gets executed, and nothing gets written beyond the buffer.`,
         },
         {
           t: 'Enlarge the buffer to 32 bytes so that a 20-byte line fits.',
-          why: 'Any fixed size has a longer input. The missing element is the comparison between input length and buffer size.',
+          why: `Whatever fixed size you pick, there's an input longer than it. What's missing is the comparison between the input length and the buffer size.`,
         },
       ],
     },

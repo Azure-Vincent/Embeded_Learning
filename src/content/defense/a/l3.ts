@@ -376,29 +376,47 @@ Row 3 comes next. A sensor input can't be authenticated, so the fault-range chec
     ),
     `## How you detect gaps in someone else's enumeration
 
-- Count components on the bill of materials and rows in the table. Every part with a data or control pin should be traceable to a row or covered by one.
-- Ask for the layout, not only the schematic. Test pads and unpopulated footprints live there.
-- For each stored value that changes behaviour (limits, calibration, feature flags, network addresses): where is it stored, and what authenticates it?
-- For each module with its own firmware: what does the main MCU accept from it without checking?
-- For each "accept": is there a reason that names what the adversary must already have?
+Sooner or later you'll review a table like this that someone else wrote. These six checks show you where it has holes:
+
+- Count the components on the bill of materials, and count the rows in the table. Every part with a data or control pin should be traceable to a row, or covered by one.
+- Ask for the layout as well as the schematic. Test pads and unpopulated footprints live in the layout.
+- For each stored value that changes behaviour (limits, calibration, feature flags, network addresses), ask where it's stored and what authenticates it.
+- For each module with its own firmware, ask what the main MCU accepts from it without checking.
+- For each "accept", ask whether there's a reason that names what the adversary must already have.
 - Is any security chip on a bus that also reaches a connector?
 
 ## Verifying the result
 
-The table's last column is a test plan. Run it on development units you own and in host builds: altered storage is rejected, forged bus replies are rejected, debug and loader are closed in the secured state, tampered removable media are refused, out-of-range sensor values lead to the defined safe behaviour. Then repeat the *inventory* at each hardware revision; a new test pad or a bus moved to a connector changes the surface without changing a line of code. MITRE EMB3D catalogues threats to embedded devices by device property and is a useful cross-check that no category has been missed.
+The last column of the table is a test plan. Run it on development units you own and in host builds, and confirm each of these:
 
-## Harder application
+- altered storage is rejected;
+- forged bus replies are rejected;
+- debug and the loader are closed in the secured state;
+- tampered removable media are refused;
+- out-of-range sensor values lead to the defined safe behaviour.
 
-Kestrel FC-1 gains a companion computer: a Linux single-board computer on a second PCB, connected to U1 by a UART and powered from the same battery, which runs a camera and computes navigation corrections that it sends to the flight controller. It has its own SD card, USB ports, Wi-Fi and a debug console.
+Then repeat the *inventory* at each hardware revision. A new test pad, or a bus moved to a connector, changes the surface without changing a line of code.
 
-Redraw the block diagram and the boundary. Decide whether the companion computer is inside or outside the flight controller's trust boundary and defend the choice. List what U1 should accept from it, with what limits, and what should never be delegated to it. Identify which rows of the original table change and which new rows appear. Finally, state how the previous lesson's two-world idea could reduce what must be trusted on each side of that UART.`,
+MITRE EMB3D catalogues threats to embedded devices by device property. It's a useful cross-check that you haven't missed a category.
+
+## Harder application: adding a companion computer
+
+This one is for you to work through. Kestrel FC-1 gains a companion computer. It's a Linux single-board computer on a second PCB, connected to U1 by a UART and powered from the same battery. It runs a camera and computes navigation corrections, which it sends to the flight controller. It has its own SD card, USB ports, Wi-Fi and a debug console.
+
+Work through these steps:
+
+1. Redraw the block diagram and the boundary.
+2. Decide whether the companion computer is inside or outside the flight controller's trust boundary, and defend your choice.
+3. List what U1 should accept from it and with what limits, and what should never be delegated to it.
+4. Identify which rows of the original table change, and which new rows appear.
+5. Finally, state how the two-world idea from the previous lesson could reduce what must be trusted on each side of that UART.`,
     {
       t: 'refs',
       items: [
         {
           title: 'MITRE EMB3D: threat model for embedded devices',
           url: 'https://emb3d.mitre.org/',
-          note: 'Threats organised by device properties, with mitigations',
+          note: 'Organises threats by device properties and lists mitigations for each',
         },
         {
           title: 'CWE-1299: Missing Protection Mechanism for Alternate Hardware Interface',
@@ -423,7 +441,7 @@ Redraw the block diagram and the boundary. Decide whether the companion computer
         {
           title: 'MITRE ATT&CK for ICS',
           url: 'https://attack.mitre.org/matrices/ics/',
-          note: 'Adversary techniques against control systems, for the sensor and actuator rows',
+          note: 'Adversary techniques against control systems. Use it for the sensor and actuator rows',
         },
         {
           title:

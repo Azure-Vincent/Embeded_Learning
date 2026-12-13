@@ -823,15 +823,15 @@ int32_t v = p[0] << 24;`,
         },
         {
           t: 'Every engineer reads the full standard once and reviewers enforce it from memory',
-          why: 'Human recall of hundreds of rules is unreliable, and enforcement then varies with the reviewer and the deadline.',
+          why: "People can't reliably recall hundreds of rules. Enforcement then varies with the reviewer and the deadline.",
         },
         {
           t: 'The tool runs weekly and e-mails a report of all findings to the team list',
-          why: 'A report that blocks nothing competes with every other e-mail. Findings accumulate until the report is ignored.',
+          why: 'A report that blocks nothing has to compete with every other e-mail. The findings pile up until the team ignores the report.',
         },
         {
           t: 'Apply the standard only to new files, leaving parsers and drivers written earlier alone',
-          why: 'The older code that handles external input is where the standard matters most; exempting it wholesale removes the benefit.',
+          why: 'The older code that handles external input is where the standard matters most. If you exempt all of it, you lose the benefit.',
         },
       ],
     },

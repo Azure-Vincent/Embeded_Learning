@@ -521,7 +521,9 @@ Now the other side. Each row below is a question you'd ask about any board, the 
       t: 'callout',
       kind: 'decision',
       title: 'Learn the mechanism on the ESP32, then re-derive the facts',
-      md: `The alternative would be to learn directly on a past competition board. That gives accurate facts for one year and the same transfer problem next year, at higher cost and with thinner public material. The choice here is to learn the *mechanisms* — a ROM that anchors trust, keys in one-time-programmable storage, a verified boot chain, encrypted storage, debug lock-down — where they are cheapest to practise, and then to practise re-deriving the chip-specific facts for the MAX78000 and MSPM0L2228 from their own documents.`,
+      md: `The alternative would be to learn directly on a past competition board. That gives you accurate facts for one year and the same transfer problem the next year, at higher cost and with thinner public material.
+
+The choice here is to learn the *mechanisms* where they are cheapest to practise. Those mechanisms are a ROM that anchors trust, keys in one-time-programmable storage, a verified boot chain, encrypted storage and debug lock-down. After that, you practise re-deriving the chip-specific facts for the MAX78000 and the MSPM0L2228 from their own documents.`,
     },
 
     {

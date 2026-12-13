@@ -158,14 +158,14 @@ Include at least these: the signing key used, the security version decision, a b
     },
     {
       title: 'Implement and host-test two routines',
-      md: `Now the code. The file below is a complete host test bench with two unimplemented functions:
+      md: `Now for the code. The file below is a complete host test bench, with two functions left for you to implement:
 
-- \`ct_equal\`: constant-time comparison for the 8-byte command tag.
-- \`frame_parse\`: strict layout validation of a received radio frame, before any tag check or use of the payload.
+- \`ct_equal\`: a constant-time comparison for the 8-byte command tag.
+- \`frame_parse\`: strict layout validation of a received radio frame, done before any tag check or any use of the payload.
 
-Save it as \`valve_sec.c\`, build it with the command in its first comment, and run it. Several tests report \`FAIL\`. Implement both functions until the program prints \`all tests passed\` with no sanitizer report.
+Save the file as \`valve_sec.c\`, build it with the command in its first comment, and run it. Several tests report \`FAIL\`, which is what you should expect at this stage. Implement both functions until the program prints \`all tests passed\` with no sanitizer report.
 
-Rules: no early exit in \`ct_equal\`; in \`frame_parse\`, check before you read, keep the untrusted length alone on one side of each comparison, require the exact total length, and write the outputs only on success.
+There are rules for each function. In \`ct_equal\`, no early exit. In \`frame_parse\`, check before you read, keep the untrusted length alone on one side of each comparison, require the exact total length, and write the outputs only on success.
 
 Do not open the walkthrough until your version passes.`,
       code: LAB_SKELETON,
@@ -174,10 +174,10 @@ Do not open the walkthrough until your version passes.`,
     },
     {
       title: 'Review your own code as an adversary would',
-      md: `With the tests passing, answer in writing:
+      md: `Passing tests tell you the code does what the tests ask. They don't tell you what the tests missed. So with the tests passing, read your code the way someone looking for a hole would, and answer these in writing:
 
-1. In \`frame_parse\`, which line makes it safe to read \`frame[2]\`? What happens under AddressSanitizer if you delete it and run the "header incomplete" test with a 2-byte heap buffer?
-2. Why does the parser demand the *exact* length and not "at least"?
+1. In \`frame_parse\`, which line makes it safe to read \`frame[2]\`? What happens under AddressSanitizer if you delete that line and run the "header incomplete" test with a 2-byte heap buffer?
+2. Why does the parser demand the *exact* length, and not "at least"?
 3. \`ct_equal\` passed its tests. What have the tests **not** shown about it, and how would you check that on a target you own?
 4. The parser runs before the tag check. Is that the right order? What would go wrong the other way round?
 5. Add one more test of your own that the provided list misses.`,

@@ -416,7 +416,7 @@ Then state one attack your design doesn't detect, and what it would cost to clos
         {
           t: 'On most parts the cause flags accumulate until firmware clears them',
           ok: true,
-          why: 'Each new reset sets its own flag and leaves earlier ones set, so the register reports every cause since it was last cleared. Read it early, then clear it.',
+          why: `Each new reset sets its own flag and leaves the earlier ones set, so the register reports every cause since it was last cleared. That's why you read it early and then clear it.`,
         },
         {
           t: 'The units really do suffer all three kinds of reset at every single boot, because one reset triggers the others',

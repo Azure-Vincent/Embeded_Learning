@@ -252,112 +252,114 @@ export const glossary: GlossaryTerm[] = [
 
 export const troubleshooting: TroubleshootingEntry[] = [
   {
-    symptom: 'Device resets or behaves oddly only when a long line or large packet is received',
+    symptom: 'The device resets or behaves oddly, but only when it receives a long line or a large packet',
     area: 'Memory safety',
     causes:
-      'A receive routine writes past its buffer. The corrupted neighbour differs between builds, so the symptom moves when unrelated code changes.',
-    fix: 'Reproduce in a host build of the parser under `-fsanitize=address,undefined`. Add a length check before the write, and boundary tests at size−1, size and size+1.',
+      'A receive routine is writing past the end of its buffer. Which neighbour gets corrupted differs between builds, so the symptom moves around when you change unrelated code.',
+    fix: 'Reproduce it in a host build of the parser under `-fsanitize=address,undefined`. Then add a length check before the write, and boundary tests at size−1, size and size+1.',
   },
   {
     symptom: 'ASan reports nothing, yet a field next to a buffer changes',
     area: 'Memory safety',
     causes:
-      'The overflow stays inside one struct or one array of structs. AddressSanitizer checks object boundaries, not field boundaries.',
-    fix: "Assert on the neighbouring field and on the return code in the test. UBSan's bounds check (`-fsanitize=bounds`, part of `undefined`) catches direct array indexing past a fixed-size member, but not `memcpy`.",
+      'The overflow stays inside one struct, or inside one array of structs. AddressSanitizer checks the boundaries of objects. It doesn\'t check the boundaries between fields.',
+    fix: "In the test, assert on the neighbouring field and on the return code. UBSan's bounds check (`-fsanitize=bounds`, part of `undefined`) does catch direct array indexing past a fixed-size member, but it doesn't catch `memcpy`.",
   },
   {
-    symptom: 'Linker error: undefined reference to `__stack_chk_guard` or `__stack_chk_fail`',
+    symptom: 'The linker reports an undefined reference to `__stack_chk_guard` or `__stack_chk_fail`',
     area: 'Memory safety',
     causes:
-      '`-fstack-protector-*` was enabled on a bare-metal build whose C library does not supply the guard variable and handler.',
-    fix: "Define both in your firmware: initialise the guard early in start-up (from a TRNG if available) and make the handler log and reset. Check your toolchain's documentation for the expected types.",
+      'You enabled `-fstack-protector-*` on a bare-metal build, and its C library doesn\'t supply the guard variable and the handler.',
+    fix: "Define both in your firmware. Initialise the guard early in start-up (from a TRNG if you have one), and make the handler log and reset. Check your toolchain's documentation for the types it expects.",
   },
   {
     symptom: 'A bounds check exists, but a large offset still gets through',
     area: 'Integer handling',
-    causes: 'The sum or product in the check wrapped in a narrow or unsigned type, or a signed length was negative.',
-    fix: 'Do the arithmetic in `size_t`, test `offset <= size` first and then `len <= size - offset`. Build the file with `-Wconversion -Wsign-conversion`.',
+    causes:
+      'The sum or product in the check wrapped round in a narrow or unsigned type, or a signed length was negative.',
+    fix: 'Do the arithmetic in `size_t`. Test `offset <= size` first, and then `len <= size - offset`. Build the file with `-Wconversion -Wsign-conversion`.',
   },
   {
     symptom: 'UBSan reports "signed integer overflow" in code that only uses `uint16_t`',
     area: 'Integer handling',
     causes:
-      'Integer promotion: the `uint16_t` operands became `int`, and the product or shifted value exceeded `INT_MAX`.',
-    fix: 'Cast one operand to `uint32_t` (or `size_t`) before multiplying or shifting.',
+      'This is integer promotion at work. The `uint16_t` operands became `int`, and the product or the shifted value went above `INT_MAX`.',
+    fix: 'Cast one operand to `uint32_t` (or `size_t`) before you multiply or shift.',
   },
   {
     symptom: 'A check such as `if (a + b < a)` works in debug builds and is ignored at `-O2`',
     area: 'Integer handling',
     causes:
-      'The operands are signed; overflow is undefined, so the compiler assumed it cannot happen and removed the test.',
-    fix: 'Test before the operation (`b > INT_MAX - a`) or use `__builtin_add_overflow`.',
+      'The operands are signed, and signed overflow is undefined. So the compiler assumed it cannot happen and removed the test.',
+    fix: 'Test before the operation (`b > INT_MAX - a`), or use `__builtin_add_overflow`.',
   },
   {
-    symptom: 'Login accepts an empty line or a single correct character',
+    symptom: 'The login accepts an empty line or a single correct character',
     area: 'Authentication',
     causes:
-      'The comparison length comes from the input (`strncmp(in, pin, strlen(in))`), or the result variable starts as "allowed".',
-    fix: "Compare a fixed length from the verifier's side, initialise the result to denied, and add negative tests for empty, short and over-long input.",
+      'Either the comparison length comes from the input (`strncmp(in, pin, strlen(in))`), or the result variable starts out as "allowed".',
+    fix: "Compare a fixed length that comes from the verifier's side, and initialise the result to denied. Then add negative tests for empty, short and over-long input.",
   },
   {
-    symptom: 'PIN lockout can be bypassed by resetting or power-cycling',
+    symptom: 'The PIN lockout can be bypassed by resetting or power-cycling the device',
     area: 'Authentication',
     causes:
-      'The failure counter is in RAM, or it is written to non-volatile memory only after a failed comparison, leaving a window in which power can be removed.',
-    fix: 'Record the attempt in non-volatile memory before comparing and clear it only on success. Test by cutting power immediately after sending a wrong PIN.',
+      'Either the failure counter is in RAM, or it is written to non-volatile memory only after a failed comparison. The second case leaves a window in which power can be removed.',
+    fix: 'Record the attempt in non-volatile memory before you compare, and clear it only on success. To test it, cut power immediately after sending a wrong PIN.',
   },
   {
-    symptom: 'Release firmware still answers a factory or debug command',
+    symptom: 'The release firmware still answers a factory or debug command',
     area: 'Authentication',
     causes:
-      'The command was hidden from help but left in the dispatch table, or the factory build flag is set in the release configuration.',
-    fix: 'Compile the command out with the preprocessor, add `#error` for the forbidden flag combination, and grep the release binary for factory strings in CI.',
+      'Either the command was hidden from help but left in the dispatch table, or the factory build flag is set in the release configuration.',
+    fix: 'Compile the command out with the preprocessor, add an `#error` for the forbidden flag combination, and grep the release binary for factory strings in CI.',
   },
   {
-    symptom: 'Genuine remote stops working after someone transmits garbage',
+    symptom: 'A genuine remote stops working after someone transmits garbage',
     area: 'Protocols',
     causes:
-      'The receiver stores the counter from a frame before verifying its MAC, so a forged frame with a large counter moved the window.',
-    fix: 'Verify the MAC first; update state only for authentic frames. Add a test: forged high counter, then genuine next frame, which must be accepted.',
+      'The receiver stores the counter from a frame before it has verified the MAC. A forged frame with a large counter has moved the window.',
+    fix: 'Verify the MAC first, and update state only for authentic frames. Add a test that sends a forged high counter and then the genuine next frame, which must be accepted.',
   },
   {
     symptom: 'Old recorded messages are accepted again after a battery change',
     area: 'Protocols',
-    causes: 'The replay counter or nonce source is held in RAM and restarts from the same value.',
-    fix: 'Keep the counter in non-volatile memory, or use challenge–response with a hardware random number generator. Test across a power cycle.',
+    causes: 'The replay counter or the nonce source is held in RAM, so it restarts from the same value.',
+    fix: 'Keep the counter in non-volatile memory, or use challenge-response with a hardware random number generator. Test it across a power cycle.',
   },
   {
-    symptom: 'Device accepts a firmware image older than the one it is running',
+    symptom: 'The device accepts a firmware image older than the one it is running',
     area: 'Updates',
     causes:
-      'The updater checks the signature but not the version, or stores the minimum version where an update can rewrite it.',
-    fix: 'Include the version in the signed data, compare with a monotonic minimum held in protected storage, and raise the minimum only after the new image has booted successfully.',
+      'The updater checks the signature but not the version, or it stores the minimum version somewhere an update can rewrite.',
+    fix: 'Include the version in the signed data, and compare it with a monotonic minimum held in protected storage. Raise the minimum only after the new image has booted successfully.',
   },
   {
     symptom: 'Flash contents can still be read with a debug probe on a production unit',
     area: 'Debug interfaces',
     causes:
-      'Readout protection or debug disable was never applied on the production line, or is applied by firmware that can be prevented from running.',
-    fix: "Make the lock a programmed, verified step of manufacturing, and add an end-of-line test that attempts a debug connection and expects it to fail. Follow the vendor's documentation for the exact option.",
+      'Readout protection or debug disable was never applied on the production line, or it is applied by firmware that can be prevented from running.',
+    fix: "Make the lock a programmed, verified step of manufacturing. Add an end-of-line test that attempts a debug connection and expects it to fail. Follow the vendor's documentation for the exact option.",
   },
   {
     symptom: 'A "constant-time" compare still shows input-dependent timing on the target',
     area: 'Side channels',
     causes:
-      'The compiler turned the loop into an early-exit form, a length check returns early, or work done after the compare (logging, a flash write on failure only) differs between cases.',
-    fix: 'Inspect the disassembly at the release optimisation level, make the surrounding path uniform, and repeat the two-class timing measurement.',
+      'There are three usual causes. The compiler turned the loop into an early-exit form, a length check returns early, or the work done after the compare (logging, a flash write on failure only) differs between cases.',
+    fix: 'Inspect the disassembly at the release optimisation level, make the surrounding path uniform, and then repeat the two-class timing measurement.',
   },
   {
-    symptom: 'Redundant security check has no effect in the binary',
+    symptom: 'A redundant security check has no effect in the binary',
     area: 'Fault injection',
-    causes: 'The compiler recognised that the second check repeats the first and removed it.',
-    fix: 'Make the second check independent: recompute from the source data, use complementary values, read through `volatile`, and confirm in the disassembly that both comparisons and both branches exist.',
+    causes: 'The compiler recognised that the second check repeats the first, and removed it.',
+    fix: 'Make the second check independent of the first: recompute from the source data, use complementary values, and read through `volatile`. Then confirm in the disassembly that both comparisons and both branches exist.',
   },
   {
-    symptom: 'Key bytes remain in RAM after the function that used them returned',
+    symptom: 'Key bytes remain in RAM after the function that used them has returned',
     area: 'Physical',
-    causes: 'A final `memset` of a local buffer is a dead store and was optimised away.',
-    fix: 'Clear through a `volatile` pointer or use a library function specified not to be elided (`memset_s`, `explicit_bzero` where available), and check the disassembly.',
+    causes:
+      'The final `memset` of a local buffer is a dead store (a write nothing reads afterwards), so the compiler optimised it away.',
+    fix: 'Clear the buffer through a `volatile` pointer, or use a library function that is specified not to be elided (`memset_s`, or `explicit_bzero` where available). Then check the disassembly.',
   },
 ];
 

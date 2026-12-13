@@ -117,7 +117,7 @@ export default {
   title: 'Trusted execution environments and hardware isolation',
   minutes: 55,
   summary:
-    'Two worlds on one processor: how TrustZone for Armv8-M, TrustZone with a trusted OS on Cortex-A, and RISC-V PMP separate a small trusted side from everything else, and why the interface between the worlds becomes the place attacks go.',
+    'Two worlds on one processor. You learn how TrustZone for Armv8-M, TrustZone with a trusted OS on Cortex-A, and RISC-V PMP each separate a small trusted side from everything else, and why the interface between the worlds becomes the place attacks go.',
   skills: ['def-a-tee-partition', 'def-a-secure-api-review', 'def-a-ns-pointer-check'],
   blocks: [
     `## Why a device needs isolation the kernel cannot override

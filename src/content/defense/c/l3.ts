@@ -157,12 +157,18 @@ All three trace back to the passphrase: it was sent over a channel with no confi
 | **Physical action opens a short window** | Provisioning mode starts only on a button press and closes on success or after a timeout | The window really closes; re-provisioning needs the button again and erases the old credentials |
 | **Out-of-band transfer** (NFC, USB) | The channel has centimetre range or a cable | The transfer interface is otherwise closed |
 
-Espressif's provisioning components for ESP-IDF implement the first pattern over BLE or a temporary access point, with security schemes that combine a key exchange with a proof-of-possession string; their documentation describes each scheme and which are recommended. Wi-Fi Protected Setup's PIN method is an older attempt at the same goal with well-documented weaknesses; do not rely on it.`,
+Espressif's provisioning components for ESP-IDF implement the first pattern over BLE or a temporary access point. Their security schemes combine a key exchange with a proof-of-possession string, and their documentation describes each scheme and which ones are recommended.
+
+Wi-Fi Protected Setup's PIN method is an older attempt at the same goal with well-documented weaknesses. Do not rely on it.`,
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Leaving provisioning reachable after set-up',
-      md: `A device that returns to provisioning mode whenever it loses its network can be forced there by anyone able to disrupt the link, and will then accept a new configuration from them. Provisioning mode should require a deliberate physical action, be time-limited, and be recorded in the device's log. Likewise, a device that falls back to joining open networks when its own is unavailable has handed the choice of network to whoever is nearest.`,
+      md: `Think about a device that returns to provisioning mode whenever it loses its network. Anyone able to disrupt the link can force it there, and it will then accept a new configuration from them.
+
+Provisioning mode should require a deliberate physical action, be time-limited, and be recorded in the device's log.
+
+The same goes for a device that falls back to joining open networks when its own is unavailable. It has handed the choice of network to whoever is nearest.`,
     },
     {
       t: 'exercise',

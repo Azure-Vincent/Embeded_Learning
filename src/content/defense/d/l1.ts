@@ -57,7 +57,7 @@ export default {
   title: 'Third-party components and provenance',
   minutes: 55,
   summary:
-    'Most of a firmware image is code you did not write, running on parts you did not make. How to know what is in it, where each piece came from, and that what arrived is what was sent.',
+    "Most of a firmware image is code you didn't write, running on parts you didn't make. This lesson shows you how to find out what's in it, where each piece came from, and whether what arrived is what was sent.",
   skills: ['def-d-component-inventory', 'def-d-pin-verify', 'def-d-hw-provenance'],
   blocks: [
     `## What the supply chain is and why it needs an inventory

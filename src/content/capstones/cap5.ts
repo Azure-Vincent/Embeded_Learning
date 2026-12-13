@@ -151,16 +151,39 @@ Work through at least three devices of different kinds, for example a hidden mai
     },
     {
       title: 'Milestone 5: analyse the updater image',
-      md: `Repeat triage and surface mapping on the \`updater\` image, focusing on one question: what does it check before accepting new firmware, and what does it not check? Compare against the requirements you wrote for capstone 4.`,
-      blocks: [{ t: 'widget', name: 'firmware-inspector', props: { image: 'updater' }, caption: 'Synthetic image.' }],
+      md: `Repeat the triage and the surface mapping on the \`updater\` image. This time keep one question in front of you: what does it check before it accepts new firmware, and what does it not check?
+
+Compare your answer against the requirements you wrote for capstone 4.`,
+      blocks: [
+        {
+          t: 'widget',
+          name: 'firmware-inspector',
+          props: { image: 'updater' },
+          caption: 'This is a synthetic image.',
+        },
+      ],
     },
     {
       title: 'Milestone 6: rank and recommend',
-      md: `For each finding write: title, affected component, what an attacker needs (access, equipment, skill), what they gain, evidence, severity with your reasoning, the root cause in design terms, the fix, and the test that would verify the fix. Rank by impact and ease together.`,
+      md: `Write each finding up in the same form, so they can be compared:
+
+- a title;
+- the affected component;
+- what an attacker needs (access, equipment, skill);
+- what the attacker gains;
+- the evidence;
+- the severity, with your reasoning;
+- the root cause, in design terms;
+- the fix;
+- the test that would verify the fix.
+
+Then rank the findings by impact and ease together, not by impact alone.`,
     },
     {
       title: 'Milestone 7: write the assessment',
-      md: `Three to five pages: scope and method, a one-paragraph summary a manager could act on, the device description, the attack-surface map, findings in rank order, and a prioritised fix plan. State what you did not examine.`,
+      md: `The assessment is three to five pages. It contains the scope and method, a one-paragraph summary that a manager could act on, the device description, the attack-surface map, the findings in rank order, and a prioritised fix plan.
+
+State what you did not examine as well.`,
     },
   ],
   walkthrough: [

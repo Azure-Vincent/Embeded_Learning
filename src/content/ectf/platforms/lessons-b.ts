@@ -410,61 +410,81 @@ gdb-multiarch ./build/hsm.elf -ex "target extended-remote :3333"`,
       explain: [
         {
           lines: '2-3',
-          md: '`interface/xds110.cfg` selects the probe, `target/ti/mspm0.cfg` the chip. You should see OpenOCD report a Cortex-M0+ with 4 breakpoints and 2 watchpoints — a budget to plan around.',
+          md: '`interface/xds110.cfg` selects the probe and `target/ti/mspm0.cfg` selects the chip. You should see OpenOCD report a Cortex-M0+ with 4 breakpoints and 2 watchpoints. That is your whole budget, so plan around it.',
         },
         {
           lines: '6',
-          md: 'Use the `.elf`, not the `.bin`: the ELF carries the symbols that turn addresses into function and variable names. Remember that variables will show `0x202xxxxx` addresses, the unchecked SRAM view.',
+          md: 'Give GDB the `.elf` and not the `.bin`, because the ELF carries the symbols that turn addresses into function and variable names. Remember that your variables will show `0x202xxxxx` addresses, which is the unchecked SRAM view.',
         },
       ],
     },
 
-    `Alongside the debugger: the XDS110 also carries a serial channel, the control UART at 115200 baud is your log, and the LED tells you which mode the bootloader is in. TI's own tools — Code Composer Studio and UniFlash — are the vendor alternative${src('SDK tools docs', S.tiTools, 'debug_program.rst', S.tiDebug)}.
+    `You have three other sources of information alongside the debugger. The XDS110 also carries a serial channel. The control UART at 115200 baud is your log. And the LED tells you which mode the bootloader is in. TI's own tools, Code Composer Studio and UniFlash, are the vendor alternative${src('SDK tools docs', S.tiTools, 'debug_program.rst', S.tiDebug)}.
 
 ## Boot architecture and hardware security
 
-**What runs first.** After reset, TI's ROM boot configuration routine (BCR) runs before any flash code. It applies the policy stored in NONMAIN: the debug policy, any pending mass erase or factory reset, static write protection, an optional **32-bit CRC** check of application flash, and whether to start the bootstrap loader${src('TRM SLAU847F section 1.4.2', S.tiTrm)}. A CRC detects corruption; it is not a signature and says nothing about who wrote the image.
+This part has more security hardware than the two earlier platforms, so we'll take it one piece at a time.
 
-**Debug lock-down.** NONMAIN selects one of three SWD security levels: **0**, no restrictions (the factory default); **1**, custom — application debug, mass erase and factory reset each enabled, password-protected (128-bit) or disabled; **2**, the debug port fully disabled. The critical fields use 16-bit patterns so that a single flipped bit falls to the most secure state rather than the least${src('TRM SLAU847F sections 1.4.1–1.4.2', S.tiTrm)}.
+**What runs first.** After reset, TI's boot configuration routine (BCR) in ROM runs before any flash code. It applies the policy stored in NONMAIN: the debug policy, any pending mass erase or factory reset, static write protection, an optional **32-bit CRC** check of application flash, and whether to start the bootstrap loader${src('TRM SLAU847F section 1.4.2', S.tiTrm)}.
 
-**Bootstrap loader (BSL).** A ROM loader over **UART or I2C**, enabled by default, always protected by a **256-bit password**, and possible to disable in NONMAIN. It starts on the BSL-invoke pin at boot, automatically on a blank device, or on request from software${src('datasheet section 8.34', S.tiDs, 'TRM section 1.4.3', S.tiTrm)}.
+Don't read too much into that CRC check. A CRC detects corruption. It is not a signature, and it says nothing about who wrote the image.
 
-**Static write protection.** Per sector for the first 32 sectors of main flash and per 8 sectors after that; NONMAIN can be locked too. Application code and the BSL cannot modify protected sectors — but an SWD mass erase or factory reset **overrides** the protection unless those commands are themselves password-protected or disabled${src('TRM section 1.4.2.3', S.tiTrm)}. Write protection without a debug policy protects against bugs, not against a person with a probe.
+**Debug lock-down.** NONMAIN selects one of three SWD security levels:
 
-**Crypto and keys.** AESADV handles 128-bit blocks with **128- or 256-bit keys** (no 192) in GCM/GMAC, CCM/CBC-MAC, CBC and CTR modes. The **keystore** holds up to four AES keys so that the engine can use a key without software being able to read it; it is meant to be loaded during a Customer Secure Code stage. The TRNG produces 32-bit outputs intended to seed a deterministic generator${src('datasheet sections 8.19–8.21', S.tiDs)}.
+- **Level 0:** no restrictions. This is the factory default.
+- **Level 1:** custom. Application debug, mass erase and factory reset can each be enabled, password-protected (128-bit) or disabled.
+- **Level 2:** the debug port is fully disabled.
 
-**Tamper.** The battery-backed LFSS has an RTC, an independent watchdog, 32 bytes of scratchpad memory and up to three tamper inputs (TIO0–TIO2, package dependent) with event timestamps${src('datasheet', S.tiDs, 'SDK examples', S.tiExamples)}.
+The critical fields use 16-bit patterns. The reason is that a single flipped bit then falls to the most secure state and not to the least secure one${src('TRM SLAU847F sections 1.4.1 to 1.4.2', S.tiTrm)}.
 
-**Customer Secure Code (CSC).** TI's MCUboot-based secure-boot stage for this family: ECDSA P-256 with SHA-256 image verification, firewalls, keystore set-up, bank-swap policy and rollback protection, in under 18 kB per bank. It ends by writing \`INITDONE\`, after which its protections are locked in. TI states it "does not guarantee a full secure boot implementation on a device"${src('CSC user guide', S.tiCsc, 'TRM', S.tiTrm)}.`,
+**Bootstrap loader (BSL).** This is a loader in ROM that works over **UART or I2C**. It is enabled by default, it is always protected by a **256-bit password**, and you can disable it in NONMAIN. It starts in three cases: on the BSL-invoke pin at boot, automatically on a blank device, or on request from software${src('datasheet section 8.34', S.tiDs, 'TRM section 1.4.3', S.tiTrm)}.
+
+**Static write protection.** You can protect main flash per sector for the first 32 sectors and per 8 sectors after that, and NONMAIN can be locked too. Application code and the BSL can't modify protected sectors.
+
+There is a catch, though. An SWD mass erase or factory reset **overrides** the protection, unless those commands are themselves password-protected or disabled${src('TRM section 1.4.2.3', S.tiTrm)}. So write protection without a debug policy protects you against bugs. It doesn't protect you against a person with a probe.
+
+**Crypto and keys.** AESADV handles 128-bit blocks with **128- or 256-bit keys** (no 192) in GCM/GMAC, CCM/CBC-MAC, CBC and CTR modes. The **keystore** holds up to four AES keys so that the engine can use a key without software being able to read it. It is meant to be loaded during a Customer Secure Code stage, which we'll get to in a moment. The TRNG produces 32-bit outputs that are intended to seed a deterministic generator${src('datasheet sections 8.19 to 8.21', S.tiDs)}.
+
+**Tamper.** The battery-backed LFSS has an RTC, an independent watchdog, 32 bytes of scratchpad memory and up to three tamper inputs (TIO0 to TIO2, package dependent) with event timestamps${src('datasheet', S.tiDs, 'SDK examples', S.tiExamples)}.
+
+**Customer Secure Code (CSC).** This is TI's secure-boot stage for this family, based on MCUboot. It provides ECDSA P-256 with SHA-256 image verification, firewalls, keystore set-up, bank-swap policy and rollback protection, in under 18 kB per bank. It ends by writing \`INITDONE\`, and after that its protections are locked in. Keep TI's own caveat with it: TI states that it "does not guarantee a full secure boot implementation on a device"${src('CSC user guide', S.tiCsc, 'TRM', S.tiTrm)}.`,
 
     {
       t: 'widget',
       name: 'boot-sequence',
       props: { platform: 'mspm0l2228' },
       caption:
-        'Step the MSPM0 boot sequence. Which stages read NONMAIN, and which stages belong to the competition bootloader rather than to TI?',
+        'Step through the MSPM0 boot sequence. Which stages read NONMAIN? And which stages belong to the competition bootloader, as opposed to TI?',
     },
 
     {
       t: 'callout',
       kind: 'security',
       title: 'The chip having a feature does not mean you may use it',
-      md: `On 2026 attack boards the MITRE secure bootloader "functions as a CSC and issues INITDONE", and the rules tell teams to work out from TI's documentation how that affects the hardware security features they plan to use${src('2026 bootloader page', S.r26boot)}. Read that as a warning: anything that can only be configured *before* INITDONE — loading the keystore, setting firewalls — is decided by the stage that runs before you, and that stage is not yours. NONMAIN is in the same position: it is boot policy for a board whose bootloader belongs to the organisers.
+      md: `On 2026 attack boards the MITRE secure bootloader "functions as a CSC and issues INITDONE". The rules tell teams to work out from TI's documentation how that affects the hardware security features they plan to use${src('2026 bootloader page', S.r26boot)}.
 
-Before designing around any of these features: (1) read the 2026 rules on what teams may configure; (2) read TRM section 1.4 so you know which settings are reversible; (3) only then try it, on a design-phase board you can afford to lose. What the secure bootloader verifies internally is not published.`,
+Read that as a warning. Anything that can only be configured *before* INITDONE, such as loading the keystore or setting firewalls, is decided by the stage that runs before you, and that stage is not yours. NONMAIN is in the same position: it is boot policy for a board whose bootloader belongs to the organisers.
+
+Before you design around any of these features, do three things in this order:
+
+1. Read the 2026 rules on what teams may configure.
+2. Read TRM section 1.4, so that you know which settings are reversible.
+3. Only then try it, on a design-phase board you can afford to lose.
+
+What the secure bootloader verifies internally is not published.`,
     },
 
     {
       t: 'callout',
       kind: 'note',
-      title: 'Still not verified — where to check',
+      title: 'Still not verified, and where to check',
       md: `| Item | Where to confirm |
 |---|---|
 | MSP-LITO-L2228 schematic and on-board parts. The user manual MITRE links is for the near-identical MSP-LITO-G3507 | Schematics distributed to teams; that user manual |
 | What the MITRE secure bootloader checks and how \`.prot\` images are protected | Not published; only its visible behaviour is documented |
 | Exact BCR boot timing and the full NONMAIN field layout | TRM SLAU847, section 1.4 and the NONMAIN register tables |
 | Known silicon errata | TI's errata sheet for the MSPM0L222x (not read) |
-| Electrical limits of the GPIO pins (thresholds, drive current) | Datasheet SLASF94A, section 7 — read them before wiring anything to another board |
+| Electrical limits of the GPIO pins (thresholds, drive current) | Datasheet SLASF94A, section 7. Read them before you wire anything to another board |
 
 Everything else in this lesson cites the document it came from: [datasheet](${S.tiDs}), [TRM](${S.tiTrm}), [2026 rules](${S.rules}).`,
     },

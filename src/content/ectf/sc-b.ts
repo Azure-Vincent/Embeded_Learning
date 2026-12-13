@@ -1062,7 +1062,7 @@ const keykeeper: Lab = {
       t: 'callout',
       kind: 'note',
       title: 'Relationship to the 2026 eCTF theme',
-      md: `Both this scenario and MITRE's 2026 system get called a "hardware security module", so it's worth being clear about how they differ.
+      md: `This scenario is a hardware-security-module-style device, and MITRE's 2026 system is called a Hardware Security Module. The two are different systems, and here is how.
 
 MITRE's 2026 system is a Hardware Security Module in the sense of a permissioned file store. It's a device that keeps **files** in slots, with read, write and receive permissions per group, a PIN, and a second UART for transfer to a neighbouring device. Its three security requirements, in this course's summary of the rules page, concern permission to act on a file, PIN protection without leaking the PIN, and accepting only files produced by a valid device with write permission.
 
@@ -1136,7 +1136,7 @@ Every operation calls a single \`authorise(op, slot, …)\` before any key byte 
 
 ### No plaintext-export code exists
 
-S1 is easiest to argue when the firmware contains no function that writes key bytes to an output buffer. You can't be tricked into running code that isn't there.
+S1 is easiest to argue when the firmware contains no function that writes key bytes to an output buffer. No command sequence can reach code that isn't there.
 
 Wrapped export still moves a key, but it encrypts the key inside the device under a wrapping key. The key's attributes go in as associated data, so that an imported key keeps its policy.
 
@@ -1243,7 +1243,7 @@ Count timing as an output too. The simulations show three weakness classes from 
 
 Use the AEAD tool to see concretely what a caller gains by choosing the same nonce twice.
 
-Then write the finding. The class is a cryptographic implementation flaw. The defence is structural: the device owns the nonce. You might be inclined to keep the host's nonce and add a check on its value, but that isn't the defence.`,
+Then write the finding. The class is a cryptographic implementation flaw. The defence is structural: the device owns the nonce. It is not a check on the value the host supplies.`,
       blocks: [
         {
           t: 'widget',

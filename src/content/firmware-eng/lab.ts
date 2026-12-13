@@ -10,7 +10,7 @@ const lab: Lab = {
   kind: 'Guided lab',
   minutes: 180,
   summary:
-    'Build a line-oriented command parser, a ring buffer and a door-lock state machine behind a HAL; unit-test them on the host under ASan and UBSan; then port the unchanged application to Bench-MCU and, optionally, to an ESP32 UART.',
+    'You build a line-oriented command parser, a ring buffer and a door-lock state machine behind a HAL, and unit-test them on the host under ASan and UBSan. Then you port the unchanged application to Bench-MCU and, optionally, to an ESP32 UART.',
   skills: [
     'fw-ringbuf',
     'fw-framing',
@@ -22,12 +22,12 @@ const lab: Lab = {
     'fw-architecture',
   ],
   objectives: [
-    'Build and run a host test suite with AddressSanitizer and UndefinedBehaviorSanitizer enabled.',
-    'Read the module boundaries of a firmware project from its headers and from `nm` output.',
-    'Add a feature test-first: write failing tests, then the code.',
-    'Break a bounds check on purpose and read the sanitizer report that results.',
-    'Port the application to a new target by writing only a HAL, on the simulated Bench-MCU.',
-    'Optional, with hardware: bring the same application up on an ESP32 UART.',
+    'Build and run a host test suite with AddressSanitizer and UndefinedBehaviorSanitizer turned on.',
+    'Work out the module boundaries of a firmware project by reading its headers and its `nm` output.',
+    'Add a feature test-first: you write the failing tests, then the code that makes them pass.',
+    'Break a bounds check on purpose and read the sanitizer report you get back.',
+    'Port the application to a new target, the simulated Bench-MCU, by writing only a HAL.',
+    'Optional, if you have the hardware: bring the same application up on an ESP32 UART.',
   ],
   hardware: [
     'None required for parts 1–4 (host PC and the browser simulator).',
@@ -39,18 +39,18 @@ const lab: Lab = {
     'Optional part 5: ESP-IDF, installed as described in the ESP32 section.',
   ],
   background: [
-    `You will work with the door-lock controller that the lessons of this section took apart. It accepts text commands on a UART (\`PIN 4921\`, \`LOCK\`, \`STATUS\`, \`VERSION\`), drives a latch output and a lockout LED, relocks after 5 s and refuses all PINs for 30 s after three consecutive wrong ones.
+    `In this lab you work with the door-lock controller that the lessons of this section took apart. Here's a reminder of what it does. It accepts text commands on a UART (\`PIN 4921\`, \`LOCK\`, \`STATUS\`, \`VERSION\`) and drives a latch output and a lockout LED. It relocks after 5 s, and after three consecutive wrong PINs it refuses all PINs for 30 s.
 
-The point of the lab is not the lock. It is the **shape** of the code: everything that decides behaviour is hardware-independent and tested on your PC; the only target-specific file is a HAL of five functions. You will first prove the logic on the host, then move it to two targets without editing it.`,
+The lock itself is only the example. What you're here to practise is the **shape** of the code. Everything that decides behaviour is hardware-independent and tested on your PC, and the only target-specific file is a HAL of five functions. You'll first prove the logic on the host, then move it to two targets without editing it.`,
     {
       t: 'callout',
       kind: 'sim',
-      md: "Parts 1–3 run real code on your own computer. Part 4 runs in the course's C interpreter on **Bench-MCU**, a fictional MCU: its registers match no real chip. Part 5 is the only part that involves hardware. Its code was compiled for the `esp32` target with ESP-IDF v6.1 but has **not been run on a board** by the authors.",
+      md: "Parts 1 to 3 run real code on your own computer. Part 4 runs in the course's C interpreter on **Bench-MCU**, a fictional MCU whose registers match no real chip. Part 5 is the only part that involves hardware. Its code was compiled for the `esp32` target with ESP-IDF v6.1 but has **not been run on a board** by the authors.",
     },
     {
       t: 'callout',
       kind: 'security',
-      md: 'The demo PIN is a constant in the source and therefore readable in the firmware image by anyone who can dump it. That is deliberate here, so the lab can focus on structure, and it is one of the first things the security section teaches you to find and then to fix.',
+      md: 'The demo PIN is a constant in the source. That means anyone who can dump the firmware image can read it. We did that deliberately here, so the lab can focus on structure. It is also one of the first things the security section teaches you to find and then to fix.',
     },
   ],
   diagram: [
@@ -72,7 +72,8 @@ The point of the lab is not the lock. It is the **shape** of the code: everythin
                          └──────────────────────────────────────────────┘
         hal.h is implemented by ONE of:
         port/hal_fake.c (tests)   port/hal_posix.c (PC)   port/hal_benchmcu.c   port/hal_esp32.c`,
-      caption: 'Data flow of the application. Only the five hal_ functions touch hardware.',
+      caption:
+        'How data flows through the application. The five hal_ functions are the only code that touches hardware.',
     },
     {
       t: 'ascii',
@@ -89,20 +90,20 @@ The point of the lab is not the lock. It is the **shape** of the code: everythin
 
   Do NOT connect the adapter's 5 V or 3.3 V pin: the board is powered from its own USB port.
   The adapter must be a 3.3 V type; a 5 V TX line can damage the ESP32's input.`,
-      caption: 'Wiring for the optional hardware part. Not built or measured by the authors.',
+      caption: 'The wiring for the optional hardware part. The authors have not built or measured this circuit.',
     },
   ],
   steps: [
     {
       title: 'Part 1: build and run the tests',
-      md: `In a terminal:
+      md: `Start by checking that the test suite builds and passes on your machine. In a terminal, run:
 
 \`\`\`
 cd examples/firmware-eng
 make test
 \`\`\`
 
-You should see each test program list the tests it ran, then four summary lines and \`ALL TESTS PASSED\`:
+You should see each test program list the tests it ran, followed by four summary lines and \`ALL TESTS PASSED\`:
 
 \`\`\`
 test_ringbuf: 4043 checks, 0 failures
@@ -112,7 +113,7 @@ test_app: 28 checks, 0 failures
 ALL TESTS PASSED
 \`\`\`
 
-Open the \`Makefile\` and find: the warning flags (\`WARN\`), the sanitizer flags (\`SAN\`), and the rule for \`test_app\`. Which source files does \`test_app\` link that \`test_lock\` does not, and why?
+Now look at how that was built. Open the \`Makefile\` and find three things: the warning flags (\`WARN\`), the sanitizer flags (\`SAN\`), and the rule for \`test_app\`. Which source files does \`test_app\` link that \`test_lock\` does not, and why?
 
 Then build the PC port and talk to it:
 
@@ -125,43 +126,51 @@ PIN 4921
 STATUS
 \`\`\`
 
-Type each command and press Enter. You should see \`LOCKED\`, \`DENIED\`, \`OK\`, \`UNLOCKED\`, a \`[pin] LATCH = 1\` message on stderr when the latch opens and \`[pin] LATCH = 0\` five seconds later. Stop it with Ctrl-C.`,
+Type each command and press Enter. You should see the replies \`LOCKED\`, \`DENIED\`, \`OK\` and \`UNLOCKED\`. You should also see a \`[pin] LATCH = 1\` message on stderr when the latch opens, and \`[pin] LATCH = 0\` five seconds later. Stop the program with Ctrl-C.`,
     },
     {
       title: 'Part 2: read the architecture from the tools',
-      md: `Without opening \`src/app.c\`, find out what it depends on:
+      md: `In the build lesson you saw that \`nm\` shows a module's architecture. Let's use that. Without opening \`src/app.c\`, find out what it depends on:
 
 \`\`\`
 gcc -std=c11 -O1 -Iinclude -c src/app.c -o /tmp/app.o
 nm /tmp/app.o
 \`\`\`
 
-Answer in your notebook: (a) Which symbols are marked \`T\`, and where are they declared? (b) Which are \`U\`, and which layer does each belong to? (c) Which are lower-case \`b\`, and what does that tell you about who can modify them?
+Answer these in your notebook:
 
-Then run \`make inspect\` and open \`build/doorlock.map\`. Find the \`.bss\` contribution of the application object. Predict what it becomes if \`APP_RX_FIFO_SIZE\` in \`include/app.h\` changes from 64 to 128; change it, rebuild and check. Change it back.
+- (a) Which symbols are marked \`T\`, and where are they declared?
+- (b) Which are \`U\`, and which layer does each belong to?
+- (c) Which are lower-case \`b\`, and what does that tell you about who can modify them?
 
-Finally run \`make su\` and identify the function in \`bugs/stack_hog.c\` that could not run on a target whose stack is 256 bytes.`,
+Next, run \`make inspect\` and open \`build/doorlock.map\`. Find the \`.bss\` contribution of the application object. Predict what it becomes if \`APP_RX_FIFO_SIZE\` in \`include/app.h\` changes from 64 to 128. Then change it, rebuild and check your prediction. Change it back when you're done.
+
+Finally, run \`make su\` and identify the function in \`bugs/stack_hog.c\` that could not run on a target whose stack is 256 bytes.`,
     },
     {
       title: 'Part 3a: break it, and read the report',
-      md: `In \`src/line_rx.c\` change the length check
+      md: `The best way to learn to read a sanitizer report is to cause one. In \`src/line_rx.c\` change the length check
 
 \`\`\`c
 if (lr->len >= LINE_CAP) {
 \`\`\`
 
-to \`>\` and run \`make test\`. You should see the sanitizer stop \`test_line_rx\` with a \`runtime error\` naming \`line_rx.c\` and the line of the store, before the test's own checks get a chance to report. Read the message: which array, which index, which test was running (the last \`ran …\` line shows the one before it)?
+to \`>\` and run \`make test\`. You should see the sanitizer stop \`test_line_rx\` with a \`runtime error\` that names \`line_rx.c\` and the line of the store. It stops the program before the test's own checks get a chance to report.
 
-Restore \`>=\` and confirm \`make test\` passes again. Then run \`make bug-demo\` to see the same class of bug in the stand-alone file used in the lesson.`,
+Read the message and answer three questions: which array, which index, and which test was running? (The last \`ran …\` line shows the test before the one that was running.)
+
+Restore \`>=\` and confirm that \`make test\` passes again. Then run \`make bug-demo\` to see the same class of bug in the stand-alone file used in the lesson.`,
     },
     {
       title: 'Part 3b: add a feature test-first',
-      md: `New requirement: **a \`COUNT\` command replies with the number of wrong PIN attempts since the last successful unlock, as a decimal number.**
+      md: `Now you add a feature the way the testing lesson described: tests first, code second. Here is the new requirement: **a \`COUNT\` command replies with the number of wrong PIN attempts since the last successful unlock, as a decimal number.**
 
-1. In \`tests/test_app.c\` add a test \`test_count_command\` and register it in \`main\` with \`RUN\`. Cover: 0 after boot; 2 after two wrong PINs; 0 again after a correct PIN; and the value during lockout (decide what it should be, from the requirement's wording, before you look at the code).
+1. In \`tests/test_app.c\` add a test \`test_count_command\` and register it in \`main\` with \`RUN\`. It should cover: 0 after boot; 2 after two wrong PINs; 0 again after a correct PIN; and the value during lockout. For that last one, decide what the value should be from the requirement's wording before you look at the code.
 2. Run \`make test\`. It must **fail**, with \`got "ERR\\n"\`. If it passes, your test is not testing the new command.
-3. Implement it. The count lives in the lock's state, so add an accessor to \`lock.h\`/\`lock.c\` instead of reaching into the struct from \`app.c\`. You need to format a small number as text without \`printf\`: write a helper, and give it its own boundary test.
-4. \`make test\` until everything is green, old tests included.`,
+3. Implement the command. The count lives in the lock's state, so add an accessor to \`lock.h\`/\`lock.c\` instead of reaching into the struct from \`app.c\`. You also need to format a small number as text without \`printf\`. Write a helper for that, and give the helper its own boundary test.
+4. Run \`make test\` until everything is green, old tests included.
+
+The code below is a starting point for the test in step 1:`,
       code: C`static void test_count_command(void)
 {
     start();
@@ -177,22 +186,28 @@ Restore \`>=\` and confirm \`make test\` passes again. Then run \`make bug-demo\
     },
     {
       title: 'Part 4: port to Bench-MCU',
-      md: `Now move the application to a microcontroller it has never run on. In the simulator the whole program has to be one file, so the portable code is pasted below a HAL section that you write. This is the same task as writing \`port/hal_benchmcu.c\`; compare with that file afterwards.
+      md: `The logic is proven on the host. Now you move the application to a microcontroller it has never run on.
 
-The test bench feeds command lines into UART0's receiver and checks what is transmitted, the pin directions, the state of \`GPIO_OUT\`, and the relock timeout: the latch must still be open 2500 timer periods after a correct PIN and must close once your \`hal_millis\` has counted 5000 ms. (The lab's board constant is 100 timer ticks per millisecond, not the 1000 in \`port/hal_benchmcu.c\`, so that the simulator can cover five seconds.)`,
+In the simulator the whole program has to be one file, so the portable code is pasted below a HAL section that you write. This is the same task as writing \`port/hal_benchmcu.c\`, and you can compare your work with that file afterwards.
+
+Here's what the test bench does. It feeds command lines into UART0's receiver, then checks what is transmitted, the pin directions, the state of \`GPIO_OUT\`, and the relock timeout. For the timeout, the latch must still be open 2500 timer periods after a correct PIN, and it must close once your \`hal_millis\` has counted 5000 ms.
+
+(One difference from the repository file: the lab's board constant is 100 timer ticks per millisecond, where \`port/hal_benchmcu.c\` uses 1000. That lets the simulator cover five seconds.)`,
       blocks: [{ t: 'widget', name: 'c-lab', props: clPortBench }],
     },
     {
       title: 'Part 5 (optional, hardware): bring it up on an ESP32',
-      md: `This part needs a board. The files \`port/hal_esp32.c\` and \`port/main_esp32.c\` implement the HAL with the ESP-IDF UART and GPIO drivers. **They were compiled for the \`esp32\` target with ESP-IDF v6.1 in this repository's environment, and have not been run on a board by the authors.** A clean build proves the API calls exist and type-check; it proves nothing about pins, levels or timing. If you use a different IDF version, treat the first build as a review exercise and read every API call against that version's documentation.
+      md: `This part needs a board. The files \`port/hal_esp32.c\` and \`port/main_esp32.c\` implement the HAL with the ESP-IDF UART and GPIO drivers.
 
-1. Create an ESP-IDF project (\`idf.py create-project doorlock\`). Copy this example's \`include/\` and \`src/\` into a directory \`shared/\` inside it, and the two ESP32 port files into \`main/\`.
+Before you start, be clear about how far these files have been checked. **They were compiled for the \`esp32\` target with ESP-IDF v6.1 in this repository's environment, and have not been run on a board by the authors.** A clean build proves that the API calls exist and type-check. It proves nothing about pins, levels or timing. If you use a different IDF version, treat the first build as a review exercise and read every API call against that version's documentation.
+
+1. Create an ESP-IDF project (\`idf.py create-project doorlock\`). Copy this example's \`include/\` and \`src/\` into a directory \`shared/\` inside it, and copy the two ESP32 port files into \`main/\`.
 2. Replace \`main/CMakeLists.txt\` with the component registration shown below.
 3. Check the four pin macros at the top of \`hal_esp32.c\` against your board. Wire the serial adapter and LEDs as in the wiring table above.
-4. \`idf.py set-target esp32\`, \`idf.py build\`, \`idf.py -p <port> flash\`.
-5. Open the *adapter's* port in a terminal at 115200 baud, 8N1 (not the board's USB port, which carries the IDF log) and send \`STATUS\`.
+4. Run \`idf.py set-target esp32\`, \`idf.py build\`, \`idf.py -p <port> flash\`.
+5. Open the *adapter's* port in a terminal at 115200 baud, 8N1, and send \`STATUS\`. Don't use the board's USB port for this, because that one carries the IDF log.
 
-You should see \`LOCKED\`. After \`PIN 4921\` you should see \`OK\` and the latch LED lit for about five seconds. Measure it with a stopwatch or a logic analyser, and write down what you measured, not what you expected.`,
+You should see \`LOCKED\`. After \`PIN 4921\` you should see \`OK\`, and the latch LED should light for about five seconds. Measure it with a stopwatch or a logic analyser, and write down what you measured, not what you expected.`,
       code: C`# main/CMakeLists.txt
 idf_component_register(
     SRCS         "main_esp32.c" "hal_esp32.c"
@@ -206,12 +221,12 @@ idf_component_register(
     },
   ],
   walkthrough: [
-    `What the important lines do at the level of memory and hardware.`,
+    `Let's go through the important lines and see what each one does at the level of memory and hardware.`,
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
-      caption: 'examples/firmware-eng/src/app.c: one pass of the application',
+      caption: 'examples/firmware-eng/src/app.c: this function is one pass of the application',
       code: C`void app_poll(void)
 {
     uint32_t now = hal_millis();
@@ -233,23 +248,23 @@ idf_component_register(
       explain: [
         {
           lines: '3',
-          md: 'One read of the time base per pass. Every decision in this pass uses the same `now`, so two timeouts cannot disagree about what time it is.',
+          md: 'The time base is read once per pass. Every decision in this pass then uses the same `now`, so two timeouts cannot disagree about what time it is.',
         },
         {
           lines: '7',
-          md: "Moves bytes from the HAL into the FIFO. On Bench-MCU each `hal_uart_read` is a load of `UART_STATUS`, a bit test, and a load of `UART_DATA` that pops the hardware's byte. On a port with an RX interrupt this loop finds nothing and the ISR is the producer.",
+          md: "This loop moves bytes from the HAL into the FIFO. On Bench-MCU each `hal_uart_read` is a load of `UART_STATUS`, a bit test, and a load of `UART_DATA` that pops the hardware's byte. On a port with an RX interrupt this loop finds nothing, and the ISR is the producer.",
         },
         {
           lines: '9-11',
-          md: 'The consumer side. Each byte goes through the two-state line machine; only a complete, in-bounds line reaches the command handler.',
+          md: 'This is the consumer side. Each byte goes through the two-state line machine, and only a complete, in-bounds line reaches the command handler.',
         },
         {
           lines: '13',
-          md: 'A TICK event on every pass. It costs one comparison in the states that have no deadline and replaces every delay the blocking version needed.',
+          md: 'The lock gets a TICK event on every pass. In the states that have no deadline it costs one comparison, and it replaces every delay the blocking version needed.',
         },
         {
           lines: '16-17',
-          md: 'Two register writes per pass (on Bench-MCU: `GPIO_SET` or `GPIO_CLR`). Writing them every pass, from state, means a glitched or forgotten write is corrected a few microseconds later.',
+          md: 'These are two register writes per pass (on Bench-MCU: `GPIO_SET` or `GPIO_CLR`). Why write them every pass? Because they are derived from state each time, a glitched or forgotten write is corrected a few microseconds later.',
         },
       ],
     },
@@ -258,7 +273,7 @@ idf_component_register(
       lang: 'c',
       status: 'interp',
       caption:
-        'examples/firmware-eng/port/hal_benchmcu.c (excerpt): the same functions as the part 4 solution, which runs in the course interpreter.',
+        'examples/firmware-eng/port/hal_benchmcu.c (excerpt): these are the same functions as the part 4 solution, which runs in the course interpreter.',
       code: C`bool hal_uart_read(uint8_t *byte)
 {
     if ((UART_STATUS & UART_RX_AVAIL) == 0) return false;
@@ -292,31 +307,37 @@ void hal_gpio_write(hal_pin_t pin, bool level)
       explain: [
         {
           lines: '1-6',
-          md: 'A non-blocking read: test bit 1 of the status register; only if it is set, read the data register. Reading `UART_DATA` when nothing is available would return 0, indistinguishable from a real zero byte.',
+          md: 'This is a non-blocking read. It tests bit 1 of the status register, and only if that bit is set does it read the data register. The order matters: reading `UART_DATA` when nothing is available would return 0, and you could not tell that from a real zero byte.',
         },
         {
           lines: '8-15',
-          md: 'Transmit waits for `TX_READY` with a counted guard. If the transmitter never becomes ready the byte is dropped and the application keeps running: for a console, losing output is better than hanging a lock.',
+          md: 'Transmit waits for `TX_READY` with a counted guard. If the transmitter never becomes ready, the byte is dropped and the application keeps running. For a console, losing output is better than hanging a lock.',
         },
         {
           lines: '17-24',
-          md: "Time is counted by polling the timer's EXPIRED flag and clearing it with a write of 1. Simple, and wrong if the caller ever stays away for more than one period; an interrupt-driven tick removes that weakness.",
+          md: "Time is counted by polling the timer's EXPIRED flag and clearing it with a write of 1. This is the simplest way to do it, and it is wrong if the caller ever stays away for more than one period. An interrupt-driven tick removes that weakness.",
         },
         {
           lines: '26-30',
-          md: '`GPIO_SET` and `GPIO_CLR` change only the bits written as 1. No read-modify-write of `GPIO_OUT`, so an interrupt that also drives a pin cannot be undone by this code.',
+          md: '`GPIO_SET` and `GPIO_CLR` change only the bits you write as 1. There is no read-modify-write of `GPIO_OUT`, so this code cannot undo the work of an interrupt that also drives a pin.',
         },
       ],
     },
   ],
   testing: [
-    `**Host (parts 1–3).** \`make test\` must end with \`ALL TESTS PASSED\` and exit status 0 (\`echo $?\`). Any sanitizer message is a failure even if a summary line says 0 failures. After part 3b, \`test_app\` should report more checks than the original 28.
+    `**Host (parts 1 to 3).** \`make test\` must end with \`ALL TESTS PASSED\` and exit status 0 (you can check with \`echo $?\`). Treat any sanitizer message as a failure, even if a summary line says 0 failures. After part 3b, \`test_app\` should report more checks than the original 28.
 
-**Negative check.** A test suite you have never seen fail is unproven. For at least two tests, change the code so that they should fail (for example \`LOCK_MAX_BAD\` to 4, or remove the \`'\\r'\` handling), confirm that the expected test and only a plausible set of others goes red, and restore the code.
+**Negative check.** If you have never seen a test suite fail, you have no proof that it can. So for at least two tests, change the code so that they should fail (for example, set \`LOCK_MAX_BAD\` to 4, or remove the \`'\\r'\` handling). Confirm that the expected test goes red, along with only a plausible set of others, and then restore the code.
 
-**Bench-MCU (part 4).** All four tests in the C lab must pass: the UART transmit text must match exactly; \`GPIO_OUT\` must read \`0x10\` while the latch is open, go back to \`0x00\` by itself after the 5000 ms timeout, read \`0x20\` during lockout and \`0x00\` after an explicit \`LOCK\`.
+**Bench-MCU (part 4).** All four tests in the C lab must pass. The UART transmit text must match exactly. \`GPIO_OUT\` must read \`0x10\` while the latch is open and go back to \`0x00\` by itself after the 5000 ms timeout. It must read \`0x20\` during lockout and \`0x00\` after an explicit \`LOCK\`.
 
-**ESP32 (part 5).** You should see, on the adapter's terminal: \`LOCKED\` in reply to \`STATUS\`; \`DENIED\`, \`DENIED\`, \`LOCKOUT\` for three wrong PINs with the lockout LED on; \`LOCKOUT\` in reply to the correct PIN during the next 30 s. With a logic analyser on the latch pin you should see a high pulse of about 5 s after a correct PIN. These are expectations from the code, not measurements made by the authors.`,
+**ESP32 (part 5).** On the adapter's terminal, you should see:
+
+- \`LOCKED\` in reply to \`STATUS\`;
+- \`DENIED\`, \`DENIED\`, \`LOCKOUT\` for three wrong PINs, with the lockout LED on;
+- \`LOCKOUT\` in reply to the correct PIN during the next 30 s.
+
+With a logic analyser on the latch pin, you should see a high pulse of about 5 s after a correct PIN. These are expectations from the code, not measurements made by the authors.`,
   ],
   troubleshooting: [
     {

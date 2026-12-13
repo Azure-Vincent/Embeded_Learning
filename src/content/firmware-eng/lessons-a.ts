@@ -405,7 +405,7 @@ The 2025 eCTF flasher works this way in spirit: it sends 16-byte blocks through 
         {
           t: 'Reject the damaged line like any malformed one and carry on from the next newline',
           ok: true,
-          why: "A gap inside a delimiter-framed stream damages at most the lines it touches. The next delimiter puts the receiver back in step, as long as damaged lines are rejected and never executed.",
+          why: 'A gap inside a delimiter-framed stream damages at most the lines it touches. The next delimiter puts the receiver back in step, as long as damaged lines are rejected and never executed.',
         },
         {
           t: 'Reset the microcontroller, since every byte after the gap is now out of step',
@@ -471,7 +471,7 @@ void on_frame(const uint8_t *in, uint8_t n)   /* n bytes received */
         },
         {
           t: 'Only for text protocols, because binary data has to be copied to be parsed',
-          why: "What the data means has no bearing on the trade-off. Its volume and rate are what matter.",
+          why: 'What the data means has no bearing on the trade-off. Its volume and rate are what matter.',
         },
       ],
     },
@@ -503,7 +503,7 @@ const stack: Lesson = {
   title: 'Stack usage: budgeting the memory you cannot see',
   minutes: 50,
   summary:
-    "What uses up stack, how you measure and bound it with -fstack-usage and stack painting, and what an overflow looks like on a chip with no memory protection.",
+    'What uses up stack, how you measure and bound it with -fstack-usage and stack painting, and what an overflow looks like on a chip with no memory protection.',
   skills: ['fw-stack-budget'],
   blocks: [
     `## Why stack use has to be budgeted
@@ -614,7 +614,7 @@ uint32_t echo_copy(const uint8_t *src, uint32_t len)
         },
         {
           lines: '20',
-          md: "This is a VLA (variable-length array). It compiles to `sub sp, len` at run time. If `len` comes from a packet, whoever sent the packet chooses how much stack you use.",
+          md: 'This is a VLA (variable-length array). It compiles to `sub sp, len` at run time. If `len` comes from a packet, whoever sent the packet chooses how much stack you use.',
         },
       ],
     },
@@ -711,11 +711,11 @@ FreeRTOS can also check for overflow at each context switch (\`configCHECK_FOR_S
         {
           t: 'Nothing visible: the pushes overwrite whatever variables live there',
           ok: true,
-          why: "To the CPU, RAM is RAM. A store below the stack limit you intended is an ordinary, legal write. The variables it lands on now hold return addresses and saved registers, and the functions that own those variables misbehave later.",
+          why: 'To the CPU, RAM is RAM. A store below the stack limit you intended is an ordinary, legal write. The variables it lands on now hold return addresses and saved registers, and the functions that own those variables misbehave later.',
         },
         {
           t: 'A HardFault, because the CPU detects that the stack pointer has left the stack region',
-          why: "A plain Cortex-M0+ has no stack-limit check. You only get a fault if the stack pointer leaves RAM altogether, or later on when corrupted data is used as an address.",
+          why: 'A plain Cortex-M0+ has no stack-limit check. You only get a fault if the stack pointer leaves RAM altogether, or later on when corrupted data is used as an address.',
         },
         {
           t: 'It cannot happen: the compiler checks total stack depth against the linker script at build time',
@@ -1113,7 +1113,7 @@ void lock_dispatch(lock_t *lk, lock_event_t ev, uint32_t now_ms)
         },
         {
           lines: '38-40',
-          md: "What if the state variable holds a value that isn't a state at all, because of memory corruption or a fault-injection glitch? Then go to the secure state. For a lock, that's \"locked\".",
+          md: 'What if the state variable holds a value that isn\'t a state at all, because of memory corruption or a fault-injection glitch? Then go to the secure state. For a lock, that\'s "locked".',
         },
       ],
     },

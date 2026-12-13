@@ -101,33 +101,33 @@ Some findings touch two domains. An unauthenticated CAN command that reflashes a
       choices: [
         {
           t: 'A, because without a log no later attack can ever be investigated',
-          why: 'True as far as it goes, but a log records the exploitation of B; it does not stop it. A known remotely reachable memory-corruption defect is an open door today.',
+          why: `That's true as far as it goes. But think about what the log would record here: someone exploiting the parser, which the log does nothing to stop. A known memory-corruption defect that can be reached remotely is an open door today.`,
         },
         {
           t: 'B, because it is a known, reachable way in; A limits the damage of unknown ones',
           ok: true,
-          why: 'A defect you know about, that an outsider can reach, is fixed first. Detection exists for the failures you do not yet know about.',
+          why: `When you know about a defect and an outsider can reach it, you fix that first. Detection is there for the failures you don't know about yet.`,
         },
         {
           t: 'Neither; both belong to different domains so they cannot be compared',
-          why: 'Domains say who fixes something and how. Risk, which is likelihood and impact, is what you compare, and it can be compared across domains.',
+          why: `A domain tells you who fixes something and how. What you compare is risk, meaning likelihood and impact, and you can compare risk across domains.`,
         },
         {
           t: 'A, because logging is cheaper to implement than a parser fix',
-          why: 'Cost matters when two risks are similar. Here one is a specific exploitable defect and adding a bounds check is rarely the expensive option.',
+          why: `Cost decides between two risks when they're similar. These two aren't: one is a specific exploitable defect, and adding a bounds check is rarely the expensive option.`,
         },
       ],
-      reveal: `Fix B, then A. The five verbs are not five equal priorities: a known, reachable vulnerability is removed. Detection and response are for what you have not found. The lesson *Mapping attacks to controls and prioritising by risk* gives a method for making this comparison explicit.`,
+      reveal: `Fix B, then A. The five verbs aren't five equal priorities. When you know about a vulnerability and an attacker can reach it, you remove it. Detection and response are for the things you haven't found. Later, the lesson *Mapping attacks to controls and prioritising by risk* gives you a method for making this comparison explicit.`,
     },
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**Treating a strong control as a secure product.** "We have secure boot" or "everything is encrypted" describes one control in one domain. Ask what that control assumes about the other six. The assumptions are where a reviewer, or an attacker, will look.`,
+      md: `**Treating a strong control as a secure product.** When someone says "we have secure boot" or "everything is encrypted", they're describing one control in one domain. Ask what that control assumes about the other six domains. Those assumptions are where a reviewer, or an attacker, will look.`,
     },
     {
       t: 'callout',
       kind: 'decision',
-      md: `**Why a separate section instead of more notes in each earlier lesson?** Operating-system isolation, supply-chain control and incident response are subjects in their own right, with their own methods. Attaching them as footnotes to lessons about scheduling or toolchains would hide them. The earlier lessons keep short implication notes; the methods are taught here.`,
+      md: `**Why a separate section instead of more notes in each earlier lesson?** Operating-system isolation, supply-chain control and incident response are subjects in their own right, and each has its own methods. If we attached them as footnotes to lessons about scheduling or toolchains, they'd be hidden. So the earlier lessons keep their short implication notes, and you learn the methods here.`,
     },
     {
       t: 'exercise',
@@ -135,40 +135,40 @@ Some findings touch two domains. An unauthenticated CAN command that reflashes a
 
 "The radio module's vendor supplies its driver as a pre-compiled library. The team does not know which version is in the current release or whether newer versions exist."`,
       hints: [
-        'Is the flaw in code the team wrote, or in how they track code they did not write?',
-        'Which domain covers third-party components, provenance and patching?',
+        `Start by asking where the flaw is. Is it in code the team wrote, or in how they keep track of code they didn't write?`,
+        `Look down the table of domains for the one that covers third-party components, provenance and patching.`,
       ],
       answer: {
         type: 'text',
         accept: ['.*supply.*', '.*secure dev.*', '.*development.*'],
         nudge: 'Think about where the component came from, not what it does.',
       },
-      solution: `**Supply chain** (secure development and supply chain). Nothing is yet known to be wrong with the driver; the weakness is that an inherited component is untracked, so a published flaw in it would go unnoticed. The fix is an inventory with versions and an owner, which the lesson on third-party components covers.`,
+      solution: `**Supply chain** (secure development and supply chain). Notice that nothing is yet known to be wrong with the driver. The weakness is that the team inherited a component and isn't tracking it, so if a flaw in it were published, they wouldn't notice. The fix is an inventory that records versions and gives each component an owner. The lesson on third-party components covers how to build one.`,
     },
-    `## A harder case
+    `## A harder case: one report, six domains
 
-A security researcher reports that a fielded sensor node can be made to accept old, validly signed firmware. Trace the report through the domains before deciding on a fix.
+So far each finding has landed in one domain, or two at most. Here's one that doesn't. A security researcher reports that a fielded sensor node can be made to accept old firmware that carries a valid signature. Before you decide on a fix, trace the report through the domains.
 
-- **Firmware:** the update path lacks a rollback check. That is the defect.
-- **Hardware:** where would a minimum-version counter live so that it cannot be reset? If the chip has no protected storage, the fix has a hardware limit.
-- **Supply chain:** which other products share this bootloader? How quickly can a fix be built, signed and shipped?
+- **Firmware:** the update path has no rollback check. That's the defect.
+- **Hardware:** where would a minimum-version counter live so that nobody can reset it? If the chip has no protected storage, the hardware limits how good the fix can be.
+- **Supply chain:** which other products share this bootloader? How quickly can you build, sign and ship a fix?
 - **Analysis:** what does an attacker gain? Only what the old version's known flaws allow, so the answer depends on the release history.
 - **Monitoring:** can you tell from fleet data whether any device is already running an old version?
 - **Response:** if some are, what do you do with them?
 
-The single report touches six domains. The rest of the section builds the skill of walking a finding around the map in this way.`,
+That single report touched six domains. The rest of this section builds the skill of walking a finding around the map like this.`,
     {
       t: 'refs',
       items: [
         {
           title: 'MITRE EMB3D: a threat model for embedded devices',
           url: 'https://emb3d.mitre.org/',
-          note: 'A public catalogue of device threats mapped to mitigations.',
+          note: 'A public catalogue of threats to devices, each mapped to the mitigations that address it.',
         },
         {
           title: 'NIST SP 800-193, Platform Firmware Resiliency Guidelines',
           url: 'https://csrc.nist.gov/pubs/sp/800/193/final',
-          note: 'Organised around protection, detection and recovery.',
+          note: 'Its guidance is organised around three ideas: protection, detection and recovery.',
         },
         {
           title: 'NISTIR 8259, Foundational Cybersecurity Activities for IoT Device Manufacturers',
@@ -184,20 +184,20 @@ The single report touches six domains. The rest of the section builds the skill 
       choices: [
         {
           t: 'Hardening the firmware image, because the image is what an attacker ultimately runs',
-          why: 'The image is one part. A sound image on a board with an open debug port, built by a compromised pipeline, is not defended.',
+          why: `The image is only one part of what you defend. Picture a sound image on a board with an open debug port, built by a compromised pipeline. That device isn't defended.`,
         },
         {
           t: 'The device together with its hardware, software, links, build chain and operation',
           ok: true,
-          why: 'The definition covers the embedded system and its associated hardware and software ecosystem.',
+          why: `This matches the definition, which covers the embedded system together with the hardware and software ecosystem around it.`,
         },
         {
           t: 'Network protection around devices, because embedded devices cannot protect themselves',
-          why: 'Segmentation helps, but many attacks need no network at all, and devices can and should carry their own controls.',
+          why: `Segmenting the network does help. But many attacks need no network at all, and a device can carry its own controls, and should.`,
         },
         {
           t: 'Cryptography on the device, because every other control reduces to protecting keys',
-          why: 'Cryptography is a tool inside several domains. Isolation, logging and patching are not key-protection problems.',
+          why: `Cryptography is a tool that several domains use. Isolation, logging and patching are different problems, and none of them comes down to protecting a key.`,
         },
       ],
     },
@@ -207,20 +207,20 @@ The single report touches six domains. The rest of the section builds the skill 
       choices: [
         {
           t: 'Verified boot and flash encryption interfere with each other unless a response plan coordinates them',
-          why: 'The two are routinely used together without conflict. The issue is not an interaction between them.',
+          why: `These two controls are routinely used together and don't conflict. The problem with the conclusion has nothing to do with how they interact.`,
         },
         {
           t: 'Encryption protects confidentiality only, so the device still needs integrity checking at boot',
-          why: 'The product already has verified boot, which is the integrity check. Read the question again.',
+          why: `Read the question again. The product already has verified boot, and verified boot is the integrity check.`,
         },
         {
           t: 'Prevention can fail in ways not yet known, and then only detection and response remain',
           ok: true,
-          why: 'Controls prevent the attacks they were designed for. A plan for the day they fail is a separate requirement.',
+          why: `A control prevents the attacks it was designed for. You still need a plan for the day it fails, and that plan is a separate requirement.`,
         },
         {
           t: 'Response planning is a legal requirement, so technical controls can never replace it',
-          why: 'Regulation varies by market and is not the engineering reason. The technical reason would apply even with no regulation.',
+          why: `Regulation varies from market to market, and it isn't the engineering reason. The technical reason would still apply if there were no regulation at all.`,
         },
       ],
     },
@@ -230,20 +230,20 @@ The single report touches six domains. The rest of the section builds the skill 
       choices: [
         {
           t: 'Communication and network security, because radio credentials were affected',
-          why: 'The asset is a communication credential, but nothing was wrong with the link. Ask what should have stopped one task reaching another.',
+          why: `The asset that got overwritten is a communication credential, but nothing was wrong with the link itself. Ask what should have stopped one task from reaching another.`,
         },
         {
           t: 'Embedded operating system security',
           ok: true,
-          why: "Isolation between parts of the system is the operating system's job, with the memory protection unit behind it.",
+          why: `Keeping the parts of a system isolated from each other is the operating system's job. It uses the memory protection unit to enforce it.`,
         },
         {
           t: 'Hardware security, because memory is a hardware resource in the chip',
-          why: 'The hardware offers a protection unit, but configuring isolation between tasks is done by the operating system.',
+          why: `The hardware does offer a protection unit. But something has to configure it to isolate one task from another, and that's software running above the hardware.`,
         },
         {
           t: 'Monitoring and response, because the overwrite was not logged',
-          why: 'Logging would reveal the event afterwards. The question asks what would have contained it.',
+          why: `A log would show you the overwrite after it happened. The question asks what would have contained it.`,
         },
       ],
     },
@@ -253,20 +253,20 @@ The single report touches six domains. The rest of the section builds the skill 
       choices: [
         {
           t: 'Electrical topics are outside the scope of security work entirely',
-          why: 'Several electrical topics matter a great deal, such as supply integrity for fault injection. The rule is about relevance, not about subject area.',
+          why: `Several electrical topics matter a great deal to security. Supply integrity is one, because of fault injection. The rule the course follows is about whether a link is relevant, and the subject area doesn't decide that.`,
         },
         {
           t: 'Beginners should not meet security ideas until the security section',
-          why: 'The course does introduce implications early where they are real, for example in the pointers lesson.',
+          why: `The course does introduce security implications early, wherever they're real. The pointers lesson has one, for example.`,
         },
         {
           t: 'There is no technically direct implication, and a forced one teaches nothing',
           ok: true,
-          why: 'Connections are made only where they are justified, so that a note signals something real.',
+          why: `The course makes a connection only where it's technically justified. That way, when you do see a note, you know it points at something real.`,
         },
         {
           t: "The security implications of Ohm's law are too advanced to explain briefly",
-          why: 'There is no hidden advanced implication being held back. The connection simply is not there.',
+          why: `Nothing advanced is being held back from you here. Ohm's law has no hidden security implication waiting for a later lesson.`,
         },
       ],
     },
@@ -276,20 +276,20 @@ The single report touches six domains. The rest of the section builds the skill 
       choices: [
         {
           t: 'Under hardware only, because CAN transceivers are physical components on the board',
-          why: 'The transceiver behaves as designed. The weakness is in what the firmware accepts from the bus.',
+          why: `The transceiver is behaving as designed. The weakness is in what the firmware is willing to accept from the bus.`,
         },
         {
           t: 'Under supply chain only, because the CAN stack is usually third-party code',
-          why: 'Nothing suggests the stack is defective or untracked. The design chose to accept unauthenticated commands.',
+          why: `Nothing in the finding suggests the stack is defective or untracked. Accepting unauthenticated commands was a choice the design made.`,
         },
         {
           t: 'Under monitoring only, because the reprogramming event should raise an alert',
-          why: 'An alert is worth having, but it leaves the unauthenticated command in place.',
+          why: `An alert is worth having. But after you've added it, the unauthenticated command is still there.`,
         },
         {
           t: 'Under communication, with a note that the firmware-update path is also affected',
           ok: true,
-          why: 'The fix is authentication on the link; the impact lands on firmware integrity, so both domains are recorded.',
+          why: `The fix is authentication on the link, so that's where the finding goes. The impact lands on firmware integrity, so you record that domain as well.`,
         },
       ],
     },
@@ -299,20 +299,20 @@ The single report touches six domains. The rest of the section builds the skill 
       choices: [
         {
           t: "Knowing how a function's stack frame stores its return address",
-          why: 'This is how the processor and compiler work, with or without an attacker. It is a fundamental that security builds on.',
+          why: `This is how the processor and compiler work, whether or not there's an attacker. It's a fundamental, and security builds on it.`,
         },
         {
           t: "Remote attestation of a device's boot measurements to a verifier",
           ok: true,
-          why: 'Attestation exists only to answer "is this device running what it should", a question that arises because of attackers.',
+          why: `Attestation exists only to answer one question: "is this device running what it should?". You only need to ask that because attackers exist.`,
         },
         {
           t: 'Choosing pull-up resistor values for an I2C bus',
-          why: 'This is electrical design. It has no adversary in it.',
+          why: `This is electrical design. There's no adversary anywhere in the problem.`,
         },
         {
           t: 'Configuring a watchdog timer to reset a hung system',
-          why: 'A watchdog is a reliability mechanism first. It can support detection, but it is taught as a fundamental.',
+          why: `A watchdog is a reliability mechanism first. It can support detection, but the course teaches it as a fundamental.`,
         },
       ],
     },
@@ -337,11 +337,11 @@ export default {
   glossary: [
     {
       term: 'Embedded defense',
-      def: 'Applying cybersecurity principles, secure engineering practice and defensive techniques to embedded systems and the hardware and software around them, in order to prevent, detect, investigate, contain and mitigate attacks.',
+      def: `The work of applying cybersecurity principles, secure engineering practice and defensive techniques to embedded systems and to the hardware and software around them. You do it so that you can prevent, detect, investigate, contain and mitigate attacks.`,
     },
     {
       term: 'Defense in depth',
-      def: 'Arranging several independent controls so that the failure of one does not by itself give an attacker what they want.',
+      def: `Arranging several independent controls so that when one of them fails, that failure alone doesn't give an attacker what they want.`,
     },
   ],
   troubleshooting: [],

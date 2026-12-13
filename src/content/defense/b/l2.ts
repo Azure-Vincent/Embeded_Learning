@@ -99,14 +99,18 @@ export default {
   title: 'Embedded Linux security: users, confinement and a verified root filesystem',
   minutes: 60,
   summary:
-    'Linux gives a device processes, users and a kernel boundary, and most embedded images throw them away by running everything as root. How to audit an image, confine each service, and carry the chain of trust into the root filesystem with dm-verity.',
+    "Linux gives a device processes, users and a kernel boundary, and most embedded images throw them away by running everything as root. You'll learn how to audit an image, confine each service, and carry the chain of trust into the root filesystem with dm-verity.",
   skills: ['def-b-linux-audit', 'def-b-service-sandbox', 'def-b-verity-chain'],
   blocks: [
     `## What hardening an embedded Linux image means
 
-Linux gives a device separate processes, user identities, file permissions and a kernel boundary between them. Hardening an image means using those mechanisms: each service runs with only the access it needs, unneeded services and tools are removed, and the root filesystem is read-only and verified. Without it, a defect in any one service gives control of the whole device, and a compromise can be made permanent by writing to storage.
+Linux gives a device separate processes, user identities, file permissions and a kernel boundary between them. Those are protection mechanisms, but they only protect anything if the image uses them.
 
-Most embedded images start from a board vendor's reference image, which runs everything as root. The example used in this lesson is a building-automation gateway that runs Linux on an application processor. It has a web interface for the installer, a cloud agent, a daemon that reads field sensors and an SSH server for the vendor's support staff. Its process list, simplified, is:`,
+**Hardening** an image means using them. Each service runs with only the access it needs, unneeded services and tools are removed, and the root filesystem is read-only and verified. Without hardening, a defect in any one service gives control of the whole device, and a compromise can be made permanent by writing to storage.
+
+Why would an image not use what Linux provides? Most embedded images start from a board vendor's reference image, and that image runs everything as root.
+
+Our example for this lesson is a building-automation gateway that runs Linux on an application processor. It has a web interface for the installer, a cloud agent, a daemon that reads field sensors and an SSH server for the vendor's support staff. Here's its process list, simplified:`,
     {
       t: 'ascii',
       text: `
@@ -118,19 +122,21 @@ root   241  /usr/bin/sensord --dev /dev/acme_sensor
 root   260  /usr/sbin/sshd
 root   275  /usr/bin/cloud-agent
 root   301  /usr/bin/gdbserver --multi :2345`,
-      caption: "Process list of the fictional gateway as shipped by the board vendor's reference image.",
+      caption: "This is the process list of the fictional gateway as shipped by the board vendor's reference image.",
     },
-    `The web interface is the component that parses the most untrusted input. If it contains one defect that lets a request run a command of the sender's choosing, that command runs as root on this device. It would be far more limited if the web interface ran as a user called \`webui\` that owned nothing but its own data directory. The sections below describe what the operating system offers and why the reference image does not use it, and the prediction after the audit example compares the two cases.
+    `Look at the first column: every line says \`root\`. To see why that matters, take the web interface, which is the component that parses the most untrusted input. If it contains one defect that lets a request run a command of the sender's choosing, that command runs as root on this device.
+
+The same defect would be far more limited if the web interface ran as a user called \`webui\` that owned nothing but its own data directory. The sections below describe what the operating system offers and why the reference image doesn't use it. After the audit example, a prediction asks you to compare the two cases.
 
 ## When a device runs Linux instead of an RTOS
 
-The previous lesson dealt with a microcontroller: one address space, an [[MPU]] with a handful of regions, a kernel linked into the application. Application processors (Arm Cortex-A, the larger RISC-V cores) add a memory management unit, and with it a different model.
+The previous lesson dealt with a microcontroller: one address space, an [[MPU]] with a handful of regions, a kernel linked into the application. Application processors (Arm Cortex-A, the larger RISC-V cores) add a memory management unit, and with it a different model. It has three parts.
 
-- **The [[MMU]] and virtual memory.** Every memory access a program makes uses a *virtual* address, which the MMU translates to a physical address through page tables that the kernel controls. Two programs can use the same virtual address and reach different physical memory. A page that is not in a program's tables does not exist as far as that program is concerned.
-- **Processes.** A process is a running program with its own page tables, and therefore its own address space. One process cannot read or write another's memory unless the kernel sets up sharing. This is the isolation the last lesson built by hand with MPU regions, provided by default and with as many domains as you have processes.
-- **Kernel mode and user mode.** The kernel runs at a higher processor privilege level and owns the page tables, the interrupt controller and every device. Processes run in user mode and reach hardware and each other only through system calls. The kernel validates each call, as the SVC handler did.
+- **The [[MMU]] and virtual memory.** Every memory access a program makes uses a *virtual* address. The MMU translates it to a physical address through page tables that the kernel controls. So two programs can use the same virtual address and reach different physical memory. And a page that isn't in a program's tables doesn't exist as far as that program is concerned.
+- **Processes.** A **process** is a running program with its own page tables, and therefore its own address space. One process can't read or write another's memory unless the kernel sets up sharing. This is the isolation you built by hand with MPU regions in the last lesson, except that here it's provided by default, with as many domains as you have processes.
+- **Kernel mode and user mode.** The kernel runs at a higher processor privilege level and owns the page tables, the interrupt controller and every device. Processes run in user mode, and they reach hardware and each other only through system calls. The kernel validates each call, as the SVC handler did.
 
-Linux is chosen when a product needs what this model carries with it: full network stacks, filesystems, USB host support, a large driver base, the ability to run several independently developed programs. The costs are relevant to security:
+You choose Linux when a product needs what this model carries with it: full network stacks, filesystems, USB host support, a large driver base, the ability to run several independently developed programs. Those benefits come with costs, and the costs are relevant to security:
 
 | | RTOS on a microcontroller | Linux on an application processor |
 |---|---|---|
@@ -143,62 +149,74 @@ Linux is chosen when a product needs what this model carries with it: full netwo
       t: 'callout',
       kind: 'decision',
       title: 'RTOS or Linux?',
-      md: `Choose on function first: if the product needs a browser-facing web server, containerised applications or drivers that exist only for Linux, an RTOS will cost you more than it saves. If it reads sensors and speaks one protocol, Linux brings a large body of privileged code and a patching obligation that the function does not justify. From a security standpoint neither is "more secure". Linux gives stronger isolation out of the box and a much larger [[Attack surface]]; an RTOS gives a small trusted base and no isolation unless you build it. Many designs use both: a Linux processor for connectivity and a microcontroller for the safety- or key-critical function, with a narrow, authenticated link between them.`,
+      md: `Choose on function first. If the product needs a browser-facing web server, containerised applications or drivers that exist only for Linux, an RTOS will cost you more than it saves. If it reads sensors and speaks one protocol, Linux brings a large body of privileged code and a patching obligation that the function doesn't justify.
+
+From a security standpoint neither is "more secure". Linux gives you stronger isolation out of the box and a much larger [[Attack surface]]. An RTOS gives you a small trusted base and no isolation unless you build it.
+
+Many designs use both: a Linux processor for connectivity and a microcontroller for the safety- or key-critical function, with a narrow, authenticated link between them.`,
     },
     `## Users, permissions and why everything runs as root
 
-Linux attaches an identity to every process: a user ID (UID) and one or more group IDs. Every file, directory and device node has an owner, a group and nine permission bits (read, write, execute for owner, group and others). When a process opens a file the kernel compares the two. This is *discretionary* access control: the owner of an object decides who may use it.
+How does Linux decide whether a process may open a file? It attaches an identity to every process: a user ID (UID) and one or more group IDs. Every file, directory and device node has an owner, a group and nine permission bits (read, write, execute for owner, group and others). When a process opens a file, the kernel compares the two.
+
+This is called *discretionary* access control, because the owner of an object decides who may use it.
 
 UID 0, **root**, is special. Traditionally the kernel skips permission checks for root altogether. A root process can read every file, signal every process, load kernel modules, write to raw storage and reconfigure the network.
 
-The process list above is the usual embedded failure, catalogued as CWE-250, and it has ordinary causes:
+Now look back at the process list. Everything running as root is the usual embedded failure, catalogued as CWE-250, and its causes are ordinary ones:
 
-- the board vendor's reference image starts everything from one script as root because it is the quickest way to demonstrate the hardware;
-- services need hardware: a device node, a GPIO, a low-numbered network port. As root it "just works"; as a user it needs a group, a rule or a capability that somebody has to configure;
-- there is one human user, so the multi-user machinery looks irrelevant. On a device, the "users" are the *programs*, and separate identities are how you tell the kernel that the web interface has no business reading the cloud agent's credentials.
+- the board vendor's reference image starts everything from one script as root, because that's the quickest way to demonstrate the hardware;
+- services need hardware: a device node, a GPIO, a low-numbered network port. As root it "just works". As a user it needs a group, a rule or a capability that somebody has to configure;
+- there is one human user, so the multi-user machinery looks irrelevant. But on a device, the "users" are the *programs*. Separate identities are how you tell the kernel that the web interface has no business reading the cloud agent's credentials.
 
-When every service is root, the process boundary still exists but protects nothing: any service can read any other's files and memory (through debugging interfaces) and can change the system itself. **A defect anywhere is a defect everywhere**, which is the single-address-space problem of the previous lesson reproduced on a system that had the means to avoid it.`,
+When every service is root, the process boundary still exists but protects nothing. Any service can read any other's files and memory (through debugging interfaces) and can change the system itself.
+
+So **a defect anywhere is a defect everywhere**. That's the single-address-space problem of the previous lesson, reproduced on a system that had the means to avoid it.`,
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Treating the reference image as a product',
-      md: `A vendor's demonstration image is built to show that the hardware works: every service enabled, root logins, a known default password, debugging tools installed. Shipping it with your application added is the most common origin of the findings in this lesson. Build your own image from a minimal base (the build systems used for embedded Linux let you choose packages individually), add what the product needs, and keep the list of installed packages under review like source code.`,
+      md: `A vendor's demonstration image is built to show that the hardware works. That means every service enabled, root logins, a known default password, debugging tools installed. Shipping it with your application added is the most common origin of the findings in this lesson.
+
+Build your own image from a minimal base instead (the build systems used for embedded Linux let you choose packages individually). Add what the product needs, and keep the list of installed packages under review the way you review source code.`,
     },
     `## Worked example: auditing an image
 
-An audit starts by collecting facts about the image. The commands below are standard tools; run them on an image you built or a board you own. ${SCOPE} Minimal systems based on BusyBox provide the same information with fewer options (\`ps\` and \`netstat\` in place of the first two), so adapt the syntax to what is installed.`,
+Before you can fix an image you need to know what's in it, so an audit starts by collecting facts. The commands below are standard tools. Run them on an image you built or a board you own. ${SCOPE}
+
+Minimal systems based on BusyBox provide the same information with fewer options (\`ps\` and \`netstat\` in place of the first two), so adapt the syntax to what's installed.`,
     code(AUDIT, 'reviewed', {
       lang: 'sh',
       caption:
-        'A first-pass audit of a Linux image. Written against the standard man pages; not run on a target here. Run it as root on a system you own so that nothing is hidden from the search.',
+        'This is a first-pass audit of a Linux image. It was written against the standard man pages and has not been run on a target here. Run it as root on a system you own so that nothing is hidden from the search.',
       explain: [
         {
           lines: '2',
-          md: 'The first column is the finding. Every line that says `root` needs a reason. Expect `init` and a few system daemons; question everything else.',
+          md: 'In this output the first column is the finding. Every line that says `root` needs a reason. You should expect `init` and a few system daemons, and question everything else.',
         },
         {
           lines: '5',
-          md: 'Each listening socket is an entry point from the network. Look at the address: `0.0.0.0` or `::` means every interface, `127.0.0.1` means local only. A debug service listening on all interfaces is a common leftover.',
+          md: 'Each listening socket is an entry point from the network. Look at the address it listens on: `0.0.0.0` or `::` means every interface, and `127.0.0.1` means local only. A debug service listening on all interfaces is a common leftover.',
         },
         {
           lines: '8',
-          md: "A [[Setuid program]] runs with its owner's identity whoever starts it. Each one owned by root is privileged code that any local user can feed arguments and environment to. The list should be short and every entry justified.",
+          md: "A [[Setuid program]] runs with its owner's identity, whoever starts it. So each one owned by root is privileged code that any local user can feed arguments and environment to. The list should be short, with every entry justified.",
         },
         {
           lines: '11-12',
-          md: "A file that anyone may write and that root later executes or parses is a path to root. The second command finds shared directories lacking the sticky bit, where one user may rename or delete another's files.",
+          md: "If anyone may write a file, and root later executes or parses it, that file is a path to root. The second command finds shared directories that lack the sticky bit, where one user may rename or delete another's files.",
         },
         {
           lines: '18',
-          md: 'Fields beginning with `!` or `*` cannot be used to log in. Anything else is a usable password hash, or, if the field is empty, an account with no password at all.',
+          md: 'A field beginning with `!` or `*` cannot be used to log in. Anything else is a usable password hash or, if the field is empty, an account with no password at all.',
         },
         {
           lines: '21-22',
-          md: 'Mount options show whether the root filesystem is writable and whether data partitions allow execution. The kernel command line shows the console, the root device and any debugging switches left on.',
+          md: 'The mount options show whether the root filesystem is writable and whether data partitions allow execution. The kernel command line shows the console, the root device and any debugging switches left on.',
         },
       ],
     }),
-    `Applied to the gateway, the audit yields findings that can be ranked at once: an unauthenticated root shell on telnet, a debugger listening on the network, five services with no reason to be root, and (from commands 6 and 7, not shown) a root account with the vendor's default password and a writable root filesystem.`,
+    `Let's apply the audit to the gateway. It gives findings you can rank at once: an unauthenticated root shell on telnet, a debugger listening on the network, and five services with no reason to be root. Commands 6 and 7 (output not shown) add two more: a root account with the vendor's default password, and a writable root filesystem.`,
     {
       t: 'predict',
       q: "The web interface has a command-injection defect. Consider two builds. In build A it runs as root, as shipped. In build B it runs as user `webui`, which owns only `/var/lib/webui`; no other change is made. In which build can the injected command read the cloud agent's credential file, which is owned by root with mode 0600?",
@@ -206,65 +224,76 @@ An audit starts by collecting facts about the image. The commands below are stan
         {
           t: 'Build A only',
           ok: true,
-          why: 'Mode 0600 grants access to the owner alone. In build A the command runs as root, for which the permission check is bypassed. In build B the kernel compares UID `webui` with the owner, finds no match and no permission for "others", and refuses.',
+          why: 'Mode 0600 grants access to the owner alone. In build A the command runs as root, and for root the permission check is bypassed. In build B the kernel compares UID `webui` with the owner, finds no match and no permission for "others", and refuses.',
         },
         {
           t: 'Both, because a command started by a network service always inherits root from the init process',
-          why: 'A child process inherits the identity of its parent at the moment it is started. Once a service has been started as `webui`, everything it launches is `webui` too.',
+          why: 'A child process inherits the identity its parent has at the moment the child is started. So once a service has been started as `webui`, everything it launches is `webui` too.',
         },
         {
           t: 'Neither, because mode 0600 hides the file from every process except the cloud agent itself',
-          why: 'Permissions are checked against user identity, not against which program is asking. Any process running as the owner, or as root, passes the check.',
+          why: 'The kernel checks permissions against the user identity of the process. It does not look at which program is asking. Any process running as the owner, or as root, passes the check.',
         },
         {
           t: 'Build B only, because an unprivileged user can read files that root has locked for its own safety',
-          why: 'Unprivileged users get the least access, not the most. The permission bits for "others" are all clear on this file.',
+          why: 'This has it the wrong way round: unprivileged users get the least access. On this file the permission bits for "others" are all clear.',
         },
       ],
       reveal:
-        'One line of configuration turned "the adversary has the cloud credentials, the firmware and the device" into "the adversary has the web interface". Build B is not finished, though: `webui` can still open network connections, run every program installed on the device, read every world-readable file and call the kernel\'s full system-call interface. The next section shrinks those too.',
+        'One line of configuration turned "the adversary has the cloud credentials, the firmware and the device" into "the adversary has the web interface". Build B isn\'t finished, though. `webui` can still open network connections, run every program installed on the device, read every world-readable file and call the kernel\'s full system-call interface. The next section shrinks those too.',
     },
     `## Shrinking what a service can do
 
-A dedicated user is the first step. Linux provides three further mechanisms that narrow a process below what its user could do, and one way to apply them together.
+A dedicated user is the first step. Linux provides three further mechanisms that narrow a process below what its user could do, and one way to apply them together. We'll take them in turn.
 
-### Capabilities
+### Capabilities: one slice of root's power
 
-Some operations need more than an ordinary user has: binding to a TCP port below 1024, configuring a network interface, setting the clock. The traditional answer was "run as root", which grants every privilege to obtain one. A [[Linux capability]] is one named slice of root's power. A process can hold \`CAP_NET_BIND_SERVICE\` and nothing else, and it is then an ordinary user that happens to be allowed low ports.
+Some operations need more than an ordinary user has: binding to a TCP port below 1024, configuring a network interface, setting the clock. The traditional answer was "run as root", which grants every privilege in order to obtain one.
 
-Capabilities are not equal. Some are narrow. Others, such as \`CAP_SYS_ADMIN\` (a large, miscellaneous set of administrative operations), \`CAP_SYS_MODULE\` (loading kernel code) and \`CAP_DAC_OVERRIDE\` (ignoring file permissions), are close to being root again. The capabilities(7) manual page lists them all; read the entry before granting one.
+A [[Linux capability]] is one named slice of root's power. A process can hold \`CAP_NET_BIND_SERVICE\` and nothing else, and it's then an ordinary user that happens to be allowed low ports.
 
-### Namespaces
+Capabilities aren't all the same size. Some are narrow. Others are close to being root again, such as \`CAP_SYS_ADMIN\` (a large, miscellaneous set of administrative operations), \`CAP_SYS_MODULE\` (loading kernel code) and \`CAP_DAC_OVERRIDE\` (ignoring file permissions). The capabilities(7) manual page lists them all. Read the entry before you grant one.
 
-A namespace gives a process its own view of a system resource. In a private **mount** namespace the process sees a filesystem tree you chose, perhaps without \`/home\` and with \`/usr\` read-only. In a private **network** namespace it sees only the interfaces you placed there, possibly none. **PID** namespaces hide other processes; **user**, **IPC** and **UTS** namespaces isolate identities, shared-memory objects and the host name. Containers are built from namespaces plus the other mechanisms in this section; you can also apply them to a single service without any container tooling.
+### Namespaces: a private view of the system
 
-### Seccomp
+A **namespace** gives a process its own view of a system resource. There are several kinds:
 
-The kernel offers several hundred system calls. A typical daemon uses a few dozen. Every other call is unused attack surface: a kernel defect in a system call the service never needed is still reachable by code that takes over the service. [[Seccomp]] lets a process install a filter listing the calls it may make. Anything else fails or terminates the process, according to the filter. The filter is inherited by child processes and cannot be removed.
+- In a private **mount** namespace the process sees a filesystem tree you chose, perhaps without \`/home\` and with \`/usr\` read-only.
+- In a private **network** namespace it sees only the interfaces you placed there, possibly none.
+- **PID** namespaces hide other processes.
+- **User**, **IPC** and **UTS** namespaces isolate identities, shared-memory objects and the host name.
 
-### Putting them together
+Containers are built from namespaces plus the other mechanisms in this section. You can also apply them to a single service without any container tooling.
 
-On images that use systemd as the init system, each of these is a line in the service's unit file. The directives are documented in systemd.exec.`,
+### Seccomp: fewer system calls
+
+The kernel offers several hundred system calls, and a typical daemon uses a few dozen. Every other call is unused attack surface. Here's why: if there's a kernel defect in a system call the service never needed, code that takes over the service can still reach it.
+
+[[Seccomp]] lets a process install a filter listing the calls it may make. Anything else fails or terminates the process, according to the filter. The filter is inherited by child processes and can't be removed.
+
+### Putting them together in one unit file
+
+On images that use systemd as the init system, each of these mechanisms is a line in the service's unit file. The directives are documented in systemd.exec.`,
     code(UNIT, 'reviewed', {
       lang: 'text',
       caption:
-        'Confinement for the web interface, written against the systemd.exec documentation; not run here. Directive availability depends on the systemd version and on kernel options; `systemd-analyze security webui.service` reports what is in effect on your image.',
+        'This is the confinement for the web interface, written against the systemd.exec documentation and not run here. Which directives are available depends on the systemd version and on kernel options. `systemd-analyze security webui.service` reports what is in effect on your image.',
       explain: [
         {
           lines: '4-5',
-          md: 'The service is started as its own user and group. Create them at image build time, with no password and no login shell.',
+          md: 'The service is started as its own user and group. You create them at image build time, with no password and no login shell.',
         },
         {
           lines: '8-9',
-          md: 'The ambient set gives the non-root process the one capability it needs for port 80. The bounding set is the ceiling for the process and its descendants: nothing outside it can ever be acquired.',
+          md: 'The ambient set gives the non-root process the one capability it needs for port 80. The bounding set is the ceiling for the process and its descendants, so nothing outside it can ever be acquired.',
         },
         {
           lines: '10',
-          md: 'After this, executing a setuid program or one with file capabilities grants nothing. It closes the route from this service to root through a privileged helper program.',
+          md: 'After this line, executing a setuid program or one with file capabilities grants nothing. That closes the route from this service to root through a privileged helper program.',
         },
         {
           lines: '13-17',
-          md: "A private mount namespace: the whole filesystem is read-only to this service except one directory, home directories are invisible, `/tmp` is private, and `/dev` contains only harmless pseudo-devices, so the sensor's device node cannot be opened from here.",
+          md: "These lines set up a private mount namespace. The whole filesystem is read-only to this service except one directory, home directories are invisible, and `/tmp` is private. `/dev` contains only harmless pseudo-devices, so the sensor's device node cannot be opened from here.",
         },
         {
           lines: '20',
@@ -272,29 +301,37 @@ On images that use systemd as the init system, each of these is a line in the se
         },
         {
           lines: '21-23',
-          md: "A seccomp filter built from a predefined group of system calls that ordinary services need, restricted to the native architecture's call table, plus a rule against memory that is both writable and executable.",
+          md: "This is the seccomp filter. It is built from a predefined group of system calls that ordinary services need, and it is restricted to the native architecture's call table. The last line adds a rule against memory that is both writable and executable.",
         },
       ],
     }),
-    `Many embedded images do not use systemd; BusyBox init or another small init system is common. The kernel mechanisms are the same and other tools apply them: the service can drop privileges itself at start-up (bind the port, then change user and install its filter), a small launcher can do it on its behalf, or a container runtime can. What matters is that the image has *some* documented place where each service's user, capabilities and filter are stated.
+    `What if your image doesn't use systemd? Many embedded images don't, and BusyBox init or another small init system is common. The kernel mechanisms are the same, and other tools apply them. The service can drop privileges itself at start-up (bind the port, then change user and install its filter), a small launcher can do it on its behalf, or a container runtime can.
 
-## Mandatory access control
+What matters is that the image has *some* documented place where each service's user, capabilities and filter are stated.
 
-Everything so far is discretionary or self-imposed. [[Mandatory access control]] adds a system-wide policy, loaded at boot and enforced by the kernel through its security-module framework, that applies to every process including those running as root.
+## Mandatory access control: a policy root can't override
 
-**SELinux** attaches a label (a security context) to every process and every object: files, sockets, device nodes. The policy is a set of rules stating which process label may perform which operation on which object label, and anything not allowed is denied. A web server confined by policy cannot read the cloud agent's files even if both run as root and even if the file permissions would allow it. The price is the policy itself: it has to be written or adapted for your image, labels have to be applied to the filesystem at build time, and it should be developed in permissive mode (log, do not block) before being switched to enforcing. It is the mechanism Android relies on, which shows that it scales to consumer devices when the effort is made.
+Everything so far is discretionary or self-imposed. [[Mandatory access control]] adds a system-wide policy. It's loaded at boot and enforced by the kernel through its security-module framework, and it applies to every process, including those running as root. Linux has two common implementations.
 
-**AppArmor** takes a per-program approach. A profile, attached to an executable by path, lists the files the program may read, write or execute, the capabilities it may use and the kinds of network access it has; anything else is denied. Profiles are plain text and can be drafted by running the program in complain mode and reviewing what it tried to do. It is easier to adopt for a handful of exposed services, at the cost of being less comprehensive than a full labelling policy, since unprofiled programs are not confined.
+**SELinux** attaches a label (a security context) to every process and every object: files, sockets, device nodes. The policy is a set of rules stating which process label may perform which operation on which object label, and anything not allowed is denied. So a web server confined by policy can't read the cloud agent's files, even if both run as root and even if the file permissions would allow it.
 
-Either needs the corresponding option built into the kernel and the user-space tools in the image; a device normally uses one, not both. If you can afford neither, the per-service mechanisms above still remove most of the exposure.
+The price is the policy itself. It has to be written or adapted for your image, and labels have to be applied to the filesystem at build time. You should develop it in permissive mode (log, do not block) before switching it to enforcing. It's the mechanism Android relies on, which shows that it scales to consumer devices when the effort is made.
+
+**AppArmor** takes a per-program approach. A profile, attached to an executable by path, lists the files the program may read, write or execute, the capabilities it may use and the kinds of network access it has. Anything else is denied. Profiles are plain text, and you can draft one by running the program in complain mode and reviewing what it tried to do.
+
+AppArmor is easier to adopt for a handful of exposed services. The cost is that it's less comprehensive than a full labelling policy, since unprofiled programs aren't confined.
+
+Either one needs the corresponding option built into the kernel and the user-space tools in the image. A device normally uses one, not both. If you can afford neither, the per-service mechanisms above still remove most of the exposure.
 
 ## A read-only, verified root filesystem
 
-Confinement limits a running service. It does not stop an adversary who *does* reach root from making the change permanent, and it does not stop someone with physical access from rewriting the storage while the device is off (the [[Chip-off]] reading from *Physical tampering and the limits of software*, in reverse).
+Confinement limits a running service. But suppose an adversary *does* reach root. Confinement doesn't stop them from making the change permanent, and it doesn't stop someone with physical access from rewriting the storage while the device is off (the [[Chip-off]] reading from *Physical tampering and the limits of software*, in reverse). For that you need to protect the storage itself, and there are two steps.
 
-**Read-only root.** Mounting the root filesystem read-only, and using a filesystem format that has no write support at all (squashfs is the common choice), prevents accidental and casual modification and makes every unit in the field identical to the tested image. Data that must change lives on a separate partition. But read-only is a mount option: root can remount, and root or an offline adversary can write to the underlying storage directly.
+**Read-only root.** The first step is to mount the root filesystem read-only, and to use a filesystem format that has no write support at all (squashfs is the common choice). This prevents accidental and casual modification, and it makes every unit in the field identical to the tested image. Data that must change lives on a separate partition.
 
-**Verified root.** The *Secure boot and the chain of trust* lesson ended with the bootloader verifying a signature over the kernel. The root filesystem is hundreds of megabytes; hashing all of it at every boot would take too long. [[dm-verity]] solves this with a hash tree:`,
+That isn't enough on its own, because read-only is a mount option. Root can remount, and root or an offline adversary can write to the underlying storage directly.
+
+**Verified root.** The second step is to check the contents. The *Secure boot and the chain of trust* lesson ended with the bootloader verifying a signature over the kernel. Could it do the same for the root filesystem? The root filesystem is hundreds of megabytes, and hashing all of it at every boot would take too long. [[dm-verity]] solves this with a hash tree:`,
     {
       t: 'ascii',
       text: `

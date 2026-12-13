@@ -68,9 +68,9 @@ export default {
   blocks: [
     `## What the weakness is: a correct answer that still gives something away
 
-Up to now, every weakness in this half of the section has been a wrong result: a buffer written past its end, a check that passed when it shouldn't. This lesson is about code whose results are all correct.
+This lesson is about code whose results are all correct, and which leaks a secret anyway.
 
-Here's the problem. A function has its defined outputs, such as a return value or a reply on the wire. It also has physical behaviour while it runs: how long it took, how much current it drew, what it radiated. That behaviour depends on the values the function handled. A [[Side channel]] is information about secret data that escapes through the *physical behaviour* of a computation, and not through its defined outputs.
+Here's how that can happen. A function has its defined outputs, such as a return value or a reply on the wire. It also has physical behaviour while it runs: how long it took, how much current it drew, what it radiated. That behaviour depends on the values the function handled. A [[Side channel]] is information about secret data that escapes through the *physical behaviour* of a computation, and not through its defined outputs.
 
 Let's make that concrete. A device verifies a 16-byte MAC on each command and answers "rejected" to every forgery. The MAC algorithm is sound and the key never leaves the chip. So what could an observer learn?
 
@@ -281,24 +281,34 @@ bool msg_verify(const uint8_t *msg, size_t msg_len, const uint8_t *tag, size_t t
     return true;
 }`,
       hints: [
-        'What decides the number of loop iterations in the failing case? In the passing case?',
-        'The log call is slow, happens only on failure, and records something. What does it record, and who might read the log?',
-        'What happens when `tag_len` is 0? When it is 200?',
+        'Look at the loop. What decides how many iterations it runs when the tag is wrong? And when the tag is right?',
+        'The log call is slow, it happens only on failure, and it records something. What exactly does it record, and who might read that log?',
+        'Work out what the function does when `tag_len` is 0. Then work out what it does when `tag_len` is 200.',
       ],
-      solution: `1. **Early exit** — time is proportional to the number of leading correct bytes (CWE-208).
-2. **Failure-only slow operation** — the flash write makes the failing path milliseconds longer and is visible on the supply current too; worse, the log stores the index of the first wrong byte, which is the leak itself in persistent form.
-3. **Sender-controlled comparison length** — \`tag_len == 0\` accepts everything (lesson 3's logic error); \`tag_len > 16\` reads past \`expect\` (lesson 1).
+      solution: `There are three problems here.
+
+1. **Early exit.** The loop returns at the first wrong byte, so the time is proportional to the number of leading correct bytes (CWE-208).
+2. **A slow operation that happens only on failure.** The flash write makes the failing path milliseconds longer, and it's visible on the supply current too. There's a worse part: the log stores the index of the first wrong byte, which is the leak itself in persistent form.
+3. **A comparison length the sender controls.** With \`tag_len == 0\` the loop never runs, so the function accepts everything (lesson 3's logic error). With \`tag_len > 16\` it reads past \`expect\` (lesson 1).
 
 **Corrected version** (compiled and functionally tested on the host; timing must be confirmed on the target):
 
 \`\`\`c
 ${VERIFY_FIXED}\`\`\`
 
-The length test may return early because the tag length is visible to anyone watching the link. The bookkeeping records only pass/fail and does the same work for both.`,
+Two things in this version are worth a second look. The length test is allowed to return early, because the tag length is visible to anyone watching the link, so it reveals nothing secret. And the bookkeeping records only pass or fail, and does the same work for both.`,
     },
-    `## Harder application
+    `## Harder application: when two countermeasures meet
 
-A firmware team implements the PIN limiter of lesson 3 correctly: the attempt counter is written to flash before the comparison. On their MCU a flash write is clearly visible as a rise in supply current lasting a few milliseconds, and the *success* path performs a second write (to reset the counter) while the failure path does not. Explain what an observer of the supply current learns, whether it matters given that the device also replies "OK" or "denied", and in which variant of the design it would matter a great deal (hint: consider a design that decrements the counter only *after* a failed comparison, and an adversary who can cut power quickly). What does this tell you about analysing countermeasures in combination?`,
+A firmware team implements the PIN limiter of lesson 3 correctly: the attempt counter is written to flash before the comparison. On their MCU a flash write is clearly visible as a rise in supply current lasting a few milliseconds. The *success* path performs a second write (to reset the counter), and the failure path doesn't.
+
+Explain three things:
+
+- What does an observer of the supply current learn?
+- Does it matter, given that the device also replies "OK" or "denied"?
+- In which variant of the design would it matter a great deal? (Hint: consider a design that decrements the counter only *after* a failed comparison, and an adversary who can cut power quickly.)
+
+Then say what this tells you about analysing countermeasures in combination.`,
     {
       t: 'refs',
       items: [
@@ -319,19 +329,19 @@ A firmware team implements the PIN limiter of lesson 3 correctly: the attempt co
         {
           t: 'Current is drawn mainly when nodes switch, and how many bits switch depends on the data',
           ok: true,
-          why: 'Dynamic power comes from charging and discharging capacitances; the count of switching bits varies with the data.',
+          why: 'Dynamic power comes from charging and discharging capacitances. How many bits switch in a cycle varies with the data, so the current does too.',
         },
         {
           t: 'Because ones are stored at a higher voltage than zeros and therefore leak more',
-          why: 'Static levels draw almost no current in CMOS. The data dependence comes from transitions.',
+          why: 'In CMOS a static level draws almost no current, whichever level it is. The data dependence comes from transitions.',
         },
         {
           t: 'Because the processor slows its clock when handling secret data',
-          why: 'The clock is fixed by the oscillator and is unaware of what the data means.',
+          why: 'The clock is fixed by the oscillator. It has no idea what the data means.',
         },
         {
           t: 'It does not; current depends only on which instruction is executing',
-          why: 'The instruction sets the large-scale shape of the current, but the operand bits modulate it measurably.',
+          why: 'The instruction sets the large-scale shape of the current. The operand bits still modulate it by an amount you can measure.',
         },
       ],
     },
@@ -350,19 +360,19 @@ bool check(const uint8_t *in, const uint8_t *key, size_t n)   /* 1 */
         {
           t: 'Line 3: the return inside the loop ends it at the first mismatch',
           ok: true,
-          why: 'Duration then reveals the number of leading matching bytes. A secret-dependent early exit makes the iteration count, and therefore the time, a function of the secret.',
+          why: 'The duration then reveals the number of leading matching bytes. An early exit that depends on a secret makes the iteration count a function of that secret, and the time follows the iteration count.',
         },
         {
           t: 'Line 2: a `for` loop always has variable timing',
-          why: 'A loop with a public, fixed bound runs the same number of iterations every time. It is the exit condition inside it that varies.',
+          why: 'A loop with a public, fixed bound runs the same number of iterations every time. What varies here is something inside the loop.',
         },
         {
           t: 'Line 4: returning `true` takes longer than returning `false`',
-          why: 'Both returns are a register load and a branch. The difference lies in how many iterations preceded them.',
+          why: 'Both returns are a register load and a branch. The difference lies in how many iterations came before them.',
         },
         {
           t: 'Line 1: passing the key by pointer exposes its address',
-          why: 'The address of the key is not the secret and is not what an observer of response time learns.',
+          why: "The address of the key isn't the secret, and it isn't what someone watching the response time learns.",
         },
       ],
     },
@@ -373,19 +383,19 @@ bool check(const uint8_t *in, const uint8_t *key, size_t n)   /* 1 */
         {
           t: 'The leak remains: averaging more measurements recovers it, at higher cost',
           ok: true,
-          why: 'Independent random delay averages out, while the systematic difference between candidates persists in the mean.',
+          why: 'An independent random delay averages out. The systematic difference between candidates is the same every time, so it persists in the mean.',
         },
         {
           t: 'The leak is removed, because the response time is now random',
-          why: 'The response time is the sum of a random part and a secret-dependent part. Adding randomness does not subtract the dependent part.',
+          why: "The response time is now the sum of a random part and a secret-dependent part. Adding randomness doesn't subtract the dependent part.",
         },
         {
           t: 'The leak becomes worse, because the added delays make each measurement easier to take',
-          why: 'Added jitter makes each measurement less informative, which is some benefit. It just is not a complete one.',
+          why: "Added jitter makes each measurement less informative, which is some benefit. It isn't a complete one.",
         },
         {
           t: 'The comparison becomes constant-time on average',
-          why: 'Constant-time is a property of the comparison code itself; a delay elsewhere does not change which instructions the comparison executes.',
+          why: "Constant-time is a property of the comparison code itself. A delay somewhere else doesn't change which instructions the comparison executes.",
         },
       ],
     },
@@ -396,15 +406,15 @@ bool check(const uint8_t *in, const uint8_t *key, size_t n)   /* 1 */
         {
           t: 'Inspect the release disassembly and time two input classes on the target',
           ok: true,
-          why: 'The compiler may have reintroduced a data-dependent branch. The property that matters belongs to the machine code running on the device, and optimisation can change it without changing results.',
+          why: 'The compiler may have put a data-dependent branch back in. The property you care about belongs to the machine code running on the device, and optimisation can change it without changing any result.',
         },
         {
           t: 'Run the unit tests under AddressSanitizer',
-          why: 'ASan finds memory errors. A timing dependence involves no invalid access and is invisible to it.',
+          why: "ASan finds memory errors. A timing dependence involves no invalid access, so ASan can't see it.",
         },
         {
           t: 'Increase the optimisation level so the function runs faster',
-          why: 'Speed is not the goal, and a higher optimisation level gives the compiler more freedom to restructure the loop.',
+          why: "Speed isn't the goal. A higher optimisation level also gives the compiler more freedom to restructure the loop.",
         },
         {
           t: 'Declare the key `const` so the compiler treats it as fixed',
@@ -419,15 +429,15 @@ bool check(const uint8_t *in, const uint8_t *key, size_t n)   /* 1 */
         {
           t: 'No intermediate value depends on the secret alone, only on random shares of it',
           ok: true,
-          why: 'Per-cycle power then no longer correlates with key-dependent data. Splitting secrets into random shares removes the direct statistical link between one measured point and the key.',
+          why: 'The power drawn in each cycle then no longer correlates with key-dependent data. Splitting secrets into random shares removes the direct statistical link between one measured point and the key.',
         },
         {
           t: 'The key is stored encrypted in flash and decrypted only at the moment it is used',
-          why: 'Storage protection concerns the key at rest. Masking concerns the values that exist during the computation.',
+          why: 'Storage protection is about the key at rest. Masking is about the values that exist while the computation runs.',
         },
         {
           t: 'The cipher runs in constant time for every key and input',
-          why: 'Timing and per-cycle power are different channels; a constant-time cipher can still leak its key through data-dependent current.',
+          why: 'Timing and per-cycle power are different channels. A constant-time cipher can still leak its key through data-dependent current.',
         },
         {
           t: 'The power supply is filtered so current cannot be measured',
@@ -442,16 +452,19 @@ bool check(const uint8_t *in, const uint8_t *key, size_t n)   /* 1 */
         {
           t: 'A pay-TV decoder sold to the public, with the same content key in every unit',
           ok: true,
-          why: 'Adversaries have unlimited physical access to a device they own, and one extracted key compromises the whole system.',
+          why: 'An adversary has unlimited physical access to a device they own, and one extracted key compromises the whole system.',
         },
         {
           t: 'A temperature logger whose only secret is a per-device Wi-Fi password chosen by its owner',
-          why: 'The person with physical access is the owner, who already knows the password, and extraction affects one device.',
+          why: 'The person with physical access is the owner, who already knows the password. Extracting it would affect one device.',
         },
-        { t: 'A development board used in a classroom', why: 'There is no asset on it that outlives the exercise.' },
+        {
+          t: 'A development board used in a classroom',
+          why: "There's no asset on it that outlives the exercise, so there is nothing for the countermeasures to protect.",
+        },
         {
           t: 'Any product at all, because software countermeasures never work',
-          why: 'Constant-time code is effective against timing, and whether power analysis is in scope depends on the adversary and the asset.',
+          why: 'Constant-time code is effective against timing. Whether power analysis is in scope at all depends on the adversary and the asset.',
         },
       ],
     },

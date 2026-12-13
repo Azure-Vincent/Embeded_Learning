@@ -670,18 +670,18 @@ void confirm_running_image(void)
     }
 }`,
       explain: [
-        { lines: '10', md: 'Asks which partition the currently executing app was loaded from.' },
+        { lines: '10', md: 'This asks which partition the app that is running right now was loaded from.' },
         {
           lines: '16',
-          md: 'Pending-verify is the "trial" state from the model above: the bootloader has booted this image once and is waiting for it to vouch for itself.',
+          md: 'Pending-verify is the "trial" state from the model above. The bootloader has booted this image once and is waiting for it to vouch for itself.',
         },
         {
           lines: '19',
-          md: 'Records the image as valid in the OTA data partition. With anti-rollback enabled, this is also the point at which the stored secure version can advance, so call it only after the self-test.',
+          md: 'This records the image as valid in the OTA data partition. With anti-rollback enabled, it is also the point at which the stored secure version can advance, so call it only after the self-test.',
         },
         {
           lines: '22',
-          md: 'Marks the image invalid and resets; the bootloader then selects the previous app. This call does not return.',
+          md: 'This marks the image invalid and resets. The bootloader then selects the previous app. The call does not return.',
         },
       ],
     },
@@ -690,52 +690,63 @@ void confirm_running_image(void)
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: verifying after writing over the only image',
-      md: 'A single-slot updater erases the application, writes the download in its place, then checks the signature. If the check fails, or the download stops at 60%, there is no application. The same mistake in smaller form: acting on header fields (erasing "payload_len" bytes of flash) before the signature over that header has been verified.',
+      md: 'Picture a single-slot updater that erases the application, writes the download in its place, and then checks the signature. If the check fails, or the download stops at 60%, there is no application left. The same mistake turns up in a smaller form too: acting on header fields (erasing "payload_len" bytes of flash) before the signature over that header has been verified.',
     },
 
     {
       t: 'callout',
       kind: 'decision',
       title: 'Design decision: A/B slots versus a single slot with a recovery loader',
-      md: "**A/B slots** cost twice the application flash and give full-function fallback with no user action. **Single slot plus a small, immutable recovery loader** costs little flash; after a failed update the device is alive but can do nothing except accept another image, which is acceptable only if someone or something will supply one. **Single slot with nothing** is not a design. For an unattended product such as the lock, choose A/B. The MSPM0L2228 secure-boot component in TI's SDK is sized on the same reasoning: its guide describes two roughly 110 kB image banks on the 256 kB device.",
+      md: "**A/B slots** cost twice the application flash, and in return you get full-function fallback with no user action. **Single slot plus a small, immutable recovery loader** costs little flash. After a failed update the device is alive but can do nothing except accept another image, and that's acceptable only if someone or something will supply one. **Single slot with nothing** is not a design. For an unattended product such as the lock, choose A/B. The MSPM0L2228 secure-boot component in TI's SDK is sized on the same reasoning: its guide describes two roughly 110 kB image banks on the 256 kB device.",
     },
 
     `## How you detect a weak update path
 
-- **Trace who can produce an acceptable image.** If the answer is "anyone who can compute a CRC", there is no authentication.
+Suppose you're handed an update mechanism to review. These are the things I'd look at:
+
+- **Trace who can produce an acceptable image.** If the answer is "anyone who can compute a CRC", there's no authentication.
 - **Look at what is signed.** Parse a release image and check whether the version and length fields are inside the signed range.
 - **Find the floor.** Where is the minimum version stored? Can it be rewritten by reflashing? Is there one at all?
-- **Read the updater for order of operations.** Erase before verify, and use of header fields before verification, are both visible in a code review.
+- **Read the updater for order of operations.** Erase before verify, and use of header fields before verification, both show up in a code review.
 - **Try the negative cases on a development unit** (the list in the exercise below). The \`vuln-device\` simulator in this app has a deliberately weak updater, \`rollback-updater\`, to practise on.`,
 
     {
       t: 'exercise',
       prompt: `Write the verification test list for the lock's update mechanism: signed images, anti-rollback with an OTP floor, A/B slots with trial boot. Give at least eight tests with the expected observation for each. All run on development units.`,
       hints: [
-        'Take the threat table at the top of the lesson and write at least one test per row.',
-        'Include the positive path, and the path where a good update is followed by confirmation.',
-        'Power-fail is not one test; it is a family. How do you make it systematic?',
-        'Do not forget the image that is valid but meant for different hardware.',
+        'Start from the threat table at the top of the lesson and write at least one test for each row.',
+        'Include the positive path too, and the path where a good update is followed by confirmation.',
+        'Power-fail is a whole family of tests, one for each point where power could go. How would you make that systematic?',
+        `Don't forget the image that is validly signed but meant for different hardware.`,
       ],
-      solution: `1. **Valid newer image:** installs, boots on trial, confirms, floor advances (read it back), keeps booting after reset.
-2. **Modified payload (one bit):** rejected before the slot is marked bootable; running image unaffected.
-3. **Modified header (version or length field), signature unchanged:** rejected; proves the header is signed.
+      solution: `Each test is followed by what you should observe.
+
+1. **Valid newer image:** it installs, boots on trial and confirms. The floor advances (read it back), and the device keeps booting after reset.
+2. **Modified payload (one bit):** rejected before the slot is marked bootable. The running image is unaffected.
+3. **Modified header (version or length field), signature unchanged:** rejected. This proves the header is signed.
 4. **Signed with the development key on a production unit:** rejected.
 5. **Older security version, correctly signed:** rejected with the rollback error code.
-6. **Same security version:** accepted (reinstall is allowed).
+6. **Same security version:** accepted, because reinstalling is allowed.
 7. **Version above the recordable range:** rejected.
 8. **Image for another hardware revision:** rejected on product/hardware ID.
-9. **Malformed lengths** (zero, huge, larger than the slot, larger than the file): rejected, no crash, no flash erased. Run the parser under a fuzzer on a host build.
-10. **Truncated download:** slot ignored; previous image boots.
-11. **Trial image that never confirms** (build one that hangs): watchdog reset, bootloader marks it bad, previous image boots, floor has not moved.
-12. **Power cut at every flash-operation boundary** during write and during the slot switch: after each cut the device boots a valid image. Automate on a simulated flash; sample on hardware with a switched supply.
-13. **Flash rewritten between download and reboot:** bootloader's own verification at boot refuses it.
-14. **Repeated rejected updates:** flash erase count does not grow (authentication happens before erase where the design allows), device stays responsive.`,
+9. **Malformed lengths** (zero, huge, larger than the slot, larger than the file): rejected, with no crash and no flash erased. Run the parser under a fuzzer on a host build.
+10. **Truncated download:** the slot is ignored and the previous image boots.
+11. **Trial image that never confirms** (build one that hangs): the watchdog resets, the bootloader marks it bad, the previous image boots, and the floor has not moved.
+12. **Power cut at every flash-operation boundary** during the write and during the slot switch: after each cut the device boots a valid image. Automate this on a simulated flash, and sample it on hardware with a switched supply.
+13. **Flash rewritten between download and reboot:** the bootloader's own verification at boot refuses it.
+14. **Repeated rejected updates:** the flash erase count does not grow (authentication happens before erase where the design allows), and the device stays responsive.`,
     },
 
     `## Harder application: when the adversary controls the channel completely
 
-In this case updates are delivered by a phone app over BLE, and the adversary controls a phone. They cannot forge images, and four actions remain open to them. They can withhold updates so the device stays on a flawed version (the device cannot detect this alone; the back end can notice devices that never report the new version). They can offer the device a genuine image for a sibling product (signed header fields stop that). They can interrupt at the worst moment, repeatedly (power-fail safety and authenticate-before-erase stop that turning into a brick or worn-out flash). And they can replay an old "update available" message (the version floor makes it harmless). Work through each against your design and write down which test in your list covers it.`,
+Here's a tougher case. Updates are delivered by a phone app over BLE, and the adversary controls a phone. They can't forge images, but four actions remain open to them:
+
+- They can withhold updates so the device stays on a flawed version. The device can't detect this alone. The back end can notice devices that never report the new version.
+- They can offer the device a genuine image for a sibling product. Signed header fields stop that.
+- They can interrupt at the worst moment, repeatedly. Power-fail safety and authenticate-before-erase stop that turning into a brick or worn-out flash.
+- They can replay an old "update available" message. The version floor makes it harmless.
+
+Work through each one against your design, and write down which test in your list covers it.`,
   ],
   quiz: [
     {
@@ -745,15 +756,15 @@ In this case updates are delivered by a phone app over BLE, and the adversary co
         {
           t: 'Installs it: the signature proves who made it, not that it is current',
           ok: true,
-          why: 'Authenticity and currency are separate properties. A version floor in monotonic storage supplies the second.',
+          why: 'Being authentic and being current are two separate properties. The signature gives you the first. A version floor in monotonic storage gives you the second.',
         },
         {
           t: 'Rejects it, because vendor signatures carry an expiry date that the device checks',
-          why: 'A raw signature has no notion of time, and most small devices have no trusted clock to check one against.',
+          why: 'A raw signature carries no notion of time. Even if it did, most small devices have no trusted clock to check a date against.',
         },
         {
           t: 'Rejects it, because the hash differs from the installed image',
-          why: 'Every update differs from the installed image; that difference cannot be a reason for rejection.',
+          why: `Every update differs from the installed image, good ones included. So a different hash can't be a reason to reject one.`,
         },
       ],
     },
@@ -764,15 +775,15 @@ In this case updates are delivered by a phone app over BLE, and the adversary co
         {
           t: 'Whoever can rewrite flash to install an old image can rewrite the floor too',
           ok: true,
-          why: 'The floor must be at least as hard to change as the thing it guards. One-way storage achieves that.',
+          why: 'The floor has to be at least as hard to change as the thing it guards. Storage that only goes one way gives you that.',
         },
         {
           t: 'Flash is too slow to read during boot, while an OTP word is read in a single cycle',
-          why: 'The bootloader already reads the whole application from flash. Read speed is not the issue.',
+          why: `The bootloader already reads the whole application from flash at every boot, so read speed isn't the issue.`,
         },
         {
           t: 'OTP is larger than flash',
-          why: 'OTP is far smaller, which is why the security version is kept separate from the release number.',
+          why: `It's the other way round: OTP is far smaller. That is why the security version is kept separate from the release number.`,
         },
       ],
     },
@@ -783,15 +794,15 @@ In this case updates are delivered by a phone app over BLE, and the adversary co
         {
           t: 'After the new image has booted, passed its self-test and confirmed itself',
           ok: true,
-          why: 'Until then the previous image is the only known-good one, and it must remain acceptable.',
+          why: 'Until then the previous image is the only one you know to be good, so it has to stay acceptable.',
         },
         {
           t: 'As soon as the download completes',
-          why: 'A downloaded image has not been shown to run. Raising the floor here removes the fallback for a bad release.',
+          why: `A downloaded image hasn't been shown to run yet. If you raise the floor here, a bad release has no fallback.`,
         },
         {
           t: 'When the signature verifies in the bootloader, before the first boot',
-          why: 'A valid signature shows the image is authentic, not that it works on this unit.',
+          why: `A valid signature shows the image is authentic. It doesn't show that the image works on this unit.`,
         },
       ],
     },
@@ -803,15 +814,15 @@ In this case updates are delivered by a phone app over BLE, and the adversary co
         {
           t: 'For len near 0xFFFFFFFF the sum wraps to a small value',
           ok: true,
-          why: 'Unsigned arithmetic is modulo 2^32. Keep the untrusted value alone on one side: len <= SLOT_SIZE - HDR_LEN - SIG_LEN.',
+          why: 'Unsigned arithmetic is modulo 2^32, so a sum that goes past the top starts again from zero. The fix is to keep the untrusted value alone on one side: len <= SLOT_SIZE - HDR_LEN - SIG_LEN.',
         },
         {
           t: '<= should be <, otherwise it is correct',
-          why: 'An image that exactly fills the slot is legitimate. The comparison operator is not the flaw.',
+          why: `An image that exactly fills the slot is legitimate, so <= is right. The comparison operator isn't the flaw.`,
         },
         {
           t: 'uint32_t is too small to hold HDR_LEN + SLOT_SIZE for a large flash',
-          why: "32 bits address 4 GiB, far more than a microcontroller slot. The type's range is sufficient; the arithmetic on it is the issue.",
+          why: "32 bits address 4 GiB, which is far more than a microcontroller slot. The type's range is big enough. The problem is in the arithmetic done on it.",
         },
       ],
     },
@@ -822,15 +833,15 @@ In this case updates are delivered by a phone app over BLE, and the adversary co
         {
           t: 'The watchdog resets it; the bootloader sees the slot still on trial and boots the previous one',
           ok: true,
-          why: 'The trial state persists across the reset precisely so that "did not confirm" is detectable without knowing why.',
+          why: 'The trial state survives the reset for exactly this purpose. The bootloader can see "did not confirm" without needing to know why.',
         },
         {
           t: 'The new image detects its own hang with a software timer and rolls itself back',
-          why: 'Code that is stuck cannot be relied on to run its own recovery. The decision belongs to the bootloader on the next boot.',
+          why: `You can't rely on stuck code to run its own recovery. The decision has to be made by something outside the image that hung.`,
         },
         {
           t: 'Nothing; a user must re-flash it',
-          why: 'This is the outcome of a single-slot design. Two slots and a trial state exist to avoid it.',
+          why: `That's what happens with a single-slot design. Two slots and a trial state exist to avoid it.`,
         },
       ],
     },
@@ -841,15 +852,15 @@ In this case updates are delivered by a phone app over BLE, and the adversary co
         {
           t: 'Flash can be changed after the download check',
           ok: true,
-          why: 'Download-time verification protects the channel. Boot-time verification protects the storage.',
+          why: 'The two checks protect different things. Verifying at download protects the channel the image came through. Verifying at boot protects the storage it has been sitting in since.',
         },
         {
           t: 'Signatures decay and must be refreshed',
-          why: 'A signature is a fixed value. Nothing about it changes with time.',
+          why: 'A signature is a fixed value, and nothing about it changes with time.',
         },
         {
           t: 'It does not need to; the download check is enough and the boot check only adds delay',
-          why: 'This assumes nothing can alter flash between the two moments, which is false for an adversary with physical access.',
+          why: `This assumes nothing can alter flash between the two moments. That's false for an adversary with physical access.`,
         },
       ],
     },
@@ -860,22 +871,32 @@ const debugAndMemory: Lesson = {
   id: 'sec-a-debug-memory-protection',
   title: 'Debug port protection and memory protection',
   minutes: 60,
-  summary: 'Closing the doors that bypass everything else, and limiting what a bug in running firmware can reach.',
+  summary:
+    'How to close the doors that bypass every other mechanism, and how to limit what a bug in running firmware can reach.',
   skills: ['sec-a-debug-lock', 'sec-a-secure-c'],
   blocks: [
     `## Why debug access and memory protection matter
 
-Secure boot, encrypted flash and signed updates all assume that the only way to interact with the chip is through the firmware. The debug port is a second way, and by design it has more authority than the firmware does: it can read and write any memory, set the program counter and single-step past any check. The ROM's serial download mode is a third way. Until these are closed, the other mechanisms protect very little. For example, on a lock that has all three mechanisms and an open debug port, a probe connected to the four pads next to the microcontroller can halt the CPU and read the pairing key out of RAM.
+The last three lessons gave you secure boot, encrypted flash and signed updates. All three share an assumption: that the only way to interact with the chip is through the firmware.
+
+That assumption is false on most chips as they leave the factory. The debug port is a second way in, and by design it has more authority than the firmware does. It can read and write any memory, set the program counter and single-step past any check. The ROM's serial download mode is a third way.
+
+Until these are closed, the other mechanisms protect very little. For example, take a lock that has all three mechanisms and an open debug port. A probe connected to the four pads next to the microcontroller can halt the CPU and read the pairing key out of RAM.
 
 The second half of this lesson deals with a different gap. Once the doors are closed, the remaining way in is a bug in the firmware itself. Memory protection decides how far such a bug reaches.`,
 
-    `## Debug ports
+    `## Debug ports: what they are and how to close them
 
-**What it is.** JTAG and SWD connect an external probe to the debug logic inside the CPU. Through it a host can halt the core, read and write registers and memory, program flash and set breakpoints. This is what the debugging section of this course used, and during development it is indispensable.
+**What a debug port is.** JTAG and SWD are two interfaces that connect an external probe to the debug logic inside the CPU. Through that connection a host can halt the core, read and write registers and memory, program flash and set breakpoints. This is what you used in the debugging section of this course, and during development you can't do without it.
 
-**What an open port allows on a shipped unit.** Reading firmware and keys from flash and RAM; changing variables such as an "authenticated" flag; skipping a check by moving the program counter; reprogramming flash without going through the update mechanism.
+**What an open port allows on a shipped unit.** The same powers now belong to whoever holds the unit. They can:
 
-**The options for production**, from weakest to strongest:
+- read firmware and keys from flash and RAM;
+- change variables such as an "authenticated" flag;
+- skip a check by moving the program counter;
+- reprogram flash without going through the update mechanism.
+
+**The options for production.** Chips give you several ways to deal with this. Here they are from weakest to strongest:
 
 | Option | How it works | Trade-off |
 |---|---|---|
@@ -885,32 +906,48 @@ The second half of this lesson deals with a different gap. Once the doors are cl
 | Disabled in OTP or boot configuration, reversible only by mass erase | Access can be restored, but everything is erased first | Good default for many products: service is possible, secrets are not exposed |
 | Permanently disabled | An OTP bit removes the port for good | Strongest; no failure analysis ever, and no recovery from mistakes |
 
-**On the hardware in this course:**
+**On the hardware in this course.** Let's see which of those rows each chip family actually offers.
 
-- **ESP32 family** (ESP-IDF v6.1 security guide and eFuse tables). Both doors are closed by eFuses, and the names differ per chip, so read the result back with \`idf.py efuse-summary\`.
-  - *JTAG.* The guide states that the JTAG interface "stays disabled if any of the security features are enabled". The eFuse is \`JTAG_DISABLE\` on the original ESP32. Newer chips have \`DIS_PAD_JTAG\` for the pins and, where there is a built-in USB Serial/JTAG controller, \`DIS_USB_JTAG\` for that second path. Chips with the HMAC peripheral also have a *soft* disable (\`SOFT_DIS_JTAG\`) that can be re-enabled by presenting a secret key: that is the "authenticated debug" row of the table.
-  - *ROM download mode.* The build option \`CONFIG_SECURE_UART_ROM_DL_MODE\` chooses between leaving it enabled (the guide: "should not be enabled for production"), permanently disabling it (\`UART_DOWNLOAD_DIS\` on the ESP32, \`DIS_DOWNLOAD_MODE\` on newer chips; after that esptool and espefuse no longer work on the unit), and, on every chip except the original ESP32, switching permanently to **Secure Download Mode** (\`ENABLE_SECURITY_DOWNLOAD\`). Secure Download Mode keeps only a few commands: updating the SPI configuration, changing baud rate, a basic flash write, and \`get-security-info\`, which returns a summary of the enabled security features. It cannot read memory or run downloaded code.
-  - *Original ESP32 before chip revision v3.0.* The download-mode eFuse is valid only from v3.0, and the option above is not even offered for older revisions. On those chips the ROM loader cannot be switched off; flash encryption's download-mode eFuses limit what it can do instead. This is one more reason the security guides steer new designs to v3.0 or later.
-- **MSPM0L2228.** The NONMAIN boot configuration (BCR) in the SDK's \`boot_config.h\` exposes: debug access *enabled*, *enabled with password* or *disabled*; SWD port enable or disable; a TI failure-analysis enable; mass erase and factory reset each as *enabled*, *password* or *disabled*; BSL (bootstrap loader) invocation and mode settings; and static write protection of NONMAIN itself. The technical reference manual (SLAU847F, sections 1.4.2 and 1.4.3) gives the semantics. There are three SWD security levels: 0, no restrictions (the factory default); 1, custom, with debug, mass erase and factory reset each enabled, password-protected (128-bit passwords) or disabled; 2, the SW-DP fully disabled. The BSL uses UART or I2C, is enabled by default and always requires a 256-bit password. Static write protection stops application code and the BSL from modifying protected sectors, but an SWD mass erase or factory reset **overrides** it unless those commands are password-protected or disabled. Critical fields are matched as 16-bit patterns, so a single flipped bit falls to the most secure state.
+- **ESP32 family** (ESP-IDF v6.1 security guide and eFuse tables). Both doors are closed by eFuses. The names differ per chip, so read the result back with \`idf.py efuse-summary\`.
+  - *JTAG.* The guide states that the JTAG interface "stays disabled if any of the security features are enabled". The eFuse is \`JTAG_DISABLE\` on the original ESP32. Newer chips have \`DIS_PAD_JTAG\` for the pins and, where there is a built-in USB Serial/JTAG controller, \`DIS_USB_JTAG\` for that second path. Chips with the HMAC peripheral also have a *soft* disable (\`SOFT_DIS_JTAG\`) that can be re-enabled by presenting a secret key. That's the "authenticated debug" row of the table.
+  - *ROM download mode.* The build option \`CONFIG_SECURE_UART_ROM_DL_MODE\` gives you three choices. The first is leaving download mode enabled, which the guide says "should not be enabled for production". The second is permanently disabling it (\`UART_DOWNLOAD_DIS\` on the ESP32, \`DIS_DOWNLOAD_MODE\` on newer chips), after which esptool and espefuse no longer work on the unit. The third, on every chip except the original ESP32, is switching permanently to **Secure Download Mode** (\`ENABLE_SECURITY_DOWNLOAD\`). Secure Download Mode keeps only a few commands: updating the SPI configuration, changing baud rate, a basic flash write, and \`get-security-info\`, which returns a summary of the enabled security features. It cannot read memory or run downloaded code.
+  - *Original ESP32 before chip revision v3.0.* The download-mode eFuse is valid only from v3.0, and the option above isn't even offered for older revisions. On those chips the ROM loader can't be switched off. What you have instead is flash encryption's download-mode eFuses, which limit what the loader can do. This is one more reason the security guides steer new designs to v3.0 or later.
+- **MSPM0L2228.** This chip keeps its lockdown settings in the NONMAIN boot configuration (BCR). The SDK's \`boot_config.h\` exposes these settings:
+  - debug access *enabled*, *enabled with password* or *disabled*;
+  - SWD port enable or disable;
+  - a TI failure-analysis enable;
+  - mass erase and factory reset, each as *enabled*, *password* or *disabled*;
+  - BSL (bootstrap loader) invocation and mode settings;
+  - static write protection of NONMAIN itself.
+
+  The technical reference manual (SLAU847F, sections 1.4.2 and 1.4.3) gives the semantics. There are three SWD security levels. Level 0 is no restrictions, and it's the factory default. Level 1 is custom, with debug, mass erase and factory reset each enabled, password-protected (128-bit passwords) or disabled. Level 2 is the SW-DP fully disabled.
+
+  The BSL uses UART or I2C, is enabled by default and always requires a 256-bit password. Static write protection stops application code and the BSL from modifying protected sectors, but an SWD mass erase or factory reset **overrides** it unless those commands are password-protected or disabled. Critical fields are matched as 16-bit patterns, so a single flipped bit falls to the most secure state.
 - **MAX78000.** This course has not verified its debug-lock options: Analog Devices' datasheet and user guide could not be read when the facts were checked. See the device's security chapter in the user guide. What is verified, from MITRE's 2025 rules, is that the chip has a serial boot ROM interface, entered by holding the UART0 RX and SWDCLK pads low at power-up.`,
 
     {
       t: 'callout',
       kind: 'hw',
-      md: 'The MAX78000FTHR has an on-board debug adapter that appears as a DAPLink drive, and TI\'s LP-MSPM0L2228 LaunchPad has an XDS110 probe on board. On such a board the debugger is permanently attached. The 2026 eCTF board (the custom MSP-LITO-L2228) is different: it has no probe, and an external XDS110 is wired to its debug pins with jumpers, so anyone holding the board can do the same. Either way, "is debug locked?" is a question about the target chip\'s configuration, not about whether a header is fitted.',
+      md: `The MAX78000FTHR has an on-board debug adapter that appears as a DAPLink drive, and TI's LP-MSPM0L2228 LaunchPad has an XDS110 probe on board. On a board like that the debugger is permanently attached. The 2026 eCTF board (the custom MSP-LITO-L2228) is different. It has no probe, and an external XDS110 is wired to its debug pins with jumpers, so anyone holding the board can do the same. Either way, when you ask "is debug locked?", you're asking about the target chip's configuration. Whether a header is fitted doesn't answer it.`,
     },
 
     `## ROM download modes and factory bootloaders
 
-Most microcontrollers have code in ROM that can program flash over UART or USB when a pin is held at reset. On ESP32 chips this is the serial download mode entered through the boot strapping pin (GPIO0 on the original ESP32). On MSPM0 it is the BSL, which uses UART or I2C and always asks for a 256-bit password (TRM SLAU847F, section 1.4.3). It exists so that a blank chip can be programmed, and it is not part of your firmware, so nothing in your firmware guards it.
+The debug port was the second door. Now the third. Most microcontrollers have code in ROM that can program flash over UART or USB when a pin is held at reset.
 
-For production the ROM loader must be disabled, or restricted to a mode that cannot read memory or load arbitrary code, or protected by a password, using whatever the chip provides. Then the update mechanism from the previous lesson is the only way to change the firmware.`,
+On ESP32 chips this is the serial download mode, entered through the boot strapping pin (GPIO0 on the original ESP32). On MSPM0 it's the BSL, which uses UART or I2C and always asks for a 256-bit password (TRM SLAU847F, section 1.4.3).
+
+Why is it there at all? So that a blank chip can be programmed. And because it isn't part of your firmware, nothing in your firmware guards it.
+
+For production, the ROM loader must be dealt with in one of three ways, using whatever the chip provides: disabled, restricted to a mode that can't read memory or load arbitrary code, or protected by a password. Once that's done, the update mechanism from the previous lesson is the only way to change the firmware.`,
 
     `## Read-out protection
 
-Many microcontroller families offer a setting that controls what the debug port and factory bootloader may do with flash. The common shape is a small number of levels: fully open; flash not readable from outside, with mass erase as the only way to regain access; and permanently locked. Names, the number of levels, and whether the strongest is reversible vary by vendor. Read-out protection settings and debug-disable settings are sometimes one mechanism and sometimes two, so check both.
+Many microcontroller families offer a setting that controls what the debug port and factory bootloader may do with flash. This is called **read-out protection**.
 
-The general idea to carry between chips: **the route back to an open device must pass through erasing the secrets.**`,
+It usually comes as a small number of levels: fully open; flash not readable from outside, with mass erase as the only way to regain access; and permanently locked. The names, the number of levels, and whether the strongest is reversible all vary by vendor. Read-out protection settings and debug-disable settings are sometimes one mechanism and sometimes two, so check both.
+
+There's one general idea to carry between chips: **the route back to an open device must pass through erasing the secrets.**`,
 
     {
       t: 'predict',
@@ -919,33 +956,33 @@ The general idea to carry between chips: **the route back to an open device must
         {
           t: 'A probe can connect under reset and halt the core before main() runs',
           ok: true,
-          why: "Anything done by application code takes effect only after that code executes. Debug logic is usable from the reset state unless the chip's own boot configuration disables it.",
+          why: "Anything application code does takes effect only after that code has run. The debug logic is usable from the reset state unless the chip's own boot configuration disables it.",
         },
         {
           t: 'None: once the pins are reassigned as GPIO the probe has nothing left to talk to',
-          why: 'True only once the reassignment has executed. There is a window between reset and that statement.',
+          why: `That's true only once the reassignment has executed. There's a window between reset and that statement.`,
         },
         {
           t: 'The pins can be changed back by sending the right UART command',
-          why: 'There is no such general command. The weakness is about timing at reset, not about another interface.',
+          why: `There's no such general command. The weakness here is about timing at reset. It has nothing to do with another interface.`,
         },
       ],
       reveal:
-        'Lockdown has to live where it takes effect before any code runs: in OTP or boot configuration memory that the chip evaluates at reset.',
+        'Lockdown has to live somewhere it takes effect before any code runs. That means OTP or boot configuration memory that the chip evaluates at reset.',
     },
 
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Common mistake: locking the prototype you still need',
-      md: 'Someone tests the production lock sequence on the only board with the new sensor fitted, and the setting was the permanent one. Keep lockdown out of ordinary builds; make it a separate, deliberate provisioning step. Label locked boards. Practise on boards you can lose, and prefer the "mass erase to unlock" setting until the very last stage of validation.',
+      md: 'Here is how it goes wrong. Someone tests the production lock sequence on the only board with the new sensor fitted, and the setting was the permanent one. To avoid that, keep lockdown out of ordinary builds and make it a separate, deliberate provisioning step. Label locked boards. Practise on boards you can lose, and prefer the "mass erase to unlock" setting until the very last stage of validation.',
     },
 
     {
       t: 'callout',
       kind: 'decision',
       title: 'Design decision: permanent disable or erase-to-unlock',
-      md: '**Erase-to-unlock** keeps secrets safe (they are destroyed on unlock) and lets a unit be reprogrammed and reused, so mistakes in the factory are recoverable. Its limit: after the erase an adversary can load their own code onto genuine hardware, so it must be combined with secure boot if running foreign code on your hardware matters. **Permanent disable** removes that path and with it all failure analysis; a field return that will not boot can never be examined. **Authenticated debug** suits products where returns analysis is essential, at the cost of managing per-device unlock secrets. For the lock: erase-to-unlock plus secure boot during pilot production, and a recorded decision about whether to go permanent for volume.',
+      md: '**Erase-to-unlock** keeps secrets safe, because they are destroyed on unlock. It also lets a unit be reprogrammed and reused, so mistakes in the factory are recoverable. It has a limit: after the erase an adversary can load their own code onto genuine hardware. So if running foreign code on your hardware matters, you must combine it with secure boot. **Permanent disable** removes that path, and with it all failure analysis. A field return that will not boot can never be examined. **Authenticated debug** suits products where returns analysis is essential, and the cost is managing per-device unlock secrets. For the lock, I would choose erase-to-unlock plus secure boot during pilot production, and a recorded decision about whether to go permanent for volume.',
     },
 
     `## How you detect an open door

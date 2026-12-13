@@ -629,7 +629,7 @@ int main(void)
         },
         {
           lines: '18',
-          md: "Private state is `static`, which makes it invisible outside this file. Nothing else can set `s_busy`.",
+          md: 'Private state is `static`, which makes it invisible outside this file. Nothing else can set `s_busy`.',
         },
         {
           lines: '32',
@@ -645,7 +645,7 @@ int main(void)
         },
         {
           lines: '38-45',
-          md: "The wait has a budget. On timeout the driver counts the event, releases the guard and reports. Notice that every exit path clears `s_busy`. If you forget that on an error path, the driver is locked for ever.",
+          md: 'The wait has a budget. On timeout the driver counts the event, releases the guard and reports. Notice that every exit path clears `s_busy`. If you forget that on an error path, the driver is locked for ever.',
         },
         {
           lines: '47',
@@ -953,15 +953,15 @@ Then check your design against these questions:
         {
           t: 'The interrupted code may hold the mutex and cannot run to release it until the ISR returns',
           ok: true,
-          why: 'An ISR cannot block: the holder of the mutex is below it on the same CPU and will not progress, so the wait would never end. RTOSes forbid blocking calls in ISRs for this reason.',
+          why: "An ISR can't block. The code holding the mutex is below it on the same CPU and makes no progress until the ISR returns, so the wait would never end. RTOSes forbid blocking calls in ISRs for this reason.",
         },
         {
           t: 'Taking and releasing a mutex costs too many cycles for the microsecond budget of an interrupt handler',
-          why: 'The issue is not speed but deadlock: waiting in an ISR for a resource owned by interrupted code can never succeed.',
+          why: "Speed isn't the issue. Even an instant mutex operation would leave the real problem in place. Think about who might already hold the mutex.",
         },
         {
           t: 'ISRs run on a separate interrupt core, where the task-level mutex does not exist',
-          why: 'On a single-core MCU the ISR runs on the same CPU, which is exactly why it cannot wait for the code it interrupted.',
+          why: 'On a single-core MCU the ISR runs on the same CPU as the code it interrupted. There is no separate interrupt core.',
         },
       ],
     },
@@ -974,23 +974,25 @@ const arch: Lesson = {
   title: 'Modular firmware architecture',
   minutes: 60,
   summary:
-    'Layers and the direction dependencies may point, how to keep state out of global-variable soup, when a superloop is enough and when it is not, and firmware-wide policies for errors, assertions, logging and versions.',
+    "Layers and the direction dependencies may point, how you keep state out of global-variable soup, when a superloop is enough and when it isn't, and firmware-wide policies for errors, assertions, logging and versions.",
   skills: ['fw-architecture'],
   blocks: [
     `## What architecture is for
 
-**Architecture** is the set of rules that says which code may know about which other code. Its purpose shows in a project that has none. Such a project typically starts as one \`main.c\`, is 4000 lines six months later, and has properties like these:
+The easiest way to see what architecture is for is to look at a project that has none. Such a project typically starts as one \`main.c\`. Six months later it's 4000 lines, and it has properties like these:
 
 - \`extern\` declarations of the same forty globals are copied into nine files.
 - The display code sets \`uart_busy = 1\` to stop the logger printing during a refresh.
 - Nobody dares change the ADC code, because the motor code reads its internal buffer directly.
 - Some functions return −1 on error, some return 0, some return 1, and \`flash_write\` returns nothing.
 
-None of these is a bug. Together they mean every change risks breaking something unrelated, and no part can be tested on its own. Rules about dependencies prevent this.`,
+None of these is a bug. Together, though, they mean that every change risks breaking something unrelated, and that no part can be tested on its own.
+
+What's missing is a set of rules saying which code may know about which other code. That set of rules is the **architecture**, and rules about dependencies are what prevent the mess above.`,
 
     `## Layers and the dependency rule
 
-Firmware divides naturally into layers:`,
+The first rule comes from noticing that firmware divides naturally into layers. You've already built several of them in this section:`,
     {
       t: 'ascii',
       text: `  ┌───────────────────────────────────────────────────────────────┐
@@ -1009,25 +1011,33 @@ Firmware divides naturally into layers:`,
   └───────────────────────────────────────────────────────────────┘
         ▲ calls go DOWN.  Nothing calls UP: lower layers reach upward only
           through callbacks or events that the upper layer registered.`,
-      caption: 'Layers of a firmware project, with the files of examples/firmware-eng mapped onto them.',
+      caption:
+        'The layers of a firmware project. The right-hand column maps the files of examples/firmware-eng onto them.',
     },
     `**The dependency rule:** a file may \`#include\` headers from its own layer and from layers *below* it. Never from above.
 
-Why it matters:
+Here's why that one rule is worth enforcing:
 
 - A lower layer that knows nothing about the application can be reused in the next product and tested alone.
-- A change in the application cannot break a driver, because the driver does not contain a single name from the application.
+- A change in the application can't break a driver, because the driver doesn't contain a single name from the application.
 - You can check the rule mechanically: \`grep '#include "app' src/drivers/\` should print nothing.
 
-**Data still has to flow upward.** A UART driver has to tell someone a byte arrived. It must not call \`app_handle_byte()\` by name. Either the upper layer *polls* (\`hal_uart_read\` returns a byte or false), or the upper layer *registers a callback* at init (\`uart_set_rx_handler(my_fn)\`). In both cases the driver only knows a function-pointer type, not who is behind it.`,
+**Data still has to flow upward.** A UART driver has to tell someone that a byte arrived, and it must not call \`app_handle_byte()\` by name. So how does the byte get up there? There are two ways:
+
+- The upper layer *polls*: \`hal_uart_read\` returns a byte or false.
+- The upper layer *registers a callback* at init: \`uart_set_rx_handler(my_fn)\`.
+
+In both cases the driver only knows a function-pointer type. It doesn't know who is behind it.`,
 
     `## Avoiding global-variable soup
 
-A global variable is an interface with no rules: any line in the program may read or write it at any time. Three steps out, in order of preference:
+The dependency rule covers \`#include\`. The other way modules get tangled is through shared data.
 
-**1. Make it \`static\` in one \`.c\` file.** State belongs to a module. Other modules get functions, not variables.
+A global variable is an interface with no rules: any line in the program may read or write it at any time. There are three steps out of that, in order of preference:
 
-**2. Expose behaviour, not data.** Instead of \`extern uint32_t rx_dropped;\` offer \`uint32_t app_rx_dropped(void);\`. Readers cannot corrupt it, and you can later change how it is stored.
+**1. Make it \`static\` in one \`.c\` file.** State belongs to a module. Other modules get functions and never the variables themselves.
+
+**2. Expose behaviour, not data.** In place of \`extern uint32_t rx_dropped;\`, offer \`uint32_t app_rx_dropped(void);\`. Readers can't corrupt it, and you can change how it's stored later.
 
 **3. Put a module's state in a context struct** when there can be more than one instance (two UARTs, three sensors, or a unit test that wants a fresh one):`,
     {
@@ -1035,7 +1045,7 @@ A global variable is an interface with no rules: any line in the program may rea
       lang: 'c',
       status: 'host-tested',
       caption:
-        'examples/firmware-eng/src/app.c (excerpt): module state is file-local; outputs are derived from state in one place.',
+        "examples/firmware-eng/src/app.c (excerpt). The module's state is file-local, and the outputs are derived from that state in one place.",
       code: C`/* All module state is file-local. Other modules reach it only through app.h. */
 static uint8_t   s_rx_storage[APP_RX_FIFO_SIZE];
 static ringbuf_t s_rx;
@@ -1063,29 +1073,36 @@ void app_poll(void)
       explain: [
         {
           lines: '2-5',
-          md: '`static` at file scope gives internal linkage: these names do not exist for the linker outside `app.o`. The `nm` output in the next lesson shows them with a lower-case `b`.',
+          md: "`static` at file scope gives these names **internal linkage**, which means that for the linker they don't exist outside `app.o`. The `nm` output in the next lesson shows them with a lower-case `b`.",
         },
         {
           lines: '3-5',
-          md: 'The services (`ringbuf_t`, `line_rx_t`, `lock_t`) are context structs: the service code has no state of its own, so the tests can create as many as they like.',
+          md: 'The services (`ringbuf_t`, `line_rx_t`, `lock_t`) are context structs. The service code has no state of its own, so the tests can create as many instances as they like.',
         },
         {
           lines: '13',
-          md: 'The portable pump: on a port with an RX interrupt, the ISR calls `app_on_rx_byte` and `hal_uart_read` simply returns false.',
+          md: 'This loop is what makes the code portable across ports. On a port with an RX interrupt, the ISR calls `app_on_rx_byte`, and `hal_uart_read` returns false so the loop does nothing.',
         },
-        { lines: '21-23', md: 'The only two lines in the application that drive outputs.' },
+        {
+          lines: '21-23',
+          md: 'These are the only two lines in the application that drive outputs.',
+        },
       ],
     },
     {
       t: 'callout',
       kind: 'mistake',
       title: 'The "utils.h" that includes everything',
-      md: `A header such as \`common.h\` or \`globals.h\` that every file includes and that declares every shared variable. It removes the compile errors that would have told you about bad dependencies, makes every file depend on every other, and forces a full rebuild on any change. Each module gets its own header containing only what its *users* need.`,
+      md: `The mistake is a header such as \`common.h\` or \`globals.h\` that every file includes and that declares every shared variable.
+
+It does three kinds of damage. It removes the compile errors that would have told you about bad dependencies. It makes every file depend on every other. And it forces a full rebuild on any change.
+
+The fix is for each module to get its own header, containing only what its *users* need.`,
     },
 
-    `### Configuration
+    `### Where configuration values live
 
-Values that differ between products, boards or builds should be found in one place, not sprinkled as literals:
+Some values differ between products, boards or builds. You should be able to find each of them in one place, and they shouldn't be sprinkled through the code as literals. Where that place is depends on how often the value changes:
 
 | Kind | Mechanism | Example |
 |---|---|---|
@@ -1094,26 +1111,36 @@ Values that differ between products, boards or builds should be found in one pla
 | Per device (changes in the field) | A versioned, checksummed struct in non-volatile storage | calibration, user PIN |
 | Large, structured options | The SDK's configuration system | ESP-IDF's Kconfig (\`sdkconfig\`), TI's SysConfig |
 
-Check configuration at compile time where you can. C11 has \`_Static_assert\`:
+Check configuration at compile time wherever you can. C11 has \`_Static_assert\` for this. Here it enforces the power-of-two size that the ring buffer's mask depends on:
 
 \`\`\`c
 _Static_assert((APP_RX_FIFO_SIZE & (APP_RX_FIFO_SIZE - 1u)) == 0, "FIFO size must be a power of two");
 \`\`\`
 
-A wrong value then fails the build instead of the product.`,
+A wrong value then fails the build, which is far better than failing in the product.`,
 
     `## Superloop or RTOS?
 
-The **superloop** is \`for (;;) { poll_a(); poll_b(); poll_c(); }\` with interrupts doing the time-critical capture. An **RTOS** gives each activity its own task and stack and switches between them pre-emptively.`,
+The modules need something to call them, and there are two common structures for that.
+
+The **superloop** is \`for (;;) { poll_a(); poll_b(); poll_c(); }\`, with interrupts doing the time-critical capture. An **RTOS** gives each activity its own task and its own stack, and switches between them pre-emptively.`,
     {
       t: 'callout',
       kind: 'decision',
       title: 'How to choose',
-      md: `Stay with a **superloop** while all of these hold: every \`poll\` function is non-blocking; the worst-case time for one full pass is shorter than your tightest *main-loop* deadline (interrupts cover the microsecond-level ones); and the number of activities is small enough to reason about. It needs no kernel, one stack, and its timing is easy to measure: the worst loop time.
+      md: `Stay with a **superloop** while all three of these hold:
 
-Move to an **RTOS** when: activities have very different deadlines (a 1 ms control loop next to a 200 ms flash write); you need blocking-style code for a complex protocol stack; or the vendor's middleware requires it. ESP-IDF applications always run on FreeRTOS: \`app_main\` is itself a task. The price is one stack per task (each needs its own budget from the stack lesson), shared-data hazards between tasks, and new failure modes such as priority inversion and deadlock, which the RTOS section covers.
+- every \`poll\` function is non-blocking;
+- the worst-case time for one full pass is shorter than your tightest *main-loop* deadline (interrupts cover the microsecond-level ones);
+- the number of activities is small enough to reason about.
 
-The modules in this section work in both: \`app_poll()\` is called from a superloop on Bench-MCU and from a FreeRTOS task on ESP32.`,
+A superloop needs no kernel and only one stack. Its timing is also easy to measure, because the one number you need is the worst loop time.
+
+Move to an **RTOS** when activities have very different deadlines (a 1 ms control loop next to a 200 ms flash write), when you need blocking-style code for a complex protocol stack, or when the vendor's middleware requires it. ESP-IDF applications always run on FreeRTOS: \`app_main\` is itself a task.
+
+An RTOS has a price. You pay one stack per task (each needs its own budget, as in the stack lesson), you get shared-data hazards between tasks, and you take on new failure modes such as priority inversion and deadlock. The RTOS section covers those.
+
+The modules in this section work in both. \`app_poll()\` is called from a superloop on Bench-MCU and from a FreeRTOS task on ESP32.`,
     },
     {
       t: 'predict',
@@ -1122,38 +1149,43 @@ The modules in this section work in both: \`app_poll()\` is called from a superl
         {
           t: 'About 290 bytes arrive during the 25 ms and all but one are lost to overrun',
           ok: true,
-          why: '11 520 bytes/s × 0.025 s = 288 bytes. With no interrupt and a one-byte receiver, each new byte overwrites the unread one.',
+          why: 'Work out the arrivals: 11 520 bytes/s × 0.025 s = 288 bytes. With no interrupt and a one-byte receiver, each new byte overwrites the one that was never read.',
         },
         {
           t: 'Nothing is lost: the bytes wait in the UART until the loop comes round to read them',
-          why: 'There is nowhere for them to wait. Without an interrupt-fed FIFO the hardware keeps only the most recent byte.',
+          why: 'They have nowhere to wait. Without an interrupt-fed FIFO, the hardware keeps only the most recent byte.',
         },
         {
           t: 'The UART slows the sender down automatically until the loop is reading again',
-          why: 'Only if hardware flow control (RTS/CTS) is wired and enabled, which was not stated. A plain three-wire UART has no back-pressure.',
+          why: "That only happens if hardware flow control (RTS/CTS) is wired and enabled, and the question didn't say so. A plain three-wire UART has no back-pressure.",
         },
       ],
-      reveal:
-        'This is "missed events in a superloop". The cure is one of: capture in an interrupt into a ring buffer sized for the 25 ms (the first lesson\'s calculation: 512 bytes); split the slow operation into steps that each take well under a byte time times the hardware FIFO depth; or move the slow work to a lower-priority RTOS task.',
+      reveal: `This is the problem called "missed events in a superloop". You can cure it in one of three ways:
+
+- Capture in an interrupt into a ring buffer sized for the 25 ms. The first lesson's calculation gives 512 bytes.
+- Split the slow operation into steps that each take well under a byte time times the hardware FIFO depth.
+- Move the slow work to a lower-priority RTOS task.`,
     },
 
     `## An error-handling strategy
 
-Decide once, for the whole firmware, and write it down:
+Remember the project where some functions returned −1 on error, some 0 and some 1. The cure is to decide once, for the whole firmware, how errors are handled, and to write it down. A workable strategy has four parts.
 
-**Expected failures are return values.** A sensor does not answer, a packet has a bad CRC, a command is malformed. These *will* happen in normal operation. Functions return a status; callers check it and decide: retry, report, fall back, or pass it up.
+**Expected failures are return values.** A sensor doesn't answer, a packet has a bad CRC, a command is malformed. These *will* happen in normal operation. Functions return a status. Callers check it and decide what to do: retry, report, fall back, or pass it up.
 
-**Programming errors are assertions.** A NULL pointer where the contract forbids one, an index that the caller guaranteed to be in range, a state that cannot occur. These mean the code is wrong. An assertion stops immediately, close to the cause, with a file and line.
+**Programming errors are assertions.** A NULL pointer where the contract forbids one, an index that the caller guaranteed to be in range, a state that can't occur. These mean the code is wrong. An **assertion** is a check that stops the program immediately when its condition is false, close to the cause, with a file and line.
 
 **Never use an assertion on outside input.** If an attacker can trigger an assert, they have a reset button. Outside input gets validated and rejected with an error code.
 
-**Define the safe state.** When something unrecoverable happens (assertion, hard fault, stack overflow hook), what do the outputs do? For a lock: latch closed. For a heater: off. Then record why (a reset-reason code in a no-init RAM section or a flash log) and reset or halt.`,
+**Define the safe state.** When something unrecoverable happens (an assertion, a hard fault, the stack overflow hook), what do the outputs do? For a lock: latch closed. For a heater: off. Then record why it happened (a reset-reason code in a no-init RAM section, or a flash log) and reset or halt.
+
+The program below shows the first two parts side by side, along with compile-time log levels:`,
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
       caption:
-        "Compile-time log levels, a firmware assert, and the distinction between a caller's bad input and an internal bug. Output shown below.",
+        "Compile-time log levels, a firmware assert, and the difference between a caller's bad input and an internal bug. Its output is shown below.",
       code: C`#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1221,24 +1253,27 @@ int main(void)
       explain: [
         {
           lines: '11-13',
-          md: 'The level is chosen per build. `-DLOG_LEVEL=LOG_ERROR` on the compiler command line overrides the default.',
+          md: 'The level is chosen per build. Passing `-DLOG_LEVEL=LOG_ERROR` on the compiler command line overrides the default.',
         },
         {
           lines: '17-18',
-          md: "`(level) <= LOG_LEVEL` compares two constants, so the optimiser removes the whole statement for disabled levels. In this file, built with `-Os`, the object's text section was 234 bytes at `LOG_ERROR` and 497 bytes at `LOG_DEBUG`. The `do { } while (0)` makes the macro behave as one statement after an `if`.",
+          md: "`(level) <= LOG_LEVEL` compares two constants, so the optimiser removes the whole statement for disabled levels. You can see the effect in the size: in this file, built with `-Os`, the object's text section was 234 bytes at `LOG_ERROR` and 497 bytes at `LOG_DEBUG`. The `do { } while (0)` wrapper makes the macro behave as one statement after an `if`.",
         },
         {
           lines: '21-26',
-          md: 'On a target this handler would put outputs in their safe state, save file and line where they survive a reset, and reset. `__FILE__` strings cost flash; some projects log a numeric module ID instead.',
+          md: 'On a target, this handler would put the outputs in their safe state, save the file and line somewhere that survives a reset, and then reset. `__FILE__` strings cost flash, so some projects log a numeric module ID instead.',
         },
-        { lines: '34-38', md: 'An internal helper asserts its precondition. If this fires, the module has a bug.' },
+        {
+          lines: '34-38',
+          md: 'This is an internal helper, and it asserts its precondition. If the assertion fires, the module has a bug.',
+        },
         {
           lines: '41-51',
-          md: 'The public function validates and returns an error. A bad channel number from a command line is a normal event, logged at WARN.',
+          md: 'The public function validates its input and returns an error. A bad channel number from a command line is a normal event, so it is logged at WARN and nothing stops.',
         },
       ],
     },
-    `Built with the default level and run, it prints:
+    `When you build it with the default level and run it, it prints:
 
 \`\`\`
 [app] start
@@ -1248,23 +1283,31 @@ rc=-2
 ASSERT logassert.c:36
 \`\`\`
 
-and exits with status 3 from the assert handler.`,
+and then it exits with status 3 from the assert handler.
+
+Match the output to the code. The bad channel 9 produced a warning and \`rc=-2\`, and the program carried on. The call \`table_get(7)\` was an internal error, so it stopped the program at once. The \`LOG_DEBUG\` line never appears, because the default level is \`LOG_INFO\`.`,
     {
       t: 'callout',
       kind: 'security',
       title: 'Logging and secrets',
-      md: `Debug logs are a classic leak: a log line that prints a received packet prints the PIN inside it, and a UART console left enabled in a release build hands that to anyone with a serial adapter. Decide per level what may be printed, compile \`LOG_DEBUG\` out of release images, and never log keys, PINs or raw authentication data at any level. The course's \`vuln-device\` simulations include devices that fail in exactly this way so you can see it from the attacker's side.`,
+      md: `Debug logs are a classic leak. A log line that prints a received packet also prints the PIN inside it. And a UART console left enabled in a release build hands that to anyone with a serial adapter.
+
+So decide, level by level, what may be printed. Compile \`LOG_DEBUG\` out of release images. Never log keys, PINs or raw authentication data at any level.
+
+The course's \`vuln-device\` simulations include devices that fail in exactly this way, so you can see it from the attacker's side.`,
     },
 
     `## Versioning the firmware image
 
-Once more than one device exists you must be able to answer: *exactly which build is running on this unit?* Put the answer in the image:
+Once more than one device exists, you must be able to answer one question: *exactly which build is running on this unit?* Put the answer in the image itself:
 
 - A **semantic version** (\`MAJOR.MINOR.PATCH\`) that humans assign.
-- The **source revision** (a git commit hash) injected by the build system, so the version can never lie about what was compiled.
-- Ideally not the build date: it makes two builds of the same source differ (the reproducible-builds lesson explains why that matters).
+- The **source revision** (a git commit hash), injected by the build system so the version can never lie about what was compiled.
+- Ideally not the build date. It makes two builds of the same source differ, and the reproducible-builds lesson explains why that matters.
 
-An updater or bootloader also needs a machine-readable **image header** at a fixed position: magic number, version, length, integrity check. Field order matters because the struct's in-memory layout *is* the file format. Explore that here, then write the validator.`,
+An updater or bootloader needs more than that. It needs a machine-readable **image header** at a fixed position: magic number, version, length, integrity check.
+
+The order of the fields matters, because the struct's in-memory layout *is* the file format. Explore that here, then write the validator.`,
     {
       t: 'widget',
       name: 'struct-layout',
@@ -1278,17 +1321,24 @@ An updater or bootloader also needs a machine-readable **image header** at a fix
 };`,
       },
       caption:
-        'The image header packs into 16 bytes with no padding. Try moving a uint16_t between two uint32_t fields and watch padding appear.',
+        'The image header packs into 16 bytes with no padding. Try moving a uint16_t so that it sits between two uint32_t fields, and watch padding appear.',
     },
     { t: 'widget', name: 'c-lab', props: clImageHeader },
 
-    `## Harder application
+    `## A harder case: breaking a 4000-line main.c into modules
 
-The starting point is a 4000-line \`main.c\` for a battery-powered sensor node. It reads a sensor over I2C every 10 s, keeps a rolling average, sends readings over a radio module on UART, blinks a status LED, and accepts configuration commands over the same UART.
+Your starting point is a 4000-line \`main.c\` for a battery-powered sensor node. It reads a sensor over I2C every 10 s, keeps a rolling average, sends readings over a radio module on UART, blinks a status LED, and accepts configuration commands over the same UART.
 
-Propose a module breakdown. For each module give: its layer, its public functions (names only), what state it owns, and which other modules it may include. Then answer: which modules can be unit-tested on the host unchanged? What is the smallest HAL that supports them? Where does the conversion from raw sensor counts to physical units happen, and where is the decision "the battery is low, stop transmitting" made?
+Propose a module breakdown. For each module give its layer, its public functions (names only), the state it owns, and which other modules it may include.
 
-A sound answer has the averaging filter, command parser and transmit policy as hardware-free services, a sensor driver taking a bus object, and an application that owns the policy decisions. If your design has the sensor driver deciding when to transmit, the dependency arrow is pointing up.`,
+Then answer these questions:
+
+- Which modules can be unit-tested on the host unchanged?
+- What is the smallest HAL that supports them?
+- Where does the conversion from raw sensor counts to physical units happen?
+- Where is the decision "the battery is low, stop transmitting" made?
+
+A sound answer has the averaging filter, the command parser and the transmit policy as hardware-free services, a sensor driver that takes a bus object, and an application that owns the policy decisions. If your design has the sensor driver deciding when to transmit, the dependency arrow is pointing up.`,
     {
       t: 'refs',
       items: [
@@ -1317,15 +1367,15 @@ A sound answer has the averaging filter, command parser and transmit policy as h
         {
           t: 'A lower layer now depends on the application and cannot be reused or tested without it',
           ok: true,
-          why: 'The dependency arrow points upward. The same effect is achieved without it by having the application register a callback or poll the driver.',
+          why: 'The dependency arrow points upward. You can get the same effect without it: have the application register a callback, or have it poll the driver.',
         },
         {
           t: 'An ISR is not allowed to call any function defined in another source file',
-          why: "They may call functions (short, non-blocking ones). The issue is which layer the function's name belongs to.",
+          why: "An ISR may call functions, as long as they're short and non-blocking. Which file a function lives in doesn't matter to the ISR.",
         },
         {
           t: "Every header a driver includes adds that module's declarations to the driver's RAM footprint",
-          why: 'A header of declarations adds nothing to RAM. The cost is coupling, not memory.',
+          why: 'A header of declarations adds nothing to RAM. The objection has nothing to do with memory.',
         },
       ],
     },
@@ -1336,19 +1386,19 @@ A sound answer has the averaging filter, command parser and transmit policy as h
         {
           t: 'Checking an index that callers inside the module must keep in range',
           ok: true,
-          why: 'A violated internal precondition is a programming error; stopping at once with file and line is the fastest route to the bug.',
+          why: 'A violated internal precondition is a programming error. Stopping at once, with a file and line, is the fastest route to the bug.',
         },
         {
           t: 'Checking that a length byte received over UART is within the buffer size',
-          why: 'Received data is outside input and will be wrong sometimes, by accident or on purpose. If that trips an assert, anyone on the wire can reset the device at will.',
+          why: 'Received data is outside input, and it will be wrong sometimes, by accident or on purpose. If that trips an assert, anyone on the wire can reset the device at will.',
         },
         {
           t: 'Checking whether an I2C sensor acknowledged its address',
-          why: 'A missing acknowledgement is an expected run-time failure of the environment, to be reported with a status code and handled.',
+          why: 'A missing acknowledgement is a run-time failure of the environment, and you should expect it. Report it with a status code and handle it.',
         },
         {
           t: 'Checking that the user typed the correct PIN',
-          why: 'A wrong PIN is ordinary input the product must handle as part of its normal behaviour.',
+          why: 'A wrong PIN is ordinary input. Handling it is part of what the product normally does.',
         },
       ],
     },
@@ -1359,15 +1409,15 @@ A sound answer has the averaging filter, command parser and transmit policy as h
         {
           t: 'The code and its strings are absent from the image, so there is nothing to dump or re-enable',
           ok: true,
-          why: 'Strings in the image reveal internals to anyone who dumps it, and a run-time switch is one corrupted variable away from turning the leak back on.',
+          why: 'Strings in the image reveal internals to anyone who dumps it. And a run-time switch is one corrupted variable away from turning the leak back on.',
         },
         {
           t: 'A run-time check of the log level on every call is too slow for real-time firmware',
-          why: 'A single integer comparison is cheap. The reasons are image size and exposure, not speed.',
+          why: 'A single integer comparison is cheap, so speed is not the reason. Think about what stays in the image when logging is only switched off.',
         },
         {
           t: 'The C standard forbids `printf`-style logging once `NDEBUG` is defined',
-          why: 'The language says nothing about build configurations; this is an engineering policy.',
+          why: 'The language says nothing about build configurations. This is an engineering policy.',
         },
       ],
     },
@@ -1378,15 +1428,15 @@ A sound answer has the averaging filter, command parser and transmit policy as h
         {
           t: '`uint32_t b_packet_count(void);` in `b.h`; the counter is `static` in `b.c`',
           ok: true,
-          why: 'A gets read access only, B keeps the freedom to change the representation, and no other file can modify the counter.',
+          why: 'A gets read access only. B stays free to change how the counter is represented. And no other file can modify it.',
         },
         {
           t: '`extern uint32_t b_packet_count;` in `b.h`; the counter is a global in `b.c`',
-          why: 'Every file that includes the header can now write the counter as well as read it, and its type and atomicity are frozen as part of the interface.',
+          why: 'Every file that includes the header can now write the counter as well as read it. Its type and atomicity are also frozen as part of the interface.',
         },
         {
           t: 'Write `extern uint32_t packet_count;` at the top of `a.c`, so that no header is needed',
-          why: 'A private extern bypasses the header, so the compiler cannot check that the declaration matches the definition if either changes.',
+          why: "A private extern bypasses the header. If either the declaration or the definition changes, the compiler can't check that they still match.",
         },
       ],
     },
@@ -1397,15 +1447,15 @@ A sound answer has the averaging filter, command parser and transmit policy as h
         {
           t: 'RTOS: the 2 ms loop must pre-empt the 30 ms update, and the network code needs to block',
           ok: true,
-          why: 'Pre-emption lets the 2 ms loop interrupt the 30 ms update, and separate task stacks let blocking code wait without holding up anything else.',
+          why: 'Pre-emption lets the 2 ms loop interrupt the 30 ms update. Separate task stacks let blocking code wait without holding up anything else.',
         },
         {
           t: 'Superloop: its fixed calling order is more deterministic, which is exactly what a 2 ms loop needs',
-          why: "A superloop's worst-case latency is the sum of everything else in the loop, here at least 30 ms, which breaks the 2 ms requirement.",
+          why: "A superloop's worst-case latency is the sum of everything else in the loop. Here that's at least 30 ms, which breaks the 2 ms requirement.",
         },
         {
           t: 'RTOS: the scheduler makes every activity run faster than it would in a loop',
-          why: 'An RTOS adds context-switch overhead. It improves responsiveness of high-priority work, not raw speed.',
+          why: 'An RTOS adds context-switch overhead, so nothing runs faster. What it improves is how quickly high-priority work gets to run.',
         },
       ],
     },
@@ -1420,11 +1470,11 @@ A sound answer has the averaging filter, command parser and transmit policy as h
         },
         {
           t: '`memcpy` copies only the first member of a struct; the rest must be copied field by field',
-          why: 'It copies any object byte for byte, all members and the padding included, which is precisely how the gaps end up in flash.',
+          why: '`memcpy` copies any object byte for byte, every member included, along with whatever else lies between them.',
         },
         {
           t: 'On a little-endian CPU the fields are stored in reverse order, `version` first',
-          why: 'Endianness affects the byte order within each multi-byte field, not the order of the fields.',
+          why: 'Endianness affects the order of the bytes within each multi-byte field. The fields themselves stay in declaration order.',
         },
       ],
     },

@@ -1169,13 +1169,13 @@ drv_status_t uart_putc(uint8_t byte)
     txMain,
   tests: [{ name: 'every byte arrives, in order', uartTx: 'T=2A\r\n', stdout: 'failed=0\n' }],
   hints: [
-    'Set a bit without disturbing the others: `UART_CTRL |= UART_ENABLE;`',
-    'After each write to `UART_DATA`, `TX_READY` goes low for a few ticks. A write during that time is lost.',
+    'To set one bit without disturbing the others, use: `UART_CTRL |= UART_ENABLE;`',
+    'After each write to `UART_DATA`, `TX_READY` goes low for a few ticks. If you write during that time, the byte is lost.',
     'Use the same counted wait as in the timeout exercise, with the condition `(UART_STATUS & UART_TX_READY) == 0u`.',
   ],
-  explain: `A real UART has a shift register that takes ten bit-times to send a byte (about 87 µs at 115200 baud, during which a fast MCU executes thousands of instructions). Writing the data register while it is busy either overwrites the byte in flight or is ignored, depending on the chip. The status flag is the hardware's way of telling you when it is safe.
+  explain: `A real UART has a shift register that takes ten bit-times to send a byte. That's about 87 µs at 115200 baud, and a fast MCU executes thousands of instructions in that time. If you write the data register while it is busy, the write either overwrites the byte in flight or is ignored, depending on the chip. The status flag is how the hardware tells you when it is safe.
 
-Note that the return value of the starter was a lie: it said \`DRV_OK\` for bytes that never left. A driver's status must describe what happened on the wire, not whether the function reached its last line.`,
+Notice also that the starter's return value was a lie: it said \`DRV_OK\` for bytes that never left. A driver's status must describe what happened on the wire. Reaching the last line of the function is not the same thing.`,
 };
 
 /* ------------------------------------------------------------------ 12. sensor driver on I2C HAL */
@@ -1313,14 +1313,16 @@ int tsense_read_millic(const i2c_bus_t *bus, uint8_t addr, int32_t *out)
     },
   ],
   hints: [
-    'A register read is one transaction: send 1 byte (the register number), then read N bytes. That is exactly what `write_read` offers.',
+    'A register read is one transaction: you send 1 byte (the register number), then read N bytes. That is exactly what `write_read` offers.',
     'Combine the bytes as `((uint16_t)rx[0] << 8) | rx[1]`, then cast to `int16_t` so that a set top bit becomes a negative number.',
-    'The low 4 bits are always zero, so dividing the signed 16-bit value by 16 gives the 12-bit count exactly, for negative values too.',
-    '62.5 m°C per count without floating point: `counts * 625 / 10`. Check: 0x198 = 408 counts → 25500.',
+    'The low 4 bits are always zero. So dividing the signed 16-bit value by 16 gives the 12-bit count exactly, and that holds for negative values too.',
+    'To get 62.5 m°C per count without floating point, use `counts * 625 / 10`. You can check it: 0x198 = 408 counts → 25500.',
   ],
-  explain: `Layering is what made this testable: the driver knows the *device's* protocol (which register, how many bytes, what the bits mean) and nothing about the *bus's* hardware. The fake bus knows nothing about temperature. Each can be replaced without touching the other.
+  explain: `Layering is what made this testable. The driver knows the *device's* protocol (which register, how many bytes, what the bits mean) and nothing about the *bus's* hardware. The fake bus knows nothing about temperature. You can replace either one without touching the other.
 
-Check the real part's datasheet before reusing any of this: the register layout here is modelled on the TMP102 family's 12-bit format but the ID register is invented for the exercise. Reading an identification register in \`init\` is a real and valuable habit, though: it turns "wrong part fitted", "wrong address" and "bus not working" into three different error codes instead of one mysterious wrong reading.`,
+Check the real part's datasheet before you reuse any of this. The register layout here is modelled on the TMP102 family's 12-bit format, but the ID register is invented for the exercise.
+
+Reading an identification register in \`init\` is a real habit, though, and a useful one. It turns "wrong part fitted", "wrong address" and "bus not working" into three different error codes, where you would otherwise get one mysterious wrong reading.`,
 };
 
 /* ------------------------------------------------------------------ 13. image header */
@@ -1415,13 +1417,19 @@ int image_check(const uint8_t *img, uint32_t avail, uint16_t min_major)
     },
   ],
   hints: [
-    'Declare a local `image_header_t h;` and `memcpy(&h, img, sizeof h);` after you know there are at least 16 bytes.',
-    'The obvious length check is `sizeof h + h.length > avail`. Work out `16 + 0xFFFFFFF8` in 32-bit arithmetic.',
-    'It wraps to 8, which is not greater than 20, so the check passes. Rearrange so the untrusted number stands alone: `h.length > avail - sizeof h`. The subtraction is safe because check 1 already guaranteed `avail >= sizeof h`.',
+    'Declare a local `image_header_t h;` and do `memcpy(&h, img, sizeof h);` once you know there are at least 16 bytes.',
+    'The length check you would write first is `sizeof h + h.length > avail`. Work out `16 + 0xFFFFFFF8` in 32-bit arithmetic and see what it gives.',
+    'It wraps to 8, which is not greater than 20, so the check passes. Rearrange it so the untrusted number stands alone: `h.length > avail - sizeof h`. The subtraction is safe because check 1 already guaranteed `avail >= sizeof h`.',
   ],
-  explain: `Three habits in one small function. **Order of checks**: nothing is read until you know it is there. **memcpy, not a cast**: on Cortex-M0+ and many other cores an unaligned 32-bit load faults, and in any case the cast is undefined behaviour. **No arithmetic on untrusted values before they are bounded**: add or multiply an attacker's number and it can wrap to something small and innocent.
+  explain: `This small function practises three habits:
 
-The header layout only works as a wire format because every member sits on its natural alignment with no padding, and because both ends are little-endian. Use the struct layout tool below to see what happens when you reorder the fields. Real update formats also authenticate the image (a signature or MAC over header and payload): a CRC only detects accidents. The security section covers that.`,
+- **Order of checks.** You read nothing until you know it is there.
+- **memcpy, not a cast.** On Cortex-M0+ and many other cores an unaligned 32-bit load faults, and in any case the cast is undefined behaviour.
+- **No arithmetic on untrusted values before they are bounded.** If you add to or multiply an attacker's number, it can wrap to something small and innocent.
+
+The header layout only works as a wire format because every member sits on its natural alignment with no padding, and because both ends are little-endian. Use the struct layout tool below to see what happens when you reorder the fields.
+
+Real update formats also authenticate the image (a signature or MAC over header and payload), because a CRC only detects accidents. The security section covers that.`,
 };
 
 /* ------------------------------------------------------------------ 14. sanitizer finding */
@@ -1526,13 +1534,13 @@ static bool line_feed(console_t *con, uint8_t c)
     },
   ],
   hints: [
-    '`buf` has indices 0 to 23. With the check `len > LINE_CAP`, what is the largest `len` at which a byte is still stored?',
+    '`buf` has indices 0 to 23. With the check `len > LINE_CAP`, what is the largest `len` at which a byte still gets stored?',
     'It stores at index 24, which is `unlocked`. The check has to stop storing while there is still one byte left for `\\0`: `len >= LINE_CAP - 1u`.',
-    'Fixing the bound alone still prints a bogus line made of the tail of the long input. Use the `discarding` flag to skip everything up to the next `\\n`.',
+    'If you fix only the bound, the program still prints a bogus line made of the tail of the long input. Use the `discarding` flag to skip everything up to the next `\\n`.',
   ],
-  explain: `Without sanitizers this bug printed plausible output and exited with status 0 on the host: the stray byte landed in padding or in a variable nobody looked at. That is the normal behaviour of an out-of-bounds write, on a PC and on an MCU. It is not that the bug "does not happen"; it is that the damage is somewhere you are not looking.
+  explain: `Without sanitizers, this bug printed plausible output and exited with status 0 on the host. The stray byte landed in padding or in a variable nobody looked at. That is the normal behaviour of an out-of-bounds write, on a PC and on an MCU. The bug does happen every time. The damage is somewhere you aren't looking.
 
-ASan and UBSan cannot run on a 32 KiB microcontroller, but they can run on your host tests. Every module you can compile for the host gets this checking for free, which is one of the strongest arguments for keeping logic out of the hardware-dependent files.`,
+ASan and UBSan can't run on a 32 KiB microcontroller, but they can run on your host tests. Every module you can compile for the host gets this checking for free. That is one of the strongest arguments for keeping logic out of the hardware-dependent files.`,
 };
 
 /* ------------------------------------------------------------------ 15. regression tests drive a fix */
@@ -1616,13 +1624,13 @@ bool parse_u8(const char *s, uint8_t *out)
     puMain,
   tests: [{ name: 'all fourteen unit tests pass', stdout: '14 passed, 0 failed\n' }],
   hints: [
-    'Six tests fail, with two different causes. Start with `""`: how many times does the loop body run?',
-    '`300` becomes 44 because the running value is kept in a `uint8_t`: 300 mod 256 = 44. Accumulate in a wider type.',
-    'Compare against 255 after **every** digit, not once at the end. Otherwise a long enough string wraps the wider type too: that is what the last two failing tests are for.',
+    'Six tests fail, and there are two different causes. Start with `""`: how many times does the loop body run for it?',
+    '`300` becomes 44 because the running value is kept in a `uint8_t`, and 300 mod 256 = 44. Accumulate in a wider type.',
+    'Compare against 255 after **every** digit, and don\'t leave it to one check at the end. Otherwise a long enough string wraps the wider type too, which is what the last two failing tests are for.',
   ],
-  explain: `The tests that failed were all at **boundaries**: the empty input, the first value past the maximum, a value far past it. The ones that passed were the "normal" inputs a developer tries by hand. That is the pattern to learn from: for each input, test the smallest, the largest, one beyond each, and the malformed.
+  explain: `The tests that failed were all at **boundaries**: the empty input, the first value past the maximum, and a value far past it. The ones that passed were the "normal" inputs a developer tries by hand. So for each input, test the smallest value, the largest, one beyond each, and the malformed.
 
-When a bug like \`BRIGHT 300\` is found in the field, the first step is not to fix it. It is to write the test that fails because of it. Then the fix is finished when the test passes, and the bug cannot quietly return.`,
+Suppose a bug like \`BRIGHT 300\` is found in the field. Most people's instinct is to fix it straight away. Write the test that fails because of it first. Then you know the fix is finished when the test passes, and the bug can't come back unnoticed.`,
 };
 
 /* ------------------------------------------------------------------ 16. lab: port to Bench-MCU */
@@ -1920,15 +1928,19 @@ void hal_gpio_write(hal_pin_t pin, bool level)
     },
   ],
   hints: [
-    "Start with `hal_uart_read` and `hal_uart_write`: with those two alone the first test's UART output appears.",
-    '`hal_uart_write` is the same counted wait for `TX_READY` you wrote in the UART driver exercise.',
-    '`hal_gpio_write`: map the pin enum to its bit, then write that bit to `GPIO_SET` or `GPIO_CLR`. Writing to `GPIO_OUT` directly would also work but needs a read-modify-write.',
-    'Do not forget `GPIO_DIR` in `hal_init`: a pin that is not an output does not drive, whatever you write to the latch.',
-    '`hal_millis`: test bit 0 of `TIM_STATUS`. Only if it is set, write 1 to it (that clears it) and add one to `s_ms`. The timer needs `ENABLE` and `AUTO_RELOAD` in `TIM_CTRL`, or it expires once and never again.',
+    "Start with `hal_uart_read` and `hal_uart_write`. With those two alone, the first test's UART output appears.",
+    '`hal_uart_write` is the same counted wait for `TX_READY` that you wrote in the UART driver exercise.',
+    'For `hal_gpio_write`, map the pin enum to its bit, then write that bit to `GPIO_SET` or `GPIO_CLR`. Writing to `GPIO_OUT` directly would also work, but it needs a read-modify-write.',
+    'Remember `GPIO_DIR` in `hal_init`. A pin that is not an output does not drive, whatever you write to the latch.',
+    'For `hal_millis`, test bit 0 of `TIM_STATUS`. Only if it is set, write 1 to it (that clears it) and add one to `s_ms`. The timer needs `ENABLE` and `AUTO_RELOAD` in `TIM_CTRL`, or it expires once and never again.',
   ],
-  explain: `You wrote about twenty lines of register code and a complete, already-tested application came up on a new target. The portable part was never modified, so the host tests still describe its behaviour.
+  explain: `You wrote about twenty lines of register code, and a complete, already-tested application came up on a new target. The portable part was never modified, so the host tests still describe its behaviour.
 
-Two honest limitations of this port. \`hal_millis\` only notices one timer expiry per call, so if the main loop ever took longer than a millisecond between polls, time would run slow; a real port counts milliseconds in the timer interrupt. And reception is polled: at high baud rates a real port puts \`rb_put\` in the UART RX interrupt, which is precisely why the ring buffer has separate producer and consumer indices.`,
+This port has two limitations you should know about.
+
+First, \`hal_millis\` only notices one timer expiry per call. If the main loop ever took longer than a millisecond between polls, time would run slow. A real port counts milliseconds in the timer interrupt.
+
+Second, reception is polled. At high baud rates a real port puts \`rb_put\` in the UART RX interrupt, and that is why the ring buffer has separate producer and consumer indices.`,
 };
 
 export const ALL_CLABS = {

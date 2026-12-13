@@ -92,16 +92,18 @@ export default {
   title: 'Fault injection and glitching',
   minutes: 50,
   summary:
-    'A disturbance lasting nanoseconds can make a processor skip one instruction. Why that matters, which code is fragile, and how to write checks that fail closed.',
+    'A disturbance lasting nanoseconds can make a processor skip one instruction. We look at why that matters, which code is fragile, and how you write checks that fail closed.',
   skills: ['sec-b-fault-hardening'],
   blocks: [
-    `## What the weakness is
+    `## What the weakness is: one decision that one fault can flip
 
-**[[Fault injection]]** is the deliberate, brief disturbance of a device's operating conditions so that it computes something other than what its program says: an instruction is skipped or altered, a value read from memory is wrong, a register bit flips. The disturbance is commonly called a **[[Glitch]]**. The weakness on the designer's side (CWE-1247 for voltage and clock glitches, CWE-1319 for electromagnetic fault injection, CWE-1332 for instruction-skip handling) is a design in which **one** such fault, at one moment, turns "deny" into "allow".
+Every earlier lesson assumed the processor executes the code you wrote. Once someone has physical access to the device, that stops being a given. It becomes a parameter of the threat model.
 
-Every earlier lesson assumed the processor executes the code you wrote. With physical access, that assumption becomes a parameter of the threat model.
+Here's why. A processor only computes correctly while its operating conditions stay within limits. **[[Fault injection]]** is the deliberate, brief disturbance of those conditions, so that the device computes something other than what its program says: an instruction is skipped or altered, a value read from memory is wrong, a register bit flips. The disturbance is commonly called a **[[Glitch]]**.
 
-For example, a bootloader computes the hash of the application, verifies the signature, and executes this:
+You can't stop someone from disturbing a device they hold. So the weakness on the designer's side is a design in which **one** such fault, at one moment, turns "deny" into "allow". (The CWE entries are CWE-1247 for voltage and clock glitches, CWE-1319 for electromagnetic fault injection, and CWE-1332 for instruction-skip handling.)
+
+Let's look at an example. A bootloader computes the hash of the application, verifies the signature, and executes this:
 
 \`\`\`c
 if (verify_signature(image) != 0) {
@@ -110,32 +112,69 @@ if (verify_signature(image) != 0) {
 jump_to_application();
 \`\`\`
 
-The cryptography is correct, the key is in ROM, and no software input makes \`verify_signature\` return 0 for a modified image. The security of the product still rests on one conditional branch instruction being executed correctly, once, at a predictable time after reset. If that one instruction is skipped or misexecuted, the modified image runs.
+Everything you'd normally check about this is fine. The cryptography is correct, the key is in ROM, and no software input makes \`verify_signature\` return 0 for a modified image.
+
+Even so, the security of the product rests on one conditional branch instruction being executed correctly, once, at a predictable time after reset. If that one instruction is skipped or misexecuted, the modified image runs.
 
 ## How it arises
 
-Digital logic is built on timing and voltage margins. Recall from the architecture section that each clock edge captures the outputs of combinational logic into flip-flops, and that this works only if the signals have settled before the edge (setup time) and the supply holds the logic levels. A fault is what happens when those margins are violated for a moment:
+Why would a processor ever skip an instruction? Because digital logic is built on timing and voltage margins.
 
-- **Supply voltage.** A very short dip slows the logic so that the critical path has not settled at the next clock edge; a wrong value is latched. Too long or too deep, and the brown-out detector or power-on reset fires instead.
+Recall from the architecture section that each clock edge captures the outputs of combinational logic into flip-flops. That only works if two things hold: the signals have settled before the edge (the setup time), and the supply holds the logic levels. A fault is what happens when those margins are violated for a moment. There are four common ways to violate them:
+
+- **Supply voltage.** A very short dip slows the logic, so the critical path hasn't settled at the next clock edge and a wrong value is latched. If the dip is too long or too deep, the brown-out detector or power-on reset fires instead.
 - **Clock.** An extra or shortened clock pulse gives the logic less than a full period to settle, with the same effect.
-- **Electromagnetic pulse ([[EMFI]]).** A small coil near the package induces currents in the chip's internal wiring, disturbing a region of the die without any electrical connection to the board.
+- **Electromagnetic pulse ([[EMFI]]).** A small coil near the package induces currents in the chip's internal wiring. That disturbs a region of the die without any electrical connection to the board.
 - **Light.** On a chip whose package has been opened, a focused flash generates charge carriers in the silicon and can flip individual cells. This needs the most preparation and gives the most spatial precision.
 
-The common *fault models* a designer should assume: an instruction is **skipped** (effectively replaced by a no-op); a **loaded value is corrupted**, often to all zeros or all ones; a **comparison result or flag is wrong**; a loop **exits early**. You do not need to know which physical method produced the fault to design against these models.
+As a designer you don't work with the physics directly. You work with *fault models*: descriptions of what a fault does to the running program. These are the common ones you should assume:
 
-**Why timing matters to the adversary, and to your countermeasures:** the disturbance has to coincide with the vulnerable instruction. Code that runs at a fixed number of clock cycles after an observable event (reset release, a UART byte, a GPIO edge) can be targeted by trial and error over the delay and the pulse shape. Most attempts do nothing or reset the chip; the adversary needs only occasional success and can retry indefinitely unless something counts the attempts.
+- an instruction is **skipped** (effectively replaced by a no-op),
+- a **loaded value is corrupted**, often to all zeros or all ones,
+- a **comparison result or flag is wrong**,
+- a loop **exits early**.
+
+You don't need to know which physical method produced the fault to design against these models.
+
+**Why timing matters to the adversary, and to your countermeasures.** The disturbance has to coincide with the vulnerable instruction. So think about code that runs a fixed number of clock cycles after an observable event (reset release, a UART byte, a GPIO edge). That code can be targeted by trial and error over the delay and the pulse shape.
+
+Most attempts do nothing, or reset the chip. That doesn't protect you, because the adversary needs only occasional success and can retry indefinitely unless something counts the attempts.
 
 ## A vendor-acknowledged example
 
-Espressif's security advisory **AR2023-005** (CVE-2023-35818), "Security Advisory Concerning Bypassing Secure Boot and Flash Encryption Using EMFI", applies to ESP32 chip revisions v3.0 and v3.1. Per the advisory (V1.0, 11 July 2023), electromagnetic fault injection can steer the program counter into the ROM's UART download mode even with Secure Boot V2 and flash encryption in release mode; earlier revisions "were already vulnerable"; there is "no immediate mitigation"; and the ESP32-S2, ESP32-C3 and ESP32-S3 have countermeasures in ROM. Read the advisory itself for the vendor's recommendations.
+This isn't only a theoretical concern. Here is a case a chip vendor has published about its own parts.
 
-It has a history worth knowing accurately. Two 2019 advisories concern the original ESP32. **CVE-2019-15894**: fault injection can bypass the Secure Boot digest check at start-up and boot unverified code from flash; the mitigation was software that permanently enables flash encryption. **CVE-2019-17391**: a fault just after reset can defeat eFuse read protection and expose the flash-encryption and secure-boot keys, with no software mitigation for deployed parts. Espressif's advisory says the later ESP32-D0WD-V3 silicon "has checks in ROM which prevent this attack", and that revision added Secure Boot V2. Those statements are about *those two attacks*. They are not a statement that revision v3 resists fault injection: AR2023-005 is an EMFI attack on v3.0 and v3.1 with no mitigation. Never shorten this to "v3 fixes fault injection". The lesson for a designer is general: hardware security features on a general-purpose MCU are evaluated against a stated threat model, physical fault injection may be outside it, and the vendor's advisories page belongs in your design review inputs.
+Espressif's security advisory **AR2023-005** (CVE-2023-35818), "Security Advisory Concerning Bypassing Secure Boot and Flash Encryption Using EMFI", applies to ESP32 chip revisions v3.0 and v3.1. This is what the advisory (V1.0, 11 July 2023) says:
+
+- electromagnetic fault injection can steer the program counter into the ROM's UART download mode, even with Secure Boot V2 and flash encryption in release mode;
+- earlier revisions "were already vulnerable";
+- there is "no immediate mitigation";
+- the ESP32-S2, ESP32-C3 and ESP32-S3 have countermeasures in ROM.
+
+Read the advisory itself for the vendor's recommendations.
+
+This advisory has a history, and it's worth knowing accurately. Two 2019 advisories concern the original ESP32:
+
+- **CVE-2019-15894**: fault injection can bypass the Secure Boot digest check at start-up and boot unverified code from flash. The mitigation was software that permanently enables flash encryption.
+- **CVE-2019-17391**: a fault just after reset can defeat eFuse read protection and expose the flash-encryption and secure-boot keys, with no software mitigation for deployed parts.
+
+Espressif's advisory says the later ESP32-D0WD-V3 silicon "has checks in ROM which prevent this attack", and that revision added Secure Boot V2.
+
+Be careful about what those statements cover. They are about *those two attacks*. They are not a statement that revision v3 resists fault injection: AR2023-005 is an EMFI attack on v3.0 and v3.1 with no mitigation. Never shorten this to "v3 fixes fault injection".
+
+The lesson for you as a designer is general. Hardware security features on a general-purpose MCU are evaluated against a stated threat model, and physical fault injection may be outside it. So the vendor's advisories page belongs in your design review inputs.
 
 ## What an adversary gains
 
-Whatever the faulted decision was guarding: execution of an unsigned image, a debug port that should have stayed locked, a PIN check that returns success, a loop that copies more than it should, or a faulty cryptographic result from which key material can be derived by analysis. Conditions: physical possession of a unit, the ability to trigger the target operation repeatedly, a timing reference, and equipment whose cost ranges from modest (supply glitching) to substantial (laser). As with power analysis, the question for the threat model is not "is this difficult?" but "does someone with a bench and a week have a reason to do it to this product?"
+They gain whatever the faulted decision was guarding. That could be execution of an unsigned image, a debug port that should have stayed locked, a PIN check that returns success, a loop that copies more than it should, or a faulty cryptographic result from which key material can be derived by analysis.
+
+The conditions are physical possession of a unit, the ability to trigger the target operation repeatedly, a timing reference, and equipment whose cost ranges from modest (supply glitching) to substantial (laser).
+
+As with power analysis, "is this difficult?" is the wrong question for the threat model. The right one is "does someone with a bench and a week have a reason to do it to this product?"
 
 ## Which code patterns are fragile
+
+Now that you have the fault models, you can read code with them in mind. For each of these patterns, one fault is enough:
 
 | Pattern | Why one fault is enough |
 |---|---|
@@ -153,7 +192,7 @@ Whatever the faulted decision was guarding: execution of an unsigned image, a de
         {
           t: 'It helps, but only partly: a second fault can be aimed at a check that follows at a fixed distance',
           ok: true,
-          why: 'The probability of success falls roughly to the product of two single-fault probabilities, and the adversary must now produce two faults; randomising the gap between the checks removes the fixed second target.',
+          why: 'The adversary must now produce two faults, and the probability of success falls roughly to the product of the two single-fault probabilities. Randomising the gap between the checks then removes the fixed second target.',
         },
         {
           t: 'It makes the bypass impossible, because one glitch can only ever affect a single instruction',
@@ -161,15 +200,15 @@ Whatever the faulted decision was guarding: execution of an unsigned image, a de
         },
         {
           t: 'It does not help at all, because the compiler will merge the two checks',
-          why: 'The compiler may merge them, and that must be prevented and verified, but a redundant check that is present in the binary does raise the bar.',
+          why: 'The compiler may merge them, and you have to prevent that and verify it. But a redundant check that is present in the binary does raise the bar.',
         },
         {
           t: 'It exactly halves the probability of a bypass, because there are now two checks',
-          why: 'If one fault succeeds with probability p, two independent faults succeed with roughly p × p, which for small p is far less than half of p.',
+          why: 'If one fault succeeds with probability p, two independent faults succeed with roughly p × p. For small p that is far less than half of p.',
         },
       ],
       reveal:
-        'Compare the three runs below. Remember that every number in this simulation is invented to make the shape of the result visible.',
+        'Compare the three runs below. As you do, remember that every number in this simulation is invented to make the shape of the result visible.',
     },
     {
       t: 'callout',
@@ -177,7 +216,7 @@ Whatever the faulted decision was guarding: execution of an unsigned image, a de
       title: 'The numbers are invented',
       md:
         SCOPE +
-        `\n\nThe glitch simulation is a probability model. Its time offsets, widths, the size of the vulnerable window and every success rate were chosen for teaching and correspond to no real chip, clock speed or equipment. Its purpose is to show the *shape* of the problem (a narrow window, mostly failed attempts, and how defences change the statistics), not to provide parameters.`,
+        `\n\nThe glitch simulation is a probability model. Its time offsets, its widths, the size of the vulnerable window and every success rate were chosen for teaching. They correspond to no real chip, clock speed or equipment. The simulation is there to show you the *shape* of the problem (a narrow window, mostly failed attempts, and how defences change the statistics). It is not there to provide parameters.`,
     },
     widget(
       'glitch-sim',
@@ -194,65 +233,72 @@ Whatever the faulted decision was guarding: execution of an unsigned image, a de
       { defence: 'random-delay' },
       'Run 3, random delay before the check. What has happened to the window?',
     ),
-    `### Debrief
+    `### What the three runs showed
 
-- **Single check:** successes cluster in a narrow band of offsets and a middle range of widths; wide pulses cause resets. Most attempts fail, and that is no comfort, because attempts are free.
-- **Redundant check:** a fault that skips one check is now usually *caught* by the other. "Caught" is a new piece of information: the device has seen behaviour that never occurs in normal operation, and it can react.
-- **Random delay:** the vulnerable instruction no longer sits at a fixed offset, so there is no window to find in the model. On real hardware, jitter spreads the success probability thin instead of removing it, and an adversary may find another timing reference (for instance the power signature of the check itself). It is a multiplier on effort, to be combined with the others.
+- **Single check:** the successes cluster in a narrow band of offsets and a middle range of widths, and wide pulses cause resets. Most attempts fail. That's no comfort, because attempts are free.
+- **Redundant check:** a fault that skips one check is now usually *caught* by the other. "Caught" is a new piece of information. The device has seen behaviour that never occurs in normal operation, and it can react.
+- **Random delay:** the vulnerable instruction no longer sits at a fixed offset, so in the model there's no window to find. Real hardware is less kind. There, jitter spreads the success probability thin instead of removing it, and an adversary may find another timing reference (for instance the power signature of the check itself). Treat random delay as a multiplier on effort, to be combined with the other defences.
 
 ## How a team detects it
 
-**Review questions** for every security decision (boot verification, debug unlock, authentication result, lifecycle check, bounds check on a critical copy):
+The review here is a thought experiment you repeat for every security decision: boot verification, debug unlock, authentication result, lifecycle check, bounds check on a critical copy. For each one, ask these **review questions**:
 
 - If exactly one instruction in this function were skipped, which instruction gives the worst outcome? Does that outcome grant access?
 - What value does the result variable hold before the check? If the check never ran, would the code proceed?
 - What are the encodings of "pass" and "fail"? How many bit flips separate them?
 - Is the decision made once, or re-established at the point of use?
-- Does any path that detects an inconsistency simply return an error and allow an immediate retry?
+- Does any path that detects an inconsistency return an error and allow an immediate retry, and nothing more?
 - Look at the disassembly: is the redundancy still there?
 
-**Tools:** instruction-skip simulation in an emulator (replace each instruction of the function in turn with a no-op and record whether the protected action is reached) is practical for small, critical functions and can run in CI. Physical testing on your own boards with glitching equipment belongs with people trained to do it; for most teams the realistic inputs are review, emulator-based fault simulation, and the chip vendor's documentation and advisories.
+**Tools.** You can automate that thought experiment with instruction-skip simulation in an emulator: replace each instruction of the function in turn with a no-op, and record whether the protected action is reached. This is practical for small, critical functions, and it can run in CI.
+
+Physical testing on your own boards with glitching equipment belongs with people trained to do it. For most teams the realistic inputs are review, emulator-based fault simulation, and the chip vendor's documentation and advisories.
 
 ## The defences
 
-Software cannot prevent a fault. It can make sure that no *single* fault yields success, and that faults are noticed.
+Software can't prevent a fault. What it can do is make sure that no *single* fault yields success, and that faults are noticed. There are eight measures, and they work together:
 
-1. **Fail closed.** Initialise results to the failure value. Structure the code so that the protected action is inside the success branch, and falling through or skipping reaches the safe state.
+1. **Fail closed.** Initialise results to the failure value. Structure the code so that the protected action is inside the success branch, and so that falling through or skipping reaches the safe state.
 2. **Non-trivial constants.** Encode pass and fail as multi-bit values with a large Hamming distance, and compare for equality with the pass value. A zeroed or all-ones register is then a failure.
 3. **Redundant checks**, recomputed from the source data, with the comparison written differently the second time, and a final consistency test.
-4. **Random delay** between redundant operations and before critical decisions, from a hardware random source.
-5. **Loop completion checks**: confirm afterwards that the counter reached its bound.
-6. **React to detection.** A failed redundant check is evidence of an attack or a serious malfunction: erase session keys, increment a persistent counter, reset, and after a threshold refuse to operate.
-7. **Re-verify at the point of use**: check the authorisation again immediately before the privileged action, not only at the top of the function.
-8. **Hardware detectors** where the chip has them: brown-out and supply monitors, clock monitors, and on security-oriented parts dedicated glitch, EM or light sensors. Enable them and route their events to the same reaction. A [[Brown-out detector]] is designed for slow supply failures and may not respond to very short pulses; do not count it as the only detector.`,
+4. **Random delay** between redundant operations and before critical decisions, taken from a hardware random source.
+5. **Loop completion checks.** After the loop, confirm that the counter reached its bound.
+6. **React to detection.** A failed redundant check is evidence of an attack or a serious malfunction. Erase session keys, increment a persistent counter, reset, and after a threshold refuse to operate.
+7. **Re-verify at the point of use.** Check the authorisation again immediately before the privileged action, and not only at the top of the function.
+8. **Hardware detectors** where the chip has them: brown-out and supply monitors, clock monitors, and on security-oriented parts dedicated glitch, EM or light sensors. Enable them and route their events to the same reaction. One caution: a [[Brown-out detector]] is designed for slow supply failures and may not respond to very short pulses, so don't count it as the only detector.
+
+The code below combines several of these measures in one verification function.`,
     code(HARDENED, 'host-tested', {
       caption:
-        'A redundant, fail-closed verification pattern. Functionally tested on the host (pass, each single-byte mismatch, forced disagreement between the two computations). A host test cannot show fault resistance; check that both comparisons survive in the target disassembly.',
+        "A redundant, fail-closed verification pattern. It was functionally tested on the host (pass, each single-byte mismatch, and a forced disagreement between the two computations). A host test can't show fault resistance, so check that both comparisons survive in the target disassembly.",
       explain: [
         {
           lines: '6-7',
-          md: 'Each constant is the bitwise complement of the other, so 32 bit flips separate them; neither is a value a cleared or saturated register would hold.',
+          md: 'Each constant is the bitwise complement of the other, so 32 bit flips separate them. Neither is a value that a cleared or saturated register would hold.',
         },
         {
           lines: '19-20',
-          md: '`volatile` forces the compiler to perform every read and write of these variables, which stops it folding the loop or the repeated tests into one. It is a blunt tool: verify the result in the disassembly.',
+          md: '`volatile` forces the compiler to perform every read and write of these variables. That stops it folding the loop or the repeated tests into one. It is a blunt tool, so verify the result in the disassembly.',
         },
         {
           lines: '25-27',
-          md: 'If a fault ends the loop early, `i` is not `DIGEST_LEN` and the function fails. Without this, an early exit leaves `diff` at zero, which reads as "equal".',
+          md: 'If a fault ends the loop early, `i` isn\'t `DIGEST_LEN` and the function fails. Why is this needed? Without it, an early exit leaves `diff` at zero, and zero reads as "equal".',
         },
-        { lines: '34-35', md: 'Both results start as failure. Skipping either assignment leaves failure in place.' },
+        {
+          lines: '34-35',
+          md: 'Both results start as failure. If either assignment is skipped, failure stays in place.',
+        },
         {
           lines: '43',
-          md: 'The delay makes the distance in time between the first and second decision different on every boot.',
+          md: 'The delay makes the distance in time between the first decision and the second different on every boot.',
         },
         {
           lines: '45-50',
-          md: 'The digest is computed again and compared with the arguments in the other order. A mismatch here, after the first check passed, cannot happen in normal operation, so it is reported as a detected fault and not as an ordinary verification failure.',
+          md: "The digest is computed again and compared with the arguments in the other order. A mismatch here, after the first check passed, can't happen in normal operation. So it's reported as a detected fault and not as an ordinary verification failure.",
         },
         {
           lines: '51-54',
-          md: 'A final cross-check that both variables hold the identical pass constant, catching a corrupted value that slipped past one of the equality tests.',
+          md: 'A final cross-check that both variables hold the identical pass constant. It catches a corrupted value that slipped past one of the equality tests.',
         },
       ],
     }),
@@ -260,21 +306,31 @@ Software cannot prevent a fault. It can make sure that no *single* fault yields 
       t: 'callout',
       kind: 'mistake',
       title: 'Redundancy the compiler removed',
-      md: `Writing \`if (ok) { if (ok) { boot(); } }\` in C does not put two tests in the binary. The optimiser proves the second is redundant and deletes it; that is its job. Use \`volatile\`, recompute from source data, vary the form of the comparison, and then **read the disassembly** of the release build to confirm two loads, two compares and two branches. Repeat after every toolchain or optimisation change.`,
+      md: `Writing \`if (ok) { if (ok) { boot(); } }\` in C doesn't put two tests in the binary. The optimiser proves the second test is redundant and deletes it. That's its job.
+
+To make the redundancy survive, use \`volatile\`, recompute from source data, and vary the form of the comparison. Then **read the disassembly** of the release build to confirm two loads, two compares and two branches. Repeat after every toolchain or optimisation change.`,
     },
     {
       t: 'callout',
       kind: 'decision',
       title: 'How much hardening, and where?',
-      md: `These patterns cost code size, time and readability, and every hardened function needs its own review. Apply them to the few decisions that guard the product's assets (boot verification, debug and lifecycle state, authentication results, key-use authorisation, critical length checks) and write ordinary clear code elsewhere. If the threat model has no adversary with physical possession, fail-closed structure and non-trivial constants are still worth having because they are nearly free; redundant computation and random delays are for products, and competitions, where the board will be on someone's bench. If the asset justifies it, choose a microcontroller or secure element with documented fault countermeasures, and treat software hardening as the second layer.`,
+      md: `These patterns cost code size, time and readability, and every hardened function needs its own review. So don't apply them everywhere.
+
+Apply them to the few decisions that guard the product's assets: boot verification, debug and lifecycle state, authentication results, key-use authorisation, critical length checks. Write ordinary clear code elsewhere.
+
+How far you go depends on the threat model. If it has no adversary with physical possession, fail-closed structure and non-trivial constants are still worth having, because they are nearly free. Redundant computation and random delays are for products, and competitions, where the board will be on someone's bench.
+
+If the asset justifies it, choose a microcontroller or secure element with documented fault countermeasures, and treat software hardening as the second layer.`,
     },
     `## Verifying the defence
 
-- **Functional tests** (host): the hardened function returns pass only for the correct input and fail for every single-byte corruption; stubs that make the two computations disagree must reach the fault handler.
-- **Disassembly review** of the target build for each hardened function: both checks present, default-fail initialisation present, no fall-through from an error path into the protected action.
-- **Instruction-skip simulation**: for each instruction in the decision function, run with that instruction skipped and assert that the protected action is not reached. Record the result per instruction; any single skip that reaches it is a finding.
-- **Reaction test**: force the fault handler in a debug build and confirm keys are erased, the event is counted persistently, and the device resets to a safe state.
-- **Detector configuration**: read back the brown-out and monitor settings at start-up in production firmware and refuse to continue if they are not as required.
+Each of these checks covers something the others can't, so you need all of them:
+
+- **Functional tests** (host). The hardened function returns pass only for the correct input, and fail for every single-byte corruption. Stubs that make the two computations disagree must reach the fault handler.
+- **Disassembly review** of the target build for each hardened function. Confirm that both checks are present, that the default-fail initialisation is present, and that no error path falls through into the protected action.
+- **Instruction-skip simulation.** For each instruction in the decision function, run with that instruction skipped and assert that the protected action is not reached. Record the result per instruction. Any single skip that reaches it is a finding.
+- **Reaction test.** Force the fault handler in a debug build and confirm that keys are erased, the event is counted persistently, and the device resets to a safe state.
+- **Detector configuration.** Read back the brown-out and monitor settings at start-up in production firmware, and refuse to continue if they aren't as required.
 - State the limit honestly in the report: simulation covers the single-skip model you tested, not every physical fault.`,
     {
       t: 'exercise',
@@ -291,15 +347,17 @@ void boot_decide(void)
     jump_to_app();
 }`,
       hints: [
-        'Walk through the compiled shape: call, store result, compare with zero, conditional branch, call `halt_safe`, call `jump_to_app`. Skip each in turn.',
-        'What does `bad` contain if the call to `image_verify` is skipped, or its return value is corrupted to 0? What does C treat as "valid" here?',
-        'Put `jump_to_app()` inside the success branch, make success a specific multi-bit constant, default to failure, and test twice.',
+        'Think of the function in its compiled shape: call, store result, compare with zero, conditional branch, call `halt_safe`, call `jump_to_app`. Now skip each of those in turn and follow what happens.',
+        'What does `bad` contain if the call to `image_verify` is skipped, or if its return value is corrupted to 0? And which value does this C code treat as "valid"?',
+        'Put `jump_to_app()` inside the success branch, make success one specific multi-bit constant, default to failure, and test the result twice.',
       ],
       solution: `**Single skips that boot an unverified image**
 
-- Skip the conditional branch that guards the \`if\` body → depending on how the compiler laid out the code, execution continues into \`halt_safe()\` (harmless) or straight on to \`jump_to_app()\`. You do not control the layout, so assume the worse case.
-- Skip the call to \`halt_safe()\` → falls through to \`jump_to_app()\` (and if \`halt_safe\` ever returns, the same happens with no fault at all).
-- Skip the call to \`image_verify()\` → \`bad\` holds whatever was in the return register; zero means "valid".
+There are four. Take the compiled instructions one at a time:
+
+- Skip the conditional branch that guards the \`if\` body → depending on how the compiler laid out the code, execution continues into \`halt_safe()\` (harmless) or straight on to \`jump_to_app()\`. You don't control the layout, so assume the worse case.
+- Skip the call to \`halt_safe()\` → execution falls through to \`jump_to_app()\`. (And if \`halt_safe\` ever returns, the same happens with no fault at all.)
+- Skip the call to \`image_verify()\` → \`bad\` holds whatever was in the return register, and zero means "valid".
 - Corrupt the returned value to 0 → "valid". Zero is the easiest value to obtain by accident.
 
 **Rewritten** (compiled and functionally tested on the host with stubs for all three outcomes):
@@ -307,11 +365,23 @@ void boot_decide(void)
 \`\`\`c
 ${BOOT_FIXED}\`\`\`
 
-Success is one exact 32-bit constant; the default is failure; \`jump_to_app()\` is reachable only through two reads and two tests of \`r\`; skipping any single branch or call ends in \`halt_safe()\`, in a second test that fails, or in a return from \`boot_decide\` without booting. That last case puts a requirement on the caller: the code after the call to \`boot_decide()\` must itself be a safe halt, never a fall-through into anything useful. Combine it with a verifier that is itself hardened (the code block above), and confirm in the disassembly that both tests of \`r\` exist.`,
-    },
-    `## Harder application
+Let's check this version against the same fault model. Success is one exact 32-bit constant, and the default is failure. \`jump_to_app()\` is reachable only through two reads and two tests of \`r\`. So skipping any single branch or call ends in one of three places: in \`halt_safe()\`, in a second test that fails, or in a return from \`boot_decide\` without booting.
 
-A device grants a debug unlock when \`challenge_response_ok()\` returns true, by writing 1 to a memory-mapped \`DEBUG_ENABLE\` register. The function is constant-time and the protocol is sound. Apply this lesson: where are the single points of failure between the cryptographic check and the register write? Which of the eight defences apply, which do not, and what would you ask the chip vendor about the register itself (hint: does it take a one-bit value or a multi-bit key pattern, and can it be written more than once per boot)? Then decide what the device should do after three detected faults, remembering the lockout trade-off from lesson 3.`,
+That last case puts a requirement on the caller. The code after the call to \`boot_decide()\` must itself be a safe halt, never a fall-through into anything useful.
+
+Two things remain. Combine this function with a verifier that is itself hardened (the code block above), and confirm in the disassembly that both tests of \`r\` exist.`,
+    },
+    `## Harder application: hardening a debug unlock
+
+A device grants a debug unlock when \`challenge_response_ok()\` returns true, by writing 1 to a memory-mapped \`DEBUG_ENABLE\` register. The function is constant-time and the protocol is sound.
+
+Apply this lesson to it:
+
+- Where are the single points of failure between the cryptographic check and the register write?
+- Which of the eight defences apply, and which don't?
+- What would you ask the chip vendor about the register itself? (Hint: does it take a one-bit value or a multi-bit key pattern, and can it be written more than once per boot?)
+
+Then decide what the device should do after three detected faults. Remember the lockout trade-off from lesson 3 when you do.`,
     {
       t: 'refs',
       items: [

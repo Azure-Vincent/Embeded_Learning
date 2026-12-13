@@ -557,19 +557,19 @@ There's no single right answer. A good one states the remaining risk explicitly.
         {
           t: "All tasks share one address space, and nothing checks a pointer's target",
           ok: true,
-          why: 'Task separation in such a build is a scheduling matter only. Any code can read any address in the single shared memory map.',
+          why: 'In a build like this, tasks are separate only as far as the scheduler is concerned. There is a single shared memory map, and any code can read any address in it.',
         },
         {
           t: "The scheduler copies each task's data into a common area at every context switch, so all data is visible there",
-          why: 'A context switch saves and restores processor registers. Task data stays where the linker placed it and is not copied anywhere.',
+          why: 'A context switch saves and restores processor registers, and that is all it moves. Task data stays where the linker placed it and is not copied anywhere.',
         },
         {
           t: 'Low-priority tasks are granted wider memory access than high-priority ones, because they run in the idle time',
-          why: 'Priority decides which ready task gets the processor. It has no connection to which memory a task may reach.',
+          why: 'Priority decides which ready task gets the processor. It has nothing to do with which memory a task may reach.',
         },
         {
           t: 'The key is stored in a queue, and queues are readable by every task that holds the queue handle',
-          why: 'The scenario places the key in static data. The exposure does not depend on queues; it comes from the absence of any memory access control.',
+          why: 'The scenario puts the key in static data, so queues do not come into it. The exposure comes from the absence of any memory access control.',
         },
       ],
     },
@@ -580,19 +580,19 @@ There's no single right answer. A good one states the remaining risk explicitly.
         {
           t: "Load the incoming task's memory regions into the MPU",
           ok: true,
-          why: "The set of accessible regions is part of each task's context. Without reloading it, the new task would run with the previous task's memory map.",
+          why: "The set of accessible regions is part of each task's context, like its registers. If the kernel did not reload it, the new task would run with the previous task's memory map.",
         },
         {
           t: "Erase the outgoing task's stack so that the next task cannot read stale data from it",
-          why: 'The stack must survive for when the task resumes. The other task is kept away from it by access permissions, not by erasure.',
+          why: 'The outgoing task needs its stack again when it resumes, so the stack has to survive. What keeps the other task away from it is access permissions, and erasing plays no part.',
         },
         {
           t: 'Switch the processor to privileged mode for the incoming task, because the MPU registers are privileged',
-          why: 'The handler itself already runs privileged. Application tasks are returned to unprivileged execution so that they cannot alter the MPU.',
+          why: 'The handler itself already runs privileged, so it can write those registers. Application tasks are returned to unprivileged execution so that they cannot alter the MPU.',
         },
         {
           t: 'Disable the MPU while the task runs and enable it again inside the kernel, because tasks need speed',
-          why: 'Protection has to be active exactly while untrusted task code is executing. The MPU check adds no instructions to the task.',
+          why: 'Protection has to be active exactly while untrusted task code is executing. And there is no speed to gain, because the MPU check adds no instructions to the task.',
         },
       ],
     },
@@ -603,19 +603,19 @@ There's no single right answer. A good one states the remaining risk explicitly.
         {
           t: '`ptr >= base && ptr - base < size && len <= size - (ptr - base)`',
           ok: true,
-          why: 'Each comparison uses a subtraction that cannot go below zero once the earlier test has passed, so no value wraps and the whole range is proved to lie inside the region.',
+          why: 'Each comparison uses a subtraction that cannot go below zero once the test before it has passed. So no value wraps, and the three tests together prove that the whole range lies inside the region.',
         },
         {
           t: '`ptr >= base && ptr + len <= base + size`, because both ends of the range are then inside the region',
-          why: 'With a very large `len`, `ptr + len` wraps around to a small number and the test passes for a range that covers most of memory.',
+          why: 'Try a very large `len`. The sum `ptr + len` wraps around to a small number, and the test passes for a range that covers most of memory.',
         },
         {
           t: '`ptr != NULL && len != 0`, because the MPU will fault if the kernel touches a forbidden address',
-          why: "The handler runs privileged, and privileged code may access memory the task cannot. The MPU does not apply the caller's restrictions to the kernel.",
+          why: "The handler runs privileged, and privileged code may access memory the task cannot. The MPU does not apply the caller's restrictions to the kernel, so no fault arrives to save you.",
         },
         {
           t: '`ptr >= base && ptr < base + size`, because a start address inside the region means the buffer belongs to the task',
-          why: 'This looks only at the first byte. A buffer that starts on the last byte of the region and extends a kilobyte beyond it passes.',
+          why: 'This looks only at the first byte. A buffer that starts on the last byte of the region and runs a kilobyte beyond it still passes.',
         },
       ],
     },
@@ -626,19 +626,19 @@ There's no single right answer. A good one states the remaining risk explicitly.
         {
           t: 'Compromised code can enter the kernel directly and skip that function',
           ok: true,
-          why: "The library function runs unprivileged in the task's own domain. An adversary controlling the task executes the trap instruction with any register values, so only checks on the privileged side count.",
+          why: "The library function runs unprivileged, in the task's own domain. An adversary who controls the task can execute the trap instruction with any register values, so the only checks that count are the ones on the privileged side.",
         },
         {
           t: 'Library functions are compiled without optimisation, so the checks would make every call too slow for real-time use',
-          why: 'Optimisation level is a build choice unrelated to where code is placed. The issue is who can bypass the check, not its speed.',
+          why: 'Optimisation level is a build choice, and it has nothing to do with where code is placed. The problem with this design is about who can get around the check. Speed does not come into it.',
         },
         {
           t: 'The checks would run twice, once in the library and once in the kernel, and the two results could disagree',
-          why: "A duplicate check on the caller's side is harmless and can give earlier error reports. The problem arises only when the kernel side relies on it.",
+          why: "A duplicate check on the caller's side is harmless, and it can report errors earlier. The problem only arises when the kernel side relies on it.",
         },
         {
           t: 'Unprivileged code is not permitted to read its own argument values once they have been placed in registers',
-          why: 'A task can always read its own registers and memory. Nothing prevents the library from checking; the check simply cannot be enforced there.',
+          why: 'A task can always read its own registers and memory, so nothing stops the library from checking. What the library cannot do is make the check binding on the caller.',
         },
       ],
     },
@@ -649,19 +649,19 @@ There's no single right answer. A good one states the remaining risk explicitly.
         {
           t: 'The check runs after the write, and can miss writes that skip the checked bytes',
           ok: true,
-          why: 'It is detection at the next context switch at best. Memory beyond the stack has already been modified, and a large local array can pass over the bytes the kernel looks at.',
+          why: 'At best the check detects the overflow at the next context switch. By then memory beyond the stack has already been modified. And a large local array can pass over the bytes the kernel looks at, so the check may see nothing at all.',
         },
         {
           t: 'The check applies only to the idle task, because application tasks have stacks allocated by the application',
-          why: 'The kernel knows the bounds of every task stack it schedules and checks whichever task is being switched out.',
+          why: 'The kernel knows the bounds of every task stack it schedules, wherever the stack came from. It checks whichever task is being switched out.',
         },
         {
           t: 'Stack overflows do not corrupt memory on Cortex-M, because the stack grows towards address zero where nothing is stored',
-          why: 'A full descending stack grows towards lower addresses, and whatever the linker placed just below the stack buffer is what gets overwritten.',
+          why: 'A full descending stack does grow towards lower addresses, but it does not have to reach zero to do harm. Whatever the linker placed just below the stack buffer is what gets overwritten.',
         },
         {
           t: 'The check works only while a debugger is attached, because it relies on hardware breakpoints at the stack limit',
-          why: 'The software method compares the stack pointer or a fill pattern in kernel code. It needs no debug hardware.',
+          why: 'The software method is ordinary kernel code that compares the stack pointer or a fill pattern. It needs no debug hardware.',
         },
       ],
     },
@@ -672,19 +672,19 @@ There's no single right answer. A good one states the remaining risk explicitly.
         {
           t: 'It can still misuse every queue and system call the comms task is permitted',
           ok: true,
-          why: 'Isolation removes access the task never needed, but its legitimate interfaces remain. Those interfaces have to validate what they receive and limit what they will do for this caller.',
+          why: 'Isolation takes away access the task never needed, but the interfaces it legitimately uses are still there. So those interfaces have to validate what they receive and limit what they will do for this caller.',
         },
         {
           t: 'There is none, because the MPU prevents the compromised task from executing any further instructions',
-          why: "The MPU restricts which memory can be accessed. Code inside the task's permitted regions continues to run normally.",
+          why: "The MPU only restricts which memory can be accessed. Code inside the task's permitted regions carries on running normally.",
         },
         {
           t: "It can read the device key, because the crypto task's reply messages pass through kernel memory that all tasks share",
-          why: "Kernel memory is privileged-only in this design, and the replies contain MACs, not the key. The key region is absent from the comms task's map.",
+          why: "Kernel memory is privileged-only in this design, and the replies contain MACs, never the key itself. The key region is absent from the comms task's map.",
         },
         {
           t: "It can reprogram the MPU to add the key region, since it runs in thread mode like the kernel's own tasks",
-          why: 'Unprivileged thread mode cannot write MPU registers. That restriction is what makes the per-task map enforceable.',
+          why: 'The comms task runs in unprivileged thread mode, and unprivileged code cannot write MPU registers. That restriction is what makes the per-task map enforceable.',
         },
       ],
     },
@@ -695,19 +695,19 @@ There's no single right answer. A good one states the remaining risk explicitly.
         {
           t: 'Keep the checks; on failure store a short code and reset, with no text output',
           ok: true,
-          why: 'The invariant is still enforced and the failure is still diagnosable from the stored code, but the file names, line numbers and expressions are absent from both the console and the image.',
+          why: 'The invariant is still enforced, and you can still diagnose the failure from the stored code. What is gone is the file names, line numbers and expressions, which are now absent from both the console and the image.',
         },
         {
           t: 'Compile all assertions out, because a release build has been tested and can no longer violate its invariants',
-          why: "Testing shows the invariants held for the inputs tried. An adversary's inputs are exactly those not tried, and a silent violation continues with corrupt state.",
+          why: "Testing only shows that the invariants held for the inputs you tried. An adversary's inputs are exactly the ones you did not try, and when an invariant breaks silently the system carries on with corrupt state.",
         },
         {
           t: 'Keep the full messages but lower the UART baud rate, so that casual observers cannot read the console',
-          why: 'Any baud rate is recovered in moments with a logic analyser, and the message strings remain readable in the firmware image regardless.',
+          why: 'A logic analyser recovers any baud rate in moments. And whatever the baud rate, the message strings are still readable in the firmware image.',
         },
         {
           t: 'Print the messages only when a hidden command enables them, so that field engineers can still see the details',
-          why: 'A hidden enabling command is an undocumented debug feature in the release image, and the strings are still present for anyone who extracts it.',
+          why: 'A hidden enabling command is an undocumented debug feature in the release image. The strings are also still there for anyone who extracts the image.',
         },
       ],
     },

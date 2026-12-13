@@ -652,20 +652,22 @@ Either way, record the library version in your [[SBOM]], so that you can answer 
 3. A Wi-Fi password is stored in a flash record that an adversary might read or modify out of circuit.
 4. A firmware download of 900 kB must be checked for corruption after transfer, before the expensive signature check.`,
       hints: [
-        'For 1, ask what an adversary gains by extracting everything from one device under each option.',
-        'For 2, confidentiality is not required. Which primitive gives integrity and authenticity with a shared key?',
-        'For 3, both "read" and "modify" are in the threat. One primitive covers both.',
-        'For 4, is an adversary part of this specific check, or only a noisy link?',
+        `For 1, think about each option in turn: what does an adversary gain by extracting everything from one device?`,
+        `For 2, you don't need confidentiality. Which primitive gives integrity and authenticity when both sides share a key?`,
+        `For 3, the threat includes both "read" and "modify". One primitive covers both.`,
+        `For 4, is an adversary part of this specific check, or is it only a noisy link?`,
       ],
-      solution: `1. **Digital signature** (public key or its digest in immutable storage on the device). Does not give: freshness or goodness. An old signed image still verifies, so add a version floor (anti-rollback). A MAC would be wrong here: its key would be in every device.
-2. **MAC** (HMAC-SHA-256 or AES-CMAC) over each command. Does not give: freshness. Add a counter or challenge inside the MACed data so a recorded command cannot be replayed. Also not confidentiality, which was not required.
-3. **AEAD** (for example AES-GCM) with a key held in hardware-protected storage. Does not give: protection against replacing the record with an older valid record, and it relies on a unique nonce per write. Store the nonce with the record and never reuse it.
-4. **A plain hash or CRC** is acceptable for this step because the adversary is not what it guards against; the signature check that follows is. Does not give: authenticity. It must never be the only check.`,
+      solution: `1. **Digital signature**, with the public key or its digest in immutable storage on the device. What it doesn't give you is freshness or goodness. An old signed image still verifies, so add a version floor (anti-rollback). A MAC would be the wrong choice here, because its key would be in every device.
+2. **MAC** (HMAC-SHA-256 or AES-CMAC) over each command. What it doesn't give you is freshness. Add a counter or a challenge inside the MACed data, so that a recorded command can't be replayed. It doesn't give confidentiality either, but that wasn't required.
+3. **AEAD** (for example AES-GCM) with a key held in hardware-protected storage. What it doesn't give you is protection against someone replacing the record with an older valid record. It also relies on a unique nonce for every write, so store the nonce with the record and never reuse it.
+4. **A plain hash or CRC** is acceptable for this step, because this step isn't what guards against the adversary. The signature check that follows does that. What it doesn't give you is authenticity, so it must never be the only check.`,
     },
 
-    `## Choosing sizes: security strength
+    `## Choosing sizes: what "bits of security" means
 
-A key or digest size means something only as the amount of work the best known attack needs. That is quoted as "bits of security": n bits means about 2^n operations. NIST SP 800-57 Part 1 gives the comparison table that designs are sized from:
+You've now seen RSA-3072, P-256, SHA-256 and AES-128 mentioned side by side. How do you compare numbers like those?
+
+A key size or digest size only means something as the amount of work the best known attack needs. That work is quoted as **bits of security**: n bits means about 2^n operations. NIST SP 800-57 Part 1 gives the comparison table that designs are sized from:
 
 | Strength | Symmetric cipher | Hash, against collisions | RSA modulus | Elliptic curve |
 |---|---|---|---|---|
@@ -674,11 +676,11 @@ A key or digest size means something only as the amount of work the best known a
 | about 192 bits | AES-192 | SHA-384 | 7680 bits | P-384 |
 | about 256 bits | AES-256 | SHA-512 | 15360 bits | P-521 |
 
-Three things follow from it.
+Read the table one row at a time: everything on a row is rated at about the same strength. Three things follow from it.
 
-1. **Asymmetric key lengths are not security levels.** An RSA-3072 key is not "3072-bit security". RSA is attacked by factoring the modulus and elliptic curves by solving a discrete logarithm, both far cheaper than trying every key, so the keys must be much longer for the same strength. This is why a boot ROM pairs RSA-3072 or P-256 with SHA-256: all three sit on the 128-bit row.
+1. **Asymmetric key lengths are not security levels.** An RSA-3072 key is not "3072-bit security". RSA is attacked by factoring the modulus, and elliptic curves by solving a discrete logarithm. Both are far cheaper than trying every key, so the keys have to be much longer to reach the same strength. This is why a boot ROM pairs RSA-3072 or P-256 with SHA-256: all three sit on the 128-bit row.
 2. **The weakest primitive on a path sets the strength of that path.** AES-256 for storage does nothing for firmware that is verified with an RSA-1024 signature (about 80 bits, and long retired).
-3. **A tag is guessed, not searched for offline.** Forging a MAC or AEAD tag without the key means sending guesses to the device, and each guess succeeds with probability 2^-t for a t-bit tag whatever the key size. So tag length is sized against how many guesses the device will entertain, and a design may truncate a tag when frames are short and the receiver limits attempts. It must do the arithmetic first.`,
+3. **A tag is guessed, not searched for offline.** To forge a MAC or AEAD tag without the key, an adversary has to send guesses to the device. Each guess succeeds with probability 2^-t for a t-bit tag, whatever the key size. So you size the tag against how many guesses the device will entertain. A design may truncate a tag when frames are short and the receiver limits attempts, but it must do the arithmetic first. The next exercise is that arithmetic.`,
 
     {
       t: 'exercise',
@@ -686,29 +688,42 @@ Three things follow from it.
 
 How many **seconds** does it take, in the worst case, until one of those frames has been accepted? Then work out the same figure in years for a 64-bit tag, and say what the 256-bit key contributed in each case.`,
       hints: [
-        'What is the adversary guessing: the key, or the tag? How many different values can a 16-bit tag have?',
-        'Each guess costs one frame, and the receiver handles 100 frames per second. The receiver gives no hint about how close a guess was, so the guesses cannot be narrowed down.',
-        'Worst-case time = number of possible tags / frames per second. On average the right tag turns up after about half of that.',
+        `What is the adversary guessing here: the key, or the tag? How many different values can a 16-bit tag have?`,
+        `Each guess costs one frame, and the receiver handles 100 frames per second. The receiver gives no hint about how close a guess was, so there's no way to narrow the guesses down.`,
+        `Worst-case time = number of possible tags / frames per second. On average, the right tag turns up after about half of that.`,
       ],
       answer: { type: 'number', value: 655.36, tol: 1, unit: 's' },
-      solution: `A 16-bit tag has 2^16 = 65,536 possible values. At 100 frames per second every one of them has been tried after 65,536 / 100 = **655.36 s**, about 11 minutes, and on average the right one turns up after about half that.
+      solution: `Start with the 16-bit tag. It has 2^16 = 65,536 possible values. At 100 frames per second, every one of them has been tried after 65,536 / 100 = **655.36 s**, which is about 11 minutes. On average the right one turns up after about half that.
 
-For a 64-bit tag: 2^64 / 100 = 1.8 × 10^17 s, about 5.8 × 10^9 years.
+Now the 64-bit tag: 2^64 / 100 = 1.8 × 10^17 s, about 5.8 × 10^9 years.
 
-The 256-bit key contributed nothing to either figure. It makes *computing* the right tag infeasible; it does not make *guessing* it any harder. The numbers that matter here are the tag length and the rate at which the receiver accepts attempts. That is why a short tag needs a lockout or rate limit to go with it, and why 8 bytes is a common floor for radio frames. (The lab at the end of this half uses an 8-byte tag for this reason.)
+What did the 256-bit key contribute? Nothing, to either figure. The key makes *computing* the right tag infeasible, and it doesn't make *guessing* the tag any harder. The numbers that matter here are the tag length and the rate at which the receiver accepts attempts. That's why a short tag needs a lockout or a rate limit to go with it, and why 8 bytes is a common floor for radio frames. (The lab at the end of this half uses an 8-byte tag for this reason.)
 
-Note also what a successful guess buys: one accepted frame. If the frame carries a counter that the receiver then advances, the same frame does not work twice. Freshness and tag length are separate decisions.`,
+Notice also what a successful guess buys: one accepted frame. If the frame carries a counter that the receiver then advances, the same frame doesn't work twice. Freshness and tag length are separate decisions.`,
     },
 
-    `## Harder application: review a protocol sketch
+    `## A harder case: reviewing a protocol sketch
 
-The sketch to review is a proposed protocol for the lock: "The phone sends \`AES-CBC(key, command)\`. The lock decrypts and, if the result parses as a known command, executes it." Apply the map from this lesson. Confidentiality: yes. Integrity and authenticity: none, because nothing detects modified ciphertext, and "parses as a command" is a weak filter that an adversary can probe by sending altered ciphertexts and watching the lock's reaction. Freshness: none, so a recorded message works again. The repair is not to add a CRC inside the plaintext. It is to replace the construction with an AEAD and put a fresh challenge or counter inside the authenticated data.`,
+Here's a proposed protocol for the lock, for you to review: "The phone sends \`AES-CBC(key, command)\`. The lock decrypts and, if the result parses as a known command, executes it."
+
+Let's apply the map from this lesson, one guarantee at a time.
+
+- **Confidentiality:** yes. The command is encrypted.
+- **Integrity and authenticity:** none. Nothing detects modified ciphertext. "Parses as a command" is a weak filter, and an adversary can probe it by sending altered ciphertexts and watching how the lock reacts.
+- **Freshness:** none, so a recorded message works again.
+
+How would you repair it? You might reach for a CRC inside the plaintext, but that is not the repair. The repair is to replace the construction with an AEAD and put a fresh challenge or counter inside the authenticated data.`,
 
     {
       t: 'callout',
       kind: 'security',
       title: 'How you verify cryptographic code in a product',
-      md: '1. **Known-answer tests**: run the published test vectors for every primitive on the target (or its accelerator) at start-up or in the factory test. 2. **Negative tests**: for every verify or decrypt call there is a test that flips one bit of the message, one bit of the tag and one bit of the key, and expects failure. 3. **Return values**: static analysis or review confirms every verify/decrypt result is checked and that failure leads to no use of the output. 4. **Key and nonce provenance**: a written table of every key and nonce, where its bits come from and where it is stored.',
+      md: `There are four things to check.
+
+1. **Known-answer tests.** Run the published test vectors for every primitive on the target (or its accelerator), at start-up or in the factory test.
+2. **Negative tests.** For every verify or decrypt call, there's a test that flips one bit of the message, one bit of the tag and one bit of the key, and expects failure each time.
+3. **Return values.** Static analysis or review confirms that every verify/decrypt result is checked, and that a failure leads to no use of the output.
+4. **Key and nonce provenance.** Keep a written table of every key and nonce, saying where its bits come from and where it is stored.`,
     },
   ],
   quiz: [
@@ -719,15 +734,15 @@ The sketch to review is a proposed protocol for the lock: "The phone sends \`AES
         {
           t: 'Nothing: they recompute the digest for the modified image',
           ok: true,
-          why: 'A hash has no key. Stored alongside the data it protects, it detects accidents only.',
+          why: `A hash has no key, so anyone can compute one. When it's stored alongside the data it protects, it only detects accidents.`,
         },
         {
           t: 'Full protection, because SHA-256 cannot be reversed',
-          why: 'Irreversibility stops someone finding an input for a given digest. It does not stop them computing a fresh digest for an input of their choice.',
+          why: `Irreversibility stops someone finding an input for a given digest. It doesn't stop them computing a fresh digest for an input of their own choosing.`,
         },
         {
           t: 'Protection as long as the digest is stored in a different flash sector from the code',
-          why: 'Location in the same writable medium does not help: whoever can rewrite one sector can rewrite the other.',
+          why: `Moving it elsewhere in the same writable medium doesn't help. Whoever can rewrite one sector can rewrite the other.`,
         },
       ],
     },
@@ -738,15 +753,15 @@ The sketch to review is a proposed protocol for the lock: "The phone sends \`AES
         {
           t: 'A device that can verify an HMAC also holds the key needed to create one',
           ok: true,
-          why: 'With signatures the device holds only public material. Verification ability and signing ability are separated.',
+          why: `With signatures the device holds only public material, so the ability to verify and the ability to sign are kept apart.`,
         },
         {
           t: 'HMAC-SHA-256 is cryptographically weaker than RSA or ECDSA, so it is not trusted for firmware',
-          why: 'HMAC-SHA-256 is not weak. The issue is who holds the key, not the strength of the algorithm.',
+          why: `HMAC-SHA-256 isn't weak. The issue is who holds the key, and the strength of the algorithm doesn't come into it.`,
         },
         {
           t: 'Signatures are faster to verify on microcontrollers',
-          why: 'The opposite is true: a MAC is far cheaper. Signatures are chosen despite their cost because of the trust model.',
+          why: `It's the other way round: a MAC is far cheaper to check. Signatures are chosen despite their cost, and the reason is the trust model.`,
         },
       ],
     },
@@ -757,19 +772,19 @@ The sketch to review is a proposed protocol for the lock: "The phone sends \`AES
         {
           t: 'It must never repeat for the same key, but it does not need to be secret',
           ok: true,
-          why: 'Uniqueness per key is the requirement. The nonce is normally sent in the clear alongside the ciphertext.',
+          why: `The requirement is uniqueness per key. The nonce is normally sent in the clear alongside the ciphertext.`,
         },
         {
           t: 'It must be secret but may repeat',
-          why: 'Secrecy of the nonce is not required, and repetition is the one thing that breaks the mode.',
+          why: `The nonce doesn't have to be secret, and repetition is the one thing that breaks the mode.`,
         },
         {
           t: 'It must be random and unpredictable; a simple counter is not allowed',
-          why: 'A counter that never repeats satisfies the requirement well. Randomness is one way to get uniqueness, not the requirement itself.',
+          why: `A counter that never repeats satisfies the requirement well. Randomness is one way of getting uniqueness. It isn't the requirement itself.`,
         },
         {
           t: 'It only matters for messages longer than one block',
-          why: 'The keystream and the authentication both depend on the nonce from the first byte, whatever the message length.',
+          why: `The keystream and the authentication both depend on the nonce from the very first byte, whatever the length of the message.`,
         },
       ],
     },
@@ -781,15 +796,15 @@ The sketch to review is a proposed protocol for the lock: "The phone sends \`AES
         {
           t: 'memcmp can stop at the first differing byte, so timing shows how many leading bytes matched',
           ok: true,
-          why: 'That turns guessing a 32-byte value into 32 separate one-byte searches for an observer who can time responses. Use a constant-time comparison.',
+          why: `For an observer who can time the responses, that turns guessing a 32-byte value into 32 separate one-byte searches. Use a constant-time comparison.`,
         },
         {
           t: 'memcmp stops at the first zero byte, so a tag containing 0x00 is only partly compared and forgeries slip through',
-          why: 'That limitation belongs to the string functions such as strcmp. memcmp compares exactly the number of bytes it is given.',
+          why: `That limitation belongs to the string functions such as strcmp. memcmp compares exactly the number of bytes you give it.`,
         },
         {
           t: 'The comparison should use == on the two pointers',
-          why: 'Comparing pointers tests whether they are the same address, not whether the contents match.',
+          why: `Comparing two pointers tests whether they hold the same address. It says nothing about whether the contents match.`,
         },
       ],
     },
@@ -800,15 +815,15 @@ The sketch to review is a proposed protocol for the lock: "The phone sends \`AES
         {
           t: 'Flip chosen ciphertext bits, which flips the same plaintext bits, undetected',
           ok: true,
-          why: 'Encryption without authentication is malleable. If the adversary knows the layout, a flag or limit can be changed without reading anything.',
+          why: `Encryption without authentication is malleable, meaning the ciphertext can be changed in a controlled way. If the adversary knows the layout, they can change a flag or a limit without reading anything.`,
         },
         {
           t: 'Nothing: without the key the block is useless to them',
-          why: 'This assumes confidentiality implies integrity. They are separate guarantees and CTR mode provides only the first.',
+          why: `This assumes that confidentiality implies integrity. They're separate guarantees, and CTR mode provides only the first.`,
         },
         {
           t: 'Decrypt the block by trying every counter value, since the counter space is far smaller than the key space',
-          why: 'The counter is not the secret; the key is. Searching counters reveals nothing.',
+          why: `The counter isn't the secret. The key is. Searching through counter values reveals nothing.`,
         },
       ],
     },
@@ -819,15 +834,15 @@ The sketch to review is a proposed protocol for the lock: "The phone sends \`AES
         {
           t: 'A hardware TRNG, directly or through a DRBG seeded from it, or a provisioning system that uses one',
           ok: true,
-          why: 'Keys need full unpredictability. A physical noise source, correctly enabled and conditioned, is the only on-chip source of it.',
+          why: `A key needs full unpredictability. A physical noise source, correctly enabled and conditioned, is the only place on the chip where you can get it.`,
         },
         {
           t: 'rand() seeded with the timer count at boot',
-          why: 'The timer value at a given point after reset varies over a small range, so the set of possible keys is small enough to enumerate.',
+          why: `At a given point after reset, the timer value varies over only a small range. That makes the set of possible keys small enough to enumerate.`,
         },
         {
           t: 'SHA-256 of the build date and device serial number, which is unique per device and 256 bits long',
-          why: 'Both inputs are known or guessable to an adversary. Hashing guessable inputs produces a guessable key, however long and unique the output looks.',
+          why: `An adversary knows or can guess both inputs. Hashing guessable inputs gives you a guessable key, however long and unique the output looks.`,
         },
       ],
     },
@@ -838,15 +853,15 @@ The sketch to review is a proposed protocol for the lock: "The phone sends \`AES
         {
           t: 'Roughly 80 bits: RSA-1024 is the only thing authenticating firmware',
           ok: true,
-          why: 'Each guarantee is as strong as the weakest primitive it depends on. Firmware authenticity depends on the signature scheme and the hash, and the 1024-bit modulus is the weak one.',
+          why: `Each guarantee is as strong as the weakest primitive it depends on. Firmware authenticity depends on the signature scheme and the hash, and of those the 1024-bit modulus is the weak one.`,
         },
         {
           t: 'About 256 bits, because AES-256 is the strongest key in the product and protects the image at rest',
-          why: 'The storage cipher takes no part in deciding whether a signature is accepted. A strong primitive elsewhere does not lend its strength to a different guarantee.',
+          why: `The storage cipher takes no part in deciding whether a signature is accepted. A strong primitive somewhere else doesn't lend its strength to a different guarantee.`,
         },
         {
           t: 'About 1024 bits, because that is the length of the signing key',
-          why: 'An RSA key is not attacked by trying every key. Factoring the modulus is far cheaper, so the key length overstates the work needed by a wide margin.',
+          why: `Nobody attacks an RSA key by trying every key. Factoring the modulus is far cheaper, so the key length overstates the work needed by a wide margin.`,
         },
       ],
     },
@@ -857,56 +872,60 @@ const secureBoot: Lesson = {
   id: 'sec-a-secure-boot',
   title: 'Secure boot and the chain of trust',
   minutes: 55,
-  summary:
-    'How a device decides, starting from code that cannot be changed, that each stage it is about to run is authentic.',
+  summary: `How a device starts from code that can't be changed and decides, one stage at a time, that the next thing it's about to run is authentic.`,
   skills: ['sec-a-secure-boot'],
   blocks: [
     `## Why a device must verify its own code at start-up
 
-Secure boot is the check a device makes on its own code at every reset, before it runs that code. Verifying updates does not replace it: update verification protects the *channel* and does nothing for the *storage*.
+Take a lock that verifies a signature on every over-the-air update. Is its firmware safe from modification?
 
-For example, a lock that verifies a signature on every over-the-air update still keeps its code in an SPI flash chip. That chip can be lifted with hot air, rewritten on a programmer and soldered back in ten minutes, and the update check is never involved. On the next power-up the microcontroller runs whatever is in flash.
+Not yet. The lock still keeps its code in an SPI flash chip. That chip can be lifted with hot air, rewritten on a programmer and soldered back in ten minutes, and the update check is never involved. On the next power-up the microcontroller runs whatever is in flash.
 
-To cover storage, the device has to check its own code every time it starts, and that check has to begin somewhere the adversary cannot rewrite. That starting point is the [[Root of trust]], and the sequence of checks that follows is the [[Chain of trust]].`,
+The update check protects the *channel* the firmware arrives over, and it does nothing for the *storage* the firmware sits in. To cover storage, the device has to check its own code every time it starts, before it runs that code. That check is **secure boot**, and verifying updates doesn't replace it.
 
-    `## What it is
+There's one more requirement. The check has to begin somewhere the adversary can't rewrite, or they would rewrite the check. That starting point is the [[Root of trust]], and the sequence of checks that follows from it is the [[Chain of trust]].`,
+
+    `## What secure boot is made of
 
 Secure boot is a rule enforced at every reset: **no stage runs until the stage before it has verified its signature against a key the device was provisioned to trust.**
 
-Three ingredients:
+It needs three ingredients.
 
-1. **Immutable first code.** Mask ROM in the chip, fixed at manufacture. It cannot be reflashed, so it cannot be replaced by the adversary. It is also the one piece that cannot be patched, so it is kept small.
-2. **An immutable trust anchor.** A public key, or more often a *digest* of a public key, in [[OTP memory]]. A digest is 32 bytes where an RSA-3072 key is 384, and OTP bits are scarce.
-3. **Signed stages.** Each later stage carries a signature over its contents. A stage that stores the digest only also carries the full public key next to the signature; the verifier hashes that key and compares with the anchor before using it.`,
+1. **Immutable first code.** This is mask ROM in the chip, fixed at manufacture. It can't be reflashed, so the adversary can't replace it. It's also the one piece that can never be patched, so it is kept small.
+2. **An immutable trust anchor.** The **trust anchor** is the value every check ultimately compares against. It's a public key, or more often a *digest* of a public key, held in [[OTP memory]] (one-time-programmable memory, where a bit can be set once and never changed back). Why a digest? It is 32 bytes where an RSA-3072 key is 384, and OTP bits are scarce.
+3. **Signed stages.** Each later stage carries a signature over its contents. If the device stores only the digest, the stage also carries the full public key next to the signature. The verifier hashes that key and compares the result with the anchor before using the key.`,
 
-    `## How it works, step by step
+    `## How the boot check works, step by step
+
+Now let's follow a reset from start to finish.
 
 1. **Reset.** The CPU starts executing ROM.
 2. **ROM reads the second-stage bootloader** from flash into RAM, along with its signature block.
-3. **ROM checks the key.** It hashes the public key in the signature block and compares the result with the digest in OTP. A mismatch means this image was signed by someone else: stop.
-4. **ROM checks the signature.** It hashes the bootloader image and verifies the signature over that digest with the now-trusted public key. Failure: stop.
+3. **ROM checks the key.** It hashes the public key in the signature block and compares the result with the digest in OTP. A mismatch means this image was signed by someone else, so the ROM stops.
+4. **ROM checks the signature.** It hashes the bootloader image and verifies the signature over that digest, using the public key it now trusts. On failure, it stops.
 5. **ROM jumps to the bootloader.** The bootloader repeats the same pattern for the application: hash the image, verify the signature, check the version against the anti-rollback floor, then jump.
-6. **The application** may in turn verify data it loads (configuration, models, scripts).
+6. **The application** may in turn verify the data it loads (configuration, models, scripts).
 
-"Stop" must mean a safe state: no jump to unverified code, no fallback to an unauthenticated loader. What a real ROM does on failure (halt, reset loop, download mode) is chip-specific and belongs in your threat model.`,
+What should "stop" mean? It has to be a safe state: no jump to unverified code, and no fallback to an unauthenticated loader. What a real ROM does on failure (halt, reset loop, download mode) is chip-specific, and it belongs in your threat model.`,
 
     {
       t: 'widget',
       name: 'secure-boot-chain',
       props: { platform: 'generic' },
       title: 'Chain of trust: tamper with a stage',
-      caption:
-        'Before you click anything: predict at which stage boot stops if you (a) change one byte of the app, (b) re-sign the app with your own key, (c) install an older correctly signed app. Then try each.',
+      caption: `Before you click anything, make three predictions. At which stage does boot stop if you (a) change one byte of the app, (b) re-sign the app with your own key, (c) install an older, correctly signed app? Then try each one.`,
     },
 
-    `## Authentication is not integrity
+    `## Why authentication is not the same as integrity
 
-These two words are used loosely and the difference decides whether a boot check is worth anything.
+People use these two words loosely, and the difference between them decides whether a boot check is worth anything.
 
-- **[[Firmware integrity]]**: the image matches a reference value. A CRC or hash stored in flash next to the image gives integrity against *accidents*. It is useful, for example to detect a half-written image after power loss.
-- **[[Firmware authentication]]**: the image was produced by the holder of a specific private key. Only a signature (or a MAC with a key the adversary cannot obtain) gives this.
+- **[[Firmware integrity]]** means the image matches a reference value. A CRC or hash stored in flash next to the image gives you integrity against *accidents*. That is useful, for example to detect a half-written image after a power loss.
+- **[[Firmware authentication]]** means the image was produced by the holder of a specific private key. Only a signature gives you this (or a MAC with a key the adversary can't obtain).
 
-A bootloader that checks a CRC and prints "image verified" has integrity checking. Many products have shipped with exactly that and called it secure boot. A further option exists on some chips: a boot-time *hash* check against a digest stored in protected configuration memory. That is stronger than a hash in open flash, because the reference is hard to change, but it pins one exact image and offers no way for the vendor to authorise a new one without rewriting that configuration.`,
+A bootloader that checks a CRC and prints "image verified" has integrity checking. Many products have shipped with exactly that and called it secure boot.
+
+Some chips offer a further option: a boot-time *hash* check against a digest stored in protected configuration memory. That's stronger than a hash in open flash, because the reference is hard to change. But it pins one exact image, and it gives the vendor no way to authorise a new one without rewriting that configuration.`,
 
     {
       t: 'predict',
@@ -915,35 +934,34 @@ A bootloader that checks a CRC and prints "image verified" has integrity checkin
         {
           t: 'At the bootloader: replace it with one that skips the signature check',
           ok: true,
-          why: 'The first unverified, writable stage is the one the adversary replaces. Everything it would have checked is then unchecked.',
+          why: `The adversary replaces the first stage that is both writable and unverified. Everything that stage would have checked then goes unchecked.`,
         },
         {
           t: 'Nowhere: the app signature still has to be valid',
-          why: 'The signature is only examined by the code that the adversary has just replaced. A check that is not executed protects nothing.',
+          why: `The only code that examines the signature is code the adversary has just replaced. A check that never executes protects nothing.`,
         },
         {
           t: 'At the application: with flash access its signature can be forged and then written back',
-          why: 'No forgery is needed and none is possible without the private key. The adversary removes the checker instead of defeating the check.',
+          why: `No forgery is needed, and none is possible without the private key. The adversary removes the checker instead of defeating the check.`,
         },
       ],
-      reveal:
-        'A chain of trust is exactly as strong as the first link that is both writable and unverified. Design reviews should walk the chain from reset and ask of each stage: who verified this, with what key, stored where?',
+      reveal: `A chain of trust is exactly as strong as the first link that is both writable and unverified. In a design review, walk the chain from reset and ask of each stage: who verified this, with what key, stored where?`,
     },
 
-    `## On real hardware: ESP32 Secure Boot V2
+    `## What this looks like on real hardware: ESP32 Secure Boot V2
 
-The facts below are from the ESP-IDF v6.1 documentation sources. They differ between chips, so check the guide for the exact part you are using.
+Let's see how one vendor fills in the generic picture. The facts below come from the ESP-IDF v6.1 documentation sources. They differ between chips, so check the guide for the exact part you're using. On Espressif chips the OTP bits are called **eFuses**.
 
-- **Scheme.** Secure Boot V2's default scheme is **RSA-PSS with RSA-3072** keys; that is what the original ESP32, the ESP32-S3 and the ESP32-C3 use. Some newer chips use or also offer ECDSA: ECDSA only on ESP32-C2 and ESP32-C61 (ECDSA-256); a choice of RSA-3072 or ECDSA-256 on ESP32-C6, ESP32-H2 and ESP32-P4; and the ESP32-C5 adds ECDSA-384 to that choice. A device uses one scheme only. The guide's own comparison: P-256 is about as strong as RSA-3072 with a shorter key, but its verification takes considerably longer.
-- **Chain.** The ROM bootloader verifies the second-stage bootloader, and the second-stage bootloader verifies the application. The same image format and verification method are used for both.
-- **Trust anchor.** A signature block appended to the image carries the public key and the signature; the chip stores the SHA-256 digest of the public key in eFuse.
-- **The three checks, in the guide's order.** (1) Hash the public key found in the signature block and compare it with the digest or digests in eFuse; no match, fail. (2) Compute the digest of the image and compare it with the image digest recorded in the signature block; no match, fail. (3) Verify the signature over that digest with the public key (RSA-PSS or ECDSA). Steps 1 and 3 are the generic steps 3 and 4 above.
-- **Chip revisions.** On the original ESP32, V2 is available from chip revision **v3.0** onwards, and the menuconfig option only appears when \`CONFIG_ESP32_REV_MIN\` is set to v3.0 or higher. On ESP32-C3 it is available from v0.3 (ECO3).
-- **Key slots and revocation.** ESP32 v3.0 stores **one** key digest (eFuse BLK2, with the \`ABS_DONE_1\` eFuse enabling the check), accepts one signature block per image and has no revocation. Chips such as the ESP32-S3 and ESP32-C3 can hold **up to three** digests in key blocks, accept up to three signature blocks, and have one revoke eFuse per digest. The guide says unused digest slots must be revoked before the device leaves the factory, otherwise someone who can write eFuses could add a key of their own.
-- **Order matters.** After Secure Boot is enabled, read-protecting further eFuse blocks is blocked by default (so that nobody can read-protect the public-key digest and break the check). Keys that must be read-protected, such as the flash-encryption key, have to be burned before or together with enabling Secure Boot.
-- **Secure Boot V1** is the older AES-based scheme for the original ESP32 before chip revision v3.0: a 256-bit AES secure-bootloader key in eFuse BLOCK2, the \`ABS_DONE_0\` eFuse to enable it permanently, and app images signed with an ECDSA key pair. For v3.0 and later, V2 is preferred.
+- **Scheme.** The default scheme for Secure Boot V2 is **RSA-PSS with RSA-3072** keys. That's what the original ESP32, the ESP32-S3 and the ESP32-C3 use. Some newer chips use ECDSA or offer it as well. The ESP32-C2 and ESP32-C61 are ECDSA only (ECDSA-256). The ESP32-C6, ESP32-H2 and ESP32-P4 give a choice of RSA-3072 or ECDSA-256, and the ESP32-C5 adds ECDSA-384 to that choice. A device uses one scheme only. The guide's own comparison is that P-256 is about as strong as RSA-3072 with a shorter key, but its verification takes considerably longer.
+- **Chain.** The ROM bootloader verifies the second-stage bootloader, and the second-stage bootloader verifies the application. Both use the same image format and verification method.
+- **Trust anchor.** A signature block appended to the image carries the public key and the signature. The chip stores the SHA-256 digest of the public key in eFuse.
+- **The three checks, in the guide's order.** (1) Hash the public key found in the signature block and compare it with the digest or digests in eFuse. If there's no match, fail. (2) Compute the digest of the image and compare it with the image digest recorded in the signature block. If there's no match, fail. (3) Verify the signature over that digest with the public key (RSA-PSS or ECDSA). Steps 1 and 3 here are the generic steps 3 and 4 you saw above.
+- **Chip revisions.** On the original ESP32, V2 is available from chip revision **v3.0** onwards, and the menuconfig option only appears when \`CONFIG_ESP32_REV_MIN\` is set to v3.0 or higher. On the ESP32-C3 it's available from v0.3 (ECO3).
+- **Key slots and revocation.** The ESP32 v3.0 stores **one** key digest (eFuse BLK2, with the \`ABS_DONE_1\` eFuse enabling the check), accepts one signature block per image and has no revocation. Chips such as the ESP32-S3 and ESP32-C3 can hold **up to three** digests in key blocks, accept up to three signature blocks, and have one revoke eFuse per digest. The guide says you must revoke unused digest slots before the device leaves the factory. Otherwise someone who can write eFuses could add a key of their own.
+- **Order matters.** Once Secure Boot is enabled, read-protecting further eFuse blocks is blocked by default. The point of that is to stop anyone read-protecting the public-key digest and breaking the check. The consequence for you is that keys which must be read-protected, such as the flash-encryption key, have to be burned before Secure Boot is enabled or together with it.
+- **Secure Boot V1** is the older AES-based scheme, for the original ESP32 before chip revision v3.0. It uses a 256-bit AES secure-bootloader key in eFuse BLOCK2, the \`ABS_DONE_0\` eFuse to enable it permanently, and app images signed with an ECDSA key pair. For v3.0 and later, V2 is preferred.
 
-On the original ESP32 the second-stage bootloader sits at flash offset \`0x1000\`; on ESP32-S3, C3 and C6 it is at \`0x0\`. The partition table defaults to \`0x8000\`. Enabling signature verification makes the bootloader larger, and it must still fit before the partition table.`,
+One layout detail catches people out. On the original ESP32 the second-stage bootloader sits at flash offset \`0x1000\`. On the ESP32-S3, C3 and C6 it's at \`0x0\`. The partition table defaults to \`0x8000\`. Enabling signature verification makes the bootloader larger, and it must still fit in the space before the partition table.`,
 
     {
       t: 'widget',
@@ -957,15 +975,14 @@ On the original ESP32 the second-stage bootloader sits at flash offset \`0x1000\
       name: 'boot-sequence',
       props: { platform: 'esp32' },
       title: 'ESP32 boot sequence',
-      caption: 'Step from reset to the application and note what is verified at each stage and by which code.',
+      caption: `Step from reset through to the application. At each stage, note what gets verified and which code does the verifying.`,
     },
 
     {
       t: 'code',
       lang: 'c',
       status: 'idf-checked',
-      caption:
-        'Reporting the security state at start-up (ESP-IDF v6.1). Every call was checked against the v6.1 headers (esp_secure_boot.h and esp_flash_encrypt.h in the bootloader_support component, which the component must list in its REQUIRES); the block was not compiled as a whole or run on a board.',
+      caption: `This function reports the security state at start-up (ESP-IDF v6.1). Every call was checked against the v6.1 headers (esp_secure_boot.h and esp_flash_encrypt.h in the bootloader_support component, which your component must list in its REQUIRES). The block was not compiled as a whole or run on a board.`,
       code: String.raw`#include "esp_log.h"
 #include "esp_secure_boot.h"
 #include "esp_flash_encrypt.h"
@@ -990,24 +1007,24 @@ void log_security_state(void)
       explain: [
         {
           lines: '10',
-          md: 'Reads the secure-boot enable eFuse of the chip it runs on. A build can have secure boot selected in menuconfig while the unit it is flashed to has never had the eFuse burned; the eFuse is the truth. One catch on the original ESP32: the header picks the V1 or V2 eFuse according to which scheme the *build* selected, and returns false if the build selected neither, so run this check from the production configuration.',
+          md: `This reads the secure-boot enable eFuse of the chip the code is running on. Why read the eFuse and not trust the build? A build can have secure boot selected in menuconfig while the unit it's flashed to has never had the eFuse burned. The eFuse is the truth. There's one catch on the original ESP32: the header picks the V1 or V2 eFuse according to which scheme the *build* selected, and returns false if the build selected neither. So run this check from the production configuration.`,
         },
         {
           lines: '13',
-          md: 'Reads the flash-encryption counter eFuse (`FLASH_CRYPT_CNT` on the original ESP32, `SPI_BOOT_CRYPT_CNT` on newer chips; lesson 5). For a stricter production check the same headers provide `esp_secure_boot_cfg_verify_release_mode()` and `esp_flash_encryption_cfg_verify_release_mode()`, which compare the whole set of security eFuses with the release configuration and return false if any is missing.',
+          md: `This reads the flash-encryption counter eFuse (\`FLASH_CRYPT_CNT\` on the original ESP32, \`SPI_BOOT_CRYPT_CNT\` on newer chips; lesson 5). If you want a stricter production check, the same headers provide \`esp_secure_boot_cfg_verify_release_mode()\` and \`esp_flash_encryption_cfg_verify_release_mode()\`. Those compare the whole set of security eFuses with the release configuration and return false if any is missing.`,
         },
         {
           lines: '18-20',
-          md: 'A factory end-of-line test can look for this line on the console and fail the unit. That turns "we enabled it" into a per-unit measurement.',
+          md: `A factory end-of-line test can look for this line on the console and fail the unit if it appears. That turns "we enabled it" into something you measure on every unit.`,
         },
       ],
     },
 
     `## What it stops, and how designs that get it wrong fail
 
-Secure boot is meant to stop **persistent modification of code**: rewriting flash out of circuit, a compromised update writing an unsigned image, malware making itself permanent.
+Secure boot is meant to stop **persistent modification of code**. That covers someone rewriting flash out of circuit, a compromised update writing an unsigned image, and malware making itself permanent.
 
-Designs fail in a small number of repeatable ways:
+When a design gets secure boot wrong, it tends to be in one of a small number of repeatable ways. As you read the table, check each row against the chain you'd draw for your own product.
 
 | Failure in the design | Why the mechanism no longer holds |
 |---|---|

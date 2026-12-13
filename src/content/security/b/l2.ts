@@ -84,7 +84,7 @@ export default {
   blocks: [
     `## What goes wrong when arithmetic doesn't fit
 
-The previous lesson ended with a rule: compare the length with the destination size before you copy. This lesson is about how that comparison can itself give the wrong answer.
+The previous lesson gave you a rule: compare the length with the destination size before you copy. This lesson is about how that comparison can itself give the wrong answer.
 
 Every C integer type has a fixed number of bits. When a result doesn't fit, something other than the mathematical answer is stored. What gets stored depends on the kind of operation:
 
@@ -377,9 +377,13 @@ int main(void)
       explain:
         'The starter accepted the fourth call because 256 truncates to 0, and wrote 240 bytes starting at the end of the buffer, through `armed` and beyond. The corrected check compares the untrusted length with the space that remains and performs no arithmetic on untrusted values that could wrap.',
     }),
-    `## Harder application
+    `## A harder case: sizes in a bootloader
 
-A bootloader receives an image header with a 32-bit \`image_size\` and a 32-bit \`load_offset\` within a 0x38000-byte application slot. It erases \`(image_size + PAGE_SIZE - 1) / PAGE_SIZE\` pages and then writes the image. Identify every place a wrap could occur, including the rounding expression, and write the two-line check that makes all later arithmetic safe. Then decide which tests you would add to the bootloader's host test suite, and why \`image_size = 0xFFFFFFFF\` must be one of them.`,
+Here is the same weakness somewhere with more at stake. A bootloader receives an image header with a 32-bit \`image_size\` and a 32-bit \`load_offset\` within a 0x38000-byte application slot. It erases \`(image_size + PAGE_SIZE - 1) / PAGE_SIZE\` pages and then writes the image.
+
+Identify every place a wrap could occur, including the rounding expression, and write the two-line check that makes all later arithmetic safe.
+
+Then decide which tests you would add to the bootloader's host test suite, and why \`image_size = 0xFFFFFFFF\` must be one of them.`,
     {
       t: 'refs',
       items: [
@@ -412,16 +416,19 @@ printf("%d %d\n", a + b, c);`,
         {
           t: '`300 44`',
           ok: true,
-          why: 'Both operands are promoted to int, so the expression is 300. Storing it in a uint8_t keeps the low 8 bits: 300 − 256 = 44.',
+          why: 'Both operands are promoted to int, so the expression `a + b` is 300. Storing it in a uint8_t keeps only the low 8 bits: 300 − 256 = 44.',
         },
         {
           t: '`44 44`',
-          why: 'That would require the addition itself to be done in 8 bits, but operands narrower than int are promoted before arithmetic.',
+          why: 'For this, the addition itself would have to be done in 8 bits. But operands narrower than int are promoted before any arithmetic happens.',
         },
-        { t: '`300 300`', why: 'An 8-bit variable cannot hold 300; the assignment discards the bits that do not fit.' },
+        {
+          t: '`300 300`',
+          why: 'An 8-bit variable can\'t hold 300. The assignment discards the bits that don\'t fit.',
+        },
         {
           t: '`300 255`',
-          why: 'C integer conversions truncate rather than saturate. Saturation exists only where you write it.',
+          why: 'C integer conversions truncate; they don\'t saturate (stick at the maximum). You only get saturation where you write the code for it yourself.',
         },
       ],
     },
@@ -432,19 +439,19 @@ printf("%d %d\n", a + b, c);`,
         {
           t: 'A negative `len`: it passes the test, then becomes a huge `size_t`',
           ok: true,
-          why: 'The conversion happens in the call to `memcpy`. The comparison is signed; the copy length is unsigned. The same bits mean two different numbers.',
+          why: 'The comparison is signed, but the copy length is unsigned, and the conversion happens in the call to `memcpy`. The same bits end up meaning two different numbers.',
         },
         {
           t: '`len` equal to 64, which fills the array to its last byte',
-          why: 'Sixty-four bytes fit exactly in a 64-byte array, and no terminator is involved in a raw byte copy.',
+          why: 'Sixty-four bytes fit exactly in a 64-byte array, and a raw byte copy doesn\'t involve a terminator.',
         },
         {
           t: '`len` equal to 0, a copy of no bytes at all',
-          why: 'A zero-length copy writes nothing. It may be a protocol error, but it is not a memory-safety defect.',
+          why: 'A zero-length copy writes nothing. It may be a protocol error, but it isn\'t a memory-safety defect.',
         },
         {
           t: 'No input: every `len` above 64 is rejected, so the check is complete',
-          why: 'The check has an upper bound but no lower bound, and the type allows values below zero.',
+          why: 'The check has an upper bound but no lower bound, and the type of `len` allows values below zero.',
         },
       ],
     },
@@ -455,19 +462,19 @@ printf("%d %d\n", a + b, c);`,
         {
           t: '`if (offset > size || len > size - offset) reject;`',
           ok: true,
-          why: 'After the first test the subtraction cannot wrap, and the untrusted length is only compared.',
+          why: 'Once the first test has passed, the subtraction can\'t wrap, and the untrusted length is only ever compared.',
         },
         {
           t: '`if ((uint64_t)offset + len > size) reject;` on every platform',
-          why: 'This happens to work where size_t is 32 bits, but the idea fails as soon as the operands are already as wide as the widest type; it is a habit that does not scale.',
+          why: 'This happens to work where size_t is 32 bits. The idea fails as soon as the operands are already as wide as the widest type, so it\'s a habit that doesn\'t scale.',
         },
         {
           t: '`if (len > size || offset + len > size) reject;`',
-          why: 'Bounding one operand does not stop the sum wrapping when the other operand is near the type maximum.',
+          why: 'Bounding one operand doesn\'t stop the sum wrapping when the other operand is near the maximum of the type.',
         },
         {
           t: '`if (offset + len > size || offset + len < 0) reject;`',
-          why: 'An unsigned value is never less than zero, so the added test is always false and the compiler removes it.',
+          why: 'An unsigned value is never less than zero. So the added test is always false, and the compiler removes it.',
         },
       ],
     },
@@ -478,19 +485,19 @@ printf("%d %d\n", a + b, c);`,
         {
           t: 'No. Unsigned wraparound is defined behaviour, so UBSan does not report it',
           ok: true,
-          why: 'Only a consequence of the wrap, such as an out-of-bounds copy, may be caught, and by ASan. UBSan reports undefined behaviour. Modulo arithmetic on unsigned types is fully defined by the standard.',
+          why: 'UBSan reports undefined behaviour, and modulo arithmetic on unsigned types is fully defined by the standard. Only a consequence of the wrap, such as an out-of-bounds copy, may be caught, and it would be ASan that catches it.',
         },
         {
           t: 'Yes. UBSan instruments every arithmetic operation, signed or unsigned, and reports any wrap',
-          why: 'It instruments the operations whose overflow is undefined, which for integers means the signed ones.',
+          why: 'UBSan instruments the operations whose overflow is undefined. For integers, that means the signed ones.',
         },
         {
           t: 'No, because sanitizers only work on 64-bit integers',
-          why: 'Sanitizers instrument arithmetic at every width; the gap is about which overflows count as errors.',
+          why: 'Sanitizers instrument arithmetic at every width. The gap is in which overflows count as errors.',
         },
         {
           t: 'Yes, provided the tests reach 100% line coverage of the length arithmetic',
-          why: 'Coverage shows which lines ran, not which values flowed through them. A wrap needs particular operand values.',
+          why: 'Coverage tells you which lines ran. It doesn\'t tell you which values flowed through them, and a wrap needs particular operand values.',
         },
       ],
     },
@@ -501,19 +508,19 @@ printf("%d %d\n", a + b, c);`,
         {
           t: '`total_len >= HEADER_LEN`, before the subtraction',
           ok: true,
-          why: 'With a shorter message the unsigned subtraction wraps to a number near SIZE_MAX, which then passes for a length.',
+          why: 'If the message is shorter than the header, the unsigned subtraction wraps to a number near SIZE_MAX, and the code then treats that number as a length.',
         },
         {
           t: '`payload_len >= 0`, after the subtraction',
-          why: 'An unsigned result is always at least zero, so this test cannot fail and protects nothing.',
+          why: 'An unsigned result is always at least zero. This test can\'t fail, so it protects nothing.',
         },
         {
           t: '`payload_len < total_len`, after the subtraction',
-          why: 'A test placed after the subtraction relies on the reader recognising a wrap idiom, and by then the wrapped value exists and may already have been used. State the precondition instead.',
+          why: 'A test placed after the subtraction relies on the reader recognising a wrap idiom. By then the wrapped value exists and may already have been used. State the precondition instead.',
         },
         {
           t: 'No check is needed because the protocol specification says messages are at least 8 bytes',
-          why: 'The specification binds honest senders. The parser receives bytes from whoever is connected.',
+          why: 'The specification only binds honest senders. The parser receives bytes from whoever is connected.',
         },
       ],
     },
@@ -524,7 +531,7 @@ printf("%d %d\n", a + b, c);`,
         {
           t: 'Both operands are promoted to signed `int`, and the product overflows it',
           ok: true,
-          why: 'Signed overflow is undefined behaviour, and it happens before any conversion to `uint32_t`. The type of the destination does not influence the type the multiplication is done in. Cast one operand to uint32_t first.',
+          why: 'Signed overflow is undefined behaviour, and here it happens before any conversion to `uint32_t`. The type of the destination has no influence on the type the multiplication is done in. To fix it, cast one operand to uint32_t first.',
         },
         {
           t: 'The product is computed in 16 bits and truncated',
@@ -532,11 +539,11 @@ printf("%d %d\n", a + b, c);`,
         },
         {
           t: 'It cannot misbehave: the result is assigned to a 32-bit unsigned variable, which is wide enough',
-          why: 'The mathematical result does fit in 32 unsigned bits, but the expression is evaluated in a signed type whose maximum is half that.',
+          why: 'The mathematical result does fit in 32 unsigned bits. But the expression is evaluated in a signed type whose maximum is half that.',
         },
         {
           t: 'The hardware multiplier of a Cortex-M cannot multiply 16-bit numbers',
-          why: 'The multiplier handles 32-bit operands; the issue is in the language rules, not the instruction set.',
+          why: 'The multiplier handles 32-bit operands without trouble. The issue comes from the language rules, and the instruction set has nothing to do with it.',
         },
       ],
     },

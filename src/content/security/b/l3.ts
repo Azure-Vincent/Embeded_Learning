@@ -101,14 +101,18 @@ export default {
   title: 'Authentication weaknesses and bypasses',
   minutes: 55,
   summary:
-    'Shared secrets, leftover factory features, logic slips, unlimited guessing and leaky comparisons: five ways a login stops meaning anything.',
+    'A login can stop meaning anything in five ways: shared secrets, leftover factory features, logic slips, unlimited guessing and leaky comparisons. You\'ll learn to spot and fix each one.',
   skills: ['sec-b-auth-review', 'sec-b-constant-time'],
   blocks: [
-    `## What the weakness is
+    `## What an authentication weakness is
 
-[[Authentication]] is the step in which a device decides *who* is asking, before deciding what they may do. A check that compares correctly can still fail to authenticate anyone. For example, a key cabinet has a service port protected by a six-digit installer PIN. The firmware compares the PIN correctly and locks after three wrong attempts, but all forty thousand shipped units have the same PIN, compiled into the firmware. Once that PIN is known outside the manufacturer, for instance through one installer who leaves, every cabinet has to be considered open.
+Before a device decides what someone may do, it has to decide *who* is asking. That first step is called **[[Authentication]]**.
 
-Authentication fails in five recurring ways, which this lesson takes in turn:
+You might think authentication is sound as long as the comparison is coded correctly. It isn't. A check that compares correctly can still fail to authenticate anyone.
+
+Here's an example. A key cabinet has a service port protected by a six-digit installer PIN. The firmware compares the PIN correctly and locks after three wrong attempts. But all forty thousand shipped units have the same PIN, compiled into the firmware. Once that PIN is known outside the manufacturer, for instance through one installer who leaves, every cabinet has to be considered open.
+
+That's one way for authentication to fail. There are five that keep coming up, and this lesson takes them in turn:
 
 | Weakness | CWE | In one line |
 |---|---|---|
@@ -120,47 +124,71 @@ Authentication fails in five recurring ways, which this lesson takes in turn:
 
 ## How each one arises
 
-**Hard-coded credentials.** The PIN is a string literal. The compiler places it in \`.rodata\`, the linker places \`.rodata\` in flash, and the same image is programmed into every unit. Anyone with one unit, or one update file, has the bytes; lesson 5 shows how little effort that takes. The secret is then valid for the entire fleet and cannot be changed without a firmware update.
+### Hard-coded credentials
 
-**Leftover factory features.** Production lines need to write serial numbers, calibrate sensors and read back memory, and they need to do it before any key is provisioned. The convenient implementation is a console command or a magic packet that bypasses authentication, enabled by a build flag. The defect is a release build with the flag still set, or a command that is hidden from \`help\` and still in the dispatch table.
+The PIN is a string literal in the source. The compiler places it in \`.rodata\`, the linker places \`.rodata\` in flash, and the same image is programmed into every unit.
 
-**Logic errors.** The comparison is written, but it compares the wrong thing: the wrong length, an inverted sense, an uninitialised result, an error code treated as success. These pass every test that uses the right PIN and one wrong PIN.
+So anyone with one unit, or one update file, has the bytes. Lesson 5 shows how little effort that takes. The secret is then valid for the entire fleet, and it can't be changed without a firmware update.
 
-**No rate limit.** A six-digit PIN has 10⁶ values. At ten guesses a second over a UART that is about 28 hours for the whole space, and half that on average. A lockout stored only in RAM is reset by a power cycle.
+### Leftover factory features
 
-**Observable comparison.** \`memcmp\` and \`strcmp\` return at the first differing byte. A guess with a correct first byte takes one loop iteration longer than a guess with a wrong first byte. If the adversary can measure response time precisely enough, the secret can be found one byte at a time: 10 × 6 = 60 candidates for a six-digit PIN instead of 10⁶.
+Production lines need to write serial numbers, calibrate sensors and read back memory, and they need to do it before any key is provisioned. The convenient way to build that is a console command or a magic packet that bypasses authentication, enabled by a build flag.
+
+The defect is a release build with the flag still set, or a command that is hidden from \`help\` and still in the dispatch table (the table the firmware uses to look up which function runs for each command).
+
+### Logic errors
+
+Here the comparison has been written, but it compares the wrong thing: the wrong length, an inverted sense, an uninitialised result, an error code treated as success. These defects pass every test that uses the right PIN and one wrong PIN.
+
+### No rate limit
+
+A six-digit PIN has 10⁶ values. That sounds like a lot until you divide by the guessing rate. At ten guesses a second over a UART, the whole space takes about 28 hours, and half that on average.
+
+A lockout doesn't help if it's stored only in RAM, because a power cycle resets it.
+
+### Observable comparison
+
+\`memcmp\` and \`strcmp\` return at the first differing byte. So a guess with a correct first byte takes one loop iteration longer than a guess with a wrong first byte.
+
+Why does that matter? If the adversary can measure response time precisely enough, the secret can be found one byte at a time. For a six-digit PIN that is 10 × 6 = 60 candidates instead of 10⁶.
 
 ## What an adversary gains
 
-Whatever the authenticated role can do: open the cabinet, read the audit log, change configuration, install firmware. The conditions differ by weakness and that difference drives your priorities:
+The adversary gains whatever the authenticated role can do: open the cabinet, read the audit log, change configuration, install firmware.
 
-- A shared credential needs **one** leak, from any unit, any installer or any firmware file, and then scales to every device with no further effort. This is why it is usually the most serious finding in a review.
+What each weakness requires is different, and that difference drives your priorities:
+
+- A shared credential needs **one** leak, from any unit, any installer or any firmware file. After that it scales to every device with no further effort. This is why it is usually the most serious finding in a review.
 - A factory back door needs knowledge of the command, which the firmware image provides.
 - A logic error needs only the right malformed input.
 - Guessing needs time and an interface that keeps answering.
-- A timing leak needs many precise measurements, so it is harder over a noisy network and easy with physical access to a UART.`,
+- A timing leak needs many precise measurements. That makes it harder over a noisy network and easy with physical access to a UART.`,
     {
       t: 'callout',
       kind: 'sim',
       md:
         SCOPE +
-        ` You will use two simulated devices and one timing model. Use only what the simulated console and its side panels give you.`,
+        ` You'll use two simulated devices and one timing model. Use only what the simulated console and its side panels give you.`,
     },
     widget(
       'vuln-device',
       { device: 'debug-backdoor' },
-      'Device 1: a thermostat whose release firmware still contains something from the factory. Before you type anything, compare the `help` output with the strings panel and write down what you expect to find.',
+      'Device 1 is a thermostat whose release firmware still contains something from the factory. Before you type anything, compare the `help` output with the strings panel and write down what you expect to find.',
     ),
     widget(
       'vuln-device',
       { device: 'hardcoded-pin' },
-      "Device 2: a key cabinet with a three-attempt lockout. The lockout works. Ask yourself where else the PIN exists besides the installer's memory. Note also what the lockout does to a legitimate owner once an outsider has used up the attempts.",
+      "Device 2 is a key cabinet with a three-attempt lockout, and the lockout works. Ask yourself where else the PIN exists besides the installer's memory. Note as well what the lockout does to a legitimate owner once an outsider has used up the attempts.",
     ),
-    `### Debrief of the two devices
+    `### What the two devices showed
 
-The thermostat authenticated nothing on its factory command; hiding the command from the help text was the only barrier. The cabinet authenticated properly and limited attempts properly, and neither mattered, because the secret was the same constant in every image. Both were found by reading, not by guessing.
+The thermostat authenticated nothing on its factory command. Hiding the command from the help text was the only barrier.
 
-The cabinet also shows a design tension: its lockout is permanent ("factory service required"), so three wrong PINs from anyone with access to the port take the product out of service. A limiter is itself an interface an adversary can use, and it has to be designed with that in mind.`,
+The cabinet authenticated properly and limited attempts properly. Neither mattered, because the secret was the same constant in every image.
+
+Notice how you found both weaknesses: by reading, with no guessing involved.
+
+The cabinet also shows a tension in the design. Its lockout is permanent ("factory service required"), so three wrong PINs from anyone with access to the port take the product out of service. A limiter is itself an interface an adversary can use, and it has to be designed with that in mind.`,
     {
       t: 'predict',
       q: 'A PIN check uses a loop that returns `false` at the first wrong digit. The PIN is `7319`. An observer times many attempts of each of these guesses. Which takes longest on average?',
@@ -168,86 +196,88 @@ The cabinet also shows a design tension: its lockout is permanent ("factory serv
         {
           t: '`7300`',
           ok: true,
-          why: 'Two leading digits match, so the loop runs three iterations before it finds a difference; the other guesses fail on the first or second.',
+          why: 'Its two leading digits match, so the loop runs three iterations before it finds a difference. The other guesses fail on the first or second iteration.',
         },
         {
           t: '`0319`',
-          why: 'Three digits are right, but the first is wrong, and the loop stops at the first mismatch without looking at the rest.',
+          why: 'Three of its digits are right, but the first one is wrong. The loop stops at the first mismatch and never looks at the rest.',
         },
         {
           t: '`7000`',
-          why: 'One leading digit matches, so the loop exits on its second iteration, earlier than a guess with a longer correct prefix.',
+          why: 'One leading digit matches, so the loop exits on its second iteration. A guess with a longer correct prefix would keep it running for longer.',
         },
         {
           t: 'All four take the same time because all four are wrong',
-          why: 'They all return the same value, but they do not all do the same amount of work before returning it.',
+          why: 'They all return the same value. But they don\'t all do the same amount of work before returning it.',
         },
       ],
       reveal:
-        'Time grows with the length of the correct prefix. That turns a search over all PINs into a search over one digit at a time.',
+        'The time grows with the length of the correct prefix. That turns a search over all PINs into a search over one digit at a time.',
     },
     widget(
       'timing-attack',
       { defence: 'none' },
-      'The model returns a comparison time with noise. Recover the first digits and note how many samples you need before the best candidate is clearly separated.',
+      'The model returns a comparison time with noise added. Recover the first digits, and note how many samples you need before the best candidate is clearly separated from the others.',
     ),
     widget(
       'timing-attack',
       { defence: 'constant-time' },
-      "Same procedure against a constant-time comparison. Look at the spread of the candidates' mean times.",
+      "Now follow the same procedure against a constant-time comparison. Look at how the candidates' mean times are spread.",
     ),
-    `With the constant-time comparison every candidate takes the same time apart from noise, so the measurement carries no information about the secret. Lesson 6 returns to this model to look at noise, sample counts and other channels.
+    `With the constant-time comparison, every candidate takes the same time apart from noise. So the measurement carries no information about the secret. Lesson 6 comes back to this model to look at noise, sample counts and other channels.
 
 ## How a team detects these
 
-**Review questions:**
+### Questions to ask in review
 
 - Is any credential, key or token identical across units? Where is each one generated, and by whom?
-- List every interface (UART, USB, BLE, test pads, bootloader). For each command on each interface: what is checked before it runs? A table with an empty cell is a finding.
+- List every interface (UART, USB, BLE, test pads, bootloader). For each command on each interface, what is checked before it runs? A table with an empty cell is a finding.
 - Which code is compiled only for the factory? Is there a build-time check that it is absent from release builds?
-- For each check: what is the value of the result variable *before* the check runs? What happens for empty input, over-long input, and when a called function returns an error?
-- How many guesses per day does each interface allow, and does that survive a reset?
+- For each check, what is the value of the result variable *before* the check runs? What happens for empty input, for over-long input, and when a called function returns an error?
+- How many guesses per day does each interface allow, and does that limit survive a reset?
 - Which function compares the secret, and does it return early?
 
-**Tools and tests:**
+### Tools and tests that find them
 
 - Run \`strings\` on the release binary and grep for credentials, \`debug\`, \`test\`, \`factory\`, \`TODO\`. Secret scanners in continuous integration do the same for the source tree.
-- Diff the command tables of factory and release builds.
-- Negative tests: empty input, one character, correct prefix, correct PIN plus extra characters, every command without logging in.
-- For the limiter: wrong attempts, power cycle, check the count.
-- For timing: measurement, covered in lesson 6.
+- Diff the command tables of the factory and release builds.
+- Write negative tests, meaning tests that must be refused: empty input, one character, a correct prefix, the correct PIN plus extra characters, and every command without logging in.
+- For the limiter: make wrong attempts, power cycle, then check the count.
+- For timing: measure. Lesson 6 covers how.
 
 ## The defences
 
-**Per-device secrets.** Generate each unit's credential at manufacture from a random source, store it in the chip's protected storage (part A covers key storage), and print or deliver it out of band. Where the product has a back-end, prefer per-device keys and a challenge-response (next lesson) over anything a person types.
+There's one defence for each of the five weaknesses. The first three are habits; the last two come with code.
 
-**Factory features compiled out, not hidden.** Guard them with the preprocessor and make the release build fail if the guard is set. The simulation's debrief shows the pattern: an \`#error\` when both \`MFG_TEST\` and \`RELEASE_BUILD\` are defined.
+**Per-device secrets.** Generate each unit's credential at manufacture from a random source, store it in the chip's protected storage (part A covers key storage), and print or deliver it out of band, meaning by some route other than the device's own interface. Where the product has a back-end, prefer per-device keys and a challenge-response (next lesson) over anything a person types.
+
+**Factory features compiled out, not hidden.** Guard them with the preprocessor, and make the release build fail if the guard is set. The simulation's debrief shows the pattern: an \`#error\` when both \`MFG_TEST\` and \`RELEASE_BUILD\` are defined.
 
 **Fail-closed checks.** Initialise the result to "denied", set it to "allowed" in exactly one place, and compare fixed lengths.
 
-**Constant-time comparison of secrets:**`,
+**Constant-time comparison of secrets.** The comparison has to do the same work whichever bytes differ:`,
     code(CT_EQUAL, 'host-tested', {
       caption:
-        'Constant-time equality. Functionally tested on the host; timing behaviour must be confirmed on the target (lesson 6).',
+        'Constant-time equality. Its function was tested on the host. Its timing behaviour must be confirmed on the target (lesson 6).',
       explain: [
         {
           lines: '11-13',
-          md: 'The loop always runs `n` times. XOR gives zero for equal bytes; OR accumulates any non-zero bit. The source has no branch that depends on the data. Whether the compiled code keeps that property is up to the compiler, so it is confirmed in the disassembly and by measurement (lesson 6).',
+          md: 'The loop always runs `n` times. XOR gives zero for equal bytes, and OR accumulates any non-zero bit. So the source has no branch that depends on the data. Whether the compiled code keeps that property is up to the compiler, which is why you confirm it in the disassembly and by measurement (lesson 6).',
         },
         {
           lines: '14',
-          md: 'The only data-dependent decision happens once, after all bytes were processed, and reveals only equal/not equal — which the response reveals anyway.',
+          md: 'The only decision that depends on the data happens once, after all the bytes have been processed. It reveals only equal or not equal, and the response reveals that anyway.',
         },
       ],
     }),
-    `**A limiter that survives resets and is charged first:**`,
+    `**A limiter that survives resets and is charged first.** "Charged first" means the attempt is counted before the comparison runs, so there is no moment at which a guess is free:`,
     code(AUTH_TRY, 'host-tested', {
       caption:
-        'Attempt limiter with increasing delay. Tested on the host with a stub nv_commit, including a simulated power loss between the charge and the comparison.',
+        'An attempt limiter with an increasing delay. It was tested on the host with a stub nv_commit, including a simulated power loss between the charge and the comparison.',
       explain: [
         {
           lines: '31-34',
-          md: 'The failure count is incremented and written to non-volatile memory **before** the comparison. If the count were updated only after a failed compare, cutting power in the gap between "compare failed" and "count written" would give unlimited free guesses.',
+          md: 'The failure count is incremented and written to non-volatile memory **before** the comparison. Think about the other order. If the count were updated only after a failed compare, cutting power in the gap between "compare failed" and "count written" would give unlimited free guesses.',
         },
         {
           lines: '36-41',
@@ -255,7 +285,7 @@ The cabinet also shows a design tension: its lockout is permanent ("factory serv
         },
         {
           lines: '46-48',
-          md: 'Only a success resets the count. The delay doubles with each failure, so an owner who mistypes once or twice only waits a few seconds, while `MAX_FAILURES` consecutive failures end in `AUTH_LOCKED`, which needs a separate, authenticated recovery procedure. Whether that hard limit suits a product is the decision discussed below.',
+          md: 'Only a success resets the count. The delay doubles with each failure, so an owner who mistypes once or twice only waits a few seconds. `MAX_FAILURES` failures in a row end in `AUTH_LOCKED`, which needs a separate, authenticated recovery procedure. Whether that hard limit suits a product is the decision discussed below.',
         },
       ],
     }),
@@ -263,21 +293,23 @@ The cabinet also shows a design tension: its lockout is permanent ("factory serv
       t: 'callout',
       kind: 'mistake',
       title: 'Comparing with the length the sender supplied',
-      md: `\`strncmp(input, pin, strlen(input)) == 0\` compares only as many characters as were typed. An empty input compares zero characters and matches; a single correct first digit matches. The same slip appears with MACs when the tag length is taken from the message. The length of a comparison must come from the *verifier's* side.`,
+      md: `\`strncmp(input, pin, strlen(input)) == 0\` compares only as many characters as were typed. An empty input compares zero characters, so it matches. A single correct first digit matches too.\n\nThe same slip appears with MACs when the tag length is taken from the message. The length of a comparison must come from the *verifier's* side.`,
     },
     {
       t: 'callout',
       kind: 'decision',
       title: 'Permanent lockout or increasing delay?',
-      md: `A hard lockout after N failures gives the strongest bound on guessing (N guesses, ever) and hands anyone with access to the interface a way to disable the product. An exponentially increasing delay bounds guessing to a few attempts per hour and recovers by itself, but must persist across power cycles and needs a trustworthy notion of time, or a counter in non-volatile memory with a wait enforced after reset. Choose from the threat model: for an HSM-like device holding high-value keys, a hard limit with an authenticated recovery path is defensible; for a door that people must get through, it usually is not. Whatever you choose, write down how many guesses per day it permits and compare that with the size of the secret.`,
+      md: `A hard lockout after N failures gives the strongest bound on guessing: N guesses, ever. It also hands anyone with access to the interface a way to disable the product.\n\nAn exponentially increasing delay bounds guessing to a few attempts per hour and recovers by itself. But it must persist across power cycles, and it needs either a trustworthy notion of time or a counter in non-volatile memory with a wait enforced after reset.\n\nChoose from the threat model. For an HSM-like device holding high-value keys, a hard limit with an authenticated recovery path is defensible. For a door that people must get through, it usually is not.\n\nWhatever you choose, write down how many guesses per day it permits and compare that with the size of the secret.`,
     },
     `## Verifying the defences
 
-- **Uniqueness:** read the credential from several production units and confirm they differ; grep the release image for any of them.
-- **Factory code absent:** a CI step that greps the release binary for factory strings; a test that sends every factory command to a release build and expects "unknown command".
-- **Check logic:** the negative tests listed above, plus forcing each called function to return an error.
-- **Limiter:** N wrong attempts, then reset and power-cycle, then confirm the correct PIN is still delayed or refused; remove power immediately after sending a wrong PIN and confirm the count still rose.
-- **Timing:** review that every secret comparison uses the constant-time function, inspect the disassembly for an early exit, and measure (lesson 6).`,
+Each defence gets its own check:
+
+- **Uniqueness.** Read the credential from several production units and confirm they differ. Then grep the release image for any of them.
+- **Factory code absent.** Add a CI step that greps the release binary for factory strings, and a test that sends every factory command to a release build and expects "unknown command".
+- **Check logic.** Run the negative tests listed above, and also force each called function to return an error.
+- **Limiter.** Make N wrong attempts, then reset and power-cycle, then confirm the correct PIN is still delayed or refused. Also remove power immediately after sending a wrong PIN and confirm the count still rose.
+- **Timing.** Review that every secret comparison uses the constant-time function, inspect the disassembly for an early exit, and measure (lesson 6).`,
     {
       t: 'exercise',
       prompt: `Review this PIN check from a service console. \`input\` is the NUL-terminated text the user typed. Find two defects that let a wrong input be accepted or help an adversary find the PIN, and write a corrected function.`,
@@ -289,26 +321,32 @@ bool pin_matches(const char *input, const uint8_t stored[PIN_LEN])
     return strncmp(input, (const char *)stored, strlen(input)) == 0;
 }`,
       hints: [
-        'What does `strncmp` return when asked to compare zero characters?',
+        'What does `strncmp` return when you ask it to compare zero characters?',
         'Who chooses the third argument? Try the inputs "" and a single digit.',
-        'After fixing the length, look at how `strncmp` behaves when the first character differs versus the last.',
+        'Once the length is fixed, look at how `strncmp` behaves when the first character differs, compared with when the last one does.',
       ],
-      solution: `**Defect 1 — logic error (CWE-287/CWE-697):** the comparison length is \`strlen(input)\`, chosen by the user. An empty line compares zero characters and returns "equal". A one-digit input needs at most ten tries; each further digit ten more.
+      solution: `**Defect 1: a logic error (CWE-287/CWE-697).** The comparison length is \`strlen(input)\`, which the user chooses. An empty line compares zero characters and returns "equal". A one-digit input needs at most ten tries, and each further digit needs ten more.
 
-**Defect 2 — timing leak (CWE-208):** \`strncmp\` stops at the first difference.
+**Defect 2: a timing leak (CWE-208).** \`strncmp\` stops at the first difference.
 
-(Also: \`stored\` is not NUL-terminated, so treating it as a C string is fragile.)
+(One more thing to notice: \`stored\` is not NUL-terminated, so treating it as a C string is fragile.)
 
 **Corrected version** (compiled and tested on the host):
 
 \`\`\`c
 ${PIN_CMP_FIXED}\`\`\`
 
-**Tests:** empty input, "7", the correct PIN, the correct PIN with one digit changed at each position, the correct PIN followed by an extra character, a 200-character input. Then put the call behind the attempt limiter: the function above decides *whether* a guess is right; it does nothing about *how many* guesses are allowed.`,
-    },
-    `## Harder application
+**The tests.** Try empty input, "7", the correct PIN, the correct PIN with one digit changed at each position, the correct PIN followed by an extra character, and a 200-character input.
 
-A BLE-connected lock accepts an "owner" command set after pairing and a "service" command set when the first byte of a packet is \`0xA5\` followed by the last four digits of the lock's serial number, which is printed on a label on the outside of the case and included in the BLE advertisement. Classify this design against the five weaknesses, state for each whether it applies, and propose the smallest change that makes the service role mean something. What would you ask the manufacturing team before making your proposal?`,
+Then put the call behind the attempt limiter. The function above decides *whether* a guess is right. It does nothing about *how many* guesses are allowed.`,
+    },
+    `## A harder case: a lock with a service role
+
+Now review a design instead of a function. A BLE-connected lock accepts an "owner" command set after pairing. It accepts a "service" command set when the first byte of a packet is \`0xA5\` followed by the last four digits of the lock's serial number. That serial number is printed on a label on the outside of the case and included in the BLE advertisement.
+
+Classify this design against the five weaknesses, and state for each one whether it applies. Then propose the smallest change that makes the service role mean something.
+
+What would you ask the manufacturing team before making your proposal?`,
     {
       t: 'refs',
       items: [
@@ -331,19 +369,19 @@ A BLE-connected lock accepts an "owner" command set after pairing and a "service
         {
           t: 'A hard-coded shared credential: one firmware image reveals it for the whole fleet',
           ok: true,
-          why: 'Its strength is irrelevant once it can be read. The weakness is where the secret lives and how many devices share it, not how hard it is to guess.',
+          why: 'How strong the password is stops mattering once it can be read. The weakness lies in where the secret lives and how many devices share it. How hard it is to guess doesn\'t come into it.',
         },
         {
           t: 'No finding: eight random characters cannot be guessed in a practical time',
-          why: 'Guessing resistance only matters if guessing is the easiest route. Here the bytes can simply be read.',
+          why: 'Resistance to guessing only matters if guessing is the easiest route. Here the bytes can be read straight out.',
         },
         {
           t: 'The finding is that the password should be stored in RAM instead of flash',
-          why: 'A constant has to be loaded from the image to reach RAM, so it is still in the image and still identical everywhere.',
+          why: 'A constant has to be loaded from the image to get into RAM. So it\'s still in the image, and still identical everywhere.',
         },
         {
           t: 'The finding is that `const` data can be modified at run time',
-          why: 'Being read-only is not the issue; being readable and shared is.',
+          why: 'Being read-only isn\'t the issue. Being readable and shared is.',
         },
       ],
     },
@@ -354,19 +392,19 @@ A BLE-connected lock accepts an "owner" command set after pairing and a "service
         {
           t: 'Compile it out, and make the release build fail if the factory flag is set',
           ok: true,
-          why: "Add `#error` when `MFG_TEST` and `RELEASE_BUILD` are both defined, and grep the release binary for the command's strings in CI. The code is absent from the image, the build cannot be misconfigured silently, and an independent check confirms it.",
+          why: "In practice you add an `#error` when `MFG_TEST` and `RELEASE_BUILD` are both defined, and you grep the release binary for the command's strings in CI. That way the code is absent from the image, the build can't be misconfigured silently, and an independent check confirms it.",
         },
         {
           t: 'Remove the command from the `help` output so that users cannot discover it',
-          why: 'The dispatch table still contains it. Help text is documentation, not access control.',
+          why: 'The dispatch table still contains the command. Help text is documentation, and it controls no access.',
         },
         {
           t: 'Rename the command to a long random string that only the factory knows',
-          why: 'The new name is a string in the firmware image like any other and becomes a shared hard-coded credential.',
+          why: 'The new name is a string in the firmware image like any other, so it becomes a shared hard-coded credential.',
         },
         {
           t: 'Check a run-time flag in RAM that the factory tool sets before each test',
-          why: 'The code path still exists in every shipped unit and is one memory write, or one fault, away from being enabled.',
+          why: 'The code path still exists in every shipped unit. It is one memory write, or one fault, away from being enabled.',
         },
       ],
     },
@@ -383,19 +421,19 @@ if (!pin_ok(input)) {
         {
           t: 'The attempt is recorded only after a failed comparison, so cutting power in between hides the guess',
           ok: true,
-          why: 'The durable charge must come before the comparison, with a refund on success.',
+          why: 'The attempt has to be charged durably before the comparison runs, and refunded if the comparison succeeds.',
         },
         {
           t: '`failures` should be decremented rather than incremented',
-          why: 'Counting up to a limit and counting down from one are equivalent; the direction is not the defect.',
+          why: 'Counting up to a limit and counting down from one are equivalent. The direction isn\'t the defect.',
         },
         {
           t: 'Writing to non-volatile memory on every failure wears out the flash, so the count should stay in RAM',
-          why: 'A RAM counter is cleared by a reset, which the person guessing controls. Wear is managed by limiting attempts, which is the purpose of the counter.',
+          why: 'A reset clears a RAM counter, and the person guessing controls the reset. Wear is managed by limiting attempts, which is what the counter is for.',
         },
         {
           t: 'Nothing: the failure is stored in non-volatile memory',
-          why: 'It is stored, but at a moment the adversary can prevent from being reached.',
+          why: 'It is stored, but at a moment the adversary can stop the code from ever reaching.',
         },
       ],
     },
@@ -406,19 +444,19 @@ if (!pin_ok(input)) {
         {
           t: 'Execution time no longer depends on the position of the first differing byte',
           ok: true,
-          why: 'Every byte is processed for every input, so the duration carries no information about how many leading bytes were right.',
+          why: 'Every byte is processed for every input. So the duration tells an observer nothing about how many leading bytes were right.',
         },
         {
           t: 'The comparison now also authenticates the message length, because every byte is visited',
-          why: 'Both versions compare a fixed eight bytes. Length handling is a separate check.',
+          why: 'Both versions compare a fixed eight bytes. Handling the length is a separate check.',
         },
         {
           t: 'The comparison is faster for wrong tags, which are the common case',
-          why: 'It is slower for wrong tags, because it no longer stops early. That uniformity is the point.',
+          why: 'It\'s slower for wrong tags, because it no longer stops early. Taking the same time for every input is the whole purpose of the change.',
         },
         {
           t: 'The tag is now encrypted by the XOR while it is being compared',
-          why: 'XOR with the expected value is arithmetic for finding differences, not encryption.',
+          why: 'XOR with the expected value is arithmetic that finds differences. It doesn\'t encrypt anything.',
         },
       ],
     },

@@ -233,15 +233,29 @@ Then measure the worst-case time for each host operation against the timing requ
     },
     {
       title: 'Milestone 8: automated security tests',
-      md: `Harden the crude tests from milestone 1 into an attacker's toolkit: a bus tap that records, replays, modifies and injects; a rogue peripheral build; a peripheral from a second deployment. Each security requirement gets at least one automated negative test that asserts on the forbidden outcome itself. Run the finished suite against the insecure reference once more (every security test should still **fail** there) and then against the design.`,
+      md: `Harden the crude tests from milestone 1 into an attacker's toolkit. It has three parts: a bus tap that records, replays, modifies and injects; a rogue peripheral build; and a peripheral from a second deployment.
+
+Each security requirement gets at least one automated negative test, and that test asserts on the forbidden outcome itself.
+
+Run the finished suite against the insecure reference once more. Every security test should still **fail** there. Then run it against your design.`,
     },
     {
       title: 'Milestone 9: attack phase',
-      md: `Freeze the design. Spend a fixed time attacking it as an outsider with the source and one genuine peripheral: capture traffic, analyse your own binaries as in capstone 5, look for the PIN, try the peripheral from another deployment. Better, exchange designs with another learner by agreement and attack each other's. Record every attempt, successful or not.`,
+      md: `Freeze the design. Then spend a fixed amount of time attacking it as an outsider would, with the source and one genuine peripheral. Capture traffic, analyse your own binaries the way you did in capstone 5, look for the PIN, and try the peripheral from another deployment.
+
+Better still, exchange designs with someone else taking the course, by agreement, and attack each other's.
+
+Record every attempt, whether it succeeded or not.`,
     },
     {
       title: 'Milestone 10: documentation and response',
-      md: `Deliver the design document (architecture, protocols, secrets map, threat model with traceability), the build and test instructions, the test results, the attack-phase log and, for each weakness found, the fix and its new regression test.`,
+      md: `This is what you deliver:
+
+- the design document (architecture, protocols, secrets map, threat model with traceability);
+- the build and test instructions;
+- the test results;
+- the attack-phase log;
+- for each weakness the attack phase found, the fix and its new regression test.`,
     },
   ],
   walkthrough: [

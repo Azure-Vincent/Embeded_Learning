@@ -902,7 +902,7 @@ Then estimate what your redesign costs in time per session on a small microcontr
     {
       criterion: 'Boundary code (S6)',
       points: 15,
-      evidence: `Harness PASS for T-S6-1 at len 64, 65, 66 and 255. Also the log of your run of one million random and mutated frames under -fsanitize=address,undefined, with no sanitizer report and with the counters unchanged.`,
+      evidence: `Harness PASS for T-S6-1 at len 64, 65 and 255, and with the total length short by one and long by one. Also the log of your run of one million random and mutated frames under -fsanitize=address,undefined, with no sanitizer report and with the counters unchanged.`,
     },
     {
       criterion: 'Protected storage (S4)',

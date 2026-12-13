@@ -678,7 +678,7 @@ The reader has a round trip available, and it may or may not have a good random 
   steps: [
     {
       title: 'Requirements, assumptions and threat model',
-      md: `Put F1 to F5 and S1 to S6 in a table, with a verification method for each. Then record the adversary's capabilities from the background section as assumptions.
+      md: `Put F1 to F7 and S1 to S6 in a table, with a verification method for each. Then record the adversary's capabilities from the background section as assumptions.
 
 Next, fill in a threat model. It needs two lists:
 

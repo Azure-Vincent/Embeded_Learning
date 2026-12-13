@@ -102,7 +102,7 @@ ordinary stores to ordinary RAM, which happens to contain the heap or \`.bss\`. 
 somewhere else:
 
 - a global variable changes "by itself" (the stack wrote over it), or
-- a function returns to a garbage address (a global write went through the stack's saved return address), or
+- a function returns to a garbage address (the stack and a global now share the same bytes, so a write to that global overwrote the return address saved on the stack), or
 - on layouts where the stack is at the *bottom* of RAM, the overflow runs off the start of RAM and faults
   immediately. That is why some linker scripts deliberately put the stack first: a crash at the moment of
   overflow is far better than silent corruption.

@@ -350,7 +350,7 @@ int main(void)
         "`0xF0` is 240. An `int8_t` holds −128…127, so the stored bit pattern `1111 0000` is read as a two's complement number: 240 − 256.",
         'For `n < u`, the signed operand is converted to unsigned before the comparison. What is −1 as a 32-bit unsigned value?',
       ],
-      explain: `Line by line: 300 truncated to 8 bits is 44, kept as \`int\` it is 300. \`0xF0\` as a signed byte is −16. \`0xFFFFFFFF + 1\` wraps to 0, which is defined for unsigned types. \`-1\` becomes 4 294 967 295 in the comparison, so it is not less than 1. 250 + 10 = 260, minus 256 is 4. Every basic type from \`int\` up to a pointer is 4 bytes on a 32-bit MCU; on your PC \`long\` and pointers are 8.`,
+      explain: `Line by line: 300 truncated to 8 bits is 44, kept as \`int\` it is 300. \`0xF0\` as a signed byte is −16. \`0xFFFFFFFF + 1\` wraps to 0, which is defined for unsigned types. \`-1\` becomes 4 294 967 295 in the comparison, so it is not less than 1. 250 + 10 = 260, minus 256 is 4. \`int\`, \`long\` and pointers are all 4 bytes on a 32-bit MCU; on your PC \`long\` and pointers are 8.`,
     }),
     `## Control flow and functions: what C doesn't check
 

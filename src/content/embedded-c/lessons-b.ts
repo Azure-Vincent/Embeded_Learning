@@ -511,7 +511,7 @@ int main(void)
       hints: [
         'Expand the acknowledgement into its three steps: what is read, what is computed, what is written? Then look up in the access-type table what the register does with that written value.',
         '`&= ~` reads 1, computes 0 and writes 0. Writing 0 to a W1C bit does nothing. The flag is cleared by writing a **1** to it, inside the loop, each time an expiry is handled.',
-        '`TIM_STATUS = TIM_STATUS_EXPIRED;` — a plain write of the mask. No read is needed.',
+        '`TIM_STATUS = TIM_STATUS_EXPIRED;` is a plain write of the mask. No read is needed.',
       ],
       explain: `\`&= ~\` reads 1, computes 0 and writes 0, which a W1C bit ignores. The flag stayed set, so the next two loop passes saw the same expiry. With only one flag in this register, \`|=\` would have happened to work; on a register with several flags it clears all pending ones. The habit that is always right for W1C: plain assignment of exactly the bits you have handled.`,
     }),

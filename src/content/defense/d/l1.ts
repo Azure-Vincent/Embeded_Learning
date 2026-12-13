@@ -101,7 +101,7 @@ There's one more way code gets in without you choosing it. Your components have 
     {
       t: 'ascii',
       caption:
-        'Illustrative proportions of the fictional 310 KB image. The slice the team wrote and reviews is the smallest one. You can measure your own image with the linker map file (the **Compilation, linking and the tools that inspect the result** lesson in Firmware Engineering shows how).',
+        'Illustrative proportions of the fictional 310 KB image. The team wrote and reviews only the 40 KB app slice. You can measure your own image with the linker map file (the **Compilation, linking and the tools that inspect the result** lesson in Firmware Engineering shows how).',
       text: `  0 KB                                                              310 KB
   |-- app --|---- vendor SDK + HAL ----|- RTOS -|--- TCP/IP + TLS ---|-libc-|- radio blob -|
   |   40    |           85             |   25   |         95         |  20  |      45      |

@@ -338,7 +338,7 @@ static void uart_put_hex8(uint8_t value)
   hints: [
     'What marks the end of a C string, and should that byte be transmitted? For the hex function: how many bits does one hex digit stand for, and which of the two digits must be sent first?',
     "`uart_puts` walks the string with the pointer until `*s` is `'\\0'`, calling `uart_putc(*s)` and then `s++`. The high digit is `(value >> 4) & 0xF`, the low digit is `value & 0xF`.",
-    'Turn a number 0–15 into a character by indexing a table: `static const char digits[] = "0123456789ABCDEF";`.',
+    'Turn a number from 0 to 15 into a character by indexing a table: `static const char digits[] = "0123456789ABCDEF";`.',
   ],
   explain: `Layering keeps the hardware knowledge in one place: only \`uart_putc\` knows about \`TX_READY\`. \`uart_put_hex8\` is the tool you will use most during bring-up, because it prints register values without dragging in \`printf\`, which on a small MCU can cost several kilobytes of flash and a lot of stack. The digit table is \`static const\`, so it lives in flash.`,
 });

@@ -338,7 +338,7 @@ static size_t disable_above(sensor_t *first, size_t count, int16_t limit)
   hints: [
     'What should "the best so far" be before you have looked at any record? A number such as 0 is a trap here: check the test with only negative readings. And how far does `s++` move a `sensor_t *`?',
     'Keep a pointer `best` that starts as `NULL` and loop `for (s = first; s < first + count; s++)`. `s++` advances by one whole record (4 bytes here). Skip a record when `s->enabled` is false.',
-    'In `hottest`: `if (s->enabled && (best == NULL || s->temp_centi > best->temp_centi)) best = s;` — strictly greater, so that the first of two equal readings wins. In `disable_above`, count only records that were enabled *and* above the limit, and write `s->enabled = false;` through the pointer.',
+    'In `hottest`: `if (s->enabled && (best == NULL || s->temp_centi > best->temp_centi)) best = s;`. Use strictly greater, so that the first of two equal readings wins. In `disable_above`, count only records that were enabled *and* above the limit, and write `s->enabled = false;` through the pointer.',
   ],
   explain: `\`s++\` on a \`sensor_t *\` adds \`sizeof(sensor_t)\` to the address, and \`s->temp_centi\` adds the field's offset and loads two bytes: the scaling rule from pointer arithmetic and the offset rule from structs working together. Returning a pointer into the caller's table (and \`NULL\` for "no such record") avoids copying a record and lets the caller read whichever fields it wants. Starting from "no best yet" and not from a made-up number is what makes the all-negative table work. The \`const\` in \`hottest\`'s parameter says the function only looks; \`disable_above\` has to drop it because it writes through the pointer.`,
 });

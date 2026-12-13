@@ -1346,10 +1346,10 @@ int main(void)
       ],
       hints: [
         'Write down the offset of every field in the original, and mark the bytes that belong to no field. Why did the compiler leave each gap?',
-        'The original: `id` 0, padding 1–3, `timestamp` 4–7, `flags` 8, padding 9, `value` 10–11.',
+        'The original: `id` at byte 0, padding at 1 to 3, `timestamp` at 4 to 7, `flags` at 8, padding at 9, `value` at 10 and 11.',
         'Padding appears whenever a field with a larger alignment follows a smaller one. Order the fields from largest to smallest: the 4-byte field, then the 2-byte field, then the two single bytes.',
       ],
-      explain: `Largest-first ordering puts every field on a multiple of its own size with no gaps: \`timestamp\` 0–3, \`value\` 4–5, \`id\` 6, \`flags\` 7. Across 500 records that saves 2000 bytes of RAM, every access stays aligned and fast, and the code that uses the fields by name did not change.`,
+      explain: `Largest-first ordering puts every field on a multiple of its own size with no gaps: \`timestamp\` at bytes 0 to 3, \`value\` at 4 and 5, \`id\` at 6, \`flags\` at 7. Across 500 records that saves 2000 bytes of RAM, every access stays aligned and fast, and the code that uses the fields by name did not change.`,
     }),
     clab({
       title: 'Write: pack and unpack a reading for the wire',
@@ -1510,7 +1510,7 @@ int main(void)
 Here's a case that shows how an alignment bug can hide. A DMA or radio driver receives packets into
 \`static uint8_t rx_buf[64];\`, and the parser casts \`rx_buf + 4\` to a \`uint32_t *\`. This can work for months.
 
-Then someone adds an unrelated one-byte global variable. If the linker now places \`rx_buf\` at an odd address, the
+Then someone adds an unrelated one-byte global variable. If the linker now places \`rx_buf\` at an address that isn't a multiple of 4, the
 product starts faulting, in code that nobody changed.
 
 The explanation is in the buffer's type. A \`uint8_t\` array has alignment 1, so the linker may put it anywhere. The
@@ -1811,7 +1811,7 @@ nothing, because a source that's too long supplies a limit that's too long. The 
 terminator.
 
 The limit must come from the destination: \`sizeof(dst)\` when \`dst\` is an array in scope, or a size parameter passed
-alongside the pointer. And remember that \`sizeof\` of a pointer parameter is 4, not the buffer size.`,
+alongside the pointer. And remember that \`sizeof\` of a pointer parameter is the size of the pointer (4 bytes on the 32-bit MCUs this course targets, 8 on a 64-bit PC), not the buffer size.`,
     },
     clab({
       title: 'Debug: the name that prints the PIN',

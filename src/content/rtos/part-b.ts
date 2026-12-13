@@ -1492,13 +1492,13 @@ It's the right tool for anything long or blocking (a bus transaction, a file wri
         title: 'Which protection?',
         md: `| Situation | Use | Why not the others |
 |---|---|---|
-| shared with an ISR; a few instructions | **critical section** | a mutex cannot be used in an ISR; scheduler suspension does not stop ISRs |
-| shared between tasks; a few instructions | **critical section** | cheapest; the delay to interrupts is negligible |
+| shared with an ISR; a few instructions | **critical section** | a mutex can't be used in an ISR; scheduler suspension doesn't stop ISRs |
+| shared between tasks; a few instructions | **critical section** | it's the cheapest; the delay to interrupts is negligible |
 | shared between tasks; long or calls into a driver | **mutex** | a critical section would stall interrupts; suspension stalls urgent tasks |
-| shared between tasks on a single core; medium length, no blocking | scheduler suspension (rarely) | — |
-| can be restructured | **no sharing**: one owner task plus a queue | nothing to protect at all |
+| shared between tasks on a single core; medium length, no blocking | scheduler suspension (rarely) | (no entry) |
+| can be restructured | **no sharing**: one owner task plus a queue | there's nothing to protect at all |
 
-Prefer the last row. The best critical section is the one a design made unnecessary.`,
+Prefer the last row whenever you can. The best critical section is the one your design made unnecessary.`,
       },
 
       {
@@ -1618,11 +1618,11 @@ void control_step(void)
 }`,
         hints: [
           'Can the control task run between two of the assignments in `on_new_config`?',
-          'What set of gains would it use then? Did anyone ever intend that set?',
-          'Copy the struct to a local inside a short protected region, then use the local.',
+          'If it did, which set of gains would it use? Did anyone ever intend that set?',
+          'Copy the struct to a local variable inside a short protected region, then work from the local.',
         ],
         solution:
-          'A **torn update of multi-field data**: the control task can run (by preemption or on the other core) after `kp` is written but before `ki`/`kd`, and compute with a mixture of new and old gains that was never a valid configuration — potentially an unstable controller for one step.\n\nFix: snapshot under a short critical section, compute outside it.\n```c\nstatic portMUX_TYPE cfg_lock = portMUX_INITIALIZER_UNLOCKED;\n\nvoid on_new_config(const pid_cfg_t *in)\n{\n    taskENTER_CRITICAL(&cfg_lock);\n    settings.kp = in->kp; settings.ki = in->ki; settings.kd = in->kd;\n    settings.version++;\n    taskEXIT_CRITICAL(&cfg_lock);\n}\n\nvoid control_step(void)\n{\n    pid_cfg_t c;\n    taskENTER_CRITICAL(&cfg_lock);\n    c = settings;                 /* 16-byte copy: bounded and tiny */\n    taskEXIT_CRITICAL(&cfg_lock);\n    apply(c.kp, c.ki, c.kd);      /* 200 us of work with no lock held */\n}\n```\nA mutex would also be correct; the critical section is chosen because the protected region is four words. Alternatively the network task could send whole `pid_cfg_t` values through a length-1 queue, which removes the shared variable.',
+          'This is a **torn update of multi-field data**. The control task can run (by preemption, or on the other core) after `kp` is written but before `ki`/`kd`. It then computes with a mixture of new and old gains that was never a valid configuration, which is potentially an unstable controller for one step.\n\nThe fix is to take a snapshot under a short critical section and compute outside it.\n```c\nstatic portMUX_TYPE cfg_lock = portMUX_INITIALIZER_UNLOCKED;\n\nvoid on_new_config(const pid_cfg_t *in)\n{\n    taskENTER_CRITICAL(&cfg_lock);\n    settings.kp = in->kp; settings.ki = in->ki; settings.kd = in->kd;\n    settings.version++;\n    taskEXIT_CRITICAL(&cfg_lock);\n}\n\nvoid control_step(void)\n{\n    pid_cfg_t c;\n    taskENTER_CRITICAL(&cfg_lock);\n    c = settings;                 /* 16-byte copy: bounded and tiny */\n    taskEXIT_CRITICAL(&cfg_lock);\n    apply(c.kp, c.ki, c.kd);      /* 200 us of work with no lock held */\n}\n```\nA mutex would also be correct; the critical section is chosen because the protected region is four words. Alternatively the network task could send whole `pid_cfg_t` values through a length-1 queue, which removes the shared variable.',
       },
 
       `## A harder case`,

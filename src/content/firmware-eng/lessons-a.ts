@@ -738,6 +738,8 @@ These are the typical symptoms:
 
     `## Defences on real hardware
 
+A silent overflow is the worst kind, so the goal of each defence below is to make the overflow fail loudly, or at least to detect it. Which ones you can use depends on the chip:
+
 | Defence | What it does | Available on |
 |---|---|---|
 | Put the stack at the **bottom** of RAM, growing towards the start of RAM | An overflow leaves RAM and faults immediately instead of corrupting data | Any chip: it is a linker-script choice |

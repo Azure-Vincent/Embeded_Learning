@@ -370,14 +370,18 @@ The tools above tell you what is in the image. To find out which object file eac
  .bss           0x0000000000004100       0x12 /tmp/cc68TwUJ.o
 \`\`\`
 
-(The objects have temporary names because this Makefile compiles and links in one command; a build that keeps \`.o\` files shows \`ringbuf.o\`, \`app.o\` and so on.) Use the map file to answer:
+(The objects have temporary names because this Makefile compiles and links in one command. A build that keeps its \`.o\` files shows \`ringbuf.o\`, \`app.o\` and so on.)
 
-- **Which module uses the RAM?** The application object contributes \`0xc0\` = 192 bytes of \`.bss\` (its FIFO storage and state), the HAL \`0x12\`.
-- **Why is my image so big?** Look for large contributions from the C library: pulling in \`printf\` with float support is a common multi-kilobyte surprise on an MCU.
-- **What is at this address?** A fault handler reports a PC; the map (or \`addr2line -e image.elf <address>\`) turns it into a function.
+These are the questions you'll bring to a map file:
+
+- **Which module uses the RAM?** The application object contributes \`0xc0\` = 192 bytes of \`.bss\` (its FIFO storage and state), and the HAL contributes \`0x12\`.
+- **Why is my image so big?** Look for large contributions from the C library. Pulling in \`printf\` with float support is a common multi-kilobyte surprise on an MCU.
+- **What is at this address?** A fault handler reports a PC, and the map (or \`addr2line -e image.elf <address>\`) turns it into a function.
 - **What sits next to the variable that keeps getting corrupted?** Its neighbour, overflowing, is the first suspect.`,
 
-    `## Optimisation levels and debugging
+    `## How optimisation levels change what you can debug
+
+So far we've used \`-O1\` without comment. The \`-O\` flag sets how hard the compiler works to improve the code, and that choice changes what you see in a debugger:
 
 | Level | What the compiler does | Effect on debugging |
 |---|---|---|

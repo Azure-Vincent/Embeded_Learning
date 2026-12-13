@@ -1712,12 +1712,16 @@ Try it in the simulated session below.`,
     blocks: [
       `## What post-mortem analysis is
 
-Post-mortem analysis is working out, after a crash, where the program was and why it faulted. It is the method for a device in the field that stops, or resets every few hours.
+In the last lesson you were there when the bug happened, with a breakpoint or watchpoint waiting for it. Often you aren't. A device in the field stops, or resets every few hours, and by the time you look, the crash is over.
 
-A debugger attached to such a device typically finds the processor spinning in a function called \`HardFault_Handler\` or \`Default_Handler\`, which is an empty infinite loop. The program counter no longer points into the code that crashed, and the backtrace shows one frame. The evidence still exists: on taking the fault, the processor wrote down exactly where it was and why it faulted. This lesson shows where to read it.`,
-      `## Theory: what a Cortex-M does on a fault
+**Post-mortem analysis** is how you handle that case. It means working out, after a crash, where the program was and why it faulted.
 
-When a Cortex-M core takes any exception, including a fault, it **pushes eight words onto the current stack** before running the handler:
+Here's what you typically find when you attach a debugger to such a device. The processor is spinning in a function called \`HardFault_Handler\` or \`Default_Handler\`, which is an empty infinite loop. The program counter no longer points into the code that crashed, and the backtrace shows one frame. It looks as if there's nothing to go on.
+
+The evidence still exists, though. When the processor took the fault, it wrote down exactly where it was and why it faulted. This lesson shows you where to read it.`,
+      `## What a Cortex-M does when it faults
+
+A fault is one kind of **exception**, the same mechanism the core uses for interrupts. When a Cortex-M core takes any exception, including a fault, it **pushes eight words onto the current stack** before it runs the handler. Those eight words are the record you're looking for:
 
 | Offset from SP | Register | Why it matters |
 |---|---|---|

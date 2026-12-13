@@ -1283,22 +1283,22 @@ You've written lines like \`GPIO_OUT |= 1u << 5;\` many times. Here's what one l
         explain: [
           {
             lines: '1',
-            md: 'Load a 32-bit constant from the literal pool just after the function. `r0` now holds 0x40000004, an address in the peripheral region.',
+            md: 'This loads a 32-bit constant from the literal pool that sits right after the function. `r0` now holds 0x40000004, which is an address in the peripheral region.',
           },
-          { lines: '2', md: 'Read the register at that address into `r1`.' },
-          { lines: '3-4', md: '0x20 is bit 5. OR it into the value read.' },
+          { lines: '2', md: 'This reads the register at that address into `r1`.' },
+          { lines: '3-4', md: '0x20 is bit 5. These two lines OR it into the value that was read.' },
           {
             lines: '5',
-            md: 'Write the result back to the same address. Read, modify, write: this is `|=` on a memory-mapped register.',
+            md: 'This writes the result back to the same address. Read, modify, write: that sequence is what `|=` on a memory-mapped register turns into.',
           },
-          { lines: '6', md: 'Return: branch to the address in the link register.' },
+          { lines: '6', md: 'This is the return. It branches to the address held in the link register.' },
           {
             lines: '7',
-            md: 'Not an instruction. This word is the literal the first line loaded. A disassembler that decodes it as code produces garbage here.',
+            md: 'This line is not an instruction. It is the literal that the first line loaded. A disassembler that tries to decode it as code produces garbage here.',
           },
         ],
       },
-      `The same function for RISC-V, from the same C source:`,
+      `Here's the same function compiled for RISC-V, from the same C source. Look for the same read, modify, write sequence:`,
       {
         t: 'code',
         lang: 'text',
@@ -1312,22 +1312,23 @@ You've written lines like \`GPIO_OUT |= 1u << 5;\` many times. Here's what one l
         explain: [
           {
             lines: '1',
-            md: '`lui` loads the upper 20 bits: `a0` = 0x40000000. RISC-V builds addresses from an upper part and a 12-bit offset, so there is no literal pool.',
+            md: '`lui` loads the upper 20 bits, so `a0` = 0x40000000. RISC-V builds an address from an upper part and a 12-bit offset, which is why there is no literal pool here.',
           },
           {
             lines: '2-4',
-            md: 'Load word from 0x40000004, OR in bit 5, store it back. `0x4(a0)` means address `a0 + 4`.',
+            md: 'These load a word from 0x40000004, OR in bit 5, and store it back. `0x4(a0)` means the address `a0 + 4`.',
           },
         ],
       },
-      `### A compare loop
+      `### The second shape: a compare loop
 
-This is the shape of every string comparison, and therefore of many password checks.`,
+The next shape to learn is a loop that walks along two strings and compares them. Every string comparison has this shape, and so do many password checks.`,
       {
         t: 'code',
         lang: 'text',
         status: 'reviewed',
-        caption: 'Thumb disassembly of str_equal(a, b) from the bundled image. Returns 1 if the strings match.',
+        caption:
+          'Thumb disassembly of str_equal(a, b) from the bundled image. The function returns 1 if the strings match.',
         code: String.raw`0800012c  780a      ldrb  r2, [r1]
 0800012e  7803      ldrb  r3, [r0]
 08000130  2b00      cmp   r3, #0x0

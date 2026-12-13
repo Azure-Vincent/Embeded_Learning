@@ -1264,19 +1264,19 @@ The last row deserves a comment. Physical obscurity, such as leaving a header un
           {
             t: 'Authenticate or remove the console commands and restrict ROM download mode',
             ok: true,
-            why: 'These change what the device will do for someone who connects, which is the only thing that matters once they have found the pins.',
+            why: `These change what the device will do for someone who connects. Once an attacker has found the pins, that's the only thing that matters.`,
           },
           {
             t: 'Leaving the header unpopulated so there is nothing to plug into',
-            why: 'The pads, vias and chip pins are still there and can be probed or soldered to in minutes.',
+            why: `The pads, vias and chip pins are still there, and someone can probe them or solder to them in minutes.`,
           },
           {
             t: 'Using an unusual baud rate that terminal programs do not offer',
-            why: 'The rate is recovered from one pulse-width measurement, as you did in this lesson.',
+            why: `Anyone can recover the rate from one pulse-width measurement, the way you did in this lesson.`,
           },
           {
             t: 'Covering the processor and its pads in hard epoxy so the pins cannot be reached',
-            why: 'It raises the effort to reach the pins but leaves the console fully functional for anyone who gets to the traces or removes the epoxy.',
+            why: `It raises the effort needed to reach the pins. But the console still works fully for anyone who gets to the traces or removes the epoxy.`,
           },
         ],
       },
@@ -1287,11 +1287,11 @@ The last row deserves a comment. Physical obscurity, such as leaving a header un
           {
             t: "The board's TX is wired to the adapter's TX, not its RX",
             ok: true,
-            why: 'The adapter never receives on its TX pin, so the terminal stays empty even though the board is transmitting.',
+            why: `The adapter never receives on its TX pin. So the terminal stays empty even though the board is transmitting.`,
           },
           {
             t: 'The baud rate is wrong, so the adapter discards every character',
-            why: 'A wrong rate produces garbage characters, not silence. Something arrives at the receiver either way.',
+            why: `A wrong rate gives you garbage characters, not silence. Something arrives at the receiver either way.`,
           },
           {
             t: 'The board uses 8E1 framing and the terminal is set to 8N1',

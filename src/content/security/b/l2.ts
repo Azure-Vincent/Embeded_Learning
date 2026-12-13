@@ -130,7 +130,9 @@ Those rules show up in real code as four patterns, and between them they produce
 
 ## What an adversary gains
 
-The same three levels as a buffer overflow (reset, changed data, changed control flow), because that is where the wrapped length ends up. The condition is that the adversary controls a number that takes part in size arithmetic: a length field, a count, an offset. Protocol headers consist largely of such numbers, which is why parsers are the first place to look.`,
+The adversary gains the same three levels as with a buffer overflow (reset, changed data, changed control flow), because a buffer overflow is where the wrapped length ends up.
+
+The condition is that the adversary controls a number that takes part in size arithmetic: a length field, a count, an offset. Protocol headers consist largely of such numbers, which is why parsers are the first place to look.`,
     {
       t: 'predict',
       q: 'On a 32-bit MCU, `offset` and `len` are `uint16_t`, and the buffer holds 256 bytes. The check is `uint16_t end = offset + len; if (end > 256) reject;`. Which input is accepted although it does not fit?',
@@ -138,85 +140,93 @@ The same three levels as a buffer overflow (reset, changed data, changed control
         {
           t: 'offset = 65530, len = 10',
           ok: true,
-          why: 'The sum 65540 is computed as an int, then truncated to 16 bits on assignment: 65540 − 65536 = 4, which is not greater than 256.',
+          why: 'The sum 65540 is computed as an int, then cut down to 16 bits when it\'s assigned: 65540 − 65536 = 4, and 4 is not greater than 256.',
         },
         {
           t: 'offset = 250, len = 10',
-          why: 'The sum is 260, which fits easily in 16 bits and is correctly rejected. A wrap needs the true sum to exceed the type, not just the buffer.',
+          why: 'The sum is 260, which fits comfortably in 16 bits and is correctly rejected. For a wrap, the true sum has to be too big for the type. Being too big for the buffer isn\'t enough.',
         },
-        { t: 'offset = 0, len = 256', why: 'This one fits exactly: bytes 0 to 255. It is accepted, and correctly so.' },
+        {
+          t: 'offset = 0, len = 256',
+          why: 'This one fits exactly: it writes bytes 0 to 255. It is accepted, and that\'s the right result.',
+        },
         {
           t: 'None: the sum is computed in 32 bits because of integer promotion, so it cannot wrap',
-          why: 'Promotion does make the addition 32 bits wide, but the result is then stored in a 16-bit variable, which keeps only the low 16 bits.',
+          why: 'Promotion does make the addition 32 bits wide. But the result is then stored in a 16-bit variable, which keeps only the low 16 bits.',
         },
       ],
       reveal:
-        'Promotion delays the wrap until the assignment to `end`. Had the code compared `offset + len > 256` directly, without the 16-bit temporary, this particular case would have been caught on a 32-bit target and missed again on a 16-bit one. Correctness that depends on the width of `int` is not correctness.',
+        'Promotion delays the wrap until the assignment to `end`. Suppose the code had compared `offset + len > 256` directly, without the 16-bit temporary. Then this particular case would have been caught on a 32-bit target, and missed again on a 16-bit one. Code that is only correct for one width of `int` is not correct.',
     },
     { t: 'callout', kind: 'sim', md: SCOPE },
     widget(
       'integer-overflow',
       { challenge: 'length-check' },
-      'Find an offset and length that the device accepts although the write does not fit. Then tick "use the corrected check" and confirm that the same values are now rejected. The buffer in the widget is 64 bytes, not 256; the reasoning is identical.',
+      'Find an offset and a length that the device accepts although the write doesn\'t fit. Then tick "use the corrected check" and confirm that the same values are now rejected. The buffer in the widget is 64 bytes, not 256, but the reasoning is identical.',
     ),
     widget(
       'integer-overflow',
       { challenge: 'alloc-size' },
-      'Now a multiplication: choose a record count and size whose true product is large but whose stored product is small.',
+      'Now try a multiplication. Choose a record count and a record size whose true product is large but whose stored product is small.',
     ),
-    `### Debrief
+    `### What the two tasks showed
 
-In the first task the device compared the *wrapped* sum with the buffer size and then copied the *true* length. In the second, the allocation used the wrapped product while the loop that fills the records used the original count. In both cases two parts of the program disagreed about a size, and the smaller figure was the one that was checked.
+In the first task, the device compared the *wrapped* sum with the buffer size and then copied the *true* length. In the second, the allocation used the wrapped product, while the loop that fills the records used the original count.
 
-Widening the type moves the problem; it does not remove it. A check done in 32 bits still wraps for 32-bit inputs. The reliable fix is to order the check so that no intermediate value can exceed the type.
+Both tasks come down to the same fault. Two parts of the program disagreed about a size, and the smaller figure was the one that was checked.
+
+A natural first idea is to use a wider type. That moves the problem without removing it: a check done in 32 bits still wraps for 32-bit inputs. The reliable fix is to order the check so that no intermediate value can exceed the type. We'll write that check in a moment.
 
 ## How a team detects it
 
-**Review questions:**
+### Questions to ask in review
 
 - For every \`+\`, \`*\`, \`-\` and \`<<\` on a value derived from input: what are the largest and smallest operands, and does the result fit in the type of the expression *and* in the variable it is stored in?
 - Is any length or index held in a signed type? Is any size held in something narrower than \`size_t\`?
 - When a header length is subtracted, where is it proven that the total is at least the header length?
 - Do the check and the use operate on the same value in the same type?
 
-**Tools:**
+### Tools that find it
 
-- \`-Wconversion\` and \`-Wsign-conversion\` report every implicit narrowing and sign change; \`-Wsign-compare\` (in \`-Wextra\`) reports mixed comparisons. They are noisy on old code. On a parser, that noise is the review list.
-- [[UndefinedBehaviorSanitizer]] in host builds: \`-fsanitize=undefined\` catches signed overflow, bad shifts and out-of-range array indices at run time. Unsigned wraparound is defined behaviour and is *not* reported by default; Clang offers \`-fsanitize=unsigned-integer-overflow\` as an extra, and GCC does not.
-- Static analysers and CERT C checkers flag INT30-C (unsigned wrap), INT31-C (lossy conversion) and INT32-C (signed overflow).
-- Fuzzing with length fields set to 0, 1, the maximum, and the maximum minus small numbers.
+- **Conversion warnings.** \`-Wconversion\` and \`-Wsign-conversion\` report every implicit narrowing and sign change, and \`-Wsign-compare\` (in \`-Wextra\`) reports mixed comparisons. They are noisy on old code. On a parser, that noise is your review list.
+- **[[UndefinedBehaviorSanitizer]] in host builds.** \`-fsanitize=undefined\` catches signed overflow, bad shifts and out-of-range array indices at run time. Be clear about what it leaves out: unsigned wraparound is defined behaviour, so it is *not* reported by default. Clang offers \`-fsanitize=unsigned-integer-overflow\` as an extra, and GCC does not.
+- **Static analysers and CERT C checkers**, which flag INT30-C (unsigned wrap), INT31-C (lossy conversion) and INT32-C (signed overflow).
+- **Fuzzing** with length fields set to 0, 1, the maximum, and the maximum minus small numbers.
 
-## The defence
+## The defence: three rules for size arithmetic
 
-**Rule 1: do size arithmetic in \`size_t\`, and convert input fields to it once, at the edge.**
+**Rule 1: do size arithmetic in \`size_t\`, and convert input fields to it once, at the edge.** "At the edge" means the point where the bytes enter your code, so that everything after it works in one type.
 
-**Rule 2: rearrange the check so it subtracts from the known-good limit instead of adding to the unknown input.** \`len <= size - offset\` cannot wrap once you know \`offset <= size\`.
+**Rule 2: rearrange the check so it subtracts from the known-good limit instead of adding to the unknown input.** \`len <= size - offset\` can't wrap once you know \`offset <= size\`.
 
-**Rule 3: check multiplication by dividing the limit**, or use the compiler's checked-arithmetic builtins.`,
+**Rule 3: check multiplication by dividing the limit**, or use the compiler's checked-arithmetic builtins.
+
+The next two listings show the rules as code.`,
     code(RANGE_OK, 'host-tested', {
-      caption: 'Overflow-safe range and size checks. Tested with offsets and lengths at 0, the boundary, and SIZE_MAX.',
+      caption:
+        'Range and size checks that are safe against overflow. They were tested with offsets and lengths at 0, at the boundary, and at SIZE_MAX.',
       explain: [
         {
           lines: '9-11',
-          md: 'First establish that `offset` itself is inside (or exactly at the end of) the buffer. Without this the subtraction on the next line could wrap.',
+          md: 'Start by establishing that `offset` itself is inside the buffer (or exactly at its end). Without this, the subtraction on the next line could wrap.',
         },
         {
           lines: '12',
-          md: 'The subtraction is done on trusted values and yields the space remaining. The untrusted `len` is only compared, never added.',
+          md: 'The subtraction uses only trusted values and gives you the space that remains. The untrusted `len` is only compared with that. It is never added to anything.',
         },
         {
           lines: '18-20',
-          md: 'If `count` exceeds the largest value whose product with `size` still fits, the multiplication would wrap. The division uses only the constant limit and one operand, so it cannot overflow.',
+          md: 'If `count` is bigger than the largest value whose product with `size` still fits, the multiplication would wrap. The division uses only the constant limit and one operand, so it can\'t overflow.',
         },
       ],
     }),
     code(BUILTINS, 'host-tested', {
       caption:
-        'The same intent with GCC/Clang checked-arithmetic builtins. C23 standardises equivalents in <stdckdint.h> (ckd_add, ckd_mul); check that your toolchain provides the header before relying on it.',
+        'The same intent, written with the GCC/Clang checked-arithmetic builtins. C23 standardises equivalents in <stdckdint.h> (ckd_add, ckd_mul). Check that your toolchain provides the header before you rely on it.',
       explain: [
         {
           lines: '8',
-          md: 'The addition is performed as if with unlimited precision, the low 16 bits are stored in `*out`, and the return value says whether information was lost. The compiler emits the add and then a test of whether the result still fits in 16 bits (for 32-bit operands, a test of the carry flag), so the check costs a couple of instructions.',
+          md: 'The addition is performed as if with unlimited precision. The low 16 bits are stored in `*out`, and the return value tells you whether information was lost. The compiler emits the add and then a test of whether the result still fits in 16 bits (for 32-bit operands, a test of the carry flag), so the check costs a couple of instructions.',
         },
       ],
     }),
@@ -224,20 +234,22 @@ Widening the type moves the problem; it does not remove it. A check done in 32 b
       t: 'callout',
       kind: 'mistake',
       title: 'Checking for overflow after it happened, in signed arithmetic',
-      md: `\`if (a + b < a)\` is a valid wrap test for operands of type \`unsigned int\` or wider. (For \`uint8_t\` or \`uint16_t\` operands on a 32-bit target it is simply always false: they are promoted to \`int\` and the sum does not wrap.) For signed operands the overflow in \`a + b\` is undefined behaviour, the compiler may assume it cannot happen, and at \`-O2\` it can remove the test entirely. Test before the operation (\`if (b > INT_MAX - a)\`), or use \`__builtin_add_overflow\`, which is defined for signed types.`,
+      md: `\`if (a + b < a)\` is a valid wrap test for operands of type \`unsigned int\` or wider. (For \`uint8_t\` or \`uint16_t\` operands on a 32-bit target it is always false: they are promoted to \`int\` and the sum doesn't wrap.)\n\nFor signed operands it's a different story. The overflow in \`a + b\` is undefined behaviour, so the compiler may assume it can't happen, and at \`-O2\` it can remove the test entirely.\n\nTest before the operation (\`if (b > INT_MAX - a)\`), or use \`__builtin_add_overflow\`, which is defined for signed types.`,
     },
     {
       t: 'callout',
       kind: 'decision',
       title: 'Reject or clamp?',
-      md: `When a length is out of range you can refuse the message or clamp the length to what fits. Clamp only where a shorter result is still *correct*, such as filling a display line. For commands, firmware blocks, keys and anything covered by a MAC or CRC, clamping changes the meaning of the data and hides the fact that the peer is misbehaving. Reject, count the rejection, and make the counter visible in diagnostics.`,
+      md: `When a length is out of range, you have two options: refuse the message, or clamp the length to what fits.\n\nClamp only where a shorter result is still *correct*, such as filling a display line. For commands, firmware blocks, keys and anything covered by a MAC or CRC, clamping changes the meaning of the data and hides the fact that the peer is misbehaving.\n\nIn those cases reject, count the rejection, and make the counter visible in diagnostics.`,
     },
     `## Verifying the defence
 
+The tests for this lesson differ from the last one in one respect: the interesting values are near the limits of the *type* as well as the limits of the buffer.
+
 - **Boundary tests at the type limits as well as the buffer limits.** For a 16-bit field: 0, 1, size−1, size, size+1, 0x7FFF, 0x8000, 0xFFFF, and pairs whose sum is exactly 2¹⁶ and 2¹⁶+1.
-- Run them in a host build with \`-fsanitize=address,undefined\`; ASan catches the copy that the wrapped check let through.
-- Compile the parser with \`-Wconversion -Wsign-conversion -Werror\` so that a later edit which reintroduces a narrow temporary fails the build.
-- If the code must also run on a 16-bit target, run the tests there or under an emulator: promotion results differ when \`int\` is 16 bits.`,
+- Run them in a host build with \`-fsanitize=address,undefined\`. ASan catches the copy that the wrapped check let through.
+- Compile the parser with \`-Wconversion -Wsign-conversion -Werror\`, so that a later edit which reintroduces a narrow temporary fails the build.
+- If the code must also run on a 16-bit target, run the tests there or under an emulator, because promotion gives different results when \`int\` is 16 bits.`,
     {
       t: 'exercise',
       prompt: `Review this function from a configuration store. \`msg\` points to \`msg_len\` received bytes. There are three distinct length defects. Name each, give an input that triggers it, and write a corrected version.`,

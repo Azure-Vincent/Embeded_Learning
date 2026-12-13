@@ -722,7 +722,7 @@ Go back to the logger that hung in an endless loop. These five rules are what wo
         {
           t: "Only some of the bytes: a write during the previous byte's shifting is lost",
           ok: true,
-          why: 'One byte takes about 87 µs to send. The loop writes the next one within a microsecond or so, long before the shift register is free.',
+          why: 'One byte takes about 87 µs to send. The loop writes the next byte within a microsecond or so, long before the shift register is free.',
         },
         {
           t: 'All bytes, because a UART queues every byte written to its data register',
@@ -730,41 +730,49 @@ Go back to the logger that hung in an endless loop. These five rules are what wo
         },
         {
           t: 'All bytes, but squeezed together at a higher baud rate than the one that was configured',
-          why: 'The baud rate comes from the divisor register and does not depend on how fast the software writes.',
+          why: "The baud rate comes from the divisor register. It doesn't depend on how fast the software writes.",
         },
         {
           t: 'Nothing at all: the first collision makes the transmitter shut down',
-          why: 'The first write finds the transmitter idle and is sent normally, and a collision does not disable anything; it is the following bytes that are affected.',
+          why: "The first write finds the transmitter idle, so it's sent normally. A collision doesn't disable anything either.",
         },
       ],
       reveal:
-        'The symptom on a terminal is a message with letters missing (`HLO`), which people often misdiagnose as a baud-rate or wiring problem. Now write the driver properly:',
+        'On a terminal, the symptom is a message with letters missing (`HLO`). People often misdiagnose that as a baud-rate or wiring problem. Now write the driver properly:',
     },
     { t: 'widget', name: 'c-lab', props: clUartTx },
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Returning an error that nobody reads',
-      md: `\`sensor_read(&t);\` with the return value ignored, followed by code that uses \`t\`. On a failed read \`t\` is whatever was there before, often a plausible old temperature, so the system runs on stale data and looks healthy. Build with \`-Wall -Wextra\`, mark status-returning functions \`__attribute__((warn_unused_result))\` (GCC and Clang), and treat the warning as an error.`,
+      md: `The mistake is a call like \`sensor_read(&t);\` with the return value ignored, followed by code that uses \`t\`.
+
+On a failed read, \`t\` is whatever was there before. Often that's a plausible old temperature, so the system runs on stale data and looks healthy.
+
+To catch this, build with \`-Wall -Wextra\`, mark status-returning functions \`__attribute__((warn_unused_result))\` (GCC and Clang), and treat the warning as an error.`,
     },
 
     `## A bus-device driver layered on an I2C HAL
 
-A device driver's inputs are a **bus** and an **address**. It turns "read the temperature" into bus transactions and bus bytes into engineering units. The bus is passed in as an object, so the same driver source serves two sensors on two different buses, and a test can hand it a fake bus.
+So far the driver has talked to the MCU's own registers. A device driver for an external chip is built differently. Its inputs are a **bus** and an **address**. It turns "read the temperature" into bus transactions, and it turns the bytes that come back into engineering units.
+
+The bus is passed in as an object. That's the function-pointer technique from the HAL lesson, and it pays off twice: the same driver source serves two sensors on two different buses, and a test can hand it a fake bus.
 
 The visualizer below shows a register read on the wire: start, address + write, register number, repeated start, address + read, data bytes, stop.`,
     {
       t: 'widget',
       name: 'i2c-visualizer',
       props: { device: 'tmp102' },
-      caption: 'The I2C transaction a temperature-sensor driver issues for one reading.',
+      caption: 'The I2C transaction that a temperature-sensor driver issues for one reading.',
     },
     { t: 'widget', name: 'c-lab', props: clI2cSensor },
     {
       t: 'callout',
       kind: 'decision',
       title: 'Where does unit conversion belong?',
-      md: `In the device driver. Raw counts are meaningful only together with the device's datasheet, and the driver is the one place that has read it. The application should see \`int32_t\` milli-degrees, not a 12-bit left-justified two's-complement value. Use integers scaled to the smallest unit you need (m°C, mV, µA); floating point costs code size and, on cores without an FPU such as the Cortex-M0+ in the MSPM0L2228 (built with \`-mfloat-abi=soft\` in the 2026 eCTF reference design), considerable time.`,
+      md: `It belongs in the device driver. Raw counts only mean something together with the device's datasheet, and the driver is the one place that has read it. The application should see \`int32_t\` milli-degrees. It shouldn't see a 12-bit left-justified two's-complement value.
+
+Use integers scaled to the smallest unit you need (m°C, mV, µA). Floating point costs code size. On cores without an FPU, it also costs considerable time. One such core is the Cortex-M0+ in the MSPM0L2228, which the 2026 eCTF reference design builds with \`-mfloat-abi=soft\`.`,
     },
 
     {
@@ -776,25 +784,42 @@ The visualizer below shows a register read on the wire: start, address + write, 
 3. Streaming audio samples to an SPI DAC at 2 Mbit/s, continuously.
 4. Reading a temperature sensor over I2C at 100 kbit/s: 4 bytes on the bus, once per second, in a superloop whose other duties need service every 1 ms.`,
       hints: [
-        'For each path work out two numbers: how long one operation takes, and how many bytes (or events) per second arrive.',
-        'An interrupt per byte costs about 5 µs. Multiply by the byte rate: what fraction of each second would the CPU spend in the handler? When the wait is *shorter* than the interrupt overhead, what is the cheapest thing to do?',
-        "I2C at 100 kbit/s moves one byte (9 clock periods with its acknowledge bit) in 90 µs. How long does a 4-byte transaction take, and what is the superloop's budget?",
+        'For each path, work out two numbers: how long one operation takes, and how many bytes (or events) arrive per second.',
+        'An interrupt per byte costs about 5 µs. Multiply that by the byte rate: what fraction of each second would the CPU spend in the handler? And when the wait is *shorter* than the interrupt overhead, what is the cheapest thing to do?',
+        "I2C at 100 kbit/s moves one byte (9 clock periods, counting its acknowledge bit) in 90 µs. How long does a 4-byte transaction take, and what is the superloop's budget?",
       ],
-      solution: `1. **Blocking (polling), with a poll limit.** The wait is 2 µs: shorter than the 5 µs it would cost just to take an interrupt, and invisible next to a 100 ms period. An interrupt-driven driver would be slower *and* more complicated.
-2. **Interrupt-driven RX into a ring buffer.** 11 520 bytes/s × 5 µs ≈ 58 ms of handler time per second, about 6 % of the CPU in the worst case, and far less for typed commands. Polling from the main loop would lose bytes whenever a pass takes longer than one byte time (87 µs) times the hardware FIFO depth. DMA would work but buys little at this rate and makes "a line has arrived" harder to detect.
-3. **DMA.** 2 Mbit/s is 250 000 bytes/s. One interrupt per byte would need 250 000 × 5 µs = 1.25 s of CPU per second: impossible. DMA moves the bytes in hardware and interrupts once per half-buffer, a few hundred times a second.
-4. **Interrupt-driven (or a state machine stepped by the I2C interrupt), not blocking.** Four bytes plus addressing is about 0.4 to 0.5 ms of bus time: half the superloop's 1 ms budget if you block for it, and a hang if the sensor does not answer and there is no timeout. Started from the loop and completed by the interrupt, it costs the loop microseconds. Blocking with a timeout would be defensible only if the 1 ms duty were relaxed.
+      solution: `1. **Blocking (polling), with a poll limit.** The wait is 2 µs. That's shorter than the 5 µs it would cost to take an interrupt at all, and it's invisible next to a 100 ms period. An interrupt-driven driver would be slower *and* more complicated.
 
-The method, not the answers, is what transfers: **compare the wait with the cost of an interrupt, and the event rate with the CPU you can spare.**`,
+2. **Interrupt-driven RX into a ring buffer.** The handler cost is 11 520 bytes/s × 5 µs ≈ 58 ms per second. That's about 6 % of the CPU in the worst case, and far less for typed commands.
+
+   Polling from the main loop would lose bytes whenever a pass takes longer than one byte time (87 µs) times the hardware FIFO depth. DMA would work, but it buys little at this rate and makes "a line has arrived" harder to detect.
+
+3. **DMA.** 2 Mbit/s is 250 000 bytes/s. One interrupt per byte would need 250 000 × 5 µs = 1.25 s of CPU per second, which is impossible. DMA moves the bytes in hardware and interrupts once per half-buffer, a few hundred times a second.
+
+4. **Interrupt-driven (or a state machine stepped by the I2C interrupt), not blocking.** Four bytes plus addressing is about 0.4 to 0.5 ms of bus time. If you block for it, that's half the superloop's 1 ms budget, and it's a hang if the sensor doesn't answer and there's no timeout.
+
+   Started from the loop and completed by the interrupt, the same read costs the loop microseconds. Blocking with a timeout would only be defensible if the 1 ms duty were relaxed.
+
+What carries over to other designs is the method, more than these four answers: **compare the wait with the cost of an interrupt, and the event rate with the CPU you can spare.**`,
     },
 
-    `## Harder application
+    `## A harder case: designing the header for an SPI flash driver
 
-Design the driver for an SPI flash chip used to store firmware update images. Write only the header: function names, parameters, the status enum, and a comment on each function giving its blocking behaviour and reentrancy rule.
+Design the driver for an SPI flash chip that's used to store firmware update images. Write only the header: function names, parameters, the status enum, and a comment on each function giving its blocking behaviour and reentrancy rule.
 
-Constraints to design around: a page program takes on the order of a millisecond and a sector erase tens to hundreds of milliseconds (take the real figures from the part's datasheet, AC characteristics table); the device reports "busy" through a status register you must poll; writes can only clear bits, so a sector must be erased first; and an update must survive power loss at any moment.
+These are the constraints to design around:
 
-Check your design against these questions. Is erase blocking for hundreds of milliseconds, or is there a \`flash_busy()\` poll so the main loop keeps running? What does \`flash_write\` return if the device is still busy, and if the range crosses the end of the chip? Is there a read-back verify? Who is allowed to call it: could the logging module and the updater interleave commands?`,
+- A page program takes on the order of a millisecond, and a sector erase takes tens to hundreds of milliseconds. Take the real figures from the part's datasheet, in the AC characteristics table.
+- The device reports "busy" through a status register that you must poll.
+- Writes can only clear bits, so a sector must be erased first.
+- An update must survive power loss at any moment.
+
+Then check your design against these questions:
+
+- Is erase blocking for hundreds of milliseconds, or is there a \`flash_busy()\` poll so the main loop keeps running?
+- What does \`flash_write\` return if the device is still busy? What if the range crosses the end of the chip?
+- Is there a read-back verify?
+- Who is allowed to call it? Could the logging module and the updater interleave commands?`,
     {
       t: 'refs',
       items: [
@@ -829,19 +854,19 @@ Check your design against these questions. Is erase blocking for hundreds of mil
         {
           t: 'It has no timeout and no way to report failure',
           ok: true,
-          why: 'The only exit depends on the hardware behaving. A stuck bus, a missing device or a lost clock edge makes the loop infinite, and `void` leaves the caller no way to learn of it.',
+          why: 'The only exit depends on the hardware behaving. A stuck bus, a missing device or a lost clock edge makes the loop infinite. And because the function is `void`, the caller has no way to find out.',
         },
         {
           t: 'Polling a status register is not allowed; interrupts must be used',
-          why: 'Polling is a legitimate technique for short waits. The defect is the unbounded wait, not the polling.',
+          why: 'Polling is a legitimate technique for short waits. Look at what happens to this loop when the hardware misbehaves.',
         },
         {
           t: 'The loop body is empty, so the compiler will remove the loop',
-          why: 'The register is accessed through a `volatile` pointer, so each iteration really reads it; the loop is not removed.',
+          why: "The register is accessed through a `volatile` pointer, so each iteration really does read it. The compiler doesn't remove the loop.",
         },
         {
           t: '`== 0` should be `!= 0`',
-          why: 'The loop is meant to continue while DONE is clear; that comparison is as intended.',
+          why: 'The loop is meant to continue while DONE is clear, so the comparison is as intended.',
         },
       ],
     },
@@ -852,15 +877,15 @@ Check your design against these questions. Is erase blocking for hundreds of mil
         {
           t: 'In the RX interrupt handler; the main loop only calls `rb_get`',
           ok: true,
-          why: 'The ISR moves each byte from the hardware into the FIFO immediately; the main loop consumes at its own pace. One writer per index keeps it lock-free.',
+          why: 'The ISR moves each byte from the hardware into the FIFO immediately, and the main loop consumes at its own pace. With one writer per index, the buffer needs no lock.',
         },
         {
           t: 'In the main loop, after it has polled the UART and found a byte available',
-          why: 'Then the byte waits in the single hardware register until the main loop gets round to it, which is exactly the overrun the buffer is there to prevent.',
+          why: "Then the byte waits in the single hardware register until the main loop gets round to it. That's exactly the overrun the buffer is there to prevent.",
         },
         {
           t: 'In both the handler and the main loop, so that no byte can be missed',
-          why: 'Two producers would both write the head index, breaking the single-producer rule and corrupting the buffer.',
+          why: 'Two producers would both write the head index. That breaks the single-producer rule and corrupts the buffer.',
         },
       ],
     },
@@ -871,15 +896,15 @@ Check your design against these questions. Is erase blocking for hundreds of mil
         {
           t: 'At high data rates, where an interrupt per byte would eat most of the CPU',
           ok: true,
-          why: 'Each interrupt costs entry, handler and exit time. At hundreds of kilobytes per second that overhead dominates; DMA moves the bytes in hardware and interrupts once per block.',
+          why: 'Each interrupt costs entry, handler and exit time. At hundreds of kilobytes per second that overhead dominates. DMA moves the bytes in hardware and interrupts once per block.',
         },
         {
           t: 'Whenever a transfer is longer than a single byte, because DMA costs nothing to set up',
-          why: 'For short, slow transfers the setup cost and complexity of DMA outweigh a handful of interrupts.',
+          why: 'DMA does have a setup cost, and it adds complexity. For short, slow transfers those outweigh a handful of interrupts.',
         },
         {
           t: 'When the peripheral has no status register for an interrupt handler to read',
-          why: 'DMA is triggered by the same peripheral requests as interrupts; it does not replace status reporting.',
+          why: "DMA is triggered by the same peripheral requests as interrupts are. It doesn't replace status reporting.",
         },
       ],
     },

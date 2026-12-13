@@ -976,7 +976,7 @@ The security section covers fault injection and how to make checks harder to ski
         answer: {
           type: 'text',
           accept: ['^\\s*(0[xX])?40081214\\s*$'],
-          nudge: 'Bytes 4–7 are 14 12 08 40. Reverse them to read the little-endian word.',
+          nudge: 'Bytes 4 to 7 are 14 12 08 40. The word is stored little-endian, so reverse the bytes to read it.',
         },
         solution: `Let's read the bytes in order. Byte 0 is the magic, \`0xE9\`. Byte 1 says 6 segments. Byte 2 is the flash mode, and byte 3 packs the flash frequency (low nibble) and size (high nibble).
 
@@ -1476,7 +1476,7 @@ In both cases, use the hex viewer and \`strings\` first. They cost nothing, and 
         answer: {
           type: 'text',
           accept: ['^\\s*(0[xX])?0*6000\\s*$'],
-          nudge: 'Reset handler address (bit 0 cleared) minus the size of the vector table.',
+          nudge: 'Take the reset handler address with bit 0 cleared, then subtract the size of the vector table.',
         },
         solution: `The second word is the reset vector. Clear its Thumb bit to get the handler's real address: reset handler = \`0x60C1 & ~1 = 0x60C0\`.
 
@@ -1835,7 +1835,7 @@ Prefer signatures for firmware authenticity whenever the chip can afford the ver
         answer: {
           type: 'text',
           accept: ['[Bb]ootloader', '[Ss]econd[- ]stage', '[Ss]tage 2'],
-          nudge: 'Which stage is loaded without anything checking it first?',
+          nudge: 'Ask yourself which stage gets loaded without anything checking it first.',
         },
         solution: `The **bootloader**. Nothing verifies it, and the unlocked debug port lets an attacker write flash. So they have two options. They can replace the bootloader with one that skips verification. Or they can leave the code alone, replace the embedded public key with their own, and sign their own application.
 

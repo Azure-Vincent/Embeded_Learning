@@ -7,7 +7,8 @@ const lesson: Lesson = {
   id: 'def-intro-field',
   title: 'Embedded defense: the field and its seven domains',
   minutes: 35,
-  summary: 'What defending an embedded system means, how the work divides, and how to place any weakness on the map.',
+  summary:
+    'What it means to defend an embedded system, how the work divides into seven domains, and how you place any weakness on the map.',
   skills: ['def-intro-classify', 'def-intro-verbs'],
   blocks: [
     `## Why defense has to cover the whole system
@@ -30,9 +31,11 @@ Three things in that definition are worth separating.
     {
       t: 'callout',
       kind: 'why',
-      md: `Prevention fails eventually on any product that stays in the field for years: a new attack technique appears, a library you depend on turns out to be flawed, or someone makes a mistake in a release. A design that can only prevent has nothing to offer after that day. That is why this section spends as much time on detection and response as on new controls.`,
+      md: `On any product that stays in the field for years, prevention fails eventually. A new attack technique appears, or a library you depend on turns out to be flawed, or someone makes a mistake in a release. A design that can only prevent has nothing to offer after that day. That's why this section spends as much time on detection and response as it does on new controls.`,
     },
     `## The seven domains
+
+A whole system is too much to hold in your head at once, so the field is split into seven **domains**. Each one is an area of work with its own question to answer.
 
 | Domain | The question it answers |
 |---|---|
@@ -44,20 +47,20 @@ Three things in that definition are worth separating.
 | Threat modelling and defensive analysis | Which of all these risks deserves my limited budget? |
 | Monitoring, detection and incident response | How will I know, what will I do, and how do I get back to a trusted state? |
 
-The **Embedded Defense map** in the sidebar lists, for each domain, the lessons across the whole course that teach it. It separates three tiers:
+You'll find the **Embedded Defense map** in the sidebar. For each domain it lists the lessons across the whole course that teach it, and it sorts them into three tiers:
 
-1. **Fundamentals** such as how a stack frame is laid out or how I2C addresses work. These are engineering knowledge. They are not security topics, and the course does not pretend they are.
-2. **Security-relevant application**: the point where a fundamental becomes a security question, for example what an unchecked length does to that stack frame.
-3. **Specialised defensive techniques**: controls that exist only because of attackers, such as constant-time comparison or remote attestation.
+1. **Fundamentals**, such as how a stack frame is laid out or how I2C addresses work. These are engineering knowledge. They aren't security topics, and the course doesn't pretend they are.
+2. **Security-relevant application**. This is the point where a fundamental becomes a security question, for example what an unchecked length does to that stack frame.
+3. **Specialised defensive techniques**. These are controls that exist only because of attackers, such as constant-time comparison or remote attestation.
 
-Lessons in earlier sections carry a *Security implication* note only where the link is direct. Ohm's law has none, and gets none.
+Lessons in earlier sections carry a *Security implication* note only where the link is direct. Ohm's law has no such link, so it gets no note.
 
 ## How the domains depend on each other
 
-A control in one domain usually rests on an assumption in another.`,
+The domains aren't independent. A control in one domain usually rests on an assumption in another, and you can follow that chain downwards. Here's one chain, starting from a signed firmware update.`,
     {
       t: 'ascii',
-      caption: 'A control and the assumptions under it. Each arrow reads "is only as good as".',
+      caption: 'One control and the assumptions underneath it. Read each arrow as "is only as good as".',
       text: `  signed firmware update            (firmware)
         |
         v
@@ -72,9 +75,13 @@ A control in one domain usually rests on an assumption in another.`,
         v
   if it was, somebody notices and can revoke it          (monitoring and response)`,
     },
-    `In the gateway example at the start of this lesson the firmware domain was done well and three others were not: the operating system (a privileged shell), secure development (a shared default credential) and monitoring (no record). A defender's first skill is to take a weakness and say which domain it belongs to, because that tells you who has to fix it and with what kind of control.
+    `Now go back to the gateway from the start of this lesson. Its firmware domain was done well, and three others weren't: the operating system (a privileged shell), secure development (a shared default credential) and monitoring (no record).
+
+That's the first skill a defender needs: take a weakness and say which domain it belongs to. The domain tells you who has to fix it and with what kind of control.
 
 ## Worked example: placing weaknesses on the map
+
+Here are six findings from a design review. For each one, ask where the flaw sits, and that gives you the domain.
 
 | Finding in a design review | Domain | Why there |
 |---|---|---|
@@ -85,7 +92,7 @@ A control in one domain usually rests on an assumption in another.`,
 | A length field is copied before it is checked | Firmware | An implementation defect in code the team wrote |
 | Failed update attempts are not recorded anywhere | Monitoring and response | An attack would leave no evidence |
 
-Some findings touch two domains. An unauthenticated CAN command that reflashes a node is a communication weakness and a firmware-update weakness. Place it where the fix will be made, and note the other.`,
+Some findings touch two domains. An unauthenticated CAN command that reflashes a node is a communication weakness, and it's a firmware-update weakness too. When that happens, place the finding where the fix will be made, and note the other domain alongside it.`,
     {
       t: 'predict',
       q: 'A team has one week before release and two open findings. A: the device has no security event log. B: a remotely reachable parser copies a length field without checking it. A colleague argues A should come first because "detection is half of defense". Which do you fix first?',

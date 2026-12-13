@@ -1,7 +1,7 @@
 // The Embedded Defense map: the course's core focus, its seven domains, and where each topic is taught.
 // Lesson and lab ids refer to any section. tests/defense.test.mjs checks that every id exists.
 
-export const DEFINITION = `**Embedded Defense** is the application of cybersecurity principles, secure engineering practices and defensive security techniques to embedded systems and the hardware and software around them. Its objective is to understand how embedded systems are attacked and where their vulnerabilities originate, and to build the technical knowledge needed to prevent, detect, investigate, contain and mitigate those threats.`;
+export const DEFINITION = `**Embedded Defense** means applying cybersecurity principles, secure engineering practices and defensive security techniques to embedded systems and to the hardware and software around them. It has two aims. The first is to understand how embedded systems are attacked and where their vulnerabilities come from. The second is to build the technical knowledge you need to prevent, detect, investigate, contain and mitigate those threats.`;
 
 // Each domain lists its lessons in three tiers, which the course keeps distinct:
 //   base   - embedded systems fundamentals the domain rests on (no security content is forced into these)
@@ -27,7 +27,8 @@ export const DOMAINS: Domain[] = [
   {
     id: 'hardware',
     title: 'Hardware security',
-    summary: 'What the silicon and the board give you to build on, and what an attacker holding the device can reach.',
+    summary:
+      'What the silicon and the board give you to build on, and what an attacker can reach once they are holding the device.',
     covers: [
       'Microcontroller and processor security features',
       'Secure boot, hardware roots of trust and trusted execution environments',
@@ -65,7 +66,7 @@ export const DOMAINS: Domain[] = [
     id: 'firmware',
     title: 'Firmware security',
     summary:
-      'How firmware is built, read back, analysed, verified and replaced, and the implementation mistakes that undo all of it.',
+      'How firmware gets built, read back, analysed, verified and replaced, and the implementation mistakes that can undo all of that.',
     covers: [
       'Firmware architecture, development and analysis',
       'Secure boot and firmware integrity verification',
@@ -103,7 +104,7 @@ export const DOMAINS: Domain[] = [
   {
     id: 'os',
     title: 'Embedded operating system security',
-    summary: 'How an RTOS or embedded Linux separates the parts of a system, and how that separation fails.',
+    summary: 'How an RTOS or embedded Linux keeps the parts of a system apart, and the ways that separation fails.',
     covers: [
       'RTOS and embedded Linux security',
       'Process isolation, memory protection and privilege separation',
@@ -119,7 +120,7 @@ export const DOMAINS: Domain[] = [
     id: 'comms',
     title: 'Communication and network security',
     summary:
-      'Every wire and radio the device uses, what can be observed or forged on it, and how to protect what crosses it.',
+      'Every wire and radio the device uses, what someone can observe or forge on each one, and how you protect what crosses it.',
     covers: [
       'UART, SPI, I2C, CAN, USB, Ethernet, Bluetooth, Wi-Fi and other interfaces',
       'Secure communication protocols and encryption',
@@ -150,7 +151,7 @@ export const DOMAINS: Domain[] = [
     id: 'supply',
     title: 'Secure development and supply chain',
     summary:
-      'Everything that happens before the device exists: the code you write, the code you inherit, and the path from a commit to a signed image.',
+      'Everything that happens before the device exists: the code you write, the code you inherit from others, and the path that takes a commit to a signed image.',
     covers: [
       'Secure coding practices for C, C++ and embedded development',
       'Dependency and third-party component security',
@@ -166,7 +167,7 @@ export const DOMAINS: Domain[] = [
     id: 'analysis',
     title: 'Threat modelling and defensive analysis',
     summary:
-      'Deciding what matters: who attacks, through what, to reach which asset, and which control is worth its cost.',
+      'How you decide what matters: who attacks, through which entry point, to reach which asset, and which control is worth what it costs.',
     covers: [
       'Assets, trust boundaries, entry points and attack surfaces',
       'Realistic attacker capabilities and objectives',
@@ -182,7 +183,7 @@ export const DOMAINS: Domain[] = [
     id: 'response',
     title: 'Monitoring, detection and incident response',
     summary:
-      'Knowing that a device was attacked, working out what happened, and getting it back to a state you can trust.',
+      'How you find out that a device was attacked, work out what happened, and get it back to a state you can trust.',
     covers: [
       'Embedded logging and telemetry',
       'Detecting unauthorized firmware changes and anomalous behaviour',

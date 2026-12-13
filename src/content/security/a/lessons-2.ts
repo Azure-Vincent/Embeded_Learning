@@ -434,7 +434,7 @@ That covers what is signed. The order of the checks matters as much. They happen
       lang: 'c',
       status: 'host-tested',
       caption:
-        'A length-checked image header parser with its host tests. Compiled with gcc -Wall -Wextra -std=c11 (also run under AddressSanitizer and UBSan); all cases passed.',
+        'An image header parser that checks every length, with its host tests. Compiled with gcc -Wall -Wextra -std=c11 (also run under AddressSanitizer and UBSan); all cases passed.',
       code: IMG_HEADER,
       explain: [
         {
@@ -466,39 +466,43 @@ That covers what is signed. The order of the checks matters as much. They happen
 
     `## Anti-rollback: a version floor in monotonic storage
 
-The device keeps a **minimum acceptable security version**, the floor, in storage that can only increase. An image whose signed security version is below the floor is refused.
+Back to the rollback problem. The signature can't tell old from new, so the device has to remember something itself. It keeps a **minimum acceptable security version**, called the **floor**, in storage that can only increase. An image whose signed security version is below the floor is refused.
 
-Three design points decide whether it works:
+Three design points decide whether this works.
 
-**Where the floor lives.** If it is in ordinary flash, an adversary who can rewrite flash rewrites the floor. It has to be in [[OTP memory]] (eFuse bits used as a unary counter: each burned bit is one step), in a secure element's counter, or in flash that only the verified bootloader can write and that is itself protected against out-of-circuit rewriting.
+**Where the floor lives.** If it's in ordinary flash, an adversary who can rewrite flash rewrites the floor too. So it has to be somewhere harder to change. The options are:
 
-**The security version is not the marketing version.** OTP counters are small: a unary counter has as many steps as bits. Increment the security version only for releases that fix a security flaw, so 1.3.0 through 1.9.7 might all be security version 4.
+- [[OTP memory]], with eFuse bits used as a unary counter, where each burned bit is one step;
+- a secure element's counter;
+- flash that only the verified bootloader can write and that is itself protected against out-of-circuit rewriting.
 
-**When the floor moves.** Not when the new image is downloaded, and not when it first boots. The floor is raised after the new image has run and confirmed itself. Otherwise a release that fails on some hardware variant leaves those units with nothing they are allowed to run.`,
+**The security version is not the marketing version.** OTP counters are small, because a unary counter has only as many steps as it has bits. So you increment the security version only for releases that fix a security flaw. Releases 1.3.0 through 1.9.7 might all be security version 4.
+
+**When the floor moves.** It doesn't move when the new image is downloaded, and it doesn't move when the image first boots. The floor is raised after the new image has run and confirmed itself. Otherwise a release that fails on some hardware variant leaves those units with nothing they're allowed to run.`,
 
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
       caption:
-        'Version check against a unary one-time-programmable counter, with host tests. The OTP word is modelled as a variable; on a target it would be an eFuse or OTP register accessed through the vendor API. Compiled with gcc -Wall -Wextra -std=c11 and run; all cases passed.',
+        'A version check against a unary one-time-programmable counter, with its host tests. Here the OTP word is modelled as a variable. On a target it would be an eFuse or OTP register that you access through the vendor API. Compiled with gcc -Wall -Wextra -std=c11 and run; all cases passed.',
       code: VERSION_CHECK,
       explain: [
         {
           lines: '10-15',
-          md: 'The counter value is the number of 1 bits. This matches how OTP behaves physically: bits change one way only, so the count can only rise.',
+          md: 'The counter value is the number of 1 bits. That matches how OTP behaves physically: bits change one way only, so the count can only rise.',
         },
         {
           lines: '19-26',
-          md: 'Advancing sets the low `target` bits. `|=` models the hardware: a write can add 1 bits and cannot remove them. The function reads back and compares, as provisioning code must.',
+          md: 'Advancing the counter sets the low `target` bits. The `|=` models the hardware, where a write can add 1 bits and cannot remove them. The function then reads back and compares, as provisioning code must.',
         },
         {
           lines: '33-38',
-          md: "The range check on line 35 matters as much as the rollback check. Without it, a signed image carrying a huge version (through a mistake in the release pipeline) would be accepted and could never be recorded, or would push the floor to its maximum and end the device's ability to take updates.",
+          md: "The range check on line 35 matters as much as the rollback check. Think about what happens without it. A signed image carrying a huge version (through a mistake in the release pipeline) would be accepted and could never be recorded, or it would push the floor to its maximum and end the device's ability to take updates.",
         },
         {
           lines: '42-46',
-          md: 'The commit is a separate step called by the new image after its self-test. `version_check` alone never moves the counter, which the test "check alone does not move the counter" pins down.',
+          md: 'The commit is a separate step, called by the new image after its self-test. `version_check` alone never moves the counter, and the test "check alone does not move the counter" pins that down.',
         },
       ],
     },
@@ -510,19 +514,19 @@ Three design points decide whether it works:
         {
           t: 'They are stuck: release 7 crashes and release 6 is now below the floor',
           ok: true,
-          why: 'Raising the floor is irreversible. Doing it before the new image has proved it works turns a recoverable bad release into bricked units.',
+          why: `Raising the floor can't be undone. If you do it before the new image has proved it works, a bad release that could have been recovered turns into bricked units.`,
         },
         {
           t: 'They fall back to release 6 and keep working',
-          why: 'Falling back requires that release 6 is still acceptable. The floor has already been moved past it.',
+          why: 'Falling back only works if release 6 is still acceptable. In this design the floor has already been moved past it.',
         },
         {
           t: 'The bootloader lowers the floor again when it sees the trial image crash',
-          why: 'The floor is in monotonic storage. No software step can reduce it, which is the property that makes it useful.',
+          why: 'The floor is in monotonic storage, so no software step can reduce it. That one-way property is exactly what makes it useful.',
         },
       ],
       reveal:
-        'Sequence: verify, trial boot, self-test, confirm, then raise the floor. There is a deliberate window in which rollback to the previous version is still possible; it closes when the new version confirms.',
+        `The right sequence is: verify, trial boot, self-test, confirm, and only then raise the floor. That leaves a deliberate window in which rollback to the previous version is still possible. The window closes when the new version confirms.`,
     },
 
     {
@@ -558,29 +562,38 @@ Runs on the Bench-MCU simulator; \`otp_word\` is an ordinary variable standing i
 
     `## A/B slots, trial boot and recovery
 
-Never overwrite the image that is running. Keep two application slots. The running image writes the update into the *other* slot. A small metadata record says which slot to boot and in what state it is.
+Now for the second failure from the start of the lesson: the battery that dies mid-update. The rule that deals with it is to never overwrite the image that is running.
 
-The states that matter are: **new** (written and verified, never booted), **trial** (booted once, not yet confirmed), **confirmed**, and **bad**. The bootloader's rule is short: if it finds a slot still in *trial* at boot, the image did not confirm itself last time, whatever the reason, so it marks it bad and boots the other slot.`,
+Instead, keep two application slots. The running image writes the update into the *other* slot, so a working image is always still there. A small metadata record says which slot to boot and what state it's in. This arrangement is called an A/B update.
+
+Four states matter:
+
+- **new**: written and verified, never booted;
+- **trial**: booted once, not yet confirmed;
+- **confirmed**;
+- **bad**.
+
+The bootloader's rule is short. If it finds a slot still in *trial* at boot, the image did not confirm itself last time, whatever the reason. So the bootloader marks it bad and boots the other slot.`,
 
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
       caption:
-        'Slot selection with trial boot and automatic fallback, with host tests. Flash metadata is modelled as an array. Compiled with gcc -Wall -Wextra -std=c11 and run; all cases passed.',
+        'Slot selection with trial boot and automatic fallback, with its host tests. The flash metadata is modelled as an array. Compiled with gcc -Wall -Wextra -std=c11 and run; all cases passed.',
       code: SLOT_SELECT,
       explain: [
         {
           lines: '17-21',
-          md: 'A slot is bootable only if its signature verified **at this boot** and its state allows it. The signature result is never read from flash: a stored "verified" flag is something an adversary with flash access could set.',
+          md: 'A slot is bootable only if its signature verified **at this boot** and its state allows it. The signature result is never read from flash. A stored "verified" flag is something an adversary with flash access could set.',
         },
         {
           lines: '31-34',
-          md: 'Seeing *trial* at boot means the previous attempt ended without confirmation: a crash, a hang ended by the watchdog, or power loss. All three are handled the same way, with no need to know which it was.',
+          md: 'Seeing *trial* at boot means the previous attempt ended without confirmation. That could be a crash, a hang ended by the watchdog, or power loss. All three are handled the same way, and the bootloader does not need to know which one it was.',
         },
         {
           lines: '35-39',
-          md: 'Among bootable slots the higher version wins. Combined with the trial rule, a new image gets exactly one chance.',
+          md: 'Among bootable slots the higher version wins. Put that together with the trial rule and a new image gets exactly one chance.',
         },
         {
           lines: '45',
@@ -589,20 +602,20 @@ The states that matter are: **new** (written and verified, never booted), **tria
       ],
     },
 
-    `### Power-fail safety
+    `### Making it safe against power failure
 
-Assume power can vanish between any two flash operations, and design so that every intermediate state is one the bootloader handles.
+Assume power can vanish between any two flash operations, and design so that every intermediate state is one the bootloader handles. Let's go through the pieces.
 
-- **The image write is not critical.** It goes to the inactive slot. If it is interrupted, the slot fails verification and is ignored.
-- **The switch is the critical step,** so make it a single small write. Write the new metadata record to a fresh location with its own integrity check, verify it, and only then retire the old record. At every instant at least one valid record exists. Never erase the only copy and then write.
+- **The image write is not critical.** It goes to the inactive slot. If it's interrupted, the slot fails verification and is ignored.
+- **The switch is the critical step,** so make it a single small write. Write the new metadata record to a fresh location with its own integrity check, verify it, and only then retire the old record. That way at least one valid record exists at every instant. Never erase the only copy and then write.
 - **A watchdog** ends hangs in the trial image so that the fallback rule gets a chance to run.
-- **The self-test must be meaningful:** reaching \`main\` is not enough. Check what the product needs to take the *next* update (storage, the radio stack, the update client), because an image that runs but cannot be updated is its own kind of brick.
+- **The self-test must be meaningful.** Reaching \`main\` is not enough. Check what the product needs to take the *next* update (storage, the radio stack, the update client), because an image that runs but can't be updated is its own kind of brick.
 
-You verify this by cutting power at every flash-operation boundary. On a host build this is a loop: run the update against a simulated flash, abort after operation *k*, "reboot", and check that the device boots a valid image, for every *k*. On hardware you own, a relay on the supply driven by a script does the same job more slowly.`,
+How do you verify all this? By cutting power at every flash-operation boundary. On a host build that's a loop: run the update against a simulated flash, abort after operation *k*, "reboot", and check that the device boots a valid image. Do that for every *k*. On hardware you own, a relay on the supply driven by a script does the same job more slowly.`,
 
     `## On real hardware: ESP-IDF OTA, app rollback and anti-rollback
 
-ESP-IDF provides this structure: two or more OTA app partitions, an \`otadata\` partition recording which to boot, and an \`esp_ota_*\` API to write and select images. Two bootloader features map directly onto this lesson:
+ESP-IDF provides the structure we've been building: two or more OTA app partitions, an \`otadata\` partition recording which one to boot, and an \`esp_ota_*\` API to write and select images. Two bootloader features map directly onto this lesson.
 
 **App rollback** (\`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE\`, off by default). The states in \`otadata\` are this lesson's states under other names:
 

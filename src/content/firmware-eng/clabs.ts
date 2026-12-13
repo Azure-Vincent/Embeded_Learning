@@ -307,13 +307,13 @@ static bool frame_parse(session_t *s, const uint8_t *in, size_t n)
     },
   ],
   hints: [
-    'There are two different bounds: the size of the *destination* (`PAYLOAD_MAX`) and the number of bytes actually *received* (`n`). A parser has to check the length field against both.',
-    'A frame with `len` payload bytes occupies `len + 2` bytes in total. Compare that with `n` before reading `in[1 + len]`.',
-    'Do all checks, including the checksum, before the `memcpy`. A function that rejects a frame should leave the session untouched.',
+    'There are two different bounds here: the size of the *destination* (`PAYLOAD_MAX`) and the number of bytes you actually *received* (`n`). A parser has to check the length field against both.',
+    'A frame with `len` payload bytes occupies `len + 2` bytes in total. Compare that with `n` before you read `in[1 + len]`.',
+    'Do all the checks, including the checksum, before the `memcpy`. A function that rejects a frame should leave the session untouched.',
   ],
-  explain: `With the original code the 12-byte copy ran off the end of the 8-byte \`payload\` array and into the next member of the same struct. No crash, no warning: just a flag that changed value. This is the most common shape of an embedded memory-corruption bug, and the security section returns to it.
+  explain: `With the original code, the 12-byte copy ran off the end of the 8-byte \`payload\` array and into the next member of the same struct. There was no crash and no warning. The only sign was a flag that changed value. This is the most common shape of an embedded memory-corruption bug, and the security section returns to it.
 
-The rule: **a length that arrived from outside is data, not a fact.** Check it against the destination capacity and against what was received, in that order, before using it as a size or an index.`,
+The rule to take away: **a length that arrived from outside is data, not a fact.** Check it against the destination capacity and against what was received, in that order, before you use it as a size or an index.`,
 };
 
 /* ------------------------------------------------------------------ 4. stack painting */
@@ -402,15 +402,15 @@ uint32_t stack_high_water(void)
     },
   ],
   hints: [
-    'Painting is a plain loop over all `STACK_WORDS` entries.',
-    'Scan from index 0. The loop needs two conditions: still inside the array, and the word still equals `PAINT`.',
-    'Check the bound first: `while (n < STACK_WORDS && task_stack[n] == PAINT)`. With the tests the other way round you read one word past the array when the stack is completely untouched. With no bound at all the scan walks on into the neighbouring object, where the test bench has put the same pattern, and reports 65 free words out of 64.',
+    'Painting is a plain loop that writes to all `STACK_WORDS` entries.',
+    'For the measurement, scan from index 0. The loop needs two conditions: you are still inside the array, and the word still equals `PAINT`.',
+    'Check the bound first: `while (n < STACK_WORDS && task_stack[n] == PAINT)`. With the tests the other way round, you read one word past the array when the stack is completely untouched. With no bound at all, the scan walks on into the neighbouring object, where the test bench has put the same pattern, and reports 65 free words out of 64.',
   ],
-  explain: `This is what FreeRTOS does for \`uxTaskGetStackHighWaterMark()\`: task stacks are filled with a known byte when the task is created, and the function counts how much of the fill survives. The answer is the *minimum free space ever observed*, which is why the fourth line still says 24.
+  explain: `This is what FreeRTOS does for \`uxTaskGetStackHighWaterMark()\`. Task stacks are filled with a known byte when the task is created, and the function counts how much of the fill survives. The answer is the *minimum free space ever observed*, which is why the fourth line still says 24.
 
-The scan stops at the **first** word that differs, on purpose. Counting every word that still equals the pattern would also count a used word whose value happens to be \`0xA5A5A5A5\` (the test bench plants one), and would report more free stack than there is: the unsafe direction for this measurement.
+The scan stops at the **first** word that differs, and that's on purpose. Suppose you counted every word that still equals the pattern. You would also count a used word whose value happens to be \`0xA5A5A5A5\` (the test bench plants one), and you would report more free stack than there is. For this measurement that is the unsafe direction to be wrong in.
 
-Two limits to remember. A function that reserves a big local array but never writes the far end of it leaves paint intact, so the mark can under-report. And \`free=0\` means the stack was at least completely used: it may have gone further and corrupted whatever lies below.`,
+There are two limits to remember. First, a function that reserves a big local array but never writes the far end of it leaves the paint intact, so the mark can under-report. Second, \`free=0\` means the stack was at least completely used. It may have gone further and corrupted whatever lies below.`,
 };
 
 /* ------------------------------------------------------------------ 4b. recursion -> iteration */
@@ -460,13 +460,13 @@ uint32_t sum_samples(const uint8_t *p, uint32_t n)
     rcMain,
   tests: [{ name: 'small and large buffers', stdout: 'sum(10)=45\nsum(all)=90000\n' }],
   hints: [
-    'Each call pushes at least a return address, a saved frame pointer and the two arguments. Multiply by 12000 and compare with 64 KiB.',
-    'What does the recursion actually carry from one level to the next? A running total and a position. Both fit in two local variables of a loop.',
+    'Work out the cost first. Each call pushes at least a return address, a saved frame pointer and the two arguments. Multiply that by 12000 and compare it with 64 KiB.',
+    'What does the recursion carry from one level to the next? A running total and a position. Both fit in two local variables of a loop.',
     'Write a `for` loop over `i` from 0 to `n` that adds `p[i]` to a total. The total can reach 12000 × 15, so it needs a type wider than 16 bits.',
   ],
-  explain: `Recursion depth that depends on input data is a stack size that depends on input data. On a desktop the stack is megabytes and grows on demand; on a microcontroller it is a fixed few hundred bytes to a few kilobytes and what lies beyond it is somebody else's memory.
+  explain: `If the recursion depth depends on input data, then the stack size depends on input data too. On a desktop the stack is megabytes and grows on demand. On a microcontroller it is a fixed size, from a few hundred bytes to a few kilobytes, and what lies beyond it is somebody else's memory.
 
-Many embedded coding standards simply forbid recursion (MISRA C has a rule to that effect) because then the worst-case stack depth can be computed from the call graph.`,
+Many embedded coding standards forbid recursion outright (MISRA C has a rule to that effect). The reason is that without recursion, the worst-case stack depth can be computed from the call graph.`,
 };
 
 /* ------------------------------------------------------------------ 5. debounce FSM */
@@ -573,11 +573,13 @@ int debounce_step(int raw)
     dbMain,
   tests: [{ name: 'bouncy press, glitch, second press', stdout: 'uududduddDDDDDUDUUDUUuuuudduuuuddDDUU\npresses=2\n' }],
   hints: [
-    'Each `case` only needs to look at `raw` and at `btn_count`. Nothing waits: the function returns immediately every time.',
-    'The first sample that differs is already sample number 1, so set `btn_count = 1` when you *enter* a MAYBE state and compare with `STABLE_TICKS` after incrementing.',
+    'Each `case` only needs to look at `raw` and at `btn_count`. Nothing waits. The function returns immediately every time it is called.',
+    'The first sample that differs already counts as sample number 1. So set `btn_count = 1` when you *enter* a MAYBE state, and compare with `STABLE_TICKS` after incrementing.',
     'Return 1 at exactly one place: the transition `BTN_MAYBE_DOWN` → `BTN_DOWN`.',
   ],
-  explain: `Count the presses a naive \`if (raw && !last_raw) presses++\` would have reported on the same samples: every rising edge of the bounce, plus the glitch. The state machine reports two, one per real press, and it never called a delay function to do so. The cost is latency: a press is reported \`STABLE_TICKS\` samples (15 ms here) after the contact first closes.`,
+  explain: `Count the presses that a naive \`if (raw && !last_raw) presses++\` would have reported on the same samples. It would count every rising edge of the bounce, plus the glitch. The state machine reports two, one per real press, and it never called a delay function to do so.
+
+What you pay for that is latency: a press is reported \`STABLE_TICKS\` samples (15 ms here) after the contact first closes.`,
 };
 
 /* ------------------------------------------------------------------ 6. blocking blink -> non-blocking */
@@ -665,13 +667,13 @@ int main(void)
     },
   ],
   hints: [
-    'The inner `while` is the problem: it is a delay, just spelled differently.',
-    'Turn "wait until the flag is set" into "if the flag is set, handle it". An `if` instead of a `while`.',
-    '`poll_button()` must be outside the `if`, so it runs whether or not the timer expired on this pass.',
+    'The inner `while` is the problem. It is a delay, spelled a different way.',
+    'Turn "wait until the flag is set" into "if the flag is set, handle it". That means an `if` where the `while` was.',
+    '`poll_button()` must be outside the `if`, so that it runs whether or not the timer expired on this pass.',
   ],
-  explain: `The only change is \`while\` → \`if\`, and it changes what the processor does with its time. Before, almost every cycle was spent re-reading \`TIM_STATUS\`. After, the loop spins freely and each activity gets a turn on every pass. The timer hardware keeps time; the code only asks "has it happened yet?".
+  explain: `The only change is \`while\` → \`if\`, and it changes what the processor does with its time. Before, almost every cycle went on re-reading \`TIM_STATUS\`. After, the loop spins freely and each activity gets a turn on every pass. The timer hardware keeps the time, and the code only asks "has it happened yet?".
 
-This is the core move of non-blocking firmware: no function is allowed to wait for something. It records what it is waiting for (here the hardware flag does that for you) and returns.`,
+All non-blocking firmware is built on this: no function is allowed to wait for something. It records what it is waiting for (here the hardware flag does that for you) and returns.`,
 };
 
 /* ------------------------------------------------------------------ 7. UART line receiver */
@@ -774,14 +776,14 @@ bool line_feed(uint8_t c)
     },
   ],
   hints: [
-    'Handle `\\r` first with an early return, then `switch (line_state)`.',
-    '`line_buf` has `LINE_CAP + 1` bytes. The largest index you may store a character at is `LINE_CAP - 1`; index `LINE_CAP` is reserved for the terminator.',
-    'The check before storing is `if (line_len >= LINE_CAP)`. With `>` you would store a 17th character where the terminator belongs and then write `\\0` one past the array.',
-    'Why a DISCARD state instead of just resetting `line_len`? Because the tail of an over-long line would otherwise be parsed as if it were a new line. Think about what `xxxxxxxxxxxxxxxxxPIN 4921` should do.',
+    'Handle `\\r` first with an early return, and then `switch (line_state)`.',
+    '`line_buf` has `LINE_CAP + 1` bytes. The largest index where you may store a character is `LINE_CAP - 1`. Index `LINE_CAP` is reserved for the terminator.',
+    'The check before storing is `if (line_len >= LINE_CAP)`. With `>` you would store a 17th character where the terminator belongs, and then write `\\0` one past the array.',
+    'Why have a DISCARD state at all, when you could reset `line_len`? Because the tail of an over-long line would then be parsed as if it were a new line. Think about what `xxxxxxxxxxxxxxxxxPIN 4921` should do.',
   ],
-  explain: `The second state is the part people leave out. Without it, an attacker (or line noise) can pad a line so that its tail lands at the start of the buffer and is interpreted as a command that was never sent as a line of its own. Resynchronising only at a real line boundary closes that.
+  explain: `The second state is the part people leave out. Without it, an attacker (or line noise) can pad a line so that its tail lands at the start of the buffer. That tail is then interpreted as a command, even though it was never sent as a line of its own. Resynchronising only at a real line boundary closes that hole.
 
-The complete, host-tested version of this parser is \`examples/firmware-eng/src/line_rx.c\`, with its tests in \`tests/test_line_rx.c\`.`,
+You can find the complete, host-tested version of this parser in \`examples/firmware-eng/src/line_rx.c\`, with its tests in \`tests/test_line_rx.c\`.`,
 };
 
 /* ------------------------------------------------------------------ 8. table-driven FSM */
@@ -883,13 +885,13 @@ state_t fsm_step(state_t st, event_t ev)
     { name: 'out-of-range indices leave the state alone', stdin: 'b?#b', stdout: '11k2\n' },
   ],
   hints: [
-    '"stay" means the cell holds the row\'s own state: in the LOCKED1 row, the TIMEOUT cell is `ST_LOCKED1`.',
-    'The dispatch function is one line once the indices are known to be valid: `return (state_t)next_state[st][ev];`',
-    'In the LOCKOUT row only TIMEOUT leaves. If your second test prints `U` too early, a GOOD_PIN cell in that row is wrong.',
+    '"stay" means the cell holds the row\'s own state. For example, in the LOCKED1 row the TIMEOUT cell is `ST_LOCKED1`.',
+    'Once you know the indices are valid, the dispatch function is one line: `return (state_t)next_state[st][ev];`',
+    'In the LOCKOUT row, TIMEOUT is the only event that leaves. If your second test prints `U` too early, a GOOD_PIN cell in that row is wrong.',
   ],
-  explain: `Every cell of the table had to be filled in, so every (state, event) pair got a decision. A \`switch\` lets you forget a case silently; a table does not. It also makes review easy: the table *is* the specification.
+  explain: `You had to fill in every cell of the table, so every (state, event) pair got a decision. A \`switch\` lets you forget a case silently, and a table doesn't. A table also makes review easier, because the table *is* the specification.
 
-Notice what it cost: "number of bad PINs so far" became three separate states. If the limit were 10 you would need ten rows. That is the usual hybrid in real firmware: a small table or \`switch\` for the modes, plus a few **extended state variables** (a counter, a deadline) for quantities. \`examples/firmware-eng/src/lock.c\` does exactly that.`,
+Notice what it cost, though. "Number of bad PINs so far" became three separate states, and if the limit were 10 you would need ten rows. So real firmware usually uses a hybrid: a small table or \`switch\` for the modes, plus a few **extended state variables** (a counter, a deadline) for quantities. \`examples/firmware-eng/src/lock.c\` does exactly that.`,
 };
 
 /* ------------------------------------------------------------------ 9. HAL with fake backend */

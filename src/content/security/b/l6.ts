@@ -127,30 +127,30 @@ Keep the channels separate in your head. A software-only countermeasure that is 
         {
           t: 'The noise in each average shrinks about fivefold while the 8-unit difference stays',
           ok: true,
-          why: 'The right candidate then separates clearly. Averaging N independent samples reduces random spread by √N. The systematic difference is not reduced, because it is the same every time.',
+          why: "The right candidate then separates clearly. Averaging N independent samples reduces the random spread by √N. The systematic difference isn't reduced, because it's the same in every sample.",
         },
         {
           t: 'Nothing useful: noise is random, so averaging cannot remove it',
-          why: 'Randomness is what makes averaging work: independent errors partly cancel, and a fixed offset does not.',
+          why: "Randomness is what makes averaging work. Independent errors partly cancel each other, and a fixed offset doesn't cancel.",
         },
         {
           t: 'It reduces both the noise and the 8-unit difference by the same factor, so nothing is gained',
-          why: 'The difference is present in every sample with the same sign, so the mean keeps it in full.',
+          why: 'The difference is present in every sample with the same sign, so the mean keeps it in full. Only the random part shrinks.',
         },
         {
           t: 'It makes the measurement 25 times more accurate',
-          why: 'The improvement follows the square root of the number of samples, so 25 samples give a factor of 5.',
+          why: 'The improvement follows the square root of the number of samples, and the square root of 25 is 5.',
         },
       ],
       reveal:
-        'This is why "the difference is far smaller than the jitter" is not a defence: it sets the number of samples needed, and adding noise only raises that number.',
+        'This is why "the difference is far smaller than the jitter" is not a defence. The ratio between the two only sets how many samples are needed, and adding noise only raises that number.',
     },
     {
       t: 'callout',
       kind: 'sim',
       md:
         SCOPE +
-        ` The timing values are produced by a model (base time plus a fixed cost per matching byte plus noise); they are not measurements of any processor.`,
+        ` The timing values you'll see come from a model (base time plus a fixed cost per matching byte plus noise). They are not measurements of any processor.`,
     },
     widget(
       'timing-attack',
@@ -162,9 +162,13 @@ Keep the channels separate in your head. A software-only countermeasure that is 
       { defence: 'constant-time' },
       'With the constant-time comparison, increase the samples as far as the widget allows. Does any candidate separate?',
     ),
-    `### Debrief
+    `### What the two runs showed: hiding a leak versus removing it
 
-Against the early-exit comparison, more noise only meant more samples: the signal was always there. Against the constant-time comparison no number of samples helped, because the quantity being estimated does not depend on the guess. The first is *hiding* a leak; the second is *removing* it. Prefer removal wherever it is possible, and treat added noise or random delay as a way to raise cost for the leaks you cannot remove.
+Against the early-exit comparison, more noise only meant more samples. The signal was always there, and enough averaging found it.
+
+Against the constant-time comparison, no number of samples helped. The quantity being estimated doesn't depend on the guess, so there's nothing for the averaging to find.
+
+Those are two different kinds of defence. The first is *hiding* a leak, and the second is *removing* it. Prefer removal wherever it's possible. Treat added noise or random delay as a way to raise the cost of the leaks you can't remove.
 
 ## How a team detects it
 
@@ -173,35 +177,45 @@ Against the early-exit comparison, more noise only meant more samples: the signa
 - Which variables are secret (keys, PINs, tags, nonces before use, intermediate cipher state)? Mark them in the code.
 - Does any branch condition, loop bound, array index, or early return depend on a marked variable?
 - Does anything *after* the secret-dependent operation differ between outcomes: a log write, a flash write to a failure counter, a longer error message?
-- Which library performs the cryptography, and does its documentation claim constant-time behaviour and side-channel countermeasures for this platform?
-- For the hardware: does the MCU's AES or public-key accelerator document side-channel resistance? Many general-purpose accelerators do not claim any; check the datasheet instead of assuming.
+- Which library performs the cryptography? Does its documentation claim constant-time behaviour and side-channel countermeasures for this platform?
+- For the hardware: does the MCU's AES or public-key accelerator document side-channel resistance? Many general-purpose accelerators don't claim any, so check the datasheet instead of assuming.
 
-**Why this needs measurement, not only review.** Source code shows intent. The compiler is free to turn a branch-free expression into a branch, or a full loop into an early-exit one, if the observable result is the same; the processor may take a variable number of cycles for some instructions; the library call you did not write may branch internally. Whether the device leaks is a property of the binary on the silicon.
+**Why review alone isn't enough, and you need to measure.** Source code shows what you intended. Three things sit between that intent and what the device does:
 
-**Measurement approach for timing**, on hardware you own: drive two classes of input (for example "tag wrong in the first byte" and "tag wrong in the last byte", or fixed versus random inputs), record many execution times for each with a cycle counter or a GPIO toggled around the operation and a logic analyser, and compare the two distributions with a statistical test such as Welch's t-test. A consistent difference is a leak. The absence of one is evidence only at the resolution and sample count you used; say so in the report.
+- The compiler is free to turn a branch-free expression into a branch, or a full loop into an early-exit one, if the observable result is the same.
+- The processor may take a variable number of cycles for some instructions.
+- A library call you didn't write may branch internally.
 
-**For power and EM**, the equivalent is a leakage assessment on a measurement bench (the same fixed-versus-random idea applied to traces). It needs equipment and experience; for most teams the practical decisions are to use a library or secure element with evaluated countermeasures and to keep long-term keys away from general-purpose code.
+So whether the device leaks is a property of the binary on the silicon, and you can only learn it there.
+
+**How to measure timing**, on hardware you own. Drive two classes of input: for example "tag wrong in the first byte" and "tag wrong in the last byte", or fixed versus random inputs. Record many execution times for each class, using a cycle counter, or a GPIO toggled around the operation and a logic analyser. Then compare the two distributions with a statistical test such as Welch's t-test.
+
+A consistent difference is a leak. The absence of one is evidence only at the resolution and sample count you used, and you should say so in the report.
+
+**For power and EM**, the equivalent is a leakage assessment on a measurement bench: the same fixed-versus-random idea, applied to traces. It needs equipment and experience. For most teams the practical decisions are to use a library or secure element with evaluated countermeasures, and to keep long-term keys away from general-purpose code.
 
 ## The defences
 
 ### Constant-time programming
 
-Three rules, for every marked secret: **no secret-dependent branches, no secret-dependent loop counts, no secret-dependent memory addresses.** The comparison from lesson 3 follows the first two. Selection and table lookup need the same care:`,
+Timing is the channel you can remove in software, by writing code whose duration doesn't depend on secrets. That's called **constant-time programming**, and it comes down to three rules for every marked secret: **no secret-dependent branches, no secret-dependent loop counts, no secret-dependent memory addresses.**
+
+The comparison from lesson 3 follows the first two. Selection and table lookup need the same care:`,
     code(CT_SELECT, 'host-tested', {
       caption:
-        'Branch-free selection and a lookup that touches every entry. Functionally tested on the host for every index; whether the compiled code is branch-free must be checked in the disassembly of the target build.',
+        'A branch-free selection, and a lookup that touches every entry. Both were functionally tested on the host for every index. Whether the compiled code is branch-free is a separate question, and you must check it in the disassembly of the target build.',
       explain: [
         {
           lines: '8',
-          md: 'Subtracting 1 from 0 in unsigned arithmetic gives all ones; subtracting 0 gives zero. The mask is built with arithmetic, not with a comparison the compiler would turn into a conditional branch.',
+          md: 'In unsigned arithmetic, subtracting 1 from 0 gives all ones, and subtracting 0 gives zero. So the mask is built with arithmetic. A comparison would do the same job, but the compiler would turn it into a conditional branch.',
         },
         {
           lines: '9',
-          md: 'Both `a` and `b` are read and combined every time. On a Cortex-M this is a handful of AND/BIC/ORR instructions with no change of control flow.',
+          md: 'Both `a` and `b` are read and combined every time, whichever one is wanted. On a Cortex-M this is a handful of AND/BIC/ORR instructions with no change of control flow.',
         },
         {
           lines: '18-23',
-          md: 'Every table entry is read on every call, so the sequence of memory addresses is fixed. `is_eq` is 1 for exactly one iteration; its mask keeps that entry and zeroes the others.',
+          md: 'Every table entry is read on every call, so the sequence of memory addresses is fixed. `is_eq` is 1 for exactly one iteration. Its mask keeps that entry and zeroes all the others.',
         },
       ],
     }),
@@ -209,28 +223,44 @@ Three rules, for every marked secret: **no secret-dependent branches, no secret-
       t: 'callout',
       kind: 'mistake',
       title: 'Assuming the compiler preserves constant-time source',
-      md: `Optimisers reason about values, not time. A loop that ORs differences together can legally be compiled to exit early once the accumulator can no longer return to zero, and a mask-based select can become a conditional branch. Check the disassembly of the release build (\`arm-none-eabi-objdump -d\`) for conditional branches inside the function, repeat after every compiler upgrade or optimisation-level change, and prefer the constant-time primitives of a maintained cryptographic library, which are written and tested with this in mind.`,
+      md: `An optimiser reasons about values. It doesn't reason about time. So it can legally compile a loop that ORs differences together into one that exits early, once the accumulator can no longer return to zero. It can also turn a mask-based select into a conditional branch. Both changes give the same results, and both bring the leak back.
+
+Here's what to do about it:
+
+- Check the disassembly of the release build (\`arm-none-eabi-objdump -d\`) for conditional branches inside the function.
+- Repeat that check after every compiler upgrade or optimisation-level change.
+- Prefer the constant-time primitives of a maintained cryptographic library, which are written and tested with this in mind.`,
     },
-    `Make the **whole path** uniform, not only the comparison: reject wrong lengths on public information only, do the same bookkeeping for success and failure, and answer after the same amount of work.
+    `One more point before we leave timing. Make the **whole path** uniform, and not only the comparison. Reject wrong lengths on public information only, do the same bookkeeping for success and failure, and answer after the same amount of work.
 
 ### Against power and EM analysis (concepts)
 
-- **[[Masking]].** Before processing, split each secret value into two or more random shares (for example \`s = s1 XOR s2\` with \`s1\` fresh and random each run) and compute on the shares so that no register ever holds the secret itself. The power drawn in any one cycle then depends on random values, and averaging over many traces no longer converges on the key. Masking a cipher correctly is specialised work; use an implementation that has been evaluated.
-- **Hiding.** Reduce the signal or desynchronise the measurements: random delays and shuffled operation order so that traces do not align, noise generation, balanced logic styles and on-chip regulation in dedicated hardware. Hiding raises the number of traces needed; it does not eliminate the leak.
-- **Limiting use.** Fewer operations with one key means fewer traces: derive a session key per exchange, cap the number of failed operations (the limiter from lesson 3 doubles as a trace limiter), and keep long-term keys for rare operations.
+Constant-time code does nothing about the current the chip draws. For power and EM there are four families of countermeasure, and you should know what each one does and doesn't achieve.
+
+- **[[Masking]].** Before processing, split each secret value into two or more random shares (for example \`s = s1 XOR s2\`, with \`s1\` fresh and random each run), and compute on the shares so that no register ever holds the secret itself. The power drawn in any one cycle then depends on random values, and averaging over many traces no longer converges on the key. Masking a cipher correctly is specialised work, so use an implementation that has been evaluated.
+- **Hiding.** Reduce the signal, or desynchronise the measurements. That covers random delays and shuffled operation order so that traces don't align, noise generation, and balanced logic styles and on-chip regulation in dedicated hardware. Hiding raises the number of traces needed. It doesn't eliminate the leak.
+- **Limiting use.** Fewer operations with one key means fewer traces. Derive a session key per exchange, cap the number of failed operations (the limiter from lesson 3 doubles as a trace limiter), and keep long-term keys for rare operations.
 - **Dedicated hardware.** A [[Secure element]] or a certified accelerator implements these countermeasures in silicon and keeps the key out of the application processor entirely.`,
     {
       t: 'callout',
       kind: 'decision',
       title: 'Software countermeasures or a secure element?',
-      md: `If the threat model includes an adversary with physical possession and measurement equipment, and the asset is a long-term key shared by many devices, software on a general-purpose MCU is the weak choice: constant-time code answers timing only, and home-made masking is easy to get subtly wrong. Putting the key in a secure element, or using per-device keys so that one extracted key is worth one device, changes the economics more than any amount of code. If the model stops at remote adversaries, constant-time code and a rate limit are proportionate. In a competition where the hardware is fixed and opponents will have the board on a bench, do all the software measures and reduce what any one key is worth.`,
+      md: `The answer depends on who the adversary is, so start from the threat model.
+
+Suppose it includes an adversary with physical possession and measurement equipment, and the asset is a long-term key shared by many devices. Then software on a general-purpose MCU is the weak choice. Constant-time code answers timing only, and home-made masking is easy to get subtly wrong. Putting the key in a secure element, or using per-device keys so that one extracted key is worth one device, changes the economics more than any amount of code.
+
+If the model stops at remote adversaries, constant-time code and a rate limit are proportionate.
+
+A competition is a third case: the hardware is fixed, and opponents will have the board on a bench. There, do all the software measures and reduce what any one key is worth.`,
     },
     `## Verifying the defence
 
-- **Review plus disassembly** of every function that handles marked secrets: no conditional branch or variable-latency instruction that depends on them.
-- **Two-class timing measurement** on the target, at release optimisation, with the result and its limits (resolution, sample count) recorded.
-- **Uniform-path tests:** wrong first byte, wrong last byte, wrong length, correct: same response length, and the same side effects apart from the outcome.
-- **For power/EM:** evidence from the supplier (evaluation report or certification of the library or element), or a leakage assessment by someone equipped to do one. "We did not see anything on a multimeter" is not evidence.`,
+As with any defence, you need evidence that it works. For side channels the evidence is different for each channel:
+
+- **Review plus disassembly** of every function that handles marked secrets. You're looking for no conditional branch and no variable-latency instruction that depends on them.
+- **Two-class timing measurement** on the target, at release optimisation. Record the result together with its limits (resolution, sample count).
+- **Uniform-path tests.** Send a wrong first byte, a wrong last byte, a wrong length, and a correct tag. Expect the same response length each time, and the same side effects apart from the outcome.
+- **For power/EM:** evidence from the supplier (an evaluation report or certification of the library or element), or a leakage assessment by someone equipped to do one. "We did not see anything on a multimeter" is not evidence.`,
     {
       t: 'exercise',
       prompt: `Review this MAC verification. Find every way its externally observable behaviour depends on how much of the tag was right, and write a corrected version.`,

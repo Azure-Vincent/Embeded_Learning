@@ -459,41 +459,58 @@ These are the two signature schemes you'll meet in boot ROMs. At the sizes below
 | Signing | Expensive: an exponentiation with the full-size private exponent | Cheap |
 | Randomness when signing | PSS adds a random salt; a poor salt weakens the proof but does not hand over the key | Needs the per-signature secret described above; a repeated or biased value reveals the private key |
 
-"RSA" alone does not name a signature scheme. The bare RSA operation on a digest is forgeable, so the digest is first expanded by a padding scheme. **PSS** (RFC 8017, section 8.1) is the current one: randomised, with a security proof. The older PKCS #1 v1.5 padding is deterministic and still widely deployed; several real forgeries came from verifiers that parsed its padding loosely. Either way the padding check is part of verification and belongs to the library, not to your code.
+One thing in that table needs explaining: "RSA" on its own doesn't name a signature scheme. The bare RSA operation on a digest is forgeable, so the digest is first expanded by a **padding scheme**. **PSS** (RFC 8017, section 8.1) is the current one. It's randomised and it comes with a security proof. The older PKCS #1 v1.5 padding is deterministic and still widely deployed, and several real forgeries came from verifiers that parsed its padding loosely. Either way, the padding check is part of verification, and it belongs to the library and not to your code.
 
-How this decides a design: a device that only **verifies** (a bootloader) cares about verification time and code size, and RSA verification is fast. The ESP-IDF Secure Boot V2 guide gives, for the ESP32-C6 ROM, about 10.2 ms for RSA-3072 against about 83.9 ms for ECDSA P-256, and recommends RSA where boot time matters and ECDSA where a shorter key matters. A device that must **sign** (a device identity key answering a challenge) usually chooses ECDSA, because RSA private-key operations are slow and the keys are large, and then the per-signature randomness becomes that device's problem.`,
+So how does the table decide a design? Ask what the device has to do.
+
+A device that only **verifies** (a bootloader, say) cares about verification time and code size, and RSA verification is fast. The ESP-IDF Secure Boot V2 guide gives figures for the ESP32-C6 ROM: about 10.2 ms for RSA-3072 against about 83.9 ms for ECDSA P-256. It recommends RSA where boot time matters and ECDSA where a shorter key matters.
+
+A device that must **sign** (for example, a device identity key answering a challenge) usually chooses ECDSA, because RSA private-key operations are slow and the keys are large. Once it does, the per-signature randomness becomes that device's problem.`,
 
     {
       t: 'widget',
       name: 'crypto-lab',
       props: { tab: 'sign' },
       title: 'ECDSA P-256: sign, verify, tamper',
-      caption: 'Sign a message, verify it, then alter one character of the message or swap in a different public key.',
+      caption: `Sign a message and verify it. Then alter one character of the message, or swap in a different public key, and verify again.`,
     },
 
-    `## Authenticated encryption
+    `## Authenticated encryption: secrecy and integrity together
 
-Encryption alone gives confidentiality and nothing else. With a stream-like mode such as AES-CTR, flipping a ciphertext bit flips the same plaintext bit after decryption, and the receiver cannot tell. An adversary who knows the layout of a message can change a field without ever knowing the key.
+So far nothing has hidden the data. That's what encryption is for, but encryption alone gives you confidentiality and nothing else.
 
-**Authenticated encryption with associated data** ([[AEAD]]) fixes this by producing ciphertext plus a tag in one operation. AES-GCM (NIST SP 800-38D) and ChaCha20-Poly1305 are the common choices. Inputs: key, nonce, plaintext, and *associated data* that is authenticated but sent in the clear (a header, a device ID, a message counter). Decryption either returns the plaintext or fails; on failure no plaintext may be used.
+Here's why that matters. With a stream-like mode such as AES-CTR, flipping a ciphertext bit flips the same plaintext bit after decryption, and the receiver can't tell. So an adversary who knows the layout of a message can change a field without ever knowing the key.
 
-**The nonce requirement is absolute.** For AES-GCM, using the same nonce twice with the same key lets an observer XOR the two ciphertexts to cancel the keystream, and reveals enough to forge tags for that key. On a microcontroller the usual ways this happens are a nonce counter kept in RAM that restarts at zero after reset, and a random nonce from an unseeded generator. Sound designs use a counter stored so that it survives reset and never repeats, a fresh session key per boot derived with a random contribution, or a nonce-misuse-resistant mode from a vetted library where one is available.
+**Authenticated encryption with associated data** ([[AEAD]]) fixes this by producing ciphertext plus a tag in one operation. The common choices are AES-GCM (NIST SP 800-38D) and ChaCha20-Poly1305.
 
-Three numbers from SP 800-38D to design with:
+An AEAD takes four inputs: the key, a nonce, the plaintext, and *associated data*. A **nonce** is a number used once with a given key. Associated data is authenticated but sent in the clear, which suits things like a header, a device ID or a message counter. Decryption either returns the plaintext or fails, and when it fails no plaintext may be used.
 
-- **Nonce length: 96 bits.** Other lengths are permitted, but they are hashed down to a counter block, and the simple "never repeat the nonce" argument no longer covers them. Use exactly 12 bytes.
-- **Random nonces: at most 2^32 encryptions per key.** Two random 96-bit values can collide; the limit keeps that probability negligible. A counter nonce has no such limit, which is one reason to prefer it when you can store it.
-- **Tag length: 128 bits** unless the protocol has been analysed for less. A short GCM tag is weaker than its length suggests, because each successful forgery also reveals information about the authentication key.
+### The nonce must never repeat
 
-A counter that must survive reset does not need a flash write per message. Reserve nonces in blocks: store \`counter + 1000\` *before* using the next thousand values, and after any reset start from the stored value. Some nonces are skipped, which is harmless; none is ever used twice.`,
+**The nonce requirement is absolute.** For AES-GCM, if you use the same nonce twice with the same key, an observer can XOR the two ciphertexts to cancel the keystream. The repeat also reveals enough to forge tags for that key.
+
+On a microcontroller this usually happens in one of two ways. Either the nonce is a counter kept in RAM, which restarts at zero after a reset, or it's a random nonce from a generator that was never seeded.
+
+Sound designs avoid it in one of three ways: a counter stored so that it survives reset and never repeats, a fresh session key per boot derived with a random contribution, or a nonce-misuse-resistant mode from a vetted library where one is available.
+
+### Three numbers to design with
+
+These come from SP 800-38D.
+
+- **Nonce length: 96 bits.** Other lengths are permitted, but they get hashed down to a counter block, and then the simple "never repeat the nonce" argument no longer covers them. Use exactly 12 bytes.
+- **Random nonces: at most 2^32 encryptions per key.** Two random 96-bit values can collide, and the limit keeps that probability negligible. A counter nonce has no such limit, which is one reason to prefer a counter when you can store it.
+- **Tag length: 128 bits**, unless the protocol has been analysed for less. A short GCM tag is weaker than its length suggests, because each successful forgery also reveals information about the authentication key.
+
+### A counter that survives reset without wearing out the flash
+
+You might worry that a counter which must survive reset needs a flash write for every message. It doesn't. Reserve nonces in blocks: store \`counter + 1000\` *before* you use the next thousand values, and after any reset start from the stored value. Some nonces get skipped, which is harmless. None is ever used twice.`,
 
     {
       t: 'widget',
       name: 'crypto-lab',
       props: { tab: 'aead' },
       title: 'AES-GCM: tamper and nonce reuse',
-      caption:
-        'Encrypt, flip a ciphertext byte and decrypt. Then encrypt two messages with the same nonce and see what the demo recovers.',
+      caption: `Encrypt a message, flip a ciphertext byte and try to decrypt it. Then encrypt two messages with the same nonce and see what the demo recovers.`,
     },
 
     {
@@ -503,60 +520,68 @@ A counter that must survive reset does not need a flash write per message. Reser
         {
           t: 'Nonces repeat after each reboot, so those messages lose both secrecy and tag security',
           ok: true,
-          why: 'Same key, same nonce, different plaintext is exactly the forbidden case for GCM. The fix is to make the nonce unique across resets: persist the counter, or derive a new key each boot.',
+          why: `Same key, same nonce, different plaintext: that is exactly the case GCM forbids. The fix is to make the nonce unique across resets, either by persisting the counter or by deriving a new key on each boot.`,
         },
         {
           t: 'Nothing: the tag still protects the messages',
-          why: 'The tag depends on the same uniqueness condition. With a repeated nonce the authentication key material can be recovered, which allows forgeries.',
+          why: `The tag depends on the same uniqueness condition as the secrecy does. When a nonce repeats, the authentication key material can be recovered, and that allows forgeries.`,
         },
         {
           t: 'Decryption fails on the receiver after a reboot, because it has already seen those nonce values and rejects them',
-          why: 'GCM decryption uses whatever nonce arrives with the message and keeps no memory of earlier ones, so decryption succeeds. The failure is silent, which is what makes it dangerous.',
+          why: `GCM decryption uses whatever nonce arrives with the message and keeps no memory of earlier ones, so decryption succeeds. The failure is silent, and that's what makes it dangerous.`,
         },
         {
           t: 'Only the first message after each boot is affected',
-          why: 'Every counter value reached on a previous boot is reused, not just zero.',
+          why: `The counter climbs through the same values on every boot, so every value it reached on a previous boot gets reused, not only zero.`,
         },
       ],
-      reveal:
-        'State that must be unique forever cannot live only in RAM. This is the same lesson as the anti-rollback counter later: uniqueness and monotonicity are storage problems.',
+      reveal: `State that has to be unique forever can't live only in RAM. You'll meet the same idea again with the anti-rollback counter later: uniqueness and monotonicity are storage problems.`,
     },
 
-    `## Randomness
+    `## Where random numbers have to come from
 
-Keys, nonces chosen at random, challenge values and ECDSA per-signature values all need unpredictability. On an MCU that means the hardware [[TRNG]] (the MAX78000 and the MSPM0L2228 both have one in their peripheral list; TI's datasheet describes the MSPM0L2228's as producing 32-bit outputs intended as the entropy source for a DRNG, SLASF94A section 8.19; ESP32 chips provide a hardware RNG with conditions on when its output is true-random that are described in the ESP-IDF random number documentation), usually feeding a [[DRBG]] in the crypto library.
+Several things in this lesson need to be unpredictable: keys, nonces chosen at random, challenge values, and the per-signature values in ECDSA. On an MCU, unpredictability means the hardware [[TRNG]], a true random number generator that takes its bits from physical noise. It usually feeds a [[DRBG]] in the crypto library, which stretches that seed into as many bits as you need.
 
-\`rand()\` is a small deterministic generator. Seeding it from a timer or an ADC reading does not make it unpredictable: the seed space is small enough to search. It is never acceptable for anything in this lesson.
+The boards in this course each have one:
 
-**How you detect a problem:** search the code base for \`rand(\`, \`srand(\`, and for nonce or IV variables that are initialised to constants. In review, for every key and nonce ask "where do these bits come from, and what are they just after reset?". Check the vendor's notes on what must be enabled before the TRNG output is valid.`,
+- The MAX78000 and the MSPM0L2228 both list a TRNG among their peripherals.
+- TI's datasheet describes the MSPM0L2228's TRNG as producing 32-bit outputs intended as the entropy source for a DRNG (SLASF94A section 8.19).
+- ESP32 chips provide a hardware RNG. There are conditions on when its output is true-random, and the ESP-IDF random number documentation describes them.
 
-    `## Comparing secrets: a worked example
+What about \`rand()\`? It's a small deterministic generator. Seeding it from a timer or an ADC reading doesn't make it unpredictable, because the seed space is small enough to search. It is never acceptable for anything in this lesson.
 
-A MAC tag, a PIN or a password hash must be compared without revealing *where* the first difference is. \`memcmp\` returns as soon as it finds a mismatch, so the time taken tells an observer how many leading bytes were right, and a correct value can be found one byte at a time. The other half of this section demonstrates that against a simulated device. The defence is small enough to show in full.`,
+**How you detect a problem.** Search the code base for \`rand(\`, \`srand(\`, and for nonce or IV variables that are initialised to constants. In review, ask the same question of every key and nonce: "where do these bits come from, and what are they just after reset?". Check the vendor's notes on what must be enabled before the TRNG output is valid.`,
+
+    `## Worked example: comparing secrets without leaking through timing
+
+Earlier, one of the conditions for a MAC was that the tag is compared in constant time. Here's why. When you compare a MAC tag, a PIN or a password hash, you mustn't reveal *where* the first difference is.
+
+\`memcmp\` does reveal it. It returns as soon as it finds a mismatch, so the time it takes tells an observer how many leading bytes were right. With that information a correct value can be found one byte at a time.
+
+The other half of this section demonstrates that against a simulated device. The defence is small enough to show in full, so let's read it.`,
 
     {
       t: 'code',
       lang: 'c',
       status: 'host-tested',
-      caption:
-        "Constant-time equality with its host test. Compiled with gcc -Wall -Wextra -std=c11 and run in this repository's environment; all cases passed.",
+      caption: `Constant-time equality, with its host test. It was compiled with gcc -Wall -Wextra -std=c11 and run in this repository's environment, and all cases passed.`,
       code: CT_EQUAL,
       explain: [
         {
           lines: '9-12',
-          md: 'The loop always executes `n` times. `diff` collects the XOR of every byte pair with OR, so it ends as zero only if every pair was equal. There is no `if` on data inside the loop, so the instruction sequence the CPU runs is the same for every input.',
+          md: `The loop always executes \`n\` times, whatever the data. Inside it, \`diff\` collects the XOR of every byte pair using OR, so it ends up zero only if every pair was equal. There's no \`if\` on data inside the loop, which means the CPU runs the same instruction sequence for every input.`,
         },
         {
           lines: '9',
-          md: '`volatile` discourages the compiler from recognising the pattern and replacing it with an early-exit `memcmp`. It is a mitigation, not a guarantee: inspect the generated assembly for your compiler and optimisation level.',
+          md: `\`volatile\` discourages the compiler from recognising the pattern and replacing it with an early-exit \`memcmp\`. Treat it as a mitigation and not as a guarantee: inspect the generated assembly for your compiler and optimisation level.`,
         },
         {
           lines: '13-15',
-          md: 'Converting "is zero" to 1 or 0 without a comparison. If `diff` is 0, `diff - 1` wraps to `0xFFFFFFFF` and bit 8 is 1. For any `diff` from 1 to 255, `diff - 1` is at most 254 and bit 8 is 0.',
+          md: `These lines convert "is zero" into 1 or 0 without using a comparison. Follow the arithmetic. If \`diff\` is 0, \`diff - 1\` wraps to \`0xFFFFFFFF\` and bit 8 is 1. For any \`diff\` from 1 to 255, \`diff - 1\` is at most 254 and bit 8 is 0.`,
         },
         {
           lines: '39-45',
-          md: 'A test that tries every possible single-byte difference. Security routines deserve exhaustive tests where the input space allows it.',
+          md: `This test tries every possible single-byte difference. Security routines deserve exhaustive tests wherever the input space is small enough to allow it.`,
         },
       ],
     },
@@ -564,7 +589,7 @@ A MAC tag, a PIN or a password hash must be compared without revealing *where* t
     {
       t: 'callout',
       kind: 'hw',
-      md: 'A host test proves the *result* is right. It does not prove the *timing* is constant on your target, because that depends on the compiler output and the CPU. To check on hardware you own: read the disassembly for the function and confirm there is no branch that depends on `a[i]` or `b[i]`; then toggle a GPIO around the call and measure many runs with matching and mismatching inputs on an oscilloscope or logic analyser. The distributions should be indistinguishable. Prefer the comparison function shipped with your crypto library, which its authors have already checked for your architecture.',
+      md: `A host test proves the *result* is right. It doesn't prove the *timing* is constant on your target, because that depends on the compiler output and the CPU. You can check it on hardware you own in two steps. First, read the disassembly for the function and confirm there's no branch that depends on \`a[i]\` or \`b[i]\`. Second, toggle a GPIO around the call and measure many runs, with matching and mismatching inputs, on an oscilloscope or logic analyser. The two distributions should be indistinguishable. I'd still prefer the comparison function shipped with your crypto library, because its authors have already checked it for your architecture.`,
     },
 
     {

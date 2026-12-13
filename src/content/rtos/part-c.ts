@@ -10,8 +10,7 @@ const lessons: Lesson[] = [
     id: 'rtos-mutex-inversion',
     title: 'Mutexes and priority inversion',
     minutes: 55,
-    summary:
-      `What a mutex gives you (ownership, hold time, recursion), how a low-priority task can stall a high-priority one indefinitely, and how priority inheritance bounds that. We also cover where inheritance stops helping, and the Mars Pathfinder resets.`,
+    summary: `What a mutex gives you (ownership, hold time, recursion), how a low-priority task can stall a high-priority one indefinitely, and how priority inheritance bounds that. We also cover where inheritance stops helping, and the Mars Pathfinder resets.`,
     skills: ['rtos-sk-mutex', 'rtos-sk-inversion'],
     blocks: [
       `## What a mutex protects and what it can cost
@@ -410,7 +409,7 @@ void logger_write_block(const uint8_t *data, size_t len)   /* priority 2 */
           {
             t: 'Enabling priority inheritance on the mutex shared by the high- and low-priority tasks.',
             ok: true,
-            why: "With inheritance on, the medium-priority task could no longer preempt the low-priority holder while the high-priority task was waiting.",
+            why: 'With inheritance on, the medium-priority task could no longer preempt the low-priority holder while the high-priority task was waiting.',
           },
           {
             t: 'Disabling the check that kept resetting the system when the bus task ran late.',
@@ -449,8 +448,7 @@ void logger_write_block(const uint8_t *data, size_t len)   /* priority 2 */
     id: 'rtos-deadlock',
     title: 'Deadlocks',
     minutes: 40,
-    summary:
-      `A deadlock needs four conditions to hold at the same time. We look at each one, then at how you break one of them by design: lock ordering, timeouts with back-off, and not nesting locks at all.`,
+    summary: `A deadlock needs four conditions to hold at the same time. We look at each one, then at how you break one of them by design: lock ordering, timeouts with back-off, and not nesting locks at all.`,
     skills: ['rtos-sk-deadlock'],
     blocks: [
       `## Why deadlocks need to be designed out
@@ -507,7 +505,7 @@ Which one should you break? In firmware, conditions 1 and 3 are usually built in
           },
           {
             t: 'Every time both run, because they take the locks in opposite orders.',
-            why: "If either task completes both of its takes before the other starts, no cycle forms. Whether it deadlocks depends on how the two interleave, which is why the fault is intermittent.",
+            why: 'If either task completes both of its takes before the other starts, no cycle forms. Whether it deadlocks depends on how the two interleave, which is why the fault is intermittent.',
           },
           {
             t: 'Never, because the higher-priority task always gets the lock it asks for.',
@@ -710,7 +708,7 @@ void sensor_task_poll(void)              /* sensor task, priority 6 */
           'What is A doing when Q1 is full? And what is B doing when Q2 is full?',
         ],
         solution:
-          'The resources are **free slots** in the queues. A is blocked sending on a full Q1, waiting for B to receive. B is blocked sending a reply on a full Q2, waiting for A to receive. Each is waiting for the other to do something it can\'t do while it is blocked.\n\nNow check the four conditions:\n\n- Mutual exclusion: a slot holds one item.\n- Hold and wait: each task holds its pending work while it waits.\n- No preemption: queued items are not discarded.\n- Circular wait: A→B→A.\n\nTwo fixes:\n\n1. **A never blocks on send without also servicing replies.** For example, A limits its outstanding requests to Q2\'s capacity (a counting semaphore used as "credits"), so B\'s reply always has room.\n2. **Finite send timeouts with a defined overflow policy** (drop, coalesce or report), so one side always goes back to receiving.\n\nThe general point is that cyclic blocking message paths need flow control designed in, in the same way that cyclic lock graphs need an order.',
+          "The resources are **free slots** in the queues. A is blocked sending on a full Q1, waiting for B to receive. B is blocked sending a reply on a full Q2, waiting for A to receive. Each is waiting for the other to do something it can't do while it is blocked.\n\nNow check the four conditions:\n\n- Mutual exclusion: a slot holds one item.\n- Hold and wait: each task holds its pending work while it waits.\n- No preemption: queued items are not discarded.\n- Circular wait: A→B→A.\n\nTwo fixes:\n\n1. **A never blocks on send without also servicing replies.** For example, A limits its outstanding requests to Q2's capacity (a counting semaphore used as \"credits\"), so B's reply always has room.\n2. **Finite send timeouts with a defined overflow policy** (drop, coalesce or report), so one side always goes back to receiving.\n\nThe general point is that cyclic blocking message paths need flow control designed in, in the same way that cyclic lock graphs need an order.",
       },
 
       {
@@ -833,8 +831,7 @@ void sensor_task_poll(void)              /* sensor task, priority 6 */
     id: 'rtos-realtime',
     title: 'Timing constraints and real-time scheduling',
     minutes: 60,
-    summary:
-      `What deadlines, latency and jitter mean, and how to describe tasks with the periodic task model. From there: rate-monotonic priorities and the Liu-Layland bound, response-time analysis, measuring with a GPIO and a logic analyser, and sizing stacks.`,
+    summary: `What deadlines, latency and jitter mean, and how to describe tasks with the periodic task model. From there: rate-monotonic priorities and the Liu-Layland bound, response-time analysis, measuring with a GPIO and a logic analyser, and sizing stacks.`,
     skills: ['rtos-sk-rma', 'rtos-sk-measure', 'rtos-sk-periodic'],
     blocks: [
       `## What a real-time claim requires
@@ -854,7 +851,7 @@ How bad a late result is depends on the system, and there are three classes:
 | Class | A missed deadline means | Example |
 |---|---|---|
 | **Hard** | system failure | airbag firing, motor commutation, a bus protocol's response window |
-| **Firm** | the result is worthless but nothing breaks; occasional misses tolerated | a video frame, a sensor sample that is simply skipped |
+| **Firm** | the result is worthless but nothing breaks; occasional misses tolerated | a video frame, a sensor sample that gets skipped |
 | **Soft** | value degrades with lateness | UI response, logging |
 
 Next, three measures that people often confuse:
@@ -1278,8 +1275,7 @@ If you need the last 20 % of the CPU, make the periods harmonic or buy a faster 
     id: 'rtos-design',
     title: 'Designing inter-task communication',
     minutes: 50,
-    summary:
-      `How to decide who owns each piece of data, and when to pass messages or share memory. We also cover pipelines and back-pressure, drawing a task diagram, giving each peripheral one owner, and supervising tasks with a watchdog.`,
+    summary: `How to decide who owns each piece of data, and when to pass messages or share memory. We also cover pipelines and back-pressure, drawing a task diagram, giving each peripheral one owner, and supervising tasks with a watchdog.`,
     skills: ['rtos-sk-design', 'rtos-sk-ipc-choose'],
     blocks: [
       `## Why the communication between tasks needs a design

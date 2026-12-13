@@ -12,10 +12,14 @@ const section: Section = {
   track: 'programming',
   requires: ['embedded-c'],
   tagline:
-    'Structure, build and test firmware so that it stays correct: buffers, stacks, state machines, HALs, drivers, toolchains and host testing.',
-  intro: `The Embedded C section taught the language. This section is about everything around it that decides whether firmware works on the bench *and* keeps working: where received bytes wait, how much stack a call chain needs, how to write code that never blocks, where the boundary to the hardware goes, what the compiler and linker actually produce, and how to test all of it without a board.
+    'How to structure, build and test firmware so it stays correct: buffers, stacks, state machines, HALs, drivers, toolchains and host testing.',
+  intro: `The Embedded C section taught you the language. This section is about everything around the language that decides whether your firmware works on the bench *and* keeps working afterwards.
 
-Almost every exercise here is code you read, write, change or debug in the C lab, which runs on **Bench-MCU**, a fictional teaching microcontroller simulated in the browser. The larger examples are real files under \`examples/firmware-eng/\`: build them with \`make test\` on any machine with GCC. Tool output shown in the lessons (\`nm\`, \`size\`, \`.su\` files, linker errors, sanitizer reports) was produced by GCC 13.3 and Binutils 2.42 on an x86-64 Linux host in this repository's environment; your versions will print slightly different addresses and sizes. Nothing here was run on a physical board.`,
+That covers a lot of ground, so here's the route. We start with where received bytes wait until you have time for them, then how much stack a chain of function calls needs, and how to write code that never blocks. From there we look at where the boundary to the hardware should go, what the compiler and linker actually produce, and how to test all of it without a board.
+
+Almost every exercise is code that you read, write, change or debug in the C lab. The C lab runs on **Bench-MCU**, a fictional teaching microcontroller simulated in the browser. The larger examples are real files under \`examples/firmware-eng/\`, and you can build them with \`make test\` on any machine with GCC.
+
+A note on the tool output you'll see in the lessons (\`nm\`, \`size\`, \`.su\` files, linker errors, sanitizer reports). It was produced by GCC 13.3 and Binutils 2.42 on an x86-64 Linux host in this repository's environment, so your versions will print slightly different addresses and sizes. Nothing here was run on a physical board.`,
   skills: [
     {
       id: 'fw-ringbuf',

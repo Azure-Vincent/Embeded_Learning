@@ -76,8 +76,7 @@ const labs: Lab[] = [
     title: 'Design, build and measure a multitasking system',
     kind: 'Guided laboratory',
     minutes: 240,
-    summary:
-      `You build a FreeRTOS application on an ESP32 with a periodic sampler, a processing task, a log task and a button interrupt. You draw it first, predict its schedule, and measure its real jitter. Then you break it on purpose with a priority inversion and a deadlock, and repair both.`,
+    summary: `You build a FreeRTOS application on an ESP32 with a periodic sampler, a processing task, a log task and a button interrupt. You draw it first, predict its schedule, and measure its real jitter. Then you break it on purpose with a priority inversion and a deadlock, and repair both.`,
     skills: [
       'rtos-sk-design',
       'rtos-sk-sched-predict',
@@ -617,8 +616,7 @@ For each row, write the number you measured next to the expectation. Where the t
       },
       {
         symptom: 'You get several "stats reset" messages per press',
-        cause:
-          'Contact bounce is generating separate falling edges more than 30 ms apart, or the input is floating.',
+        cause: 'Contact bounce is generating separate falling edges more than 30 ms apart, or the input is floating.',
         fix: 'Confirm that the pull-up is enabled and the button goes to GND. Look at CH3 on the analyser to see how long the bounce lasts, and lengthen the debounce delay to match.',
       },
       {
@@ -628,8 +626,7 @@ For each row, write the number you measured next to the expectation. Where the t
       },
       {
         symptom: 'The logic analyser shows noise or nothing',
-        cause:
-          "The analyser and the board don't share a common ground, or the threshold voltage is set for 5 V logic.",
+        cause: "The analyser and the board don't share a common ground, or the threshold voltage is set for 5 V logic.",
         fix: 'Connect GND first. Set the threshold for 3.3 V logic.',
       },
       {
@@ -836,7 +833,7 @@ const glossary: GlossaryTerm[] = [
   },
   {
     term: 'Idle task',
-    def: "The lowest-priority task. The kernel creates it, and it runs when nothing else is ready. It frees the memory of deleted tasks and may enter low-power sleep. ESP-IDF has one per core.",
+    def: 'The lowest-priority task. The kernel creates it, and it runs when nothing else is ready. It frees the memory of deleted tasks and may enter low-power sleep. ESP-IDF has one per core.',
   },
   {
     term: 'Ready list',
@@ -1034,124 +1031,125 @@ const troubleshooting: TroubleshootingEntry[] = [
     symptom: 'ESP-IDF prints `task_wdt: Task watchdog got triggered` naming IDLE0 or IDLE1',
     area: 'Scheduling',
     causes:
-      'A task on that core never blocks (busy-wait loop, polling without a delay, `taskYIELD()` used as a wait), so the idle task is starved. Less often: a long computation at a priority above idle.',
-    fix: 'Find the task that is always Ready (the message lists the tasks running at the time). Make it block on a queue, semaphore, notification or delay. Split long computations or lower their priority and add blocking points. Do not feed the watchdog from the loop to hide it.',
+      "A task on that core never blocks, so the idle task is starved. Look for a busy-wait loop, polling without a delay, or `taskYIELD()` used as a wait. Less often, it's a long computation at a priority above idle.",
+    fix: 'Find the task that is always Ready (the message lists the tasks that were running at the time). Make it block on a queue, semaphore, notification or delay. Split long computations, or lower their priority and add blocking points. Do not feed the watchdog from the loop to hide the problem.',
   },
   {
     symptom: '`***ERROR*** A stack overflow in task X has been detected`',
     area: 'Memory',
     causes:
-      "The task's stack is too small for its deepest call chain: large local arrays, `printf`/logging with formatting, recursion. On ESP-IDF, a stack size ported from a word-based FreeRTOS example is four times too small.",
-    fix: 'Increase the stack, then measure with `uxTaskGetStackHighWaterMark()` after exercising worst-case paths and set peak plus margin. Move big buffers to static storage or the heap.',
+      "The task's stack is too small for its deepest call chain. The usual culprits are large local arrays, `printf` or logging with formatting, and recursion. On ESP-IDF, a stack size ported from a word-based FreeRTOS example is four times too small.",
+    fix: 'Increase the stack first. Then exercise the worst-case paths, measure with `uxTaskGetStackHighWaterMark()`, and set the size to the peak plus a margin. Move big buffers to static storage or the heap.',
   },
   {
     symptom: 'Random crashes, corrupted variables or hard faults that move when unrelated code changes',
     area: 'Memory',
     causes:
-      "An undetected stack overflow writing into a neighbouring allocation; or a pointer to a task's stack variable used after that function returned (for example sent through a queue).",
-    fix: 'Enable stack overflow checking and check high-water marks. Search for `xQueueSend(q, &pointer, …)` where the pointer refers to a local. Send by value or transfer ownership of pool buffers.',
+      "There are two likely causes. One is an undetected stack overflow that writes into a neighbouring allocation. The other is a pointer to a task's stack variable that gets used after the function has returned (for example, a pointer sent through a queue).",
+    fix: 'Enable stack overflow checking and check the high-water marks. Search for `xQueueSend(q, &pointer, …)` where the pointer refers to a local variable. Send by value, or transfer ownership of pool buffers.',
   },
   {
     symptom: 'Queue full: `xQueueSend` returns `errQUEUE_FULL`, or data is dropped under load',
     area: 'Communication',
     causes:
-      'Consumer slower than producer on average; a burst longer than the queue can absorb; the consumer blocked on something slow (flash, network, a mutex).',
-    fix: 'Compare rates first: if the average consumption is too low, no queue length helps. Otherwise size the queue as (rate difference × burst or stall time) plus margin, choose an explicit full-policy, and count drops.',
+      'The consumer is slower than the producer on average, or a burst lasts longer than the queue can absorb, or the consumer is blocked on something slow (flash, network, a mutex).',
+    fix: 'Compare the rates first. If the average consumption is too low, no queue length helps. Otherwise size the queue as (rate difference × burst or stall time) plus a margin, choose an explicit full-policy, and count the drops.',
   },
   {
     symptom: 'System freezes when two buttons (or two commands) are used at the same moment; otherwise fine',
     area: 'Locking',
-    causes: 'Deadlock: two tasks take the same two mutexes in opposite orders, often hidden inside called functions.',
-    fix: 'List every lock taken while another is held. Impose one global order or restructure so no task holds two. Replace `portMAX_DELAY` with finite timeouts that log which lock timed out.',
+    causes:
+      'This is a deadlock. Two tasks take the same two mutexes in opposite orders, and the takes are often hidden inside called functions.',
+    fix: 'List every lock that is taken while another is held. Then impose one global order, or restructure the code so that no task holds two. Replace `portMAX_DELAY` with finite timeouts that log which lock timed out.',
   },
   {
     symptom: "A periodic task's timing drifts: it runs every 103 ms instead of 100 ms and falls behind",
     area: 'Timing',
     causes:
-      '`vTaskDelay()` used for a periodic task, so the period is the delay plus execution and preemption time; or the wake-time variable is re-initialised inside the loop.',
-    fix: 'Use `vTaskDelayUntil()`/`xTaskDelayUntil()` with the reference initialised once before the loop.',
+      '`vTaskDelay()` is being used for a periodic task, so the period comes out as the delay plus the execution and preemption time. The other possibility is that the wake-time variable is re-initialised inside the loop.',
+    fix: 'Use `vTaskDelayUntil()`/`xTaskDelayUntil()`, with the reference initialised once before the loop.',
   },
   {
     symptom: 'Works on a single-core chip (or with one core enabled), fails or corrupts data on a dual-core ESP32',
     area: 'SMP',
     causes:
-      'Code relied on priority, or on disabling the scheduler, for mutual exclusion. On two cores tasks of any priority run simultaneously, and `vTaskSuspendAll()` affects only the calling core.',
-    fix: 'Protect shared data with a mutex or a spinlock-based critical section. As a diagnostic only, pin the tasks involved to one core and see whether the fault disappears — then fix the sharing.',
+      'The code relied on priority, or on disabling the scheduler, for mutual exclusion. On two cores, tasks of any priority run at the same time, and `vTaskSuspendAll()` only affects the calling core.',
+    fix: 'Protect the shared data with a mutex or a spinlock-based critical section. As a diagnostic only, you can pin the tasks involved to one core and see whether the fault disappears. Then fix the sharing.',
   },
   {
     symptom: 'High-priority task occasionally responds tens of milliseconds late although nothing above it is busy',
     area: 'Locking',
     causes:
-      'Priority inversion: it shares a lock with a low-priority task and a medium-priority task preempts the holder. Typical when the lock is a binary semaphore, or the holder blocks while holding a mutex.',
-    fix: 'Use a mutex (priority inheritance), shorten the hold time, never block while holding it, or give the resource to one owner task. Confirm with GPIO traces of all three tasks.',
+      'This is priority inversion. The task shares a lock with a low-priority task, and a medium-priority task preempts the holder. It is typical when the lock is a binary semaphore, or when the holder blocks while holding a mutex.',
+    fix: 'Use a mutex (for its priority inheritance), shorten the hold time, never block while holding it, or give the resource to one owner task. Confirm the diagnosis with GPIO traces of all three tasks.',
   },
   {
     symptom: 'Assertion or crash inside the kernel (list or queue code) at random times',
     area: 'Interrupts',
     causes:
-      'A FreeRTOS call from an interrupt above `configMAX_SYSCALL_INTERRUPT_PRIORITY` (Cortex-M: priority left at its reset value 0); a non-`FromISR` call in an ISR; a mutex given from an ISR; a NULL handle because the interrupt was enabled before the object was created.',
-    fix: "Set every kernel-using interrupt's priority explicitly. Use only `…FromISR` functions in handlers. Signal with semaphores or notifications. Create objects before enabling interrupts. Keep `configASSERT` enabled.",
+      'There are four usual causes. A FreeRTOS call was made from an interrupt above `configMAX_SYSCALL_INTERRUPT_PRIORITY` (on Cortex-M, a priority left at its reset value of 0). A non-`FromISR` function was called in an ISR. A mutex was given from an ISR. Or a handle was NULL because the interrupt was enabled before the object was created.',
+    fix: 'Set the priority of every interrupt that uses the kernel explicitly. Use only `…FromISR` functions in handlers. Signal with semaphores or notifications. Create objects before you enable interrupts. Keep `configASSERT` enabled.',
   },
   {
     symptom: 'A task woken from an ISR responds with up to one tick of extra, variable delay',
     area: 'Interrupts',
     causes:
-      'The ISR does not request a context switch on exit: `xHigherPriorityTaskWoken` is ignored or `portYIELD_FROM_ISR()` is missing.',
+      "The ISR doesn't request a context switch on exit. Either `xHigherPriorityTaskWoken` is ignored, or `portYIELD_FROM_ISR()` is missing.",
     fix: 'Initialise the flag to `pdFALSE`, pass it to the FromISR call, and end the ISR with `portYIELD_FROM_ISR(flag)`.',
   },
   {
     symptom: 'ESP-IDF resets with an interrupt watchdog timeout',
     area: 'Interrupts',
     causes:
-      'Interrupts were disabled for too long: an over-long critical section, a blocking or slow call inside `taskENTER_CRITICAL`, or an ISR that loops or never clears its source.',
-    fix: 'Keep critical sections to a few instructions with no function calls of unknown length. Check that each ISR clears its interrupt flag and does no slow work.',
+      'Interrupts were disabled for too long. Look for an over-long critical section, a blocking or slow call inside `taskENTER_CRITICAL`, or an ISR that loops or never clears its source.',
+    fix: 'Keep critical sections to a few instructions, with no function calls of unknown length. Check that each ISR clears its interrupt flag and does no slow work.',
   },
   {
     symptom: '`vTaskDelay(pdMS_TO_TICKS(1))` does not delay, or short delays are wildly inaccurate',
     area: 'Timing',
     causes:
-      'The requested time is below the tick period, so it converts to 0 ticks; and a delay of n ticks lasts anywhere between n−1 and n tick periods.',
-    fix: 'Check the tick rate. For sub-tick or precise timing use a hardware timer (and wake a task from its ISR), not the tick.',
+      'The time you asked for is below the tick period, so it converts to 0 ticks. On top of that, a delay of n ticks lasts anywhere between n−1 and n tick periods.',
+    fix: "Check the tick rate. For sub-tick or precise timing, don't use the tick. Use a hardware timer, and wake a task from its ISR.",
   },
   {
     symptom: 'Counter or flag occasionally wrong by one; the bug vanishes when logging is added',
     area: 'Shared state',
     causes:
-      'A race: read-modify-write on a variable shared with an ISR or another task. Added logging shifts the timing and hides it.',
-    fix: 'Identify every context that touches the variable. Protect the update with a critical section (if an ISR is involved) or a mutex, or make one context the owner.',
+      'This is a race: a read-modify-write on a variable shared with an ISR or another task. The logging you added shifts the timing and hides it.',
+    fix: 'Identify every context that touches the variable. Then protect the update with a critical section (if an ISR is involved) or a mutex, or make one context the owner.',
   },
   {
     symptom: 'A 64-bit timestamp or multi-field struct sometimes reads as a wildly wrong value',
     area: 'Shared state',
-    causes: 'A torn read: the reader was interrupted between words or fields by the writer.',
-    fix: 'Read under a critical section into a local copy, or read twice and retry until both reads match (for a monotonic counter).',
+    causes: 'This is a torn read. The writer interrupted the reader between two words or two fields.',
+    fix: 'Read under a critical section into a local copy. For a monotonic counter, you can also read twice and retry until both reads match.',
   },
   {
     symptom: '`xTaskCreate` fails, or the board runs out of heap after adding a task',
     area: 'Memory',
     causes:
-      'Not enough contiguous heap for the stack; stacks over-allocated; on upstream FreeRTOS, `configTOTAL_HEAP_SIZE` too small or a fragmenting heap scheme.',
-    fix: 'Check the return value of every create call. Trim stacks from measured high-water marks. Create long-lived objects once at start-up; consider static allocation.',
+      "There isn't enough contiguous heap for the stack, or the stacks are over-allocated. On upstream FreeRTOS, `configTOTAL_HEAP_SIZE` may be too small, or the heap scheme may be one that fragments.",
+    fix: 'Check the return value of every create call. Trim the stacks from measured high-water marks. Create long-lived objects once at start-up, and consider static allocation.',
   },
   {
     symptom: 'Task appears to stop after waiting on a queue or semaphore, yet no error is reported',
     area: 'Communication',
     causes:
-      'Blocking forever with `portMAX_DELAY` on an event that never comes: producer died, signal sent before the waiter existed, or a binary semaphore that was never given.',
-    fix: 'Use finite timeouts and handle the timeout path. Check start-up ordering. Add task supervision so a silent wait becomes a reported fault.',
+      'The task is blocking forever with `portMAX_DELAY` on an event that never comes. The producer may have died, the signal may have been sent before the waiter existed, or a binary semaphore may never have been given.',
+    fix: 'Use finite timeouts and handle the timeout path. Check the start-up ordering. Add task supervision, so that a silent wait becomes a reported fault.',
   },
   {
     symptom: 'Console output from different tasks is interleaved mid-line',
     area: 'Communication',
-    causes: 'Several tasks write to the same UART through unlocked calls.',
-    fix: "Give the console one owner task fed by a queue of messages, or use a logging facility that serialises output (ESP-IDF's `ESP_LOGx` does).",
+    causes: 'Several tasks are writing to the same UART through calls that take no lock.',
+    fix: "Give the console one owner task that is fed by a queue of messages, or use a logging facility that serialises its output (ESP-IDF's `ESP_LOGx` does).",
   },
   {
     symptom: 'Device behaves on the bench, then resets in the field with a watchdog reset and no log',
     area: 'Timing',
     causes:
-      'A worst-case path (flash erase, radio retry, long critical section) that bench tests never exercised exceeded a deadline or the watchdog period.',
-    fix: 'Do the timing analysis with worst-case figures, measure under worst-case load with GPIO traces, and record the reset reason and last check-in of each supervised task at boot.',
+      'A worst-case path that the bench tests never exercised (a flash erase, a radio retry, a long critical section) exceeded a deadline or the watchdog period.',
+    fix: 'Do the timing analysis with worst-case figures, and measure under worst-case load with GPIO traces. At boot, record the reset reason and the last check-in of each supervised task.',
   },
 ];
 
@@ -1160,13 +1158,13 @@ const refs: Reference[] = [
     org: 'FreeRTOS',
     title: 'Mastering the FreeRTOS Real Time Kernel (book source and PDF releases)',
     url: 'https://github.com/FreeRTOS/FreeRTOS-Kernel-Book',
-    note: 'The primary tutorial text: tasks, queues, interrupts, resource management, event groups, notifications.',
+    note: 'The primary tutorial text. It covers tasks, queues, interrupts, resource management, event groups and notifications.',
   },
   {
     org: 'FreeRTOS',
     title: 'FreeRTOS-Kernel source and API headers',
     url: 'https://github.com/FreeRTOS/FreeRTOS-Kernel',
-    note: 'include/task.h, queue.h, semphr.h are the authoritative API contracts; portable/ holds each CPU port.',
+    note: 'The headers include/task.h, queue.h and semphr.h are the authoritative API contracts. The portable/ directory holds each CPU port.',
   },
   {
     org: 'FreeRTOS',
@@ -1178,7 +1176,7 @@ const refs: Reference[] = [
     org: 'Espressif',
     title: 'ESP-IDF: FreeRTOS (IDF) — documentation source',
     url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/system/freertos_idf.rst',
-    note: 'How ESP-IDF FreeRTOS differs: SMP scheduling, stack sizes in bytes, core affinity, spinlock critical sections.',
+    note: 'Read this for how ESP-IDF FreeRTOS differs from upstream: SMP scheduling, stack sizes in bytes, core affinity and spinlock critical sections.',
   },
   {
     org: 'Espressif',
@@ -1190,7 +1188,7 @@ const refs: Reference[] = [
     org: 'Espressif',
     title: 'ESP-IDF: Watchdogs — documentation source',
     url: 'https://github.com/espressif/esp-idf/blob/v6.1/docs/en/api-reference/system/wdts.rst',
-    note: 'Interrupt watchdog and task watchdog.',
+    note: 'Covers both the interrupt watchdog and the task watchdog.',
   },
   {
     org: 'Espressif',
@@ -1203,7 +1201,7 @@ const refs: Reference[] = [
     title:
       'Arm developer documentation: ARMv7-M / ARMv6-M Architecture Reference Manuals and Cortex-M generic user guides (exception model)',
     url: 'https://developer.arm.com/documentation',
-    note: 'Exception entry/return, MSP/PSP, SVC, PendSV, SysTick, BASEPRI. Not load-tested from this environment.',
+    note: 'Look here for exception entry and return, MSP/PSP, SVC, PendSV, SysTick and BASEPRI. Not load-tested from this environment.',
   },
   {
     org: 'Arm',
@@ -1233,7 +1231,7 @@ const refs: Reference[] = [
     org: 'NASA/JPL',
     title: 'Glenn Reeves, "What really happened on Mars?" (account of the Mars Pathfinder priority inversion, 1997)',
     url: 'https://www.cs.unc.edu/~anderson/teach/comp790/papers/mars_pathfinder_long_version.html',
-    note: 'Widely mirrored e-mail account by the Pathfinder flight software lead; search by title if this mirror has moved. Not load-tested here.',
+    note: 'A widely mirrored e-mail account by the Pathfinder flight software lead. Search by title if this mirror has moved. Not load-tested here.',
   },
   { org: 'sigrok', title: 'PulseView logic analyser software', url: 'https://github.com/sigrokproject/pulseview' },
 ];

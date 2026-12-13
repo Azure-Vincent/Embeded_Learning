@@ -843,7 +843,7 @@ openocd -s "$MAXIM_PATH/Tools/OpenOCD/scripts" \
           },
           {
             lines: '3',
-            md: 'The on-board MAX32625PICO is a CMSIS-DAP probe, which is why the interface file is `cmsis-dap.cfg`. The target file describes the Arm core. The RISC-V core is reached through a separate JTAG port and needs a separate setup.',
+            md: 'The on-board MAX32625PICO is a CMSIS-DAP probe, which is why this line loads the CMSIS-DAP interface file. The target file describes the Arm core. The RISC-V core is reached through a separate JTAG port and needs a separate setup.',
           },
         ],
       },
@@ -962,52 +962,60 @@ Each has a different fix, and only one of them involves the target.`,
         t: 'callout',
         kind: 'decision',
         title: 'OpenOCD or the vendor tool?',
-        md: `Vendor tools (UniFlash, esptool, DAPLink drag-and-drop, the IDE's flash button) are the reliable way to *program* a board, and for chip-specific configuration such as security settings they are the documented route. OpenOCD is the tool for *debugging* with GDB and for scripted memory access. Using each for what it is good at avoids most trouble.`,
+        md: `Vendor tools (UniFlash, esptool, DAPLink drag-and-drop, the IDE's flash button) are the reliable way to *program* a board. For chip-specific configuration such as security settings, they're also the documented route.
+
+OpenOCD is the tool for *debugging* with GDB and for scripted memory access. If you use each one for what it's good at, you avoid most trouble.`,
       },
       {
         t: 'exercise',
         prompt: `After \`reset halt\`, \`mdw 0x00000000 2\` on a Cortex-M0+ target prints \`0x00000000: 20208000 000000c1\`. At what address is the first instruction the core will execute? Give it in hex.`,
         hints: [
-          'The core reads two words from the vector table at reset. Which of the two is an address in flash, and which is an address in RAM?',
-          'The second word is the reset vector. It is odd. Can an instruction start at an odd address on a Cortex-M?',
-          'Method: bit 0 of a vector is the Thumb marker, not part of the address. Clear it to get the address the pc register will hold.',
+          'At reset the core reads two words from the vector table. Look at the two values: which one is an address in flash, and which is an address in RAM?',
+          "The second word is the reset vector, and it's odd. Can an instruction start at an odd address on a Cortex-M?",
+          "Here's the method: bit 0 of a vector is the Thumb marker, so it isn't part of the address. Clear it and you have the address the pc register will hold.",
         ],
         answer: {
           type: 'text',
           accept: ['^\\s*(0[xX])?0*[cC]0\\s*$'],
           nudge: 'Take the second word and clear its lowest bit.',
         },
-        solution: `The reset vector is \`0x000000C1\`. Clearing the Thumb bit gives **0x000000C0**. The first word, \`0x20208000\`, is the initial stack pointer: the top of a 32 KB RAM linked at \`0x20200000\`. That is where TI's linker file places the MSPM0L2228's SRAM. The datasheet's memory map (SLASF94A, Table 8-4) shows the same 32 KB at \`0x20000000\` (ECC-checked) and \`0x20100000\` (parity-checked) as well; \`0x20200000\` is the view without error checking. So an initial SP of \`0x20008000\` would also point at real RAM on this chip, and would tell you the image was linked with a different script.`,
-      },
-      `## Harder application: dumping your own firmware, and what stops others doing it
+        solution: `The reset vector is the second word, \`0x000000C1\`. Clearing the Thumb bit gives **0x000000C0**, and that's where the first instruction is.
 
-On a development board you own, with debug access open, reading the whole flash is one command. For a part with 512 KB of flash at \`0x1000_0000\`:
+The first word, \`0x20208000\`, is the initial stack pointer. It's the top of a 32 KB RAM linked at \`0x20200000\`, which is where TI's linker file places the MSPM0L2228's SRAM.
+
+There's a detail here that's specific to this chip. The datasheet's memory map (SLASF94A, Table 8-4) shows the same 32 KB at \`0x20000000\` (ECC-checked) and \`0x20100000\` (parity-checked) as well, and \`0x20200000\` is the view without error checking. So an initial SP of \`0x20008000\` would also point at real RAM on this chip, and it would tell you the image was linked with a different script.`,
+      },
+      `## Dumping your own firmware, and what stops others doing it
+
+You've seen that the debug port can read any address. Flash is an address range like any other, so on a development board you own, with debug access open, reading the whole flash takes one command. For a part with 512 KB of flash at \`0x1000_0000\`:
 
 \`\`\`
 > reset halt
 > dump_image backup.bin 0x10000000 0x80000
 \`\`\`
 
-This is a legitimate and useful thing to do: it is how you back up a board before experimenting, and how you confirm what is really programmed. It is also exactly what an attacker does first.
+This is a legitimate and useful thing to do. It's how you back up a board before experimenting, and how you confirm what is really programmed. It's also exactly what an attacker does first.
 
-Work through the consequences for a design that stores an AES key as a C array in flash:
+Let's work through what that means for a design that stores an AES key as a C array in flash:
 
-1. The key is in \`backup.bin\`. Finding it is a search problem, which later lessons make easy.
-2. Encrypting the firmware image for distribution does not help: the chip holds the plaintext, and the dump is taken from the chip.
-3. What does help is the chip's own mechanism for refusing this command. On an MSPM0L2228 that is the NONMAIN debug-access policy. On Espressif chips, flash encryption makes a raw flash read return ciphertext, and eFuses can disable JTAG. On other parts it is a readout-protection level.
-4. Verification is the same command on a locked unit. You should see OpenOCD fail to connect or fail to read, and you should check that the vendor's own tool fails too.
+1. The key is in \`backup.bin\`. Finding it is a search problem, and later lessons make that search easy.
+2. Encrypting the firmware image for distribution doesn't help. The chip holds the plaintext, and the dump is taken from the chip.
+3. What does help is the chip's own mechanism for refusing this command. On an MSPM0L2228 that's the NONMAIN debug-access policy. On Espressif chips, flash encryption makes a raw flash read return ciphertext, and eFuses can disable JTAG. On other parts it's a readout-protection level.
+4. You verify the protection with the same command on a locked unit. You should see OpenOCD fail to connect or fail to read, and you should check that the vendor's own tool fails too.
 
-The competition flows for the 2024–2026 eCTF hardware put a MITRE bootloader between teams and the flash, so that attack-phase firmware cannot simply be read out. How that bootloader behaves is defined by each year's rules, which you should read directly.`,
+The eCTF competition shows one way to handle this. The flows for the 2024 to 2026 eCTF hardware put a MITRE bootloader between teams and the flash, so that attack-phase firmware can't be read out directly. How that bootloader behaves is defined by each year's rules, which you should read directly.`,
       `## Practise: OpenOCD commands on the simulated target
 
-The simulated session below shows OpenOCD's log in terminal 1 and takes OpenOCD commands in terminal 2 through GDB's \`monitor\` prefix, exactly as a real session does. Its target is the fictional Bench-MCU (flash at \`0x0800_0000\`, GPIO at \`0x4000_0000\`). Of the commands in the table above it models \`reset halt\`, \`halt\`, \`mdw\`/\`mdh\`/\`mdb\` and \`mww\`.
+Now try the commands yourself. The simulated session below shows OpenOCD's log in terminal 1. In terminal 2 it takes OpenOCD commands through GDB's \`monitor\` prefix, exactly as a real session does.
+
+Its target is the fictional Bench-MCU (flash at \`0x0800_0000\`, GPIO at \`0x4000_0000\`). Of the commands in the table above, it models \`reset halt\`, \`halt\`, \`mdw\`/\`mdh\`/\`mdb\` and \`mww\`.
 
 Work in this order, and predict each result before you press Enter:
 
-1. \`target extended-remote :3333\`, then \`monitor reset halt\`. Read the \`pc\` and \`msp\` OpenOCD reports. The flash is erased: what must the first two words of the vector table be?
-2. \`monitor mdw 0x08000000 2\` to check your prediction.
-3. \`load\`, then the same \`mdw\` again. The two words have changed. From them alone, predict the \`pc\` and \`msp\` the next \`monitor reset halt\` will print, then run it.
-4. Now use the debug port as a bus master, with no firmware running: \`monitor mww 0x40000000 0x20\` makes pin 5 an output (\`GPIO_DIR\`), and a second \`mww\` to \`GPIO_OUT\` at \`0x40000004\` drives it high. Read \`GPIO_OUT\` back with \`mdw\`.
+1. Type \`target extended-remote :3333\`, then \`monitor reset halt\`. Read the \`pc\` and \`msp\` that OpenOCD reports. The flash is erased, so what must the first two words of the vector table be?
+2. Run \`monitor mdw 0x08000000 2\` to check your prediction.
+3. Run \`load\`, then the same \`mdw\` again. The two words have changed. From them alone, predict the \`pc\` and \`msp\` that the next \`monitor reset halt\` will print, then run it.
+4. Now use the debug port as a bus master, with no firmware running. \`monitor mww 0x40000000 0x20\` makes pin 5 an output (\`GPIO_DIR\`), and a second \`mww\` to \`GPIO_OUT\` at \`0x40000004\` drives it high. Read \`GPIO_OUT\` back with \`mdw\`.
 
 The guided steps in the tool's own task list continue from there into GDB, which the next lesson covers.`,
       {
@@ -1015,22 +1023,28 @@ The guided steps in the tool's own task list continue from there into GDB, which
         name: 'debug-session',
         props: { scenario: 'tour' },
         caption:
-          'Simulated OpenOCD and GDB. For this lesson use only target extended-remote, load and the monitor commands.',
+          'A simulated OpenOCD and GDB session. For this lesson you only need target extended-remote, load and the monitor commands.',
       },
       {
         t: 'exercise',
         prompt: `In the simulated session, after \`monitor reset halt\` on the **erased** chip, OpenOCD reports a \`pc\` that is not a flash address at all. Read it from the log. What value is it, and why is that the value? Enter the \`pc\` in hex.`,
         hints: [
-          'Erased NOR flash reads as all ones. What does the core therefore load as its reset vector?',
-          'The reset vector read back is 0xFFFFFFFF. The pc register never holds the Thumb bit: what is that value with bit 0 cleared?',
-          'Run the two commands of step 1 in the tool and read the "xPSR: … pc: … msp: …" line.',
+          'Erased NOR flash reads as all ones. So what does the core load as its reset vector?',
+          'The reset vector it reads back is 0xFFFFFFFF. The pc register never holds the Thumb bit, so what is that value with bit 0 cleared?',
+          'Run the two commands from step 1 in the tool, then read the line that starts "xPSR: … pc: … msp: …".',
         ],
         answer: {
           type: 'text',
           accept: ['^\\s*(0[xX])?[fF]{7}[eE]\\s*$'],
           nudge: 'It is the erased reset vector, 0xFFFFFFFF, with bit 0 cleared.',
         },
-        solution: `\`pc: 0xfffffffe\`. The core read \`0xFFFFFFFF\` from both vector-table words: the stack pointer became \`0xFFFFFFFC\` (the low two bits of SP always read as zero) and the pc became the vector with its Thumb bit cleared, \`0xFFFFFFFE\`. There is nothing to execute there. On a real Cortex-M that address is also the core's lockup address, so "pc = 0xfffffffe" in an OpenOCD log is a recognisable sign of a blank or corrupted vector table. After \`load\` the same two words read \`20010000 08000041\`, and the next reset gives \`msp: 0x20010000\`, \`pc: 0x08000040\`.`,
+        solution: `The log shows \`pc: 0xfffffffe\`.
+
+Here's why. The flash is erased, so the core read \`0xFFFFFFFF\` from both vector-table words. The stack pointer became \`0xFFFFFFFC\`, because the low two bits of SP always read as zero. The pc became the vector with its Thumb bit cleared, \`0xFFFFFFFE\`. There is nothing to execute there.
+
+On a real Cortex-M that address is also the core's lockup address, so "pc = 0xfffffffe" in an OpenOCD log is a recognisable sign of a blank or corrupted vector table.
+
+After \`load\` the same two words read \`20010000 08000041\`, and the next reset gives \`msp: 0x20010000\`, \`pc: 0x08000040\`.`,
       },
       {
         t: 'refs',
@@ -1064,15 +1078,15 @@ The guided steps in the tool's own task list continue from there into GDB, which
           {
             t: 'An interface file for the probe, then a target file',
             ok: true,
-            why: 'The interface file selects the probe driver and the target file describes the chip. The interface comes first because the target file may depend on the transport.',
+            why: 'The interface file selects the probe driver, and the target file describes the chip. The interface file goes first because the target file may depend on the transport.',
           },
           {
             t: 'The firmware ELF and the linker script that placed its sections',
-            why: 'OpenOCD needs neither to connect. It works from descriptions of the probe and chip, not of your program.',
+            why: "OpenOCD doesn't need either of those to connect. It works from descriptions of the probe and the chip, and it doesn't need to know anything about your program.",
           },
           {
             t: "A GDB init file and the udev rules file for the probe's USB IDs",
-            why: 'Those help GDB and USB permissions respectively. Neither tells OpenOCD what hardware it is driving.',
+            why: "The first helps GDB and the second sorts out USB permissions. Neither one tells OpenOCD what hardware it's driving.",
           },
         ],
       },
@@ -1080,12 +1094,16 @@ The guided steps in the tool's own task list continue from there into GDB, which
         q: 'GDB should connect to which default OpenOCD port?',
         kind: 'concept',
         choices: [
-          { t: '3333', ok: true, why: '3333 is the default GDB remote-protocol port for the first target.' },
+          {
+            t: '3333',
+            ok: true,
+            why: 'By default, 3333 is the port where OpenOCD serves the GDB remote protocol for the first target.',
+          },
           {
             t: '4444',
-            why: "That port is the human command line. It expects typed OpenOCD commands, not GDB's packet protocol.",
+            why: "That port is the command line for a person. It expects typed OpenOCD commands, and it can't make sense of GDB's packet protocol.",
           },
-          { t: '6666', why: 'That port accepts Tcl commands from scripts. GDB cannot speak to it.' },
+          { t: '6666', why: "That port accepts Tcl commands from scripts. GDB can't speak to it." },
         ],
       },
       {
@@ -1095,15 +1113,15 @@ The guided steps in the tool's own task list continue from there into GDB, which
           {
             t: 'A freshly reset, halted core cannot interfere with the operation',
             ok: true,
-            why: 'Programming needs exclusive, predictable control of the flash controller and a stable debug connection.',
+            why: 'To program flash, the debugger needs exclusive, predictable control of the flash controller and a stable debug connection. A halted core gives it both.',
           },
           {
             t: 'Flash memory can only be written while the CPU clock is stopped by the debugger',
-            why: 'The flash controller needs clocks to operate. The point is to stop the *program*, not the clock.',
+            why: 'The flash controller needs clocks to operate. What has to stop is the *program*, and the clock keeps running.',
           },
           {
             t: 'It makes programming faster, because the bus is not shared',
-            why: 'Speed is set by the flash and the probe. The reason is correctness and safety of the operation.',
+            why: "The speed is set by the flash and the probe. The reason has to do with whether the operation is correct and safe, and speed doesn't come into it.",
           },
         ],
       },
@@ -1114,15 +1132,15 @@ The guided steps in the tool's own task list continue from there into GDB, which
           {
             t: 'Between the host and the probe: USB, permissions or the interface file',
             ok: true,
-            why: 'OpenOCD never got as far as the target. It could not open the probe itself.',
+            why: "OpenOCD never got as far as the target. It couldn't open the probe itself.",
           },
           {
             t: "In the target's flash contents, which hold the probe's identity",
-            why: 'Nothing has been read from the target at this point. The message is about finding a USB device.',
+            why: 'At this point nothing has been read from the target. The message is about finding a USB device.',
           },
           {
             t: "In the SWD wiring between the probe and the target's debug port pins",
-            why: 'Wiring faults appear after the probe is opened, as failures to read the debug port.',
+            why: 'Wiring faults show up later, after the probe has been opened, as failures to read the debug port.',
           },
         ],
       },
@@ -1133,15 +1151,15 @@ The guided steps in the tool's own task list continue from there into GDB, which
           {
             t: 'The read itself removes the byte from the receiver',
             ok: true,
-            why: 'The debug port performs a real bus read. Peripherals cannot tell it from a read by the CPU.',
+            why: "The debug port performs a real bus read, and a peripheral can't tell it apart from a read by the CPU.",
           },
           {
             t: "mdw halts the UART's clock for the duration of the read",
-            why: 'A memory read does not touch clocks. The effect is the same as the firmware reading the register one extra time.',
+            why: "A memory read doesn't touch any clocks. The effect is the same as if the firmware had read the register one extra time.",
           },
           {
             t: 'The debugger overwrites the register with zero after reading it',
-            why: 'A display command only reads. The data is consumed by the read itself, as the peripheral is designed to do.',
+            why: 'A display command only reads. The data is consumed by the read itself, which is how the peripheral is designed to behave.',
           },
         ],
       },
@@ -1152,15 +1170,15 @@ The guided steps in the tool's own task list continue from there into GDB, which
           {
             t: 'Use the OpenOCD build shipped with the MSDK',
             ok: true,
-            why: 'Vendor builds carry support that the installed upstream package lacks, along with matching script files.',
+            why: "Vendor builds carry support that the installed upstream package doesn't have, and they come with script files that match.",
           },
           {
             t: 'Use a target file for a different Cortex-M4 chip instead',
-            why: 'The core would be recognised, but the flash driver and memory layout would be wrong, so programming would fail or damage the image.',
+            why: 'OpenOCD would recognise the core, but the flash driver and memory layout would be wrong, so programming would fail or damage the image.',
           },
           {
             t: 'Conclude that the MAX78000 does not support debugging',
-            why: 'The chip has a standard Arm debug port. The missing piece is software support in that particular build.',
+            why: "The chip has a standard Arm debug port. What's missing is software support in that particular build.",
           },
         ],
       },
@@ -1173,19 +1191,27 @@ The guided steps in the tool's own task list continue from there into GDB, which
     title: 'GDB on a remote target',
     minutes: 60,
     summary:
-      'Connecting, breakpoints in flash, watchpoints, stepping, memory and registers, and debugging optimised code.',
+      "How to connect GDB to a chip, why breakpoints in flash are a limited resource, and how to use watchpoints, stepping, memory and register commands. We finish with what changes when the code is optimised.",
     skills: ['dbg-gdb-drive'],
     blocks: [
       `## What a debugger adds to printf
 
-GDB is a debugger. It stops the processor on a chosen condition, such as a write to one memory location, and shows the call stack, variables, registers and memory at that instant. With a remote target it does this for firmware running on a chip.
+Some bugs are slow to find with \`printf\`. Here's one. A variable called \`armed\` in a 12,000-line firmware is supposed to be zero. Something sets it to a nonzero value, and no line of code assigns to it that way.
 
-It replaces searches that are slow with \`printf\`. For example, a variable called \`armed\` in a 12,000-line firmware is supposed to be zero, something sets it to a nonzero value, and no line of code assigns to it that way. Adding \`printf\` calls shows that it is zero before a function and nonzero after, and each rebuild-flash-run cycle to narrow it down takes a minute. A debugger answers the question directly: it stops the processor at the instant that memory location is written and shows the call stack.`,
-      `## Theory
+You can add \`printf\` calls, and they'll show that the variable is zero before some function and nonzero after it. Then you narrow it down, and each rebuild-flash-run cycle takes a minute. That's a long search.
+
+A **debugger** answers the question directly. It stops the processor on a condition you choose, such as a write to one memory location, and shows you the call stack, variables, registers and memory at that instant. For the \`armed\` bug, it stops the processor at the instant that memory location is written and shows the call stack, so you see who did it.
+
+GDB is the debugger we'll use. With a **remote target** it does all of this for firmware running on a chip, working through the OpenOCD server you set up in the last lesson.`,
+      `## The commands you need, from connecting to inspecting
 
 ### Connecting: the first session, in order
 
-GDB runs on your computer and needs two things: the **ELF file**, for symbols and source-line information, and a **remote target**, for the actual memory and registers. Use the GDB built for the target's architecture: \`arm-none-eabi-gdb\` (or \`gdb-multiarch\`) for Cortex-M, \`xtensa-esp32-elf-gdb\` or \`riscv32-esp-elf-gdb\` for Espressif chips.
+GDB runs on your computer, and it needs two things. The first is the **ELF file**, which gives it symbols and source-line information. The second is a **remote target**, which gives it the actual memory and registers.
+
+Use the GDB that was built for the target's architecture: \`arm-none-eabi-gdb\` (or \`gdb-multiarch\`) for Cortex-M, \`xtensa-esp32-elf-gdb\` or \`riscv32-esp-elf-gdb\` for Espressif chips.
+
+A typical start looks like this:
 
 \`\`\`
 arm-none-eabi-gdb build/firmware.elf
@@ -1196,11 +1222,13 @@ arm-none-eabi-gdb build/firmware.elf
 (gdb) continue
 \`\`\`
 
-- \`target extended-remote :3333\` connects to OpenOCD's GDB server. (\`target remote :3333\` also works; the extended form keeps GDB attached if the program is restarted.)
-- \`monitor <cmd>\` passes a command straight through to OpenOCD. Anything you could type on port 4444 works after \`monitor\`.
-- \`load\` writes the ELF's loadable sections to the target through OpenOCD's flash driver. If the firmware is already flashed, skip it, but then be sure the ELF matches what is on the chip. A mismatched ELF gives breakpoints on the wrong lines and nonsense variable values.
+Three of those commands are new:
 
-A first session is always the same moves in the same order. Check the stated result before going on, because each step depends on the one before it.
+- \`target extended-remote :3333\` connects to OpenOCD's GDB server. (\`target remote :3333\` also works. The extended form keeps GDB attached if the program is restarted.)
+- \`monitor <cmd>\` passes a command straight through to OpenOCD. Anything you could type on port 4444 works after \`monitor\`.
+- \`load\` writes the ELF's loadable sections to the target through OpenOCD's flash driver. If the firmware is already flashed you can skip it, but then be sure the ELF matches what is on the chip. A mismatched ELF gives you breakpoints on the wrong lines and nonsense variable values.
+
+A first session is always the same moves in the same order. At each step, check that you see the stated result before you go on, because each step depends on the one before it.
 
 | Step | Where | You type | You should see | If you do not |
 |---|---|---|---|---|
@@ -1212,9 +1240,9 @@ A first session is always the same moves in the same order. Check the stated res
 | 6 | GDB | \`monitor reset halt\` again | \`msp\` = word 0 of the vector table, \`pc\` = word 1 with bit 0 cleared | the image is not where the core looks for its vectors |
 | 7 | GDB | \`break main\`, \`continue\` | "Breakpoint 1, main () at file.c:NN" | out of hardware breakpoints, or the startup code never reaches \`main\` |
 
-Step 6 is the one people leave out. \`load\` sets the program counter to the ELF's entry point, but the stack pointer still holds whatever it had before the new image existed. Only a reset makes the core read **both** from the new vector table.
+Step 6 is the one people leave out, so let's see why it's there. \`load\` sets the program counter to the ELF's entry point, but the stack pointer still holds whatever it had before the new image existed. Only a reset makes the core read **both** from the new vector table.
 
-**A worked case.** The transcript below is illustrative, for a part with flash at \`0x1000_0000\` and 128 KB of RAM at \`0x2000_0000\`; your addresses and messages will differ.
+**A worked case.** The transcript below is illustrative, for a part with flash at \`0x1000_0000\` and 128 KB of RAM at \`0x2000_0000\`. Your addresses and messages will differ.
 
 \`\`\`
 (gdb) target extended-remote :3333
@@ -1236,27 +1264,44 @@ Breakpoint 1 at 0x10000a54: file main.c, line 41.
 Breakpoint 1, main () at main.c:41
 \`\`\`
 
-Three things to read off it. The two vector-table words explain the registers: \`msp\` is word 0, and \`pc\` is word 1 (\`0x10000229\`) without its Thumb bit. The load size is the sum of the sections, \`0x4A30 + 0x200 = 0x4C30\` = 19,504 bytes, and \`.data\` is loaded at a **flash** address although its variables live in RAM: the startup code copies it, which is why a global reads as garbage or zero until execution has passed the start-up code. And the breakpoint address is in flash, so it must be a hardware one, which is the next topic.
+There are three things to read off that transcript.
+
+First, the two vector-table words explain the registers. \`msp\` is word 0, and \`pc\` is word 1 (\`0x10000229\`) without its Thumb bit.
+
+Second, the load size is the sum of the sections: \`0x4A30 + 0x200 = 0x4C30\` = 19,504 bytes. Notice that \`.data\` is loaded at a **flash** address although its variables live in RAM. The startup code copies it from flash to RAM, which is why a global reads as garbage or zero until execution has passed the start-up code.
+
+Third, the breakpoint address is in flash, so it must be a hardware breakpoint. That's the next topic.
 
 ### Breakpoints: software and hardware
 
-A **software breakpoint** works by overwriting an instruction in memory with a special breakpoint instruction (\`BKPT\` on Arm). When the core executes it, it halts, and the debugger puts the original instruction back. That requires the code to be in **writable memory**.
+How does a debugger make the processor stop at a chosen line? The usual way on a PC is a **software breakpoint**. The debugger overwrites an instruction in memory with a special breakpoint instruction (\`BKPT\` on Arm). When the core executes it, the core halts, and the debugger puts the original instruction back. That requires the code to be in **writable memory**.
 
-Firmware runs from **flash**, which cannot be modified by an ordinary write. So for code in flash the debugger uses a **hardware breakpoint**: a comparator inside the core's debug unit that watches the program counter and halts on a match. Comparators are real circuits, so their number is small and fixed by the chip designer. A Cortex-M4 commonly has six and a Cortex-M0+ can have at most four; the original ESP32 has two. Check your chip's documentation, or just read OpenOCD's log, which reports the count when it examines the target. ESP-IDF's headers give 2 breakpoints and 2 watchpoints for the ESP32 and ESP32-S3 and 8 of each for the ESP32-C3. Espressif's OpenOCD additionally emulates a number of flash breakpoints by rewriting flash, so on those chips running out looks different: the JTAG guide notes that with every breakpoint in use, \`next\` behaves like \`step\`.
+Firmware runs from **flash**, which can't be modified by an ordinary write. So for code in flash the debugger uses a **hardware breakpoint**: a comparator inside the core's debug unit that watches the program counter and halts the core on a match.
 
-GDB chooses automatically when OpenOCD gives it a memory map that marks flash as read-only. You can force the choice with \`hbreak\`. When you run out, GDB says so ("cannot insert hardware breakpoint"), and the fix is to delete some. \`tbreak\` sets a temporary breakpoint that frees its comparator after one hit.
+Comparators are real circuits, so their number is small and fixed by the chip designer:
+
+- A Cortex-M4 commonly has six, and a Cortex-M0+ can have at most four.
+- The original ESP32 has two. ESP-IDF's headers give 2 breakpoints and 2 watchpoints for the ESP32 and ESP32-S3, and 8 of each for the ESP32-C3.
+
+To find the number for your chip, check its documentation, or read OpenOCD's log, which reports the count when it examines the target.
+
+Espressif's OpenOCD additionally emulates a number of flash breakpoints by rewriting flash, so on those chips running out looks different. The JTAG guide notes that with every breakpoint in use, \`next\` behaves like \`step\`.
+
+You don't usually have to pick the kind yourself. GDB chooses automatically when OpenOCD gives it a memory map that marks flash as read-only, and you can force the choice with \`hbreak\`. When you run out, GDB says so ("cannot insert hardware breakpoint"), and the fix is to delete some. \`tbreak\` sets a temporary breakpoint that frees its comparator after one hit.
 
 ### Watchpoints
 
-A **watchpoint** halts on a data access instead of an instruction address. It uses a second set of comparators (the DWT unit on Cortex-M).
+A breakpoint stops on an instruction address. A **watchpoint** halts on a data access instead: a read or write of a particular memory location. It uses a second set of comparators (the DWT unit on Cortex-M).
 
 - \`watch var\` halts when \`var\` is **written** with a new value.
-- \`rwatch var\` halts when it is read; \`awatch var\` on either.
+- \`rwatch var\` halts when it is read, and \`awatch var\` halts on either.
 - \`watch *(uint32_t *)0x20000418\` watches an address when there is no convenient symbol.
 
-A watchpoint is the direct answer to "who is corrupting this variable?". The core stops just after the offending store, and \`bt\` shows who did it.
+A watchpoint is the direct answer to "who is corrupting this variable?", which is the \`armed\` problem from the start of this lesson. The core stops right after the offending store, and \`bt\` shows who did it.
 
 ### Stepping
+
+Once the program is stopped, you'll want to move it forward a little at a time. These commands differ in how far they go and in what they do when the current line calls a function:
 
 | Command | Meaning |
 |---|---|
@@ -1268,6 +1313,8 @@ A watchpoint is the direct answer to "who is corrupting this variable?". The cor
 | \`continue\` (\`c\`) | Run until the next breakpoint, watchpoint or fault |
 
 ### Looking at state
+
+With the program stopped where you want it, these are the commands for seeing what's going on:
 
 | Command | Shows |
 |---|---|
@@ -1281,12 +1328,18 @@ A watchpoint is the direct answer to "who is corrupting this variable?". The cor
 | \`list\`, \`info line *ADDR\` | Source around the current line; which source line an address belongs to |
 | \`disassemble /s\` | Machine code of the current function with source interleaved |
 
-The \`x\` command is worth learning precisely. \`x/8xw $sp\` means: 8 units, hexadecimal, word (4 bytes) each, starting at the stack pointer. Unit letters are \`b\` (1), \`h\` (2), \`w\` (4), \`g\` (8). Formats include \`x\` hex, \`d\` decimal, \`s\` string, \`i\` instruction. So \`x/4i $pc\` disassembles four instructions at the program counter and \`x/s buf\` prints a C string.
+The \`x\` command is worth learning precisely, because you'll use it constantly. Take \`x/8xw $sp\` apart piece by piece: 8 units, in hexadecimal, each one a word (4 bytes), starting at the stack pointer.
 
-**Peripherals** are just memory. \`x/1xw 0x40001004\` reads a register, and with a cast you can write one: \`set *(uint32_t *)0x40001004 = 0x20\`. You can turn an LED on from the debugger to prove the wiring before any driver exists. IDEs add named peripheral views by loading the vendor's SVD file; underneath it is the same memory read.`,
-      `## On real hardware
+The unit letters are \`b\` (1), \`h\` (2), \`w\` (4) and \`g\` (8). Formats include \`x\` hex, \`d\` decimal, \`s\` string and \`i\` instruction. So \`x/4i $pc\` disassembles four instructions at the program counter, and \`x/s buf\` prints a C string.
 
-**.gdbinit.** GDB reads commands from a file at startup, so the connection sequence need not be retyped. A project-local file must be explicitly allowed (GDB prints the line to add to your home \`.gdbinit\`), because a debugger that runs commands from any directory it starts in is a security risk.`,
+**Peripherals** are memory as far as the debugger is concerned, so the same command reads them. \`x/1xw 0x40001004\` reads a register, and with a cast you can write one: \`set *(uint32_t *)0x40001004 = 0x20\`. That means you can turn an LED on from the debugger to prove the wiring before any driver exists.
+
+IDEs add named peripheral views by loading the vendor's SVD file. Underneath, it's the same memory read.`,
+      `## Using GDB on real hardware
+
+**.gdbinit.** Typing the connection sequence every session gets tedious. GDB reads commands from a file at startup, so you can put the sequence there and not retype it.
+
+A project-local file must be explicitly allowed (GDB prints the line to add to your home \`.gdbinit\`). The reason is that a debugger that runs commands from any directory it starts in is a security risk.`,
       {
         t: 'code',
         lang: 'text',

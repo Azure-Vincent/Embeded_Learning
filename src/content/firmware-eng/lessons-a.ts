@@ -20,30 +20,34 @@ const buffers: Lesson = {
   title: 'Buffer management: FIFOs, framing and bounds',
   minutes: 55,
   summary:
-    'Why bytes arriving from a UART need a ring buffer, how to build one that an interrupt can share with the main loop, and how to turn a byte stream into messages without trusting it.',
+    "Why bytes arriving from a UART need a ring buffer, how you build one that an interrupt can share with the main loop, and how you turn a byte stream into messages without trusting what's in it.",
   skills: ['fw-ringbuf', 'fw-framing'],
   blocks: [
     `## Why received bytes need a buffer
 
-A UART at 115200 baud delivers a new byte roughly every 87 µs. The hardware has room for one received byte (some UARTs have a small hardware FIFO; check the chip's reference manual for its depth). If the code has not taken the byte out of the data register before the next one finishes arriving, the UART sets an **overrun** flag and one of the two bytes is gone.
+Start with how fast the bytes come in. A UART at 115200 baud delivers a new byte roughly every 87 µs, and the hardware has room for one received byte. (Some UARTs have a small hardware FIFO; check the chip's reference manual for its depth.)
 
-A main loop is often away for much longer than one byte time. For example, a main loop that also updates a display, which takes 4 ms, misses about 46 bytes during each update unless they are stored somewhere.
+So what happens if your code hasn't taken that byte out of the data register before the next one finishes arriving? The UART sets an **overrun** flag, which is its way of saying two bytes wanted the same place, and one of the two bytes is gone.
 
-The standard receive path has two parts:
+Your main loop is often away for much longer than one byte time. Suppose it also updates a display, and the update takes 4 ms. During each update about 46 bytes arrive, and the loop misses all of them unless they're stored somewhere.
+
+The standard receive path solves this in two parts:
 
 1. An **interrupt** takes each byte out of the UART the moment it arrives. That takes a few microseconds, so no byte is lost in the hardware.
-2. The interrupt cannot *process* the byte (parsing a command inside an interrupt handler would block every other interrupt). So it puts the byte in a queue, and the main loop takes bytes out of the queue when it has time.
+2. The interrupt can't *process* the byte, because parsing a command inside an interrupt handler would block every other interrupt. So it puts the byte in a queue, and the main loop takes bytes out of the queue when it has time.
 
-That queue is a **ring buffer**, also called a circular buffer or FIFO. It is the most common data structure in firmware, and it is easy to get subtly wrong.`,
+That queue is a **ring buffer**, also called a circular buffer or FIFO (first in, first out). It's the most common data structure in firmware, and it's easy to get subtly wrong, which is why we'll build it carefully.`,
 
     `## How a ring buffer works
 
-A ring buffer is a plain array plus two indices:
+A ring buffer is a plain array plus two indices that say where you are in it:
 
 - \`head\`: where the next byte will be **written**.
 - \`tail\`: where the next byte will be **read**.
 
-Writing stores at \`head\` and advances it. Reading fetches from \`tail\` and advances it. When an index reaches the end of the array it wraps to 0. Data is never moved: only the indices move.`,
+To write, you store the byte at \`head\` and advance \`head\`. To read, you fetch the byte at \`tail\` and advance \`tail\`. When either index reaches the end of the array, it wraps back to 0.
+
+Notice what doesn't happen: the data is never moved. Only the indices move, which is what makes the structure cheap enough to use inside an interrupt.`,
     {
       t: 'ascii',
       text: `index:    0    1    2    3    4    5    6    7
@@ -54,11 +58,14 @@ Writing stores at \`head\` and advances it. Reading fetches from \`tail\` and ad
                    head      tail
    Reading order: d e f g X Y      (tail runs to 7, wraps to 0, stops at head)
    Next write goes to index 2. Free slots: 2 and 3, but only ONE may be used (see below).`,
-      caption: 'An 8-slot ring buffer holding six bytes that wrap around the end of the array.',
+      caption:
+        'An 8-slot ring buffer holding six bytes. The data wraps around the end of the array: it starts at index 4 and finishes at index 1.',
     },
-    `### Empty or full?
+    `### How do you tell empty from full?
 
-If \`head == tail\`, no bytes are waiting: the buffer is **empty**. But fill all eight slots and \`head\` comes round to equal \`tail\` again. The same condition would mean both empty and full.
+If \`head == tail\`, no bytes are waiting, so the buffer is **empty**. That part is straightforward.
+
+Now fill all eight slots. Each write advances \`head\`, and after the eighth it has come all the way round and equals \`tail\` again. The same condition would now mean both empty and full, and the code has no way to tell which.
 
 There are three standard ways out:
 
@@ -68,32 +75,36 @@ There are three standard ways out:
 | Separate \`count\` variable | \`count == size\` | Both sides write \`count\`: it needs a critical section |
 | Free-running indices (never wrapped when stored, only when used as an array index) | \`head - tail == size\` | Size must be a power of two; slightly harder to read |
 
-This course uses the first, for the reason given under the next heading.`,
+This course uses the first one. The reason is in the next part.`,
 
     `### One producer, one consumer
 
-The interrupt handler and the main loop both touch the buffer, and the interrupt can fire between any two machine instructions of the main loop. Normally that calls for disabling interrupts around every access. The ring buffer avoids it with one rule:
+Two pieces of code touch the buffer: the interrupt handler and the main loop. The interrupt can fire between any two machine instructions of the main loop, so the main loop can be halfway through an update when the handler runs.
+
+Normally that means you disable interrupts around every access. The ring buffer avoids it with one rule:
 
 > **Only the producer writes \`head\`. Only the consumer writes \`tail\`.**
 
-The producer (the ISR) reads \`tail\` to check for "full" but never changes it. The consumer (the main loop) reads \`head\` to check for "empty" but never changes it. Each index has exactly one writer, so there is no read-modify-write that the other side can interrupt halfway.
+The **producer** is the side that puts bytes in (here the interrupt service routine, or ISR). It reads \`tail\` to check for "full" but never changes it. The **consumer** is the side that takes bytes out (the main loop). It reads \`head\` to check for "empty" but never changes it.
+
+Why does that help? The dangerous operation is a read-modify-write: read a variable, compute a new value, write it back, with the other side changing the variable in between. If each index has exactly one writer, there's no read-modify-write that the other side can interrupt halfway.
 
 This is called **single-producer/single-consumer (SPSC)** discipline. It holds on a single-core MCU provided that:
 
-- each index can be read and written in **one machine instruction** (on a 32-bit MCU: any type up to 32 bits; on an 8-bit AVR a 16-bit index is *two* instructions and the rule breaks);
+- each index can be read and written in **one machine instruction**. On a 32-bit MCU that's any type up to 32 bits. On an 8-bit AVR a 16-bit index takes *two* instructions and the rule breaks;
 - the indices are \`volatile\`, so the compiler re-reads them instead of caching a copy in a register;
 - there really is one producer and one consumer. Two tasks calling \`rb_put\` on the same buffer need a lock.
 
-A shared \`count\` variable breaks the rule: both sides would write it. That is why the one-empty-slot scheme is preferred.`,
+Now look back at the table. A shared \`count\` variable breaks the rule, because both sides would write it. That's why we prefer the one-empty-slot scheme.`,
     {
       t: 'callout',
       kind: 'hw',
-      md: `On a multi-core chip (the original ESP32 has two cores, per the ESP-IDF Kconfig) "the interrupt cannot run at the same time as the main loop" is no longer true, and the compiler and CPU may also reorder memory accesses. Use the RTOS's queue or stream-buffer primitives there instead of a hand-rolled ring buffer, unless you know both ends are pinned to the same core.`,
+      md: `The whole argument rests on "the interrupt can't run at the same time as the main loop". On a multi-core chip (the original ESP32 has two cores, per the ESP-IDF Kconfig) that's no longer true, and the compiler and CPU may also reorder memory accesses. There, use the RTOS's queue or stream-buffer primitives instead of a hand-rolled ring buffer, unless you know both ends are pinned to the same core.`,
     },
 
     `## Worked example: the ring buffer in this course's example code
 
-The file \`examples/firmware-eng/src/ringbuf.c\` is a complete implementation, and \`tests/test_ringbuf.c\` exercises it on the host. Its two central functions:`,
+The file \`examples/firmware-eng/src/ringbuf.c\` is a complete implementation, and \`tests/test_ringbuf.c\` exercises it on the host. Let's read its two central functions, \`rb_put\` for the producer and \`rb_get\` for the consumer:`,
     {
       t: 'code',
       lang: 'c',
@@ -124,30 +135,30 @@ bool rb_get(ringbuf_t *rb, uint8_t *byte)
       explain: [
         {
           lines: '3',
-          md: 'One read of the volatile `head` into a local. The CPU loads it from RAM once; everything after works on a register copy.',
+          md: 'This reads the volatile `head` once, into a local. The CPU loads it from RAM a single time, and everything after that works on a register copy.',
         },
         {
           lines: '4',
-          md: '`& rb->mask` is the wrap. With a power-of-two size, `mask = size - 1` and the AND is a single instruction. `% size` would be a division, which on a Cortex-M0+ (no divide instruction) is a library call of dozens of cycles, inside an interrupt.',
+          md: "`& rb->mask` is the wrap. With a power-of-two size, `mask = size - 1` and the AND is a single instruction. You could write `% size` instead, but that's a division. A Cortex-M0+ has no divide instruction, so the division becomes a library call of dozens of cycles, and here it would run inside an interrupt.",
         },
         {
           lines: '5-8',
-          md: 'The full check compares the *wrapped next* index with `tail`. The buffer refuses the byte and counts it. Counting matters: a drop you cannot see is a bug you cannot find.',
+          md: "This is the full check. It compares the *wrapped next* index with `tail`. If they match, the buffer refuses the byte and counts it. The counting matters: if you can't see a drop, you can't find the bug that caused it.",
         },
         {
           lines: '9-10',
-          md: 'Order matters. The store to `buf[head]` happens before the store to `rb->head`. The consumer learns about the byte only through `head`, so it can never read a slot that has not been filled.',
+          md: "The order of these two lines matters. The store to `buf[head]` happens before the store to `rb->head`. The consumer only learns about the byte through `head`, so it can never read a slot that hasn't been filled yet.",
         },
         {
           lines: '17-18',
-          md: "Empty check: one read of `tail` (the consumer's own index) and one read of `head`. If the ISR adds a byte one instruction later, the consumer simply sees it on its next call.",
+          md: "This is the empty check: one read of `tail` (the consumer's own index) and one read of `head`. What if the ISR adds a byte one instruction later? Nothing goes wrong. The consumer sees that byte on its next call.",
         },
       ],
     },
 
-    `### Overflow policy is a design decision
+    `### What to do when the buffer is full: a design decision
 
-When the buffer is full and another byte arrives, something has to give. The options:
+\`rb_put\` above refuses a byte when the buffer is full. That's one choice among several, and it's yours to make. When the buffer is full and another byte arrives, something has to give. Here are the options:
 
 | Policy | Effect | Use when |
 |---|---|---|
@@ -155,12 +166,18 @@ When the buffer is full and another byte arrives, something has to give. The opt
 | **Overwrite oldest** | Always holds the most recent N bytes | Logs and sensor history, where fresh data matters most. The producer must then move \`tail\`, which breaks the one-writer rule: it needs a critical section |
 | **Flow control** | Tell the sender to pause (RTS/CTS, XON/XOFF, or a protocol-level ACK) | You control both ends and cannot afford loss |
 
-Whatever you choose, **count the drops** and make the count visible (a status command, a log line). And size the buffer from numbers, not by feel.`,
+Whichever you choose, **count the drops** and make the count visible, for example through a status command or a log line. And work out the buffer size from numbers instead of guessing it.`,
     {
       t: 'callout',
       kind: 'decision',
       title: 'Sizing the buffer',
-      md: `Buffer size ≥ (longest time the consumer can be away) × (byte rate). At 115200 baud with 8N1 framing, one byte is 10 bits, so 11520 bytes/s. If the main loop's worst-case pass is 4 ms: 0.004 × 11520 ≈ 46 bytes. Round **up** to the next power of two that leaves margin: 64 (which holds 63). If you do not know your worst-case loop time, measure it: toggle a GPIO at the top of the loop and look at the longest gap on a logic analyser.`,
+      md: `The rule is: buffer size ≥ (longest time the consumer can be away) × (byte rate).
+
+Let's work it through for 115200 baud with 8N1 framing. One byte is 10 bits on the wire, so the rate is 11520 bytes/s. If the main loop's worst-case pass is 4 ms, then 0.004 × 11520 ≈ 46 bytes can arrive while it's away.
+
+Now round **up** to the next power of two that leaves margin. That's 64, which holds 63 because one slot stays empty.
+
+If you don't know your worst-case loop time, measure it: toggle a GPIO at the top of the loop and look at the longest gap on a logic analyser.`,
     },
 
     {
@@ -170,23 +187,23 @@ Whatever you choose, **count the drops** and make the count visible (a status co
         {
           t: 'head = 3, 5 bytes waiting',
           ok: true,
-          why: '6 + 5 = 11, and 11 & 7 = 3. Count = (head − tail) & mask = (3 − 6) & 7 = 5. The data occupies indices 6, 7, 0, 1, 2.',
+          why: 'Five writes take head from 6 to 6 + 5 = 11, and 11 & 7 = 3. For the count you wrap the subtraction as well: (head − tail) & mask = (3 − 6) & 7 = 5. The data sits in indices 6, 7, 0, 1, 2.',
         },
         {
           t: 'head = 11, 5 bytes waiting',
-          why: 'An index of 11 would be outside an 8-element array. Every index is wrapped as it is advanced, so it can never exceed 7.',
+          why: "An index of 11 would be outside an 8-element array. Every index is wrapped as it's advanced, so it can never go above 7.",
         },
         {
           t: 'head = 3, −3 bytes waiting',
-          why: 'Plain subtraction gives a negative number whenever head has wrapped and tail has not. The count has to be wrapped too.',
+          why: "Plain subtraction gives a negative number whenever head has wrapped and tail hasn't. A count can't be negative, so the subtraction has to be wrapped too.",
         },
         {
           t: 'head = 7, 2 bytes waiting: the rest were dropped at the end of the array',
-          why: 'The end of the array is not a limit. The index wraps to 0 and writing continues; only catching up with tail stops it.',
+          why: "The end of the array isn't a limit. The index wraps to 0 and writing carries on. The only thing that stops it is catching up with tail.",
         },
       ],
       reveal:
-        'Indices wrap; counts are computed with a wrapped subtraction. Hold on to this: the two bugs in the second exercise below are exactly the two wrong answers here.',
+        'Two things to take from this: indices wrap, and counts are computed with a wrapped subtraction. Hold on to both, because the two bugs in the second exercise below are exactly the two wrong answers here.',
     },
 
     { t: 'widget', name: 'c-lab', props: clRingPutGet },
@@ -194,13 +211,17 @@ Whatever you choose, **count the drops** and make the count visible (a status co
       t: 'callout',
       kind: 'mistake',
       title: 'The full check that forgets to wrap',
-      md: `Writing \`if (head + 1 == tail)\` instead of \`if (((head + 1) & mask) == tail)\`. It works in every test where the buffer fills while \`head\` is not at the last index. When it does fail, it does not lose one byte: \`head\` wraps onto \`tail\`, the buffer now *looks empty*, and everything queued disappears. Debug one yourself:`,
+      md: `The mistake is writing \`if (head + 1 == tail)\` where you needed \`if (((head + 1) & mask) == tail)\`.
+
+It's hard to catch because it works in every test where the buffer fills while \`head\` isn't at the last index. And when it does fail, you lose far more than one byte: \`head\` wraps onto \`tail\`, the buffer now *looks empty*, and everything that was queued disappears.
+
+Debug one yourself:`,
     },
     { t: 'widget', name: 'c-lab', props: clRingOffByOne },
 
     `## From bytes to messages: framing
 
-A UART delivers a stream of bytes with no boundaries. The receiver has to decide where one message ends and the next begins. Two families of answer:
+You can now get bytes safely from the interrupt to the main loop. The next problem is what those bytes mean. A UART delivers a stream of bytes with no boundaries in it, so the receiver has to decide where one message ends and the next begins. Marking those boundaries is called **framing**, and there are two families of answer:
 
 | | Delimiter framing | Length-prefixed framing |
 |---|---|---|
@@ -209,51 +230,57 @@ A UART delivers a stream of bytes with no boundaries. The receiver has to decide
 | Problem | The delimiter cannot appear in the data, unless you add **escaping** (byte stuffing) | A corrupted or malicious length field desynchronises the receiver or overflows its buffer |
 | Resync after an error | Easy: wait for the next delimiter | Hard: needs a start marker, a checksum and a timeout |
 
-Real binary protocols usually combine them: a start-of-frame marker, a length, the payload and a CRC. The 2026 eCTF reference design, for instance, uses a packet header of a magic byte \`%\`, a 1-byte command and a 16-bit length (see that year's \`host_messaging.h\`).
+Real binary protocols usually combine the two: a start-of-frame marker, a length, the payload and a CRC (a checksum that detects corruption). The 2026 eCTF reference design, for instance, uses a packet header made of a magic byte \`%\`, a 1-byte command and a 16-bit length (see that year's \`host_messaging.h\`).
 
-Explore a frame of that shape here. Corrupt a bit and see whether the check catches it, then take the challenge: make a receiver that trusts LEN write past its buffer.`,
+You can explore a frame of that shape here. Corrupt a bit and see whether the check catches it. Then take the challenge: make a receiver that trusts LEN write past its buffer.`,
     {
       t: 'widget',
       name: 'packet-explorer',
       props: { challenge: 'find-length-bug' },
-      caption: 'A byte-level frame and the receiver state machine that consumes it.',
+      caption: 'A frame shown byte by byte, with the receiver state machine that consumes it.',
     },
 
-    `### Bounds discipline
+    `### Keeping every access inside the buffer
 
-Every buffer bug in firmware is one of two mistakes:
+The challenge above shows what goes wrong when a receiver believes a length field. It helps to know that every buffer bug in firmware is one of two mistakes:
 
 1. writing or reading at an index that was never compared with the buffer's size, or
 2. comparing it, but with the wrong operator or after arithmetic that wrapped.
 
-Rules that prevent both:
+These rules prevent both:
 
-- **A length that came from outside is data, not a fact.** Check it against the destination capacity *and* against the number of bytes actually received, before using it.
-- **Validate, then commit.** Do every check before the first write to state that outlives the function.
-- **Sizes come from \`sizeof\`, not from a second copy of the number.** \`char buf[24]\` and a separate \`#define LEN 24\` will drift apart; \`sizeof buf\` cannot.
+- **A length that came from outside is data, not a fact.** Before you use it, check it against the destination capacity *and* against the number of bytes you actually received.
+- **Validate, then commit.** Do every check before the first write to any state that outlives the function. That way a rejected message leaves nothing half-changed.
+- **Sizes come from \`sizeof\`, not from a second copy of the number.** \`char buf[24]\` and a separate \`#define LEN 24\` will drift apart as the code changes. \`sizeof buf\` can't.
 - **Leave room for the terminator.** A C string of N characters needs N+1 bytes.
-- **Test the boundaries**: exactly the maximum, one more than the maximum, zero.`,
+- **Test the boundaries**: exactly the maximum, one more than the maximum, and zero.`,
     { t: 'widget', name: 'c-lab', props: clFrameBounds },
 
-    `### Copy or zero-copy?
+    `### Should you copy the data or pass a pointer?
 
-Each time a byte moves from one buffer to another it costs CPU time and, more importantly, RAM for the second buffer.
+Each time a byte moves from one buffer to another, it costs CPU time. More importantly, it costs RAM for the second buffer. So you have a choice of two designs.
 
-- **Copying** design: ISR → ring buffer → line buffer → command struct. Simple ownership: each stage owns its own memory and nobody else can change it underneath.
-- **Zero-copy** design: the driver receives straight into a frame buffer (often by DMA) and passes a *pointer and length* up the stack. No bytes move, but now you must answer: who owns the buffer, and when may the driver reuse it?
+- A **copying** design looks like this: ISR → ring buffer → line buffer → command struct. Ownership is simple. Each stage owns its own memory and nobody else can change it underneath.
+- A **zero-copy** design has the driver receive straight into a frame buffer (often by DMA) and pass a *pointer and length* up the stack. No bytes move, but now you have to answer two questions: who owns the buffer, and when may the driver reuse it?
 
-For command-rate data (a few lines per second), copy: the clarity is worth more than the cost. For bulk data (audio, camera frames, flash images) the copies dominate and zero-copy with a pool of fixed-size buffers is worth its complexity. A zero-copy bug is a use-after-free: the parser still holds a pointer into a buffer the driver has started refilling.`,
+Which one should you pick? For command-rate data (a few lines per second), copy. The clarity is worth more than the cost.
+
+For bulk data (audio, camera frames, flash images) the copies dominate, and zero-copy with a pool of fixed-size buffers is worth its complexity. Be aware of the bug it invites, a use-after-free: the parser still holds a pointer into a buffer that the driver has already started refilling.`,
 
     {
       t: 'exercise',
       prompt: `A GPS module sends NMEA sentences at 9600 baud, 8N1. Each sentence is at most 82 bytes and the module sends a burst of 6 sentences once per second with no gaps inside the burst. Your main loop can be busy for up to **120 ms** writing to an SD card. Using keep-one-slot-empty and power-of-two sizes, what is the smallest ring buffer size (in bytes) that cannot overflow?`,
       hints: [
-        '9600 baud with 10 bits per byte is how many bytes per second?',
-        '960 bytes/s × 0.120 s = about 115 bytes can arrive while the loop is away (the burst is 492 bytes, so it easily lasts that long).',
+        'Start with the byte rate. 9600 baud with 10 bits per byte is how many bytes per second?',
+        'Now multiply by the time the loop is away: 960 bytes/s × 0.120 s = about 115 bytes can arrive in that time. (The burst is 492 bytes, so it easily lasts that long.)',
         'You need capacity for 116 bytes (round up). A buffer of size N holds N−1. Which power of two satisfies N−1 ≥ 116?',
       ],
       answer: { type: 'number', value: 128, tol: 0 },
-      solution: `960 bytes/s × 0.12 s = 115.2, so up to 116 bytes can be waiting. A 128-byte buffer holds 127: enough. A 64-byte buffer holds 63: it would drop about half of what arrives during an SD write. The burst length (492 bytes) does not set the size, because the consumer keeps draining during the burst; only the longest *absence* of the consumer does.`,
+      solution: `Work out how many bytes can pile up: 960 bytes/s × 0.12 s = 115.2, so up to 116 bytes can be waiting.
+
+A 128-byte buffer holds 127, which is enough. A 64-byte buffer holds 63, so it would drop about half of what arrives during an SD write.
+
+You might have expected the burst length (492 bytes) to set the size. It doesn't, because the consumer keeps draining the buffer during the burst. Only the longest *absence* of the consumer sets the size.`,
     },
 
     {
@@ -264,24 +291,48 @@ For command-rate data (a few lines per second), copy: the clarity is worth more 
 2. A crash-log "black box": the last 2 KiB of debug text must be available after a fault; older text is worthless. Log calls come from the main loop only, and the buffer is read only by the fault handler after everything else has stopped.
 3. A dual-core ESP32: a UART driver task on one core receives sensor frames that a processing task on the other core consumes.`,
       hints: [
-        'For each system, first write down who writes and who reads, and whether they can run at the same instant or only interrupt one another.',
-        'Then ask what the data is worth: is the oldest byte or the newest byte the one you can afford to lose? A command line and a crash log give opposite answers.',
+        'For each system, start by writing down who writes and who reads. Can they run at the same instant, or can one only interrupt the other?',
+        'Then ask what the data is worth. Which byte can you afford to lose, the oldest or the newest? A command line and a crash log give opposite answers.',
         'Check each candidate against the one-writer-per-index rule. Which policy needs the producer to move `tail`? In which of the three systems is that harmless, and in which does the rule not protect you at all?',
       ],
-      solution: `One defensible set of answers (yours may differ if the justification holds):
+      solution: `Here's one defensible set of answers. Yours may differ, and that's fine if the justification holds.
 
-1. **Console:** one empty slot, drop newest, hand-written SPSC. The ISR writes only \`head\` and the main loop only \`tail\`, so no interrupt masking is needed; a shared \`count\` would be written by both sides and need a critical section in the main loop, lengthening interrupt latency for no benefit. Dropping the newest bytes keeps the start of a line intact, and the damaged line is rejected by the parser; overwriting the oldest would destroy the beginning of the command being assembled. Count the drops.
-2. **Black box:** overwrite oldest. Only the newest text matters, which is exactly what drop-newest would throw away. The producer then has to advance \`tail\` as well as \`head\`, which breaks the one-writer rule, but here it does not matter: there is a single writer context, and the reader runs only after the writer has stopped. A plain write index plus a "wrapped" flag is enough; no lock-free argument is needed because there is no concurrency.
-3. **Dual core:** use the RTOS queue or stream buffer (FreeRTOS stream buffers are designed for one writer and one reader, and the ESP-IDF port's primitives are safe across cores), with flow control or a counted drop policy at the protocol level. The hand-written SPSC argument rests on "the producer can only *interrupt* the consumer", which is false when they run simultaneously on two cores; there the compiler and CPU may also reorder the store to the slot and the store to \`head\` unless you add memory barriers or atomics. A blocking receive also lets the consumer task sleep instead of polling.
+1. **Console:** one empty slot, drop newest, hand-written SPSC.
 
-The pattern to keep: the data structure follows from **who runs concurrently with whom** and **which data is expendable**, not from habit.`,
+   The ISR writes only \`head\` and the main loop only \`tail\`, so you don't need to mask interrupts. A shared \`count\` would be written by both sides, so it would need a critical section in the main loop, and that lengthens interrupt latency for no benefit.
+
+   Dropping the newest bytes keeps the start of a line intact, and the parser rejects the damaged line. Overwriting the oldest would destroy the beginning of the command that's being assembled. Count the drops.
+
+2. **Black box:** overwrite oldest.
+
+   Only the newest text matters, and that's exactly what drop-newest would throw away. The producer then has to advance \`tail\` as well as \`head\`, which breaks the one-writer rule. Here that doesn't matter: there's a single writer context, and the reader runs only after the writer has stopped.
+
+   A plain write index plus a "wrapped" flag is enough. You don't need a lock-free argument because there's no concurrency.
+
+3. **Dual core:** use the RTOS queue or stream buffer, with flow control or a counted drop policy at the protocol level. (FreeRTOS stream buffers are designed for one writer and one reader, and the ESP-IDF port's primitives are safe across cores.)
+
+   The hand-written SPSC argument rests on "the producer can only *interrupt* the consumer". That's false when the two run simultaneously on two cores. There the compiler and CPU may also reorder the store to the slot and the store to \`head\`, unless you add memory barriers or atomics.
+
+   A blocking receive also lets the consumer task sleep instead of polling.
+
+The pattern to keep: the data structure follows from **who runs concurrently with whom** and **which data is expendable**. Habit shouldn't decide it.`,
     },
 
-    `## Harder application
+    `## A harder case: receiving a firmware update while flash erases
 
-A device receives firmware updates over UART as length-prefixed frames of up to 1024 bytes and writes each to flash. A flash page erase blocks for tens of milliseconds (check the flash timing table in the chip's datasheet). Design the receive path: where is the ring buffer, how big is it, what is the overflow policy, and how does the sender learn that a frame was lost? Write your answer in the notebook before reading on.
+Here's a design problem that pulls the lesson together. A device receives firmware updates over UART as length-prefixed frames of up to 1024 bytes, and writes each one to flash. A flash page erase blocks for tens of milliseconds (check the flash timing table in the chip's datasheet).
 
-One sound design: an RX interrupt feeding a ring buffer sized for the erase time; a frame parser in the main loop that validates length and CRC before touching flash; a **stop-and-wait protocol**, in which the sender transmits one frame and waits for an ACK before the next, so the device is never asked to receive while it erases. Flow control at the protocol level makes the buffer size a matter of one frame, not of timing. The 2025 eCTF flasher works this way in spirit: it sends 16-byte blocks through the bootloader and waits between them (see that year's \`flash.py\`).`,
+Design the receive path. Where is the ring buffer? How big is it? What's the overflow policy? And how does the sender learn that a frame was lost? Write your answer in the notebook before reading on.
+
+One sound design has three parts:
+
+- an RX interrupt feeding a ring buffer sized for the erase time;
+- a frame parser in the main loop that validates length and CRC before it touches flash;
+- a **stop-and-wait protocol**, in which the sender transmits one frame and waits for an ACK before sending the next.
+
+The third part is what makes it work, because the device is never asked to receive while it erases. With flow control at the protocol level, the buffer size depends on one frame and no longer on timing.
+
+The 2025 eCTF flasher works this way in spirit: it sends 16-byte blocks through the bootloader and waits between them (see that year's \`flash.py\`).`,
     {
       t: 'refs',
       items: [

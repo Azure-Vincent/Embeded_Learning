@@ -528,7 +528,13 @@ runs:               W  W  W  W  !  H  H  W  W  W  W  W  !  H  H  W  W  W  W  W  
   ticks 5-6  Handler does its 2 ticks of work, takes the semaphore again and Blocks.
   tick 7   Worker resumes where it was interrupted. Nothing is lost.`,
       },
-      `The trace shows two things. The ISR always runs at once, whatever the task priorities — but the *work* is done by a task, and a task waits its turn. And a binary semaphore remembers one event, so a handler that falls behind does not just respond late: it loses events. With equal priorities (try Handler = 2) the simulator shows the middle case: Handler gets its turn one tick late, by round-robin.`,
+      `The trace shows two things.
+
+First, the ISR always runs at once, whatever the task priorities. But the *work* is done by a task, and a task waits its turn.
+
+Second, a binary semaphore remembers one event. So a handler that falls behind doesn't only respond late. It loses events.
+
+With equal priorities (try Handler = 2) the simulator shows the middle case: Handler gets its turn one tick late, by round-robin.`,
       {
         t: 'predict',
         q: 'An ISR calls `xSemaphoreGiveFromISR(sem, &woken)` and then returns **without** calling `portYIELD_FROM_ISR(woken)`. The task waiting on the semaphore has the highest priority in the system. The tick is 10 ms. When does that task run?',
@@ -536,49 +542,63 @@ runs:               W  W  W  W  !  H  H  W  W  W  W  W  !  H  H  W  W  W  W  W  
           {
             t: 'At the next tick, or sooner if the interrupted task happens to block or yield first.',
             ok: true,
-            why: 'The task is on the ready list, but nobody asked for a switch. The interrupt returns to the task it interrupted, and the scheduler only notices at its next opportunity: up to about 10 ms later.',
+            why: 'The task is on the ready list, but nobody asked for a switch. The interrupt returns to the task it interrupted, and the scheduler only notices at its next opportunity, which can be up to about 10 ms later.',
           },
           {
             t: 'Immediately; the kernel always switches when a higher-priority task becomes ready.',
-            why: 'From an ISR the kernel deliberately leaves the switch request to the caller, so that an ISR handling many events can request one switch at the end.',
+            why: 'From an ISR, the kernel deliberately leaves the switch request to the caller. That way an ISR handling many events can request one switch at the end.',
           },
           {
             t: 'Never; the give is lost.',
-            why: 'The semaphore was given and the task was made ready. Nothing is lost — only delayed.',
+            why: 'The semaphore was given and the task was made ready, so nothing is lost. Think about what the missing call would have asked for.',
           },
         ],
         reveal:
-          'Forgetting the yield does not break correctness, which is why it survives testing. It shows up as response-time jitter of up to one tick: sometimes fast (when the tick happens to follow), sometimes slow.',
+          "Forgetting the yield doesn't break correctness, and that's why the bug survives testing. It shows up as response-time jitter of up to one tick: sometimes fast (when the tick happens to follow), sometimes slow.",
       },
 
       `## Which interrupts may call the kernel
 
-FreeRTOS protects its own data structures by masking interrupts briefly. On Cortex-M3/M4/M7 it does not mask *all* of them: it raises the \`BASEPRI\` register to \`configMAX_SYSCALL_INTERRUPT_PRIORITY\`, which masks only interrupts at or below that urgency. This splits your interrupts into two groups:
+There's one more rule, and it concerns which interrupts are allowed to use the \`FromISR\` functions at all.
+
+FreeRTOS protects its own data structures by masking interrupts briefly. On Cortex-M3/M4/M7 it doesn't mask *all* of them. It raises the \`BASEPRI\` register to \`configMAX_SYSCALL_INTERRUPT_PRIORITY\`, and that masks only the interrupts at or below that urgency. So your interrupts fall into two groups:
 
 | Interrupt priority | Masked by kernel critical sections? | May call \`…FromISR\` API? |
 |---|---|---|
 | logically **at or below** \`configMAX_SYSCALL_INTERRUPT_PRIORITY\` (numerically ≥) | yes, briefly | **yes** |
-| logically **above** it (numerically <) | never | **no — never** |
+| logically **above** it (numerically <) | never | **no, never** |
 
-Interrupts above the threshold have zero kernel-induced latency, which is what you want for something like motor commutation. The price is that they must not touch any kernel object, because they can interrupt the kernel halfway through updating a list. On Cortex-M0/M0+ there is no \`BASEPRI\`; the port masks all interrupts in critical sections, so no interrupt escapes the kernel's masking.
+Interrupts above the threshold have zero kernel-induced latency, which is what you want for something like motor commutation. The price is that they must not touch any kernel object, because they can interrupt the kernel halfway through updating a list.
 
-A classic bug follows from the reset state: Cortex-M interrupt priorities default to 0, the **highest**. An interrupt you enabled without setting its priority is therefore above the threshold, and its \`FromISR\` call corrupts kernel lists at random. With \`configASSERT\` defined, recent FreeRTOS ports check for this and stop at the offending call.
+On Cortex-M0/M0+ there's no \`BASEPRI\`. The port masks all interrupts in critical sections, so no interrupt escapes the kernel's masking.
 
-On ESP32-family chips the equivalent rule is expressed in interrupt *levels*: ordinary C handlers registered through the ESP-IDF interrupt allocator may use the \`FromISR\` API; high-level interrupts have special rules. Check the ESP-IDF "High Priority Interrupts" guide for your chip rather than assuming Cortex-M numbers.`,
+### A classic bug from the reset state
+
+Cortex-M interrupt priorities default to 0, the **highest**. So an interrupt you enabled without setting its priority is above the threshold, and its \`FromISR\` call corrupts kernel lists at random. With \`configASSERT\` defined, recent FreeRTOS ports check for this and stop at the offending call.
+
+### The same rule on ESP32-family chips
+
+On ESP32-family chips the equivalent rule is expressed in interrupt *levels*. Ordinary C handlers registered through the ESP-IDF interrupt allocator may use the \`FromISR\` API. High-level interrupts have special rules. Check the ESP-IDF "High Priority Interrupts" guide for your chip rather than assuming Cortex-M numbers.`,
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Four ISR bugs that pass a quick test',
-        md: `1. **Calling a blocking API** (\`xQueueSend\`, \`xSemaphoreTake\`, \`vTaskDelay\`, \`ESP_LOGI\`/\`printf\`) instead of the \`FromISR\` form.
-2. **Giving a mutex from an ISR.** Mutexes have an owner and priority inheritance; an ISR is not a task and cannot own one. Use a binary semaphore or a task notification to signal from an ISR.
-3. **Forgetting \`portYIELD_FROM_ISR\`**, adding up to a tick of latency.
-4. **Leaving \`woken\` uninitialised.** It is a stack variable; if it happens to be non-zero you request a pointless switch on every interrupt.`,
+        md: `1. **Calling a blocking API** (\`xQueueSend\`, \`xSemaphoreTake\`, \`vTaskDelay\`, \`ESP_LOGI\`/\`printf\`) where you needed the \`FromISR\` form.
+2. **Giving a mutex from an ISR.** Mutexes have an owner and priority inheritance. An ISR isn't a task and can't own one. To signal from an ISR, use a binary semaphore or a task notification.
+3. **Forgetting \`portYIELD_FROM_ISR\`**, which adds up to a tick of latency.
+4. **Leaving \`woken\` uninitialised.** It's a stack variable, so if it happens to be non-zero you request a pointless switch on every interrupt.`,
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Notification, semaphore or queue from the ISR?',
-        md: `**Task notification** when exactly one known task handles the interrupt and all it needs is "it happened (n times)": fastest, no extra object. **Queue** when the ISR captured data that would otherwise be overwritten (a received byte, a timestamp, an ADC result). **Binary semaphore** when the waiter is not a single fixed task. Use a stream buffer for byte streams from one ISR to one task.`,
+        md: `Pick by what the ISR has to hand over:
+
+- **Task notification** when exactly one known task handles the interrupt and all it needs is "it happened (n times)". It's the fastest and needs no extra object.
+- **Queue** when the ISR captured data that would otherwise be overwritten (a received byte, a timestamp, an ADC result).
+- **Binary semaphore** when the waiter isn't a single fixed task.
+
+For byte streams from one ISR to one task, use a stream buffer.`,
       },
 
       {
@@ -609,17 +629,17 @@ void app_main(void)
     stats_mutex = xSemaphoreCreateMutex();
 }`,
         hints: [
-          'Go line by line through the ISR and ask: can this call block?',
-          'Look at `woken`: how is it initialised and where is it used?',
-          'Look at the order of the three lines in `app_main`.',
+          'Go through the ISR line by line, and for each call ask: can this block?',
+          'Look at `woken`. How is it initialised, and where is it used?',
+          'Look at the order of the three lines in `app_main`. What exists, and what does not yet, when the first byte arrives?',
         ],
-        solution: `1. **Mutex taken in an ISR** (line 10): an ISR cannot block and cannot own a mutex. Protect \`rx_count\` with a short critical section, or better, let the parser task count bytes.
-2. **\`xQueueSend\` with \`portMAX_DELAY\`** (line 14): blocking API in an ISR. Use \`xQueueSendFromISR(rx_queue, &byte, &woken)\` and decide what to do when it returns \`errQUEUE_FULL\` (count the overrun).
-3. **\`woken\` is uninitialised and never used**: initialise to \`pdFALSE\`, pass it to the FromISR call, and finish with \`portYIELD_FROM_ISR(woken)\`.
-4. **Logging in an ISR** (line 15): the normal logging macros can block on a lock and take a long time. Remove it (ESP-IDF has \`ESP_EARLY_LOGI\`/\`ESP_DRAM_LOGI\` for debugging only).
-5. **Interrupt enabled before the queue exists** (lines 20–22): the first byte makes the ISR use a NULL handle. Create kernel objects first, enable the interrupt last.
+        solution: `1. **A mutex is taken in an ISR** (line 10). An ISR can't block and can't own a mutex. Protect \`rx_count\` with a short critical section or, better, let the parser task count the bytes.
+2. **\`xQueueSend\` is called with \`portMAX_DELAY\`** (line 14). That's a blocking API in an ISR. Use \`xQueueSendFromISR(rx_queue, &byte, &woken)\`, and decide what to do when it returns \`errQUEUE_FULL\` (count the overrun).
+3. **\`woken\` is uninitialised and never used.** Initialise it to \`pdFALSE\`, pass it to the FromISR call, and finish with \`portYIELD_FROM_ISR(woken)\`.
+4. **The ISR logs** (line 15). The normal logging macros can block on a lock and take a long time. Remove the call (ESP-IDF has \`ESP_EARLY_LOGI\`/\`ESP_DRAM_LOGI\` for debugging only).
+5. **The interrupt is enabled before the queue exists** (lines 20 to 22). The first byte makes the ISR use a NULL handle. Create the kernel objects first and enable the interrupt last.
 
-Corrected ISR:
+Here's the corrected ISR:
 \`\`\`c
 static void IRAM_ATTR uart_rx_isr(void *arg)
 {
@@ -743,18 +763,18 @@ int main(void) {
         },
       },
 
-      `## A harder case`,
+      `## A harder case: a crash once an hour inside the kernel`,
       {
         t: 'exercise',
         prompt:
           "On a Cortex-M4, `configMAX_SYSCALL_INTERRUPT_PRIORITY` corresponds to priority level 5 (of 0–15, 0 most urgent). A motor encoder interrupt runs at level 2 and currently calls `xQueueSendFromISR` to pass each edge timestamp to a task. The system crashes about once an hour inside the kernel's list code. Explain the crash and give two valid redesigns.",
         hints: [
-          'Is level 2 logically above or below level 5?',
+          'Remember which way the numbers run. Is level 2 logically above or below level 5?',
           'What can a level-2 interrupt interrupt that a level-6 one cannot?',
-          'One redesign changes the priority; the other keeps it and avoids the kernel.',
+          'One redesign changes the priority. The other keeps the priority and avoids the kernel.',
         ],
         solution:
-          'Level 2 is logically **above** the syscall threshold, so kernel critical sections do not mask it. Occasionally it fires while the kernel is halfway through relinking a list, and its own `xQueueSendFromISR` then walks and modifies the half-updated list.\n\n**Redesign A:** lower the encoder interrupt to level 5 or numerically greater. It may then use the FromISR API, at the cost of being delayed by kernel critical sections (short, bounded).\n\n**Redesign B:** keep level 2 for zero kernel latency, and make the ISR kernel-free: write timestamps into a lock-free single-producer ring buffer (as in the Bench-MCU exercise), and have it pend a second, lower-priority interrupt (at level ≥ 5) whose handler does the `FromISR` notification. The urgent part stays above the kernel; the hand-off happens below the threshold.',
+          "Level 2 is logically **above** the syscall threshold, so kernel critical sections don't mask it. Occasionally it fires while the kernel is halfway through relinking a list. Its own `xQueueSendFromISR` then walks and modifies the half-updated list, and that's the crash.\n\n**Redesign A:** lower the encoder interrupt to level 5 or numerically greater. It may then use the FromISR API. The cost is that kernel critical sections can now delay it (the delay is short and bounded).\n\n**Redesign B:** keep level 2 for zero kernel latency, and make the ISR kernel-free. It writes timestamps into a lock-free single-producer ring buffer (as in the Bench-MCU exercise). It then pends a second, lower-priority interrupt (at level ≥ 5) whose handler does the `FromISR` notification. The urgent part stays above the kernel, and the hand-off happens below the threshold.",
       },
 
       {
@@ -788,15 +808,15 @@ int main(void) {
           {
             t: 'The ISR runs at once; the task resumes when it returns.',
             ok: true,
-            why: 'Task priority is only compared with other tasks. Any enabled interrupt preempts whatever task is running.',
+            why: 'A task priority is only ever compared with other task priorities. Any enabled interrupt preempts whatever task is running.',
           },
           {
             t: 'The ISR waits until the task blocks, because the task has higher priority.',
-            why: 'The two priorities are different mechanisms. The hardware does not consult the scheduler before taking an interrupt.',
+            why: "The two priorities are different mechanisms. The hardware doesn't consult the scheduler before it takes an interrupt.",
           },
           {
             t: 'The scheduler compares the two priorities and picks one.',
-            why: 'The scheduler is software that runs only when asked; the interrupt controller acts before any software has a say.',
+            why: 'The scheduler is software, and it runs only when asked. The interrupt controller acts before any software has a say.',
           },
         ],
       },
@@ -815,7 +835,7 @@ static void IRAM_ATTR dma_done_isr(void *arg)
           {
             t: 'An ISR cannot own or release a mutex; the task that took it must give it.',
             ok: true,
-            why: 'Mutex ownership and priority inheritance are tied to a task. The task that took the mutex should wait for a completion signal from the ISR and then give the mutex itself.',
+            why: 'Mutex ownership and priority inheritance are tied to a task. The task that took the mutex should wait for a completion signal from the ISR, and then give the mutex itself.',
           },
           {
             t: '`woken` must be left uninitialised so that the kernel can tell whether it wrote to it.',
@@ -823,7 +843,7 @@ static void IRAM_ATTR dma_done_isr(void *arg)
           },
           {
             t: 'The ISR should call `xSemaphoreGive` instead, since it is not blocking.',
-            why: 'The non-ISR form assumes it is running in a task and may try to switch context directly. Inside a handler only FromISR forms are allowed.',
+            why: 'The non-ISR form assumes it is running in a task, and it may try to switch context directly. Inside a handler only the FromISR forms are allowed.',
           },
         ],
       },
@@ -834,15 +854,15 @@ static void IRAM_ATTR dma_done_isr(void *arg)
           {
             t: 'That the call readied a task that outranks the interrupted one, so a switch is due.',
             ok: true,
-            why: 'The kernel reports it and leaves the decision to the ISR, which normally passes it to `portYIELD_FROM_ISR`.',
+            why: 'The kernel reports it and leaves the decision to the ISR, which normally passes it on to `portYIELD_FROM_ISR`.',
           },
           {
             t: 'That the queue or semaphore operation succeeded and some task received the item.',
-            why: "Success is the function's return value. The out-parameter is about scheduling only.",
+            why: "Success or failure comes back as the function's return value. The out-parameter is about scheduling only.",
           },
           {
             t: 'That an interrupt of higher priority became pending while this handler was running.',
-            why: "Pending interrupts are the interrupt controller's business. This flag concerns tasks.",
+            why: "Pending interrupts are the interrupt controller's business. This flag is about tasks.",
           },
         ],
       },
@@ -853,15 +873,15 @@ static void IRAM_ATTR dma_done_isr(void *arg)
           {
             t: 'It is never delayed by the kernel, and it must not call any FreeRTOS API.',
             ok: true,
-            why: 'Kernel critical sections leave it unmasked, so it can interrupt the kernel mid-update; touching kernel objects from it corrupts them.',
+            why: 'Kernel critical sections leave it unmasked, so it can interrupt the kernel in the middle of an update. If it then touches kernel objects, it corrupts them.',
           },
           {
             t: 'It may call the FromISR functions, and they complete sooner because nothing can mask it.',
-            why: 'The FromISR functions rely on not being entered while the kernel is in a critical section, which is exactly what this priority violates.',
+            why: 'The FromISR functions rely on never being entered while the kernel is in a critical section. This priority breaks exactly that assumption.',
           },
           {
             t: 'It cannot preempt tasks.',
-            why: 'Every interrupt preempts tasks. The threshold only concerns the relationship between interrupts and kernel critical sections.',
+            why: 'Every interrupt preempts tasks. The threshold only concerns how interrupts relate to kernel critical sections.',
           },
         ],
       },
@@ -872,15 +892,15 @@ static void IRAM_ATTR dma_done_isr(void *arg)
           {
             t: 'The work may block and use normal APIs, and other interrupts are not held off meanwhile.',
             ok: true,
-            why: 'The ISR shrinks to a few instructions, and the urgency of the rest is set by a task priority you control, so the scheduler decides how the work competes with other tasks.',
+            why: 'The ISR shrinks to a few instructions. The urgency of the rest is set by a task priority you control, so the scheduler decides how that work competes with other tasks.',
           },
           {
             t: 'Code in a task executes faster than the same code in an ISR.',
-            why: 'The CPU runs code at the same speed in both. The gain is in what the code is allowed to do and what it delays.',
+            why: 'The CPU runs code at the same speed in both places. The gain is in what the code is allowed to do and in what it delays.',
           },
           {
             t: 'An ISR cannot access global variables, so it cannot do the work itself.',
-            why: 'They can, and that is exactly how data sharing hazards between ISRs and tasks arise.',
+            why: 'An ISR can access globals, and that is exactly how data-sharing hazards between ISRs and tasks arise.',
           },
         ],
       },
@@ -892,20 +912,33 @@ static void IRAM_ATTR dma_done_isr(void *arg)
     id: 'rtos-queues-sems',
     title: 'Queues, semaphores, notifications and event groups',
     minutes: 50,
-    summary: 'The kernel objects tasks use to wait for each other, what each one costs, and how to choose.',
+    summary:
+      "We go through the kernel objects tasks use to wait for each other, what each one costs, and how you choose between them.",
     skills: ['rtos-sk-ipc-choose'],
     blocks: [
       `## What kernel objects are for
 
-Queues, semaphores, task notifications and event groups are the kernel objects that tasks and ISRs use to pass data and to wait for each other. A task that blocks on one of them uses no processor time until the event it is waiting for arrives. Each object has its own rules about what is copied, what is counted and who may wait, and choosing the wrong one, or misreading its rules, loses data or events.
+In the last lesson an ISR woke a task with a notification. That was one of a family. Queues, semaphores, task notifications and event groups are the kernel objects that tasks and ISRs use to pass data and to wait for each other.
 
-For example, a sampling task builds a reading in a local struct and sends its **address** through a queue to a logging task. The logger prints garbage, but only when the system is busy; when the code is single-stepped the values are right. The queue delivers every item it was given. The fault is in what was put into it, which the next section explains.`,
+They all share one property: a task that blocks on one of them uses no processor time until the event it's waiting for arrives.
+
+Where they differ is in the rules. Each object has its own rules about what is copied, what is counted and who may wait. If you choose the wrong one, or misread its rules, you lose data or events.
+
+Here's an example of misreading the rules. A sampling task builds a reading in a local struct and sends its **address** through a queue to a logging task. The logger prints garbage, but only when the system is busy. When you single-step the code, the values are right.
+
+The queue delivers every item it was given. The fault is in what was put into it, and the next part explains it.`,
 
       `## Queues copy data
 
-A FreeRTOS [[Queue]] is a fixed-length FIFO of fixed-size items. \`xQueueCreate(length, item_size)\` allocates \`length × item_size\` bytes of storage. \`xQueueSend\` **copies** \`item_size\` bytes from the address you pass into that storage; \`xQueueReceive\` copies them out into the buffer you provide. After the send returns, the sender's variable is irrelevant.
+A FreeRTOS [[Queue]] is a fixed-length FIFO (first in, first out) of fixed-size items. \`xQueueCreate(length, item_size)\` allocates \`length × item_size\` bytes of storage.
 
-Copying is what makes queues safe: sender and receiver never touch the same memory, so there is nothing to protect. It also means that if the *item* is a pointer, only the pointer is copied. That is the bug in the example at the start of this lesson: the pointer refers to a local variable on the sender's stack, which the sender reuses as soon as it loops round.
+The important word for what happens next is *copy*. \`xQueueSend\` **copies** \`item_size\` bytes from the address you pass into that storage. \`xQueueReceive\` copies them out into the buffer you provide. After the send returns, the sender's variable is irrelevant.
+
+Copying is what makes queues safe. The sender and the receiver never touch the same memory, so there's nothing to protect.
+
+It also has a consequence you have to watch for: if the *item* is a pointer, only the pointer is copied. That's the bug in the example at the start of this lesson. The pointer refers to a local variable on the sender's stack, and the sender reuses that variable as soon as it loops round.
+
+### What happens when a queue is full or empty
 
 Both operations take a **timeout in ticks**:
 
@@ -920,7 +953,7 @@ A timeout of 0 means "try, do not wait". \`portMAX_DELAY\` means "wait forever".
         lang: 'c',
         status: 'idf-checked',
         caption:
-          'Producer and consumer exchanging a struct by value. A fragment: `read_adc()`, `process()` and `dropped_samples` are your own; the FreeRTOS calls were checked against the ESP-IDF v6.1 headers.',
+          'A producer and a consumer exchanging a struct by value. This is a fragment: `read_adc()`, `process()` and `dropped_samples` are your own. The FreeRTOS calls were checked against the ESP-IDF v6.1 headers.',
         code: C`typedef struct {
     uint32_t timestamp_ms;
     int16_t  raw;
@@ -967,7 +1000,7 @@ void app_main(void)
         explain: [
           {
             lines: '18',
-            md: "Copies `sizeof(sample_t)` bytes from the producer's stack into the queue's storage. Timeout 0: a periodic producer must not have its period stretched by a slow consumer, so it drops and counts instead.",
+            md: "This copies `sizeof(sample_t)` bytes from the producer's stack into the queue's storage. The timeout is 0 for a reason: a periodic producer must not have its period stretched by a slow consumer, so it drops the sample and counts the drop.",
           },
           {
             lines: '29',
@@ -975,7 +1008,7 @@ void app_main(void)
           },
           {
             lines: '39-40',
-            md: 'Storage for 16 items is allocated once. Creation can fail if the heap is exhausted; a NULL handle used later crashes somewhere unrelated, so check it here.',
+            md: 'Storage for 16 items is allocated once. Creation can fail if the heap is exhausted. A NULL handle used later crashes somewhere unrelated, so check it here.',
           },
         ],
       },
@@ -983,29 +1016,38 @@ void app_main(void)
         t: 'callout',
         kind: 'mistake',
         title: 'Sending a pointer to a stack variable',
-        md: `\`xQueueSend(q, &ptr_to_local, …)\` copies the *pointer*. By the time the receiver dereferences it, the sender has moved on and that stack memory holds something else. If you must pass large data by reference, the memory must outlive the hand-off: take it from a pool of static buffers, and transfer **ownership** with the pointer — after sending, the sender never touches it again and the receiver returns it to the pool.`,
+        md: `\`xQueueSend(q, &ptr_to_local, …)\` copies the *pointer*. By the time the receiver dereferences it, the sender has moved on and that stack memory holds something else.
+
+If you must pass large data by reference, the memory has to outlive the hand-off. Take it from a pool of static buffers, and transfer **ownership** along with the pointer: after sending, the sender never touches the buffer again, and the receiver returns it to the pool.`,
       },
 
-      `## Semaphores
+      `## Semaphores: a counter you can block on
 
-A semaphore is a counter with blocking. Internally it is a queue whose items have size zero.
+A queue carries data. Often there's no data to carry and all you need is "it happened". That's what a semaphore is for. It's a counter with blocking. Internally it's a queue whose items have size zero.
 
-- **[[Binary semaphore]]**: count is 0 or 1. Use it to *signal*: one context gives ("it happened"), another takes ("wait until it happens"). Created empty by \`xSemaphoreCreateBinary()\`. Giving twice before a take records only one event.
-- **[[Counting semaphore]]**: count from 0 to a maximum. Use it to count events so none are lost (\`xSemaphoreCreateCounting(max, 0)\`), or to guard a pool of N identical resources (\`xSemaphoreCreateCounting(N, N)\`).
-- **Mutex**: looks similar in the API but is for *mutual exclusion*, has an owner and priority inheritance, and gets its own lesson.
+There are three objects in this part of the API:
 
-The usage patterns are different in shape. A signalling semaphore is given by one context and taken by another. A mutex is taken and given by the **same** task around a critical region.`,
+- **[[Binary semaphore]]**: the count is 0 or 1. Use it to *signal*: one context gives ("it happened"), another takes ("wait until it happens"). \`xSemaphoreCreateBinary()\` creates it empty. If you give twice before a take, only one event is recorded.
+- **[[Counting semaphore]]**: the count runs from 0 to a maximum. Use it to count events so that none are lost (\`xSemaphoreCreateCounting(max, 0)\`), or to guard a pool of N identical resources (\`xSemaphoreCreateCounting(N, N)\`).
+- **Mutex**: it looks similar in the API, but it's for *mutual exclusion* (keeping two tasks out of the same data at once). It has an owner and priority inheritance, and it gets its own lesson.
 
-      `## Task notifications
+The usage patterns have different shapes. A signalling semaphore is given by one context and taken by another. A mutex is taken and given by the **same** task around a critical region.`,
 
-Every task has a built-in 32-bit notification value. \`xTaskNotifyGive(handle)\` increments it and wakes the task; \`ulTaskNotifyTake(clear, ticks)\` blocks until it is non-zero and then either clears it (binary-semaphore behaviour) or decrements it (counting behaviour). There are also forms that set bits or overwrite the value.
+      `## Task notifications: a semaphore built into every task
 
-Notifications need no separate object and are faster than a semaphore. The restrictions: the sender must know **which task** to notify, only that one task can wait, and the sender never blocks (there is no "wait for space").`,
+Every task has a built-in 32-bit notification value. \`xTaskNotifyGive(handle)\` increments it and wakes the task. \`ulTaskNotifyTake(clear, ticks)\` blocks until the value is non-zero, and then either clears it (binary-semaphore behaviour) or decrements it (counting behaviour). There are also forms that set bits or overwrite the value.
+
+Notifications need no separate object, and they're faster than a semaphore. In return you accept three restrictions: the sender must know **which task** to notify, only that one task can wait, and the sender never blocks (there is no "wait for space").`,
 
       `## Event groups, stream buffers, message buffers
 
-- An **[[Event group]]** is a word of flag bits. A task can block until *any* or *all* of a set of bits are set (\`xEventGroupWaitBits\`), and one \`xEventGroupSetBits\` can wake several tasks. Use it for conditions like "Wi-Fi connected **and** time synchronised". It carries no data and does not count events. Setting bits from an ISR is deferred to the timer daemon task, so it is not the fastest path.
-- A **stream buffer** passes a stream of bytes from one writer to one reader with no per-item overhead — ideal from a UART ISR to a parser task. A **message buffer** is the same thing carrying variable-length discrete messages. Both assume a single writer and a single reader.`,
+Three more objects cover the cases the others handle badly.
+
+- An **[[Event group]]** is a word of flag bits. A task can block until *any* or *all* of a set of bits are set (\`xEventGroupWaitBits\`), and one \`xEventGroupSetBits\` can wake several tasks. Use it for conditions like "Wi-Fi connected **and** time synchronised". It carries no data and doesn't count events. Setting bits from an ISR is deferred to the timer daemon task, so it isn't the fastest path.
+- A **stream buffer** passes a stream of bytes from one writer to one reader with no per-item overhead. That makes it ideal for getting bytes from a UART ISR to a parser task.
+- A **message buffer** is the same thing carrying discrete messages of variable length.
+
+Both of the buffer types assume a single writer and a single reader.`,
       {
         t: 'callout',
         kind: 'decision',
@@ -1020,7 +1062,7 @@ Notifications need no separate object and are faster than a semaphore. The restr
 | move a byte stream from one ISR/task to one task | **stream buffer** |
 | protect shared state | **mutex** (not a semaphore) |
 
-When in doubt, a queue of small structs is the least surprising choice: it carries data, it buffers, and it decouples timing.`,
+When you're in doubt, I'd start with a queue of small structs. It's the least surprising choice: it carries data, it buffers, and it decouples the sender's timing from the receiver's.`,
       },
 
       {
@@ -1030,19 +1072,19 @@ When in doubt, a queue of small structs is the least surprising choice: it carri
           {
             t: 'Twice: once for the first event, once for the other two together.',
             ok: true,
-            why: 'The first give wakes the task. While it is busy, the second give sets the count to 1 and the third finds it already 1 and changes nothing.',
+            why: 'The first give wakes the task. While the task is busy, the second give sets the count to 1. The third finds the count already at 1 and changes nothing.',
           },
           {
             t: 'Three times, once per interrupt, because each give is stored until it is taken.',
-            why: 'A binary semaphore can hold at most one pending give. It records that something happened, not how many times.',
+            why: 'A binary semaphore can hold at most one pending give. It records that something happened, and it has no way to record how many times.',
           },
           {
             t: 'Once; extra gives are ignored until the task waits again.',
-            why: 'A give that arrives while the task is busy is latched and satisfies its next take.',
+            why: "A give that arrives while the task is busy isn't thrown away. It is latched, and it satisfies the task's next take.",
           },
         ],
         reveal:
-          'If every event needs its own processing, use a counting semaphore, a notification taken with `pdFALSE` (decrement), or a queue. If the handler drains everything pending each time it wakes ("process until the hardware FIFO is empty"), binary is correct and cheaper.',
+          'If every event needs its own processing, use a counting semaphore, a notification taken with `pdFALSE` (decrement), or a queue. If the handler drains everything pending each time it wakes ("process until the hardware FIFO is empty"), a binary semaphore is correct, and it is cheaper.',
       },
 
       {

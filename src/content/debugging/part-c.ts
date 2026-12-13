@@ -608,15 +608,15 @@ Checking your own release is the same exercise from the other side. Run \`string
           {
             t: 'Absolute addresses inside it still refer to the originally linked location',
             ok: true,
-            why: 'A raw binary carries no relocation information, so nothing can adjust those addresses for the new position.',
+            why: `The code was linked to run at one place, and its absolute addresses say so. A raw binary carries no relocation information, so nothing can adjust those addresses for the new position.`,
           },
           {
             t: 'The checksum stored in the .bin no longer matches its new position',
-            why: 'A raw binary has no checksum of its own. Any integrity check comes from a container or bootloader around it.',
+            why: `A raw binary has no checksum of its own. If there's an integrity check at all, it comes from a container or bootloader around the binary.`,
           },
           {
             t: 'Flash cannot be written at offsets that are not sector boundaries',
-            why: '0x1000 is commonly a sector boundary, and the write itself succeeds. The failure is in executing code that believes it is elsewhere.',
+            why: `0x1000 is commonly a sector boundary, and the write itself succeeds. The trouble starts afterwards, when the code runs while believing it's somewhere else.`,
           },
         ],
       },
@@ -627,15 +627,15 @@ Checking your own release is the same exercise from the other side. Run \`string
           {
             t: 'The program headers (segments)',
             ok: true,
-            why: 'Each LOAD segment gives a file offset, a size and a load address, which is exactly what a loader needs.',
+            why: `Each LOAD segment gives a file offset, a size and a load address. Those three things are exactly what a loader needs to copy bytes into place.`,
           },
           {
             t: 'The symbol table, which gives every address',
-            why: 'Symbols name addresses for humans and debuggers. A stripped ELF with no symbols still loads correctly.',
+            why: `Symbols name addresses for people and debuggers. You can tell a loader doesn't need them, because a stripped ELF with no symbols still loads correctly.`,
           },
           {
             t: 'The DWARF line table, which maps bytes to lines',
-            why: 'That maps addresses to source lines for the debugger and plays no part in loading.',
+            why: `That table maps addresses to source lines for the debugger. It plays no part in loading.`,
           },
         ],
       },
@@ -646,15 +646,15 @@ Checking your own release is the same exercise from the other side. Run \`string
           {
             t: 'Flash yes (41,000 bytes), RAM no (9,000 bytes needed of 8,192)',
             ok: true,
-            why: 'RAM must hold data, bss and the stack: 1000 + 6000 + 2000 exceeds 8192.',
+            why: `Flash holds text plus data, and that fits. RAM has to hold data, bss and the stack: 1000 + 6000 + 2000 is more than 8192.`,
           },
           {
             t: 'Both fit, because 40000 + 1000 + 6000 is under 64 kB',
-            why: 'This adds everything into one pool. Flash and RAM are separate memories with separate limits.',
+            why: `This adds everything into one pool. Flash and RAM are separate memories, and each has its own limit.`,
           },
           {
             t: 'Flash no (47,000 bytes with bss), RAM yes (7,000 bytes)',
-            why: 'Flash holds text plus data, 41,000 bytes, well inside 64 kB. bss does not occupy flash at all.',
+            why: `Flash holds text plus data. That's 41,000 bytes, well inside 64 kB. bss doesn't occupy flash at all.`,
           },
         ],
       },
@@ -665,15 +665,15 @@ Checking your own release is the same exercise from the other side. Run \`string
           {
             t: 'A file-local (static) variable in .bss',
             ok: true,
-            why: 'B/b means the bss section and lower case means local binding.',
+            why: `The letter carries two facts. B or b means the bss section, and lower case means local binding.`,
           },
           {
             t: 'A function in a boot section, with local binding',
-            why: 'Functions appear with T or t, for the text section. The letter b refers to zero-initialised data.',
+            why: `Functions appear with T or t, for the text section. The letter b refers to zero-initialised data.`,
           },
           {
             t: 'A byte-sized constant in read-only data',
-            why: 'The letter encodes the section and linkage, not the type or width. Sizes are shown with -S.',
+            why: `The letter tells you the section and the linkage. It says nothing about the type or width. To see sizes, add -S.`,
           },
         ],
       },
@@ -684,19 +684,19 @@ Checking your own release is the same exercise from the other side. Run \`string
           {
             t: 'It lives in RAM, and the startup code has not copied its initial value yet',
             ok: true,
-            why: 'The debugger reads the run address (VMA). At the reset vector that RAM has not been initialised: the 250 is still only at the load address in flash.',
+            why: `The debugger reads the run address (VMA), which is in RAM. At the reset vector that RAM hasn't been initialised yet, so the 250 is still only at the load address in flash.`,
           },
           {
             t: 'The debugger reads the load address in flash, where initial values are stored in compressed form',
-            why: "GDB uses the symbol's run address, which is in RAM, and objcopy stores initial values as plain bytes. The flash copy would read as 250.",
+            why: `GDB uses the symbol's run address, which is in RAM. And objcopy stores initial values as plain bytes, so if you did read the flash copy, it would show 250.`,
           },
           {
             t: 'Initialised globals are placed in .bss, which a reset clears to zero before the core is halted',
-            why: 'A nonzero initialiser puts the variable in .data, not .bss, and a reset does not clear RAM: the startup code does, later.',
+            why: `A nonzero initialiser puts the variable in .data, not .bss. A reset doesn't clear RAM either. The startup code does that, later.`,
           },
           {
             t: 'The ELF given to GDB must be stale, because a correct ELF always shows the initial value',
-            why: 'The ELF supplies the address and type, never the value. Values always come from target memory, which at this moment has not been set up.',
+            why: `The ELF gives GDB the address and the type, never the value. Values always come from the target's memory, and at this moment that memory hasn't been set up.`,
           },
         ],
       },
@@ -707,15 +707,15 @@ Checking your own release is the same exercise from the other side. Run \`string
           {
             t: 'Accidental corruption of a record in storage or transfer',
             ok: true,
-            why: 'It is a simple sum that anyone can recompute, so it detects mistakes but offers no resistance to deliberate change.',
+            why: `It's a simple sum that anyone can recompute. So it catches mistakes, but it offers no resistance to a deliberate change.`,
           },
           {
             t: 'Someone modifying the firmware on purpose before it is flashed',
-            why: 'An attacker changes the data and recalculates the sum in the same step. Authenticity needs a keyed MAC or a signature.',
+            why: `An attacker changes the data and recalculates the sum in the same step. To prove where firmware came from, you need a keyed MAC or a signature.`,
           },
           {
             t: 'Flashing the file to the wrong chip or the wrong address',
-            why: "The checksum covers only the record's own bytes. It knows nothing about the device.",
+            why: `The checksum covers only the record's own bytes. It knows nothing about the device you're flashing.`,
           },
         ],
       },
@@ -726,15 +726,15 @@ Checking your own release is the same exercise from the other side. Run \`string
           {
             t: 'Made no difference: the token is data, not a symbol',
             ok: true,
-            why: "Stripping removes names and debug information. The program's constants are part of what must be loaded and remain in every format.",
+            why: `Stripping removes names and debug information. The program's constants are part of what has to be loaded, so they stay in every format.`,
           },
           {
             t: 'Removed it, because strip deletes every string in the file',
-            why: 'strip deletes the string *tables* used for symbol names. String literals used by the code are program data and are untouched.',
+            why: `strip deletes the string *tables* that hold symbol names. String literals that the code uses are program data, and strip leaves them alone.`,
           },
           {
             t: 'Encrypted it, because stripped sections are stored scrambled',
-            why: 'No binutils conversion performs encryption. The bytes are copied as they are.',
+            why: `No binutils conversion encrypts anything. The bytes are copied as they are.`,
           },
         ],
       },
@@ -747,52 +747,66 @@ Checking your own release is the same exercise from the other side. Run \`string
     title: 'Identifying a chip and reading its firmware back',
     minutes: 50,
     summary:
-      'From package markings to a datasheet, then reading flash from a board you own, and the locks that stop others doing the same.',
+      'You start from the markings on a chip and get to its datasheet, then read the flash from a board you own. Then we look at the locks that stop other people doing the same to your product.',
     skills: ['dbg-fw-extract'],
     blocks: [
       `## Why identify a chip and read its firmware back
 
-Understanding a board you own, when there is no source code for what is on it, takes two steps: finding out **what the chips are**, and getting **the bytes out of the flash**. The need arises when a project is inherited, when the build machine has died, or when the board is a commercial gadget you bought and want to understand.
+Suppose you have a board you own and no source code for what's running on it. That happens more often than you'd think: you inherit a project, the build machine has died, or the board is a commercial gadget you bought and want to understand.
 
-The same two steps are the first thing an attacker does to your product. So this lesson has two halves that mirror each other: how it is done, and what the designer does about it.`,
+To understand a board like that, you need two things. You have to find out **what the chips are**, and you have to get **the bytes out of the flash**.
+
+Those same two steps are the first thing an attacker does to your product. So this lesson has two halves that mirror each other: how it's done, and what you do about it as the designer.`,
       {
         t: 'callout',
         kind: 'security',
-        md: `Read firmware only from hardware you own or are authorised to assess. Circumventing a manufacturer's readout protection can be unlawful depending on jurisdiction and purpose, and it is not what this course teaches: everything below uses the vendor's own documented tools on an unlocked device, or this app's bundled synthetic images.`,
+        md: `Read firmware only from hardware you own or are authorised to assess.
+
+Circumventing a manufacturer's readout protection can be unlawful, depending on jurisdiction and purpose, and it is not what this course teaches. Everything in this lesson uses the vendor's own documented tools on an unlocked device, or this app's bundled synthetic images.`,
       },
-      `## Theory: identifying an unknown chip
+      `## How to identify an unknown chip
 
-### Read the package
+### Start by reading the package
 
-The top marking usually has three or four lines:
+The first evidence is printed on the chip itself. The marking on top usually has three or four lines:
 
 - a **logo** or manufacturer name;
 - the **part number**, sometimes abbreviated on small packages;
 - a **date code**, commonly four digits \`YYWW\` (year and week);
 - a **lot or trace code**.
 
-Use a magnifier and light from a low angle; laser marking is shallow. Search for the part number together with "datasheet". Then record the **package** (QFN, QFP, BGA, SOIC) and **pin count**, which narrow the variants.
+Laser marking is shallow, so use a magnifier and shine a light from a low angle. Then search for the part number together with the word "datasheet".
 
-Very small packages carry a two- or three-character **marking code** in place of the part number. The datasheet has a "marking" or "ordering information" table that maps codes to parts, and it is the only reliable decoder.
+While you're looking, record two more things: the **package** type (QFN, QFP, BGA, SOIC) and the **pin count**. One part number often comes in several variants, and these two facts narrow down which one you have.
 
-### Confirm with measurements
+Very small packages don't have room for a part number. They carry a two-character or three-character **marking code** in its place. The datasheet has a "marking" or "ordering information" table that maps codes to parts, and that table is the only reliable decoder.
 
-A marking is a claim. Check it against the datasheet's pinout:
+### Confirm the marking with measurements
 
-- With the board **off**, use continuity to see which pins connect to ground and which to the supply rail. They should match the datasheet's VSS and VDD pins.
-- Look at what is attached: a crystal on the oscillator pins, a USB connector on the USB pins, the debug header on the SWD pins.
-- If you can attach a debug probe, the **IDCODE/DPIDR** and the core's CPUID register (previous lessons) identify the core independently of the marking.
+A marking is a claim, and you should check it before you trust the datasheet it leads you to. The datasheet's pinout gives you something to check against:
 
-A mismatch means the wrong datasheet, a different variant, or a remarked part.
+- With the board **off**, use your multimeter's continuity mode to see which pins connect to ground and which to the supply rail. They should match the datasheet's VSS and VDD pins.
+- Look at what is attached to the chip. Is there a crystal on the oscillator pins, a USB connector on the USB pins, the debug header on the SWD pins?
+- If you can attach a debug probe, the **IDCODE/DPIDR** and the core's CPUID register (from the previous lessons) identify the core independently of the marking.
 
-### When the marking is gone
+If something doesn't match, there are three explanations: you have the wrong datasheet, the chip is a different variant, or it's a remarked part.
 
-Some products have the marking sanded or lasered off. The supporting evidence remains: package and pin count, which pins are power and ground, the crystal's frequency, the external flash chip, what the boot log prints, and the debug port's ID. Each is a filter, and together they usually leave very few candidates.
+### What to do when the marking is gone
+
+Some products have the marking sanded or lasered off. That removes one piece of evidence and leaves the rest: the package and pin count, which pins are power and ground, the crystal's frequency, the external flash chip, what the boot log prints, and the debug port's ID.
+
+Treat each of those as a filter. Any one of them leaves many candidates, but together they usually leave very few.
 
 ### External memory is a separate chip
 
-An 8-pin SOIC or small WSON near the processor is often **SPI NOR flash**. It is identified the same way, and also electrically: the standard JEDEC "read ID" command (\`0x9F\`) returns a manufacturer byte, a memory-type byte and a capacity byte, which tools such as esptool's \`flash-id\` command print for you. The original ESP32 keeps its firmware in such a chip, inside the module's metal can.`,
-      `## Theory: three ways firmware leaves a board
+So far we've been identifying the processor. Look near it for an 8-pin SOIC or small WSON package. That's often **SPI NOR flash**, a separate memory chip that holds the firmware.
+
+You identify it the same way, by its markings. You can also ask it electrically. The standard JEDEC "read ID" command (\`0x9F\`) returns a manufacturer byte, a memory-type byte and a capacity byte. Tools such as esptool's \`flash-id\` command send it and print the answer for you.
+
+The original ESP32 keeps its firmware in a chip like this, inside the module's metal can.`,
+      `## Three ways firmware leaves a board
+
+Now that you know what the chips are, how do the bytes come out? There are three paths.
 
 | Path | Uses | Needs |
 |---|---|---|
@@ -800,18 +814,20 @@ An 8-pin SOIC or small WSON near the processor is often **SPI NOR flash**. It is
 | **The debug port** | SWD or JTAG reads flash as ordinary memory | A probe, and debug access not disabled |
 | **The memory chip itself** | An external flash chip is read directly over SPI, in circuit or desoldered | A flash reader or clip; the processor held in reset so it does not drive the bus |
 
-All three are ordinary engineering operations with vendor support. Each has a corresponding lock.`,
+None of these is exotic. All three are ordinary engineering operations with vendor support. Each one also has a corresponding lock, and we'll come to the locks in the second half of the lesson.`,
       `## On real hardware: reading back your own board
+
+Let's take the three paths in turn, on the course's boards.
 
 ### ESP32 family: the ROM bootloader
 
-Espressif's ROM bootloader implements flash read and write over UART (and over USB on chips with the USB Serial/JTAG controller). \`esptool\` drives it. This is the same path \`idf.py flash\` uses.`,
+Espressif's ROM bootloader implements flash read and write over UART (and over USB on chips with the USB Serial/JTAG controller). \`esptool\` is the program that drives it. This isn't a special back door: it's the same path \`idf.py flash\` uses.`,
       {
         t: 'code',
         lang: 'sh',
         status: 'reviewed',
         caption:
-          'Backing up an ESP32 board you own. Spelling is that of esptool v5, as used throughout the ESP-IDF v6.1 documentation (esptool, hyphenated commands). esptool v4 and earlier: esptool.py flash_id, read_flash, image_info. Not run on a board here; check esptool --help.',
+          'Backing up an ESP32 board you own. The spelling is that of esptool v5, as used throughout the ESP-IDF v6.1 documentation (esptool, with hyphenated commands). In esptool v4 and earlier the commands were esptool.py flash_id, read_flash and image_info. These commands were not run on a board here, so check esptool --help on your installation.',
         code: String.raw`esptool --port /dev/ttyUSB0 flash-id                       # manufacturer, device, detected size
 esptool --port /dev/ttyUSB0 read-flash 0 0x400000 full.bin  # whole 4 MB chip
 esptool --port /dev/ttyUSB0 read-flash 0x8000 0x1000 ptable.bin
@@ -819,27 +835,27 @@ esptool --chip esp32 image-info full_app.bin               # header and segments
         explain: [
           {
             lines: '1',
-            md: 'Sends the JEDEC ID command to the SPI flash through the ROM loader and reports its size. Use the size it reports in the next command; 0x400000 assumes 4 MB.',
+            md: 'This sends the JEDEC ID command to the SPI flash through the ROM loader and reports the size of the chip. Use the size it reports in the next command. The 0x400000 there assumes 4 MB.',
           },
           {
             lines: '2',
-            md: 'Reads from offset 0 for the given length into a file. The offsets are flash offsets, not CPU addresses.',
+            md: 'This reads from offset 0, for the length you give, into a file. Note that the offsets are flash offsets, not CPU addresses.',
           },
           {
             lines: '3',
-            md: 'The partition table is at its default offset 0x8000 and occupies one 0x1000 sector. Its entries tell you where the bootloader, application and data partitions are.',
+            md: 'This reads the partition table on its own. It is at its default offset, 0x8000, and occupies one 0x1000 sector. Its entries tell you where the bootloader, application and data partitions are.',
           },
           {
             lines: '4',
-            md: 'Run on an application image cut out of the dump at the offset the partition table gives (0x10000 for the default factory app).',
+            md: 'You run this on an application image that you have cut out of the dump, at the offset the partition table gives (0x10000 for the default factory app).',
           },
         ],
       },
-      `Within the dump, the second-stage bootloader is at offset \`0x1000\` on the original ESP32 and \`0x0\` on ESP32-S3, C3 and C6; the partition table defaults to \`0x8000\` and the factory application to \`0x10000\`.
+      `To find your way around the dump, you need to know where things sit by default. The second-stage bootloader is at offset \`0x1000\` on the original ESP32 and at \`0x0\` on the ESP32-S3, C3 and C6. The partition table defaults to \`0x8000\` and the factory application to \`0x10000\`.
 
 ### Cortex-M parts: the debug port
 
-On an unlocked MAX78000 or MSPM0L2228 the debug port reads flash like any memory. With OpenOCD running (previous lessons):
+On an unlocked MAX78000 or MSPM0L2228 there's nothing special about flash from the debug port's point of view. It reads like any other memory. With OpenOCD running (as in the previous lessons):
 
 \`\`\`
 > reset halt
@@ -847,52 +863,80 @@ On an unlocked MAX78000 or MSPM0L2228 the debug port reads flash like any memory
 > dump_image mspm0_flash.bin    0x00000000 0x40000     # MSPM0L2228: 256 KB at 0x0000_0000
 \`\`\`
 
-TI's UniFlash is the vendor's programming tool for MSPM0, and the MSPM0 ROM bootstrap loader (BSL) is a second path, with its own configuration block in NONMAIN. The BSL talks over UART or I2C, is enabled by default, can be disabled in NONMAIN, and is always protected by a 256-bit password; it is started by the BSL-invoke pin at boot, automatically on a blank device, or from software (datasheet SLASF94A, section 8.34; TRM SLAU847F, section 1.4.3). Which read-back commands UniFlash and the BSL offer once you are past those locks is not something this project has verified: check TI's UniFlash and BSL documentation.
+The debug port isn't the only way into an MSPM0. TI's UniFlash is the vendor's programming tool for the family. There's also a second path built into the chip: the MSPM0 ROM **bootstrap loader (BSL)**, a serial bootloader with its own configuration block in **NONMAIN**, the MSPM0's configuration memory.
 
-On the eCTF boards for 2024–2026 a MITRE-provided bootloader occupies the start of flash (\`0x1000_0000\`–\`0x1000_DFFF\` on the MAX78000; \`0x0000_0000\`–\`0x0000_5FFF\` in the 2026 MSPM0 layout), and team firmware is installed through it. What that bootloader permits in each competition phase is set by that year's rules. For 2026 the rules say that attack-phase boards carry a keyed secure bootloader that loads encrypted \`.prot\` images, and that it can be removed by a UniFlash factory reset, which is irreversible. For 2025 they say the secure bootloader on attack boards "disables debug functionality". How those bootloaders protect images internally is not published.
+Here's what the documents say about the BSL. It talks over UART or I2C. It's enabled by default and can be disabled in NONMAIN. It's always protected by a 256-bit password. It's started in one of three ways: by the BSL-invoke pin at boot, automatically on a blank device, or from software (datasheet SLASF94A, section 8.34; TRM SLAU847F, section 1.4.3).
+
+Which read-back commands UniFlash and the BSL offer once you're past those locks is not something this project has verified. Check TI's UniFlash and BSL documentation.
+
+The eCTF boards add one more layer. On the boards for 2024 to 2026, a MITRE-provided bootloader occupies the start of flash, and team firmware is installed through it. On the MAX78000 it occupies \`0x1000_0000\` to \`0x1000_DFFF\`. In the 2026 MSPM0 layout it occupies \`0x0000_0000\` to \`0x0000_5FFF\`.
+
+What that bootloader permits in each competition phase is set by that year's rules. For 2026 the rules say that attack-phase boards carry a keyed secure bootloader that loads encrypted \`.prot\` images, and that it can be removed by a UniFlash factory reset, which is irreversible. For 2025 they say the secure bootloader on attack boards "disables debug functionality". How those bootloaders protect images internally is not published.
 
 ### An external SPI flash chip
 
-If the firmware is in a separate flash chip on a board you own, a flash programmer with a test clip can read it in place, provided the processor is held in reset so two masters do not fight over the bus and the clip's supply does not back-power the board. The open-source \`flashrom\` tool supports many such programmers. This path bypasses the processor entirely, which is its significance for security: nothing the firmware does can prevent it.`,
+The third path goes around the processor. If the firmware is in a separate flash chip on a board you own, a flash programmer with a test clip can read the chip in place. The open-source \`flashrom\` tool supports many such programmers.
+
+Two conditions have to hold. The processor must be held in reset, so that two masters don't fight over the bus. And the clip's supply must not back-power the board.
+
+Because this path bypasses the processor entirely, nothing the firmware does can prevent it. That's why it matters so much for security.`,
       `## Worked example: orienting yourself in a dump
 
-Given: \`full.bin\`, read from an ESP32 development board you own. Before any disassembly:
+You have \`full.bin\`, read from an ESP32 development board you own. It's 4 MB of bytes with no labels. Before you disassemble anything, let's work out what's where, one check at a time. Each check uses something you already know about the layout.
 
-1. **Size check.** 4,194,304 bytes = 4 MB: matches \`flash_id\`.
-2. **Bootloader.** Offset \`0x1000\` should begin with \`E9\`, the image magic.
-3. **Partition table.** Read \`0x8000\`–\`0x8FFF\`. ESP-IDF's \`gen_esp32part.py\` converts the binary table back to readable CSV. Suppose it lists \`nvs\` at \`0x9000\`, \`phy_init\` at \`0xF000\` and \`factory\` at \`0x10000\`, size 1 MB.
-4. **Application.** Offset \`0x10000\` should again begin with \`E9\`. Suppose the first eight bytes there are \`E9 06 02 10 14 12 08 40\`. By the header layout from the file-formats lesson: magic, 6 segments, flash mode code 2, and an entry address stored little-endian in bytes 4–7. \`image-info\` on that region lists the segments and their load addresses, which is everything a disassembler needs.
-5. **Strings.** \`strings -n 8 full.bin | less\`: project name, ESP-IDF version, compile date, log format strings, URLs, and anything the developers left in.
-6. **NVS.** The \`nvs\` partition holds key-value settings. On a device that has been used, that can include Wi-Fi credentials in plain form unless NVS encryption is enabled. This is why a second-hand IoT device is a privacy problem as well as a security one.
+1. **Size check.** The file is 4,194,304 bytes = 4 MB. That matches what \`flash_id\` reported, so the read covered the whole chip.
+2. **Bootloader.** Offset \`0x1000\` should begin with \`E9\`, the image magic, because that's where the second-stage bootloader sits on the original ESP32.
+3. **Partition table.** Read \`0x8000\` to \`0x8FFF\`. ESP-IDF's \`gen_esp32part.py\` converts the binary table back to readable CSV. Suppose it lists \`nvs\` at \`0x9000\`, \`phy_init\` at \`0xF000\` and \`factory\` at \`0x10000\`, size 1 MB.
+4. **Application.** The table says the app is at \`0x10000\`, so that offset should again begin with \`E9\`. Suppose the first eight bytes there are \`E9 06 02 10 14 12 08 40\`. Read them with the header layout from the file-formats lesson: magic, 6 segments, flash mode code 2, and an entry address stored little-endian in bytes 4 to 7. Running \`image-info\` on that region lists the segments and their load addresses, which is everything a disassembler needs.
+5. **Strings.** Run \`strings -n 8 full.bin | less\`. You'll find the project name, the ESP-IDF version, the compile date, log format strings, URLs, and anything else the developers left in.
+6. **NVS.** The \`nvs\` partition holds key-value settings. On a device that has been used, that can include Wi-Fi credentials in plain form, unless NVS encryption is enabled. This is why a second-hand IoT device is a privacy problem as well as a security one.
 
-If the dump from offset \`0x1000\` onward looks like uniform noise with no \`E9\`, no strings and no structure, flash encryption is enabled, and you are looking at ciphertext. That is the defence working.`,
+What if none of this works? If the dump from offset \`0x1000\` onward looks like uniform noise, with no \`E9\`, no strings and no structure, then flash encryption is enabled and you're looking at ciphertext. That's the defence working.`,
       {
         t: 'predict',
         q: 'A product enables flash encryption on an ESP32 but leaves the UART ROM bootloader fully functional. An attacker reads the whole flash with esptool. What do they get?',
         choices: [
           {
             t: 'The plaintext firmware, because the ROM bootloader decrypts on read',
-            why: "The serial read command returns the raw contents of the flash chip. Decryption happens in the path the CPU uses to execute and map flash, not in the download protocol's raw read.",
+            why: `The serial read command returns the raw contents of the flash chip. Decryption happens in the path the CPU uses to execute and map flash. The download protocol's raw read doesn't go through that path.`,
           },
           {
             t: 'Ciphertext: the bytes stored in the flash chip, which are all encrypted',
             ok: true,
-            why: 'A raw flash read, by the ROM loader or by a clip on the chip, returns what is physically stored. Without the key in eFuse, which software cannot read out, it is not useful.',
+            why: `A raw flash read returns what is physically stored, whether the ROM loader does it or a clip on the chip does. The key is in eFuse, where software can't read it out, and without the key those bytes aren't useful.`,
           },
           {
             t: 'Nothing: the read command fails',
-            why: 'Whether the command is available depends on the download-mode configuration. Encryption alone does not disable it; it changes what the bytes mean.',
+            why: `Whether the command is available depends on the download-mode configuration. Encryption on its own doesn't disable it. It changes what the bytes mean.`,
           },
         ],
-        reveal: `Flash encryption protects **confidentiality of the stored bytes**. It does not by itself stop someone writing to flash or running their own code, which is what secure boot is for, and it does not close the download mode, which has its own eFuse settings (see "secure download mode" and the UART download-mode eFuses in the ESP-IDF security guide). The ESP-IDF documentation describes a development mode and a release mode for flash encryption; only the release configuration is meant for products. Note also that Espressif has published advisories about fault-injection attacks on every revision of the original ESP32: CVE-2019-15894 and CVE-2019-17391 on the earlier silicon, and AR2023-005 (electromagnetic fault injection, no mitigation) on revisions v3.0 and v3.1. A newer revision closed the two 2019 attacks; it did not make the chip immune to fault injection. The defence is strong but not absolute.`,
+        reveal: `Be precise about what flash encryption gives you. It protects the **confidentiality of the stored bytes**, and that's all.
+
+It doesn't by itself stop someone writing to flash or running their own code. That's what secure boot is for. It also doesn't close the download mode, which has its own eFuse settings (see "secure download mode" and the UART download-mode eFuses in the ESP-IDF security guide).
+
+The ESP-IDF documentation describes a development mode and a release mode for flash encryption. Only the release configuration is meant for products.
+
+One more caution. Espressif has published advisories about fault-injection attacks on every revision of the original ESP32: CVE-2019-15894 and CVE-2019-17391 on the earlier silicon, and AR2023-005 (electromagnetic fault injection, no mitigation) on revisions v3.0 and v3.1. A newer revision closed the two 2019 attacks. It did not make the chip immune to fault injection.
+
+So the defence is strong, but it isn't absolute.`,
       },
       {
         t: 'callout',
         kind: 'mistake',
         title: 'Testing the lock only with the tool you normally use',
-        md: `Enabling readout protection and confirming that the IDE can no longer read the chip closes one path out of three. Test every path on a production-configured unit: the debug port with the vendor tool *and* with OpenOCD, the ROM or serial bootloader's read command, and any external memory with a reader. Also test what the lock does to *you*: can you still update the device, and what happens on a mass erase?`,
+        md: `Say you enable readout protection and then confirm that your IDE can no longer read the chip. You've closed one path out of three.
+
+Test every path, on a unit configured the way production units will be:
+
+- the debug port, with the vendor tool *and* with OpenOCD;
+- the ROM or serial bootloader's read command;
+- any external memory, with a reader.
+
+Also test what the lock does to *you*. Can you still update the device? What happens on a mass erase?`,
       },
       `## The designer's side: closing each path
+
+Now turn round and look at the same three paths as the person who has to protect the product. Each path has its own lock, and the table adds two rows that aren't paths at all: what a factory reset does, and what you plan for when the locks fail.
 
 | Path | Lock | Platform notes |
 |---|---|---|

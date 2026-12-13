@@ -5036,59 +5036,61 @@ Nothing in this course's material was itself run on hardware, so your records ar
     {
       symptom: 'Each peripheral works alone but they fail together',
       cause:
-        'A shared bus or shared pin without a single owner; or two drivers configuring the same peripheral instance',
+        'A shared bus or a shared pin has no single owner, or two drivers are configuring the same peripheral instance.',
       fix: 'Go back to the ownership table. Capture the bus during a failure and look for interleaved transactions.',
     },
     {
       symptom: 'Board no longer boots or flashes once everything is wired',
-      cause: 'A load or pull resistor on a strapping pin, or something connected to GPIO6–11',
-      fix: 'Disconnect peripherals one by one until it boots; re-check the pin budget against the strapping pin list.',
+      cause: "There's a load or a pull resistor on a strapping pin, or something is connected to GPIO6 to 11.",
+      fix: 'Disconnect the peripherals one by one until it boots. Then re-check the pin budget against the list of strapping pins.',
     },
     {
       symptom: 'Resets when the buzzer sounds or Wi-Fi transmits',
       cause:
-        'Supply droop: load powered through a GPIO or from a rail that cannot supply the peak; no bulk capacitance',
-      fix: 'Redo the power budget with peak currents; drive the load through a transistor from the 5 V rail; add capacitance near the load.',
+        "The supply is drooping. The load is powered through a GPIO or from a rail that can't supply the peak, and there's no bulk capacitance.",
+      fix: 'Redo the power budget with peak currents. Drive the load through a transistor from the 5 V rail, and add capacitance near the load.',
     },
     {
       symptom: 'I2C scan finds nothing',
-      cause: 'Missing pull-ups, SDA and SCL swapped, device unpowered, or wrong pins in the bus configuration',
-      fix: 'Measure SDA and SCL idle: both must sit at 3.3 V. Capture the scan: every address should at least be clocked out.',
+      cause:
+        'The pull-ups are missing, SDA and SCL are swapped, the device has no power, or the bus configuration names the wrong pins.',
+      fix: 'Measure SDA and SCL when the bus is idle. Both must sit at 3.3 V. Then capture the scan: every address should at least be clocked out.',
     },
     {
       symptom: 'Display shows garbage or half a screen',
-      cause: 'Wrong controller or resolution assumed, wrong address, or transfers interrupted by another bus user',
-      fix: 'Confirm the controller from the module documentation; send one known pattern; check bus ownership.',
+      cause:
+        'The code assumes the wrong controller or resolution, the address is wrong, or another bus user is interrupting the transfers.',
+      fix: 'Confirm the controller from the module documentation, send one known pattern, and check who owns the bus.',
     },
     {
       symptom: 'Alarm flickers on and off near the threshold',
-      cause: 'No hysteresis, or hysteresis smaller than the sensor noise',
-      fix: 'Log raw readings to see the noise amplitude; set the margin above it or filter the readings first.',
+      cause: "There's no hysteresis, or the hysteresis is smaller than the sensor noise.",
+      fix: 'Log the raw readings to see how large the noise is. Then set the margin above it, or filter the readings first.',
     },
     {
       symptom: 'Everything stalls for seconds when the network is down',
-      cause: 'A blocking network call in a task that also does local work',
-      fix: 'Move all network I/O to its own low-priority task fed by an overwrite queue.',
+      cause: 'A task that also does local work is making a blocking network call.',
+      fix: 'Move all network I/O to its own low-priority task, fed by an overwrite queue.',
     },
     {
       symptom: 'Settings revert to defaults after every update',
-      cause: 'The settings structure changed size or layout and the stored blob fails validation',
-      fix: 'Add a layout version and a migration path; test updates on top of old stored settings.',
+      cause: 'The settings structure changed size or layout, so the stored blob fails validation.',
+      fix: 'Add a layout version and a migration path, and test updates on top of old stored settings.',
     },
     {
       symptom: 'Device works for hours, then resets or hangs',
-      cause: 'Stack exhaustion on a rare path, a slow heap leak, or a deadlock',
-      fix: 'Log stack marks and free heap periodically; subscribe tasks to the watchdog; read the reset reason at start-up.',
+      cause: 'The stack runs out on a rare path, the heap leaks slowly, or there is a deadlock.',
+      fix: 'Log the stack marks and free heap periodically, subscribe the tasks to the watchdog, and read the reset reason at start-up.',
     },
   ],
-  challenge: `Take your device from "works on the bench" to something you would leave running unattended for a month, and then hand it to someone else to attack.
+  challenge: `Take your device from "works on the bench" to something you would leave running unattended for a month. Then hand it to someone else to attack.
 
 - **Update path.** Add over-the-air update using ESP-IDF's OTA support with two application partitions. State what verifies an image before it is run, and what happens if power fails half-way through an update. Test both.
-- **Recovery.** Read the reset reason at start-up and count unexpected resets in NVS. Decide what the device does after three watchdog resets in a row.
-- **Hardening review.** Go through the security requirements with a second person playing the attacker, with physical access to a unit you own: what can they read over the serial port, from the flash, from the network? Which ESP-IDF features (secure boot, flash encryption, NVS encryption) would change the answer, and which of those are irreversible once enabled? Do **not** enable eFuse-based features on a board you are not prepared to dedicate to that purpose; write the plan instead.
-- **Soak test.** Run for at least 24 hours with periodic access-point outages. Report uptime, reset count, minimum stack margins, heap trend, and reports sent versus expected.
+- **Recovery.** Read the reset reason at start-up, and count unexpected resets in NVS. Decide what the device does after three watchdog resets in a row.
+- **Hardening review.** Go through the security requirements with a second person playing the attacker, with physical access to a unit you own. What can they read over the serial port, from the flash, from the network? Which ESP-IDF features (secure boot, flash encryption, NVS encryption) would change the answer, and which of those are irreversible once enabled? Do **not** enable eFuse-based features on a board you are not prepared to dedicate to that purpose. Write the plan instead.
+- **Soak test.** Run for at least 24 hours with periodic access-point outages. Report the uptime, the reset count, the minimum stack margins, the heap trend, and reports sent versus expected.
 
-No solution is given. The deliverable is the updated design document, the soak-test log, and a one-page list of what an attacker with the device in hand can still do.`,
+There's no solution given for this one. What you hand in is the updated design document, the soak-test log, and a one-page list of what an attacker with the device in hand can still do.`,
   requirements: {
     functional: [
       "**F1.** The device measures the chosen quantity at least once per second and discards any reading outside the sensor's specified range.",
@@ -5116,55 +5118,55 @@ No solution is given. The deliverable is the updated design document, the soak-t
       criterion: 'Requirements',
       points: 10,
       evidence:
-        'Numbered, testable functional and security requirements, each with a named test; fault conditions included.',
+        'Your functional and security requirements are numbered and testable, and each one has a named test. Fault conditions are included.',
     },
     {
       criterion: 'Block diagram and part selection',
       points: 10,
       evidence:
-        'Every part and interface shown with voltages; datasheet references for supply range, interface, address and current.',
+        'The diagram shows every part and every interface, with voltages. You give datasheet references for supply range, interface, address and current.',
     },
     {
       criterion: 'Pin budget',
       points: 10,
       evidence:
-        'Completed table; each pin checked against strapping, flash, input-only and ADC2 restrictions; I2C address map without conflicts.',
+        'The table is complete, and each pin has been checked against the strapping, flash, input-only and ADC2 restrictions. The I2C address map has no conflicts.',
     },
     {
       criterion: 'Power budget',
       points: 10,
       evidence:
-        'Typical and peak currents from datasheets with sections cited; comparison with regulator and USB limits; one measured value compared with the estimate.',
+        'Typical and peak currents come from datasheets, with the sections cited. You compare the totals with the regulator and USB limits, and you compare one measured value with your estimate.',
     },
     {
       criterion: 'Task architecture',
       points: 15,
       evidence:
-        'Task and queue diagram; ownership table with one owner per resource; task table with priorities justified by deadlines; measured stack margins.',
+        'You provide a task and queue diagram, an ownership table with one owner per resource, and a task table whose priorities are justified by deadlines. Stack margins are measured.',
     },
     {
       criterion: 'State machine and host tests',
       points: 15,
       evidence:
-        'State diagram and complete state/event table; pure-C implementation; PC tests covering every transition, hysteresis and the fault paths, all passing.',
+        'You provide a state diagram and a complete state/event table. The implementation is pure C. The PC tests cover every transition, the hysteresis and the fault paths, and they all pass.',
     },
     {
       criterion: 'Implementation quality',
       points: 10,
       evidence:
-        'No blocking I/O in the controller or in event handlers; return codes checked; no shared state without a stated rule; builds without warnings.',
+        "There's no blocking I/O in the controller or in event handlers. Return codes are checked. No state is shared without a stated rule. The project builds without warnings.",
     },
     {
       criterion: 'Test plan and results',
       points: 10,
       evidence:
-        'Executed plan with evidence per test, including network-down, sensor-missing and corrupt-settings cases; failures recorded honestly.',
+        'The plan has been run, with evidence for each test. It includes the network-down, sensor-missing and corrupt-settings cases. Failures are recorded honestly.',
     },
     {
       criterion: 'Security',
       points: 10,
       evidence:
-        'Threat model; S1 to S6 each demonstrated or explicitly marked as not met with the reason; bad-certificate test result.',
+        'You provide a threat model. Each of S1 to S6 is either demonstrated or explicitly marked as not met, with the reason. The result of the bad-certificate test is included.',
     },
   ],
   quiz: [
@@ -5175,15 +5177,15 @@ No solution is given. The deliverable is the updated design document, the soak-t
         {
           t: 'One mutex taken around every complete transaction, or a single bus-owner task with a queue',
           ok: true,
-          why: 'Both give the bus one owner at a time for the whole of a logical transaction, so transfers cannot interleave.',
+          why: "Both arrangements give the bus one owner at a time for the whole of a logical transaction, so transfers can't interleave.",
         },
         {
           t: 'Give the sensor task a higher priority so that its transfers always finish first',
-          why: 'Higher priority is precisely what lets it interrupt the display task in the middle of a transfer. Priority orders tasks; it does not make a sequence of bus operations indivisible.',
+          why: "A higher priority is exactly what lets it interrupt the display task in the middle of a transfer. Priority puts tasks in order. It doesn't make a sequence of bus operations indivisible.",
         },
         {
           t: "Nothing special: the I2C addresses already keep the two devices' traffic apart",
-          why: "Addresses select which device listens. They do not stop one controller-side task from starting a new transaction inside another task's unfinished one.",
+          why: "An address selects which device listens. It doesn't stop one task on the controller side from starting a new transaction inside another task's unfinished one.",
         },
       ],
     },
@@ -5194,19 +5196,19 @@ No solution is given. The deliverable is the updated design document, the soak-t
         {
           t: 'An analog sensor on GPIO34',
           ok: true,
-          why: 'GPIO34 is an ADC1 input, which is unaffected by Wi-Fi, and an analog sensor needs only an input, which is all GPIO34 can be.',
+          why: "GPIO34 is an ADC1 input, and Wi-Fi doesn't affect ADC1. An analog sensor needs only an input, which is all GPIO34 can be.",
         },
         {
           t: 'An analog sensor on GPIO27',
-          why: 'GPIO27 is on ADC2, which the Wi-Fi driver uses; conversions there are not available while Wi-Fi is in use.',
+          why: "GPIO27 is on ADC2, and the Wi-Fi driver uses ADC2. Conversions there aren't available while Wi-Fi is in use.",
         },
         {
           t: 'An LED on GPIO35',
-          why: 'GPIO34 to GPIO39 are input-only. The pin has no output driver to light an LED.',
+          why: 'GPIO34 to GPIO39 are input-only. The pin has no output driver, so it has nothing to light an LED with.',
         },
         {
           t: 'A push button to ground on GPIO0',
-          why: 'GPIO0 is sampled at reset to choose the boot mode. A button holding it low during reset stops the application from starting.',
+          why: 'The chip samples GPIO0 at reset to choose the boot mode. If a button holds it low during reset, the application does not start.',
         },
       ],
     },
@@ -5217,15 +5219,15 @@ No solution is given. The deliverable is the updated design document, the soak-t
         {
           t: "Once on, it stays on until a reading falls below 29.0 °C, out of the noise's reach",
           ok: true,
-          why: 'Noise of ±0.3 °C takes a 30.0 °C value no lower than 29.7 °C. Two separate trip points mean the noise would have to span the gap between them to cause repeated transitions.',
+          why: 'Noise of ±0.3 °C takes a 30.0 °C value no lower than 29.7 °C. With two separate trip points, the noise would have to span the whole gap between them to cause repeated transitions.',
         },
         {
           t: 'Because hysteresis averages the last few readings, which cancels the ±0.3 °C noise',
-          why: 'No averaging takes place. The readings are compared as they are, but against two different levels depending on the current state.',
+          why: 'No averaging takes place. Each reading is compared as it is. What changes is the level it is compared against, which depends on the current state.',
         },
         {
           t: 'Because the alarm is evaluated only once per minute, so brief noise is never seen',
-          why: 'It is evaluated on every sample. What prevents chatter is the gap between the on and off levels.',
+          why: 'The alarm is evaluated on every sample. What prevents chatter is the gap between the on level and the off level.',
         },
       ],
     },
@@ -5236,15 +5238,15 @@ No solution is given. The deliverable is the updated design document, the soak-t
         {
           t: 'It can block for seconds when the network is down, stalling sensor and button events',
           ok: true,
-          why: 'The task that owns the alarm behaviour must have a response time that does not depend on anything outside the device.',
+          why: "The task that owns the alarm behaviour must have a response time that doesn't depend on anything outside the device.",
         },
         {
           t: 'HTTP client functions may only be called from the main task that started Wi-Fi',
-          why: 'They can be called from any task with enough stack. The issue is what the calling task fails to do while it waits.',
+          why: 'You can call them from any task that has enough stack. The issue is what the calling task fails to do while it waits.',
         },
         {
           t: 'The HTTP code would add too much flash to the task that holds the state machine',
-          why: 'The HTTP code takes the same flash whichever task calls it. The concern is time, not size.',
+          why: 'The HTTP code takes up the same flash whichever task calls it. The concern here is time, and size has nothing to do with it.',
         },
       ],
     },
@@ -5255,15 +5257,15 @@ No solution is given. The deliverable is the updated design document, the soak-t
         {
           t: 'Stored data can be blank, half-written, from an older layout, or tampered with',
           ok: true,
-          why: "Storage is an input like any other, and unvalidated values would drive the device's behaviour. Validation protects against accidents and against tampering with the same few lines.",
+          why: "Storage is an input like any other, and unvalidated values would drive the device's behaviour. The same few lines of validation protect against accidents and against tampering.",
         },
         {
           t: 'NVS returns random data on every read unless the values are validated first',
-          why: 'NVS returns what was stored. The danger is that what was stored may not be what the current firmware expects.',
+          why: "NVS returns what was stored. The danger is that what was stored may not be what the current firmware expects.",
         },
         {
           t: 'Validation is needed only if NVS encryption is enabled, to detect a wrong key',
-          why: 'Encryption hides contents from a reader; it does not make an old layout or an out-of-range value meaningful to new firmware.',
+          why: "Encryption hides the contents from a reader. It doesn't make an old layout or an out-of-range value meaningful to new firmware.",
         },
       ],
     },
@@ -5274,15 +5276,15 @@ No solution is given. The deliverable is the updated design document, the soak-t
         {
           t: 'It proves tasks, queues and state machine with controlled input before hardware is added',
           ok: true,
-          why: 'Later faults can then be attributed to the newly added hardware. Integrating one unknown at a time keeps the search space for any fault small, and the fake can produce cases the real sensor cannot produce on demand.',
+          why: "When a fault appears later, you can then put it down to the hardware you just added. Integrating one unknown at a time keeps the search for any fault small. The fake can also produce cases the real sensor can't produce on demand.",
         },
         {
           t: 'Real sensors must warm up for several hours before their readings can be trusted at all',
-          why: 'Some sensors do need settling time, but that is not why a fake is used. The reason is control over the input and isolation of faults.',
+          why: "Some sensors do need settling time, but that isn't why you use a fake. The reason is that a fake gives you control over the input and lets you isolate faults.",
         },
         {
           t: 'The ESP32 cannot run I2C and FreeRTOS tasks together until the logic has been tested',
-          why: 'There is no such restriction. The order is an engineering choice to make faults easy to locate.',
+          why: "There's no such restriction. The order is an engineering choice, made so that faults are easy to locate.",
         },
       ],
     },
@@ -5386,79 +5388,80 @@ const troubleshooting: TroubleshootingEntry[] = [
     symptom: 'SPI peripheral gives no sign of life although the function calls return ESP_OK',
     area: 'SPI',
     causes:
-      'SPI has no acknowledgement, so the driver cannot detect a missing or miswired device. Typical causes are a wrong CS pin, the peripheral unpowered, or MOSI and MISO swapped.',
-    fix: "Capture CS, SCLK and MOSI at the peripheral's own pins. Read a register with a known value, such as an ID, to prove both directions.",
+      "SPI has no acknowledgement, so the driver can't tell when a device is missing or miswired. The usual causes are a wrong CS pin, a peripheral with no power, or MOSI and MISO swapped.",
+    fix: "Capture CS, SCLK and MOSI at the peripheral's own pins. Then read a register with a known value, such as an ID, to prove that both directions work.",
   },
   {
     symptom: 'SPI data is shifted by one bit or correct only some of the time',
     area: 'SPI',
     causes:
-      'Mode mismatch: the controller changes data on the edge the peripheral samples on. Less often, ringing on a long clock wire produces extra edges.',
-    fix: 'Derive CPOL and CPHA from the datasheet timing diagram and confirm on a capture that data is stable across every sampling edge.',
+      "The mode doesn't match: the controller is changing the data on the same edge the peripheral samples on. Less often, ringing on a long clock wire produces extra edges.",
+    fix: 'Work out CPOL and CPHA from the timing diagram in the datasheet. Then confirm on a capture that the data is stable across every sampling edge.',
   },
   {
     symptom: 'UART link between two boards receives nothing',
     area: 'UART',
     causes:
-      "TX connected to TX, wrong pins passed to `uart_set_pin`, or the link placed on pins used by the module's flash.",
-    fix: "Loopback-test each board alone, then probe each RX pin for the other board's traffic.",
+      "TX is connected to TX, the wrong pins were passed to `uart_set_pin`, or the link has been placed on pins used by the module's flash.",
+    fix: "Run a loopback test on each board alone. Then probe each RX pin and look for the other board's traffic.",
   },
   {
     symptom: 'UART link works on the bench and fails when the boards have separate supplies',
     area: 'UART',
-    causes: 'No common ground. Shared USB power had been providing the reference.',
-    fix: 'Connect ground between the boards alongside the data wires.',
+    causes: "There's no common ground. On the bench, the shared USB power had been providing the reference.",
+    fix: 'Connect ground between the boards, alongside the data wires.',
   },
   {
     symptom: 'Receiver gets out of step and misreads every following message',
     area: 'Protocols',
     causes:
-      'Raw bytes with no framing, or a parser with no timeout that waits for ever for the rest of a truncated frame.',
-    fix: 'Frame messages with a start marker, length and CRC; abandon a partial frame after a period of silence.',
+      'The link carries raw bytes with no framing, or the parser has no timeout and waits for ever for the rest of a truncated frame.',
+    fix: 'Frame the messages with a start marker, a length and a CRC. Abandon a partial frame after a period of silence.',
   },
   {
     symptom: 'Device never rejoins Wi-Fi after the access point restarts',
     area: 'Wi-Fi',
     causes:
-      'The disconnected event is not handled, the handler blocks the event loop, or a retry timer is not re-armed.',
-    fix: 'Handle `WIFI_EVENT_STA_DISCONNECTED` by scheduling `esp_wifi_connect()` with backoff from a timer; test with a deliberate outage.',
+      "The disconnected event isn't handled, the handler blocks the event loop, or a retry timer isn't re-armed.",
+    fix: 'Handle `WIFI_EVENT_STA_DISCONNECTED` by scheduling `esp_wifi_connect()` with backoff from a timer. Then test it with a deliberate outage.',
   },
   {
     symptom: 'Brownout reset when Wi-Fi starts or transmits',
     area: 'Power',
-    causes: 'The supply or cable cannot deliver the transmit current peaks.',
-    fix: 'Use a short cable and a capable port or supply; add bulk capacitance near the module; check the peak current in the module datasheet.',
+    causes: "The supply or the cable can't deliver the current peaks that transmitting needs.",
+    fix: 'Use a short cable and a port or supply that can deliver the current. Add bulk capacitance near the module, and check the peak current in the module datasheet.',
   },
   {
     symptom: 'HTTPS request fails until certificate checking is disabled',
     area: 'Wi-Fi',
     causes:
-      "The server's root certificate is not trusted by the firmware, the URL host name does not match the certificate, or dates are checked without a valid clock.",
-    fix: 'Embed the correct root or use the certificate bundle, fix the host name, set the time. Leave verification on.',
+      "The firmware doesn't trust the server's root certificate, the host name in the URL doesn't match the certificate, or dates are being checked without a valid clock.",
+    fix: 'Embed the correct root or use the certificate bundle, fix the host name, and set the time. Leave verification on.',
   },
   {
     symptom: 'Random crashes far from recently changed code',
     area: 'RTOS',
-    causes: 'A task stack overflow overwriting neighbouring memory, or a task-level kernel call made from an ISR.',
-    fix: 'Enable stack overflow checking, log high-water marks, and audit ISRs for calls without `FromISR`.',
+    causes:
+      'A task has overflowed its stack and is overwriting neighbouring memory, or a task-level kernel call is being made from an ISR.',
+    fix: 'Enable stack overflow checking, log the high-water marks, and audit your ISRs for calls without `FromISR`.',
   },
   {
     symptom: 'Task watchdog fires and names the idle task',
     area: 'RTOS',
-    causes: 'A higher-priority task runs without ever blocking.',
-    fix: 'Make the task wait on a queue, semaphore or delay instead of polling in a loop.',
+    causes: 'A higher-priority task is running without ever blocking, so the idle task never gets the CPU.',
+    fix: 'Make the task wait on a queue, a semaphore or a delay, so that it stops polling in a loop.',
   },
   {
     symptom: 'System freezes and the watchdog names two tasks',
     area: 'RTOS',
-    causes: 'Deadlock from two mutexes taken in opposite orders.',
-    fix: 'Adopt one lock order everywhere, or give each resource an owner task so that no task holds two locks.',
+    causes: "It's a deadlock: two tasks have taken two mutexes in opposite orders.",
+    fix: 'Adopt one lock order everywhere, or give each resource an owner task so that no task ever holds two locks.',
   },
   {
     symptom: 'Alarm or user interface lags whenever the network is slow',
     area: 'Architecture',
-    causes: 'Blocking network I/O performed in the task that also handles local events.',
-    fix: 'Move network work to its own task and pass it copies of the data through a queue.',
+    causes: 'The task that handles local events is also doing blocking network I/O.',
+    fix: 'Move the network work to its own task, and pass it copies of the data through a queue.',
   },
 ];
 

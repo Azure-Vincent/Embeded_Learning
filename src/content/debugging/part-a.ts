@@ -605,65 +605,75 @@ After the change, repeat the same capture. The trigger should no longer fire.`,
     id: 'dbg-logic-analyser',
     title: 'Logic analysers and protocol decoding',
     minutes: 40,
-    summary: 'Channels, sample rate against bit rate, thresholds, triggers and decoders with sigrok and PulseView.',
+    summary: `How to choose channels, sample rate, threshold and trigger for a capture, and how to decode it with sigrok and PulseView.`,
     skills: ['dbg-la-capture'],
     blocks: [
       `## What a logic analyser is for
 
-A **logic analyser** records many digital signals at once as ones and zeros and decodes the protocols they carry. It gives up all information about voltage in exchange for many channels, long captures and automatic decoding.
+The scope answered "is the voltage right?". The other question you'll keep asking is "are the bits right?", and for that you want a different instrument. A **logic analyser** records many digital signals at once as ones and zeros, and decodes the protocols they carry. It gives up all information about voltage, and in exchange you get many channels, long captures and automatic decoding.
 
-It is the instrument for faults in bus traffic. For example, a microcontroller talks to a flash chip over SPI and to a sensor over I2C, and once in a few hundred transactions the sensor value is nonsense. Finding the bad transaction means seeing chip select, clock, both data lines, SDA and SCL at the same moment, for long enough to catch it, with the bytes decoded. That is six channels and several seconds. A scope has two or four channels and decodes awkwardly.`,
-      `## Theory
+It's the instrument for faults in bus traffic. Here's an example. A microcontroller talks to a flash chip over SPI and to a sensor over I2C, and once in a few hundred transactions the sensor value is nonsense.
+
+To find the bad transaction, you need to see chip select, clock, both data lines, SDA and SCL at the same moment, for long enough to catch it, with the bytes decoded. That's six channels and several seconds. A scope has two or four channels and decodes awkwardly.`,
+      `## How a logic analyser works, and how to set one up
 
 ### What it records
 
-Each channel has a comparator. At every sample instant it records one bit: is the input above the **threshold** or below it? Everything else about the signal is discarded. A 3.3 V square wave, a 5 V square wave and a horribly ringing edge all become the same row of ones and zeros.
+Each channel has a **comparator**, a circuit that compares its input with a fixed reference voltage called the **threshold**. At every sample instant it records one bit: is the input above the threshold or below it? Everything else about the signal is thrown away. A 3.3 V square wave, a 5 V square wave and a horribly ringing edge all become the same row of ones and zeros.
 
-That is the instrument's strength and its blind spot. In the capture every edge is drawn perfectly vertical, because the instrument has no way to draw anything else.
+That's both the instrument's strength and its blind spot. In the capture every edge is drawn perfectly vertical, because the instrument has no way to draw anything else. A vertical edge on the screen tells you nothing about the real edge.
 
 ### Sample rate against bit rate
 
-A logic analyser samples on its own clock, unrelated to your signal. An edge is therefore recorded up to one sample period late. To place edges well enough to decode:
+A logic analyser samples on its own clock, which has nothing to do with your signal. So an edge that happens between two samples only shows up at the next one, and it's recorded up to one sample period late. To place edges well enough to decode, you need enough samples that this error is small compared with a bit:
 
-- **Asynchronous signals (UART)**: at least **4 samples per bit**, and 8–10 is comfortable. At 115200 baud a bit lasts 8.68 µs, so 1 MS/s gives 8.7 samples per bit.
+- **Asynchronous signals (UART)**: at least **4 samples per bit**, and 8 to 10 is comfortable. At 115200 baud a bit lasts 8.68 µs, so 1 MS/s gives 8.7 samples per bit.
 - **Clocked buses (SPI, I2C)**: at least **4 times the clock frequency**, so that both halves of the clock are seen and data is sampled near the right edge. An 8 MHz SPI bus needs 32 MS/s or more.
 
-If the sample rate is too low, the decoder still produces output. It produces *wrong* bytes and framing errors, which look exactly like a firmware bug.
+What happens if the sample rate is too low? The decoder still produces output. It produces *wrong* bytes and framing errors, which look exactly like a firmware bug.
 
 ### How long you can capture
 
-Inexpensive analysers stream samples to the computer over USB, so capture length is limited by the PC's memory and the USB link, and the maximum rate falls as you enable more channels. Analysers with on-board memory capture faster but for a fixed depth. Either way: \`capture time = samples / sample rate\`. Lowering the rate to the minimum that decodes reliably is how you get a long capture.
+Inexpensive analysers stream their samples to the computer over USB. Capture length is then limited by the PC's memory and the USB link, and the maximum rate falls as you enable more channels. Analysers with on-board memory capture faster, but only for a fixed depth.
+
+Either way, \`capture time = samples / sample rate\`. So the way to get a long capture is to lower the rate to the minimum that still decodes reliably.
 
 ### Thresholds
 
-Many low-cost analysers have a fixed threshold somewhere around 1.4–1.5 V with 5 V-tolerant inputs. That reads 3.3 V and 5 V logic correctly. It is marginal or wrong for 1.8 V logic, where a "high" is only 1.8 V and noise margins shrink, and useless for 1.2 V. For low-voltage buses you need an analyser with an adjustable threshold. Check your analyser's documentation for its threshold and maximum input voltage before connecting it.
+Many low-cost analysers have a fixed threshold somewhere around 1.4 to 1.5 V, with 5 V-tolerant inputs. That reads 3.3 V and 5 V logic correctly.
+
+It's marginal or wrong for 1.8 V logic, where a "high" is only 1.8 V and the noise margins shrink, and it's useless for 1.2 V. For low-voltage buses you need an analyser with an adjustable threshold. Check your analyser's documentation for its threshold and maximum input voltage before you connect it.
 
 ### Triggers and pre-trigger
 
-A trigger marks the interesting instant: a falling edge on chip select, a pattern across several lines, or (in software) a decoded value. A **pre-trigger** buffer keeps the samples before it. For a rare fault, a simple and robust approach is to have the firmware raise a spare GPIO when it detects the bad value and trigger on that pin.
+As on a scope, a trigger marks the interesting instant. It can be a falling edge on chip select, a pattern across several lines, or (in software) a decoded value. A **pre-trigger** buffer keeps the samples from before the trigger, so you can see what led up to it.
+
+For a rare fault there's a simple and robust approach: have the firmware raise a spare GPIO when it detects the bad value, and trigger on that pin.
 
 ### Protocol decoders
 
-A decoder turns edges into meaning. You tell it which channel is which and the parameters the wires do not carry: baud rate, parity and bit order for UART; clock polarity and phase for SPI; nothing for I2C, which is self-describing. Decoders can be **stacked**: an I2C decoder feeds an EEPROM decoder, an SPI decoder feeds a flash-command decoder.`,
+A **decoder** is software that turns edges into meaning. You tell it which channel is which, and you give it the parameters the wires don't carry. For UART that's baud rate, parity and bit order. For SPI it's clock polarity and phase. For I2C it's nothing, because I2C is self-describing.
+
+Decoders can be **stacked**, with one feeding the next: an I2C decoder feeds an EEPROM decoder, or an SPI decoder feeds a flash-command decoder.`,
       `## On real hardware: sigrok and PulseView
 
-**sigrok** is an open-source signal-analysis suite. **PulseView** is its graphical front end and **sigrok-cli** its command line. It supports many analysers, including the common 8-channel, 24 MS/s USB devices built on the Cypress FX2 chip, through the open \`fx2lafw\` firmware.
+**sigrok** is an open-source signal-analysis suite. **PulseView** is its graphical front end and **sigrok-cli** is its command line. It supports many analysers, including the common 8-channel, 24 MS/s USB devices built on the Cypress FX2 chip, through the open \`fx2lafw\` firmware.
 
-A typical PulseView session:
+A typical PulseView session goes like this:
 
-1. Connect the analyser's **ground** to the target's ground. Then connect signal channels.
+1. Connect the analyser's **ground** to the target's ground. Then connect the signal channels.
 2. Select the device, the channels, the sample rate and the number of samples.
 3. Add a decoder, assign channels to its inputs and set its parameters.
 4. Set a trigger on a channel if you want one, and run.
 5. Zoom in on a suspicious byte and use the cursors to measure timing.
 
-The same capture from the command line, which is useful in test scripts:`,
+You can make the same capture from the command line, which is useful in test scripts:`,
       {
         t: 'code',
         lang: 'sh',
         status: 'reviewed',
         caption:
-          'sigrok-cli: capture two seconds of a 115200-baud UART on channel D0 and print the decoded bytes. Written against the sigrok-cli manual; not run against an analyser here. Check option spelling with `sigrok-cli --help` for your version.',
+          'sigrok-cli capturing two seconds of a 115200-baud UART on channel D0 and printing the decoded bytes. This was written against the sigrok-cli manual and not run against an analyser here, so check the option spelling with `sigrok-cli --help` for your version.',
         code: String.raw`# List the analysers sigrok can see
 sigrok-cli --scan
 
@@ -674,86 +684,96 @@ sigrok-cli -d fx2lafw --config samplerate=1m --time 2s --channels D0 \
 # Save a raw capture for PulseView instead
 sigrok-cli -d fx2lafw --config samplerate=1m --time 2s -o boot.sr`,
         explain: [
-          { lines: '2', md: 'Scans USB for supported hardware and prints the driver name to use with `-d`.' },
+          {
+            lines: '2',
+            md: 'This scans USB for supported hardware and prints the driver name you then pass to `-d`.',
+          },
           {
             lines: '5-6',
-            md: '`samplerate=1m` gives 8.7 samples per bit at 115200 baud. `-P` attaches a protocol decoder and maps its `rx` input to channel D0. `-A` selects which annotation rows to print.',
+            md: '`samplerate=1m` gives 8.7 samples per bit at 115200 baud, which is in the comfortable range. `-P` attaches a protocol decoder and maps its `rx` input to channel D0. `-A` selects which annotation rows to print.',
           },
           {
             lines: '9',
-            md: 'A `.sr` file holds the raw samples, so you can try different decoders and baud rates later without recapturing.',
+            md: 'A `.sr` file holds the raw samples. That means you can try different decoders and baud rates later without capturing again.',
           },
         ],
       },
-      `## Worked example: choosing the settings
+      `## Worked example: choosing the settings for an SPI capture
 
-You want to capture the SPI traffic between an MCU and a flash chip during boot. The firmware clocks SPI at 2 MHz, and the boot takes about 300 ms. Your analyser does 24 MS/s on up to 8 channels.
+Let's pick settings for a real capture. You want to record the SPI traffic between an MCU and a flash chip during boot. The firmware clocks SPI at 2 MHz, and the boot takes about 300 ms. Your analyser does 24 MS/s on up to 8 channels.
 
-- Minimum rate: 4 × 2 MHz = 8 MS/s. Choose 12 or 16 MS/s for margin.
-- Channels: CS, SCLK, MOSI, MISO = 4.
-- Samples: 0.3 s × 16 MS/s = 4.8 million. Capture 0.5 s, 8 million samples, to be safe.
-- Trigger: falling edge on CS, so the capture starts at the first transaction and does not record idle time.
-- Decoder: SPI with the mode the flash chip uses (most SPI flash accepts modes 0 and 3), then stack a flash-command decoder on top.
+Take the decisions one at a time:
 
-If the firmware later raises the SPI clock to 20 MHz, this analyser can no longer capture it: 4 × 20 MHz = 80 MS/s. Either slow the bus down for debugging, which is a legitimate technique, or use a faster instrument.`,
+- **Sample rate.** The minimum is 4 × 2 MHz = 8 MS/s. Choose 12 or 16 MS/s for margin.
+- **Channels.** CS, SCLK, MOSI and MISO, so 4.
+- **Samples.** 0.3 s × 16 MS/s = 4.8 million. Capture 0.5 s, which is 8 million samples, to be safe.
+- **Trigger.** A falling edge on CS, so the capture starts at the first transaction and doesn't record idle time.
+- **Decoder.** SPI with the mode the flash chip uses (most SPI flash accepts modes 0 and 3), then stack a flash-command decoder on top.
+
+Now suppose the firmware later raises the SPI clock to 20 MHz. This analyser can no longer capture it, because 4 × 20 MHz = 80 MS/s and it tops out at 24. You have two options: slow the bus down for debugging, which is a legitimate technique, or use a faster instrument.`,
       {
         t: 'predict',
         q: 'A UART runs at 115200 baud. You capture it at 200 kS/s and attach a UART decoder set to 115200. What does the decoder show?',
         choices: [
           {
             t: 'Correct bytes, because 200 kS/s is above the 115.2 kHz bit rate',
-            why: 'Being above the bit rate gives fewer than two samples per bit. Edge positions are then uncertain by more than half a bit, and the decoder cannot find the centre of each bit.',
+            why: `Being only a little above the bit rate gives you fewer than two samples per bit. Edge positions are then uncertain by more than half a bit, and the decoder can't find the centre of each bit.`,
           },
           {
             t: 'A mix of wrong bytes and framing errors',
             ok: true,
-            why: 'With 1.7 samples per bit, each edge can be misplaced by up to one sample, which is 58 % of a bit. Some bits are read from their neighbour and stop bits are missed.',
+            why: `200 kS/s is 1.7 samples per bit. Each edge can be misplaced by up to one sample, which is 58 % of a bit. So some bits are read from their neighbour and some stop bits are missed.`,
           },
           {
             t: 'Nothing at all, because the decoder refuses a low sample rate',
-            why: 'Decoders generally run on whatever samples they are given. They do not know the capture is inadequate, which is why the output is misleading and not empty.',
+            why: `Decoders generally run on whatever samples they're given. They don't know the capture is inadequate, so they still produce output.`,
           },
         ],
-        reveal: `The signal on the wire is perfect and the firmware is correct. The errors were manufactured by the capture. Before believing a decode error, check the samples per bit, and zoom in: if single bits in the raw trace have visibly different widths, the sample rate is too low.`,
+        reveal: `The signal on the wire is perfect and the firmware is correct. The capture manufactured the errors.\n\nSo before you believe a decode error, check the samples per bit. Then zoom in on the raw trace: if single bits have visibly different widths, the sample rate is too low.`,
       },
       {
         t: 'callout',
         kind: 'mistake',
         title: 'No ground, or ground connected last',
-        md: `A logic analyser measures each channel against its own ground pin. With no ground wire, the inputs float relative to the target and you capture noise that looks like fast random data. Connect ground **first**. If the target and the PC are powered from different supplies, the ground wire also equalises them, which is another reason to connect it before any signal line.`,
+        md: `A logic analyser measures each channel against its own ground pin. With no ground wire, the inputs float relative to the target, and you capture noise that looks like fast random data.\n\nConnect ground **first**. If the target and the PC are powered from different supplies, the ground wire also equalises them, which is another reason to connect it before any signal line.`,
       },
       {
         t: 'widget',
         name: 'logic-analyzer',
         props: { capture: 'i2c-read' },
         caption:
-          'Decode the transaction by hand before turning the decoder on: find the start condition, the seven address bits, the R/W bit and each ACK.',
+          'Before you turn the decoder on, decode the transaction by hand. Find the start condition, the seven address bits, the R/W bit and each ACK.',
       },
       {
         t: 'exercise',
         prompt: `An SPI bus runs with an 8 MHz clock. Using the rule of at least four samples per clock period, what is the minimum sample rate you need? Answer in MS/s.`,
-        hints: ['Four samples per clock period means four times the clock frequency.', '4 × 8 MHz.'],
+        hints: [
+          `Four samples in every clock period means sampling at four times the clock frequency.`,
+          `Work out 4 × 8 MHz.`,
+        ],
         answer: { type: 'number', value: 32, tol: 0.5, unit: 'MS/s' },
-        solution: `4 × 8 MHz = **32 MS/s**. A 24 MS/s analyser gives three samples per period, which is not enough to place data relative to the clock edge reliably. Reduce the SPI clock in a debug build or use a faster analyser.`,
+        solution: `4 × 8 MHz = **32 MS/s**.\n\nA 24 MS/s analyser gives three samples per period, which isn't enough to place the data reliably relative to the clock edge. Reduce the SPI clock in a debug build, or use a faster analyser.`,
       },
       {
         t: 'callout',
         kind: 'decision',
         title: 'Why slow the bus down for debugging?',
-        md: `Lowering the SPI or I2C clock in a debug build lets a cheap analyser capture it and often makes an analog problem disappear. That second effect is information. If the bug goes away at a tenth of the speed, it is probably electrical (edges, capacitance, timing margins). If it remains, it is probably logical (wrong command, wrong order, wrong data), and now you can capture it cleanly.`,
+        md: `Lowering the SPI or I2C clock in a debug build does two things. It lets a cheap analyser capture the bus, and it often makes an analog problem disappear.\n\nThat second effect is information. If the bug goes away at a tenth of the speed, it's probably electrical (edges, capacitance, timing margins). If it remains, it's probably logical (wrong command, wrong order, wrong data), and now you can capture it cleanly.`,
       },
-      `## Harder application: NACKs on a clean-looking capture
+      `## Putting it together: NACKs on a clean-looking capture
 
-Given: I2C on a 100 kHz bus is captured at 2 MS/s, which is 20 samples per clock and more than enough. The decoder reports that about one address byte in fifty is NACKed, and the firmware agrees that reads sometimes fail. The capture shows textbook-square SDA and SCL.
+Here's a case where the capture looks fine and the bus still misbehaves. I2C on a 100 kHz bus is captured at 2 MS/s, which is 20 samples per clock and more than enough. The decoder reports that about one address byte in fifty is NACKed, meaning the sensor didn't acknowledge it, and the firmware agrees that reads sometimes fail. The capture shows textbook-square SDA and SCL.
 
-Before reading on, decide what the capture cannot tell you and what you would measure next.
+Before you read on, decide what the capture can't tell you and what you'd measure next.
 
-The capture reports only whether each line was above about 1.4 V at each sample. Two different realities produce this same picture:
+Start from what the capture is. It reports only whether each line was above about 1.4 V at each sample. Two different realities produce this same picture:
 
-- The sensor really does not acknowledge sometimes: it is busy, or in reset, or the address is contested. That is a logic problem.
-- The edges are slow. SDA rises so lazily that when the controller samples it, the level is near the threshold. The controller's input and the analyser's comparator, having different thresholds, can disagree about what the bit was. That is an analog problem.
+- The sensor really doesn't acknowledge sometimes. It's busy, or in reset, or the address is contested. That's a logic problem.
+- The edges are slow. SDA rises so lazily that when the controller samples it, the level is near the threshold. The controller's input and the analyser's comparator have different thresholds, so they can disagree about what the bit was. That's an analog problem.
 
-The next measurement is a scope on SDA and SCL with a ×10 probe, looking at rise time, exactly as in the previous lesson. If the edges are sharp and levels are solid, go back to the logic explanation and capture the transaction *before* each NACK to see what the sensor was asked to do.`,
+The analyser draws both as square edges, so it can't separate them. The next measurement is a scope on SDA and SCL with a ×10 probe, looking at rise time, exactly as in the previous lesson.
+
+If the edges are sharp and the levels are solid, go back to the logic explanation, and capture the transaction *before* each NACK to see what the sensor was asked to do.`,
       {
         t: 'refs',
         items: [
@@ -770,15 +790,15 @@ The next measurement is a scope on SDA and SCL with a ×10 probe, looking at ris
           {
             t: 'One bit: whether the input was above the threshold',
             ok: true,
-            why: 'Reducing each sample to one bit is what allows many channels and long captures, and why analog detail is lost.',
+            why: `Reducing each sample to one bit is what makes many channels and long captures possible. It's also why the analog detail is lost.`,
           },
           {
             t: 'The voltage, at a lower resolution than a scope would record',
-            why: 'There is no voltage resolution at all on a plain logic channel. Instruments that also record voltage are mixed-signal scopes.',
+            why: `A plain logic channel has no voltage resolution at all. The instruments that also record voltage are mixed-signal scopes.`,
           },
           {
             t: 'The decoded protocol byte that was on the bus at that moment',
-            why: 'Decoding is done afterwards in software from the stored samples. The hardware knows nothing about protocols.',
+            why: `Decoding happens afterwards, in software, from the stored samples. The hardware knows nothing about protocols.`,
           },
         ],
       },
@@ -789,15 +809,15 @@ The next measurement is a scope on SDA and SCL with a ×10 probe, looking at ris
           {
             t: '4 MS/s',
             ok: true,
-            why: 'Four samples per bit is the practical minimum for an asynchronous signal, and more is better if the analyser allows it.',
+            why: `Four samples per bit is the practical minimum for an asynchronous signal. If your analyser can go faster, more is better.`,
           },
           {
             t: '1 MS/s, one sample per bit',
-            why: 'With one sample per bit the sample can land on an edge every time, and any difference between the two clocks slides it from bit to bit.',
+            why: `With one sample per bit, the sample can land on an edge every time. Any difference between the two clocks also slides it from one bit into the next.`,
           },
           {
             t: '2 MS/s, twice the bit rate',
-            why: 'Two samples per bit satisfies a sampling theorem for sine waves, but leaves edge positions uncertain by half a bit, which a UART decoder cannot tolerate.',
+            why: `Two samples per bit satisfies a sampling theorem for sine waves. It still leaves edge positions uncertain by half a bit, and a UART decoder can't tolerate that.`,
           },
         ],
       },
@@ -808,15 +828,15 @@ The next measurement is a scope on SDA and SCL with a ×10 probe, looking at ris
           {
             t: 'A valid high is barely above the threshold, so noise or slow edges flip bits',
             ok: true,
-            why: 'The margin between a 1.8 V high and a 1.5 V threshold is a few hundred millivolts, far less than the analyser was designed around.',
+            why: `The margin between a 1.8 V high and a 1.5 V threshold is a few hundred millivolts. That's far less than the analyser was designed around.`,
           },
           {
             t: "The analyser's inputs will be damaged by the low bus voltage",
-            why: 'Low voltages do not damage inputs. The hazard with voltage is on the high side, exceeding the stated maximum.',
+            why: `Low voltages don't damage inputs. The voltage hazard is on the high side, when you exceed the stated maximum.`,
           },
           {
             t: 'There is none, since a 1.8 V high is still above a 1.5 V threshold',
-            why: 'Being nominally above the threshold ignores noise, ringing and the time the edge spends near that level.',
+            why: `"Nominally above the threshold" leaves out noise, ringing and the time the edge spends near that level.`,
           },
         ],
       },
@@ -827,15 +847,15 @@ The next measurement is a scope on SDA and SCL with a ×10 probe, looking at ris
           {
             t: "Samples per bit and the decoder's baud setting",
             ok: true,
-            why: 'A working terminal proves the wire is fine, so the error is in how the capture was taken or decoded.',
+            why: `A working terminal proves the signal on the wire is fine. So the error has to be in how the capture was taken or how it was decoded.`,
           },
           {
             t: "The accuracy of the device's crystal oscillator",
-            why: 'If the clock were far enough off to cause framing errors, the serial terminal would show garbage too.',
+            why: `If the clock were far enough off to cause framing errors, the serial terminal would show garbage as well.`,
           },
           {
             t: "The firmware's UART driver and its baud-rate divisor",
-            why: 'A driver bug would affect what the terminal receives as well. Here only the capture disagrees.',
+            why: `A driver bug would change what the terminal receives too. Here the terminal is fine and only the capture disagrees.`,
           },
         ],
       },
@@ -846,15 +866,15 @@ The next measurement is a scope on SDA and SCL with a ×10 probe, looking at ris
           {
             t: 'It marks the exact moment, and pre-trigger memory shows what led to it',
             ok: true,
-            why: 'The firmware knows what "bad" means better than any trigger pattern, and an edge trigger is available on every analyser.',
+            why: `The firmware knows what "bad" means better than any trigger pattern could. And every analyser has an edge trigger, so this works on any of them.`,
           },
           {
             t: 'GPIO edges are faster than protocol signals, so the capture is more precise',
-            why: 'Edge speed is not the point. The value is in letting the firmware classify the event.',
+            why: `Edge speed doesn't come into it. A trigger is only as useful as the event it picks out, and a fast edge picks out nothing by itself.`,
           },
           {
             t: 'It stops the firmware so the bus stays frozen for inspection',
-            why: 'Setting a pin does not halt anything. The analyser records history; it does not hold the bus.',
+            why: `Setting a pin doesn't halt anything. The analyser records history. It doesn't hold the bus.`,
           },
         ],
       },
@@ -866,25 +886,26 @@ The next measurement is a scope on SDA and SCL with a ×10 probe, looking at ris
     id: 'dbg-uart-recon',
     title: 'The debug UART: finding it and listening',
     minutes: 45,
-    summary:
-      'Locate ground, identify TX, measure the voltage, work out the baud rate and read the boot log without damaging anything.',
+    summary: `How to locate ground, identify TX, measure the voltage, work out the baud rate and read the boot log, all without damaging anything.`,
     skills: ['dbg-uart-find'],
     blocks: [
       `## What a debug UART is and why to look for it
 
-Almost every embedded product (a router, a smart plug, an old development kit) has a serial console somewhere, because the people who built it needed one. On a board with no documentation it is often a row of unlabelled holes near the processor. Once the console is found, the device will often report its bootloader, its memory layout and its firmware version, and may offer a prompt.
+Almost every embedded product (a router, a smart plug, an old development kit) has a serial console somewhere, because the people who built it needed one. A **debug UART** is that console: a serial port the developers used to watch the device start up and to type commands at it. On a board with no documentation it's often a row of unlabelled holes near the processor.
 
-This lesson gives a procedure for working out which hole is which on a board you own, with no schematic and without connecting anything that could do damage.`,
+It's worth finding because of what it gives you. Once you're connected, the device will often report its bootloader, its memory layout and its firmware version, and it may offer a prompt.
+
+This lesson gives you a procedure for working out which hole is which on a board you own, with no schematic and without connecting anything that could do damage. You'll use all three instruments from the earlier lessons along the way.`,
       {
         t: 'callout',
         kind: 'security',
-        md: `Work only on hardware you own or have written permission to examine. A debug console is one of the most common ways into an embedded device, which is why this lesson is paired with defences: at the end you will list what a product should do about its own console.`,
+        md: `Work only on hardware you own or have written permission to examine.\n\nA debug console is one of the most common ways into an embedded device. That's why this lesson is paired with defences: at the end you'll list what a product should do about its own console.`,
       },
-      `## Theory: what a UART looks like electrically
+      `## What a UART looks like electrically
 
-Recall from the protocols section that a UART line **idles high**. Each byte is a start bit (low), data bits least-significant first, an optional parity bit, and one or more stop bits (high). There is no clock wire: both ends agree on the bit time in advance.
+To find the port, you need to know what its pins look like to a meter. Recall from the protocols section that a UART line **idles high**. Each byte is a start bit (low), then the data bits least-significant first, an optional parity bit, and one or more stop bits (high). There's no clock wire, so both ends agree on the bit time in advance.
 
-Four facts identify the pins:
+That behaviour gives each pin a signature you can measure in three situations:
 
 | Pin | Unpowered | Powered, idle | During boot |
 |---|---|---|---|
@@ -893,42 +914,52 @@ Four facts identify the pins:
 | **TX** (device output) | No continuity to ground or supply | High (near the rail voltage), driven | Pulses low: activity |
 | **RX** (device input) | No continuity to ground or supply | Often high through a pull-up, sometimes floating | No activity |
 
-TX and VCC both read "high" on a meter at idle. The difference is that TX **moves** when the device prints, and VCC never does.`,
-      `## On real hardware: the procedure
+Notice the trap in the middle column: TX and VCC both read "high" on a meter at idle. What separates them is the last column. TX **moves** when the device prints, and VCC never does.`,
+      `## The procedure on real hardware
 
 ### 1. Look
 
-Candidates are 3- to 6-pin headers or unpopulated rows of pads near the main processor, test points labelled \`TX\`, \`RX\`, \`TP\`, \`J\` or \`CON\`, and traces that run from the processor to a header through small series resistors. Search for the board markings and the processor's datasheet: the UART pins of the chip are a fact you can look up.
+Start with your eyes. The candidates are:
+
+- 3- to 6-pin headers, or unpopulated rows of pads, near the main processor;
+- test points labelled \`TX\`, \`RX\`, \`TP\`, \`J\` or \`CON\`;
+- traces that run from the processor to a header through small series resistors.
+
+Search for the board markings and the processor's datasheet as well. Which pins of the chip are its UART pins is a fact you can look up.
 
 ### 2. Power off: find ground
 
-Meter in continuity mode, one probe on a known ground (USB shell, the metal can over the radio, the negative pad of a large capacitor). Touch each candidate pin. The one that beeps is GND. A pin that beeps to a known supply net is VCC.
+Put the meter in continuity mode and hold one probe on a known ground: the USB shell, the metal can over the radio, or the negative pad of a large capacitor. Touch each candidate pin with the other probe. The one that beeps is GND. A pin that beeps to a known supply net is VCC.
 
 ### 3. Power on: measure every pin's voltage
 
-Meter in DC volts, black probe on the GND you found. Record each pin. You now know the **logic level** of the port (3.3 V, 1.8 V, occasionally 5 V), which decides what adapter you may use. Do not skip this.
+Put the meter in DC volts with the black probe on the GND you found, and record the voltage on each pin. You now know the **logic level** of the port (3.3 V, 1.8 V, occasionally 5 V), and that decides which adapter you may use. Do not skip this step.
 
 ### 4. Find TX by its activity
 
-Power-cycle the board while watching each high pin on the meter. VCC stays put. TX dips or flickers for a moment during boot, because for a while the line spends part of its time low and the meter shows the average. A scope or logic analyser makes it obvious: bursts of pulses for a few seconds after power-up.
+Power-cycle the board while you watch each high pin on the meter. VCC stays put. TX dips or flickers for a moment during boot. Why would a meter show that? While the device is printing, the line spends part of its time low, and the meter shows the average, exactly as in the multimeter lesson.
+
+A scope or logic analyser makes it obvious: you see bursts of pulses for a few seconds after power-up.
 
 ### 5. Work out the baud rate
 
-Capture the TX line and measure the **shortest pulse**. It is one bit, so
+Capture the TX line and measure the **shortest pulse**. It's one bit, so
 
 \`baud ≈ 1 / (shortest pulse width)\`
 
-Snap the result to a standard rate. The most common by far are 115200 and 9600; others include 19200, 38400, 57600, 230400, 460800 and 921600. Then check: with the right rate the text becomes readable. The usual frame is 8 data bits, no parity, 1 stop bit ("8N1").
+Snap the result to a standard rate. The most common by far are 115200 and 9600. Others include 19200, 38400, 57600, 230400, 460800 and 921600.
+
+Then check your answer: with the right rate, the text becomes readable. The usual frame is 8 data bits, no parity, 1 stop bit ("8N1").
 
 ### 6. Connect, listening only
 
-Use a USB-to-UART adapter set to the target's voltage.
+Use a **USB-to-UART adapter**, a small board that gives your computer a serial port, set to the target's voltage.
 
 - adapter **GND** → board GND
 - adapter **RX** → board **TX**
 - leave adapter TX and VCC unconnected
 
-Open a terminal at the rate you found and power-cycle the board. Connect adapter TX → board RX only when you have something to send, and only after confirming the adapter's TX voltage matches the board.`,
+Open a terminal at the rate you found and power-cycle the board. Connect adapter TX → board RX only when you have something to send, and only after you've confirmed that the adapter's TX voltage matches the board.`,
       {
         t: 'ascii',
         text: `  Board header          USB-to-UART adapter (set to the BOARD's voltage)

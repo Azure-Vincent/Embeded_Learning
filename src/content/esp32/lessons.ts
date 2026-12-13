@@ -5247,26 +5247,29 @@ void app_main(void)
       explain: [
         {
           lines: '15-27',
-          md: 'One handler for all three events. It runs in the event loop task, so it may log and call Wi-Fi functions but must not block for long: every other event waits behind it.',
+          md: 'This is one handler for all three events. It runs in the event loop task, so it may log and call Wi-Fi functions. It must not block for long, because every other event waits behind it.',
         },
         {
           lines: '19-22',
-          md: 'The line that fixes the failure in the opening example. The reason code says why (wrong password, access point gone, beacon timeout ...). A product should back off between retries; hammering reconnect in a tight loop wastes power and floods the log.',
+          md: 'This is the line that fixes the failure in the opening example. The reason code says why the link dropped (wrong password, access point gone, beacon timeout ...). A product should back off between retries, because hammering reconnect in a tight loop wastes power and floods the log.',
         },
-        { lines: '23-25', md: 'The interface has an address. This is the earliest moment network code can run.' },
-        { lines: '31-36', md: 'NVS first: the Wi-Fi driver needs it.' },
+        {
+          lines: '23-25',
+          md: 'The interface now has an address. This is the earliest moment at which network code can run.',
+        },
+        { lines: '31-36', md: 'NVS comes first, because the Wi-Fi driver needs it.' },
         {
           lines: '38-40',
-          md: 'Start the TCP/IP stack, create the default event loop, and create a network interface bound to the station.',
+          md: 'These lines start the TCP/IP stack, create the default event loop, and create a network interface bound to the station.',
         },
         {
           lines: '42-43',
-          md: 'Allocates the driver with default buffer sizes taken from sdkconfig and creates the Wi-Fi driver task. This is where tens of kilobytes of RAM go. The radio is still off.',
+          md: 'This allocates the driver with default buffer sizes taken from sdkconfig and creates the Wi-Fi driver task. This is where tens of kilobytes of RAM go. The radio is still off.',
         },
-        { lines: '45-48', md: 'Subscribe to all Wi-Fi events and to the got-IP event.' },
+        { lines: '45-48', md: 'These lines subscribe the handler to all Wi-Fi events and to the got-IP event.' },
         {
           lines: '50-58',
-          md: 'Set station mode and credentials, then start. `esp_wifi_start` powers up the radio and its PHY (calibrating it, with data kept in NVS) and returns at once; everything after it happens through events, beginning with `WIFI_EVENT_STA_START`.',
+          md: 'These lines set station mode and the credentials, then start the driver. `esp_wifi_start` powers up the radio and its PHY (calibrating it, with data kept in NVS) and returns at once. Everything after it happens through events, beginning with `WIFI_EVENT_STA_START`.',
         },
       ],
     },
@@ -5274,44 +5277,52 @@ void app_main(void)
     {
       t: 'callout',
       kind: 'note',
-      md: `**Old tutorials.** Before ESP-IDF v4.1 the network layer was \`tcpip_adapter\` (\`tcpip_adapter_init()\`), the handler was registered with \`esp_event_loop_init(callback, ...)\`, and events were named \`SYSTEM_EVENT_STA_GOT_IP\`. All of that is gone; \`esp_netif\` and \`esp_event\` replaced it. Code in that style will not build.`,
+      md: `**Reading old tutorials.** Before ESP-IDF v4.1 the network layer was \`tcpip_adapter\` (\`tcpip_adapter_init()\`), the handler was registered with \`esp_event_loop_init(callback, ...)\`, and events were named \`SYSTEM_EVENT_STA_GOT_IP\`. All of that is gone, replaced by \`esp_netif\` and \`esp_event\`. Code in the old style won't build.`,
     },
 
     `## Using the connection
 
-Once you have an IP address, ESP-IDF offers BSD sockets and higher-level clients. An HTTPS GET with \`esp_http_client\` is a few lines: fill an \`esp_http_client_config_t\` with the \`url\`, call \`esp_http_client_init\`, \`esp_http_client_perform\`, read \`esp_http_client_get_status_code\`, then \`esp_http_client_cleanup\`. For telemetry, MQTT (\`esp-mqtt\`) keeps one connection open to a broker and publishes small messages to topics, which suits devices better than repeated HTTP requests.
+Once you have an IP address, ESP-IDF offers BSD sockets and higher-level clients.
 
-Network calls block, sometimes for many seconds. Run them in their own task with a generous stack (TLS needs several kilobytes), never in the event handler, and start them only after \`IP_EVENT_STA_GOT_IP\`.`,
+An HTTPS GET with \`esp_http_client\` takes a few lines. You fill an \`esp_http_client_config_t\` with the \`url\`, call \`esp_http_client_init\` and \`esp_http_client_perform\`, read \`esp_http_client_get_status_code\`, then call \`esp_http_client_cleanup\`.
 
-    `## Power and the hardware consequences
+For telemetry there's MQTT (\`esp-mqtt\`). It keeps one connection open to a broker and publishes small messages to topics, which suits devices better than repeated HTTP requests.
 
-The radio draws short bursts of high current when transmitting (hundreds of milliamps; see the datasheet's RF power consumption table). Two consequences:
+Whichever you use, remember that network calls block, sometimes for many seconds. Run them in their own task with a generous stack (TLS needs several kilobytes), never in the event handler, and start them only after \`IP_EVENT_STA_GOT_IP\`.`,
 
-- **Supply.** A weak USB port, a thin cable or an undersized regulator lets the 3.3 V rail dip during a burst, and the brownout detector resets the chip, typically at the moment Wi-Fi starts. Bulk capacitance close to the module and an adequate regulator are part of the design.
-- **Energy.** Station mode uses modem power save by default (\`WIFI_PS_MIN_MODEM\`): the radio sleeps between access-point beacons. That saves power at the cost of latency. \`esp_wifi_set_ps()\` changes it. Battery devices usually go further and deep-sleep between reports, reconnecting each time.
+    `## What the radio costs in power and hardware
 
-And from the pin lesson: on the ESP32, ADC2 is unavailable while Wi-Fi runs.`,
+The radio draws short bursts of high current when it transmits (hundreds of milliamps; see the datasheet's RF power consumption table). That has two consequences for your design:
 
-    `## Bluetooth Low Energy in concepts
+- **Supply.** A weak USB port, a thin cable or an undersized regulator lets the 3.3 V rail dip during a burst. The brownout detector from the watchdog lesson then resets the chip, typically at the moment Wi-Fi starts. Bulk capacitance close to the module and an adequate regulator are part of the design.
+- **Energy.** Station mode uses modem power save by default (\`WIFI_PS_MIN_MODEM\`), which means the radio sleeps between access-point beacons. That saves power at the cost of latency, and \`esp_wifi_set_ps()\` changes it. Battery devices usually go further and deep-sleep between reports, reconnecting each time.
 
-BLE is not "wireless serial". It is a small database protocol.
+There's also a consequence you met in the pin lesson: on the ESP32, ADC2 is unavailable while Wi-Fi runs.`,
 
-- **Roles.** A **peripheral** advertises its presence; a **central** (usually a phone) scans and connects. After connecting, the device that holds the data is the **GATT server** and the one that reads it is the **client**. A sensor is normally peripheral and server.
-- **Data model (GATT).** The server exposes **services**, each a group of **characteristics**. A characteristic is one value with a UUID and **properties**: read, write, notify. A heart-rate sensor has a Heart Rate service containing a measurement characteristic the phone subscribes to; with **notify**, the peripheral pushes each new value.
+    `## Bluetooth Low Energy as a set of concepts
+
+You might expect BLE to be "wireless serial". It's better understood as a small database protocol, and three ideas describe it:
+
+- **Roles.** A **peripheral** advertises its presence, and a **central** (usually a phone) scans and connects. After connecting, the device that holds the data is the **GATT server** and the one that reads it is the **client**. A sensor is normally peripheral and server.
+- **Data model (GATT).** The server exposes **services**, each a group of **characteristics**. A characteristic is one value with a UUID and **properties**: read, write, notify. A heart-rate sensor, for example, has a Heart Rate service containing a measurement characteristic that the phone subscribes to. With **notify**, the peripheral pushes each new value.
 - **Advertising.** Before connection the peripheral broadcasts small packets with its name and services. Advertising data is public.
 
-ESP-IDF offers two BLE host stacks, **NimBLE** (smaller, BLE only) and Bluedroid (larger; also Bluetooth Classic on the original ESP32). For BLE-only products NimBLE is the usual choice, selected in menuconfig. Designing a BLE device means designing its GATT table first: which characteristics, which properties, which require an encrypted link. Only the original ESP32 supports Bluetooth Classic; the S3, C3 and C6 are BLE only.
+ESP-IDF offers two BLE host stacks: **NimBLE** (smaller, BLE only) and Bluedroid (larger, and it also does Bluetooth Classic on the original ESP32). For BLE-only products NimBLE is the usual choice, and you select it in menuconfig.
 
-**Coexistence.** Wi-Fi and Bluetooth share one 2.4 GHz radio and antenna, time-sliced by a coexistence arbiter. Both work together, each with reduced throughput and more latency than alone.`,
+When you design a BLE device, you design its GATT table first: which characteristics, which properties, and which of them require an encrypted link.
+
+One hardware limit to keep in mind: only the original ESP32 supports Bluetooth Classic. The S3, C3 and C6 are BLE only.
+
+**Coexistence.** Wi-Fi and Bluetooth share one 2.4 GHz radio and antenna, and a coexistence arbiter time-slices it between them. Both work together, each with reduced throughput and more latency than it would have alone.`,
 
     {
       t: 'callout',
       kind: 'security',
       md: `**Three basics.**
 
-1. **Credentials do not belong in source code.** The \`#define\` above ends up in the binary, in version control and in every device. Products obtain credentials at set-up through **provisioning** over BLE or a temporary access point (Espressif's \`network_provisioning\` component from the ESP Component Registry; it was called \`wifi_provisioning\` and shipped inside ESP-IDF until v6.0 removed it from the tree) and store them in NVS, which, as you saw, is itself readable unless encrypted.
-2. **TLS without certificate verification is not security.** An HTTPS or MQTT-over-TLS connection that does not verify the server's certificate is encrypted to whoever answers, including an attacker in the middle. Supply a CA certificate, or attach ESP-IDF's certificate bundle (\`.crt_bundle_attach = esp_crt_bundle_attach\`), and never ship an option that skips verification.
-3. **BLE characteristics are readable by any nearby device** unless they require pairing and encryption. Mark sensitive characteristics accordingly and test with a generic BLE scanner app on a phone you own.
+1. **Credentials do not belong in source code.** The \`#define\` above ends up in the binary, in version control and in every device. Products obtain credentials at set-up through **provisioning** over BLE or a temporary access point. Espressif's component for this is \`network_provisioning\` from the ESP Component Registry (it was called \`wifi_provisioning\` and shipped inside ESP-IDF until v6.0 removed it from the tree). The credentials are then stored in NVS, which, as you saw, is itself readable unless encrypted.
+2. **TLS without certificate verification is not security.** An HTTPS or MQTT-over-TLS connection that doesn't verify the server's certificate is encrypted to whoever answers, and that includes an attacker in the middle. Supply a CA certificate, or attach ESP-IDF's certificate bundle (\`.crt_bundle_attach = esp_crt_bundle_attach\`), and never ship an option that skips verification.
+3. **BLE characteristics are readable by any nearby device** unless they require pairing and encryption. Mark sensitive characteristics accordingly, and test with a generic BLE scanner app on a phone you own.
 
 Experiment only on networks and devices that are yours.`,
     },
@@ -5319,7 +5330,9 @@ Experiment only on networks and devices that are yours.`,
     {
       t: 'callout',
       kind: 'mistake',
-      md: `**Starting network work right after \`esp_wifi_start()\`.** The call returns immediately; association and DHCP take seconds. A request made at that point fails with a DNS or connection error. Wait for the got-IP event: have the handler set an event-group bit or give a semaphore, and have the network task block on it.`,
+      md: `**Starting network work right after \`esp_wifi_start()\`.** The call returns immediately, but association and DHCP take seconds. A request made at that point fails with a DNS or connection error.
+
+Wait for the got-IP event. Have the handler set an event-group bit or give a semaphore, and have the network task block on it.`,
     },
 
     {
@@ -5328,30 +5341,34 @@ Experiment only on networks and devices that are yours.`,
       choices: [
         {
           t: 'One "disconnected" line, then silence while the driver gives up',
-          why: 'Look at what the handler does on every disconnect event. It does not stop after the first.',
+          why: `Look at what the handler does on every disconnect event, including the ones after the first.`,
         },
         {
           t: 'A repeating stream of "disconnected ... retrying" lines',
           ok: true,
-          why: 'Each failed authentication produces a disconnected event, and the handler immediately tries again, for ever.',
+          why: `Each failed authentication produces a disconnected event, and the handler immediately tries again, for ever.`,
         },
         {
           t: 'A panic, because authentication failure is fatal',
-          why: 'A failed connection is an ordinary event delivered to the handler, not an exception.',
+          why: `A failed connection is an ordinary event delivered to the handler. It isn't an exception.`,
         },
       ],
-      reveal: `Authentication failure arrives as \`WIFI_EVENT_STA_DISCONNECTED\` with a reason code indicating the handshake or authentication failed, and the handler retries without limit or delay. The device never gets an address, the log scrolls, and the radio stays busy. A better policy: count retries, back off (1 s, 2 s, 4 s ... capped), and treat an authentication-type reason differently from "access point not found", for instance by re-entering provisioning after several failures.`,
+      reveal: `An authentication failure arrives as \`WIFI_EVENT_STA_DISCONNECTED\`, with a reason code indicating that the handshake or authentication failed. The handler retries, with no limit and no delay. So the device never gets an address, the log scrolls, and the radio stays busy.
+
+A better policy has three parts. Count the retries. Back off between them (1 s, 2 s, 4 s ... capped). And treat an authentication-type reason differently from "access point not found", for instance by re-entering provisioning after several failures.`,
     },
 
     {
       t: 'exercise',
       prompt: `Modify the example so that a separate task, \`report_task\`, waits until the device has an IP address before doing its (blocking) network work, and waits again after any disconnection. Use an event group. Describe the changes to the handler and write the task's waiting logic.`,
       hints: [
-        `An event group is a set of bits that tasks can wait on. You need one bit meaning "connected with an IP address".`,
-        `Set the bit on got-IP with \`xEventGroupSetBits\`; clear it on disconnect with \`xEventGroupClearBits\`.`,
-        `In the task: \`xEventGroupWaitBits(group, BIT, pdFALSE, pdTRUE, portMAX_DELAY)\`. Pass \`pdFALSE\` for clear-on-exit so the bit continues to reflect the link state.`,
+        `An event group is a set of bits that tasks can wait on. You need one bit that means "connected with an IP address".`,
+        `Set the bit on got-IP with \`xEventGroupSetBits\`, and clear it on disconnect with \`xEventGroupClearBits\`.`,
+        `In the task, call \`xEventGroupWaitBits(group, BIT, pdFALSE, pdTRUE, portMAX_DELAY)\`. Pass \`pdFALSE\` for clear-on-exit so that the bit continues to reflect the link state.`,
       ],
-      solution: `\`\`\`c
+      solution: `The handler clears the bit on a disconnect and sets it on got-IP. The task waits on the bit before each round of network work.
+
+\`\`\`c
 #include "freertos/event_groups.h"
 
 #define GOT_IP_BIT BIT0
@@ -5375,7 +5392,9 @@ s_net = xEventGroupCreate();
 xTaskCreate(report_task, "report", 8192, NULL, 5, NULL);
 \`\`\`
 
-The task blocks with no CPU use while offline and resumes by itself when the link returns. The network call can still fail if the link drops mid-request, so its error must be handled too: the bit only says the link was up when you looked. The 8192-byte stack allows for TLS.`,
+While the device is offline the task blocks and uses no CPU, and it resumes by itself when the link returns.
+
+The network call can still fail if the link drops in the middle of a request, so you must handle its error too. The bit only says the link was up when you looked. The 8192-byte stack allows for TLS.`,
     },
 
     {
@@ -5392,13 +5411,15 @@ The task blocks with no CPU use while offline and resumes by itself when the lin
     ESP_ERROR_CHECK(esp_event_handler_instance_register(
         IP_EVENT, IP_EVENT_STA_GOT_IP, &on_event, NULL, NULL));`,
       hints: [
-        `Which line of the whole program actually asks the driver to join the network? What causes that line to run?`,
-        `\`esp_wifi_connect()\` is only ever called from the handler. An event posted while no handler is registered is delivered to nobody; it is not kept for later.`,
-        `List the events in order from the "pieces" section and ask which one is posted within the first half second after \`esp_wifi_start()\`.`,
+        `Which line of the whole program actually asks the driver to join the network? And what causes that line to run?`,
+        `\`esp_wifi_connect()\` is only ever called from the handler. An event posted while no handler is registered is delivered to nobody, and it isn't kept for later.`,
+        `List the events in order from the section on the components involved, and ask which one is posted within the first half second after \`esp_wifi_start()\`.`,
       ],
-      solution: `**\`WIFI_EVENT_STA_START\`.** The driver posts it shortly after \`esp_wifi_start()\`. With no handler registered yet, the event loop has nobody to call and drops it. The handler is registered half a second later and waits for an event that has already gone, so \`esp_wifi_connect()\` is never called; and since nothing ever connects, no disconnect event arrives to trigger a retry either.
+      solution: `**\`WIFI_EVENT_STA_START\`.** The driver posts it shortly after \`esp_wifi_start()\`. No handler is registered yet, so the event loop has nobody to call and drops the event.
 
-Register handlers **before** starting whatever produces the events. It is the same ordering rule as creating the queue before enabling the interrupt, and the delay "to let things settle" is what turned a narrow race into a certain failure.`,
+The handler is registered half a second later, and it waits for an event that has already gone. So \`esp_wifi_connect()\` is never called. And since nothing ever connects, no disconnect event arrives to trigger a retry either.
+
+Register handlers **before** you start whatever produces the events. It's the same ordering rule as creating the queue before enabling the interrupt. The delay "to let things settle" is what turned a narrow race into a certain failure.`,
       answer: {
         type: 'text',
         accept: ['.*sta.?start.*'],
@@ -5406,9 +5427,15 @@ Register handlers **before** starting whatever produces the events. It is the sa
       },
     },
 
-    `## Harder: a battery budget
+    `## A harder task: budgeting a battery
 
-A coin-cell-class sensor must report once every 10 minutes for a year. Compare two designs: staying associated in modem sleep, and deep sleep with a full reconnect for each report. For each, list what consumes energy (sleep current, the reconnect and DHCP time at full radio power, TLS handshake) and what you would need from the datasheet to put numbers on it. Then consider BLE advertising of the reading instead of Wi-Fi: which role and GATT design would you use, what receives the data, and what did you give up? There is no universal answer; the exercise is to see that the radio protocol is a system design decision.`,
+A coin-cell-class sensor must report once every 10 minutes for a year. Compare two designs: staying associated in modem sleep, and deep sleep with a full reconnect for each report.
+
+For each design, list what consumes energy (sleep current, the reconnect and DHCP time at full radio power, the TLS handshake). Then list what you'd need from the datasheet to put numbers on it.
+
+Next, consider BLE advertising of the reading in place of Wi-Fi. Which role and GATT design would you use, what receives the data, and what did you give up?
+
+There's no universal answer here. The point of the exercise is to see that the choice of radio protocol is a system design decision.`,
 
     {
       t: 'refs',
@@ -5450,15 +5477,15 @@ A coin-cell-class sensor must report once every 10 minutes for a year. Compare t
         {
           t: 'The station is associated but has no IP address yet',
           ok: true,
-          why: 'Association and addressing are separate steps. Network traffic is possible only after the got-IP event.',
+          why: `Association and addressing are separate steps. Network traffic is possible only after the got-IP event.`,
         },
         {
           t: 'Sockets are not supported in station mode',
-          why: 'Station mode is the normal mode for client sockets. The attempt was simply made one step too early.',
+          why: `Station mode is the normal mode for client sockets, so the mode isn't what stopped this attempt.`,
         },
         {
           t: 'The event loop must be deleted before using sockets',
-          why: 'The event loop keeps running for the life of the connection; it is how you learn about later disconnects.',
+          why: `The event loop keeps running for the life of the connection. It's how you learn about later disconnects.`,
         },
       ],
     },
@@ -5469,15 +5496,15 @@ A coin-cell-class sensor must report once every 10 minutes for a year. Compare t
         {
           t: 'The 3.3 V supply sags during radio transmit current bursts',
           ok: true,
-          why: 'Transmit bursts draw far more current than idle. A weak source, cable or regulator lets the rail dip below the brownout threshold.',
+          why: `Transmit bursts draw far more current than idle does. A weak source, cable or regulator lets the rail dip below the brownout threshold.`,
         },
         {
           t: 'The Wi-Fi password is wrong, so the driver resets to retry',
-          why: 'A wrong password yields disconnect events with a reason code. It does not affect the supply voltage.',
+          why: `A wrong password yields disconnect events with a reason code. It doesn't cause a reset, and a brownout message is about voltage.`,
         },
         {
           t: 'The application binary is too large for the radio to run',
-          why: 'An oversized image is caught at build time and has no connection with supply voltage at run time.',
+          why: `An oversized image is caught at build time. It has no connection with what the board does at run time when the radio starts.`,
         },
       ],
     },
@@ -5488,15 +5515,15 @@ A coin-cell-class sensor must report once every 10 minutes for a year. Compare t
         {
           t: 'A peripheral acting as GATT server, sending notifications',
           ok: true,
-          why: 'It advertises (peripheral), holds the data (server), and pushes new values to the subscribed client.',
+          why: `It advertises (peripheral), holds the data (server), and pushes new values to the subscribed client.`,
         },
         {
           t: "A central acting as GATT client, reading the phone's data",
-          why: 'That describes the phone: it scans, initiates the connection and reads the data.',
+          why: `That describes the phone: it scans, initiates the connection and reads the data.`,
         },
         {
           t: 'A broadcaster with no GATT table, sending only advertisements',
-          why: 'A pure broadcaster cannot be connected to or subscribed to; the scenario describes a connection.',
+          why: `Nothing can connect to a pure broadcaster or subscribe to it, and the scenario describes a connection.`,
         },
       ],
     },

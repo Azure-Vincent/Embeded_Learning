@@ -6,14 +6,18 @@ export const FRAMING: CalloutBlock = {
   t: 'callout',
   kind: 'note',
   title: 'What this track is, and is not',
-  md: `This is secure-design preparation modelled on the *shape* of MITRE eCTF work: build a system to a functional and security specification, then review designs for weaknesses so they can be fixed. Every exercise is original to this course, runs against the course's own in-browser simulations or hardware you own, and is **not** an official MITRE challenge. No competition material is reproduced here. For the real rules, requirements and schedule of any year, read that year's official eCTF documentation.`,
+  md: `Before we go on, you should know exactly what you're working with. This is secure-design preparation modelled on the *shape* of MITRE eCTF work: you build a system to a functional and security specification, then you review designs for weaknesses so they can be fixed.
+
+Every exercise is original to this course. Each one runs against the course's own in-browser simulations or hardware you own, and is **not** an official MITRE challenge. No competition material is reproduced here.
+
+For the real rules, requirements and schedule of any year, read that year's official eCTF documentation.`,
 };
 
 const workflow: Lesson = {
   id: 'ectf-prep-workflow',
   title: 'How the work is organised: specification, design, review',
   minutes: 40,
-  summary: 'Turn a specification into numbered requirements you can test, and know what a team has to hand over.',
+  summary: `You'll turn a specification into numbered requirements you can test, and see what a team has to hand over at the end.`,
   skills: ['ectf-prep-requirements'],
   blocks: [
     FRAMING,

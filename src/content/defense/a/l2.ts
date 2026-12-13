@@ -438,14 +438,16 @@ Suppose you've checked every pointer. Can information still cross the boundary? 
         'Now look at `out`. Where does it point, and who decided that? Ask the same about `salt`.',
         'Work out what the line `stats[slot]++` does when `slot` is 0x40000000.',
       ],
-      solution: `1. **\`slot\` is never validated.** \`stats[slot]++\` increments an attacker-chosen word of secure memory (a write primitive, one increment per call), and \`key_store[slot]\` reads key material from an attacker-chosen location. *Fix:* reject \`slot >= 4\` before any use, and check the slot's permitted purpose.
-2. **\`salt_len\` is dereferenced without checking that it points to non-secure memory.** A secure address makes the function read secure data as a length. *Fix:* range-check the pointer, or pass the length by value.
-3. **Double fetch of \`*salt_len\`.** It is read for the bound, again for \`memcpy\` and again for \`kdf\`. A non-secure interrupt can enlarge it after the check, overflowing \`tmp\` on the secure stack (the classic stack overflow, in the most privileged code on the chip). *Fix:* read it once into a local.
-4. **\`salt\` is not range-checked.** Pointing it at secure memory mixes secure data into the output, which the caller receives. *Fix:* check the whole range is non-secure and readable.
-5. **\`out\` is not range-checked.** The caller chooses where 32 secure-privileged bytes are written. *Fix:* check 32 bytes are non-secure and writable.
-6. **\`tmp\` is not cleared**, and a zero-length salt is accepted without a decision on whether that is allowed. Clear temporaries; define the minimum.
+      solution: `There are six flaws. Take the parameters in order and you'll find them all.
 
-A corrected function has the shape of the \`sign_entry\` listing: validate the slot, copy the length by value, check both ranges with the hardware query, copy the salt in, derive into a secure temporary, copy 32 bytes out, clear.`,
+1. **\`slot\` is never validated.** It's used as an index twice. \`stats[slot]++\` increments a word of secure memory that the attacker chooses, which is a write primitive of one increment per call. And \`key_store[slot]\` reads key material from a location the attacker chooses. *Fix:* reject \`slot >= 4\` before any use, and check the slot's permitted purpose.
+2. **\`salt_len\` is dereferenced without checking that it points to non-secure memory.** If the caller passes a secure address, the function reads secure data and treats it as a length. *Fix:* range-check the pointer, or pass the length by value.
+3. **Double fetch of \`*salt_len\`.** The function reads it for the bound, again for \`memcpy\` and again for \`kdf\`. A non-secure interrupt can enlarge it after the check, and then the copy overflows \`tmp\` on the secure stack. That's the classic stack overflow, in the most privileged code on the chip. *Fix:* read it once into a local.
+4. **\`salt\` is not range-checked.** If the caller points it at secure memory, secure data gets mixed into the output, and the caller receives the output. *Fix:* check that the whole range is non-secure and readable.
+5. **\`out\` is not range-checked.** The caller chooses where 32 bytes are written with secure privilege. *Fix:* check that 32 bytes there are non-secure and writable.
+6. **\`tmp\` is not cleared**, and the function accepts a zero-length salt without anyone having decided whether that's allowed. *Fix:* clear temporaries, and define the minimum.
+
+A corrected function has the shape of the \`sign_entry\` listing. It validates the slot, copies the length by value, checks both ranges with the hardware query, copies the salt in, derives into a secure temporary, copies 32 bytes out, and clears.`,
     },
     `## How you detect a weak boundary
 

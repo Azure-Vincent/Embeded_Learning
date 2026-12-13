@@ -224,63 +224,68 @@ None of the signals below needs a TPM. They need the telemetry and log export fr
 | **Two sessions with one device identity** | cloned credentials | reconnection race after a link drop |
 | **Silence** | device disabled or redirected | outage, maintenance |
 
-Counters deserve emphasis. A value that is designed only to increase and that an independent server remembers is a rollback and clone detector that costs a few bytes. If the server last saw log sequence number 4,416 and the device now presents 3,900, something replaced the device's state, whatever the device says about itself.
+Counters are worth a closer look. Take a value that's designed only to increase, and have an independent server remember it. You now have a rollback and clone detector that costs a few bytes. If the server last saw log sequence number 4,416 and the device now presents 3,900, something replaced the device's state, whatever the device says about itself.
 
-To use these signals, the server needs a **baseline**: for each device and for the fleet, the expected version set, typical reset rate, the list of permitted destinations and normal message timing. Destinations are the easiest case, because an embedded device usually has a short, fixed list of peers. That makes an **allowlist** at the gateway or firewall practical: any other destination is both blocked and an alert, which is far stronger than trying to recognise bad destinations.
+### The server needs a baseline
+
+To use these signals, the server needs a **baseline**, which is a record of what normal looks like. For each device and for the fleet, that means the expected version set, the typical reset rate, the list of permitted destinations and the normal message timing.
+
+Destinations are the easiest case, because an embedded device usually has a short, fixed list of peers. That makes an **allowlist** at the gateway or firewall practical. Any destination that isn't on the list is blocked, and it also raises an alert. That's far stronger than trying to recognise bad destinations.
 
 ## Run-time self-checks and their limits
 
-Mechanisms a device can apply to itself while running:
+So far the checking has been done at boot or by the server. A device can also apply some mechanisms to itself while it's running:
 
 - **Periodic hash of code regions.** A low-priority task re-computes a digest over flash regions that should never change and compares it with a reference inside the signed image.
-- **Canaries.** Known values placed where corruption would overwrite them: at stack limits (the [[Stack canary]] from the buffer-overflow lesson, and the RTOS stack-overflow checks from the RTOS section), between heap blocks, around critical structures.
-- **Control-flow and stack checks.** Compiler- or hardware-supported checks that returns and indirect calls go where they should. Availability depends on the architecture and toolchain: for example, Armv8.1-M defines pointer authentication and branch target identification extensions that only some cores implement; check the core's reference manual and the compiler documentation instead of assuming.
-- **Redundant state checks.** Security-critical variables stored with a complement or checksum and re-validated before use, as in the fault-injection lesson.
-- **Watchdog as a liveness monitor.** The [[Watchdog]] resets the device if it is not serviced. Used well, it is serviced only when a supervisor has received recent health reports from every critical task, including the integrity task, so "alive" means "all the checks are still running", not "the idle loop still spins".`,
+- **Canaries.** These are known values placed where corruption would overwrite them: at stack limits (the [[Stack canary]] from the buffer-overflow lesson, and the RTOS stack-overflow checks from the RTOS section), between heap blocks, and around critical structures.
+- **Control-flow and stack checks.** These are checks, supported by the compiler or the hardware, that returns and indirect calls go where they should. Whether you have them depends on the architecture and toolchain. For example, Armv8.1-M defines pointer authentication and branch target identification extensions that only some cores implement. Check the core's reference manual and the compiler documentation instead of assuming.
+- **Redundant state checks.** Security-critical variables are stored with a complement or checksum and re-validated before use, as in the fault-injection lesson.
+- **Watchdog as a liveness monitor.** The [[Watchdog]] resets the device if it isn't serviced. Used well, it's serviced only when a supervisor has received recent health reports from every critical task, including the integrity task. Then "alive" means "all the checks are still running", which is a much stronger statement than "the idle loop still spins".
+
+The listing shows the shape of the first item, with the watchdog arrangement from the last one.`,
     code(SELF_CHECK, 'pseudo', {
-      caption:
-        'Shape of a periodic code-integrity task. Illustrative only: not compiled, and every function name is a placeholder.',
+      caption: `The shape of a periodic code-integrity task. It's illustrative only: it hasn't been compiled, and every function name is a placeholder.`,
       explain: [
         {
           lines: '2-3',
-          md: 'The region bounds come from linker symbols. The reference digest must itself be covered by the image signature, or changing both the code and the reference defeats the check.',
+          md: 'The region bounds come from linker symbols. The reference digest must itself be covered by the image signature. Otherwise someone who changes both the code and the reference defeats the check.',
         },
         {
           lines: '10',
-          md: 'Hashing a megabyte of flash takes tens to hundreds of milliseconds on a small MCU without a hardware hash accelerator. Do it in slices at low priority so that real-time deadlines hold; measure the worst case on your target.',
+          md: 'Hashing a megabyte of flash takes tens to hundreds of milliseconds on a small MCU without a hardware hash accelerator. Do it in slices at low priority so that real-time deadlines still hold, and measure the worst case on your target.',
         },
         {
           lines: '12-13',
-          md: 'Record, then act. If the device resets first, the reason is lost and the fleet sees only an unexplained reset.',
+          md: 'Record first, then act. If the device reset first, the reason would be lost and the fleet would see only an unexplained reset.',
         },
         {
           lines: '15',
-          md: 'The task reports health instead of servicing the watchdog itself. If this task is stopped or starved, the supervisor stops feeding the watchdog.',
+          md: `The task reports health and leaves servicing the watchdog to the supervisor. If this task is stopped or starved, the supervisor stops feeding the watchdog.`,
         },
         {
           lines: '16',
-          md: 'A fixed period tells an attacker exactly how long a temporary change can stay in place unnoticed. Jitter makes that window uncertain, but does not close it.',
+          md: `A fixed period tells an attacker exactly how long a temporary change can stay in place unnoticed. Jitter makes that window uncertain, but it doesn't close it.`,
         },
       ],
     }),
     `### The same-domain problem
 
-Every item in that list has one limit in common: **the checker runs in the same protection domain as the thing it checks.** An attacker who has achieved arbitrary code execution in the application can:
+Every item in that list has one limit in common: **the checker runs in the same protection domain as the thing it checks.** Think about what that allows. An attacker who has achieved arbitrary code execution in the application can:
 
 - patch the comparison or the reference digest;
 - stop or starve the checking task while continuing to send health reports;
 - keep the flash unchanged and live entirely in RAM, which the code hash never looks at;
-- restore the original bytes just before a predictable check and reinstate the change after it.
+- restore the original bytes shortly before a predictable check and reinstate the change after it.
 
-This does not make self-checks pointless. They detect accidental corruption (bit errors, failed partial updates, stray writes), they catch attacks that do not achieve full control, and they force a capable attacker to do extra, fragile work. They should be described in the design as raising cost and catching faults, not as proof of integrity.
+Self-checks still have a purpose. They detect accidental corruption (bit errors, failed partial updates, stray writes). They catch attacks that don't achieve full control. And they force a capable attacker to do extra, fragile work. When you describe them in the design, say that they raise cost and catch faults. Don't describe them as proof of integrity.
 
-To do better, move the checker **out of the domain**:
+To do better, you have to move the checker **out of the domain**. There are three places it can go:
 
-- **Privilege separation on the same chip.** An MPU-enforced supervisor (the MPU lesson) or a TrustZone-M secure-world service that the application cannot modify and that can read application memory.
+- **Privilege separation on the same chip.** An MPU-enforced supervisor (the MPU lesson) or a TrustZone-M secure-world service that the application can't modify and that can read application memory.
 - **A separate chip.** A security MCU, secure element or external windowed watchdog that expects a correctly computed response to a changing challenge within a time window, and holds the device in reset or cuts a power rail otherwise.
-- **A separate machine.** The fleet server, through attestation and the signals above. This is the only checker a device compromise cannot reach at all, which is why export and telemetry matter more than any on-device check.
+- **A separate machine.** The fleet server, through attestation and the signals above. This is the only checker a device compromise can't reach at all, which is why export and telemetry matter more than any on-device check.
 
-NIST SP 800-193, *Platform Firmware Resiliency Guidelines*, organises the same ideas as three capabilities (protection, detection and recovery), each anchored in a root of trust; it is written for larger platforms but the structure transfers.`,
+NIST SP 800-193, *Platform Firmware Resiliency Guidelines*, organises the same ideas as three capabilities (protection, detection and recovery), each anchored in a root of trust. It's written for larger platforms, but the structure transfers.`,
     {
       t: 'predict',
       q: 'A device hashes its application flash every 60 seconds and resets into a recovery image on mismatch. An attacker exploits a parsing defect and gains code execution in the application. Their code lives only in RAM; flash is untouched. What does the periodic hash report?',

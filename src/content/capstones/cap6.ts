@@ -259,104 +259,111 @@ Record every attempt, whether it succeeded or not.`,
     },
   ],
   walkthrough: [
-    `The decisions that separate strong designs from weak ones. Answer each in the design document.
+    `These six decisions are what separate strong designs from weak ones. Answer each of them in your design document.
 
-- **Symmetric or asymmetric identity?** A deployment-wide symmetric key is simple and falls completely when one peripheral is read out. Per-device keys derived from a root, or per-device key pairs with a deployment authority, limit the damage. What does the controller need to store in each case, and what does *its* extraction give away?
-- **Where is the PIN checked?** On the controller, the peripheral, or both? Whichever device releases the sealed record must be the one that is convinced, or the check can be skipped by talking to that device directly.
-- **What makes a replacement genuine?** The token authorises the operator; something else must prove the new peripheral belongs to this deployment.
-- **What is bound into each message?** Session, direction, counter, message type. For each one omitted, name the attack that becomes possible.
-- **What happens on any failure?** A single, uniform failure path with the same timing and the same reply gives the attacker the least to work with.
-- **What do you assume about the hardware?** Without flash encryption or a locked debug port, an attacker with a board in hand can read its flash. Either enable the protection, or design so that what they read is limited to that one device, and say which.`,
+- **Symmetric or asymmetric identity?** A deployment-wide symmetric key is simple, and it falls completely when one peripheral is read out. Per-device keys derived from a root, or per-device key pairs with a deployment authority, limit the damage. What does the controller need to store in each case, and what does *its* extraction give away?
+- **Where is the PIN checked?** On the controller, on the peripheral, or on both? Whichever device releases the sealed record must be the one that is convinced. If it isn't, an attacker can skip the check by talking to that device directly.
+- **What makes a replacement genuine?** The token authorises the operator. Something else has to prove that the new peripheral belongs to this deployment.
+- **What is bound into each message?** The candidates are session, direction, counter and message type. For each one you leave out, name the attack that becomes possible.
+- **What happens on any failure?** A single, uniform failure path, with the same timing and the same reply every time, gives the attacker the least to work with.
+- **What do you assume about the hardware?** Without flash encryption or a locked debug port, an attacker with a board in hand can read its flash. You have two options: enable the protection, or design so that what they read is limited to that one device. Say which you chose.`,
     {
       t: 'callout',
       kind: 'mistake',
-      md: 'Encrypting the bus and calling it secure. Encryption without authentication lets an attacker alter messages; authentication without freshness lets them replay; and both together under one key shared by every device fall to a single extracted peripheral. Check each property separately.',
+      md: `A mistake to avoid: encrypting the bus and calling it secure. Take the properties one at a time. Encryption without authentication lets an attacker alter messages. Authentication without freshness lets them replay messages. And both together, under one key shared by every device, fall to a single extracted peripheral. Check each property separately.`,
     },
     {
       t: 'callout',
       kind: 'mistake',
-      md: 'Inventing a cipher, a MAC or a handshake from primitives because it seems simpler. Use a vetted library and standard constructions, and spend your effort on key management and on tests.',
+      md: `Another mistake: inventing a cipher, a MAC or a handshake out of primitives because it seems simpler. Use a vetted library and standard constructions, and spend your effort on key management and on tests.`,
     },
     {
       t: 'callout',
       kind: 'decision',
-      md: 'Building the insecure reference first costs a few days and pays twice: functional tests exist before security changes begin, and you own a known-vulnerable target against which every security test can be shown to fail.',
+      md: `Building the insecure reference first costs you a few days, and it pays you back twice. First, your functional tests exist before any security changes begin. Second, you own a target that is known to be vulnerable, and you can show every security test failing against it.`,
     },
     {
       t: 'widget',
       name: 'glitch-sim',
       props: { defence: 'random-delay' },
       caption:
-        'Simulation: fault injection against a single decision. Decide whether physical faults are in or out of your threat model, and write the decision down.',
+        'This is a simulation of fault injection against a single decision. Decide whether physical faults are in or out of your threat model, and write the decision down.',
     },
   ],
   testing: [
-    `Two suites, both automated, both run from one command.
+    `You need two test suites. Both are automated, and both run from one command.
 
-**Functional** — one or more tests per FR, run on every build.
+**Functional.** One or more tests for each FR, run on every build.
 
-**Security** — at least these, each expecting a refusal:
+**Security.** At least the tests below. Each one expects a refusal.
 
 | ID | Requirement | Attack performed by the test | You should see |
 |---|---|---|---|
-| S1 | SR-1 | Rogue peripheral with no deployment secrets answers discovery | Bring-up refused; controller reports an authentication failure |
-| S2 | SR-1 | Genuine peripheral from a second deployment | Bring-up refused |
-| S3 | SR-2 | Controller build from another deployment addresses a genuine peripheral | Peripheral does not activate or release data |
-| S4 | SR-3 | Replay a recorded handshake and recorded application messages | Rejected; no state change |
-| S5 | SR-3 | Flip a bit in a message in transit; reorder two messages; reflect a message to its sender | All rejected |
-| S6 | SR-4 | Request the sealed record with a wrong PIN, with no PIN, and directly from the peripheral bypassing the controller | No record data returned in any case |
-| S7 | SR-4 | 20 wrong PINs, with a reset between attempts | Attempt rate limited as specified; limit survives reset |
-| S8 | SR-4 | Time at least 100 attempts for each of: PINs sharing 0, 1, 2… correct leading characters | The difference between any two group means is smaller than the spread within a group; report the means, the spread and the timer resolution |
-| S9 | SR-5 | Replace with a wrong token; replace a peripheral with a rogue one using the right token | Both refused |
-| S10 | SR-6 | Search bus captures and host output for record contents and secrets | None present in clear |
-| S11 | SR-7 | Dump one peripheral's storage (your own board) and use only its contents to impersonate another device | Impersonation fails |
-| S12 | SR-8 | Offer modified firmware, and an older signed image, through the update path | Refused |
-| S13 | SR-9 | Fuzz every parser with malformed, truncated and oversize frames | No crash, hang or reset; timing requirement still met |
+| S1 | SR-1 | A rogue peripheral with no deployment secrets answers discovery | Bring-up is refused, and the controller reports an authentication failure |
+| S2 | SR-1 | A genuine peripheral from a second deployment is connected | Bring-up is refused |
+| S3 | SR-2 | A controller build from another deployment addresses a genuine peripheral | The peripheral does not activate and does not release data |
+| S4 | SR-3 | Replay a recorded handshake and recorded application messages | They are rejected, with no state change |
+| S5 | SR-3 | Flip a bit in a message in transit, reorder two messages, and reflect a message back to its sender | All three are rejected |
+| S6 | SR-4 | Request the sealed record with a wrong PIN, with no PIN, and directly from the peripheral, bypassing the controller | No record data is returned in any of the cases |
+| S7 | SR-4 | Try 20 wrong PINs, with a reset between attempts | The attempt rate is limited as you specified, and the limit survives the reset |
+| S8 | SR-4 | Time at least 100 attempts for each group of PINs: those sharing 0, 1, 2… correct leading characters | The difference between any two group means is smaller than the spread within a group. Report the means, the spread and the timer resolution |
+| S9 | SR-5 | Attempt a replacement with a wrong token, and attempt to replace a peripheral with a rogue one using the right token | Both are refused |
+| S10 | SR-6 | Search the bus captures and the host output for record contents and secrets | None are present in clear |
+| S11 | SR-7 | Dump one peripheral's storage (your own board) and use only its contents to impersonate another device | The impersonation fails |
+| S12 | SR-8 | Offer modified firmware, and an older signed image, through the update path | Both are refused |
+| S13 | SR-9 | Fuzz every parser with malformed, truncated and oversize frames | No crash, hang or reset, and the timing requirement is still met |
 
-Every security test must fail against the insecure reference and pass against the final design; record both runs. Tests you could not run on hardware are listed as not run, with the reason.`,
+Every security test must fail against the insecure reference and pass against the final design. Record both runs.
+
+If there are tests you could not run on hardware, list them as not run, with the reason.`,
     {
       t: 'widget',
       name: 'logic-analyzer',
       props: { capture: 'mystery' },
       caption:
-        "Simulation: practise the attacker's first step, reading an unknown capture, before turning a real analyser on your own bus.",
+        "This is a simulation. Use it to practise the attacker's first step, reading an unknown capture, before you turn a real analyser on your own bus.",
     },
   ],
   troubleshooting: [
     {
-      symptom: 'Handshake works on the bench, fails intermittently in the full system',
+      symptom: 'The handshake works on the bench, but fails intermittently in the full system',
       cause:
-        'A timeout tuned for an idle bus, or a session state machine that cannot recover when a message is lost mid-handshake.',
-      fix: 'Make every handshake failure return both sides to the unauthenticated state and retry from the start; derive timeouts from measured worst-case times.',
+        'Either a timeout was tuned for an idle bus, or the session state machine cannot recover when a message is lost in the middle of the handshake.',
+      fix: 'Make every handshake failure return both sides to the unauthenticated state and retry from the start. Derive the timeouts from worst-case times that you have measured.',
     },
     {
       symptom: 'Messages are rejected after one device resets',
-      cause: 'Counters or session keys survive on one side only.',
-      fix: 'Treat a reset as end of session and require a fresh handshake; never resume counters from RAM state the peer no longer has.',
+      cause: 'The counters or session keys survive on one side only, so the two sides no longer agree.',
+      fix: 'Treat a reset as the end of the session and require a fresh handshake. Never resume counters from RAM state that the peer no longer has.',
     },
     {
       symptom: 'Security tests pass against the insecure reference',
-      cause: 'The tests check that a command returned, not that the protected outcome was refused.',
-      fix: 'Assert on the forbidden outcome itself (record bytes returned, peripheral activated) and re-run against the reference until they fail.',
+      cause: 'The tests check that a command returned. They do not check that the protected outcome was refused.',
+      fix: 'Assert on the forbidden outcome itself (record bytes returned, peripheral activated), and re-run against the reference until the tests fail.',
     },
     {
       symptom: 'Devices from two deployments interoperate',
       cause:
-        'A constant or default key compiled into every build, or secret generation that is not run per deployment.',
-      fix: 'Diff the secrets of two generated deployments and the two binaries; fail the build when a secret is missing rather than falling back to a default.',
+        'Either a constant or default key is compiled into every build, or secret generation is not being run for each deployment.',
+      fix: 'Diff the secrets of two generated deployments, and diff the two binaries. Make the build fail when a secret is missing, so that it never falls back to a default.',
     },
     {
       symptom: 'A clean checkout does not build, or builds a different binary',
-      cause: 'Unpinned tool versions, files left out of version control, or secrets expected to exist already.',
-      fix: 'Build in a container from a fresh clone as part of your test run.',
+      cause:
+        'The tool versions are not pinned, some files were left out of version control, or the build expects secrets to exist already.',
+      fix: 'Build in a container from a fresh clone, and do it as part of your test run.',
     },
     {
-      symptom: 'Bring-up exceeds the time limit after adding cryptography',
-      cause: 'Public-key operations on a small MCU are slow, and they may run several times per peripheral.',
-      fix: 'Measure each operation, then reduce their number, move to symmetric operations after first contact, or renegotiate your own timing budget with justification.',
+      symptom: 'Bring-up exceeds the time limit after you add cryptography',
+      cause: 'Public-key operations on a small MCU are slow, and they may run several times for each peripheral.',
+      fix: 'Measure each operation first. Then choose: reduce the number of operations, move to symmetric operations after first contact, or renegotiate your own timing budget and justify the change.',
     },
   ],
-  challenge: `Port one peripheral to a different microcontroller family that you own and make it interoperate without changing the protocol document. Then extend the threat model to an attacker with fault-injection or side-channel equipment: identify the three decisions in your firmware they would target, the countermeasures you would add, and how you would test each using equipment and boards you own. No solution is provided; this is the kind of open question an attack phase leaves you with.`,
+  challenge: `Port one peripheral to a different microcontroller family that you own, and make it interoperate without changing the protocol document.
+
+Then extend the threat model to an attacker with fault-injection or side-channel equipment. Identify the three decisions in your firmware that they would target, the countermeasures you would add, and how you would test each one using equipment and boards you own.
+
+No solution is provided. This is the kind of open question an attack phase leaves you with.`,
   quiz: [
     {
       q: 'Every device in a deployment shares one symmetric key used for authentication. An attacker reads the flash of one peripheral they legitimately hold. What is the consequence?',
@@ -365,15 +372,15 @@ Every security test must fail against the insecure reference and pass against th
         {
           t: `They can impersonate any device in that deployment, including the controller`,
           ok: true,
-          why: 'Correct: a shared key means one extraction compromises every identity; per-device keys or key pairs contain the damage.',
+          why: `Correct. With a shared key, one extraction compromises every identity. Per-device keys or key pairs contain the damage.`,
         },
         {
           t: `Only that one peripheral is compromised, because each device stores its own copy of the key`,
-          why: 'That would be true of a per-device secret; a shared key is by definition the same everywhere.',
+          why: `That would be true of a secret that differs from device to device. A shared key is, by definition, the same everywhere, however many copies there are.`,
         },
         {
           t: 'Nothing, because the key is only used for authentication and not encryption',
-          why: 'An authentication key is precisely what lets its holder be accepted as genuine.',
+          why: `An authentication key is precisely the thing that gets its holder accepted as genuine, so losing it is not harmless.`,
         },
       ],
     },
@@ -384,15 +391,15 @@ Every security test must fail against the insecure reference and pass against th
         {
           t: `The peripheral releases the record without any proof that the PIN was checked, so the check can be bypassed`,
           ok: true,
-          why: 'Correct: authorisation must be enforced, or cryptographically proven, at the point where the asset is released.',
+          why: `Correct. Authorisation has to be enforced, or cryptographically proven, at the point where the asset is released.`,
         },
         {
           t: `A PIN must never be checked on a controller, because the controller is the device attackers reach first`,
-          why: 'A controller may check a PIN; the problem is that the peripheral releases the record without any proof that the check happened.',
+          why: `There's nothing wrong with a controller checking a PIN. Look at the other device in the exchange, and at what it knows when it acts.`,
         },
         {
           t: `The record should be fetched before the PIN is checked, so that a correct PIN gets a faster response`,
-          why: 'That would move the data across the bus before any authorisation at all.',
+          why: `That would move the data across the bus before any authorisation had happened at all.`,
         },
       ],
     },
@@ -403,15 +410,15 @@ Every security test must fail against the insecure reference and pass against th
         {
           t: 'Replaying a recorded valid message within the same session',
           ok: true,
-          why: 'Correct: the tag proves who made the message, not when; freshness needs a counter or nonce the receiver checks.',
+          why: `Correct. The tag proves who made the message. It doesn't prove when. For freshness you need a counter or nonce that the receiver checks.`,
         },
         {
           t: `Reading the plaintext of messages from the bus with a logic analyser`,
-          why: 'Confidentiality is what the encryption provides; the gap is in freshness.',
+          why: `Confidentiality is exactly what the encryption provides, so this isn't the gap.`,
         },
         {
           t: `Flipping a chosen bit of the ciphertext without the receiver noticing`,
-          why: 'The authentication tag detects modification; an unmodified replay is what gets through.',
+          why: `The authentication tag detects any modification, so a changed message doesn't get through.`,
         },
       ],
     },
@@ -422,15 +429,15 @@ Every security test must fail against the insecure reference and pass against th
         {
           t: `To show that each test fails when its defence is absent, so that a later pass means something`,
           ok: true,
-          why: 'Correct: a test that passes on a system known to be vulnerable is not measuring the property.',
+          why: `Correct. If a test passes on a system you know to be vulnerable, it isn't measuring the property.`,
         },
         {
           t: `To prove that the insecure design is an acceptable fallback if the secure one is late`,
-          why: 'The reference is expected to fail; its role is to validate the tests.',
+          why: `The reference is expected to fail its security tests, so it can't be a fallback. Think about what running it tells you about the tests themselves.`,
         },
         {
           t: `Because the insecure design runs faster, so the whole suite finishes sooner there`,
-          why: 'Speed is irrelevant here; the purpose is checking that the tests can detect a missing defence.',
+          why: `Speed has nothing to do with it. Think about what a run against a known-vulnerable system tells you about the tests.`,
         },
       ],
     },
@@ -441,15 +448,15 @@ Every security test must fail against the insecure reference and pass against th
         {
           t: `A held device's flash can be read; the design limits the loss to that device's own secrets, shown by test S11`,
           ok: true,
-          why: 'Correct: it states the real assumption, the mitigation and the evidence, which is what a reader needs.',
+          why: `Correct. It states the real assumption, the mitigation and the evidence, and those are the three things a reader needs.`,
         },
         {
           t: `Secrets are safe because they are stored in a separate partition that the application marks private`,
-          why: 'A partition name is not a protection; without encryption or readout protection the bytes can be read.',
+          why: `A partition's name doesn't protect anything. Without encryption or readout protection, the bytes can be read.`,
         },
         {
           t: `Flash contents cannot be interpreted without the source code and the partition table`,
-          why: 'Flash can be read with standard tools regardless of source availability.',
+          why: `Flash can be read with standard tools whether or not the source is available.`,
         },
       ],
     },
@@ -460,40 +467,40 @@ Every security test must fail against the insecure reference and pass against th
         {
           t: `It borrows the shape of the competition but is a course exercise, not an official challenge`,
           ok: true,
-          why: "Correct: the official rules, hardware and requirements change yearly and must be read from MITRE's own material.",
+          why: "Correct. The official rules, hardware and requirements change every year, and you have to read them from MITRE's own material.",
         },
         {
           t: `It is the official MITRE practice challenge for the current competition year`,
-          why: 'It is written for this course; nothing here is issued or endorsed by MITRE.',
+          why: 'This project was written for this course. Nothing here is issued or endorsed by MITRE.',
         },
         {
           t: `It reproduces the current year's requirements, so completing it prepares the system that will be set`,
-          why: "Each year's system differs; what transfers is the method, not the specific design.",
+          why: "Each year's system is different. What carries over from this project is the method. The specific design doesn't.",
         },
       ],
     },
   ],
   requirements: {
     functional: [
-      'FR-1 (build): one documented command builds controller and peripheral firmware from a clean checkout, given freshly generated deployment secrets.',
-      'FR-2 (list): on a host command, the controller reports the IDs of provisioned peripherals and of peripherals currently present.',
-      'FR-3 (bring-up): on a host command, the controller validates that every provisioned peripheral is present and brings the system up; it reports success or the reason for refusal within a time limit you state.',
+      'FR-1 (build): one documented command builds the controller and peripheral firmware from a clean checkout, given freshly generated deployment secrets.',
+      'FR-2 (list): on a host command, the controller reports the IDs of the provisioned peripherals and of the peripherals currently present.',
+      'FR-3 (bring-up): on a host command, the controller validates that every provisioned peripheral is present and brings the system up. It reports success, or the reason for refusal, within a time limit that you state.',
       "FR-4 (read record): on a host command with the correct PIN, the controller returns a named peripheral's sealed record.",
       'FR-5 (replace): on a host command with the correct replacement token, the controller replaces one provisioned peripheral ID with another.',
-      'FR-6 (messaging): after bring-up, controller and peripherals exchange application messages in both directions.',
-      'FR-7 (timing): every host command completes, successfully or with an error, within a limit you state, including under malformed input.',
-      'FR-8 (status): each device exposes version and error counters that reveal no secrets.',
+      'FR-6 (messaging): after bring-up, the controller and the peripherals exchange application messages in both directions.',
+      'FR-7 (timing): every host command completes, successfully or with an error, within a limit that you state, including when the input is malformed.',
+      'FR-8 (status): each device exposes its version and its error counters, and these reveal no secrets.',
     ],
     security: [
-      'SR-1: the controller brings the system up only if every provisioned peripheral is present and genuine for this deployment.',
-      'SR-2: a peripheral activates and releases data only for the genuine controller of its deployment.',
-      'SR-3: an attacker who can read, modify, replay, reorder and inject bus traffic cannot forge, alter or replay a message that is then accepted.',
-      'SR-4: the sealed record is disclosed only to an operator who supplies the correct PIN; PIN guessing is rate limited across resets and leaks nothing through timing or error behaviour.',
-      'SR-5: replacement succeeds only with the correct token and only for a genuine peripheral of this deployment.',
-      'SR-6: sealed records and secrets never appear unprotected on the bus or the host link.',
-      'SR-7: extracting everything stored on one peripheral does not allow impersonation of the controller or of any other peripheral.',
-      'SR-8: devices run only firmware built for the deployment; if field update is supported, modified and older images are refused.',
-      'SR-9: malformed input on any interface causes rejection, never a crash, hang, memory corruption or secret disclosure.',
+      'SR-1: the controller brings the system up only if every provisioned peripheral is present and is genuine for this deployment.',
+      'SR-2: a peripheral activates and releases data only for the genuine controller of its own deployment.',
+      'SR-3: an attacker who can read, modify, replay, reorder and inject bus traffic cannot forge, alter or replay a message and have it accepted.',
+      'SR-4: the sealed record is disclosed only to an operator who supplies the correct PIN. PIN guessing is rate limited across resets, and leaks nothing through timing or error behaviour.',
+      'SR-5: a replacement succeeds only with the correct token, and only for a genuine peripheral of this deployment.',
+      'SR-6: sealed records and secrets never appear unprotected on the bus or on the host link.',
+      'SR-7: extracting everything stored on one peripheral does not let an attacker impersonate the controller or any other peripheral.',
+      'SR-8: devices run only firmware built for the deployment. If field update is supported, modified images and older images are refused.',
+      'SR-9: malformed input on any interface is rejected, and never causes a crash, a hang, memory corruption or the disclosure of a secret.',
     ],
   },
   rubric: [
@@ -501,61 +508,67 @@ Every security test must fail against the insecure reference and pass against th
       criterion: 'Requirements analysis and threat model (competition, security)',
       points: 12,
       evidence:
-        'Restated requirements with resolved ambiguities; threat model with every SR traced to mitigation and test.',
+        'The requirements restated in your own words, with each ambiguity resolved, and a threat model in which every SR traces to a mitigation and a test.',
     },
     {
       criterion: 'Electronics and bus integration (hardware)',
       points: 6,
       evidence:
-        'Wiring diagram; pin budget; pull-up values and logic levels with the calculation or datasheet figure behind each; a bus capture of one complete transaction that decodes without errors.',
+        'A wiring diagram and a pin budget. The pull-up values and logic levels, with the calculation or datasheet figure behind each one. And a bus capture of one complete transaction that decodes without errors.',
     },
     {
       criterion: 'Architecture and memory use (architecture)',
       points: 6,
-      evidence: 'Block diagram with trust boundaries; where code, keys and records live in memory and flash.',
+      evidence:
+        'A block diagram with the trust boundaries marked, and an account of where code, keys and records live in memory and in flash.',
     },
     {
       criterion: 'Firmware engineering and build (programming, firmware engineering)',
       points: 10,
       evidence:
-        'One-command reproducible build; per-deployment secret generation; no secrets in the repository; checked return values.',
+        'A reproducible build that runs from one command, secrets generated per deployment, no secrets in the repository, and return values that are checked.',
     },
     {
       criterion: 'Protocol design (protocols)',
       points: 12,
-      evidence: 'Protocol document with every field justified; framing, counters and state machines; host unit tests.',
+      evidence:
+        'A protocol document that justifies every field and covers the framing, the counters and the state machines, plus your host unit tests.',
     },
     {
       criterion: 'Real-time structure and robustness (RTOS)',
       points: 8,
-      evidence: 'Task and queue design; timeouts; measured worst-case command times, including under bad input.',
+      evidence:
+        'Your task and queue design, your timeouts, and the worst-case command times you measured, including under bad input.',
     },
     {
       criterion: 'Authentication, authorisation and key management (security)',
       points: 14,
-      evidence: 'Handshake description; secrets map; PIN and token handling; results of S1–S9 and S11.',
+      evidence:
+        'A description of the handshake, the secrets map, how you handle the PIN and the token, and your results for S1 to S9 and S11.',
     },
     {
       criterion: 'Data protection and firmware integrity (security)',
       points: 8,
-      evidence: 'At-rest protection with stated platform limits; results of S10 and S12.',
+      evidence:
+        'How you protect data at rest, with the limits of your platform stated, and your results for S10 and S12.',
     },
     {
       criterion: 'Automated tests (debugging, competition)',
       points: 10,
       evidence:
-        'Functional and security suites; logs of security tests failing on the reference and passing on the design.',
+        'Your functional and security suites, with logs that show the security tests failing on the reference and passing on the design.',
     },
     {
       criterion: 'Attack phase and analysis (debugging, reverse engineering)',
       points: 8,
       evidence:
-        'Dated log of attempts; analysis of own binaries and captures; findings with fixes and regression tests.',
+        'A dated log of your attempts, your analysis of your own binaries and captures, and your findings, each with its fix and regression test.',
     },
     {
       criterion: 'Security documentation and honesty (competition)',
       points: 6,
-      evidence: 'Design document a stranger can follow; residual risks and untested rows stated plainly.',
+      evidence:
+        'A design document that a stranger can follow, with the residual risks and the untested rows stated plainly.',
     },
   ],
 };
@@ -571,7 +584,7 @@ export default {
       org: 'MITRE',
       title: '2024 eCTF insecure example (application processor and components)',
       url: 'https://github.com/mitre-cyber-academy/2024-ectf-insecure-example',
-      note: "A real reference design of similar shape; read it for structure, not as a source of this project's requirements.",
+      note: "A real reference design with a similar shape. Read it to see how such a system is structured. It is not a source of this project's requirements.",
     },
   ],
 } satisfies SectionPart;

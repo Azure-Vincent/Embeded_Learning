@@ -852,43 +852,55 @@ Even the key sizes differ: 128/192/256 bits in the MAX78000 driver, and 128/256 
     {
       t: 'predict',
       q: `Your MAX78000 design defends against PIN brute force with a counter of failed attempts, stored in its own flash page and erased/rewritten on each failure. You port it to the MSPM0L2228 keeping "one page per counter". Before reading on: name two things about this mechanism that change on the new chip, and one that does not.`,
-      reveal: `**Changes.** (1) The page is 1024 bytes in the 2026 reference design instead of 8 KB, so the flash cost per counter falls by a factor of eight — but so does the amount of other data that could share the page. (2) Everything about *how* flash is written changes: a different flash controller, different driver calls, different erase/program timing and endurance, and possibly protection features (ECC, write protection) that were absent before. Endurance is now a hard constraint: outside its lowest 32 KB the MSPM0L2228's flash is rated for 10 000 program/erase cycles, so a sector erased on every wrong PIN wears out after ten thousand guesses. Erase and program *times* are datasheet numbers still to be read.
+      reveal: `**What changes.** There are two things.
 
-**Does not change.** The logic of the defence and its weakness: if an attacker can cut power between "PIN was wrong" and "counter is committed", the attempt is not counted. That is a property of the design's ordering, not of the chip — and it must be re-tested on the new chip because the *window* is set by the new flash's timing.
+First, the page is 1024 bytes in the 2026 reference design instead of 8 KB. So the flash cost per counter falls by a factor of eight, but so does the amount of other data that could share the page.
 
-The pattern: mechanism survives, parameters do not, and the security argument has to be re-run with the new parameters.`,
+Second, everything about *how* flash is written changes. There is a different flash controller, different driver calls, different erase/program timing and endurance, and possibly protection features (ECC, write protection) that were absent before.
+
+Endurance is now a hard constraint. Outside its lowest 32 KB, the MSPM0L2228's flash is rated for 10 000 program/erase cycles, so a sector erased on every wrong PIN wears out after ten thousand guesses. The erase and program *times* are datasheet numbers that still have to be read.
+
+**What does not change.** The logic of the defence stays the same, and so does its weakness. If an attacker can cut power between "PIN was wrong" and "counter is committed", the attempt isn't counted. That weakness comes from the order in which the design does things, so the chip doesn't remove it. It still has to be re-tested on the new chip, because the *window* is set by the new flash's timing.
+
+Here is the pattern to remember. The mechanism survives, the parameters don't, and the security argument has to be re-run with the new parameters.`,
     },
 
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Porting the code and assuming the security argument came with it',
-      md: `A secure design is code plus an argument: "this key cannot be read because…", "this comparison is constant-time because…", "this counter cannot be skipped because…". Each "because" rests on hardware facts. Teams port the code, see the functional tests pass, and never revisit the arguments. Functional tests cannot tell you that a constant-time comparison stopped being constant-time when the compiler and core changed, or that a key you believed unreadable now sits in ordinary flash.`,
+      md: `A secure design is code plus an argument: "this key cannot be read because…", "this comparison is constant-time because…", "this counter cannot be skipped because…". Each "because" rests on hardware facts.
+
+What teams tend to do is port the code, see the functional tests pass, and never revisit the arguments. But functional tests can't tell you that a constant-time comparison stopped being constant-time when the compiler and core changed. They can't tell you that a key you believed unreadable now sits in ordinary flash either.`,
     },
 
     {
       t: 'callout',
       kind: 'decision',
       title: 'Put a hardware abstraction layer under the security code, not through it',
-      md: `One response to changing platforms is to write everything against a thin hardware abstraction layer (HAL): \`flash_write_page\`, \`uart_send\`, \`trng_read\`, \`aes_encrypt\`. That is worth doing for I/O. It is dangerous for security primitives if the abstraction hides differences the security argument depends on — for example an \`aes_encrypt\` that uses a hardware key slot on one chip and a key in RAM on another. The choice here: abstract *transport and storage mechanics*, but make key storage, randomness quality and boot trust explicit, per-platform decisions that are written down and reviewed each time.`,
+      md: `One response to changing platforms is to write everything against a thin **hardware abstraction layer** (HAL), a set of functions that hide the chip: \`flash_write_page\`, \`uart_send\`, \`trng_read\`, \`aes_encrypt\`.
+
+That is worth doing for I/O. For security primitives it is dangerous if the abstraction hides differences that the security argument depends on. Picture an \`aes_encrypt\` that uses a hardware key slot on one chip and a key in RAM on another: the call looks the same and the protection is completely different.
+
+So the choice here is to abstract the *transport and storage mechanics*, and to keep key storage, randomness quality and boot trust as explicit, per-platform decisions that are written down and reviewed each time.`,
     },
 
     `## What must be re-checked when you move chips
 
-This is the checklist that a one-week porting estimate based on "same core family, same peripherals" leaves out.
+This is the checklist that a one-week porting estimate based on "same core family, same peripherals" leaves out. Go through it one item at a time whenever the chip changes.
 
-1. **Memory map.** Flash base and size, RAM base and size, page size, any regions owned by a bootloader. Update the linker script from the vendor's file, not from memory.
-2. **Startup and vector table.** Where the table is, who sets VTOR (or the equivalent), initial stack pointer, stack size against the new RAM budget.
-3. **Toolchain.** Compiler, version, flags, runtime library. Rebuild and compare sizes; re-examine any code whose timing matters.
-4. **Arithmetic the core no longer does in hardware.** Division and floating point on an M0+ are library calls.
-5. **Clocks and timing.** Clock tree, baud-rate divisors, timer prescalers, and every delay or timeout defined in loop counts.
-6. **Pins and peripherals.** Pin multiplexing model, power/clock gating for peripherals, electrical limits, boot-strapping or special-function pins.
-7. **Interrupt model.** Number of priority levels; which handlers relied on preempting which.
-8. **Flash behaviour.** Erase granularity, write alignment, endurance, protection and ECC features.
-9. **Randomness.** TRNG presence, how it is started, what health checks the driver performs, throughput.
+1. **Memory map.** Flash base and size, RAM base and size, page size, and any regions owned by a bootloader. Update the linker script from the vendor's file and never from memory.
+2. **Startup and vector table.** Where the table is, who sets VTOR (or the equivalent), the initial stack pointer, and the stack size against the new RAM budget.
+3. **Toolchain.** Compiler, version, flags and runtime library. Rebuild and compare sizes, and re-examine any code whose timing matters.
+4. **Arithmetic the core no longer does in hardware.** On an M0+, division and floating point are library calls.
+5. **Clocks and timing.** The clock tree, baud-rate divisors, timer prescalers, and every delay or timeout that is defined in loop counts.
+6. **Pins and peripherals.** The pin multiplexing model, power/clock gating for peripherals, electrical limits, and boot-strapping or special-function pins.
+7. **Interrupt model.** The number of priority levels, and which handlers relied on preempting which.
+8. **Flash behaviour.** Erase granularity, write alignment, endurance, and protection and ECC features.
+9. **Randomness.** Whether there is a TRNG, how it is started, what health checks the driver performs, and its throughput.
 10. **Key storage.** Where each key lives on the new chip and who can read it: debugger, bootloader, other code.
-11. **Debug access.** Probe, protocol, how access is restricted, and whether restricting it is reversible and permitted.
-12. **Boot chain.** What runs before you, what it verifies, what it leaves configured.
+11. **Debug access.** The probe, the protocol, how access is restricted, and whether restricting it is reversible and permitted.
+12. **Boot chain.** What runs before you, what it verifies, and what it leaves configured.
 13. **Rules.** Which hardware features this year's rules allow, require or forbid.
 14. **The security arguments.** Re-run each one with the new facts.`,
 
@@ -896,24 +908,34 @@ This is the checklist that a one-week porting estimate based on "same core famil
       t: 'exercise',
       prompt: `Return to the captain's estimate. The MAX78000 design has these features: (a) an 8192-byte receive buffer plus a second 8192-byte buffer for decrypted data, both static; (b) a 1 KB stack-hungry signature verification routine called from an interrupt handler; (c) keys loaded into the MAX78000's AES key registers at boot; (d) a UART protocol handler written against a HAL. For each, state whether it ports to the MSPM0L2228 unchanged, with a cost, or needs redesign, citing the fact from the comparison that decides it.`,
       hints: [
-        `Start with numbers you have: how much RAM does each chip have, and what stack size does the 2026 reference linker script set?`,
-        `(a) is 16 KB of static buffers. (b) needs about 1 KB of stack in handler context. Compare both with 32 KB of RAM and a 256 stack-size setting.`,
+        `Start with the numbers you already have. How much RAM does each chip have, and what stack size does the 2026 reference linker script set?`,
+        `(a) is 16 KB of static buffers, and (b) needs about 1 KB of stack in handler context. Compare both with 32 KB of RAM and a stack-size setting of 256.`,
         `(c) names a specific peripheral of one chip. What is the corresponding block on the other chip, and do you know its properties yet? (d) is the kind of code a HAL exists for.`,
       ],
-      solution: `**(a) Redesign, or at least a cost.** 16 KB of static buffers is half of the MSPM0L2228's 32 KB of SRAM (it was an eighth of the MAX78000's 128 KB). It may fit, but it leaves little for everything else; process the data in place or in chunks instead.
+      solution: `**(a) Redesign, or at least a cost.** 16 KB of static buffers is half of the MSPM0L2228's 32 KB of SRAM. On the MAX78000 it was an eighth of 128 KB. It may fit, but it leaves little for everything else. Process the data in place or in chunks instead.
 
-**(b) Redesign.** The 2026 reference linker script sets a stack size of 256; a routine needing about 1 KB of stack does not fit that budget, and running it in an interrupt handler means the worst case stacks on top of whatever was interrupted. Move it out of the handler and size the stack deliberately — and measure, because without an FPU or divide instruction the routine's stack use and run time will both differ from the M4 build.
+**(b) Redesign.** The 2026 reference linker script sets a stack size of 256, and a routine that needs about 1 KB of stack doesn't fit that budget. Running it in an interrupt handler makes it worse, because the worst case stacks on top of whatever was interrupted. Move it out of the handler and size the stack deliberately. Then measure, because without an FPU or a divide instruction the routine's stack use and run time will both differ from the M4 build.
 
-**(c) Redesign of the decision, not just the code.** The MAX78000's AES key registers and the MSPM0L2228's AESADV plus KEYSTORECTL are different mechanisms. The keystore is designed to be loaded by a Customer Secure Code stage before the application runs, and on eCTF 2026 attack boards that stage is MITRE's bootloader, not your code. So the old argument ("keys are in the hardware key registers") has no automatic equivalent: establish from the TRM and the rules whether your firmware can use the keystore at all before designing around it. Note too that a 192-bit key from the old design has no home here.
+**(c) Redesign of the decision as well as the code.** The MAX78000's AES key registers and the MSPM0L2228's AESADV plus KEYSTORECTL are different mechanisms. The keystore is designed to be loaded by a Customer Secure Code stage before the application runs, and on eCTF 2026 attack boards that stage is MITRE's bootloader. It isn't your code.
+
+So the old argument ("keys are in the hardware key registers") has no automatic equivalent. Before you design around the keystore, establish from the TRM and the rules whether your firmware can use it at all. Note too that a 192-bit key from the old design has no home here.
 
 **(d) Ports with a cost.** Rewrite the HAL's UART backend against TI's driverlib (power enable, pin mux, clock, baud divisors), then re-test framing and timeouts at 115200 with the new clock. The protocol logic itself is unchanged.
 
-A week covers (d). Items (a)–(c) are design work, and each ends with re-running a security argument.`,
+So back to the captain's estimate. A week covers (d). Items (a) to (c) are design work, and each one ends with re-running a security argument.`,
     },
 
-    `## Harder application
+    `## Applying it: testing one security argument on three platforms
 
-Pick one defence from the security section of this course — a constant-time PIN comparison, an anti-replay counter, or an encrypted-and-authenticated update. Write its security argument as three or four "because" statements. Then, for each of the three platforms in the widget, mark every "because" as *holds from verified facts*, *needs a datasheet/TRM check* (name the chapter), or *does not hold*. You will find the ESP32 column is the best documented and the least like the other two — which is the argument of this whole track in one table.`,
+Pick one defence from the security section of this course: a constant-time PIN comparison, an anti-replay counter, or an encrypted-and-authenticated update. Write its security argument as three or four "because" statements.
+
+Then, for each of the three platforms in the widget, mark every "because" as one of these:
+
+- *holds from verified facts*;
+- *needs a datasheet/TRM check* (name the chapter);
+- *does not hold*.
+
+You'll find that the ESP32 column is the best documented and the least like the other two. That one table is the argument of this whole track.`,
 
     {
       t: 'refs',
@@ -941,19 +963,19 @@ Pick one defence from the security section of this course — a constant-time PI
         {
           t: 'Flash and RAM base addresses and sizes, and any region reserved for a bootloader',
           ok: true,
-          why: 'A linker script is nothing but those numbers. The MAX78000 and MSPM0L2228 differ in every one of them despite fitting the description.',
+          why: 'A linker script consists of exactly those numbers. The MAX78000 and the MSPM0L2228 differ in every one of them, even though both fit the description.',
         },
         {
           t: 'The maximum CPU frequency of each part, and the oscillator that provides it',
-          why: 'Clock speed affects timing and baud divisors, not where code and data are placed.',
+          why: 'Clock speed affects timing and baud divisors. It doesn’t affect where code and data are placed.',
         },
         {
           t: 'Whether each part has a hardware AES engine and which key sizes it accepts',
-          why: 'Peripheral availability affects drivers; it has no effect on memory placement.',
+          why: 'Which peripherals a chip has affects your drivers. It has no effect on memory placement.',
         },
         {
           t: 'Which debug probe each board uses and whether it is on the board or external',
-          why: 'The probe determines how you connect, not what addresses the image must be linked for.',
+          why: 'The probe determines how you connect to the chip. It doesn’t determine what addresses the image must be linked for.',
         },
       ],
     },
@@ -964,19 +986,19 @@ Pick one defence from the security section of this course — a constant-time PI
         {
           t: 'Unverified until the new machine code is inspected and timed',
           ok: true,
-          why: 'Constant-time behaviour is a property of the machine code on a given core. New compiler plus new core means a new artefact to inspect and measure.',
+          why: 'Constant-time behaviour belongs to the machine code running on a given core. A new compiler plus a new core gives you a new artefact, and you have to inspect and measure that one.',
         },
         {
           t: 'Still constant-time, because the C source that was reviewed did not change',
-          why: 'C does not specify timing. Compilers may introduce branches or call library routines differently on another target.',
+          why: 'C doesn’t specify timing. On another target the compiler may introduce branches or call library routines differently.',
         },
         {
           t: 'Certainly broken, because the M0+ instruction set has no constant-time instructions',
-          why: 'The M0+ can execute constant-time sequences; the point is that you no longer have evidence it does here.',
+          why: 'The M0+ can execute constant-time sequences. What you’ve lost is the evidence that it does so here.',
         },
         {
           t: 'Irrelevant, because a 32 MHz core is too slow for timing attacks to resolve',
-          why: 'A slower core makes timing differences larger and easier to measure, not harder.',
+          why: 'A slower core makes timing differences larger, which makes them easier to measure.',
         },
       ],
     },
@@ -987,19 +1009,19 @@ Pick one defence from the security section of this course — a constant-time PI
         {
           t: 'It answers an exposure those chips do not have: an external flash chip',
           ok: true,
-          why: 'The feature protects a separate, readable memory device using keys in eFuses. A chip with internal flash has a different exposure and different mechanisms to evaluate.',
+          why: 'The feature protects a separate, readable memory device, using keys in eFuses. A chip with internal flash is exposed in a different way, so you have different mechanisms to evaluate.',
         },
         {
           t: 'The other two chips have no AES hardware, so encrypted storage is impossible on them',
-          why: 'Both device headers list an AES block; the difference lies in how storage is exposed and where keys live.',
+          why: 'Both device headers list an AES block. The difference lies in how the storage is exposed and where the keys live.',
         },
         {
           t: 'Flash encryption only has an effect while the Wi-Fi radio is in use',
-          why: 'It protects stored contents regardless of whether any radio is used.',
+          why: 'It protects the stored contents whether or not any radio is used.',
         },
         {
           t: 'Internal flash is always encrypted by the manufacturer, so nothing more is needed',
-          why: 'There is no such general guarantee; whether and how internal flash is protected must be read for each part.',
+          why: 'There is no such general guarantee. You have to read, for each part, whether and how its internal flash is protected.',
         },
       ],
     },
@@ -1010,19 +1032,19 @@ Pick one defence from the security section of this course — a constant-time PI
         {
           t: 'The priority scheme has to be redesigned around four levels, not six',
           ok: true,
-          why: 'Two bits give four levels. Six distinct levels cannot be represented, so some handlers must share a level, some preemption relationships disappear, and the guarantee has to be argued again.',
+          why: 'Two bits give four levels, so six distinct levels can’t be represented. Some handlers must share a level, some preemption relationships disappear, and the guarantee has to be argued again.',
         },
         {
           t: 'Nothing: the NVIC silently extends to as many levels as the software requests',
-          why: 'Unimplemented priority bits are ignored by the hardware, which collapses distinct values onto the same level rather than extending.',
+          why: 'The hardware ignores priority bits it doesn’t implement. That collapses distinct values onto the same level. It doesn’t add levels.',
         },
         {
           t: 'Interrupts must be replaced by polling, since the Cortex-M0+ has no NVIC',
-          why: 'The M0+ has a full NVIC; only the number of levels is smaller.',
+          why: 'The M0+ has a full NVIC. Only the number of levels is smaller.',
         },
         {
           t: 'The two missing levels can be supplied by configuring the MPU',
-          why: 'The MPU controls memory access permissions, not interrupt preemption.',
+          why: 'The MPU controls memory access permissions. It has no say in interrupt preemption.',
         },
       ],
     },
@@ -1033,19 +1055,19 @@ Pick one defence from the security section of this course — a constant-time PI
         {
           t: 'As an open question, with a named document to read first',
           ok: true,
-          why: 'An unverified cell is a task, not a fact. Recording where the answer lives turns uncertainty into a bounded piece of work, to be done before any design decision depends on it.',
+          why: 'An unverified cell is a task for you to do. It isn’t a fact yet. Recording where the answer lives turns the uncertainty into a bounded piece of work, which you do before any design decision depends on it.',
         },
         {
           t: 'As a statement that the feature is absent from that chip',
-          why: 'Not having verified something says nothing about whether the silicon has it.',
+          why: 'The fact that something hasn’t been verified tells you nothing about whether the silicon has it.',
         },
         {
           t: 'As probably the same as the ESP32 cell in the same row',
-          why: 'The chips come from different vendors with different architectures; similarity is the assumption this lesson warns against.',
+          why: 'The chips come from different vendors and have different architectures. Assuming similarity is exactly what this lesson warns against.',
         },
         {
           t: 'As safe to fill in from a forum post or a search-engine summary',
-          why: 'Secondary sources can be wrong or describe another part revision; chip facts belong to the datasheet, TRM or vendor SDK.',
+          why: 'Secondary sources can be wrong, or can describe another revision of the part. Take chip facts from the datasheet, the TRM or the vendor SDK.',
         },
       ],
     },
@@ -1056,19 +1078,19 @@ Pick one defence from the security section of this course — a constant-time PI
         {
           t: 'Bit flips in the stored flag are corrected or reported — if the fault handler fails closed',
           ok: true,
-          why: 'ECC covers the stored copy: one flipped bit is corrected, two are detected. It does not cover the CPU register holding the value or the branch that tests it, and it helps only if a reported error stops the operation.',
+          why: 'ECC covers the stored copy: one flipped bit is corrected and two are detected. It doesn’t cover the CPU register that holds the value or the branch that tests it. And it helps only if a reported error stops the operation.',
         },
         {
           t: 'Nothing: the three views reach the same cells, so they cannot differ in any observable way',
-          why: 'The cells are shared, but each view applies a different integrity check to the access; that difference is observable when a bit is wrong.',
+          why: 'The cells are shared, but each view applies a different integrity check to the access. You can observe that difference when a bit is wrong.',
         },
         {
           t: 'Complete protection against fault injection, because glitches only ever affect memory contents',
-          why: 'Glitches also corrupt instruction fetches, registers and comparisons, none of which SRAM checking sees.',
+          why: 'Glitches also corrupt instruction fetches, registers and comparisons, and SRAM checking sees none of those.',
         },
         {
           t: 'Confidentiality of the flag, because ECC-checked memory cannot be read through the debug port',
-          why: 'Error checking concerns integrity. Who may read memory is decided by the debug policy, not by the SRAM view.',
+          why: 'Error checking is about integrity. The debug policy decides who may read memory, and the SRAM view has no part in that.',
         },
       ],
     },
@@ -1080,16 +1102,24 @@ const docs: Lesson = {
   title: 'Reading competition documentation like an engineer',
   minutes: 45,
   summary:
-    'Extract the requirements, the hardware definition, the build and flash flow and the host interface from a reference repository and a rules document.',
+    'How to extract the requirements, the hardware definition, the build and flash flow and the host interface from a reference repository and a rules document.',
   skills: ['ectf-plat-read-docs', 'ectf-plat-first-day'],
   blocks: [
     `## What a team receives, and what has to be extracted from it
 
-At the start of a competition a team receives three things: a rules site with a functional specification, security requirements and getting-started pages; a reference repository with firmware, host tools and build scripts; and a board. The useful work of the first two days is to extract a small set of facts from that material (requirements, hardware definition, build and flash flow, host interface) and to write them down where the whole team can see them. A team that skips this step makes design decisions on facts nobody has checked.
+At the start of a competition your team receives three things:
 
-This lesson is a method for that extraction. It uses the public reference repositories and the rules pages for 2024–2026 as the worked material. Where this lesson summarises a rules page it links it; the page, not the summary, is what you would be held to.`,
+- a rules site, with a functional specification, security requirements and getting-started pages;
+- a reference repository, with firmware, host tools and build scripts;
+- a board.
+
+That is a lot of material, and most of it isn't what you need on day one. The useful work of the first two days is to extract a small set of facts from it (the requirements, the hardware definition, the build and flash flow, and the host interface) and to write them down where the whole team can see them. A team that skips this step makes design decisions on facts nobody has checked.
+
+This lesson gives you a method for that extraction. It uses the public reference repositories and the rules pages for 2024 to 2026 as the worked material. Where the lesson summarises a rules page, it links it. The page is what you'd be held to, and the summary is not.`,
 
     `## Two documents, two kinds of authority
+
+Before you extract anything, you need to know which source to believe for which kind of question.
 
 | Source | What it is authoritative for | What it is *not* authoritative for |
 |---|---|---|
@@ -1097,67 +1127,86 @@ This lesson is a method for that extraction. It uses the public reference reposi
 | Reference repository | One working implementation of the functional requirements; the exact build, the host-tool interface, the memory layout, pinned versions | Security. It is *deliberately insecure*. Its behaviour beyond the specification is not a requirement |
 | Vendor documentation (datasheet, TRM / user guide, SDK) | What the chip is and does | Anything about the competition |
 
-When they disagree, the rules win over the reference design, and the datasheet wins over everyone on questions of silicon. A constant in the reference code is a *fact about the reference code* until the specification says it is a requirement.`,
+When the sources disagree, the rules win over the reference design, and the datasheet wins over everyone on questions of silicon.
+
+One consequence comes up constantly. A constant in the reference code is a *fact about the reference code* until the specification says it is a requirement.`,
 
     {
       t: 'callout',
       kind: 'mistake',
       title: 'Treating reference-design behaviour as the specification',
-      md: `The 2025 reference decoder defines \`MAX_CHANNEL_COUNT 8\` and always decodes channel 0${src('decoder.c', S.y2025dec)}. Is "8 channels" a requirement or an implementation choice? Is "channel 0 always decodes" a functional requirement or a convenience? You cannot tell from the code. (As it happens the 2025 functional requirements do define channel 0 as an emergency channel that is always decoded without a subscription${src('2025 functional requirements', S.r25func)} — which you know only because you read them.) Teams lose points both ways: by breaking a requirement they thought was optional, and by faithfully reimplementing an insecure behaviour they thought was required. Every constant you take from the reference design goes in your notes with a column: "confirmed in spec section …" — empty until you have found it.`,
+      md: `The 2025 reference decoder defines \`MAX_CHANNEL_COUNT 8\` and always decodes channel 0${src('decoder.c', S.y2025dec)}. Is "8 channels" a requirement or an implementation choice? Is "channel 0 always decodes" a functional requirement or a convenience?
+
+You can't tell from the code. (As it happens, the 2025 functional requirements do define channel 0 as an emergency channel that is always decoded without a subscription${src('2025 functional requirements', S.r25func)}. You know that only because you read them.)
+
+Teams lose points in both directions. Some break a requirement they thought was optional. Others faithfully reimplement an insecure behaviour they thought was required.
+
+So every constant you take from the reference design goes in your notes with a column that says "confirmed in spec section …". Leave it empty until you have found the section.`,
     },
 
     `## Extraction 1: functional requirements
 
-Functional requirements say what a correct system does for a legitimate user. Find them from both ends and reconcile.
+Functional requirements say what a correct system does for a legitimate user. Find them from both ends, then reconcile the two lists.
 
-- **From the rules:** the functional-requirements page. List each requirement as one testable sentence.
-- **From the repository:** the host tools. Each host tool or command is a function the system exposes. Their arguments are the interface; their help strings often name the concept.
+- **From the rules:** read the functional-requirements page. List each requirement as one testable sentence.
+- **From the repository:** look at the host tools. Each host tool or command is a function the system exposes. The arguments are the interface, and the help strings often name the concept.
 
-Worked example, eCTF 2024, from the repository alone: the host tools are \`ectf_list\`, \`ectf_boot\`, \`ectf_replace\` and \`ectf_attestation\`${src('2024 README', S.y2024readme)}. So the system must at least: list components, boot, replace a component given a token, and return attestation data given a PIN. Four tools, four functional areas — and two of them take a secret, which is your first pointer to the security requirements.`,
+Here is a worked example from eCTF 2024, using the repository alone. The host tools are \`ectf_list\`, \`ectf_boot\`, \`ectf_replace\` and \`ectf_attestation\`${src('2024 README', S.y2024readme)}. So the system must at least list components, boot, replace a component given a token, and return attestation data given a PIN.
+
+That gives you four tools and four functional areas. Two of them take a secret, and that is your first pointer to the security requirements.`,
 
     `## Extraction 2: security requirements
 
-Security requirements say what an attacker must *not* be able to do. They live in the rules, not in the repository. For each one, write down:
+Security requirements say what an attacker must *not* be able to do. They live in the rules, so you won't find them in the repository. For each one, write down four things:
 
 1. **The asset** it protects (a key, a file's contents, the ability to perform an action).
-2. **The attacker** it assumes (remote over the interface? holding the device? holding a *different* legitimate device?).
-3. **The mechanism in the reference design** that fails to provide it — find the exact lines.
+2. **The attacker** it assumes. Are they remote, over the interface? Holding the device? Holding a *different* legitimate device?
+3. **The mechanism in the reference design** that fails to provide it. Find the exact lines.
 4. **How you would test** that your design provides it.
 
-Then map every functional operation to the requirements that constrain it. An operation constrained by none is suspicious: either you missed a requirement or the operation is an unguarded entry point.
+Then map every functional operation to the requirements that constrain it. An operation that no requirement constrains is suspicious. Either you missed a requirement, or the operation is an unguarded entry point.
 
-Worked example, eCTF 2026. The repository alone gives only hints: the firmware headers define a PIN, per-group permissions \`R\`/\`W\`/\`C\` and a file store${src('security.h', S.y2026sec, 'filesystem.h', S.y2026fs)}, so you would *expect* requirements about who may read, write and receive which files, and what the PIN protects. The rules confirm that shape and make it precise${src('2026 security requirements', S.r26sec)}:
+Let's work through eCTF 2026. The repository alone gives you only hints. The firmware headers define a PIN, per-group permissions \`R\`/\`W\`/\`C\` and a file store${src('security.h', S.y2026sec, 'filesystem.h', S.y2026fs)}. From that you would *expect* requirements about who may read, write and receive which files, and about what the PIN protects. The rules confirm that shape and make it precise${src('2026 security requirements', S.r26sec)}:
 
 | Requirement (summary) | Asset | Attacker to assume | Where to look in the reference design |
 |---|---|---|---|
-| SR1: no file action without a provisioned HSM holding the matching group permission | File contents; the ability to read, write, receive | Someone holding a legitimate HSM for a *different* group | Where permissions are stored, and every place a command checks them — or does not |
+| SR1: no file action without a provisioned HSM holding the matching group permission | File contents; the ability to read, write, receive | Someone holding a legitimate HSM for a *different* group | Where permissions are stored, and every place a command checks them, or fails to |
 | SR2: no PIN-protected action without the PIN; the PIN must not leak | The PIN, and every action behind it | Someone at the control UART, or with the device on the bench | The PIN comparison, what is sent before it succeeds, how long a wrong guess takes |
 | SR3: only receive files generated by a valid HSM with write permission for that group | Integrity and authenticity of stored files | A modified or simulated neighbour on the transfer UART | What a received file carries to prove who made it |
 
-The inference from the headers was right in outline and silent on the part that matters most: *which attacker*. That is what the requirements page and the attack-flag descriptions add, and why they are read first.`,
+So how good was the inference from the headers? It was right in outline, and it was silent on the part that matters most: *which attacker*. The requirements page and the attack-flag descriptions add exactly that, which is why you read them first.`,
 
     {
       t: 'predict',
       q: `From the 2026 firmware headers alone you know there are six host-visible commands (LIST, READ, WRITE, RECEIVE, INTERROGATE, LISTEN), a 6-hex-character PIN, and two UARTs: one facing the host, one facing another HSM. Before reading the specification: which interface do you expect an attacker to find more interesting, and what question would you take to the rules to find out whether you are right?`,
-      reveal: `There is no certain answer without the rules — which is the point — but an engineer's prior is that the **HSM-to-HSM transfer interface** deserves at least as much attention as the host interface. The host interface is the obvious front door and is where a PIN is naturally checked. The transfer interface connects your device to *another device*, which in an attack phase may be one the attacker controls or has modified. Commands like RECEIVE, INTERROGATE and LISTEN${src('commands.h', S.y2026cmds)} suggest one HSM asking another for data.
+      reveal: `There's no certain answer without the rules, and that is the point of asking. But an engineer's starting guess is that the **HSM-to-HSM transfer interface** deserves at least as much attention as the host interface.
 
-Questions to take to the rules: Which operations require the PIN, and on which device is it entered? What may an HSM learn from a peer without any PIN? What does the specification say an attacker-controlled peer must not be able to obtain? Is the peer assumed to be a genuine HSM from the same deployment?
+Here's the reasoning. The host interface is the obvious front door, and it's where a PIN is naturally checked. The transfer interface connects your device to *another device*, and in an attack phase that device may be one the attacker controls or has modified. Commands like RECEIVE, INTERROGATE and LISTEN${src('commands.h', S.y2026cmds)} suggest one HSM asking another for data.
 
-What the rules answer${src('2026 functional requirements', S.r26func)}: List, Read, Write, Interrogate and Receive all require the PIN on the local HSM; **Listen requires none** and serves exactly one request from the neighbour. So the listening HSM answers a peer it cannot see, with no user present — the prior was a good one.
+These are the questions to take to the rules:
 
-Forming the question first is what makes a forty-page document quick to read: you are searching, not absorbing.`,
+- Which operations require the PIN, and on which device is it entered?
+- What may an HSM learn from a peer without any PIN?
+- What does the specification say an attacker-controlled peer must not be able to obtain?
+- Is the peer assumed to be a genuine HSM from the same deployment?
+
+And this is what the rules answer${src('2026 functional requirements', S.r26func)}. List, Read, Write, Interrogate and Receive all require the PIN on the local HSM. **Listen requires none**, and it serves exactly one request from the neighbour. So the listening HSM answers a peer it can't see, with no user present. The starting guess was a good one.
+
+Forming the question first is what makes a forty-page document quick to read, because you are searching it for an answer instead of trying to absorb all of it.`,
     },
 
     `## Extraction 3: the hardware definition
 
-From the repository's build files you can pin down the hardware more reliably than from prose:
+You can pin down the hardware more reliably from the repository's build files than from prose. Here is where each fact lives:
 
-- **MCU:** compiler defines and CPU flags. 2026: \`-D__MSPM0L2228__\`, \`-mcpu=cortex-m0plus\`${src('2026 firmware Makefile', S.y2026make)}. 2024/2025: \`BOARD=FTHR_RevA\` selects the board support package${src('2025 README', S.y2025readme)}.
-- **Memory layout:** the linker script. Regions, their names, and comments such as "Bootloader flash - unusable"${src('2026 firmware.ld', S.y2026ld)}.
-- **Pins and interfaces:** board or configuration headers. 2026: two UARTs with their pins, an LED, a button${src('ti_msp_dl_config.h', S.y2026dl)}. 2024: which I2C instance and at what speed${src('simple_i2c_controller.h', S.y2024i2c)}.
+- **MCU:** the compiler defines and CPU flags. In 2026 these are \`-D__MSPM0L2228__\` and \`-mcpu=cortex-m0plus\`${src('2026 firmware Makefile', S.y2026make)}. In 2024/2025, \`BOARD=FTHR_RevA\` selects the board support package${src('2025 README', S.y2025readme)}.
+- **Memory layout:** the linker script. Read the regions, their names, and comments such as "Bootloader flash - unusable"${src('2026 firmware.ld', S.y2026ld)}.
+- **Pins and interfaces:** the board or configuration headers. For 2026 they give two UARTs with their pins, an LED and a button${src('ti_msp_dl_config.h', S.y2026dl)}. For 2024 they give which I2C instance is used and at what speed${src('simple_i2c_controller.h', S.y2024i2c)}.
 - **SDK and versions:** the Dockerfile or environment file.
 
-What the repository will *not* tell you: the board's name, its on-board debugger, its jumpers, what else is on the PCB, and what is in the kit. That is the rules' hardware page and the board's user guide. The 2026 board is the standing example: the repository proves the MCU only, the MCU's usual evaluation board is TI's LaunchPad with a debug probe built in, and the actual kit is the custom MSP-LITO-L2228 with an *external* XDS110 on jumper wires${src('2026 board page', S.r26board)}. Guessing the board from the MCU would have given you the wrong button, the wrong LED colour and the wrong bootloader file.`,
+Now what the repository will *not* tell you: the board's name, its on-board debugger, its jumpers, what else is on the PCB, and what is in the kit. For those you need the rules' hardware page and the board's user guide.
+
+The 2026 board is the standing example. The repository proves the MCU only. The MCU's usual evaluation board is TI's LaunchPad, with a debug probe built in. The actual kit is the custom MSP-LITO-L2228, with an *external* XDS110 on jumper wires${src('2026 board page', S.r26board)}. If you had guessed the board from the MCU, you would have had the wrong button, the wrong LED colour and the wrong bootloader file.`,
 
     `## Extraction 4: the build and flash flow
 
